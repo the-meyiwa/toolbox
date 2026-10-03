@@ -119,3 +119,31 @@ test('explain answers are read in order, even half-streamed', () => {
   assert.match(notePrompt('summarize', { text: 'x', whole: true, title: 'Bio' }).user, /the note "Bio"/);
   assert.throws(() => notePrompt('nope', {}));
 });
+
+import { reconcileTurn, GIVES_UP, examinerSystem } from '../../js/lib/study/quiz.js';
+
+test('"I don\'t know" is never marked right, and the words and the mark always agree', () => {
+  for (const t of ["I don't know", 'i dont know', 'IDK', 'no idea', 'Not sure.', 'skip', 'I give up']) assert.ok(GIVES_UP.test(t), t);
+  for (const t of ['I know it', 'It does not know the answer to this one', 'passing is allowed']) assert.ok(!GIVES_UP.test(t), t);
+
+  // The examiner marked a give-up as right, with only the answer as feedback.
+  const marked = reconcileTurn({ feedback: 'A broken yellow line means passing is permitted when safe.', correct: true, topic: 'Road markings', question: 'Next?', choices: null }, "I don't know");
+  assert.equal(marked.correct, false);
+  assert.match(marked.feedback, /^The answer: A broken yellow line/);
+
+  // Or wrote "Correct." beside a wrong mark.
+  const worded = reconcileTurn({ feedback: 'Correct. Curves and junctions reduce visibility.', correct: false, topic: '', question: 'Next?', choices: null }, "I don't know");
+  assert.equal(worded.correct, false);
+  assert.doesNotMatch(worded.feedback, /^Correct/);
+  assert.match(worded.feedback, /^The answer: Curves and junctions/);
+
+  // A hint is neither right nor wrong.
+  assert.equal(reconcileTurn({ feedback: 'Think about visibility.', correct: false, question: 'Same?' }, 'hint').correct, null);
+
+  // A real answer: when the words and the mark disagree, the words win.
+  assert.equal(reconcileTurn({ feedback: 'Correct. Because of visibility.', correct: false, question: 'q' }, 'Because you cannot see oncoming traffic').correct, true);
+  assert.equal(reconcileTurn({ feedback: 'Not quite. It is about speed.', correct: true, question: 'q' }, 'Speed').correct, false);
+  assert.equal(reconcileTurn({ feedback: 'Correct. Yes.', correct: true, question: 'q' }, 'Yes').correct, true);
+  assert.equal(reconcileTurn({ feedback: '', correct: null, question: 'First question' }, '').correct, null);
+  assert.match(examinerSystem({ hasFiles: true }), /"The answer:"/);
+});

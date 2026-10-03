@@ -106,7 +106,8 @@ export function examinerSystem({ hasFiles = false, difficulty = 'mixed' } = {}) 
     `Pitch: ${DIFFICULTY[difficulty] || DIFFICULTY.mixed} Adapt: after two right answers in a row go harder; after a wrong one, probe the same idea from another angle.`,
     'Questions can be open (short written answer) or multiple choice (give 3–4 choices). Prefer open questions; use choices for fine distinctions.',
     'When the student answers, mark it fairly: accept answers that show the idea even if worded differently; give partial credit as correct=false with what was missing.',
-    'If the student asks for a hint or says they do not know, give a hint or the answer (correct=false) and move on.',
+    'If the student asks for a hint, give one and set "correct" to null. If they say they do not know (or give up), they are NOT right: set "correct" to false and start "feedback" with "The answer:" followed by the answer in a sentence and a one-line reason. Then move on.',
+    'Start "feedback" with "Correct." only when "correct" is true; when it is false start with "Not quite." or "The answer:". The words and the mark must agree.',
     'Reply with JSON only, no prose and no code fences, in this shape:',
     '{"feedback":"…","correct":true|false|null,"topic":"…","question":"…","choices":["…"]|null}',
     '"feedback" marks the previous answer in one to three sentences (null on the very first turn). "correct" is null when there was no answer to mark.',
@@ -129,6 +130,38 @@ export function examinerMessages({ files = [], turns = [], request = '' }) {
   }
   // A conversation always starts with the student; a trimmed one gets its opening back.
   if (out[1]?.role === 'user') out.splice(1, 0, { role: 'assistant', content: '{"feedback":null,"correct":null,"topic":"","question":"(earlier questions omitted)","choices":null}' });
+  return out;
+}
+
+/* ---------- keeping the mark and the words honest ---------- */
+
+/** "I don't know", "no idea", "skip": an answer that gives up. It is never right. */
+export const GIVES_UP = /^\s*(?:i\s*(?:do\s*not|don'?t|dont|really\s*don'?t)\s*know|i'?m\s*not\s*sure|not\s*sure|no\s*idea|i\s*have\s*no\s*idea|idk|dunno|i\s*forgot|i\s*give\s*up|give\s*up|skip|pass|next|\?+)\s*[.!?]*\s*$/i;
+export const ASKS_HINT = /^\s*(?:a\s*)?(?:hint|clue|help|give\s*me\s*a\s*(?:hint|clue))\s*[.!?]*\s*$/i;
+const SAYS_RIGHT = /^\s*(?:correct|right|exactly|yes|well\s*done|that'?s\s*(?:right|correct)|spot\s*on|perfect|great)\b[\s.!,:;-]*/i;
+const SAYS_WRONG = /^\s*(?:incorrect|not\s*quite|not\s*correct|wrong|not\s*exactly|no\b|almost|close,?\s*but)[\s.!,:;-]*/i;
+const ANSWER_LEAD = /^\s*the\s*answer(?:\s*is)?\s*:?\s*/i;
+
+/**
+ * The examiner sometimes marks "I don't know" as right, or writes "Correct." beside a wrong mark.
+ * What the student actually said decides the first; when the words and the mark disagree, the words
+ * the student reads win, so the two always say the same thing.
+ */
+export function reconcileTurn(turn, answerText = '') {
+  if (!turn) return turn;
+  const out = { ...turn };
+  const said = String(answerText || '');
+  if (said && GIVES_UP.test(said)) {
+    out.correct = false;
+    const body = out.feedback.replace(SAYS_RIGHT, '').replace(SAYS_WRONG, '').replace(ANSWER_LEAD, '').trim();
+    out.feedback = body ? `The answer: ${body}` : 'The answer is not given yet. Have another look at your notes.';
+    return out;
+  }
+  if (said && ASKS_HINT.test(said)) { out.correct = null; return out; }
+  if (out.feedback) {
+    if (out.correct === false && SAYS_RIGHT.test(out.feedback) && !SAYS_WRONG.test(out.feedback)) out.correct = true;
+    else if (out.correct === true && SAYS_WRONG.test(out.feedback) && !SAYS_RIGHT.test(out.feedback)) out.correct = false;
+  }
   return out;
 }
 
@@ -181,5 +214,6 @@ export async function examine({ files = [], turns = [], request = '', difficulty
   const text = await ask({ system: examinerSystem({ hasFiles: files.some(f => f.text), difficulty }), messages: examinerMessages({ files, turns, request }), signal });
   const turn = normaliseTurn(extractJson(text));
   if (!turn) throw new Error('The Assistant did not answer in the expected way. Try again.');
-  return turn;
+  const last = turns[turns.length - 1];
+  return reconcileTurn(turn, last?.role === 'answer' ? last.text : '');
 }
