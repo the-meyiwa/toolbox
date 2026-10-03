@@ -20,6 +20,8 @@ import { TOOLS as ALL_TOOLS, canUseTool } from '../../registry/index.js';
 import * as CE from '../construction/estimate.js';
 import { DOMAIN_TOOL_DECLARATIONS, executeDomainTool } from './domain-tools.js';
 import { CATEGORY_ORDER as DEVICE_CATEGORIES } from '../devices/schema.js';
+import { fileInMind, inspectMind } from '../mind-organizer.js';
+import { suggestKinds } from '../mind-kinds.js';
 import { readMind, addMindItem, compiledMind, recallMind, upsertMindEntity, addMindSource, forgetMindEntity, supersedeMindEntity, addMindSuggestion } from '../mind-store.js';
 
 const lower = (v) => String(v ?? '').toLowerCase().trim();
@@ -1250,13 +1252,13 @@ async function caseDigestTool(args) {
 EXTRA_TOOL_DECLARATIONS.push(...DOMAIN_TOOL_DECLARATIONS, ...LAB3D_TOOL_DECLARATIONS);
 EXTRA_TOOL_DECLARATIONS.push({
   name: 'mind',
-  description: 'Use the user-controlled Mind knowledge graph for durable personal context. Recall only relevant memories. Remember concise durable facts, entities or preferences rather than raw conversation; label learned vs explicit memory. Never store secrets. Relationships inferred by AI should be suggested for user review, never silently asserted. Working context is not durable memory.',
+  description: 'Use the user-controlled Mind knowledge graph for durable personal context. BEFORE remembering anything about the person (a preference, favourite, person, place, belonging, plan…) call action "inspect" to see their rooms and kinds, then "remember" with a specific `type` (Song, Music artist, Dish, Pet, Book… any kind; invent one if none fits) and, when it is a favourite, favorite:true. Remember files it into the room that already suits it, or creates the right room, and reports where it went; tell the person that in a few words. Recall only relevant memories. Remember concise durable facts, entities or preferences rather than raw conversation; label learned vs explicit memory. Never store secrets. Relationships inferred by AI should be suggested for user review, never silently asserted. Working context is not durable memory.',
   parameters: { type: 'object', properties: {
-    action: { type: 'string', enum: ['list', 'search', 'recall', 'source', 'remember', 'update', 'relate', 'suggest_relation', 'forget', 'supersede', 'create_room', 'create_desk', 'create_file', 'connect_files'] },
+    action: { type: 'string', enum: ['inspect', 'list', 'search', 'recall', 'source', 'remember', 'update', 'relate', 'suggest_relation', 'forget', 'supersede', 'create_room', 'create_desk', 'create_file', 'connect_files'] },
     query: { type: 'string' }, name: { type: 'string' }, parentId: { type: 'string' }, content: { type: 'string' }, fileId: { type: 'string' }, otherFileId: { type: 'string' },
     entityId: { type: 'string' }, otherEntityId: { type: 'string' }, type: { type: 'string' }, relation: { type: 'string' },
     memoryType: { type: 'string', enum: ['explicit', 'learned', 'episodic'] }, confidence: { type: 'number' }, importance: { type: 'number' },
-    sourceRef: { type: 'string' }, sourceId: { type: 'string' }, reason: { type: 'string' }, properties: { type: 'object' },
+    sourceRef: { type: 'string' }, sourceId: { type: 'string' }, reason: { type: 'string' }, properties: { type: 'object' }, favorite: { type: 'boolean', description: 'A favourite or top pick.' }, room: { type: 'string', description: 'Only when the person names a room; otherwise filed automatically.' },
   }, required: ['action'] },
 });
 export const EXTRA_TOOL_NAMES = new Set(EXTRA_TOOL_DECLARATIONS.map(d => d.name));
@@ -1267,6 +1269,7 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
     case 'toolbox_help': return toolboxHelp(args.topic || '');
     case 'mind': {
       const { action, query, parentId, content, fileId, otherFileId } = args;
+      if (action === 'inspect') return { status: 'success', ...inspectMind(), kindIdeas: query ? suggestKinds(query, { limit: 8 }).map(k => ({ kind: k.name, room: k.room, properties: k.properties.slice(0, 5) })) : undefined };
       if (action === 'list') { const c = compiledMind(); return { status: 'success', snapshot: c.global, rooms: Object.values(c.rooms).map(r => ({ id: r.id, summary: r.summary, count: r.entityIds.length })), openHash: '#mind' }; }
       if (action === 'search' || action === 'recall') return { status: 'success', entities: recallMind(query, 8), openHash: '#mind' };
       if (action === 'source') return { status: 'success', source: readMind().sources.find(s => s.id === args.sourceId) || null, openHash: '#mind' };
@@ -1276,9 +1279,8 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
         const previous = args.entityId ? readMind().entities.find(e => e.id === args.entityId) : null;
         if (args.entityId && !previous) throw new Error('Mind entity not found.');
         if (!String(args.name || previous?.name || '').trim()) throw new Error('Name the durable fact or entity.');
-        const source = addMindSource({ kind: 'assistant', ref: args.sourceRef || '', excerpt: '' });
-        const entity = upsertMindEntity({ id: args.entityId, name: args.name || previous?.name, type: args.type || previous?.type || 'Memory', content, properties: args.properties, memoryType: args.memoryType || previous?.memoryType || 'learned', confidence: args.confidence, importance: args.importance, sourceIds: [source.id] });
-        return { status: 'success', entity, openHash: '#mind' };
+        const filed = fileInMind({ entityId: args.entityId, name: args.name || previous?.name, kind: args.type || previous?.type, content, properties: args.properties, favorite: args.favorite, room: args.room, memoryType: args.memoryType || previous?.memoryType || 'learned', confidence: args.confidence, importance: args.importance, source: { kind: 'assistant', ref: args.sourceRef || '' } });
+        return { status: 'success', entity: filed.entity, filedIn: filed.rooms, createdRoom: filed.createdRoom, couldAdd: filed.couldAdd, message: filed.message, openHash: '#mind' };
       }
       if (action === 'relate' || action === 'suggest_relation') {
         const from = args.entityId || fileId, to = args.otherEntityId || otherFileId;

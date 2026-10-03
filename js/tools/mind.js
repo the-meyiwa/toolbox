@@ -17,8 +17,9 @@
 
 import {
   readMind, writeMind, addMindRoom, removeMindRoom, upsertMindEntity, addMindMembership, removeMindMembership,
-  roomEntities, relateMindEntities, removeMindRelationship, forgetMindEntity, supersedeMindEntity, recallMind, reviewMindSuggestion,
+  roomEntities, relateMindEntities, removeMindRelationship, forgetMindEntity, supersedeMindEntity, recallMind, reviewMindSuggestion, mindKinds, defineMindKind,
 } from '../lib/mind-store.js';
+import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-kinds.js';
 import { showDialog } from '../lib/dialog.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
 import { openContextMenu } from '../lib/context-menu.js';
@@ -72,15 +73,12 @@ const P = {
 const icon = (name, size = 18, sw = 1.8) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.custom}</svg>`;
 
 /* ---------------- kinds of thing: colour + icon ---------------- */
-const TYPE_META = {
-  Person: { hue: 214, icon: 'person' }, Song: { hue: 330, icon: 'song' }, Artist: { hue: 292, icon: 'artist' },
-  Project: { hue: 152, icon: 'project' }, Idea: { hue: 42, icon: 'idea' }, Memory: { hue: 262, icon: 'memory' },
-  Place: { hue: 6, icon: 'place' }, Technology: { hue: 188, icon: 'tech' }, Media: { hue: 20, icon: 'media' },
-  Note: { hue: 32, icon: 'note' }, Link: { hue: 200, icon: 'link' }, Custom: { hue: 230, icon: 'custom' }, Desk: { hue: 28, icon: 'desk' },
+const hashHue = (t) => { let h = 0; for (const c of String(t)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 360; };
+const metaOf = type => {
+  if (type === 'Desk') return { hue: 28, icon: 'desk' };
+  const k = resolveKind(type);
+  return k && !k.custom ? { hue: k.hue, icon: P[k.icon] ? k.icon : 'custom' } : { hue: hashHue(type), icon: 'custom' };
 };
-const TYPES = Object.keys(TYPE_META);
-const CAPTURE_TYPES = ['Note', 'Idea', 'Person', 'Memory', 'Project', 'Place', 'Link'];
-const metaOf = type => TYPE_META[type] || TYPE_META.Custom;
 const ROOM_HUES = [214, 152, 28, 330, 262, 188, 6, 42, 292, 120];
 const roomHue = (id) => { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return ROOM_HUES[h % ROOM_HUES.length]; };
 const RELATIONS = ['related', 'part of', 'works with', 'inspired by', 'knows', 'about', 'uses'];
@@ -116,6 +114,7 @@ export default {
     };
     this.onClick = e => this.click(e);
     this.onInput = e => {
+      if (e.target.matches?.('[data-kind-input]')) this.paintKinds(e.target.closest('[data-kindpick]'));
       if (e.target === this.el.search) { this.query = e.target.value; this.draw('update'); return; }
       const form = e.target.closest?.('[data-entity-form]');
       if (form) this.markDirty(form, e.target);
@@ -135,6 +134,10 @@ export default {
       // Escape steps back inside Mind; only at the top does it leave Mind (the app's own Escape).
       if (this.focusId || this.roomId) { e.stopPropagation(); this.back(); }
     };
+    this.onFocusIn = e => { if (e.target.matches?.('[data-kind-input]')) this.paintKinds(e.target.closest('[data-kindpick]')); };
+    this.onFocusOut = e => { const p = e.target.closest?.('[data-kindpick]'); if (p && !p.contains(e.relatedTarget)) setTimeout(() => { const l = p.querySelector('[data-kind-list]'); if (l) { l.hidden = true; p.querySelector('[data-kind-input]')?.setAttribute('aria-expanded', 'false'); } }, 120); };
+    container.addEventListener('focusin', this.onFocusIn);
+    container.addEventListener('focusout', this.onFocusOut);
     container.addEventListener('click', this.onClick);
     container.addEventListener('input', this.onInput);
     container.addEventListener('submit', this.onSubmit);
@@ -296,7 +299,7 @@ export default {
     return `<form class="mind-capture" data-capture>
       <span class="mind-capture-ico">${icon('plus', 18, 2)}</span>
       <input name="name" maxlength="120" placeholder="${esc(formOrPlaceholder)}" aria-label="Capture" data-focus-key="capture" autocomplete="off">
-      <select name="type" aria-label="Kind">${CAPTURE_TYPES.map(t => `<option>${t}</option>`).join('')}</select>
+      ${this.kindPicker('Note', { compact: true })}
       <button type="submit" class="mind-btn mind-btn-primary">Add</button>
     </form>`;
   },
@@ -403,7 +406,7 @@ export default {
       <div class="mind-thing-grid">
         <form data-entity-form class="mind-editor" data-id="${entity.id}">
           <label class="mind-field"><span>Name</span><input name="name" value="${esc(entity.name)}" required maxlength="120" autocomplete="off"></label>
-          <fieldset class="mind-field mind-kinds"><legend>Kind</legend><div>${TYPES.map(t => `<label class="mind-kind" style="--hue:${metaOf(t).hue}"><input type="radio" name="type" value="${t}" ${entity.type === t ? 'checked' : ''}><span>${icon(metaOf(t).icon, 14, 2)}${t}</span></label>`).join('')}</div></fieldset>
+          <div class="mind-field mind-kinds"><span>Kind</span>${this.kindPicker(entity.type, { entity })}</div>
           <label class="mind-field mind-field-wide"><span>What you know</span><textarea name="content" rows="8" placeholder="Notes, facts, how you met, why it matters…">${esc(entity.content || '')}</textarea></label>
           <details class="mind-more">
             <summary>Details</summary>
@@ -442,6 +445,48 @@ export default {
         </aside>
       </div>
     </div>`;
+  },
+  /** What kind of thing is this: type anything, with suggestions from a few hundred real kinds underneath. */
+  kindPicker(value = '', { compact = false, entity = null } = {}) {
+    const m = metaOf(value || 'Note');
+    return `<div class="mind-kindpick${compact ? ' is-compact' : ''}" data-kindpick>
+      <div class="mind-kindpick-field" style="--hue:${m.hue}"><span class="mind-kindpick-ico" data-kind-ico>${icon(m.icon, 16, 1.9)}</span>
+        <input name="type" value="${esc(value)}" maxlength="60" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-label="Kind of thing" placeholder="${compact ? 'Kind' : 'What kind of thing is it? Song, Music artist, Dish, Pet…'}" data-kind-input></div>
+      <div class="mind-kindpick-list" data-kind-list role="listbox" aria-label="Kind suggestions" hidden></div>
+      ${compact ? '' : `<div class="mind-kindpick-note" data-kind-note>${entity ? this.kindNote(value, entity) : ''}</div>`}
+    </div>`;
+  },
+  /** Under the Kind box: what is usually kept for a known kind, or a prompt to define a new one. */
+  kindNote(value, entity = null) {
+    const text = String(value || '').trim();
+    if (!text) return '';
+    const mine = mindKinds().find(k => k.name.toLowerCase() === canonicalKind(text).toLowerCase());
+    const hit = resolveKind(text);
+    // Still typing a known name ("mus" on the way to "Music artist"): no new-kind prompt yet.
+    const near = suggestKinds(text, { limit: 3 }).some(k => k.name.toLowerCase().startsWith(text.toLowerCase()) || k.synonyms?.some(x => x.toLowerCase().startsWith(text.toLowerCase())));
+    if (!hit && !mine && near && text.length < 5) return '';
+    if (hit) {
+      const have = new Set(Object.keys(entity?.properties || {}).map(k => k.toLowerCase()));
+      const rest = hit.properties.filter(p => !have.has(p.toLowerCase()));
+      return rest.length ? `<p>${esc(hit.name)} usually has:</p><div class="mind-chips">${rest.map(p => `<button type="button" class="mind-suggest-prop" data-kind-prop="${esc(p)}">${icon('plus', 12, 2.2)}${esc(p)}</button>`).join('')}</div>` : '';
+    }
+    if (mine?.properties?.length) return `<p>Your kind “${esc(mine.name)}” keeps:</p><div class="mind-chips">${mine.properties.map(p => `<button type="button" class="mind-suggest-prop" data-kind-prop="${esc(p)}">${icon('plus', 12, 2.2)}${esc(p)}</button>`).join('')}</div>`;
+    return `<div class="mind-newkind"><strong>A new kind: “${esc(canonicalKind(text))}”</strong><p>What do you want to remember about every ${esc(canonicalKind(text).toLowerCase())}? Separate with commas.</p><input name="kindProps" maxlength="300" autocomplete="off" placeholder="e.g. maker, year, where I keep it" aria-label="Properties for this kind"></div>`;
+  },
+  paintKinds(picker) {
+    const input = picker.querySelector('[data-kind-input]'), list = picker.querySelector('[data-kind-list]');
+    const used = [...new Set(readMind().entities.filter(e => e.status === 'active' && e.type !== 'Desk').map(e => e.type))];
+    const found = suggestKinds(input.value, { used, custom: mindKinds(), limit: picker.classList.contains('is-compact') ? 14 : 36 });
+    const ico = picker.querySelector('[data-kind-ico]'), mm = metaOf(input.value || 'Note');
+    if (ico) { ico.innerHTML = icon(mm.icon, 16, 1.9); ico.parentElement.style.setProperty('--hue', mm.hue); }
+    const typed = canonicalKind(input.value);
+    const exact = found.some(k => k.name.toLowerCase() === typed.toLowerCase());
+    list.innerHTML = found.map(k => { const km = metaOf(k.name); return `<button type="button" role="option" class="mind-kindchip${k.mine ? ' is-mine' : ''}" data-kind="${esc(k.name)}" style="--hue:${km.hue}" title="${esc(k.domainName || '')}">${icon(km.icon, 13, 2)}<span>${esc(k.name)}</span></button>`; }).join('')
+      + (typed && !exact ? `<button type="button" role="option" class="mind-kindchip is-new" data-kind="${esc(typed)}">${icon('plus', 13, 2.2)}<span>Use “${esc(typed)}” as a new kind</span></button>` : '');
+    list.hidden = !list.innerHTML;
+    input.setAttribute('aria-expanded', String(!list.hidden));
+    const note = picker.querySelector('[data-kind-note]');
+    if (note) { const keep = note.querySelector('[name="kindProps"]')?.value; note.innerHTML = this.kindNote(input.value, null); const f = note.querySelector('[name="kindProps"]'); if (f && keep) f.value = keep; }
   },
   propRow(k = '', v = '') {
     const value = typeof v === 'string' ? v : JSON.stringify(v);
@@ -632,6 +677,19 @@ export default {
   async click(event) {
     const button = event.target.closest('button'); if (!button || !this.container.contains(button) || button.closest('.mind-sheet-wrap')) return;
     const d = button.dataset;
+    if (d.kind) {
+      const picker = button.closest('[data-kindpick]'), input = picker.querySelector('[data-kind-input]');
+      input.value = d.kind; this.paintKinds(picker);
+      picker.querySelector('[data-kind-list]').hidden = true; input.setAttribute('aria-expanded', 'false');
+      const form = input.closest('[data-entity-form]'); if (form) this.markDirty(form, input);
+      return input.focus({ preventScroll: true });
+    }
+    if (d.kindProp) {
+      const form = button.closest('form'), list = form.querySelector('.mind-props'), more = form.querySelector('.mind-more');
+      const have = [...form.querySelectorAll('[name="propKey"]')].some(i => i.value.trim().toLowerCase() === d.kindProp.toLowerCase());
+      if (!have) { list.insertAdjacentHTML('beforeend', this.propRow(d.kindProp)); if (more) more.open = true; list.lastElementChild.querySelector('[name="propValue"]').focus(); this.markDirty(form); }
+      return button.remove();
+    }
     if (d.action === 'menu') {
       const menu = button.nextElementSibling;
       const open = menu.hidden;
@@ -692,8 +750,11 @@ export default {
   saveCapture(form) {
     const name = String(new FormData(form).get('name') || '').trim();
     if (!name) { form.querySelector('input')?.focus(); return; }
-    const type = String(new FormData(form).get('type') || 'Note');
+    const type = canonicalKind(String(new FormData(form).get('type') || '')) || 'Note';
     const entity = upsertMindEntity({ name, type, memoryType: 'explicit' });
+    // A kind Mind has never seen: keep it, and open the thing so the person can say what to remember about it.
+    const fresh = !resolveKind(type) && !mindKinds().some(k => k.name.toLowerCase() === type.toLowerCase());
+    if (fresh) { defineMindKind(type, []); return this.go(() => { this.focusId = entity.id; }, 'in'); }
     const graph = readMind(), room = graph.rooms.find(r => r.id === this.roomId);
     if (room?.mode === 'manual' && this.view === 'space' && !this.focusId) addMindMembership(room.id, entity.id);
     this.draw('update');
@@ -770,8 +831,15 @@ export default {
       properties[key] = value;
     });
     const existing = readMind().entities.find(e => e.id === id);
+    // A kind of the person's own: remember it and what they said it keeps, so every one of that kind offers those.
+    const kind = canonicalKind(String(data.get('type') || '')) || existing?.type || 'Note';
+    if (kind !== 'Desk' && !resolveKind(kind)) {
+      const extra = String(data.get('kindProps') || '').split(',').map(x => x.trim()).filter(Boolean);
+      defineMindKind(kind, [...extra, ...Object.keys(properties)]);
+      for (const k of extra) if (!(k in properties)) properties[k] = '';
+    }
     if (existing?.properties?.origin) properties.origin = existing.properties.origin;
-    upsertMindEntity({ id, name: data.get('name'), type: data.get('type'), content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true });
+    upsertMindEntity({ id, name: data.get('name'), type: kind, content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true });
     const wasOpen = form.querySelector('.mind-more')?.open;
     await this.draw('update');
     const fresh = this.el.scene.querySelector('[data-entity-form]');
@@ -794,6 +862,8 @@ export default {
     this.motion?.destroy();
     this.unlight?.();
     this.container?.querySelector('.mind-sheet-wrap')?.remove();
+    this.container?.removeEventListener('focusin', this.onFocusIn);
+    this.container?.removeEventListener('focusout', this.onFocusOut);
     this.container?.removeEventListener('click', this.onClick);
     this.container?.removeEventListener('input', this.onInput);
     this.container?.removeEventListener('submit', this.onSubmit);

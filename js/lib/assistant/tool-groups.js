@@ -80,7 +80,7 @@ export const TOOL_GROUPS = {
   mind: {
     label: 'Mind: personal knowledge, durable memory and relationships',
     tools: ['mind'],
-    match: /\b(mind|mindspace|mind palace|rooms? of (my|the) mind|my interests|my memories|remember|recall|forget|what (do|does) (you|toolbox) know about me|connect (these|my) ideas|my preferences)\b/i,
+    match: /\b(mind|mindspace|mind palace|rooms? of (my|the) mind|my interests|my memories|remember|recall|forget|what (do|does) (you|toolbox) know about me|connect (these|my) ideas|my preferences|favou?rites?|i (?:really )?(?:love|prefer|adore))\b/i,
   },
   calendar: {
     label: 'Calendar: add, list and cancel events and reminders',

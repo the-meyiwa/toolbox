@@ -1,13 +1,13 @@
 import { getCurrentUser } from './supabase.js';
 import { compileMind, retrieveMind } from './mind-compiler.js';
+import { canonicalKind } from './mind-kinds.js';
 
 const KEY = 'toolbox_mind_v1', CLAIM = KEY + '_owner';
 const uid = () => globalThis.crypto?.randomUUID?.() || 'mind-' + Math.random().toString(36).slice(2);
 const clean = (v, n = 50000) => String(v ?? '').trim().slice(0, n);
-const empty = () => ({ version: 2, revision: 0, rooms: [], entities: [], relationships: [], memberships: [], sources: [], suggestions: [] });
+const empty = () => ({ version: 2, revision: 0, rooms: [], entities: [], relationships: [], memberships: [], sources: [], suggestions: [], kinds: [] });
 const fields = ['rooms', 'entities', 'relationships', 'memberships', 'sources', 'suggestions'];
 const score = (v, fallback) => Math.max(0, Math.min(1, Number.isFinite(Number(v)) ? Number(v) : fallback));
-const TYPES = new Set(['Person', 'Song', 'Artist', 'Project', 'Idea', 'Memory', 'Place', 'Technology', 'Media', 'Note', 'Link', 'Custom', 'Desk']);
 
 function storageKey() {
   const user = getCurrentUser()?.id;
@@ -136,6 +136,16 @@ export function removeMindRoom(roomId) {
   writeMind(graph);
   return true;
 }
+/** The person's own kinds (anything typed that the catalogue does not know), with the properties they chose for it. */
+export const mindKinds = (graph = readMind()) => Array.isArray(graph.kinds) ? graph.kinds : [];
+export function defineMindKind(name, properties = [], room = '') {
+  name = canonicalKind(name); if (!name) throw new Error('Name the kind.');
+  const graph = readMind(); graph.kinds = mindKinds(graph);
+  const props = [...new Set((properties || []).map(p => clean(p, 40)).filter(Boolean))].slice(0, 24);
+  let kind = graph.kinds.find(k => k.name.toLowerCase() === name.toLowerCase());
+  if (kind) { kind.properties = [...new Set([...kind.properties, ...props])]; if (room) kind.room = clean(room, 120); } else { kind = { name, properties: props, room: clean(room, 120) }; graph.kinds.push(kind); }
+  writeMind(graph); return kind;
+}
 export function addMindSource({ kind = 'manual', ref = '', excerpt = '' } = {}) {
   const graph = readMind(), source = { id: uid(), kind: clean(kind, 40), ref: clean(ref, 500), excerpt: clean(excerpt, 2000), createdAt: Date.now() };
   graph.sources.push(source); writeMind(graph); return source;
@@ -145,7 +155,7 @@ export function upsertMindEntity(input = {}) {
   if (!name) throw new Error('Name the thing to remember.');
   const existingById = input.id ? graph.entities.find(e => e.id === input.id) : null;
   if (input.id && !existingById) throw new Error('Mind entity not found.');
-  const type = TYPES.has(input.type) ? input.type : (existingById?.type || 'Custom');
+  const type = canonicalKind(input.type) || existingById?.type || 'Custom';
   const existing = existingById || (!input.id && input.deduplicate !== false && graph.entities.find(e => e.status === 'active' && e.type === type && e.name.toLowerCase() === name.toLowerCase()));
   const stamp = Date.now(), entity = existing || { id: uid(), createdAt: stamp, sourceIds: [] };
   Object.assign(entity, {
