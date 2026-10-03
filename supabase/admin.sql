@@ -201,6 +201,85 @@ grant execute on function public.my_admin_access(), public.admin_overview(),
   public.admin_list_grants(), public.admin_grant_tool(text, text), public.admin_revoke_tool(text, uuid)
   to authenticated;
 
+-- Newsletters: the owner writes to everyone. A message is live for 5 days: anyone who opens
+-- Toolbox in that time gets it in their notifications (once; clearing it is final). After 5 days,
+-- or once withdrawn, no one else receives it.
+create table if not exists public.toolbox_broadcasts (
+  id uuid primary key default gen_random_uuid(),
+  title text not null check (char_length(btrim(title)) between 1 and 120),
+  body text not null check (char_length(btrim(body)) between 1 and 4000),
+  link text check (link is null or link ~ '^(#[A-Za-z0-9/_?=&.-]*|https://[^\s]+)$'),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '5 days',
+  withdrawn_at timestamptz
+);
+create index if not exists toolbox_broadcasts_live on public.toolbox_broadcasts(expires_at desc);
+alter table public.toolbox_broadcasts enable row level security;
+revoke all on public.toolbox_broadcasts from public, anon, authenticated;
+grant select on public.toolbox_broadcasts to anon, authenticated;
+drop policy if exists "live newsletters are readable" on public.toolbox_broadcasts;
+create policy "live newsletters are readable" on public.toolbox_broadcasts
+  for select to anon, authenticated using (withdrawn_at is null and expires_at > now());
+
+-- Who has received which (for the owner's "seen by" count only).
+create table if not exists toolbox_private.broadcast_reads (
+  broadcast_id uuid not null references public.toolbox_broadcasts(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  seen_at timestamptz not null default now(),
+  primary key (broadcast_id, user_id)
+);
+alter table toolbox_private.broadcast_reads enable row level security;
+revoke all on toolbox_private.broadcast_reads from public, anon, authenticated;
+
+create or replace function public.mark_broadcast_seen(p_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then return; end if;
+  insert into toolbox_private.broadcast_reads(broadcast_id, user_id)
+  select b.id, auth.uid() from public.toolbox_broadcasts b
+  where b.id = p_id and b.withdrawn_at is null and b.expires_at > now()
+  on conflict do nothing;
+end;
+$$;
+
+create or replace function public.admin_send_broadcast(p_title text, p_body text, p_link text default null)
+returns setof public.toolbox_broadcasts language plpgsql security definer set search_path = '' as $$
+begin
+  perform toolbox_private.require_owner();
+  return query insert into public.toolbox_broadcasts(title, body, link)
+    values (btrim(p_title), btrim(p_body), nullif(btrim(coalesce(p_link, '')), ''))
+    returning *;
+end;
+$$;
+
+create or replace function public.admin_list_broadcasts(p_limit integer default 30)
+returns table(id uuid, title text, body text, link text, created_at timestamptz, expires_at timestamptz, withdrawn_at timestamptz, seen bigint)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform toolbox_private.require_owner();
+  return query
+    select b.id, b.title, b.body, b.link, b.created_at, b.expires_at, b.withdrawn_at,
+      (select count(*) from toolbox_private.broadcast_reads r where r.broadcast_id = b.id)
+    from public.toolbox_broadcasts b
+    order by b.created_at desc
+    limit greatest(1, least(coalesce(p_limit, 30), 200));
+end;
+$$;
+
+create or replace function public.admin_withdraw_broadcast(p_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  perform toolbox_private.require_owner();
+  update public.toolbox_broadcasts b set withdrawn_at = now() where b.id = p_id and b.withdrawn_at is null;
+  return found;
+end;
+$$;
+
+revoke all on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text),
+  public.admin_list_broadcasts(integer), public.admin_withdraw_broadcast(uuid) from public, anon;
+grant execute on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text),
+  public.admin_list_broadcasts(integer), public.admin_withdraw_broadcast(uuid) to authenticated;
+
 commit;
 
 -- Make the API see the new functions straight away (otherwise it can keep answering "not found").

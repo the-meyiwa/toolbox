@@ -153,6 +153,14 @@ export function introText(ctx) {
   return `${opener} ${body}, and I could go on, but you probably don't want me to do that.${memory} Tokens cost money, so just let me know exactly what you want to do.`;
 }
 
+/** One quiet line under the greeting: what is next for them, or what the Assistant is for. */
+export function shortIntro(ctx = {}) {
+  const now = ctx.now || new Date();
+  const ev = ctx.next?.[0];
+  if (ev) return `Next up: ${ev.title}, ${relativeDay(ev.date, now)}${ev.isAllDay || !ev.startTime ? '' : ` at ${ev.startTime}`}.`;
+  return 'Ask anything, attach a file, or hand me a task.';
+}
+
 /** Starter chips pointing at the person's own things (fill the composer; nothing is sent). */
 export function lifeSuggestions(ctx) {
   const out = [];

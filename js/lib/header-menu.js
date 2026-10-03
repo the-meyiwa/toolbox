@@ -359,6 +359,7 @@ async function renderNotificationPanel() {
             </span>
             <span class="notif-item-msg">${escapeHtml(n.message)}</span>
             ${n.type === 'message' && n.data?.conversationId ? `<button type="button" class="notif-reply-action" data-reply-id="${escapeHtml(n.id)}">Reply</button>` : ''}
+            ${n.type === 'newsletter' && safeNotificationLink(n.link) ? `<button type="button" class="notif-reply-action notif-open-link" data-open-link="${escapeHtml(n.id)}">Open</button>` : ''}
           </span>
           <button type="button" class="notif-dismiss" data-dismiss="${escapeHtml(n.id)}" aria-label="Dismiss ${escapeHtml(n.title)}"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </div>`;
@@ -408,7 +409,16 @@ async function renderNotificationPanel() {
       });
       return;
     }
+    const openLink = e.target.closest('[data-open-link]');
     const item = e.target.closest('.notif-item');
+    // A newsletter opens in place to be read in full; its link has its own button.
+    if (item && !openLink && item.dataset.kind === 'newsletter') {
+      const id = item.getAttribute('data-id');
+      item.classList.toggle('is-expanded');
+      item.classList.remove('is-unread');
+      await NotificationEngine.markAsRead(id);
+      return;
+    }
     if (item) {
       const id = item.getAttribute('data-id');
       const targetNotif = notifications.find(n => n.id === id);
@@ -461,6 +471,7 @@ const NOTIF_ICONS = {
   success: NOTIF_ICON('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.7 2.7L16 9.8"/>'),
   space: NOTIF_ICON('<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.4"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14.5 18.5a4 4 0 0 1 6.5-3"/>'),
   info: NOTIF_ICON('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'),
+  newsletter: NOTIF_ICON('<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>'),
 };
 function relativeTime(date) {
   const t = new Date(date).getTime();

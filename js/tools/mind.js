@@ -23,6 +23,7 @@ import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-
 import { showDialog } from '../lib/dialog.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
 import { openContextMenu } from '../lib/context-menu.js';
+import { localSuggestions, modelSuggestions, cachedModel, storeModel, applySuggestion, dismissSuggestion, dismissedRules } from '../lib/mind-tidy.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MODES = [['space', 'Space'], ['map', 'Map'], ['sense', 'Sense']];
@@ -46,6 +47,7 @@ const P = {
   you: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>',
   room: '<path d="M4 10.5 12 4l8 6.5V20H4z"/><path d="M9.5 20v-5.5h5V20"/>',
   smart: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/>',
+  tidy: '<path d="M4.5 19.5 15 9"/><path d="m13.5 7.5 3 3"/><path d="M18.5 3.5v3M17 5h3M20 11v2M19 12h2M8.5 3.5v2M7.5 4.5h2"/>',
   desk: '<path d="M3 9.5h18M5 9.5V19M19 9.5V19M5 14.5h6V19"/><path d="M8 9.5V6.5h8v3"/>',
   person: '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c.8-3.6 3.6-5.6 7-5.6s6.2 2 7 5.6"/>',
   song: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
@@ -136,6 +138,9 @@ export default {
     };
     this.onFocusIn = e => { if (e.target.matches?.('[data-kind-input]')) this.paintKinds(e.target.closest('[data-kindpick]')); };
     this.onFocusOut = e => { const p = e.target.closest?.('[data-kindpick]'); if (p && !p.contains(e.relatedTarget)) setTimeout(() => { const l = p.querySelector('[data-kind-list]'); if (l) { l.hidden = true; p.querySelector('[data-kind-input]')?.setAttribute('aria-expanded', 'false'); } }, 120); };
+    // A tap anywhere else closes an open menu or suggestions panel.
+    this.onDocDown = e => { if (!e.target.closest?.('.mind-menu-wrap, .mind-tidy-wrap')) this.closeMenus(); };
+    document.addEventListener('pointerdown', this.onDocDown, true);
     container.addEventListener('focusin', this.onFocusIn);
     container.addEventListener('focusout', this.onFocusOut);
     container.addEventListener('click', this.onClick);
@@ -290,9 +295,57 @@ export default {
   button(action, label, ico, { primary = false, attrs = '' } = {}) {
     return `<button type="button" class="mind-btn${primary ? ' mind-btn-primary' : ''}" data-action="${action}" ${attrs}>${ico ? icon(ico, 16, 2) : ''}<span>${esc(label)}</span></button>`;
   },
-  menu(items) {
-    return `<div class="mind-menu-wrap"><button type="button" class="mind-btn mind-btn-icon" data-action="menu" aria-haspopup="menu" aria-expanded="false" aria-label="More">${icon('more', 18)}</button>
+  menu(items, before = '') {
+    return `${before}<div class="mind-menu-wrap"><button type="button" class="mind-btn mind-btn-icon" data-action="menu" aria-haspopup="menu" aria-expanded="false" aria-label="More">${icon('more', 18)}</button>
       <div class="mind-menu" role="menu" hidden>${items.map(([action, label, ico, danger]) => `<button type="button" role="menuitem" data-action="${action}" ${danger ? 'class="is-danger"' : ''}>${icon(ico, 16)}<span><strong>${esc(label)}</strong></span></button>`).join('')}</div></div>`;
+  },
+  /** The suggestions button: always there, a count when there is something to tidy, a quiet spinner inside while it thinks. */
+  tidyButton(graph, scope) {
+    const n = this.tidyList(graph, scope).length;
+    return `<div class="mind-tidy-wrap"><button type="button" class="mind-btn mind-btn-icon mind-tidy-btn${this.tidyBusy === `${scope.kind}:${scope.id}` ? ' is-busy' : ''}" data-action="tidy" data-scope="${scope.kind}:${scope.id}" aria-haspopup="dialog" aria-expanded="false" aria-label="Suggestions to organise this${n ? ` (${n})` : ''}" title="Suggestions">
+        <span class="mind-tidy-spin" aria-hidden="true"></span>${icon('tidy', 18, 1.8)}${n ? `<i class="mind-tidy-count">${n}</i>` : ''}</button>
+      <div class="mind-tidy" role="dialog" aria-label="Suggestions" hidden></div></div>`;
+  },
+  tidyList(graph, scope) {
+    const gone = new Set(dismissedRules(scope));
+    const rules = localSuggestions(graph, scope).filter(s => !gone.has(s.id));
+    const model = (cachedModel(graph, scope) || []).filter(s => !gone.has(s.id) && !rules.some(r => r.id === s.id));
+    return [...model, ...rules].slice(0, 8);
+  },
+  scopeFrom(button) { const [kind, id] = String(button.dataset.scope || '').split(':'); return { kind, id }; },
+  paintTidy(wrap, note = '') {
+    const btn = wrap.querySelector('.mind-tidy-btn'), panel = wrap.querySelector('.mind-tidy');
+    const scope = this.scopeFrom(btn), graph = readMind();
+    const list = this.tidyList(graph, scope);
+    const busy = btn.classList.contains('is-busy');
+    panel.innerHTML = `<div class="mind-tidy-head"><strong>Suggestions</strong><span>${busy ? 'Thinking…' : list.length ? `${list.length} to consider` : 'All tidy'}</span></div>
+      <div class="mind-tidy-list">${list.map((s, i) => `<div class="mind-tidy-item" style="--i:${i}"><div><strong>${esc(s.title)}</strong>${s.detail ? `<small>${esc(s.detail)}</small>` : ''}</div>
+        <div class="mind-tidy-acts"><button type="button" class="mind-btn mind-btn-primary" data-small data-tidy-apply="${esc(s.id)}">Apply</button><button type="button" class="mind-x" data-tidy-dismiss="${esc(s.id)}" aria-label="Dismiss">${icon('x', 13, 2.2)}</button></div></div>`).join('')
+        || `<p class="mind-tidy-empty">${busy ? 'Looking at how this is organised…' : 'Nothing to change here.'}</p>`}</div>
+      ${note ? `<p class="mind-tidy-note">${esc(note)}</p>` : ''}
+      <div class="mind-tidy-foot"><button type="button" class="mind-btn mind-btn-quiet" data-small data-tidy-refresh ${busy ? 'disabled' : ''}>${icon('tidy', 14, 2)}<span>Ask again</span></button></div>`;
+    const n = list.length, count = btn.querySelector('.mind-tidy-count');
+    if (n && !count) btn.insertAdjacentHTML('beforeend', `<i class="mind-tidy-count">${n}</i>`); else if (count) { if (n) count.textContent = n; else count.remove(); }
+  },
+  async askTidy(wrap, force = false) {
+    const btn = wrap.querySelector('.mind-tidy-btn'), scope = this.scopeFrom(btn), key = `${scope.kind}:${scope.id}`;
+    const graph = readMind();
+    if (!force && cachedModel(graph, scope)) return;
+    if (this.tidyBusy === key) return;
+    this.tidyBusy = key; btn.classList.add('is-busy'); btn.setAttribute('aria-busy', 'true');
+    this.paintTidy(wrap);
+    let note = '';
+    try {
+      const { gatewayTurn } = await import('../lib/model-gateway.js');
+      const found = await modelSuggestions(graph, scope, { turn: gatewayTurn });
+      storeModel(readMind(), scope, found);
+    } catch (error) {
+      note = /sign in|auth|401|session/i.test(error?.message || '') ? 'Sign in for smarter suggestions; these come from simple rules.' : 'Could not reach the Assistant just now; these come from simple rules.';
+    } finally {
+      if (this.tidyBusy === key) this.tidyBusy = null;
+      const live = this.container.querySelector(`.mind-tidy-btn[data-scope="${key}"]`)?.closest('.mind-tidy-wrap');
+      if (live) { const b = live.querySelector('.mind-tidy-btn'); b.classList.remove('is-busy'); b.removeAttribute('aria-busy'); this.paintTidy(live, note); }
+    }
   },
   capture(formOrPlaceholder) {
     if (typeof formOrPlaceholder !== 'string') return this.saveCapture(formOrPlaceholder);
@@ -358,8 +411,8 @@ export default {
     if (this.filter !== 'all' && !kinds.includes(this.filter)) this.filter = 'all';
     const shown = this.filter === 'all' ? others : others.filter(e => e.type === this.filter);
     const manual = room.mode === 'manual';
-    const actions = `${manual ? this.button('new-entity', 'Add thing', 'plus', { primary: true }) + this.button('place-existing', 'Place existing', 'place_in') : ''}${this.menu([
-      ...(manual ? [['new-desk', 'New desk', 'desk']] : []), ['rename-room', 'Rename room', 'edit'], ['delete-room', 'Delete room', 'trash', true]])}`;
+    const actions = `${manual ? this.button('new-entity', 'Add thing', 'plus', { primary: true }) + this.button('place-existing', 'Place existing', 'place_in', { attrs: 'data-compact' }) : ''}${this.menu([
+      ...(manual ? [['new-desk', 'New desk', 'desk']] : []), ['rename-room', 'Rename room', 'edit'], ['delete-room', 'Delete room', 'trash', true]], this.tidyButton(graph, { kind: 'room', id: room.id }))}`;
     return `<div class="mind-page">
       ${this.head({ ico: manual ? 'room' : 'smart', hue: roomHue(room.id), kicker: manual ? 'Room' : 'Smart room · fills itself', title: room.name, meta: `${count(others.length)} ${others.length === 1 ? 'thing' : 'things'}${desks.length ? ` · ${plural(desks.length, 'desk')}` : ''}`, actions })}
       ${manual ? this.capture(`Add to ${room.name}…`) : ''}
@@ -384,7 +437,7 @@ export default {
 
   deskView(graph, desk) {
     const children = this.deskItems(graph, desk);
-    const actions = `${this.button('new-entity', 'Add thing', 'plus', { primary: true })}${this.button('place-existing', 'Place existing', 'place_in')}${this.menu([['edit-desk', 'Edit desk', 'edit'], ['delete-entity', 'Delete desk', 'trash', true]])}`;
+    const actions = `${this.button('new-entity', 'Add thing', 'plus', { primary: true })}${this.button('place-existing', 'Place existing', 'place_in', { attrs: 'data-compact' })}${this.menu([['edit-desk', 'Edit desk', 'edit'], ['delete-entity', 'Delete desk', 'trash', true]], this.tidyButton(graph, { kind: 'desk', id: desk.id }))}`;
     return `<div class="mind-page">
       ${this.head({ ico: 'desk', hue: metaOf('Desk').hue, kicker: 'Desk', title: desk.name, meta: `${count(children.length)} ${children.length === 1 ? 'thing' : 'things'} gathered here`, actions })}
       <div class="mind-objects">${children.map((e, i) => this.object(e, i, graph)).join('') || '<p class="mind-empty" data-key="empty">Place a note, person, project or idea on this desk.</p>'}</div>
@@ -402,7 +455,7 @@ export default {
     const relLabel = (r) => (r.type === 'contains' ? (r.from === entity.id ? 'Holds' : 'On desk') : r.type[0].toUpperCase() + r.type.slice(1));
     const meta = `${count(links.filter(r => r.type !== 'contains').length)} connections${rooms.length ? ` · in ${rooms.map(r => esc(r.name)).join(', ')}` : ''} · updated ${ago(entity.updatedAt)}`;
     return `<div class="mind-page mind-thing">
-      ${this.head({ ico: m.icon, hue: m.hue, kicker: `${esc(entity.type)}${entity.properties?.origin === 'assistant' ? ' · remembered by the Assistant' : ''}`, title: entity.name, meta })}
+      ${this.head({ ico: m.icon, hue: m.hue, kicker: `${esc(entity.type)}${entity.properties?.origin === 'assistant' ? ' · remembered by the Assistant' : ''}`, title: entity.name, meta, actions: this.tidyButton(graph, { kind: 'thing', id: entity.id }) })}
       <div class="mind-thing-grid">
         <form data-entity-form class="mind-editor" data-id="${entity.id}">
           <label class="mind-field"><span>Name</span><input name="name" value="${esc(entity.name)}" required maxlength="120" autocomplete="off"></label>
@@ -666,7 +719,7 @@ export default {
   /* ---------------- actions ---------------- */
   closeMenus(except = null) {
     let closed = false;
-    this.container.querySelectorAll('.mind-menu:not([hidden])').forEach(menu => {
+    this.container.querySelectorAll('.mind-menu:not([hidden]), .mind-tidy:not([hidden])').forEach(menu => {
       if (menu === except) return;
       menu.hidden = true; closed = true;
       menu.previousElementSibling?.setAttribute('aria-expanded', 'false');
@@ -677,6 +730,28 @@ export default {
   async click(event) {
     const button = event.target.closest('button'); if (!button || !this.container.contains(button) || button.closest('.mind-sheet-wrap')) return;
     const d = button.dataset;
+    if (d.action === 'tidy') {
+      const wrap = button.closest('.mind-tidy-wrap'), panel = wrap.querySelector('.mind-tidy');
+      const open = panel.hidden;
+      this.closeMenus();
+      panel.hidden = !open; button.setAttribute('aria-expanded', String(open));
+      if (open) { this.paintTidy(wrap); this.askTidy(wrap); }
+      return;
+    }
+    if (d.tidyApply || d.tidyDismiss || d.tidyRefresh !== undefined) {
+      const wrap = button.closest('.mind-tidy-wrap'), btn = wrap.querySelector('.mind-tidy-btn'), scope = this.scopeFrom(btn);
+      if (d.tidyRefresh !== undefined) return this.askTidy(wrap, true);
+      if (d.tidyDismiss) { dismissSuggestion(scope, d.tidyDismiss); return this.paintTidy(wrap); }
+      const item = this.tidyList(readMind(), scope).find(s => s.id === d.tidyApply);
+      if (!item) return this.paintTidy(wrap);
+      try {
+        const said = applySuggestion(item, scope);
+        await this.draw('update');
+        const again = this.container.querySelector(`.mind-tidy-btn[data-scope="${scope.kind}:${scope.id}"]`)?.closest('.mind-tidy-wrap');
+        if (again) { again.querySelector('.mind-tidy').hidden = false; again.querySelector('.mind-tidy-btn').setAttribute('aria-expanded', 'true'); this.paintTidy(again, said); }
+      } catch (error) { this.paintTidy(wrap, error.message); }
+      return;
+    }
     if (d.kind) {
       const picker = button.closest('[data-kindpick]'), input = picker.querySelector('[data-kind-input]');
       input.value = d.kind; this.paintKinds(picker);
@@ -862,6 +937,7 @@ export default {
     this.motion?.destroy();
     this.unlight?.();
     this.container?.querySelector('.mind-sheet-wrap')?.remove();
+    document.removeEventListener('pointerdown', this.onDocDown, true);
     this.container?.removeEventListener('focusin', this.onFocusIn);
     this.container?.removeEventListener('focusout', this.onFocusOut);
     this.container?.removeEventListener('click', this.onClick);

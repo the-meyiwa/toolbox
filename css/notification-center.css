@@ -71,3 +71,8 @@
 @media (prefers-reduced-motion: reduce) {
   .header-notif-panel.notif-panel, .notif-list .notif-item, .notif-empty-mark, .notif-count { animation: none !important; transition-duration: 1ms !important; }
 }
+
+/* Newsletters from the owner: tap to read in full. */
+.notif-panel .notif-item[data-kind="newsletter"] .notif-item-msg { -webkit-line-clamp: 3; }
+.notif-panel .notif-item[data-kind="newsletter"].is-expanded .notif-item-msg { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; }
+.notif-panel .notif-item[data-kind="newsletter"] .notif-icon { color: var(--text); }

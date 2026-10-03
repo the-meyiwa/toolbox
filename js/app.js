@@ -57,6 +57,7 @@ import { initMessageNotifications } from './lib/message-notifications.js';
 import { installSessionKeeper } from './lib/session-keeper.js';
 import { startReminderClock } from './lib/reminders.js';
 import { startAutomationClock } from './lib/automations.js';
+import { keepToolWork } from './lib/tool-state.js';
 
 installSessionKeeper();
 // Private tools: known before anything renders, so the right tools are on screen at once.
@@ -70,6 +71,7 @@ installAdminAccess();
 let currentToolId = null;
 let toolNavigationVersion = 0;
 let currentToolInstance = null;
+let toolWork = null;              // keeps what is typed, picked and opened in the open tool (lib/tool-state.js)
 let currentToolObj = null;
 let currentSession = null;
 let currentPage = 'home';
@@ -552,6 +554,9 @@ function teardownTool() {
   unmountSaved = null;
     currentSession?.dispose();
   currentSession = null;
+  // Saved before the tool tears down its page.
+  try { toolWork?.detach(); } catch (err) { console.error('could not keep the tool\'s work', err); }
+  toolWork = null;
   try { currentToolInstance?.destroy?.(); }
   catch (err) { console.error('tool failed to clean up', err); }
   currentToolInstance = null;
@@ -685,6 +690,9 @@ async function openTool(id, routeState = {}) {
     unmountArtifacts = mountArtifactStrip(viewportContent, {
       tool, instance: currentToolInstance, incoming,
     });
+
+    // Work left here last time comes back (unless the tool was opened with something new to work on).
+    toolWork = keepToolWork({ toolId: id, root: viewportContent, instance: currentToolInstance, skipRestore: !!incoming || window.location.hash.includes('?') || Object.keys(routeState).length > 0 });
 
     renderRelated(tool);
     tidyOutputs(viewportContent);
@@ -1283,20 +1291,23 @@ for (const id of ['home-tool-count']) {
 const onlineCount = $('home-online-count');
 if (onlineCount) onlineCount.textContent = `${PUBLIC_TOOLS.length - OFFLINE_TOOLS.length}`;
 
+// "Start fresh" (tool menu): the open tool is opened again with nothing kept.
+window.addEventListener('toolbox:reopen-tool', (e) => { if (currentPage === 'tool' && currentToolId === e.detail?.id) openTool(currentToolId); });
+
 /* Shortcuts under the Home search: the person's own choice from Settings, or the most used. */
 function renderQuickRow() {
   const quickRow = $('home-quick');
   if (!quickRow) return;
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   const tools = homeShortcutTools(getVisibleTools({ isMobile }));
-  // Large icons only (Settings → General): the name stays for screen readers, hover and long-press.
+  // Icons only (Settings → General): no visible label; the name stays for screen readers.
   const iconsOnly = getSetting('homeShortcutStyle') === 'icons';
   quickRow.dataset.style = iconsOnly ? 'icons' : 'text';
   // Even rows: 5 or 6 icons make 3 and 3 on a phone, 7 or 8 make 4 and 4.
   const n = tools.length;
   quickRow.style.setProperty('--qcols', String(isMobile ? (n <= 4 ? n : n <= 6 ? 3 : 4) : (n <= 6 ? n : 4)));
   quickRow.innerHTML = tools.map((t, i) => iconsOnly
-    ? `<a class="home-quick-item lp-chip" href="#${t.id}" style="--k:${i}" aria-label="${escapeHtml(t.name)}" data-label="${escapeHtml(t.name)}">
+    ? `<a class="home-quick-item lp-chip" href="#${t.id}" style="--k:${i}" aria-label="${escapeHtml(t.name)}">
         <span class="home-quick-icon">${t.icon}</span>
       </a>`
     : `<a class="home-quick-item lp-chip" href="#${t.id}" style="--k:${i}">
@@ -1342,6 +1353,8 @@ installHeaderMenu();
 initMessageNotifications();
 startReminderClock();
 startAutomationClock();
+// Newsletters from the owner (Toolbox Admin → Newsletter) arrive in notifications while they are live.
+import('./lib/broadcasts.js').then(m => m.startBroadcasts()).catch(() => {});
 // Signed-in visitors usually ask the Assistant something: wake its service early, off the critical path.
 if (getCurrentUser()) (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(() => {
   import('./lib/model-gateway.js').then(m => m.warmGateway()).catch(() => {});

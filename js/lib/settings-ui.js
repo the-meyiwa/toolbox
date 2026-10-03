@@ -62,6 +62,7 @@ const ICONS = {
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   download: '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
   upload: '<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
 };
@@ -599,6 +600,12 @@ function renderPreferencesSettings() {
           ${[[12, 'Compact · 12'], [13, 'Default · 13'], [14, 'Medium · 14'], [16, 'Large · 16']].map(([v, l]) => `<option value="${v}" ${fs === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>` })}
     </div>`)}
+    ${section('Tools', '', `<div class="stg-card">
+      ${row({ title: 'Keep work in tools', hint: 'What you type, the files you open and the results you get stay in each tool when you leave and come back. Kept on this device only.', forId: 'pref-opt-keepwork', control: switchInput('pref-opt-keepwork', s.keepToolWork !== false) })}
+      <button type="button" class="stg-row stg-row-link" id="btn-clear-toolwork">
+        <span class="stg-row-copy"><span class="stg-row-title">Clear kept work</span><span class="stg-row-hint" id="stg-toolwork-msg">Every tool starts fresh next time</span></span>
+        <span class="stg-row-control">${icon('trash', 17)}</span></button>
+    </div>`)}
     ${section('Feedback', '', `<div class="stg-card">
       ${row({ title: 'Haptics', hint: 'A light vibration on phones when you tap controls and switch views', forId: 'pref-opt-audio', control: switchInput('pref-opt-audio', s.hapticAudio !== false) })}
     </div>`)}
@@ -606,7 +613,7 @@ function renderPreferencesSettings() {
       ${row({ title: 'Style', hint: 'Show each shortcut as a large icon on its own, or with its name', tag: 'div', control: `
         <span class="stg-seg" role="radiogroup" aria-label="Shortcut style">
           <input type="radio" name="pref-sc-style" id="pref-sc-text" value="text" ${s.homeShortcutStyle !== 'icons' ? 'checked' : ''}><label for="pref-sc-text">Icon and name</label>
-          <input type="radio" name="pref-sc-style" id="pref-sc-icons" value="icons" ${s.homeShortcutStyle === 'icons' ? 'checked' : ''}><label for="pref-sc-icons">Large icons</label>
+          <input type="radio" name="pref-sc-style" id="pref-sc-icons" value="icons" ${s.homeShortcutStyle === 'icons' ? 'checked' : ''}><label for="pref-sc-icons">Icons only</label>
         </span>` })}
     </div><div class="stg-card stg-shortcuts" id="stg-home-shortcuts"></div>`, ' id="stg-shortcuts-section"')}
     ${section('Gestures', '', `<div class="stg-card">
@@ -622,6 +629,18 @@ function renderPreferencesSettings() {
   container.querySelector('#pref-opt-audio')?.addEventListener('change', (e) => updateSettings({ hapticAudio: e.target.checked }));
   container.querySelectorAll('input[name="pref-sc-style"]').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { updateSettings({ homeShortcutStyle: e.target.value }); flashSaved(); } }));
   container.querySelector('#pref-opt-swipe')?.addEventListener('change', (e) => updateSettings({ swipeGestures: e.target.checked }));
+  container.querySelector('#pref-opt-keepwork')?.addEventListener('change', (e) => {
+    updateSettings({ keepToolWork: e.target.checked });
+    // Off means nothing is kept: what was kept goes too.
+    if (!e.target.checked) import('./tool-state.js').then(m => m.clearToolState());
+  });
+  container.querySelector('#btn-clear-toolwork')?.addEventListener('click', async () => {
+    const m = await import('./tool-state.js');
+    await m.clearToolState();
+    const msg = container.querySelector('#stg-toolwork-msg');
+    if (msg) msg.textContent = 'Cleared. Every tool starts fresh next time.';
+    flashSaved();
+  });
   container.querySelector('#btn-install-app')?.addEventListener('click', () => { import('./install-app.js').then(m => m.openInstallGuide()); });
 }
 

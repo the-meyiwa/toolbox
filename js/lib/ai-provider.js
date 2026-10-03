@@ -16,6 +16,8 @@
    ============================================================ */
 
 import { fileInMind, readFact } from './mind-organizer.js';
+import { ownerContext } from './assistant/owner-profile.js';
+import { getCurrentUser } from './supabase.js';
 import { ASSISTANT_TOOL_DECLARATIONS, executeAssistantTool } from './assistant-tools.js';
 import { EXTRA_TOOL_DECLARATIONS, EXTRA_TOOL_NAMES, executeExtraTool } from './assistant/extra-tools.js';
 
@@ -928,7 +930,9 @@ export async function streamChatCompletion({
   };
   let persona = '';
   try { persona = scope === 'global' ? personaInstruction(getSettings().assistantPersona) : ''; } catch { persona = ''; }
-  const tail = `\n${environment}${memoryBlock}${mindBlock}${lifeBlock}${guidance}${hintBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
+  let ownerBlock = '';
+  try { ownerBlock = scope === 'global' ? ownerContext(getCurrentUser()) : ''; } catch { ownerBlock = ''; }
+  const tail = `\n${environment}${ownerBlock}${memoryBlock}${mindBlock}${lifeBlock}${guidance}${hintBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
   const deepNote = `\nMode: Deep thinking. ${MODE_GUIDANCE.reasoning}\n`;
   const systemFor = () => (scope === 'global'
     ? `${lane === 'focused' ? leanPromptFor(activeGroups || [], GROUP_PROMPTS) : systemPromptFor(activeGroups || [])}${tail}${lane === 'deep' && selectedMode !== 'reasoning' ? deepNote : ''}`

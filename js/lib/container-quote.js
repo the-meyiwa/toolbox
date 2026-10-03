@@ -172,6 +172,16 @@ export function buildQuote(state, rateBook, opts = {}) {
   const multi = Array.isArray(state.units);
   const units = multi ? state.units : [state];
   const allItems = units.flatMap(u => u.items || []);
+  // Nothing built yet: nothing to price but what the person added by hand (an empty site used to
+  // show delivery, design and per-job lines as if a container were on the way).
+  const nothingBuilt = multi && !units.length && !(state.site || []).length;
+  if (nothingBuilt) {
+    for (const c of (state.customLines || [])) {
+      if (removed.has(c.id)) continue;
+      lines.push(priceLine({ id: c.id, group: 'Additional items', name: c.name, unit: c.unit, coverage: null, qty: c.qty, wastage: c.wastage, rate: c.rate, labour: c.labour }));
+    }
+    return { quantities: q, lines, totals: totalsFor(lines, state.commercial) };
+  }
 
   for (const el of elements) {
     const chosen = spec[el.id];

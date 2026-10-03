@@ -34,6 +34,7 @@ const DEFAULTS = {
   grid: undefined,          // realism: draw the faint measuring grid (default off)
   ambientOcclusion: true,   // realism: GTAO when the device can afford it
   renderOnDemand: false,    // draw only when the camera, input or scene changes (call invalidate() after edits)
+  fog: null,                // realism: { near, far } in metres, to fade the floor into the backdrop sooner
 };
 
 /* Phones and tablets: a lighter quality tier. iOS reports neither
@@ -200,27 +201,39 @@ export class Viewer3D {
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.type = THREE.PCFShadowMap;
 
-    // Soft studio reflections so metal, paint and glass read as materials.
-    // (An enhancement: a limited WebGL implementation just renders without it.)
-    try {
-      const pmrem = new THREE.PMREMGenerator(r);
-      const room = new RoomEnvironment();
-      this._envTarget = pmrem.fromScene(room, 0.04);
-      room.traverse?.(n => { n.geometry?.dispose?.(); n.material?.dispose?.(); });
-      pmrem.dispose();
-      this.scene.environment = this._envTarget.texture;
-      this.scene.environmentIntensity = o.environment === 'studio' ? 0.55 : 0.4;
-    } catch { this._envTarget = null; }
+    // Soft studio reflections so metal, paint and glass read as materials. Built just after the page
+    // has painted (it is the slowest part of starting a viewer), and before the first frame is drawn,
+    // so the materials compile once, with it. (A limited WebGL renders without it.)
+    this._envReady = new Promise((resolve) => {
+      const build = () => {
+        if (this.disposed) return resolve();
+        try {
+          const pmrem = new THREE.PMREMGenerator(r);
+          const room = new RoomEnvironment();
+          // Reflections here are soft, so a small environment looks the same and builds several times faster.
+          this._envTarget = pmrem.fromScene(room, 0.04, 0.1, 100, { size: this.modestDevice ? 64 : 128 });
+          room.traverse?.(n => { n.geometry?.dispose?.(); n.material?.dispose?.(); });
+          pmrem.dispose();
+          this.scene.environment = this._envTarget.texture;
+          this.scene.environmentIntensity = o.environment === 'studio' ? 0.55 : 0.4;
+        } catch { this._envTarget = null; }
+        resolve();
+      };
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(build, { timeout: 250 }); else setTimeout(build, 30);
+    });
 
     // Sky dome: zenith to horizon to ground, so the model sits in a place, not a void.
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 16),
       new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false,
-        uniforms: { top: { value: new THREE.Color(pal.top) }, horizon: { value: new THREE.Color(pal.horizon) }, ground: { value: new THREE.Color(pal.ground) } },
+        // In a studio the backdrop must meet the (fogged) floor without a line, so it keeps its colours as given.
+        toneMapped: o.environment !== 'studio',
+        // Outdoors the sky darkens quickly above the horizon; a studio sweep curves up softly, with no line.
+        uniforms: { top: { value: new THREE.Color(pal.top) }, horizon: { value: new THREE.Color(pal.horizon) }, ground: { value: new THREE.Color(pal.ground) }, curve: { value: o.environment === 'studio' ? 1.35 : 0.55 } },
         vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; varying vec3 vDir;
-          void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(smoothstep(0.0, 0.6, h), 0.55)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
+        fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform float curve; varying vec3 vDir;
+          void main(){ float h = vDir.y; vec3 c = h > 0.0 ? mix(horizon, top, pow(smoothstep(0.0, 0.6, h), curve)) : mix(horizon, ground, smoothstep(0.0, 0.08, -h));
           gl_FragColor = vec4(c, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -294,6 +307,7 @@ export class Viewer3D {
         contact.position.y = 0.004;
         contact.renderOrder = 1;
         contact.name = '__contact';
+        contact.visible = false;          // shown once there is a model to sit under
         this.scene.add(contact);
         this.contactShadow = contact;
       } catch { this.contactShadow = null; }
@@ -338,6 +352,9 @@ export class Viewer3D {
     } catch { /* post-processing is an enhancement; plain rendering still works */ }
   }
 
+  /** Sizes the sun's shadow, the contact shadow and the fog to a box (for tools that place the camera themselves). */
+  fitEnvironment(box) { this._fitEnvironment(box); this._needsRender = true; }
+
   // Fit the sun's shadow box, the contact shadow and the fog to what is on show.
   _fitEnvironment(box) {
     if (!this.opts.realism || box.isEmpty()) return;
@@ -353,6 +370,7 @@ export class Viewer3D {
     Object.assign(cam, { left: -radius, right: radius, top: radius, bottom: -radius, near: 0.5, far: radius * 7 });
     cam.updateProjectionMatrix();
     if (this.contactShadow) {
+      this.contactShadow.visible = true;
       this.contactShadow.position.set(center.x, box.min.y > 0.5 ? 0.004 : Math.min(0.004, box.min.y + 0.004), center.z);
       this.contactShadow.scale.set(size.x * 1.35 + 0.8, size.z * 1.35 + 0.8, 1);
     }
@@ -360,7 +378,12 @@ export class Viewer3D {
     if (this.sky) this.sky.scale.setScalar(skyR);
     // The ground reaches the sky and the fog closes before its edge, so no rim ever shows.
     if (this.groundMesh) this.groundMesh.scale.setScalar(skyR * 0.98 / 400);
-    if (this.scene.fog) { this.scene.fog.near = radius * 6; this.scene.fog.far = Math.min(radius * 26 + 60, skyR * 0.85); }
+    if (this.scene.fog) {
+      // A tool can ask for a tighter studio fade (opts.fog = { near, far }); otherwise it scales with the model.
+      const f = this.opts.fog;
+      this.scene.fog.near = f?.near ?? radius * 6;
+      this.scene.fog.far = f?.far ?? Math.min(radius * 26 + 60, skyR * 0.85);
+    }
     if (this.aoPass) this.aoPass.updateGtaoMaterial({ radius: Math.min(1.2, Math.max(0.25, radius * 0.06)) });
   }
 
@@ -588,6 +611,8 @@ export class Viewer3D {
     const box = new THREE.Box3();
     target.updateMatrixWorld(true);
     target.traverse(o => { if (o.isMesh && o.visible && !o.name.startsWith('__')) box.expandByObject(o); });
+    // Nothing on show: no shadow pooling under nothing.
+    if (this.contactShadow) this.contactShadow.visible = !box.isEmpty();
     if (box.isEmpty()) return;
 
     const size   = box.getSize(new THREE.Vector3());
@@ -668,8 +693,23 @@ export class Viewer3D {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Compiles what `object` needs before it is shown (in parallel where the browser can), so adding
+   *  a big model does not freeze the page while its shaders build. */
+  async prepare(object = this.scene) {
+    try {
+      if (typeof this.renderer.compileAsync === 'function') await this.renderer.compileAsync(object, this.camera, object === this.scene ? null : this.scene);
+    } catch { /* it compiles on first draw instead */ }
+    this._needsRender = true;
+  }
+
   _tick() {
     if (this.disposed) return;
+    // The first frame waits for its shaders to compile off the main thread instead of blocking on them.
+    if (!this._warmed) {
+      if (!this._warming) this._warming = Promise.resolve(this._envReady).then(() => this.prepare()).finally(() => { this._warmed = true; });
+      this.controls.update();
+      return;
+    }
     const moved = this.controls.update();
     if (this.opts.renderOnDemand && !moved && !this._needsRender && !this.controls.autoRotate
       && !this._pointerMoved && performance.now() > this._activeUntil) return;

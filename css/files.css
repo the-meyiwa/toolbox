@@ -1155,3 +1155,13 @@
   .sv-grid-glyph svg { width: 48px; height: 48px; }
 }
 @media (prefers-reduced-motion: reduce) { .sv-grid-icon { transition: none; } }
+
+/* Drag a box over files to select them (mouse and pen). */
+.sv-marquee {
+  position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; will-change: transform, width, height;
+  border: 1px solid color-mix(in srgb, var(--text, #111) 34%, transparent);
+  background: color-mix(in srgb, var(--text, #111) 6%, transparent);
+  border-radius: 6px;
+}
+.is-marquee, .is-marquee * { user-select: none !important; -webkit-user-select: none !important; }
+.is-marquee .sv-item { transition: none !important; }

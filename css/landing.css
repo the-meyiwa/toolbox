@@ -126,14 +126,6 @@
 .lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:focus-visible { transform: translateY(-4px); border-color: var(--line-control); background: var(--surface); box-shadow: 0 1px 2px #0000000a, 0 22px 34px -18px #00000066; }
 .lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:hover .home-quick-icon { transform: scale(1.1); }
 .lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:active { transform: translateY(-1px) scale(.96); transition-duration: .12s; }
-.lp .home-quick[data-style="icons"] .home-quick-item::after {
-  content: attr(data-label); position: absolute; left: 50%; top: calc(100% + 8px); z-index: 5; padding: 4px 9px; border-radius: 9px;
-  background: var(--ink); color: var(--text-inverse); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; pointer-events: none;
-  opacity: 0; transform: translate(-50%, -4px); transition: opacity .2s ease, transform .35s var(--lp-glide);
-}
-.lp .home-quick[data-style="icons"] .home-quick-item:hover::after,
-.lp .home-quick[data-style="icons"] .home-quick-item:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
-@media (hover: none) { .lp .home-quick[data-style="icons"] .home-quick-item::after { display: none; } }
 
 /* ---------- responsive ---------- */
 @media (max-width: 760px) {

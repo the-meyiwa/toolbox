@@ -41,10 +41,12 @@ begin
     'public.my_admin_access()', 'public.admin_overview()', 'public.admin_list_users(text,integer,integer)',
     'public.admin_list_contributions(integer,integer)', 'public.admin_list_grants()',
     'public.admin_grant_tool(text,text)', 'public.admin_revoke_tool(text,uuid)',
+    'public.admin_send_broadcast(text,text,text)', 'public.admin_list_broadcasts(integer)',
+    'public.admin_withdraw_broadcast(uuid)', 'public.mark_broadcast_seen(uuid)',
     'toolbox_private.is_admin_owner()', 'toolbox_private.require_owner()'] loop
     if to_regprocedure(fn) is null then missing := missing || fn; end if;
   end loop;
-  if cardinality(missing) = 0 then status := 'OK'; detail := 'All 9 functions exist'; fix := null;
+  if cardinality(missing) = 0 then status := 'OK'; detail := 'All 13 functions exist'; fix := null;
   else status := 'FAIL'; detail := 'Missing: ' || array_to_string(missing, ', '); fix := 'Run the whole of supabase/admin.sql again'; end if;
   return next;
 

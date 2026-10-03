@@ -404,113 +404,50 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   --c-line: color-mix(in srgb, hsl(var(--hue) 62% var(--ast-l)) 32%, var(--line));
 }
 
-/* ---------- empty state: the question at the centre, suggestions in orbit ---------- */
-.ast-thread:has(> .ast-empty) { max-width: 1120px; }
-.ast-empty { margin-block: auto; width: 100%; padding: var(--space-2) 0 var(--space-4); }
-.ast-stage {
-  position: relative; isolation: isolate; overflow: hidden;
-  display: flex; flex-direction: column; align-items: center; gap: 22px;
-  padding: 30px 16px 16px;
-  border: 1px solid var(--line); border-radius: 28px;
-  background:
-    radial-gradient(color-mix(in srgb, var(--ink) 8%, transparent) 1px, transparent 1.4px) 0 0 / 24px 24px,
-    radial-gradient(ellipse at 50% 40%, var(--surface), var(--surface-2) 80%);
-}
-.ast-stage::before, .ast-stage::after {
-  content: ''; position: absolute; z-index: -1; pointer-events: none; border-radius: 50%;
-  border: 1px dashed color-mix(in srgb, var(--ink) 13%, transparent);
-  left: 50%; top: 50%; width: 560px; height: 560px; margin: -280px 0 0 -280px;
-  transform: scale(.2); opacity: 0;
-  transition: transform 1.4s var(--ast-glide), opacity 1s ease;
-}
-.ast-stage::after { width: 340px; height: 340px; margin: -170px 0 0 -170px; border-style: solid; border-color: color-mix(in srgb, var(--ink) 7%, transparent); transition-delay: .18s; }
-.ast-stage.is-drawn::before, .ast-stage.is-drawn::after { transform: scale(1); opacity: 1; }
-.ast-tethers { display: none; }
-
-.ast-core { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 470px; text-align: center; }
+/* ---------- empty state: open, quiet, centred ----------
+   A greeting, one line under it and four suggestions in a row. No card, no rings, no tethers:
+   the page itself is the canvas, and the composer below is where the eye goes next. */
+.ast-thread:has(> .ast-empty) { max-width: 760px; }
+.ast-empty { margin-block: auto; width: 100%; padding: var(--space-6) 0; }
+.ast-hello { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.ast-core { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 560px; text-align: center; }
 .ast-empty-mark {
-  display: grid; place-items: center; width: 50px; height: 50px; border-radius: 16px;
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; margin-bottom: 18px;
   background: var(--ink); color: var(--text-inverse);
-  box-shadow: 0 0 0 9px color-mix(in srgb, var(--ink) 5%, transparent), var(--shadow-2);
 }
-.ast-empty-kicker {
-  display: inline-flex; align-items: center; gap: 8px; margin-top: 16px;
-  font-size: 11.5px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-2);
-}
-.ast-empty-kicker i { width: 7px; height: 7px; border-radius: 50%; background: var(--success, #1f9d55); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success, #1f9d55) 22%, transparent); animation: ast-breathe 2.4s var(--ease-in-out) infinite; }
-.ast-signin .ast-empty-kicker i { background: var(--text-3); box-shadow: 0 0 0 3px var(--tint); animation: none; }
-.ast-empty-title { margin-top: 6px; font-size: 30px; line-height: 36px; font-weight: 650; letter-spacing: -.03em; text-wrap: balance; }
-.ast-empty-sub { margin-top: 8px; font-size: 15px; line-height: 23px; color: var(--text-2); text-wrap: pretty; }
+.ast-empty-title { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15; font-weight: 650; letter-spacing: -.035em; text-wrap: balance; }
+.ast-empty-sub { margin-top: 10px; font-size: 15px; line-height: 23px; color: var(--text-2); text-wrap: pretty; }
 .ast-signin .btn { margin-top: var(--space-6); }
 
-.ast-orbit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; }
-.ast-sug {
-  position: relative; overflow: hidden; text-align: left;
-  display: flex; align-items: center; gap: 11px;
-  min-width: 0; padding: 12px 14px 12px 15px;
-  border: 1px solid var(--line); border-radius: 16px;
-  background: linear-gradient(160deg, var(--c-soft, var(--surface)), var(--surface) 72%);
-  color: var(--text); box-shadow: 0 1px 2px #0000000a;
-  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  transition: transform .25s ease-out, border-color .2s ease, box-shadow .3s ease;
+.ast-pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 640px; }
+.ast-sug.ast-pill {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 8px;
+  height: 38px; padding: 0 14px 0 10px; border-radius: 999px; z-index: 0;
+  border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
+  font: inherit; cursor: pointer; text-align: left;
+  transition: background-color .2s ease, border-color .2s ease, transform .15s ease;
 }
-/* The coloured edge and the light that follows the pointer. */
-.ast-sug::after { content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, var(--ink)); transition: top .3s var(--ast-glide), bottom .3s var(--ast-glide); }
-.ast-sug::before {
+.ast-pill::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .3s ease;
-  background: radial-gradient(220px circle at var(--gx, 50%) var(--gy, 50%), var(--c-soft, var(--tint)), transparent 65%);
+  background: radial-gradient(120px circle at var(--gx, 50%) var(--gy, 50%), var(--c-soft, var(--tint)), transparent 70%);
 }
-.ast-sug { z-index: 0; }
-.ast-sug:hover { border-color: var(--c-line, var(--line-control)); box-shadow: 0 18px 40px -24px #00000066; transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px); }
-.ast-sug:hover::before { opacity: 1; }
-.ast-sug:hover::after { top: 6px; bottom: 6px; }
-.ast-sug:active { transform: scale(.97); transition-duration: .1s; }
-.ast-sug:focus-visible { outline: 2px solid var(--c, var(--ink)); outline-offset: 2px; }
-.ast-sug-icon {
-  display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 11px;
-  background: var(--surface); color: var(--c, var(--text));
-  box-shadow: inset 0 0 0 1px var(--c-line, var(--line));
-  transition: transform .35s var(--ast-spring);
-}
-.ast-sug:hover .ast-sug-icon { transform: scale(1.08) rotate(-4deg); }
-.ast-sug-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ast-sug-text strong { font-size: 13.5px; line-height: 18px; font-weight: 650; letter-spacing: -.005em; }
-.ast-sug-text small { font-size: 12.5px; line-height: 17px; color: var(--text-2); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ast-pill:hover { border-color: var(--line-control); }
+.ast-pill:hover::before { opacity: 1; }
+.ast-pill:active { transform: scale(.97); }
+.ast-pill:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ast-pill .ast-sug-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; color: var(--c, var(--text)); }
+.ast-pill .ast-sug-text strong { font-size: 13.5px; line-height: 18px; font-weight: 550; white-space: nowrap; }
 /* A chosen suggestion on its way to the composer. */
 .ast-sug-ghost { position: absolute; z-index: 60; margin: 0; pointer-events: none; transform-origin: 0 0; box-shadow: var(--shadow-3); }
 
-/* Wide enough: the suggestions go into orbit around the greeting. */
-@container astcol (min-width: 860px) {
-  .ast-stage.has-orbit { display: grid; place-items: center; min-height: 500px; padding: 40px 0; }
-  .ast-stage.has-orbit .ast-core { z-index: 2; width: min(380px, 37%); }
-  .ast-stage.has-orbit .ast-core::before {
-    content: ''; position: absolute; z-index: -1; inset: -16% -14%; pointer-events: none;
-    background: radial-gradient(closest-side, var(--surface) 60%, color-mix(in srgb, var(--surface) 70%, transparent) 80%, transparent);
-  }
-  .ast-stage.has-orbit .ast-tethers { display: block; position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
-  .ast-tethers line { stroke: hsl(var(--hue) 62% var(--ast-l)); stroke-width: 1.4; stroke-dasharray: 4 5; vector-effect: non-scaling-stroke; opacity: 0; transition: opacity .9s ease; }
-  .ast-tethers line.drawn { opacity: .5; }
-  .ast-stage.has-orbit::before { width: 76%; height: 80%; left: 12%; top: 10%; margin: 0; }
-  .ast-stage.has-orbit::after { width: 44%; height: 60%; left: 28%; top: 20%; margin: 0; }
-  .ast-stage.has-orbit .ast-orbit { position: absolute; inset: 0; z-index: 3; display: block; pointer-events: none; }
-  .ast-stage.has-orbit .ast-sug {
-    position: absolute; pointer-events: auto; width: clamp(164px, 19%, 200px); min-height: 96px; box-sizing: border-box;
-    left: calc(50% + var(--x) - clamp(82px, 9.5%, 100px)); top: calc(50% + var(--y) - 48px);
-    flex-direction: column; align-items: flex-start; gap: 9px; padding: 13px 14px 12px;
-    border-radius: 18px;
-  }
-  .ast-stage.has-orbit .ast-sug-text small { white-space: normal; }
-  .ast-stage:not(.has-orbit) { padding: 56px 24px 48px; }
-}
 @container astcol (max-width: 520px) {
-  .ast-stage { padding: 24px 12px 12px; border-radius: 22px; }
-  .ast-stage::before, .ast-stage::after { display: none; }
-  .ast-orbit { grid-template-columns: 1fr; gap: 8px; }
-  .ast-empty-title { font-size: 24px; line-height: 30px; }
+  .ast-empty { padding: var(--space-4) 0; }
+  .ast-hello { gap: 22px; }
+  .ast-empty-title { font-size: 25px; }
   .ast-empty-sub { font-size: 14px; line-height: 21px; }
-  .ast-sug { padding: 10px 12px; }
-  .ast-sug-icon { width: 30px; height: 30px; border-radius: 10px; }
-  .ast-sug-text strong { font-size: 13px; line-height: 17px; }
+  .ast-pills { gap: 6px; }
+  .ast-sug.ast-pill { height: 36px; padding: 0 12px 0 9px; }
+  .ast-pill .ast-sug-text strong { font-size: 13px; }
 }
 @container astcol (max-width: 520px) {
   .ast-thread { padding-left: var(--space-4); padding-right: var(--space-4); gap: 24px; }
@@ -1041,7 +978,6 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-conv.is-new { animation: ast-in-left .42s var(--ast-glide) both; }
 /* Empty state: the mark lands, the greeting rises, then the orbit emerges (js: emerge()). */
 .ast-empty-mark { animation: ast-glyph-in .6s var(--ast-spring) both; }
-.ast-empty-kicker { animation: ast-fade .5s ease .1s both; }
 .ast-empty-title { animation: ast-in-up .6s var(--ast-glide) .12s both; }
 .ast-empty-sub { animation: ast-in-up .6s var(--ast-glide) .2s both; }
 .ast-signin .btn { animation: ast-in-up .6s var(--ast-glide) .28s both; }

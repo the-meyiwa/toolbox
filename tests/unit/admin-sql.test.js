@@ -112,3 +112,37 @@ test('the migration can be run again', async () => {
   const rows = (await db.query('select count(*)::int as n from toolbox_private.admin_owners')).rows;
   assert.equal(rows[0].n, 3);
 });
+
+test('newsletters: only the owner sends; everyone reads them for 5 days; withdrawn ones stop', async () => {
+  const db = await database();
+  const owner = await user(db, 'meyigbenee@icloud.com');
+  const ada = await user(db, 'ada@lovelace.dev', { username: 'ada' });
+
+  await assert.rejects(as(db, ada, "select * from public.admin_send_broadcast('Hi', 'Spam')"), /Only the Toolbox owner/);
+  await assert.rejects(as(db, null, "select * from public.admin_send_broadcast('Hi', 'Spam')"), /permission denied/);
+  const [sent] = await as(db, owner, "select * from public.admin_send_broadcast(' New in Toolbox ', 'Mind now files things for you.', '#mind')");
+  assert.equal(sent.title, 'New in Toolbox');
+  assert.equal(Math.round((new Date(sent.expires_at) - new Date(sent.created_at)) / 86400000), 5);
+  await assert.rejects(as(db, owner, "select * from public.admin_send_broadcast('x', 'y', 'javascript:alert(1)')"), /check/);
+
+  // Everyone (signed in or not) reads live newsletters, and cannot write them.
+  assert.equal((await as(db, null, 'select * from public.toolbox_broadcasts')).length, 1);
+  assert.equal((await as(db, ada, 'select * from public.toolbox_broadcasts')).length, 1);
+  await assert.rejects(as(db, ada, "insert into public.toolbox_broadcasts(title, body) values('x', 'y')"), /permission denied/);
+
+  await as(db, ada, 'select public.mark_broadcast_seen($1)', [sent.id]);
+  await as(db, ada, 'select public.mark_broadcast_seen($1)', [sent.id]);
+  let [row] = await as(db, owner, 'select * from public.admin_list_broadcasts()');
+  assert.equal(Number(row.seen), 1);
+
+  // Older than 5 days: no longer delivered.
+  await db.query("update public.toolbox_broadcasts set expires_at = now() - interval '1 minute'");
+  assert.equal((await as(db, ada, 'select * from public.toolbox_broadcasts')).length, 0);
+  await db.query("update public.toolbox_broadcasts set expires_at = now() + interval '1 day'");
+
+  const [{ admin_withdraw_broadcast: ok }] = await as(db, owner, 'select public.admin_withdraw_broadcast($1)', [sent.id]);
+  assert.equal(ok, true);
+  assert.equal((await as(db, ada, 'select * from public.toolbox_broadcasts')).length, 0);
+  [row] = await as(db, owner, 'select * from public.admin_list_broadcasts()');
+  assert.ok(row.withdrawn_at);
+});

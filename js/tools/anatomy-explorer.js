@@ -139,15 +139,17 @@ export default {
     container.innerHTML = `
       <div class="t3d-loading"><div class="t3d-spinner"></div><p>Loading the anatomy viewer…</p></div>`;
 
-    let THREE, Viewer3D, GLTFLoader, DRACOLoader, index;
+    let THREE, Viewer3D, GLTFLoader, DRACOLoader, index, withTissueShading, tissueLook;
     try {
-      const [viewerMod, gltfMod, dracoMod, indexRes] = await Promise.all([
+      const [viewerMod, gltfMod, dracoMod, indexRes, matMod] = await Promise.all([
         import('../lib/viewer3d.js'),
         import('three/examples/jsm/loaders/GLTFLoader.js'),
         import('three/examples/jsm/loaders/DRACOLoader.js'),
         fetch(`${BASE}index.json`),
+        import('../lib/render-materials.js'),
       ]);
       ({ Viewer3D, THREE } = viewerMod);
+      ({ withTissueShading, tissueLook } = matMod);
       ({ GLTFLoader }      = gltfMod);
       ({ DRACOLoader }     = dracoMod);
       if (!indexRes.ok) throw new Error(`anatomy index missing (HTTP ${indexRes.status})`);
@@ -272,7 +274,12 @@ export default {
     /* ── scene ───────────────────────────────────────────────────── */
 
     const mount  = container.querySelector('#an-canvas');
-    const viewer = new Viewer3D(mount, { background: 0x000000, ground: false, fov: 40 });
+    // The same renderer as the Container Builder: filmic tone mapping, soft studio reflections,
+    // ambient occlusion in the creases (on capable devices) and a contact shadow under the feet,
+    // with tissue shading on every system (lib/render-materials.js).
+    // A studio sweep, not a landscape: the floor melts into the backdrop a few metres away.
+    const viewer = new Viewer3D(mount, { realism: true, environment: 'studio', dark: true, ground: true, grid: false, fov: 40, fog: { near: 2.4, far: 9 } });
+    viewer.fitEnvironment(new THREE.Box3(new THREE.Vector3(-0.45, 0, -0.3), new THREE.Vector3(0.45, 1.8, 0.3)));
     this._viewer = viewer;
 
     const dracoLoader = new DRACOLoader().setDecoderPath(DRACO);
@@ -328,17 +335,19 @@ export default {
 
       // Create shared materials for this system once
       if (!systemMats[key]) {
-        systemMats[key] = new THREE.MeshStandardMaterial({
+        const look = tissueLook(key);
+        const make = () => withTissueShading(new THREE.MeshStandardMaterial({
           color: new THREE.Color(...meta.color),
-          roughness: 0.72,
-          metalness: 0.02,
+          roughness: look.roughness,
+          metalness: look.metalness,
           side: THREE.DoubleSide,
-        });
-        hoverMat[key] = systemMats[key].clone();
+        }), look.shading);
+        systemMats[key] = make();
+        hoverMat[key] = make();
         hoverMat[key].emissive = new THREE.Color(0x404040);
-        highlightMat[key] = systemMats[key].clone();
+        highlightMat[key] = make();
         highlightMat[key].emissive = new THREE.Color(0x0ea5e9);
-        contextMat[key] = systemMats[key].clone();
+        contextMat[key] = make();
         contextMat[key].transparent = true;
         contextMat[key].opacity = 0.16;
         contextMat[key].depthWrite = false;
@@ -373,6 +382,8 @@ export default {
         });
         viewer.registerPickable(child);
       }
+      // Its shaders compile before it appears (in parallel where the browser allows), not on the first frame.
+      await viewer.prepare(group);
       root.add(group);
       loaded.set(key, group);
       hideProgress();

@@ -52,8 +52,56 @@ export function withSurfaceShading(material, { mottle = 0.06, scale = 0.8, grime
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (mFbm(vWorldPos * uScale * 1.7) - 0.5) * uRough * 2.0, 0.04, 1.0);`);
   };
-  material.customProgramCacheKey = () => `surf-${mottle}-${scale}-${grime}-${grimeHeight}-${streaks}-${rough}`;
+  // The shader code is the same for every setting (they are uniforms), so every shaded material
+  // shares one compiled program: a scene with twenty finishes compiles it once, not twenty times.
+  material.customProgramCacheKey = () => 'surface-shading-v1';
   return material;
+}
+
+/**
+ * Living tissue for the anatomy viewer: the same world-space noise as the architectural finishes
+ * (faint mottling so a bone or a muscle is never a flat fill), fine fibre streaks along the length
+ * of muscle, and a soft rim of light at grazing angles, which reads as light scattering just under
+ * the surface (wet tissue and bone are never matte plastic). One program for every system: the
+ * settings are uniforms.
+ *   mottle   colour variation        fibres  muscle striation (0..1)
+ *   rim      under-surface glow       scale   noise size (per metre; the body is ~1.8 m)
+ */
+export function withTissueShading(material, { mottle = 0.08, fibres = 0, rim = 0.22, scale = 38, rimColor = null } = {}) {
+  const rc = new THREE.Color(rimColor ?? material.color ?? 0xffffff);
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uMottle = { value: mottle };
+    shader.uniforms.uFibres = { value: fibres };
+    shader.uniforms.uRim = { value: rim };
+    shader.uniforms.uTScale = { value: scale };
+    shader.uniforms.uRimColor = { value: rc };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${NOISE_GLSL}\nuniform float uMottle; uniform float uFibres; uniform float uRim; uniform float uTScale; uniform vec3 uRimColor;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float tv = mFbm(vWorldPos * uTScale);
+        diffuseColor.rgb *= 1.0 - uMottle * 0.5 + tv * uMottle;
+        float fib = mNoise(vec3(vWorldPos.x * uTScale * 6.0, vWorldPos.y * uTScale * 0.25, vWorldPos.z * uTScale * 6.0));
+        diffuseColor.rgb *= 1.0 - uFibres * 0.22 * smoothstep(0.35, 0.95, fib);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (tv - 0.5) * 0.18, 0.08, 1.0);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+        totalEmissiveRadiance += uRimColor * diffuseColor.rgb * pow(1.0 - facing, 2.6) * uRim;`);
+  };
+  material.customProgramCacheKey = () => 'tissue-shading-v1';
+  return material;
+}
+
+/** Shading settings for a body system (skeletal, muscular, cardiovascular…). */
+export function tissueLook(system) {
+  if (/skelet/.test(system)) return { roughness: 0.62, metalness: 0, shading: { mottle: 0.12, rim: 0.16, scale: 30 } };
+  if (/muscul/.test(system)) return { roughness: 0.42, metalness: 0, shading: { mottle: 0.1, fibres: 1, rim: 0.3, scale: 42 } };
+  if (/nerv/.test(system)) return { roughness: 0.48, metalness: 0, shading: { mottle: 0.06, rim: 0.28, scale: 60 } };
+  if (/cardio/.test(system)) return { roughness: 0.34, metalness: 0, shading: { mottle: 0.08, rim: 0.34, scale: 48 } };
+  return { roughness: 0.4, metalness: 0, shading: { mottle: 0.1, rim: 0.3, scale: 40 } };
 }
 
 /* ---------------- procedural textures ---------------- */

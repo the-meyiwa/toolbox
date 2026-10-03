@@ -132,5 +132,10 @@
   body.in-tool:not(.tool-bare) #viewport-content::before,
   body.in-tool:not(.tool-bare) #viewport-content::after { content: ''; flex: 1 1 0; min-height: 0; pointer-events: none; }
   body.in-tool:not(.tool-bare) #viewport-content::after { flex-grow: 1.4; }
-  body.in-tool:not(.tool-bare) #viewport-content > * { flex-shrink: 0; }
+  /* In a column, a root with side auto margins (margin: 0 auto) would shrink to its content and sit
+     narrow in the middle of the phone: it keeps its full width (its own max-width still applies). */
+  body.in-tool:not(.tool-bare) #viewport-content > *:not(button):not(a):not(img):not(svg) { flex-shrink: 0; width: 100%; box-sizing: border-box; }
+  /* Dashboards with sections stay anchored to the top, so switching section does not move the page. */
+  body.in-tool[data-tool-id="toolbox-admin"] #viewport-content::before,
+  body.in-tool[data-tool-id="study-admin"] #viewport-content::before { flex-grow: 0; }
 }

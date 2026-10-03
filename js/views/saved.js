@@ -2014,6 +2014,94 @@ function wire(host, ctx, refresh, ui) {
     if (longPressed && e.cancelable) e.preventDefault();
   }, { passive: false });
 
+  /* ---------- Drag a box over files to select them ---------- */
+
+  // Mouse and pen only: on a touchscreen a drag on the empty canvas scrolls.
+  let box = null;
+  on(host, 'pointerdown', (e) => {
+    if (e.button !== 0 || e.pointerType === 'touch') return;
+    const canvas = e.target.closest('[data-canvas="true"]');
+    if (!canvas || e.target.closest('[data-context-target], button, input, a, select, textarea, label, [contenteditable="true"]')) return;
+    // The scrolling list is what the box lives in (a grid sits inside its scroller).
+    const scroller = canvas.closest('[data-scroll-key]') || canvas;
+    const r = scroller.getBoundingClientRect();
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+    box = {
+      scroller, id: e.pointerId, toggle: e.ctrlKey || e.metaKey,
+      x0: e.clientX - r.left + scroller.scrollLeft, y0: e.clientY - r.top + scroller.scrollTop,
+      cx: e.clientX, cy: e.clientY, base: additive ? new Set(selectedPaths) : new Set(), el: null, raf: 0, moved: false,
+    };
+  });
+  const paintBox = () => {
+    if (!box) return;
+    box.raf = 0;
+    const { scroller } = box;
+    const r = scroller.getBoundingClientRect();
+    // Near the top or bottom edge, the list scrolls under the box.
+    const edge = 36;
+    if (box.cy < r.top + edge) scroller.scrollTop -= Math.ceil((r.top + edge - box.cy) / 3);
+    else if (box.cy > r.bottom - edge) scroller.scrollTop += Math.ceil((box.cy - (r.bottom - edge)) / 3);
+    const x1 = Math.max(0, Math.min(scroller.scrollWidth, box.cx - r.left + scroller.scrollLeft));
+    const y1 = Math.max(0, Math.min(scroller.scrollHeight, box.cy - r.top + scroller.scrollTop));
+    const left = Math.min(box.x0, x1), top = Math.min(box.y0, y1), w = Math.abs(x1 - box.x0), h = Math.abs(y1 - box.y0);
+    if (!box.el) {
+      box.el = document.createElement('div');
+      box.el.className = 'sv-marquee';
+      box.el.setAttribute('aria-hidden', 'true');
+      if (getComputedStyle(scroller).position === 'static') scroller.style.position = 'relative';
+      scroller.appendChild(box.el);
+      host.classList.add('is-marquee');
+    }
+    box.el.style.transform = `translate(${left}px, ${top}px)`;
+    box.el.style.width = `${w}px`;
+    box.el.style.height = `${h}px`;
+    // What the box touches, in screen space.
+    const sel = { l: left + r.left - scroller.scrollLeft, t: top + r.top - scroller.scrollTop };
+    sel.r = sel.l + w; sel.b = sel.t + h;
+    const next = new Set(box.base);
+    for (const el of scroller.querySelectorAll('[data-context-target][data-path]')) {
+      const b = el.getBoundingClientRect();
+      const hit = b.right > sel.l && b.left < sel.r && b.bottom > sel.t && b.top < sel.b;
+      const p = el.dataset.path;
+      if (hit) { if (box.toggle && box.base.has(p)) next.delete(p); else next.add(p); }
+      const on = next.has(p);
+      el.classList.toggle('is-selected', on);
+      el.setAttribute('aria-selected', String(on));
+    }
+    selectedPaths = next;
+    if (box.cy < r.top + edge || box.cy > r.bottom - edge) box.raf = requestAnimationFrame(paintBox);
+  };
+  on(window, 'pointermove', (e) => {
+    if (!box || e.pointerId !== box.id) return;
+    box.cx = e.clientX; box.cy = e.clientY;
+    if (!box.moved) {
+      const r = box.scroller.getBoundingClientRect();
+      if (Math.hypot(e.clientX - (box.x0 + r.left - box.scroller.scrollLeft), e.clientY - (box.y0 + r.top - box.scroller.scrollTop)) < 5) return;
+      box.moved = true;
+      try { box.scroller.setPointerCapture?.(e.pointerId); } catch {}
+      document.getSelection()?.removeAllRanges();
+    }
+    e.preventDefault();
+    if (!box.raf) box.raf = requestAnimationFrame(paintBox);
+  });
+  const endBox = (e) => {
+    if (!box || (e && e.pointerId !== box.id)) return;
+    const done = box; box = null;
+    cancelAnimationFrame(done.raf);
+    host.classList.remove('is-marquee');
+    if (!done.moved) return;
+    done.el?.remove();
+    // The click that ends a drag is not a click on the empty canvas (which would clear the selection).
+    const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener('click', swallow, { capture: true }), 0);
+    const paths = [...selectedPaths];
+    selectionAnchor = cursorPath = paths[paths.length - 1] || null;
+    refresh();
+  };
+  on(window, 'pointerup', endBox);
+  on(window, 'pointercancel', endBox);
+
   /* ---------- Open-with dropdown ---------- */
 
   const openMenu = host.querySelector('#sv-open-dropdown-menu');

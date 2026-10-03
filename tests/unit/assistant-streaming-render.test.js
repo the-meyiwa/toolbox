@@ -26,7 +26,7 @@ test('About page: no looping motion under blur filters, no backdrop blur over mo
   const css = fs.readFileSync('css/about.css', 'utf8');
   const loops = [...css.matchAll(/([^{}]+)\{[^}]*animation[^;}]*\binfinite\b[^}]*\}/g)].map(m => m[1].trim());
   assert.deepEqual(loops.filter(sel => !/marquee-row/.test(sel)), [], 'only the (visibility-gated) marquee may loop');
-  for (const sel of ['.about-aurora', '.korelearn-glow', '.bento-card']) {
+  for (const sel of ['.ab-card', '.ab-sun', '.ab-friend', '.ab-orb']) {
     const rule = css.match(new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*\\}`))?.[0] || '';
     assert.ok(!/filter\s*:\s*blur/.test(rule), `${sel} must not use a blur filter`);
     assert.ok(!/backdrop-filter/.test(rule), `${sel} must not use backdrop-filter`);

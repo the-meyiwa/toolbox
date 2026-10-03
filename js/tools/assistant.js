@@ -28,7 +28,7 @@ import { ToolboxFilesystem, fs } from '../lib/filesystem.js';
 import { renderMarkdown, patchHtml, handleMarkdownClick, cleanReplyText, renderStreamingInto, resetStreaming } from '../lib/assistant/markdown.js';
 import { ConversationStore, newId } from '../lib/assistant/conversations.js';
 import '../lib/assistant/renderers.js';
-import { gatherLifeContext, introText, lifeSuggestions } from '../lib/assistant/life-context.js';
+import { gatherLifeContext, shortIntro, lifeSuggestions } from '../lib/assistant/life-context.js';
 import { fileAttrs } from '../lib/file-surface.js';
 import { tempoDelay } from '../lib/tempo.js';
 import { pointerLight } from '../lib/reveal-motion.js';
@@ -829,78 +829,40 @@ function mountAssistant(container, state) {
   }
 
   // Starter chips: the person's own things first (from the live snapshot), then a few general ones.
-  let chips = SUGGESTIONS.slice(0, 6);
+  // Four is enough to suggest what is possible without crowding a blank page.
+  let chips = SUGGESTIONS.slice(0, 4);
 
-  /** Where the i-th of `n` tiles sits, as offsets from the centre (in %): two arcs, one each
-      side of the greeting, so the centre column stays clear however long the intro runs. */
-  const orbitAt = (i, n) => {
-    const right = Math.ceil(n / 2), side = i < right ? 0 : 1;
-    const m = side ? n - right : right, k = side ? i - right : i;
-    const a = ((k - (m - 1) / 2) * 42) * (Math.PI / 180);
-    const t = side ? Math.PI - a : a;
-    return { x: +(Math.cos(t) * 38).toFixed(2), y: +(Math.sin(t) * 36).toFixed(2) };
-  };
-
-  function sugTile(s, i, n) {
-    const { x, y } = orbitAt(i, n);
-    return `<button type="button" class="ast-sug" data-sug="${i}" style="--hue:${hueOf(s.icon)};--x:${x}%;--y:${y}%;--i:${i}">
-      <span class="ast-sug-icon">${icon(s.icon, 17)}</span>
-      <span class="ast-sug-text"><strong>${esc(s.title)}</strong><small>${esc(s.sub)}</small></span>
+  function sugTile(s, i) {
+    return `<button type="button" class="ast-sug ast-pill" data-sug="${i}" title="${esc(s.sub || '')}" style="--hue:${hueOf(s.icon)};--i:${i}">
+      <span class="ast-sug-icon">${icon(s.icon, 15)}</span>
+      <span class="ast-sug-text"><strong>${esc(s.title)}</strong></span>
     </button>`;
   }
 
-  /** The stage both empty views share: the dotted canvas, the rings, and a core at the centre. */
+  /** The open page both empty views share: a greeting, one line, and a row of suggestions. No box. */
   function stage(core, tiles = []) {
-    const lines = tiles.map((s, i) => { const { x, y } = orbitAt(i, tiles.length); return `<line x1="50" y1="50" x2="${50 + x}" y2="${50 + y}" style="--hue:${hueOf(s.icon)}"/>`; }).join('');
-    return `<div class="ast-stage ${tiles.length ? 'has-orbit' : ''}">
-      ${tiles.length ? `<svg class="ast-tethers" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>` : ''}
+    return `<div class="ast-hello">
       <div class="ast-core">${core}</div>
-      ${tiles.length ? `<div class="ast-orbit" role="group" aria-label="Suggestions">${tiles.map((s, i) => sugTile(s, i, tiles.length)).join('')}</div>` : ''}
+      ${tiles.length ? `<div class="ast-pills" role="group" aria-label="Suggestions">${tiles.map((s, i) => sugTile(s, i)).join('')}</div>` : ''}
     </div>`;
   }
 
-  /** The stage arrives the way Mind's does: rings draw in, then each tile leaves the centre for its place while its tether draws out. */
+  /** The greeting settles in, then the suggestions rise one after another. */
   function emerge(el) {
-    const st = el.querySelector('.ast-stage');
-    if (!st) return;
-    // A fresh start opens at the top of the stage, never part-way down it.
     requestAnimationFrame(() => { if (el.isConnected) scroller.scrollTop = 0; });
-    const tiles = [...st.querySelectorAll('.ast-sug')];
-    const lines = [...st.querySelectorAll('.ast-tethers line')];
-    if (reduceMotion() || typeof Element.prototype.animate !== 'function') {
-      st.classList.add('is-drawn'); lines.forEach(l => l.classList.add('drawn'));
-      return;
-    }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!el.isConnected) return;
-      st.classList.add('is-drawn');
-      const orbiting = tiles[0] && getComputedStyle(tiles[0]).position === 'absolute';
-      const o = st.getBoundingClientRect();
-      const cx = o.left + o.width / 2, cy = o.top + o.height / 2;
-      tiles.forEach((tile, i) => {
-        const delay = 300 + i * 60;
-        if (orbiting) {
-          const r = tile.getBoundingClientRect();
-          tile.animate([
-            { opacity: 0, transform: `translate(${cx - (r.left + r.width / 2)}px, ${cy - (r.top + r.height / 2)}px) scale(.35)` },
-            { opacity: 1, transform: 'none' },
-          ], { duration: 900, delay, easing: GLIDE, fill: 'backwards' });
-        } else {
-          tile.animate([{ opacity: 0, transform: 'translateY(14px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 160 + i * 45, easing: GLIDE, fill: 'backwards' });
-        }
-        setTimeout(() => lines[i]?.classList.add('drawn'), tempoDelay(delay + 140));
-      });
-    }));
+    if (reduceMotion() || typeof Element.prototype.animate !== 'function') return;
+    el.querySelectorAll('.ast-pill').forEach((pill, i) => pill.animate(
+      [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 520, delay: 260 + i * 70, easing: GLIDE, fill: 'backwards' }));
   }
 
   function emptyView() {
     const el = document.createElement('div');
     el.className = 'ast-empty';
     el.innerHTML = stage(`
-      <div class="ast-empty-mark" aria-hidden="true">${icon('spark', 22, 1.6)}</div>
-      <p class="ast-empty-kicker"><i></i>Assistant</p>
+      <div class="ast-empty-mark" aria-hidden="true">${icon('spark', 20, 1.6)}</div>
       <h2 class="ast-empty-title">${esc(greeting())}</h2>
-      <p class="ast-empty-sub">Give me a second to look around…</p>`, chips);
+      <p class="ast-empty-sub">Ask anything, attach a file, or hand me a task.</p>`, chips);
     emerge(el);
     // Once the live snapshot is in, the intro and any tiles that changed are swapped in place.
     const settle = (intro, next) => {
@@ -916,16 +878,15 @@ function mountAssistant(container, state) {
       el.querySelectorAll('.ast-sug').forEach((tile, i) => {
         const s = chips[i];
         if (!s || old[i] === s) return;
-        const fresh = document.createRange().createContextualFragment(sugTile(s, i, chips.length)).firstElementChild;
+        const fresh = document.createRange().createContextualFragment(sugTile(s, i)).firstElementChild;
         tile.replaceWith(fresh);
-        el.querySelectorAll('.ast-tethers line')[i]?.style.setProperty('--hue', hueOf(s.icon));
         if (!reduceMotion()) fresh.animate?.([{ opacity: 0, transform: 'scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: GLIDE });
       });
     };
     gatherLifeContext().then((ctx) => {
       const own = lifeSuggestions(ctx);
-      settle(introText(ctx), [...own, ...SUGGESTIONS.filter(s => !own.some(o => o.icon === s.icon))].slice(0, 6));
-    }).catch(() => settle("I could read your documents, run your calendar, do some math or find places near you. Tokens cost money, so just let me know exactly what you want to do."));
+      settle(shortIntro(ctx), [...own, ...SUGGESTIONS.filter(s => !own.some(o => o.icon === s.icon))].slice(0, 4));
+    }).catch(() => settle('Ask anything, attach a file, or hand me a task.'));
     return el;
   }
 
@@ -933,8 +894,7 @@ function mountAssistant(container, state) {
     const el = document.createElement('div');
     el.className = 'ast-empty ast-signin';
     el.innerHTML = stage(`
-      <div class="ast-empty-mark" aria-hidden="true">${icon('lock', 22, 1.6)}</div>
-      <p class="ast-empty-kicker"><i></i>Assistant</p>
+      <div class="ast-empty-mark" aria-hidden="true">${icon('lock', 20, 1.6)}</div>
       <h2 class="ast-empty-title">Sign in to use Assistant</h2>
       <p class="ast-empty-sub">Assistant runs on Toolbox's servers, so there is no API key to set up. Sign in and your chats sync across your devices.</p>
       <button type="button" class="btn btn-primary" data-act="sign-in">Sign in</button>`);
@@ -1457,8 +1417,8 @@ function mountAssistant(container, state) {
   ro?.observe(thread);
   disposers.push(() => ro?.disconnect());
   disposers.push(() => threadGuard?.disconnect());
-  // A soft light follows the pointer over suggestions; tiles on the orbit lean toward it.
-  disposers.push(pointerLight(root, '.ast-sug', '.ast-orbit .ast-sug'));
+  // A soft light follows the pointer over the suggestions.
+  disposers.push(pointerLight(root, '.ast-sug', null));
 
   /* ---------------- composer ---------------- */
 

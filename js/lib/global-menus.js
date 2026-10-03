@@ -68,6 +68,7 @@ export function toolViewportItems({ tool, instance }) {
       : import('./assistant-popup.js').then((m) => m.openAssistant({ prompt: `Help me with ${tool.name}: `, send: false }))) },
     { separator: true },
     { label: 'Copy link to this tool', action: () => copyText(toolUrl(tool.id)) },
+    { label: 'Start fresh', action: async () => (await import('./tool-state.js')).startFresh(tool.id) },
   );
   if (new URLSearchParams(location.search).get('standalone') !== 'true') items.push({ label: 'Open in new tab', action: () => window.open(toolUrl(tool.id), '_blank', 'noopener') });
   return items;

@@ -8,6 +8,8 @@
    Support    every contribution, verified or still pending
    Private    the private tools: open them, and choose exactly who
               else may (another Toolbox user, by email or @username)
+   Newsletter write to everyone: it lands in their notifications for
+              the next 5 days (js/lib/broadcasts.js), then stops
 
    Everything is read through database functions that check the
    signed-in owner's session (supabase/admin.sql); nothing here is
@@ -18,6 +20,7 @@ import { TOOLS, BY_ID } from '../registry/index.js';
 import { adminRpc, isOwner, refreshAdminAccess } from '../lib/admin-access.js';
 import { avatarSrcOf } from '../lib/profile-pictures.js';
 import { showToast } from '../utils.js';
+import { tbConfirm } from '../lib/dialog.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 // No motion where the person asked for less, or where the page cannot animate at all.
@@ -35,8 +38,19 @@ const I = {
   open: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
+  newsletter: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
 };
-const TABS = [['overview', 'Overview'], ['people', 'People'], ['support', 'Contributions'], ['private', 'Private tools']];
+const TABS = [['overview', 'Overview'], ['people', 'People'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Private tools']];
+// On a phone all five sit side by side, so each has a short name too.
+const SHORT = { overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Private' };
+const LIVE_DAYS = 5;
+const left = (d) => {
+  const ms = new Date(d).getTime() - Date.now();
+  if (ms <= 0) return null;
+  const h = Math.round(ms / 3600000);
+  return h < 24 ? `${Math.max(1, h)} more hour${h === 1 ? '' : 's'}` : `${Math.round(h / 24)} more day${Math.round(h / 24) === 1 ? '' : 's'}`;
+};
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 const ago = (d) => {
@@ -100,8 +114,8 @@ export default {
           <button type="button" class="adm-icon-btn" data-act="reload" aria-label="Refresh" title="Refresh">${ico(I.refresh, 18)}</button>
         </header>
         <nav class="adm-tabs" role="tablist" aria-label="Admin sections">
-          <span class="adm-tab-pill" aria-hidden="true"></span>
-          ${TABS.map(([id, label]) => `<button type="button" role="tab" class="adm-tab" data-tab="${id}" aria-selected="${id === this.tab}">${ico(I[id], 16)}<span>${label}</span></button>`).join('')}
+          <span class="adm-tab-pill adm-indicator" aria-hidden="true"></span>
+          ${TABS.map(([id, label]) => `<button type="button" role="tab" class="adm-tab" data-tab="${id}" aria-selected="${id === this.tab}" aria-label="${label}">${ico(I[id], 16)}<span class="adm-tab-long">${label}</span><span class="adm-tab-short" aria-hidden="true">${SHORT[id]}</span></button>`).join('')}
         </nav>
         <div class="adm-note" hidden></div>
         <section class="adm-panel" aria-live="polite"></section>
@@ -110,8 +124,22 @@ export default {
     this.panel = container.querySelector('.adm-panel');
     this.note = container.querySelector('.adm-note');
     this.el.addEventListener('click', (e) => this.onClick(e));
-    this.el.addEventListener('input', (e) => { if (e.target.matches('.adm-search input')) this.searchUsers(e.target.value); });
-    this.el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('.adm-grant')) this.grant(e.target); });
+    this.el.addEventListener('input', (e) => {
+      if (e.target.matches('.adm-search input')) this.searchUsers(e.target.value);
+      const form = e.target.closest('[data-form="newsletter"]');
+      if (form) {
+        const d = new FormData(form);
+        this.draft = { title: String(d.get('title') || ''), body: String(d.get('body') || ''), link: String(d.get('link') || '') };
+        form.querySelector('[data-preview="title"]').textContent = this.draft.title.trim() || 'Title';
+        form.querySelector('[data-preview="body"]').textContent = this.draft.body.trim() || 'Your message';
+        form.querySelector('[data-count-for="body"]').textContent = `${this.draft.body.length}/4000`;
+      }
+    });
+    this.el.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (e.target.matches('.adm-grant')) this.grant(e.target);
+      if (e.target.matches('[data-form="newsletter"]')) this.sendBroadcast(e.target);
+    });
     this.onResize = () => this.placePill(true);
     window.addEventListener('resize', this.onResize);
     requestAnimationFrame(() => this.placePill(true));
@@ -162,6 +190,7 @@ export default {
     if (tab === 'overview') return this.overview(paint);
     if (tab === 'people') return this.people(paint);
     if (tab === 'support') return this.support(paint);
+    if (tab === 'newsletter') return this.newsletter(paint);
     return this.privateTools(paint);
   },
 
@@ -208,7 +237,7 @@ export default {
   /* ---------- People ---------- */
   async people(paint) {
     paint(`
-      <label class="adm-search">${ico(I.search, 16)}<input type="search" placeholder="Search by name, @username or email" value="${esc(this.users.q)}" aria-label="Search people" autocomplete="off" spellcheck="false"></label>
+      <label class="adm-search">${ico(I.search, 16)}<input type="search" placeholder="Search name, @username, email" value="${esc(this.users.q)}" aria-label="Search people" autocomplete="off" spellcheck="false"></label>
       <p class="adm-count adm-muted"></p>
       <ul class="adm-list adm-people" role="list"></ul>
       <button type="button" class="adm-more" data-act="more" hidden>Show more</button>`);
@@ -278,6 +307,78 @@ export default {
           <span class="adm-muted adm-gift-date">${esc(fmtDate(c.verified_at || c.created_at))}</span>
         </li>`).join('')}</ul>`);
     arrive(this.panel.querySelectorAll('.adm-gift'));
+  },
+
+  /* ---------- Newsletter ---------- */
+  async newsletter(paint) {
+    const draft = this.draft || { title: '', body: '', link: '' };
+    paint(`
+      <form class="adm-card adm-compose" data-form="newsletter">
+        <div class="adm-compose-head"><h3>Write to everyone</h3><p class="adm-muted">Lands in everyone’s notifications. Anyone who opens Toolbox in the next ${LIVE_DAYS} days gets it once; after that it stops.</p></div>
+        <label class="adm-field"><span>Title</span><input name="title" maxlength="120" required autocomplete="off" placeholder="What’s new in Toolbox" value="${esc(draft.title)}"></label>
+        <label class="adm-field"><span>Message <em class="adm-muted" data-count-for="body">${draft.body.length}/4000</em></span><textarea name="body" rows="6" maxlength="4000" required placeholder="Write it the way you’d say it.">${esc(draft.body)}</textarea></label>
+        <label class="adm-field"><span>Link <em class="adm-muted">optional · a tool (#mind) or https:// address</em></span><input name="link" maxlength="300" autocomplete="off" spellcheck="false" placeholder="#mind" value="${esc(draft.link)}"></label>
+        <div class="adm-preview" aria-hidden="true">
+          <span class="adm-preview-label">How it looks</span>
+          <div class="adm-preview-item"><span class="adm-preview-ico">${ico(I.newsletter, 16)}</span><span class="adm-preview-body"><strong data-preview="title">${esc(draft.title) || 'Title'}</strong><span data-preview="body">${esc(draft.body) || 'Your message'}</span></span></div>
+        </div>
+        <div class="adm-compose-foot"><button type="submit" class="adm-btn is-ink">${ico(I.send, 15)}<span>Send to everyone</span></button></div>
+      </form>
+      <section class="adm-card adm-sent"><h3>Sent</h3><ul class="adm-list adm-broadcasts" role="list">${this.skeleton(2)}</ul></section>`);
+    arrive(this.panel.querySelectorAll('.adm-card'));
+    await this.loadBroadcasts();
+  },
+
+  async loadBroadcasts() {
+    const list = this.panel.querySelector('.adm-broadcasts');
+    if (!list) return;
+    let rows;
+    try { rows = await adminRpc('admin_list_broadcasts', { p_limit: 30 }); this.setNote(null); }
+    catch (err) { this.setNote(err); list.innerHTML = '<li class="adm-muted adm-sent-empty">Newsletters need the latest supabase/admin.sql.</li>'; return; }
+    if (this.dead || this.tab !== 'newsletter') return;
+    list.innerHTML = rows.length ? rows.map(b => this.broadcastRow(b)).join('') : '<li class="adm-muted adm-sent-empty">Nothing sent yet.</li>';
+    arrive(list.children);
+  },
+
+  broadcastRow(b) {
+    const live = !b.withdrawn_at && left(b.expires_at);
+    const state = b.withdrawn_at ? 'Withdrawn' : live ? `Live for ${live}` : 'Ended';
+    return `<li class="adm-broadcast${live ? ' is-live' : ''}" data-broadcast="${esc(b.id)}">
+      <div class="adm-broadcast-main"><strong>${esc(b.title)}</strong><span class="adm-muted">${esc(String(b.body).slice(0, 160))}${String(b.body).length > 160 ? '…' : ''}</span>
+        <span class="adm-tags"><span class="adm-tag${live ? ' is-ink' : ''}">${esc(state)}</span><span class="adm-tag">Sent ${esc(ago(b.created_at))}</span><span class="adm-tag">Reached ${Number(b.seen || 0).toLocaleString()}</span>${b.link ? `<span class="adm-tag">${esc(b.link)}</span>` : ''}</span></div>
+      ${live ? `<button type="button" class="adm-btn" data-act="withdraw">Withdraw</button>` : ''}
+    </li>`;
+  },
+
+  async sendBroadcast(form) {
+    const data = new FormData(form);
+    const title = String(data.get('title') || '').trim(), body = String(data.get('body') || '').trim(), link = String(data.get('link') || '').trim();
+    if (!title || !body) return;
+    if (link && !/^(#[A-Za-z0-9/_?=&.-]*|https:\/\/\S+)$/.test(link)) { showToast('The link must be a tool (#mind) or an https:// address.', 'error', 4000); return; }
+    const yes = await tbConfirm(`Everyone who opens Toolbox in the next ${LIVE_DAYS} days will get “${title}” in their notifications.`, { title: 'Send to everyone?', confirmText: 'Send' });
+    if (!yes) return;
+    const btn = form.querySelector('[type="submit"]');
+    btn.disabled = true;
+    try {
+      await adminRpc('admin_send_broadcast', { p_title: title, p_body: body, p_link: link || null });
+      this.draft = null;
+      form.reset();
+      form.querySelector('[data-preview="title"]').textContent = 'Title';
+      form.querySelector('[data-preview="body"]').textContent = 'Your message';
+      form.querySelector('[data-count-for="body"]').textContent = '0/4000';
+      showToast('Sent. It is in everyone’s notifications for the next 5 days.', 'success');
+      await this.loadBroadcasts();
+      import('../lib/broadcasts.js').then(m => m.checkBroadcasts({ force: true })).catch(() => {});
+    } catch (err) {
+      showToast(err.message, 'error', 5000);
+    } finally { btn.disabled = false; }
+  },
+
+  async withdraw(row) {
+    const yes = await tbConfirm('People who already have it keep it; no one else will get it.', { title: 'Withdraw this newsletter?', confirmText: 'Withdraw', destructive: true });
+    if (!yes) return;
+    try { await adminRpc('admin_withdraw_broadcast', { p_id: row.dataset.broadcast }); await this.loadBroadcasts(); }
+    catch (err) { showToast(err.message, 'error', 5000); }
   },
 
   /* ---------- Private tools ---------- */
@@ -374,5 +475,6 @@ export default {
     if (act === 'reload') { refreshAdminAccess(); this.show(this.tab, { first: true }); }
     if (act === 'more') this.loadUsers();
     if (act === 'revoke') this.revoke(e.target.closest('.adm-chip'));
+    if (act === 'withdraw') this.withdraw(e.target.closest('.adm-broadcast'));
   },
 };

@@ -31,6 +31,7 @@
 .adm-tabs::-webkit-scrollbar { display: none; }
 .adm-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 11px; background: none; color: var(--text-2); font: 500 13.5px var(--font-sans); cursor: pointer; transition: color .27s ease; }
 .adm-tab[aria-selected="true"] { color: var(--text-inverse); }
+.adm-tab-short { display: none; }
 .adm-tab-pill { position: absolute; z-index: 0; left: 0; top: 4px; height: 36px; border-radius: 11px; background: var(--ink); transition: transform .36s var(--adm-glide), width .36s var(--adm-glide); }
 
 .adm-note { padding: 12px 16px; border: 1px solid var(--line-strong); border-radius: 14px; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
@@ -135,7 +136,6 @@
   .adm-stats { grid-template-columns: repeat(2, 1fr); }
   .adm-stat { padding: 14px; }
   .adm-stat strong { font-size: 24px; }
-  .adm-tab span { font-size: 13px; }
   .adm-person { grid-template-columns: auto 1fr; }
   .adm-person-side { grid-column: 2; align-items: flex-start; text-align: left; flex-direction: row; flex-wrap: wrap; gap: 4px 10px; }
   .adm-gift { grid-template-columns: 1fr auto; row-gap: 2px; }
@@ -147,4 +147,74 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .adm-tab-pill, .adm-skel span { transition: none; animation: none; }
+}
+
+/* Newsletter */
+.adm-compose { gap: 14px; }
+.adm-compose-head { display: flex; flex-direction: column; gap: 4px; }
+.adm-compose-head p { font-size: 13px; line-height: 1.5; }
+.adm-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.adm-field > span { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.adm-field em { font-style: normal; font-weight: 400; font-size: 12px; }
+.adm-field input, .adm-field textarea {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--surface); color: var(--text); font: 14.5px/1.5 var(--font-sans); outline: 0;
+  transition: border-color .27s ease, box-shadow .2s var(--adm-glide);
+}
+.adm-field textarea { resize: vertical; min-height: 120px; }
+.adm-field input:focus, .adm-field textarea:focus { border-color: var(--line-control); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent); }
+.adm-preview { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; background: var(--surface-2); }
+.adm-preview-label { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.adm-preview-item { display: flex; gap: 12px; padding: 12px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 24px -20px #00000059; }
+.adm-preview-ico { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px; background: var(--surface-2); color: var(--text); }
+.adm-preview-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.adm-preview-body strong { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.adm-preview-body span { font-size: 13px; line-height: 1.45; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.adm-compose-foot { display: flex; justify-content: flex-end; }
+.adm-broadcast { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.adm-broadcast:last-child { border-bottom: 0; }
+.adm-broadcast-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.adm-broadcast-main strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.adm-broadcast-main > span.adm-muted { font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.adm-sent-empty { padding: 10px 4px; font-size: 13px; list-style: none; }
+
+/* Phones: everything inside the screen, nothing scrolling sideways. */
+@media (max-width: 640px) {
+  .adm { gap: 12px; max-width: 100%; overflow-x: clip; }
+  .adm-head { gap: 8px; }
+  /* All five sections side by side: an icon over a short name. */
+  .adm-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: 14px; overflow: visible; }
+  .adm-tab { flex-direction: column; justify-content: center; gap: 2px; height: 50px; padding: 0 2px; border-radius: 11px; font-size: 11px; min-width: 0; }
+  .adm-tab-long { display: none; }
+  .adm-tab-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; }
+  .adm-tab-pill { top: 3px; height: 50px; }
+  .adm-tab svg { width: 18px; height: 18px; }
+  .adm-card { padding: 14px; border-radius: 16px; }
+  .adm-stats { gap: 6px; }
+  .adm-stat { padding: 12px; border-radius: 14px; }
+  .adm-stat strong { font-size: 22px; }
+  .adm-stat span { font-size: 11.5px; line-height: 1.3; }
+  .adm-bars { height: 90px; gap: 2px; }
+  .adm-toolchip { height: 38px; font-size: 13px; }
+  .adm-search { height: 44px; padding: 0 12px; border-radius: 13px; }
+  .adm-person { gap: 10px; padding: 11px 2px; }
+  .adm-av { width: 34px; height: 34px; }
+  .adm-person-main strong { font-size: 14px; }
+  .adm-gift { gap: 4px 10px; padding: 11px 2px; }
+  .adm-gift-amount { font-size: 15px; }
+  .adm-gift { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "amount tag" "who date"; }
+  .adm-gift-amount { grid-area: amount; }
+  .adm-gift > .adm-tag { grid-area: tag; justify-self: end; }
+  .adm-gift-who { grid-area: who; font-size: 13px; color: var(--text-2); }
+  .adm-gift-date { grid-area: date; justify-self: end; }
+  .adm-tool { padding: 14px; border-radius: 18px; gap: 12px; }
+  .adm-tool-head { gap: 10px; }
+  .adm-tool-ico { width: 38px; height: 38px; border-radius: 12px; }
+  .adm-grant input { flex: none; width: 100%; height: 42px; }
+  .adm-grant .adm-btn { justify-content: center; height: 42px; }
+  .adm-broadcast { flex-direction: column; align-items: stretch; gap: 8px; }
+  .adm-broadcast .adm-btn { align-self: flex-start; }
+  .adm-compose-foot .adm-btn { flex: 1; justify-content: center; height: 42px; }
+  .adm-chip { max-width: 100%; }
+  .adm-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
