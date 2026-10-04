@@ -18,6 +18,7 @@ const VIEW_HINT = typeof matchMedia === 'function' && matchMedia('(pointer: coar
 const ROOT  = import.meta.env?.BASE_URL ?? '/';
 const BASE  = `${ROOT}anatomy/`.replace(/\/{2,}/g, '/');
 const DRACO = `${ROOT}draco/`.replace(/\/{2,}/g, '/');
+const BG_KEY = 'toolbox.anatomy.background';
 
 /* ── virtual scroller ──────────────────────────────────────── */
 
@@ -139,17 +140,19 @@ export default {
     container.innerHTML = `
       <div class="t3d-loading"><div class="t3d-spinner"></div><p>Loading the anatomy viewer…</p></div>`;
 
-    let THREE, Viewer3D, GLTFLoader, DRACOLoader, index, withTissueShading, tissueLook;
+    let THREE, Viewer3D, GLTFLoader, DRACOLoader, index, withTissueShading, tissueLook, tintFor, shadeFor;
     try {
-      const [viewerMod, gltfMod, dracoMod, indexRes, matMod] = await Promise.all([
+      const [viewerMod, gltfMod, dracoMod, indexRes, matMod, tintMod] = await Promise.all([
         import('../lib/viewer3d.js'),
         import('three/examples/jsm/loaders/GLTFLoader.js'),
         import('three/examples/jsm/loaders/DRACOLoader.js'),
         fetch(`${BASE}index.json`),
         import('../lib/render-materials.js'),
+        import('../lib/anatomy-tints.js'),
       ]);
       ({ Viewer3D, THREE } = viewerMod);
       ({ withTissueShading, tissueLook } = matMod);
+      ({ tintFor, shadeFor } = tintMod);
       ({ GLTFLoader }      = gltfMod);
       ({ DRACOLoader }     = dracoMod);
       if (!indexRes.ok) throw new Error(`anatomy index missing (HTTP ${indexRes.status})`);
@@ -194,6 +197,13 @@ export default {
               <input type="range" id="an-opacity" min="15" max="100" value="100" class="tool-range">
               <output id="an-opacity-out">100%</output></label>
             <label class="tool-checkbox"><input type="checkbox" id="an-isolate"> <span>Isolate selection</span></label>
+            <div class="an-bg-row">
+              <span class="tool-label" style="margin:0; font-size:0.75rem;">Background</span>
+              <div class="btn-group t3d-seg" id="an-bg" role="group" aria-label="Background">
+                <button class="btn btn-sm" data-bg="black" aria-pressed="false">Black</button>
+                <button class="btn btn-sm" data-bg="white" aria-pressed="false">White</button>
+              </div>
+            </div>
 
             <div style="margin-top:10px;">
               <span class="tool-label" style="margin-bottom:4px; font-size:0.75rem;">Cross-section Plane:</span>
@@ -278,7 +288,14 @@ export default {
     // ambient occlusion in the creases (on capable devices) and a contact shadow under the feet,
     // with tissue shading on every system (lib/render-materials.js).
     // A studio sweep, not a landscape: the floor melts into the backdrop a few metres away.
-    const viewer = new Viewer3D(mount, { realism: true, environment: 'studio', dark: true, ground: true, grid: false, fov: 40, fog: { near: 2.4, far: 9 } });
+    // Drawn only when something changes, and without ambient occlusion while the view moves
+    // (the one frame after it settles is drawn in full), so an idle body costs nothing.
+    let bg = 'black';
+    try { if (localStorage.getItem(BG_KEY) === 'white') bg = 'white'; } catch { /* storage unavailable */ }
+    const viewer = new Viewer3D(mount, {
+      realism: true, environment: 'studio', dark: true, backdrop: `studio-${bg}`, ground: true, grid: false,
+      fov: 40, fog: { near: 2.4, far: 9 }, renderOnDemand: true, adaptiveQuality: true,
+    });
     viewer.fitEnvironment(new THREE.Box3(new THREE.Vector3(-0.45, 0, -0.3), new THREE.Vector3(0.45, 1.8, 0.3)));
     this._viewer = viewer;
 
@@ -328,6 +345,18 @@ export default {
     const showProgress = msg => { progressEl.hidden = false; progressText.textContent = msg; };
     const hideProgress = ()  => { progressEl.hidden = true; };
 
+    // One colour per structure, stored on its vertices (8 bits per channel), so a whole system still
+    // draws with one shared material. Normals are smoothed where the mesh arrived without them.
+    function paintGeometry(geo, colour) {
+      if (!geo?.attributes?.position) return;
+      if (!geo.attributes.normal) geo.computeVertexNormals();
+      const n = geo.attributes.position.count;
+      const c = new Uint8Array(n * 3);
+      const r = Math.round(Math.min(1, colour.r) * 255), g = Math.round(Math.min(1, colour.g) * 255), b = Math.round(Math.min(1, colour.b) * 255);
+      for (let i = 0; i < c.length; i += 3) { c[i] = r; c[i + 1] = g; c[i + 2] = b; }
+      geo.setAttribute('color', new THREE.BufferAttribute(c, 3, true));
+    }
+
     async function loadSystem(key) {
       if (loaded.has(key)) return loaded.get(key);
       const meta = index.systems[key];
@@ -336,8 +365,10 @@ export default {
       // Create shared materials for this system once
       if (!systemMats[key]) {
         const look = tissueLook(key);
+        // White base: each structure carries its tissue colour as vertex colours (see tintStructure).
         const make = () => withTissueShading(new THREE.MeshStandardMaterial({
-          color: new THREE.Color(...meta.color),
+          color: 0xffffff,
+          vertexColors: true,
           roughness: look.roughness,
           metalness: look.metalness,
           side: THREE.DoubleSide,
@@ -371,12 +402,18 @@ export default {
       const group = gltf.scene;
       group.name = `system:${key}`;
       const sharedMat = systemMats[key];
+      // The index lists sRGB colours (the legend swatches use them as-is).
+      const base = new THREE.Color().setRGB(...meta.color, THREE.SRGBColorSpace);
       for (const child of group.children) {
         child.userData.structure = byId.get(child.name) || { id: child.name, name: child.name, system: key };
+        const s = child.userData.structure;
+        const hex = tintFor(s);
+        const colour = (hex == null ? base.clone() : new THREE.Color(hex)).multiplyScalar(shadeFor(s));
         child.traverse(n => {
           if (!n.isMesh) return;
           n.castShadow    = false;
           n.receiveShadow = false;
+          paintGeometry(n.geometry, colour);
           // Use shared material — no clone(), which is the key perf win.
           n.material = sharedMat;
         });
@@ -386,6 +423,7 @@ export default {
       await viewer.prepare(group);
       root.add(group);
       loaded.set(key, group);
+      viewer.invalidate();
       hideProgress();
       return group;
     }
@@ -427,6 +465,7 @@ export default {
           if (child !== viewer.selected) child.traverse(n => { if (n.isMesh && n.material === contextMat[key]) n.material = systemMats[key]; });
         }
       }
+      viewer.invalidate();
     }
 
     /* ── system toggles ──────────────────────────────────────────── */
@@ -507,6 +546,7 @@ export default {
       // The viewer only clips materials currently on a mesh; the hover and
       // selected variants are swapped in later, so clip them too.
       for (const m of allMats()) { m.clippingPlanes = viewer.clipPlanes; m.needsUpdate = true; }
+      viewer.invalidate();
     };
 
     container.querySelector('#an-plane').addEventListener('click', e => {
@@ -736,7 +776,28 @@ export default {
       viewer.controls.update();
     });
 
-    container.querySelector('#an-spin').addEventListener('change', e => { viewer.controls.autoRotate = e.target.checked; });
+    container.querySelector('#an-spin').addEventListener('change', e => { viewer.controls.autoRotate = e.target.checked; viewer.invalidate(); });
+
+    const bgEl = container.querySelector('#an-bg');
+    const paintBg = () => {
+      for (const b of bgEl.querySelectorAll('[data-bg]')) {
+        const on = b.dataset.bg === bg;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', String(on));
+      }
+    };
+    paintBg();
+    bgEl.addEventListener('click', e => {
+      const btn = e.target.closest('[data-bg]');
+      if (!btn || btn.dataset.bg === bg) return;
+      bg = btn.dataset.bg;
+      try { localStorage.setItem(BG_KEY, bg); } catch { /* storage unavailable */ }
+      viewer.setBackdrop(`studio-${bg}`);
+      paintBg();
+    });
+
+    // Any control in the tool may change what is drawn; with render-on-demand, redraw after it.
+    for (const type of ['input', 'change', 'click']) container.addEventListener(type, () => viewer.invalidate(200), true);
 
     container.querySelector('#an-reset').addEventListener('click', () => {
       exitFocus();

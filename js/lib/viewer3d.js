@@ -34,6 +34,7 @@ const DEFAULTS = {
   grid: undefined,          // realism: draw the faint measuring grid (default off)
   ambientOcclusion: true,   // realism: GTAO when the device can afford it
   renderOnDemand: false,    // draw only when the camera, input or scene changes (call invalidate() after edits)
+  adaptiveQuality: false,   // realism: skip ambient occlusion while the view moves, then refine once it settles
   fog: null,                // realism: { near, far } in metres, to fade the floor into the backdrop sooner
 };
 
@@ -52,6 +53,9 @@ const BACKDROPS = {
   studio: { top: 0xdedcd8, horizon: 0xefeeeb, ground: 0xe4e2de, sun: 0xffffff, sky: 0xf2f2f2, bounce: 0xa9a6a0 },
   'outdoor-dark': { top: 0x1b2433, horizon: 0x3a3f47, ground: 0x2c2e31, sun: 0xffe2c0, sky: 0x8aa0bd, bounce: 0x3b3833 },
   'studio-dark': { top: 0x15171a, horizon: 0x24272b, ground: 0x1d1f22, sun: 0xffffff, sky: 0x9aa3ad, bounce: 0x2a2a2a },
+  // Plain seamless sweeps, for subjects that should float on pure black or white.
+  'studio-black': { top: 0x000000, horizon: 0x020202, ground: 0x050505, sun: 0xffffff, sky: 0xaab2bc, bounce: 0x262626, exposure: 1.05, contact: 0, floor: false, dark: true },
+  'studio-white': { top: 0xffffff, horizon: 0xffffff, ground: 0xf2f2f2, sun: 0xffffff, sky: 0xffffff, bounce: 0xa6a29c, exposure: 0.92, contact: 0.32 },
 };
 
 export class Viewer3D {
@@ -193,7 +197,7 @@ export class Viewer3D {
 
   _buildRealism() {
     const o = this.opts;
-    const pal = BACKDROPS[`${o.environment}${o.dark ? '-dark' : ''}`] || BACKDROPS.outdoor;
+    const pal = BACKDROPS[o.backdrop] || BACKDROPS[`${o.environment}${o.dark ? '-dark' : ''}`] || BACKDROPS.outdoor;
     this.backdrop = pal;
     const r = this.renderer;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -326,6 +330,31 @@ export class Viewer3D {
     }
 
     if (o.ambientOcclusion && !this.modestDevice) this._buildComposer();
+    if (BACKDROPS[o.backdrop]) this.setBackdrop(o.backdrop);
+  }
+
+  /** Switches the realism backdrop ('studio-black', 'studio-white', 'studio', 'outdoor', …) in place. */
+  setBackdrop(key) {
+    const pal = BACKDROPS[key];
+    if (!this.opts.realism || !pal || !this.sky) return;
+    this.backdrop = pal;
+    this.backdropKey = key;
+    const dark = pal.dark ?? /-dark$/.test(key);
+    const u = this.sky.material.uniforms;
+    u.top.value.set(pal.top);
+    u.horizon.value.set(pal.horizon);
+    u.ground.value.set(pal.ground);
+    this.scene.background = new THREE.Color(pal.horizon);
+    this.scene.fog?.color.set(pal.horizon);
+    this.hemiLight?.color.set(pal.sky);
+    this.hemiLight?.groundColor.set(pal.bounce);
+    this.groundMesh?.material.color.set(pal.ground);
+    // A pure black sweep has no visible floor: a lit one would show as a grey band.
+    if (this.groundMesh) this.groundMesh.visible = pal.floor !== false;
+    if (this.contactShadow) this.contactShadow.material.opacity = pal.contact ?? (dark ? 0.8 : 0.55);
+    if (this.grid) this.grid.material.opacity = dark ? 0.12 : 0.22;
+    this.renderer.toneMappingExposure = pal.exposure ?? (dark ? 1.0 : 0.95);
+    this.invalidate();
   }
 
   async _buildComposer() {
@@ -715,8 +744,13 @@ export class Viewer3D {
     }
     const moved = this.controls.update();
     if (this.opts.renderOnDemand && !moved && !this._needsRender && !this.controls.autoRotate
-      && !this._pointerMoved && performance.now() > this._activeUntil) return;
+      && !this._pointerMoved && !this._refine && performance.now() > this._activeUntil) return;
     this._needsRender = false;
+    // Adaptive quality: while the view is moving, frames are drawn without ambient occlusion
+    // (the costliest pass); the frame after it settles is drawn in full.
+    const moving = moved || this.controls.autoRotate || !!this._downAt;
+    const fast = this.composer && this.opts.adaptiveQuality && moving;
+    this._refine = !!fast;
     // Skip hover picking while a button is held: that is an orbit or pan
     // drag, and raycasting large scenes every frame makes it stutter.
     if (this._pointerMoved && !this._downAt) {
@@ -725,7 +759,7 @@ export class Viewer3D {
       this._pointerMoved = false;
     }
     this._updateLabels();
-    if (this.composer) this.composer.render();
+    if (this.composer && !fast) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
   }
 

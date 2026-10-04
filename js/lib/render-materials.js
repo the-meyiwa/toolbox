@@ -67,7 +67,7 @@ export function withSurfaceShading(material, { mottle = 0.06, scale = 0.8, grime
  *   mottle   colour variation        fibres  muscle striation (0..1)
  *   rim      under-surface glow       scale   noise size (per metre; the body is ~1.8 m)
  */
-export function withTissueShading(material, { mottle = 0.08, fibres = 0, rim = 0.22, scale = 38, rimColor = null } = {}) {
+export function withTissueShading(material, { mottle = 0.08, fibres = 0, rim = 0.22, scale = 38, rimColor = null, bump = 0 } = {}) {
   const rc = new THREE.Color(rimColor ?? material.color ?? 0xffffff);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uMottle = { value: mottle };
@@ -75,11 +75,12 @@ export function withTissueShading(material, { mottle = 0.08, fibres = 0, rim = 0
     shader.uniforms.uRim = { value: rim };
     shader.uniforms.uTScale = { value: scale };
     shader.uniforms.uRimColor = { value: rc };
+    shader.uniforms.uBump = { value: bump };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWorldPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${NOISE_GLSL}\nuniform float uMottle; uniform float uFibres; uniform float uRim; uniform float uTScale; uniform vec3 uRimColor;`)
+      .replace('#include <common>', `#include <common>\n${NOISE_GLSL}\nuniform float uMottle; uniform float uFibres; uniform float uRim; uniform float uTScale; uniform vec3 uRimColor; uniform float uBump;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         float tv = mFbm(vWorldPos * uTScale);
         diffuseColor.rgb *= 1.0 - uMottle * 0.5 + tv * uMottle;
@@ -87,21 +88,37 @@ export function withTissueShading(material, { mottle = 0.08, fibres = 0, rim = 0
         diffuseColor.rgb *= 1.0 - uFibres * 0.22 * smoothstep(0.35, 0.95, fib);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor + (tv - 0.5) * 0.18, 0.08, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // Fine relief (pores, fibre grain) as a bump on the surface normal, faded out where it
+        // would be smaller than a pixel so it never shimmers.
+        if (uBump > 0.0) {
+          vec3 bPos = -vViewPosition;
+          vec3 sx = dFdx(bPos), sy = dFdy(bPos);
+          float bFreq = uTScale * 3.0;
+          float bFade = 1.0 - smoothstep(0.2, 0.7, bFreq * max(length(sx), length(sy)));
+          if (bFade > 0.0) {
+            float bh = mix(mNoise(vWorldPos * bFreq) * 0.5 + tv * 0.5, fib, uFibres * 0.75);
+            vec2 dh = vec2(dFdx(bh), dFdy(bh)) * (uBump * bFade / bFreq);
+            vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+            float det = dot(sx, r1) * faceDirection;
+            if (abs(det) > 1e-12) normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+          }
+        }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
         totalEmissiveRadiance += uRimColor * diffuseColor.rgb * pow(1.0 - facing, 2.6) * uRim;`);
   };
-  material.customProgramCacheKey = () => 'tissue-shading-v1';
+  material.customProgramCacheKey = () => 'tissue-shading-v2';
   return material;
 }
 
 /** Shading settings for a body system (skeletal, muscular, cardiovascular…). */
 export function tissueLook(system) {
-  if (/skelet/.test(system)) return { roughness: 0.62, metalness: 0, shading: { mottle: 0.12, rim: 0.16, scale: 30 } };
-  if (/muscul/.test(system)) return { roughness: 0.42, metalness: 0, shading: { mottle: 0.1, fibres: 1, rim: 0.3, scale: 42 } };
-  if (/nerv/.test(system)) return { roughness: 0.48, metalness: 0, shading: { mottle: 0.06, rim: 0.28, scale: 60 } };
-  if (/cardio/.test(system)) return { roughness: 0.34, metalness: 0, shading: { mottle: 0.08, rim: 0.34, scale: 48 } };
-  return { roughness: 0.4, metalness: 0, shading: { mottle: 0.1, rim: 0.3, scale: 40 } };
+  if (/skelet/.test(system)) return { roughness: 0.62, metalness: 0, shading: { mottle: 0.12, rim: 0.16, scale: 30, bump: 0.22 } };
+  if (/muscul/.test(system)) return { roughness: 0.42, metalness: 0, shading: { mottle: 0.1, fibres: 1, rim: 0.3, scale: 42, bump: 0.3 } };
+  if (/nerv/.test(system)) return { roughness: 0.48, metalness: 0, shading: { mottle: 0.06, rim: 0.28, scale: 60, bump: 0.2 } };
+  if (/cardio/.test(system)) return { roughness: 0.34, metalness: 0, shading: { mottle: 0.08, rim: 0.34, scale: 48, bump: 0.15 } };
+  return { roughness: 0.4, metalness: 0, shading: { mottle: 0.1, rim: 0.3, scale: 40, bump: 0.25 } };
 }
 
 /* ---------------- procedural textures ---------------- */
