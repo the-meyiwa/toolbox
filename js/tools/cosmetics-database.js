@@ -18,7 +18,7 @@
 import {
   CATEGORIES, CATEGORY_BY_ID, soldInNigeria, REGIONS, REGION_BY_ID, BRANDS, BRAND_BY_ID, PRODUCTS, PRODUCT_BY_ID, INCI, INGREDIENTS,
   FUNCTION_GROUPS, FUNCTION_GROUP_BY_ID, STATS, analyse, ingredientInfo, productsOfBrand, productsWith, similarProducts, search,
-  searchOnline, typeLabel, groupOf, CATALOGUE_SOURCE,
+  searchOnline, typeLabel, groupOf, CATALOGUE_SOURCE, loadMoreLabels, moreLabelsState,
 } from '../lib/cosmetics/db.js';
 import { RevealMotion, flip, pointerLight } from '../lib/reveal-motion.js';
 import { icon } from '../lib/icons.js';
@@ -105,6 +105,7 @@ export default {
             </div>
           </div>
         </div>
+        <p class="cz-more" hidden aria-live="polite"><span class="cz-more-dot" aria-hidden="true"></span><span class="cz-more-text"></span></p>
         <div class="cz-page"></div>
       </div>`;
     const q = (s) => container.querySelector(s);
@@ -130,6 +131,29 @@ export default {
           : focus?.online ? { page: 'online', q: String(focus.online) } : null;
     if (route) this.stack.push(route);
     this.show(0);
+    this.loadMore();
+  },
+
+  /** The full catalogue arrives after the page opens; lists refresh once, when it is all in. */
+  loadMore() {
+    const el = this.container.querySelector('.cz-more'), text = el.querySelector('.cz-more-text');
+    const fmt = (n) => Number(n || 0).toLocaleString();
+    const paint = ({ loaded, total, done }) => {
+      if (!this.container) return;
+      if (!total) { el.hidden = true; return; }
+      el.hidden = false;
+      el.classList.toggle('is-done', done);
+      text.textContent = done ? `${fmt(STATS.products)} labels ready, Nigerian favourites first` : `Loading more labels · ${fmt(loaded)} of ${fmt(total)}`;
+      el.style.setProperty('--p', String(Math.min(1, loaded / total)));
+    };
+    const start = moreLabelsState();
+    if (start.done && !start.total) return;
+    loadMoreLabels({ onProgress: paint }).then((added) => {
+      if (!this.container) return;
+      if (added && ['discover', 'products', 'brand'].includes(this.route().page) && !this.el.page.contains(document.activeElement)) this.refresh({ keepScroll: true });
+      clearTimeout(this.moreTimer);
+      this.moreTimer = setTimeout(() => { if (this.container) el.classList.add('is-gone'); }, 4000);
+    });
   },
 
   destroy() {
@@ -137,6 +161,7 @@ export default {
     this.unlight?.();
     this.ro?.disconnect();
     this.abort?.abort();
+    clearTimeout(this.moreTimer);
     document.removeEventListener('pointerdown', this.onOutside, true);
     this.container = null;
   },

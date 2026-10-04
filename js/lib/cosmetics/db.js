@@ -341,6 +341,68 @@ export async function productByBarcode(code, { signal, fetchImpl = globalThis.fe
   return data.status === 1 && data.product ? fromOpenBeautyFacts({ ...data.product, code }) : null;
 }
 
+/* ---------------- the rest of the catalogue (public/cosmetics, loaded after the tool opens) ---------------- */
+
+/** A compact shard record (scripts/import-cosmetics.mjs) as an Open Beauty Facts record. */
+export function expandShardRecord(r) {
+  return {
+    code: r.c, brandId: r.b || null, brands: r.n || BRAND_BY_ID.get(r.b)?.name || '', product_name: r.p, quantity: r.q || '',
+    categories: r.k || '', ingredients_text: r.i, countries: r.w || '', modified: r.m || null,
+  };
+}
+
+const more = { loaded: 0, total: null, promise: null, done: false };
+/** How much of the full catalogue has arrived: { loaded, total, done }. */
+export const moreLabelsState = () => ({ loaded: more.loaded, total: more.total, done: more.done });
+
+/**
+ * Loads every shard of the full catalogue into PRODUCTS (most Nigerian-relevant first), once.
+ * onProgress({ loaded, total, done }) after each shard. Resolves with the number added; a missing
+ * catalogue (an older build, offline) resolves with 0 and leaves the bundled labels in place.
+ */
+export function loadMoreLabels({ base, fetchImpl = globalThis.fetch, onProgress } = {}) {
+  if (more.promise) { if (onProgress) more.promise.then(() => onProgress(moreLabelsState())); return more.promise; }
+  const root = `${base ?? (import.meta.env?.BASE_URL || '/')}cosmetics/`.replace(/\/{2,}/g, '/');
+  more.promise = (async () => {
+    if (typeof fetchImpl !== 'function') return 0;
+    let manifest;
+    try {
+      const res = await fetchImpl(`${root}manifest.json`, { credentials: 'omit' });
+      if (!res.ok) throw new Error(String(res.status));
+      manifest = await res.json();
+    } catch { more.done = true; return 0; }
+    more.total = Number(manifest.total) || 0;
+    let added = 0;
+    for (const shard of manifest.shards || []) {
+      if (!/^obf-\d{3}\.json$/.test(shard.file)) continue;
+      let rows;
+      try {
+        const res = await fetchImpl(`${root}${shard.file}`, { credentials: 'omit' });
+        if (!res.ok) continue;
+        rows = await res.json();
+      } catch { continue; }
+      for (const r of Array.isArray(rows) ? rows : []) {
+        if (!r || !/^\d{8,14}$/.test(String(r.c)) || !r.p || !r.i) continue;
+        const p = { ...fromOpenBeautyFacts(expandShardRecord(r)), offline: true, imported: manifest.imported };
+        if (PRODUCT_BY_ID.has(p.id)) continue;
+        PRODUCTS.push(p);
+        PRODUCT_BY_ID.set(p.id, p);
+        added++;
+      }
+      more.loaded += Array.isArray(rows) ? rows.length : 0;
+      STATS.products = PRODUCTS.length;
+      STATS.extra = added;
+      onProgress?.(moreLabelsState());
+      // Hand the main thread back between shards so the page stays responsive.
+      await new Promise(r => setTimeout(r, 0));
+    }
+    more.done = true;
+    onProgress?.(moreLabelsState());
+    return added;
+  })();
+  return more.promise;
+}
+
 export const STATS = {
   products: PRODUCTS.length,
   brands: BRANDS.length,
@@ -348,4 +410,5 @@ export const STATS = {
   ingredients: Object.keys(INCI).length,
   curated: CURATED_PRODUCTS.length,
   community: OBF_SNAPSHOT.products.length,
+  extra: 0,
 };

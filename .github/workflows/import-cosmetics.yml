@@ -1,0 +1,48 @@
+name: Import cosmetics
+
+# Downloads the public Open Beauty Facts export, keeps every usable label (labels sold in
+# Nigeria and everyday Nigerian brands first) and commits the catalogue to the branch it ran on.
+# Run it by hand from the Actions tab (or the API) whenever the catalogue should be refreshed.
+on:
+  workflow_dispatch:
+    inputs:
+      bundled:
+        description: Labels bundled with the tool (the rest load after it opens)
+        default: '3000'
+        required: false
+
+concurrency:
+  group: import-cosmetics-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    name: Import
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Download the Open Beauty Facts export
+        run: curl -fsSL --retry 4 --retry-delay 10 -o "$RUNNER_TEMP/obf.csv.gz" https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz
+      - name: Import
+        env:
+          BUNDLED: ${{ github.event.inputs.bundled || '3000' }}
+        run: |
+          case "$BUNDLED" in (*[!0-9]*|'') echo "bundled must be a number" >&2; exit 1;; esac
+          node --max-old-space-size=6144 scripts/import-cosmetics.mjs "$RUNNER_TEMP/obf.csv.gz" "$BUNDLED" --all --nigeria | tee "$RUNNER_TEMP/summary.json"
+      - name: Check the catalogue still passes its tests
+        run: node --import=./tests/helpers/offline.js --test tests/unit/cosmetics-database.test.js tests/unit/cosmetics-more.test.js
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add js/lib/cosmetics/products-openbeautyfacts.json public/cosmetics
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "Cosmetics: import Open Beauty Facts catalogue" -m "$(cat "$RUNNER_TEMP/summary.json")"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

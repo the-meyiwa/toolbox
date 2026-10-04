@@ -278,3 +278,24 @@
 .astc-cz-notes li.is-good svg { color: var(--success, #1f8f4e); }
 .astc-cz-notes li.is-warn svg { color: var(--t-sun, #f08a3c); }
 .astc-cz-notes b { color: var(--text); font-weight: 600; }
+
+/* The rest of the catalogue arriving: a quiet line with a filling track, gone once it is all in. */
+.cz-more {
+  --p: 0;
+  position: relative; display: inline-flex; align-items: center; gap: 8px; align-self: flex-start;
+  margin: calc(var(--space-2) * -1) 0 var(--space-2); padding: 5px 12px 7px; border-radius: 999px; overflow: hidden;
+  font-size: 0.75rem; color: var(--text-muted, var(--g600)); background: var(--surface-2); border: 1px solid var(--line-strong);
+  transition: opacity .5s ease, transform .5s cubic-bezier(.2, .8, .2, 1), max-height .5s ease, margin .5s ease, padding .5s ease;
+  max-height: 40px;
+}
+.cz-more::after {
+  content: ''; position: absolute; left: 0; bottom: 0; height: 2px; width: 100%;
+  background: var(--ink); transform-origin: left; transform: scaleX(var(--p)); transition: transform .6s cubic-bezier(.2, .8, .2, 1);
+}
+.cz-more[hidden] { display: none; }
+.cz-more-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); animation: cz-more-pulse 1.2s ease-in-out infinite; }
+.cz-more.is-done .cz-more-dot { animation: none; background: var(--success, #16a34a); }
+.cz-more.is-done::after { opacity: 0; transition: opacity .4s ease .3s; }
+.cz-more.is-gone { opacity: 0; transform: translateY(-4px); max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; margin-bottom: 0; border-width: 0; }
+@keyframes cz-more-pulse { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .cz-more, .cz-more::after { transition: none; } .cz-more-dot { animation: none; } }
