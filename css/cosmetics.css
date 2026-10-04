@@ -34,9 +34,14 @@
 
 /* ---------- top: search bar (the home page's) and tabs ---------- */
 .cz-top { display: flex; flex-direction: column; gap: var(--space-3); }
-.cz-qs.home-search-wrap { margin: 0; }
+/* The results dropdown must sit above the page under it. The page's motion transforms make
+   later content its own layer, which painted over the dropdown (phones: the product page
+   showed through the results and covered their last rows). Lift the search above the page,
+   and give the dropdown a solid surface so nothing reads through it. */
+.cz-qs.home-search-wrap { margin: 0; position: relative; z-index: 30; }
 .cz-qs .home-search-input { height: 50px !important; font-size: 15px !important; }
 .cz-dd { max-height: min(62vh, 520px); overflow-y: auto; overscroll-behavior: contain; }
+.cz-qs .cz-dd { background: var(--overlay); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .cz-dd .hero-dd-label { animation: motion-fade .4s ease both; }
 .cz-dd-row { animation: cz-dd-in .42s var(--rv-glide, ease) both; animation-delay: calc(min(var(--i, 0), 14) * 22ms); }
 @keyframes cz-dd-in { from { opacity: 0; transform: translateY(-6px) scale(.985); } }

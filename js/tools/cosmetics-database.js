@@ -221,7 +221,7 @@ export default {
     return `<div class="home-search-wrap cz-qs">
       <div class="home-search-field">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="text" class="home-search-input" data-qs-input placeholder="Search a product, brand or ingredient — or any product in the world" autocomplete="off" spellcheck="false" aria-label="Search products, brands and ingredients" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="cz-dd">
+        <input type="text" class="home-search-input" data-qs-input placeholder="${typeof matchMedia === 'function' && matchMedia('(max-width: 520px)').matches ? 'Products, brands, ingredients' : 'Search a product, brand or ingredient — or any product in the world'}" autocomplete="off" spellcheck="false" aria-label="Search products, brands and ingredients" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="cz-dd">
         <button type="button" class="btn-icon btn-primary home-search-submit" data-qs-go aria-label="Open the top match" title="Open the top match (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
       </div>
       <div class="home-hero-dropdown cz-dd" id="cz-dd" role="listbox" hidden></div>
