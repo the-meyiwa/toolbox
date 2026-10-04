@@ -80,22 +80,30 @@ export function nigeriaRank(p) {
 }
 
 /** A reader for one export: given its header row, turns each later row into a record or null. */
-export function recordReader(header, { all = false } = {}) {
+export function recordReader(header, { all = false, stats = null } = {}) {
   const pos = Object.fromEntries(header.map((key, i) => [key, i]));
   const threshold = all ? 0.7 : 0.8;
+  const no = (why) => { if (stats) stats[why] = (stats[why] || 0) + 1; return null; };
   return (row) => {
+    if (stats) stats.rows = (stats.rows || 0) + 1;
     const get = key => row[pos[key]] || '';
     const code = get('code'), name = clean(get('product_name'), 220);
     const brandNames = get('brands').split(',').map(s => clean(s, 80)).filter(Boolean);
     const brandId = brandNames.map(s => brandIds.get(norm(s))).find(Boolean) || null;
     const ingredients = clean(get('ingredients_text'), 6000);
-    if (!/^\d{8,14}$/.test(code) || (!brandId && !(all && brandNames.length)) || name.length < 3 || !ingredients || get('data_quality_errors_tags')) return null;
+    if (!/^\d{8,14}$/.test(code)) return no('badCode');
+    if (!ingredients) return no('noIngredients');
+    if (!brandId && !(all && brandNames.length)) return no('noBrand');
+    if (name.length < 3) return no('noName');
+    if (get('data_quality_errors_tags')) return no('qualityErrors');
     // Reject likely OCR prose, advertisements, URLs and truncated/incoherent labels.
-    if (/[<>]|https?:\/\/|\bwww\.|@/.test(name + brandNames.join(' ') + ingredients) || ingredients.length >= 6000) return null;
+    if (/[<>]|https?:\/\/|\bwww\.|@/.test(name + brandNames.join(' ') + ingredients) || ingredients.length >= 6000) return no('prose');
     const list = ingredients.replace(/^ingredients\s*:?\s*/i, '').split(/[,;•·]\s*(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
-    if (list.length < 3 || list.length > 90 || list.some(n => n.length > 160)) return null;
+    if (list.length < 3 || list.length > 90 || list.some(n => n.length > 160)) return no('listShape');
     const known = list.filter(n => names.has(norm(n)) || n.split(/[()/]/).some(part => names.has(norm(part)))).length;
-    if (known / list.length < threshold) return null;
+    const share = known / list.length;
+    if (stats) { const k = `match${Math.floor(share * 10) * 10}`; stats[k] = (stats[k] || 0) + 1; }
+    if (share < threshold) return no('lowMatch');
     return {
       code, brandId, brandNames, product_name: name, quantity: clean(get('quantity'), 100),
       categories: clean(get('categories_en') || get('categories'), 700),
@@ -173,7 +181,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const records = [];
   const st = { row: [], value: '', quoted: false };
   let read = null;
-  const take = (row) => { if (!read) read = recordReader(row, { all }); else { const p = read(row); if (p) records.push(p); } };
+  const stats = {};
+  const take = (row) => { if (!read) read = recordReader(row, { all, stats }); else { const p = read(row); if (p) records.push(p); } };
   for await (const chunk of gunzipChunks(input)) for (const row of feedTSV(st, chunk)) take(row);
   if (st.value || st.row.length) { st.row.push(st.value); take(st.row); }
   await hashed;
@@ -210,6 +219,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   console.log(JSON.stringify({
     usable: records.length, bundled: core.length, shards: rest.length,
     nigeria: ranked.filter(p => nigeriaRank(p) === 0).length, nigeriaCommon: ranked.filter(p => nigeriaRank(p) === 1).length,
-    brands: new Set(ranked.map(p => p.brandId || norm(p.brandNames[0]))).size,
+    brands: new Set(ranked.map(p => p.brandId || norm(p.brandNames[0]))).size, stats,
   }));
 }
