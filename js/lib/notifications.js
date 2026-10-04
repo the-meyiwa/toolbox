@@ -90,11 +90,65 @@ async function systemAlert(notification, markRead) {
   } catch { return false; }   // e.g. Android Chrome without a service worker
 }
 
-async function toast(notification) {
-  try {
-    const { showToast } = await import('../utils.js');
-    showToast(`${notification.title}: ${notification.message}`.slice(0, 180), notification.type === 'error' ? 'error' : 'info', 5000);
-  } catch { /* the bell still has it */ }
+/* One banner at a time. A single notification shows itself; when more arrive while the banner is
+   up, the same banner becomes "You have N notifications" (tapping it opens the bell). Each arrival
+   restarts its timer, so a burst never stacks up on screen. */
+let current = null;   // { el, items, timer }
+const BANNER_MS = 5500;
+
+function bannerText(items) {
+  if (items.length === 1) {
+    const n = items[0];
+    return [n.title, n.message].filter(Boolean).join(': ').slice(0, 180);
+  }
+  return `You have ${items.length} notifications`;
+}
+
+function closeBanner() {
+  const b = current;
+  if (!b) return;
+  current = null;
+  clearTimeout(b.timer);
+  b.el.classList.add('is-leaving');
+  setTimeout(() => b.el.remove(), 200);
+}
+
+export function showNotificationBanner(notification) {
+  if (typeof document === 'undefined') return;
+  if (current && !current.el.isConnected) current = null;
+  if (!current) {
+    let host = document.getElementById('toolbox-toast-container');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'toolbox-toast-container';
+      host.setAttribute('role', 'status');
+      host.setAttribute('aria-live', 'polite');
+      document.body.appendChild(host);
+    }
+    const el = document.createElement('div');
+    el.className = 'toolbox-toast toolbox-toast-info toolbox-toast-notification';
+    el.innerHTML = '<svg class="toolbox-toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span></span>';
+    el.style.cursor = 'pointer';
+    host.appendChild(el);
+    current = { el, items: [], timer: null };
+    el.addEventListener('click', () => {
+      const items = current?.el === el ? current.items : [];
+      closeBanner();
+      const one = items.length === 1 ? items[0] : null;
+      const link = one && safeNotificationLink(one.link);
+      if (link?.startsWith('#')) { window.location.hash = link; void NotificationEngine.markAsRead(one.id); }
+      else document.getElementById('header-notif-btn')?.click();
+    });
+  }
+  const b = current;
+  if (!b.items.some(x => x.id === notification.id)) b.items.push(notification);
+  const span = b.el.querySelector('span');
+  const next = bannerText(b.items);
+  if (span.textContent && span.textContent !== next) span.animate?.([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'ease-out' });
+  span.textContent = next;
+  b.el.classList.toggle('toolbox-toast-error', b.items.length === 1 && notification.type === 'error');
+  clearTimeout(b.timer);
+  b.timer = setTimeout(closeBanner, BANNER_MS);
 }
 
 function updateAppBadge() {
@@ -111,7 +165,7 @@ function deliver(notification, markRead) {
   updateAppBadge();
   if (typeof document === 'undefined') return;
   if (pageInView()) {
-    if (notification.type !== 'message' || !String(globalThis.location?.hash || '').startsWith('#messaging')) void toast(notification);
+    if (notification.type !== 'message' || !String(globalThis.location?.hash || '').startsWith('#messaging')) showNotificationBanner(notification);
     return;
   }
   if (settings.notificationsPush) void systemAlert(notification, markRead);
