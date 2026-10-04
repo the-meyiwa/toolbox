@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { BRAND_ROWS } from '../js/lib/cosmetics/brands.js';
 import { NIGERIA_BRAND_ROWS } from '../js/lib/cosmetics/products-nigeria.js';
 import { INCI } from '../js/lib/cosmetics/inci.js';
+import { splitIngredients } from '../js/lib/cosmetics/db.js';
 
 /** Rows of a tab-separated text, from one string or from any iterable of string chunks. */
 export function* parseTSV(input) {
@@ -101,6 +102,8 @@ export function recordReader(header, { all = false, stats = null } = {}) {
     if (/[<>]|https?:\/\/|\bwww\.|@/.test(name + brandNames.join(' ') + ingredients) || ingredients.length >= 6000) return no('prose');
     const list = ingredients.replace(/^ingredients\s*:?\s*/i, '').split(/[,;•·]\s*(?![^()]*\))/).map(s => s.trim()).filter(Boolean);
     if (list.length < 3 || list.length > 90 || list.some(n => n.length > 160)) return no('listShape');
+    // The tool reads the label with its own splitter: it must find the same ingredients.
+    if (splitIngredients(ingredients).length < 3) return no('listShape');
     const known = list.filter(n => names.has(norm(n)) || n.split(/[()/]/).some(part => names.has(norm(part)))).length;
     const share = known / list.length;
     if (stats) { const k = `match${Math.floor(share * 10) * 10}`; stats[k] = (stats[k] || 0) + 1; }

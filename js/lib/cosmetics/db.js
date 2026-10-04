@@ -384,7 +384,7 @@ export function loadMoreLabels({ base, fetchImpl = globalThis.fetch, onProgress 
       for (const r of Array.isArray(rows) ? rows : []) {
         if (!r || !/^\d{8,14}$/.test(String(r.c)) || !r.p || !r.i) continue;
         const p = { ...fromOpenBeautyFacts(expandShardRecord(r)), offline: true, imported: manifest.imported };
-        if (PRODUCT_BY_ID.has(p.id)) continue;
+        if (PRODUCT_BY_ID.has(p.id) || !p.inci.length) continue;
         PRODUCTS.push(p);
         PRODUCT_BY_ID.set(p.id, p);
         added++;
