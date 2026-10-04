@@ -424,7 +424,14 @@
   .ct-resume-glyph { width: 44px; height: 44px; border-radius: 13px; }
   .ct-resume-go { padding: 9px 12px; }
 }
-@media (max-width: 420px) { .ct-stat small { font-size: 11px; } .ct-resume-go { display: none; } }
+@media (max-width: 420px) {
+  .ct-resume-go { display: none; }
+  /* Three across a phone: the icon sits above the number so the label keeps one line. */
+  .ct-stats { gap: 8px; }
+  .ct-stat { grid-template-columns: 1fr; padding: 10px; gap: 2px 0; }
+  .ct-stat-icon { grid-row: auto; width: 26px; height: 26px; border-radius: 8px; margin-bottom: 4px; }
+  .ct-stat small { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 
 /* ================= confetti and the certificate ================= */
 

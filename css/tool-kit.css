@@ -122,23 +122,17 @@
 .related-list .tool-card-icon { background: transparent; border: 1px solid var(--line-strong); border-radius: 12px; }
 .related-list .tool-card:hover .tool-card-icon { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 
-/* ---------- phones: a short tool sits in the middle, not hung from the top ----------
-   The lower half of the screen used to be left empty under a short tool. The space is now shared
-   above and below it (a touch more below, which is where the eye expects the centre to be).
-   A tall tool fills the screen and scrolls as before: the two spacers simply shrink to nothing.
+/* ---------- phones: tools start at the top ----------
+   (Short tools used to be centred with spacers above and below. That left an empty band over
+   the tool, and the field you had just used jumped up the screen when its result appeared.)
    Bare tools (their own full-screen surfaces) are left alone. */
 @media (max-width: 768px) {
   body.in-tool:not(.tool-bare) #viewport-content { display: flex; flex-direction: column; }
-  body.in-tool:not(.tool-bare) #viewport-content::before,
-  body.in-tool:not(.tool-bare) #viewport-content::after { content: ''; flex: 1 1 0; min-height: 0; pointer-events: none; }
-  body.in-tool:not(.tool-bare) #viewport-content::after { flex-grow: 1.4; }
   /* In a column, a root with side auto margins (margin: 0 auto) would shrink to its content and sit
      narrow in the middle of the phone: it keeps its full width (its own max-width still applies). */
-  body.in-tool:not(.tool-bare) #viewport-content > *:not(button):not(a):not(img):not(svg) { flex-shrink: 0; width: 100%; box-sizing: border-box; }
-  /* Dashboards with sections stay anchored to the top, so switching section does not move the page. */
-  body.in-tool[data-tool-id="toolbox-admin"] #viewport-content::before,
-  body.in-tool[data-tool-id="study-admin"] #viewport-content::before,
-  body.in-tool[data-tool-id="automations"] #viewport-content::before { flex-grow: 0; }
+  body.in-tool:not(.tool-bare) #viewport-content > *:not(button):not(a):not(img):not(svg):not(.art-strip) { flex-shrink: 0; width: 100%; box-sizing: border-box; }
+  /* The save strip runs edge to edge (negative side margins), so it takes the stretched width. */
+  body.in-tool:not(.tool-bare) #viewport-content > .art-strip { flex-shrink: 0; width: auto; }
 }
 
 /* Fit-screen tools scroll inside #viewport-content, which already starts below the app header:

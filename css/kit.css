@@ -100,7 +100,11 @@ audio.kit-media { background: transparent; max-height: none; }
 @media (max-width: 720px) {
   .kit-io { grid-template-columns: minmax(0, 1fr); }
   .kit-text, .kit-out { min-height: 180px; }
-  .kit-form { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  /* auto-fit: on a phone a field alone on its row spans it (auto-fill kept an empty column beside it). */
+  .kit-form { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+  /* A choice of options needs the whole row: squeezed into half, it broke onto two lines. */
+  .kit-form > .kit-field:has(> .pw-seg) { grid-column: 1 / -1; }
+  .kit-form > .kit-field > .pw-seg { flex-wrap: nowrap; }
 }
 
 /* ---------- Interop: pick earlier work, open-in buttons ---------- */

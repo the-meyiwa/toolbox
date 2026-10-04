@@ -2872,6 +2872,9 @@ input[type="date"] {
 .wk-input-wrap:focus-within { border-color: var(--black); }
 /* In a column (Dictionary) flex:1 would size the height, not the width. */
 .dct > .wk-input-wrap { flex: none; }
+/* Bible and Quran bars stack on phones: there too it keeps its height. */
+:is(.bib-bar, .qrn-bar) > .wk-input-wrap { flex: 1 1 240px; }
+@media (max-width: 768px) { :is(.bib-bar, .qrn-bar) > .wk-input-wrap { flex: none; } }
 .wk-input-wrap svg { color: var(--g400); flex-shrink: 0; }
 .wk-input-wrap .wk-input {
   flex: 1; min-width: 0; height: 100%; padding: 0; border: none; border-radius: 0;
@@ -3175,6 +3178,8 @@ input[type="date"] {
 .flw-box:hover .flw-node-tools,
 .flw-diamond:hover .flw-node-tools,
 .is-selected .flw-node-tools { opacity: 1; }
+/* Fingers: the move and delete buttons are a full tap target on touch screens. */
+@media (pointer: coarse) { .flw-node-tools button { min-width: 36px; min-height: 36px; display: inline-grid; place-items: center; } }
 .flw-node-tools button {
   width: 20px; height: 20px; border: none; background: none; cursor: pointer;
   color: var(--g400); font-size: 0.72rem; border-radius: 3px;
