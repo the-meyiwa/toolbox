@@ -7,17 +7,27 @@
  "contentsLicense": "https://opendatacommons.org/licenses/dbcl/1-0/",
  "imported": "2026-10-04",
  "sha256": "d527f033d2549b86424db0ef1e87b785f92f53901036afd0c0a24bd629a766a5",
- "selection": "Barcode, product name, brand and label required; at least 70% of label entries match the ingredient dictionary; source quality errors and duplicate labels excluded; labels sold in Nigeria and everyday Nigerian brands first. Community labels, not manufacturer verification.",
- "total": 4915,
+ "selection": "Barcode, product name and label required; at least 50% of label entries match the ingredient dictionary; source quality errors and duplicate labels excluded; labels sold in Nigeria and everyday Nigerian brands first. Community labels, not manufacturer verification.",
+ "total": 7849,
  "shards": [
   {
    "file": "obf-000.json",
    "count": 2500,
-   "nigeria": 657
+   "nigeria": 746
   },
   {
    "file": "obf-001.json",
-   "count": 2415,
+   "count": 2500,
+   "nigeria": 0
+  },
+  {
+   "file": "obf-002.json",
+   "count": 2500,
+   "nigeria": 0
+  },
+  {
+   "file": "obf-003.json",
+   "count": 349,
    "nigeria": 0
   }
  ]
