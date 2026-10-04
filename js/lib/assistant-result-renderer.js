@@ -1406,6 +1406,12 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     const artworkUrl = data.artworkUrl || result?.artworkUrl || '';
     const duration = Math.max(1, Math.round(data.duration || result?.duration || 30));
 
+    // The player for this card: the live one, or rebuilt from the saved preview URL (a card from an
+    // earlier message or an older chat, or one whose player was released for a newer song).
+    const ensure = () => AssistantAudioManager.getInstance(audioId) || (data.url || result?.url
+      ? AssistantAudioManager.restore({ audioId, title, artist, artworkUrl, url: data.url || result?.url, duration: data.duration || result?.duration })
+      : null);
+
     const card = document.createElement('div');
     card.className = 'assistant-result-audio-player ast-audio-player-card';
     card.setAttribute('data-audio-id', audioId);
@@ -1454,7 +1460,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     stopBtn.textContent = 'Stop';
     stopBtn.style.cssText = 'font-size:0.72rem; padding:4px 10px; color:#ef4444; border-radius:9999px; cursor:pointer; font-weight:700; flex-shrink:0; border:1px solid var(--g200);';
     stopBtn.addEventListener('click', () => {
-      AssistantAudioManager.stop(audioId);
+      if (ensure()) AssistantAudioManager.stop(audioId);
     });
     header.appendChild(stopBtn);
     card.appendChild(header);
@@ -1476,7 +1482,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     const iconPause = toggleBtn.querySelector('.ast-audio-icon-pause');
 
     toggleBtn.addEventListener('click', () => {
-      const inst = AssistantAudioManager.getInstance(audioId);
+      const inst = ensure();
       if (inst) {
         if (inst.isPlaying) {
           AssistantAudioManager.pause(audioId);
@@ -1504,7 +1510,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     seekInput.addEventListener('touchstart', () => { isSeeking = true; });
     seekInput.addEventListener('change', () => {
       isSeeking = false;
-      AssistantAudioManager.seek(audioId, parseFloat(seekInput.value));
+      if (ensure()) AssistantAudioManager.seek(audioId, parseFloat(seekInput.value));
     });
 
     const timeRow = document.createElement('div');
@@ -1533,7 +1539,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     volInput.value = '1';
     volInput.style.cssText = 'width:45px; cursor:pointer; accent-color:var(--black);';
     volInput.addEventListener('input', () => {
-      AssistantAudioManager.setVolume(audioId, parseFloat(volInput.value));
+      if (ensure()) AssistantAudioManager.setVolume(audioId, parseFloat(volInput.value));
     });
     volWrap.appendChild(volInput);
     controls.appendChild(volWrap);
@@ -1556,7 +1562,9 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
       if (volInput && typeof inst.volume === 'number') volInput.value = String(inst.volume);
     });
 
-    const currentInst = AssistantAudioManager.getInstance(audioId);
+    const currentInst = audioId ? AssistantAudioManager.instances.get(audioId) : null;
+    // Not playing (or not loaded yet): the button offers Play.
+    if (!currentInst?.isPlaying && iconPlay && iconPause) { iconPlay.style.display = 'block'; iconPause.style.display = 'none'; }
     if (currentInst) {
       if (iconPlay && iconPause) {
         iconPlay.style.display = currentInst.isPlaying ? 'none' : 'block';

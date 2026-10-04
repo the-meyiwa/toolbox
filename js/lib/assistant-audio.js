@@ -24,8 +24,9 @@ class AssistantAudioService {
   }
 
   async playSound({ query = 'sound effect', url = null, title = null, artist = null, artworkUrl = null, loop = false }) {
-    // 1. Stop any currently playing audio to prevent overlapping chaos
-    this.stopAll();
+    // 1. Pause whatever is playing (no overlapping songs), but keep earlier players: their cards
+    //    in this chat and in older chats can still play them again.
+    this.pauseAll();
 
     let audioUrl = url;
     let trackTitle = title || query;
@@ -340,6 +341,22 @@ class AssistantAudioService {
     inst.volume = clamped;
     this.notify('volume', inst);
     return { success: true, type: 'audio', audioId: inst.id, action: 'volume', volume: clamped, message: `Volume set to ${Math.round(clamped * 100)}%.` };
+  }
+
+  /** Pauses and rewinds every player, keeping them so they can play again. Old ones are released. */
+  pauseAll() {
+    this.instances.forEach(inst => {
+      try { if (inst.audio && !inst.audio.paused) inst.audio.pause(); if (inst.audio) inst.audio.currentTime = 0; } catch { /* not loaded */ }
+      inst.isPlaying = false;
+      inst.currentTime = 0;
+    });
+    // Keep the 24 most recent; a card whose player was released restores it from its saved URL.
+    const ids = [...this.instances.keys()];
+    for (const id of ids.slice(0, Math.max(0, ids.length - 24))) {
+      const inst = this.instances.get(id);
+      try { inst.audio.src = ''; inst.audio.load(); } catch { /* ignore */ }
+      this.instances.delete(id);
+    }
   }
 
   stopAll() {

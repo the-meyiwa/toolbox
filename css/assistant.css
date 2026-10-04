@@ -1334,3 +1334,37 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-learned.is-gone { opacity: 0; transform: translateY(-3px); }
 @keyframes ast-learned-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .ast-learned { animation: none; } }
+
+/* One line for a run of thinking and tool steps: what is happening now, then a summary.
+   The steps themselves open from it. Result cards (music, maps, charts) stay outside. */
+.ast-activity { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
+.ast-flow > .ast-activity + *, .ast-flow > * + .ast-activity { margin-top: 8px; }
+.ast-activity-head {
+  display: inline-flex; align-items: center; gap: 10px; align-self: flex-start;
+  height: 32px; max-width: 100%; min-width: 0;
+  margin-left: -6px; padding: 0 10px 0 6px;
+  border: 0; border-radius: var(--radius-pill); background: none;
+  font: inherit; font-size: 14px; font-weight: 500; color: var(--text-2); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.ast-activity-head:hover { background: var(--tint); color: var(--text); }
+.ast-activity-icon { display: grid; place-items: center; width: 22px; height: 22px; flex: none; }
+.ast-activity-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ast-activity-label .ast-shimmer { display: inline; }
+.ast-activity-failed { font-style: normal; color: var(--danger); }
+.ast-activity-fail { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--danger-soft); color: var(--danger); font-size: 11px; font-weight: 700; }
+.ast-activity-time { flex: none; font-size: 12.5px; font-weight: 400; color: var(--text-3); }
+.ast-activity-time:empty { display: none; }
+.ast-activity-chev { display: grid; flex: none; color: var(--text-3); transition: transform var(--dur-2) var(--ease-out); }
+.ast-activity.is-open .ast-activity-chev { transform: rotate(90deg); }
+.ast-activity.is-live .ast-activity-chev { opacity: .5; }
+.ast-activity-body { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 2px 9px; padding: 4px 0 4px 17px; border-left: 2px solid var(--line); animation: ast-activity-open .28s var(--ast-glide, ease) both; }
+.ast-activity-body > .ast-think + .ast-work, .ast-activity-body > .ast-work + .ast-think { margin-top: 0; }
+.ast-activity.is-solo .ast-activity-body { border-left: 0; padding-left: 0; margin-left: 0; }
+.ast-activity.is-solo .ast-activity-body .ast-think-head { display: none; }
+.ast-activity.is-solo .ast-activity-body .ast-think-body { margin-top: 0; }
+.ast-activity .ast-cards { margin-top: 8px; }
+.ast-activity .ast-cards:empty { display: none; }
+.ast-turn-ai.is-live .ast-activity { animation: ast-in-up .36s var(--ast-glide, ease) both; }
+@keyframes ast-activity-open { from { opacity: 0; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ast-activity-body, .ast-turn-ai.is-live .ast-activity { animation: none; } }
