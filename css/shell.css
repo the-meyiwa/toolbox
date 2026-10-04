@@ -473,7 +473,10 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   .home-tasks { grid-template-columns: 1fr; }
   .tools-head .search-wrapper { width: 100%; }
   .category-chip-bar { margin: 0 calc(var(--space-4) * -1) var(--space-5); padding: var(--space-3) var(--space-4); }
-  .home-footer { display: none; }
+  /* Phones: a quiet footer line, so About (and supporting Toolbox) is one tap away on Home. */
+  .home-footer { flex-direction: column; align-items: center; gap: 6px; margin-top: var(--space-6); padding: var(--space-4) 0 calc(84px + env(safe-area-inset-bottom)); border-top: 0; text-align: center; }
+  .home-footer-brand { display: none; }
+  .home-footer-nav { flex-wrap: wrap; justify-content: center; }
 
   /* In a tool on a phone: the viewport header becomes the top bar */
   body.in-tool #app-header, body.in-tool #mobile-nav, body.in-tool #tips-fab, body.in-tool #tool-related { display: none !important; }
