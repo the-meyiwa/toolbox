@@ -696,9 +696,12 @@ export class Viewer3D {
   /** Compiles what `object` needs before it is shown (in parallel where the browser can), so adding
    *  a big model does not freeze the page while its shaders build. */
   async prepare(object = this.scene) {
-    try {
-      if (typeof this.renderer.compileAsync === 'function') await this.renderer.compileAsync(object, this.camera, object === this.scene ? null : this.scene);
-    } catch { /* it compiles on first draw instead */ }
+    if (this.disposed || typeof this.renderer.compileAsync !== 'function') { this._needsRender = true; return; }
+    // Kept so dispose() can wait: three.js polls a compile until it finishes, and polling a
+    // renderer that was disposed meanwhile throws (leaving a 3D tool while it loaded).
+    const job = this.renderer.compileAsync(object, this.camera, object === this.scene ? null : this.scene).catch(() => { /* compiles on first draw instead */ });
+    (this._compiles ||= new Set()).add(job);
+    try { await job; } finally { this._compiles.delete(job); }
     this._needsRender = true;
   }
 
@@ -741,6 +744,16 @@ export class Viewer3D {
     el.removeEventListener('pointerleave', this._onLeave);
 
     this.controls.dispose();
+    this.clearLabels();
+    this.labelLayer.remove();
+    el.remove();
+    // GPU resources go once any shader compile still in flight has finished with them.
+    const pending = [...(this._compiles || [])];
+    if (pending.length) Promise.allSettled(pending).then(() => this._releaseGpu());
+    else this._releaseGpu();
+  }
+
+  _releaseGpu() {
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose();
       const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -753,13 +766,10 @@ export class Viewer3D {
         m.dispose();
       }
     });
-    this.clearLabels();
-    this.labelLayer.remove();
     this.composer?.dispose?.();
     this.aoPass?.dispose?.();
     this._envTarget?.dispose();
     this.renderer.dispose();
-    el.remove();
   }
 }
 
