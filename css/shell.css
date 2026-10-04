@@ -379,6 +379,9 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   body.in-tool.tool-fit-screen .viewport-crumbs,
   body.in-tool.tool-fit-screen .viewport-header { flex-shrink: 0; }
   body.in-tool.tool-fit-screen #viewport-content { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  /* When the tool needs the room (results, a long list), Related tools gives way first instead of
+     squeezing the tool into a small box with its buttons below the fold. */
+  body.in-tool.tool-fit-screen #tool-related { flex: 0 1000 auto; min-height: 0; overflow: hidden; }
   body.in-tool.tool-fit-screen.tool-bare #viewport-content,
   body.in-tool.tool-fit-screen.tool-fill #viewport-content { flex: 1 1 auto; display: flex; flex-direction: column; }
   body.in-tool.tool-fit-screen.tool-fill #viewport-content > :only-child { flex: 1; min-height: 0; }

@@ -140,3 +140,18 @@
   body.in-tool[data-tool-id="study-admin"] #viewport-content::before,
   body.in-tool[data-tool-id="automations"] #viewport-content::before { flex-grow: 0; }
 }
+
+/* Fit-screen tools scroll inside #viewport-content, which already starts below the app header:
+   side panels that stick used to be offset by the header height a second time, leaving an empty
+   band above them (Anatomy Explorer's Systems list, the construction and invoice summaries…). */
+body.tool-fit-screen #viewport-content :is(.t3d-panel, .cp-panel, .cx-summary, .iv-totals-card, .inv-preview-wrap, .lg-aside, .mx-aside) {
+  top: 12px;
+}
+body.tool-fit-screen #viewport-content :is(.t3d-panel, .cp-panel) { max-height: calc(100dvh - var(--header-h) - 64px); }
+
+/* The actions under a list of results (Download all, Clear) stay in reach while the list scrolls. */
+.fz-list + .tool-controls {
+  position: sticky; bottom: 0; z-index: 2;
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to bottom, transparent, var(--bg) 14px);
+}

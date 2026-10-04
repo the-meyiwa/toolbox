@@ -576,7 +576,12 @@
   position: absolute; z-index: 30; left: auto; right: 0; top: calc(100% + 6px); width: min(340px, 86vw); max-height: 220px;
   padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 18px 40px -16px rgba(0,0,0,.35);
 }
-@media (max-width: 640px) { .mind-kindpick.is-compact { width: 110px; } }
+@media (max-width: 640px) {
+  /* Phones: what you type gets the whole first line; the kind and Add sit under it. */
+  .mind-capture { flex-wrap: wrap; row-gap: 6px; padding: 8px 8px 8px 12px; }
+  .mind-capture input[name="name"] { flex: 1 1 calc(100% - 40px); }
+  .mind-kindpick.is-compact { flex: 1 1 auto; width: auto; }
+}
 
 .mind-capture .mind-kindpick.is-compact input { width: 100%; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--text-2); font-size: 13px; }
 .mind-kindpick:not(.is-compact) .mind-kindpick-field input { width: 100%; }
