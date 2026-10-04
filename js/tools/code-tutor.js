@@ -26,6 +26,7 @@ import { runCompiled } from '../lib/code-tutor/compiled.js';
 import { loadCodeMirror } from '../lib/playground/editor.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { tbConfirm } from '../lib/dialog.js';
+import { withGlossary, lookupTerm, explainError, askTutor } from '../lib/code-tutor/tutor.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 const reduced = () => typeof document === 'undefined' || typeof document.body?.animate !== 'function'
@@ -50,6 +51,8 @@ const I = {
   term: '<path d="M4 6l6 6-6 6M12 18h8"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
   print: '<path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
+  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
 // One glyph per path, drawn large on its card.
 const GLYPH = {
@@ -102,12 +105,15 @@ export default {
     this.progress = createProgress(user?.id || 'anon');
     this.userName = user?.displayName || user?.username || '';
     this.open = new Set();
+    this.tutorLog = new Map();   // step id → [{ q, a }] for this visit
     container.innerHTML = '<div class="ct"><div class="ct-stage"></div></div>';
     this.root = container.querySelector('.ct');
     this.stage = container.querySelector('.ct-stage');
     this.onClick = (e) => this.click(e);
     this.onKey = (e) => this.key(e);
+    this.onSubmit = (e) => { if (e.target.closest('.ct-tutor-form')) { e.preventDefault(); this.tutorAsk('ask', e.target.querySelector('input').value); } };
     container.addEventListener('click', this.onClick);
+    container.addEventListener('submit', this.onSubmit);
     document.addEventListener('keydown', this.onKey, true);
     this.showHome({ first: true });
   },
@@ -117,6 +123,8 @@ export default {
     clearTimeout(this.saveTimer);
     clearTimeout(this.previewTimer);
     this.container?.removeEventListener('click', this.onClick);
+    this.container?.removeEventListener('submit', this.onSubmit);
+    this.tutorAbort?.abort();
     document.removeEventListener('keydown', this.onKey, true);
     this.flushSave();
     stopPython();
@@ -168,16 +176,35 @@ export default {
           <div class="ct-stat"><span class="ct-stat-icon">${ico(I.award, 18)}</span><b data-count="${certs}">0</b><small>of ${PATHS.length} certificates</small></div>
         </div>
       </header>
+      ${!done && !this.welcomeDismissed() ? this.welcomeHtml() : ''}
       ${resume ? this.resumeHtml(resume) : ''}
       <section class="ct-paths">${PATHS.map(p => this.pathHtml(p)).join('')}</section>
     </div>`;
     this.swap(html, first ? 0 : -1, () => {
       const v = this.stage.querySelector('.ct-home');
-      cascade([v.querySelector('.ct-hero-copy'), ...v.querySelectorAll('.ct-stat'), v.querySelector('.ct-resume'), ...v.querySelectorAll('.ct-path')], { step: 60 });
+      cascade([v.querySelector('.ct-hero-copy'), ...v.querySelectorAll('.ct-stat'), v.querySelector('.ct-welcome'), v.querySelector('.ct-resume'), ...v.querySelectorAll('.ct-path')], { step: 60 });
       v.querySelectorAll('[data-count]').forEach(el => countUp(el, el.dataset.count));
       v.querySelectorAll('.ct-path.is-open .ct-cell').forEach((c, i) => this.popCell(c, i));
       this.animateRings(v);
     });
+  },
+
+  welcomeDismissed() { try { return localStorage.getItem('toolbox.codeTutor.welcomed') === '1'; } catch { return false; } },
+
+  /** First visit: how a lesson works, in three steps, and where a beginner should start. */
+  welcomeHtml() {
+    const how = [
+      [I.book, 'Read', 'Each step teaches one small idea in plain words. Tap an underlined word to see what it means.'],
+      [I.code, 'Type', 'Change the code in the editor. Mistakes are normal: nothing breaks, and Reset brings the starting code back.'],
+      [I.play, 'Check', `Press Check your code (${mod} ↵). Green ticks mean you got it; red ones tell you what to look at.`],
+    ];
+    return `<section class="ct-welcome" aria-label="New to coding?">
+      <button type="button" class="ct-icon-btn ct-welcome-x" data-welcome-close aria-label="Hide this">${ico(I.x, 16)}</button>
+      <div class="ct-welcome-head"><strong>New to coding? You are in the right place.</strong>
+        <span>No experience needed. Start with <b>Responsive Web Design</b>: you see what your code does straight away.</span></div>
+      <ol class="ct-welcome-steps">${how.map(([g, t, d], i) => `<li style="--i:${i}"><span class="ct-welcome-n">${ico(g, 18)}</span><div><strong>${i + 1}. ${t}</strong><span>${d}</span></div></li>`).join('')}</ol>
+      <p class="ct-welcome-tutor">${ico(I.spark, 16)} Stuck? Every lesson has a tutor that explains things more simply, tells you why your code is not passing yet, and answers your questions without just giving the answer away.</p>
+    </section>`;
   },
 
   greeting(done) {
@@ -261,6 +288,7 @@ export default {
     this.flushSave();
     const first = this.view !== 'lesson';
     this.view = 'lesson';
+    this.tutorAbort?.abort();
     this.step = step;
     this.passed = false;
     this.lastRun = null;
@@ -334,12 +362,13 @@ export default {
     el.learn.innerHTML = `
       <div class="ct-step-head"><span class="ct-step-n">Step ${step.n}</span>${done ? `<span class="ct-done-tag">${ico(I.check, 13, 2.6)} Completed</span>` : ''}</div>
       <h2 class="ct-step-title">${esc(step.title)}</h2>
-      <div class="ct-text">${lessonHtml(step.text)}</div>
+      <div class="ct-text">${withGlossary(lessonHtml(step.text), lang)}</div>
       <div class="ct-tests">
         <h3>Tests</h3>
         <ul>${step.tests.map((t, i) => `<li class="ct-test" data-i="${i}" data-state="idle"><span class="ct-test-icon" aria-hidden="true"></span><div><span class="ct-test-text">${lessonHtml(t.text).replace(/^<p>|<\/p>$/g, '')}</span><small class="ct-test-msg" hidden></small></div></li>`).join('')}</ul>
       </div>
-      <details class="ct-hint"><summary>${ico(I.bulb, 16)} Show a hint</summary><pre><code>${esc(step.hint)}</code></pre></details>
+      ${this.tutorHtml(step)}
+      <details class="ct-hint"><summary>${ico(I.bulb, 16)} Still stuck? Show the answer</summary><pre><code>${esc(step.hint)}</code></pre></details>
       <div class="ct-passed" hidden></div>`;
     el.learn.scrollTop = 0;
     this.setCheckState('idle');
@@ -347,7 +376,7 @@ export default {
       this.setCode(code);
       if (!reduced()) el.learn.animate([{ opacity: 0, transform: `translateX(${dir * 22}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: GLIDE });
     }
-    cascade(el.learn.querySelectorAll('.ct-step-head, .ct-step-title, .ct-text > *, .ct-test, .ct-hint'), { y: 8, step: 34, dur: 380, delay: fresh ? 140 : 40 });
+    cascade(el.learn.querySelectorAll('.ct-step-head, .ct-step-title, .ct-text > *, .ct-test, .ct-tutor, .ct-hint'), { y: 8, step: 34, dur: 380, delay: fresh ? 140 : 40 });
     if (lang === 'web') this.queuePreview(code, 0);
     else this.clearConsole();
     if (isPhone() && !fresh) this.tab('learn');
@@ -431,7 +460,9 @@ export default {
     const c = this.el?.console;
     if (!c) return;
     const lines = logs.length ? logs : [{ kind: 'note', text: error ? '' : 'Your code ran without printing anything.' }];
-    c.innerHTML = lines.filter(l => l.text).map(l => `<pre class="ct-line is-${l.kind}">${esc(l.text)}</pre>`).join('');
+    const plain = explainError(error || lines.filter(l => l.kind === 'error').map(l => l.text).join('\n'));
+    c.innerHTML = lines.filter(l => l.text).map(l => `<pre class="ct-line is-${l.kind}">${esc(l.text)}</pre>`).join('')
+      + (plain ? `<p class="ct-line is-plain">${ico(I.bulb, 14)} <span>${esc(plain)}</span></p>` : '');
     cascade(c.querySelectorAll('.ct-line'), { y: 4, step: 18, dur: 240 });
   },
 
@@ -476,6 +507,8 @@ export default {
     if (ok) this.pass(step);
     else {
       this.setCheckState('idle');
+      const why = this.el.learn.querySelector('[data-tutor-ask="why"]');
+      if (why?.hidden) { why.hidden = false; if (!reduced()) why.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: GLIDE }); }
       const firstFail = this.el.learn.querySelector('.ct-test[data-state="fail"]');
       if (isPhone()) this.tab('learn');
       firstFail?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
@@ -486,6 +519,7 @@ export default {
   /** Marks the tests one after another, so the result reads like a checklist being ticked. */
   showResults(results) {
     const items = [...this.el.learn.querySelectorAll('.ct-test')];
+    const said = new Set();   // one error can fail every test: explain it once
     return new Promise((resolve) => {
       const gap = reduced() ? 0 : 90;
       items.forEach((li, i) => setTimeout(() => {
@@ -494,6 +528,13 @@ export default {
         const msg = li.querySelector('.ct-test-msg');
         msg.hidden = r.pass || !r.message;
         msg.textContent = r.pass ? '' : r.message || '';
+        // What it means, in plain words.
+        li.querySelector('.ct-test-plain')?.remove();
+        const plain = !r.pass && explainError(r.message);
+        if (plain && !said.has(plain)) {
+          said.add(plain);
+          msg.insertAdjacentHTML('afterend', `<span class="ct-test-plain">${ico(I.bulb, 13)} ${esc(plain)}</span>`);
+        }
         if (!reduced()) li.querySelector('.ct-test-icon').animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.34, 1.4, .64, 1)' });
         if (i === items.length - 1) setTimeout(resolve, 160);
       }, i * gap));
@@ -658,7 +699,8 @@ export default {
     if (t.closest('[data-prev]')) { const p = this.step && prevStep(this.step); if (p) this.showLesson(p.id, -1); return; }
     if (t.closest('[data-next]')) { const n = this.step && nextStep(this.step); if (n) this.showLesson(n.id, 1); return; }
     if (t.closest('[data-check]')) { this.primary(); return; }
-    if (t.closest('[data-tab]')) { this.tab(t.closest('[data-tab]').dataset.tab); return; }
+    const tabBtn = t.closest('[role="tab"][data-tab]');   // (the lesson itself carries data-tab: the tab on show)
+    if (tabBtn) { this.tab(tabBtn.dataset.tab); return; }
     if (t.closest('[data-clear]')) { this.clearConsole(); return; }
     if (t.closest('[data-reset]')) {
       const step = this.step;
@@ -672,11 +714,131 @@ export default {
       this.el.learn.querySelectorAll('.ct-test').forEach(li => { li.dataset.state = 'idle'; li.querySelector('.ct-test-msg').hidden = true; });
       return;
     }
-    if (t.closest('[data-help]')) { this.askForHelp(); return; }
+    if (t.closest('[data-help]')) { this.openTutor(); return; }
+    if (t.closest('[data-open-assistant]')) { this.askForHelp(); return; }
+    const ask = t.closest('[data-tutor-ask]');
+    if (ask) { this.tutorAsk(ask.dataset.tutorAsk, ask.textContent.trim()); return; }
+    const term = t.closest('[data-term]');
+    if (term) { this.showTerm(term); return; }
+    if (t.closest('[data-term-ask]')) { const w = t.closest('[data-term-ask]').dataset.termAsk; this.closeTerm(); this.tutorAsk('ask', `What does "${w}" mean here, and how is it used in this step?`); return; }
+    if (!t.closest('.ct-term-pop')) this.closeTerm();
+    if (t.closest('[data-welcome-close]')) {
+      try { localStorage.setItem('toolbox.codeTutor.welcomed', '1'); } catch { /* storage blocked */ }
+      const card = t.closest('.ct-welcome');
+      const done = () => card.remove();
+      if (reduced()) done(); else card.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px) scale(.98)' }], { duration: 220, easing: 'ease-in' }).finished.then(done, done);
+    }
+  },
+
+  /* ================= the tutor (the Assistant, inside the lesson) ================= */
+
+  tutorHtml(step) {
+    const log = this.tutorLog.get(step.id) || [];
+    return `<section class="ct-tutor" aria-label="Your tutor">
+      <div class="ct-tutor-head"><span class="ct-tutor-mark">${ico(I.spark, 16)}</span><div><strong>Your tutor</strong><small>Ask anything about this step. It helps you get there; it will not just hand you the answer.</small></div></div>
+      <div class="ct-tutor-chips">
+        <button type="button" data-tutor-ask="simpler">Explain it more simply</button>
+        <button type="button" data-tutor-ask="why" hidden>Why isn't it passing?</button>
+        <button type="button" data-tutor-ask="next">What do I type next?</button>
+      </div>
+      <div class="ct-tutor-thread" aria-live="polite">${log.map(x => this.tutorTurnHtml(x)).join('')}</div>
+      <form class="ct-tutor-form"><input type="text" maxlength="500" placeholder="Ask about this step…" aria-label="Ask the tutor" autocomplete="off"><button type="submit" aria-label="Ask">${ico(I.send, 16, 2.2)}</button></form>
+      <button type="button" class="ct-tutor-more" data-open-assistant>${ico(I.help, 14)} Continue in the Assistant</button>
+    </section>`;
+  },
+
+  tutorTurnHtml({ q, a, error }) {
+    return `<div class="ct-tutor-turn"><p class="ct-tutor-q">${esc(q)}</p>${a ? `<div class="ct-tutor-a">${lessonHtml(a)}</div>`
+      : error ? `<p class="ct-tutor-a is-error">${esc(error)}</p>` : '<div class="ct-tutor-a is-busy"><span class="ct-dots"><i></i><i></i><i></i></span></div>'}</div>`;
+  },
+
+  /** "Get help": the tutor, in view, ready for a question. */
+  openTutor() {
+    if (isPhone()) this.tab('learn');
+    const box = this.el?.learn.querySelector('.ct-tutor');
+    if (!box) return;
+    box.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
+    if (!reduced()) box.animate([{ boxShadow: '0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent)' }, { boxShadow: '0 0 0 8px transparent' }], { duration: 700, easing: 'ease-out' });
+    setTimeout(() => box.querySelector('input')?.focus({ preventScroll: true }), reduced() ? 0 : 350);
+  },
+
+  async tutorAsk(mode, label) {
+    const step = this.step;
+    const box = this.el?.learn.querySelector('.ct-tutor');
+    if (!step || !box || this.tutorBusy) return;
+    const question = mode === 'ask' ? String(label || '').trim() : '';
+    if (mode === 'ask' && !question) return;
+    const path = PATH_BY_ID.get(step.path);
+    const failing = [...this.el.learn.querySelectorAll('.ct-test[data-state="fail"]')].map(li => `${li.querySelector('.ct-test-text').textContent} (${li.querySelector('.ct-test-msg').textContent})`);
+    const turn = { q: mode === 'ask' ? question : label };
+    const log = this.tutorLog.get(step.id) || [];
+    log.push(turn); this.tutorLog.set(step.id, log);
+    const thread = box.querySelector('.ct-tutor-thread');
+    const input = box.querySelector('input');
+    if (mode === 'ask') input.value = '';
+    const paint = () => {
+      const el = thread.lastElementChild?.dataset.busy ? thread.lastElementChild : null;
+      const html = this.tutorTurnHtml(turn);
+      if (el) el.outerHTML = html; else thread.insertAdjacentHTML('beforeend', html);
+      const last = thread.lastElementChild;
+      if (!turn.a && !turn.error) last.dataset.busy = '1';
+      return last;
+    };
+    const node = paint();
+    if (!reduced()) node.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: GLIDE });
+    node.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+    this.tutorBusy = true;
+    box.classList.add('is-busy');
+    this.tutorAbort = new AbortController();
+    try {
+      turn.a = await askTutor({ mode, question, step, pathTitle: path.title, file: path.file, code: this.code(), failing }, { signal: this.tutorAbort.signal });
+    } catch (err) {
+      turn.error = err?.name === 'AbortError' ? 'Stopped: you moved to another step.' : /quota|limit/i.test(err?.message || '') ? err.message : `The tutor could not answer just now: ${err?.message || err}`;
+    } finally {
+      this.tutorBusy = false;
+      box.classList.remove('is-busy');
+    }
+    if (this.step !== step || !box.isConnected) return;
+    const done = paint();
+    if (!reduced()) done.querySelector('.ct-tutor-a')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+    done.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  },
+
+  /* ---------------- glossary words ---------------- */
+
+  showTerm(btn) {
+    this.closeTerm();
+    const entry = lookupTerm(btn.dataset.term);
+    if (!entry || !this.el?.view) return;
+    const pop = document.createElement('div');
+    pop.className = 'ct-term-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', entry.term);
+    pop.innerHTML = `<strong>${esc(entry.term)}</strong><p>${esc(entry.def)}</p><button type="button" data-term-ask="${esc(entry.term)}">${ico(I.spark, 14)} Ask the tutor about it</button>`;
+    this.el.view.appendChild(pop);
+    const r = btn.getBoundingClientRect(), host = this.el.view.getBoundingClientRect();
+    const w = Math.min(300, host.width - 24);
+    pop.style.width = `${w}px`;
+    pop.style.left = `${Math.max(12, Math.min(host.width - w - 12, r.left - host.left + r.width / 2 - w / 2))}px`;
+    const below = r.bottom - host.top + 8;
+    pop.style.top = `${below + pop.offsetHeight > host.height - 8 ? Math.max(8, r.top - host.top - pop.offsetHeight - 8) : below}px`;
+    btn.setAttribute('aria-expanded', 'true');
+    this.termBtn = btn;
+    // A real scroll closes it (focusing the word can nudge the pane by a pixel or two).
+    const learn = this.el.learn, top = learn.scrollTop;
+    const onScroll = () => { if (Math.abs(learn.scrollTop - top) > 24) { learn.removeEventListener('scroll', onScroll); if (this.termBtn === btn) this.closeTerm(); } };
+    learn.addEventListener('scroll', onScroll, { passive: true });
+    if (!reduced()) pop.animate([{ opacity: 0, transform: 'translateY(-4px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: GLIDE });
+  },
+  closeTerm() {
+    this.el?.view?.querySelector('.ct-term-pop')?.remove();
+    this.termBtn?.setAttribute('aria-expanded', 'false');
+    this.termBtn = null;
   },
 
   key(e) {
     if (!this.container?.isConnected || this.view !== 'lesson') return;
+    if (e.key === 'Escape' && this.termBtn) { const b = this.termBtn; this.closeTerm(); b.focus(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       if (document.querySelector('.ct-cert-wrap')) return;
       e.preventDefault();
