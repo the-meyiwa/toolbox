@@ -13,6 +13,7 @@
   --msx-ai: #7c3aed;
   --msx-ai-soft: color-mix(in srgb, #7c3aed 9%, var(--surface));
   --msx-link: #2563eb;
+  --msx-ai-on-mine: #c4b5fd;    /* the Assistant's colour on your own (dark) bubbles */
   height: 100%;
   min-height: 0;
   display: grid;
@@ -21,8 +22,8 @@
   color: var(--text);
   overflow: hidden;
 }
-:root[data-theme="dark"] .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; } }
+:root[data-theme="dark"] .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; --msx-ai-on-mine: #6d28d9; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; --msx-ai-on-mine: #6d28d9; } }
 
 .msx-icon-btn {
   display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none;
@@ -87,7 +88,7 @@
 .msx-keep.is-forever { border-color: transparent; background: var(--ink); color: var(--text-inverse); }
 
 .msx-stream { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px clamp(12px, 3vw, 28px) 10px; display: flex; flex-direction: column; }
-.msx-stream > :first-child:not(.msx-empty) { margin-top: auto; }
+.msx-log { margin-top: auto; display: flex; flex-direction: column; }
 
 .msx-day { display: flex; justify-content: center; margin: 14px 0 6px; pointer-events: none; }
 .msx-day span { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-3); font-size: 12px; font-weight: 600; }
@@ -135,8 +136,8 @@
 .msx-entity:hover { text-decoration-thickness: 2px; }
 .msx-entity:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .msx-row.is-mine .msx-entity { color: inherit; }
-.msx-mention { color: var(--msx-ai); font-weight: 600; }
-.msx-row.is-mine .msx-mention { color: inherit; text-decoration: underline dotted; }
+.msx-mention { color: var(--msx-ai); font-weight: 600; border-radius: 5px; background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
+.msx-row.is-mine .msx-mention { color: var(--msx-ai-on-mine); background: color-mix(in srgb, var(--msx-ai-on-mine) 18%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai-on-mine) 18%, transparent); }
 
 /* link preview cards */
 .msx-preview:empty { display: none; }
@@ -205,12 +206,24 @@
 .msx-compose { padding: 8px clamp(10px, 2.5vw, 22px) calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
 .msx-compose[hidden] { display: none; }
 .msx-compose-row { display: flex; align-items: flex-end; gap: 8px; }
-.msx-compose textarea {
-  flex: 1; min-width: 0; min-height: 40px; max-height: 160px; resize: none; padding: 9px 14px; border: 1px solid var(--line-strong);
-  border-radius: 20px; background: var(--bg); color: var(--text); font: inherit; font-size: 16px; line-height: 1.35; outline: 0;
-  transition: border-color var(--dur-1), box-shadow var(--dur-1);
+.msx-field { position: relative; flex: 1; min-width: 0; display: flex; border-radius: 20px; background: var(--bg); }
+.msx-compose textarea, .msx-mirror {
+  padding: 9px 14px; border: 1px solid transparent; font: inherit; font-size: 16px; line-height: 1.35; letter-spacing: normal;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4;
 }
+.msx-compose textarea {
+  position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 40px; max-height: 160px; resize: none; border-color: var(--line-strong);
+  border-radius: 20px; background: transparent; color: transparent; caret-color: var(--text); outline: 0;
+  scrollbar-width: none; transition: border-color var(--dur-1), box-shadow var(--dur-1);
+}
+.msx-compose textarea::-webkit-scrollbar { display: none; }
+.msx-compose textarea::placeholder { color: var(--text-3); }
+.msx-compose textarea::selection { color: transparent; background: color-mix(in srgb, var(--msx-link) 28%, transparent); }
 .msx-compose textarea:focus { border-color: var(--line-control); box-shadow: 0 0 0 3px var(--tint); }
+.msx-compose.is-asking textarea:focus { border-color: color-mix(in srgb, var(--msx-ai) 60%, var(--line-control)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--msx-ai) 16%, transparent); }
+/* The visible text: same box, same font, behind the transparent text box. */
+.msx-mirror { position: absolute; inset: 0; z-index: 0; margin: 0; overflow: hidden; color: var(--text); pointer-events: none; }
+.msx-mention-live { color: var(--msx-ai); border-radius: 5px; background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
 .msx-plus, .msx-send {
   display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; cursor: pointer;
   transition: transform var(--dur-1) var(--ease-spring), background var(--dur-1), opacity var(--dur-1);

@@ -17,7 +17,7 @@ export function isPrivateTextTarget(el) {
 export function shouldInvokeAssistant(event, { target = event.target, activeElement = target, hash = '', blockedOverlay = false } = {}) {
   if (event.defaultPrevented || event.repeat || event.isComposing || event.keyCode === 229 || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.getModifierState?.('AltGraph')) return false;
   if (event.code !== 'KeyX' && String(event.key).toLowerCase() !== 'x') return false;
-  if (/^#(?:saved|files|code-playground|notes|document-editor)(?:[/?]|$)/.test(hash) || blockedOverlay) return false;
+  if (/^#(?:saved|files|code-playground|notes|document-editor|messaging)(?:[/?]|$)/.test(hash) || blockedOverlay) return false;
   const reserved = `${EDITABLE_SELECTOR}, .sv-app, .sv-quicklook, .cpg, .monaco-editor, .cm-editor, .docs-editor, [data-assistant-shortcut="off"], [role="menu"], [role="dialog"]`;
   return !target?.closest?.(reserved) && !activeElement?.closest?.(reserved);
 }

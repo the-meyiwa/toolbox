@@ -1,16 +1,20 @@
 /* ============================================================
    Right-click menus for the parts of the app that are not a tool's
-   own UI: any link to a tool, the tool viewport, the page itself.
+   own UI: any link to a tool, and an open tool that has something to
+   offer (its own menu items, or a result to copy, save or send on).
+
+   Everywhere else (the page, a tool with nothing to act on) the
+   browser's own menu shows: a Toolbox menu of generic shortcuts there
+   only got in the way.
 
    Tools with their own menus (Files, Notes, Calendar, the 3D tools,
-   the Playground, the kit shells) handle the event first and call
-   preventDefault; this only fills in where nothing else has.
+   the Playground, the kit shells, Messages) handle the event first and
+   call preventDefault; this only fills in where nothing else has.
    ============================================================ */
 
 import { BY_ID } from '../registry/index.js';
 import { openContextMenu } from './context-menu.js';
-import { actionsFor, askAssistant } from './interop.js';
-import { recent } from './recent.js';
+import { actionsFor } from './interop.js';
 import { copyText } from '../utils.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
@@ -28,64 +32,26 @@ export function toolLinkItems(tool) {
   ];
 }
 
-/** Recent results as a submenu-like block. */
-function recentItems(limit = 4) {
-  const r = recent().slice(0, limit);
-  if (!r.length) return [];
-  return [{ heading: 'Recent work' }, ...r.map((item) => ({
-    label: item.name,
-    hint: `From ${BY_ID.get(item.from)?.name || 'Toolbox'}`,
-    action: (e) => {
-      // Open the menu for that item where the page menu was.
-      const at = window.__lastMenuPoint || { x: 80, y: 80 };
-      openContextMenu({ x: at.x, y: at.y, title: item.name, items: actionsFor(item) });
-      void e;
-    },
-  }))];
-}
-
 /**
- * Menu for the open tool: its current result (open elsewhere, save,
- * send beside, ask the Assistant), then workspace and link actions.
+ * Menu for the open tool: its own items and its current result (copy, open elsewhere, save,
+ * ask the Assistant), then Start fresh. Empty when the tool has nothing of its own to offer,
+ * and the browser's menu shows instead.
  */
 export function toolViewportItems({ tool, instance }) {
   const items = [];
   const custom = typeof instance?.getContextMenu === 'function' ? instance.getContextMenu() : null;
-  if (custom?.length) items.push(...custom, { separator: true });
+  if (custom?.length) items.push(...custom);
   const art = typeof instance?.getArtifact === 'function' ? instance.getArtifact() : null;
   if (art && (art.text || art.blob)) {
     const item = { name: art.name || `${tool.id}-result`, kind: art.kind, text: art.text, blob: art.blob, from: tool.id };
+    if (items.length) items.push({ separator: true });
     items.push({ heading: 'This result' });
     if (art.text) items.push({ label: 'Copy result', action: () => copyText(art.text) });
-    items.push(...actionsFor(item, { exclude: tool.id }), { separator: true });
+    items.push(...actionsFor(item, { exclude: tool.id }));
   }
-  const beside = document.body.classList.contains('has-beside');
-  items.push(
-    { label: beside ? 'Change the tool beside' : 'Open another tool beside', action: async () => (await import('./workspace.js')).openBeside(null) },
-    ...(beside ? [{ label: 'Close the tool beside', action: async () => (await import('./workspace.js')).closeBeside() }] : []),
-    { label: `Ask Assistant about ${tool.name}`, action: () => (art && (art.text || art.blob)
-      ? askAssistant({ name: art.name || `${tool.id}-result`, kind: art.kind, text: art.text, blob: art.blob }, `This came from ${tool.name}. `)
-      : import('./assistant-popup.js').then((m) => m.openAssistant({ prompt: `Help me with ${tool.name}: `, send: false }))) },
-    { separator: true },
-    { label: 'Copy link to this tool', action: () => copyText(toolUrl(tool.id)) },
-    { label: 'Start fresh', action: async () => (await import('./tool-state.js')).startFresh(tool.id) },
-  );
-  if (new URLSearchParams(location.search).get('standalone') !== 'true') items.push({ label: 'Open in new tab', action: () => window.open(toolUrl(tool.id), '_blank', 'noopener') });
+  if (!items.length) return [];
+  items.push({ separator: true }, { label: 'Start fresh', action: async () => (await import('./tool-state.js')).startFresh(tool.id) });
   return items;
-}
-
-/** Page-level menu where nothing more specific applies. */
-function pageItems() {
-  return [
-    { label: 'Search tools', shortcut: '/', action: async () => (await import('./palette.js')).openPalette() },
-    { label: 'Open Assistant', action: async () => (await import('./assistant-popup.js')).openAssistant({ send: false }) },
-    { label: 'Files', action: () => { location.hash = '#saved'; } },
-    { label: 'All tools', action: () => { location.hash = '#tools'; } },
-    ...recentItems(),
-    { separator: true },
-    { label: 'Switch light / dark', action: () => document.querySelector('#theme-toggle, [data-act="theme"], .theme-toggle')?.click() },
-    { label: 'Reload', action: () => location.reload() },
-  ];
 }
 
 /**
@@ -102,7 +68,6 @@ export function installGlobalMenus({ getTool }) {
     // selection left somewhere else on the page must not take this menu away.
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed && sel.rangeCount && sel.toString().trim() && sel.getRangeAt(0).intersectsNode(el)) return;
-    window.__lastMenuPoint = { x: e.clientX, y: e.clientY };
 
     const link = el.closest('a[href^="#"], [data-tool]');
     const id = link ? (link.dataset.tool || link.getAttribute('href').slice(1)) : null;
@@ -113,15 +78,12 @@ export function installGlobalMenus({ getTool }) {
       return;
     }
     const open = getTool();
-    if (open?.tool && el.closest('#tool-viewport')) {
+    if (open?.tool && el.closest('#tool-viewport') && !el.closest('a[href], audio, video, img, iframe')) {
+      const items = toolViewportItems(open);
+      if (!items.length) return;   // nothing of the tool's own: the browser's menu
       e.preventDefault();
-      openContextMenu({ x: e.clientX, y: e.clientY, title: open.tool.name, items: toolViewportItems(open) });
-      return;
+      openContextMenu({ x: e.clientX, y: e.clientY, title: open.tool.name, items });
     }
-    if (el.closest('.beside')) return;
-    if (el.closest('a[href], button, audio, video, img, canvas, iframe')) return;
-    e.preventDefault();
-    openContextMenu({ x: e.clientX, y: e.clientY, title: 'Toolbox', items: pageItems() });
   });
 }
 

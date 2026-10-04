@@ -77,6 +77,8 @@ export default {
     let names = new Map([[user.id, user.displayName || user.username || 'You']]);
     let fingerprint = '', convFingerprint = '', retention = '24h', asking = false, composeLink = null, dismissedLink = null;
     const archivedFiles = new Set();
+    const cards = new Map();   // link → preview card HTML ('' when it has none)
+    let stuck = true;          // the reader is at the newest message
 
     container.innerHTML = `<div class="msx">
       <aside class="msx-side">
@@ -98,7 +100,7 @@ export default {
           <div class="msx-compose-row">
             <input type="file" id="msx-file" hidden><input type="file" id="msx-media" accept="image/*,video/*,audio/*" hidden>
             <button type="button" class="msx-plus" id="msx-plus" aria-label="Add to the chat" aria-haspopup="menu">${icon('plus')}</button>
-            <textarea id="msx-input" rows="1" maxlength="${MESSAGE_MAX_LENGTH}" placeholder="Message or @assistant" aria-label="Message"></textarea>
+            <div class="msx-field"><div class="msx-mirror" id="msx-mirror" aria-hidden="true"></div><textarea id="msx-input" rows="1" maxlength="${MESSAGE_MAX_LENGTH}" placeholder="Message or @assistant" aria-label="Message"></textarea></div>
             <button class="msx-send" type="submit" aria-label="Send">${icon('arrow-up')}</button>
           </div>
         </form>
@@ -108,6 +110,18 @@ export default {
 
     const $ = (s) => container.querySelector(s);
     const root = $('.msx'), stream = $('#msx-stream'), form = $('#msx-compose'), input = $('#msx-input'), sheet = $('#msx-sheet'), extra = $('#msx-compose-extra');
+    // Whether the reader is at the newest message; while they are, the chat stays pinned there as
+    // cards, pictures or the Assistant's reply change its height.
+    // Content growing below never counts as leaving the bottom: only moving up does.
+    let lastTop = 0;
+    stream.addEventListener('scroll', () => {
+      if (stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80) stuck = true;
+      else if (stream.scrollTop < lastTop - 2) stuck = false;
+      lastTop = stream.scrollTop;
+    }, { passive: true });
+    const grew = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => { if (stuck) stream.scrollTop = stream.scrollHeight; })
+      : { observe() {}, disconnect() {} };
     const person = (p) => ({ id: p.other_id || p.id, email: p.other_email || p.email, username: p.other_username || p.username, name: p.other_name || p.name, avatarUrl: p.other_avatar_url || p.avatarUrl, profilePicture: p.other_profile_picture || p.profilePicture });
     const merged = () => mergeMessages(RETENTION[retention].local ? archived : [], live).filter(m => m.kind !== 'game');
 
@@ -153,7 +167,9 @@ export default {
       else if (m.kind === 'participant_request') body = requestHtml(m);
       else {
         const link = firstLink(m.body);
-        body = `<div class="msx-text">${smartHtml(m.body)}</div>${link ? `<div class="msx-preview" data-preview="${esc(link)}"></div>` : ''}`;
+        // A card already fetched is drawn straight away, so a refresh never collapses and regrows it.
+        const card = link ? cards.get(link) : undefined;
+        body = `<div class="msx-text">${smartHtml(m.body)}</div>${!link || card === '' ? '' : card ? `<div class="msx-preview is-loaded">${card}</div>` : `<div class="msx-preview" data-preview="${esc(link)}"></div>`}`;
       }
       const who = fromAssistant ? `<span class="msx-from">${sparkle} Assistant${m.payload?.asked_by ? ` · asked by ${esc(m.payload.asked_by === user.id ? 'you' : names.get(m.payload.asked_by) || 'someone')}` : ''}</span>`
         : !mine && !cont && names.size > 2 ? `<span class="msx-from">${esc(names.get(m.sender_id) || 'Someone')}</span>` : '';
@@ -179,8 +195,8 @@ export default {
     const render = ({ initial = false } = {}) => {
       if (!active) return;
       const list = merged();
-      const near = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
-      const prevH = stream.scrollHeight, prevTop = stream.scrollTop;
+      const near = stuck;
+      const prevTop = stream.scrollTop;
       let html = '', lastDay = '', prev = null;
       for (const m of list) {
         const day = dayLabel(m.created_at);
@@ -189,9 +205,12 @@ export default {
         prev = m;
       }
       if (asking) html += `<div class="msx-row is-assistant is-pending"><span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span><div class="msx-bubble"><span class="msx-from">${sparkle} Assistant</span><span class="msx-dots"><i></i><i></i><i></i></span></div></div>`;
-      stream.innerHTML = html || this.emptyHtml(true, RETENTION[retention]);
-      if (initial || near) stream.scrollTop = stream.scrollHeight;
-      else stream.scrollTop = prevTop + (stream.scrollHeight - prevH);
+      stream.innerHTML = html ? `<div class="msx-log">${html}</div>` : this.emptyHtml(true, RETENTION[retention]);
+      // At the bottom: stay there. Reading further up: stay on the same messages (new ones arrive below).
+      if (initial || near) { stuck = true; stream.scrollTop = stream.scrollHeight; } else stream.scrollTop = prevTop;
+      grew.disconnect();
+      const log = stream.querySelector('.msx-log');
+      if (log) grew.observe(log);
       hydratePreviews(stream);
       if (initial) stream.querySelectorAll('.msx-row').forEach((r, i, all) => { if (i >= all.length - 8) r.animate?.([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: (i - all.length + 8) * 30, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
     };
@@ -202,10 +221,16 @@ export default {
     const hydratePreviews = (scope) => {
       scope.querySelectorAll('.msx-preview[data-preview]:not(.is-loaded)').forEach((slot) => {
         slot.classList.add('is-loaded');
-        previewFor(slot.dataset.preview).then((p) => {
-          if (!p || !slot.isConnected) { slot.remove(); return; }
-          slot.innerHTML = previewCard(p);
-          slot.animate?.([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+        const href = slot.dataset.preview;
+        previewFor(href).then((p) => {
+          cards.set(href, p ? previewCard(p) : '');
+          if (!slot.isConnected) return;
+          // A card growing above what you are reading must not push the messages away.
+          const above = !stuck && slot.getBoundingClientRect().top < stream.getBoundingClientRect().top;
+          const before = stream.scrollHeight;
+          if (!p) slot.remove(); else slot.innerHTML = cards.get(href);
+          if (above) stream.scrollTop += stream.scrollHeight - before;
+          if (p && !above) slot.animate?.([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
         });
       });
     };
@@ -377,6 +402,7 @@ export default {
     /* ---------------- sending, and the Assistant ---------------- */
 
     const post = async (body, kind = 'text', payload = {}) => {
+      stuck = true;   // what you send (or ask the Assistant) is shown at the bottom
       const sent = await sendMessage(active.conversation_id, body, kind, payload, { expiresAt: expiresAtFor(retention) });
       live.push(sent);
       if (RETENTION[retention].local) keepOnDevice(active.conversation_id);
@@ -416,7 +442,16 @@ export default {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
       if (e.key === 'Tab' && extra.querySelector('[data-mention]')) { e.preventDefault(); completeMention(); }
     });
-    const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(160, input.scrollHeight)}px`; };
+    // The text box can't colour part of its text, so a mirror behind it shows the same text with
+    // @assistant highlighted (the box's own text is transparent; its caret is not).
+    const mirror = $('#msx-mirror');
+    const paintMirror = () => {
+      mirror.innerHTML = `${esc(input.value).replace(/(^|\s)(@(?:assistant|ai))\b/gi, '$1<span class="msx-mention-live">$2</span>')}\n`;
+      mirror.scrollTop = input.scrollTop;
+      form.classList.toggle('is-asking', mentionsAssistant(input.value));
+    };
+    input.addEventListener('scroll', () => { mirror.scrollTop = input.scrollTop; }, { passive: true });
+    const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(160, input.scrollHeight)}px`; paintMirror(); };
 
     // While typing: "@a…" offers the Assistant; a link shows its preview before it is sent.
     let typeTimer = 0;
@@ -453,11 +488,19 @@ export default {
 
     /* ---------------- the + menu ---------------- */
 
+    const askHere = () => {
+      if (!active || form.hidden) { showToast('Open a chat, then type @assistant to ask the Assistant there.', 'info'); return; }
+      if (!/(^|\s)@(assistant|ai)\b/i.test(input.value)) input.value = `@assistant ${input.value}`.trimEnd() + ' ';
+      grow(); input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    };
+    window.addEventListener('toolbox:messages-ask-assistant', askHere);
+
     $('#msx-plus').addEventListener('click', (e) => {
       if (!active) return;
       const r = e.currentTarget.getBoundingClientRect();
       openContextMenu({ x: r.left, y: r.top - 8, title: 'Add to the chat', label: 'Add to the chat', items: [
-        { label: 'Ask the Assistant', hint: 'It answers for everyone here', icon: sparkle, action: () => { if (!/@assistant/i.test(input.value)) input.value = `@assistant ${input.value}`.trim() + ' '; grow(); input.focus(); } },
+        { label: 'Ask the Assistant', hint: 'It answers for everyone here', icon: sparkle, action: askHere },
         { label: 'Poll', icon: icon('chart'), action: pollSheet },
         { label: 'Photo, video or audio', icon: icon('image'), action: () => $('#msx-media').click() },
         { label: 'File from this device', icon: icon('paperclip'), action: () => $('#msx-file').click() },
@@ -609,7 +652,7 @@ export default {
       if (conversationId) openConversation(conversations.find(c => c.conversation_id === conversationId));
     });
     const poll = setInterval(() => { refreshConversations(); refreshMessages(); }, 5000);
-    this._cleanup = () => { stopped = true; clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
+    this._cleanup = () => { stopped = true; grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
   },
 
   emptyHtml(inChat = false, keep = null) {

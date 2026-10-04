@@ -2,7 +2,8 @@ import { shouldInvokeAssistant } from './text-action-policy.js';
 
 /* Two ways to the Assistant from the keyboard:
    Ctrl/Cmd+K  everywhere, always a pop-up over the page, bringing what is open as context
-               (js/lib/assistant-context.js); pressed again, it closes.
+               (js/lib/assistant-context.js); pressed again, it closes. Not in Messages, which
+               has the Assistant in the chat: there it starts an @assistant question.
    Alt+X       the older shortcut, where no editor or dialog wants the key. */
 export function installAssistantShortcut() {
   if (window.__toolboxAssistantShortcut) return;
@@ -14,6 +15,12 @@ export function installAssistantShortcut() {
     if (event.code !== 'KeyK' && String(event.key).toLowerCase() !== 'k') return;
     event.preventDefault();
     event.stopPropagation();
+    // Messages has the Assistant in the chat itself (@assistant): there the shortcut starts
+    // a question to it in the chat instead of opening the pop-up.
+    if (/^#messaging(?:[/?]|$)/.test(location.hash || '')) {
+      window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
+      return;
+    }
     toggleWithContext();
   }, true);
   // Bubble at window: editors and other tools have first refusal.

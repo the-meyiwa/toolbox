@@ -203,26 +203,6 @@ function wordAtPoint(event) {
   return null;
 }
 
-function emptyEditorItems(field) {
-  return [
-    { label: 'Paste', icon: TEXT_ICONS.paste, disabled: field.readOnly || field.disabled, action: async () => {
-      try {
-        const text = await navigator.clipboard.readText();
-        if (!field.isConnected) return;
-        field.focus();
-        if ('value' in field) { field.setRangeText(text, field.selectionStart || 0, field.selectionEnd || 0, 'end'); field.dispatchEvent(new Event('input', { bubbles: true })); }
-        else { document.execCommand('insertText', false, text); field.dispatchEvent(new Event('input', { bubbles: true })); }
-      } catch { showToast('Use Ctrl+V or Command+V to paste.'); }
-    } },
-    { label: 'Select all', icon: TEXT_ICONS.select, action: () => {
-      field.focus();
-      if (field.select) field.select();
-      else { const range = document.createRange(); range.selectNodeContents(field); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range); }
-    } },
-    { label: 'Ask assistant', icon: TEXT_ICONS.assistant, action: () => import('./assistant-popup.js').then(m => m.openAssistant({ send: false })) },
-  ];
-}
-
 /** Opens the selection bar for a snapshot Toolbox made itself (touch selection on phones):
     above the selection when there is room, so a thumb never covers it. */
 /* An area marked data-selection-menu shows its own menu for text selected in it (Study's notes);
@@ -295,14 +275,8 @@ export function installTextActions() {
     if (snapshot) {
       clearTimeout(timer); e.preventDefault(); e.stopPropagation();
       openContextMenu({ x: e.clientX, y: e.clientY, items: textSelectionItems(snapshot), presentation: 'horizontal', label: 'Text actions', className: 'tb-selection-menu', focusFirst: e.detail === 0 && !e.clientX && !e.clientY });
-    } else {
-      const field = e.target.closest(EDITABLE_SELECTOR);
-      if (!field || field.tagName === 'SELECT' || field.closest('.monaco-editor, .cm-editor')) return;
-      // Only empty fields need our standard menu; retain native spellcheck otherwise.
-      if ((field.value ?? field.textContent).trim()) return;
-      e.preventDefault(); e.stopPropagation();
-      openContextMenu({ x: e.clientX, y: e.clientY, items: emptyEditorItems(field), label: 'Text field actions' });
     }
+    // Anywhere else (fields included) the browser's own menu shows: paste, spelling, autofill.
   }, true);
   const clear = () => { writingSample = ''; clearTimeout(timer); closeContextMenu(); };
   window.addEventListener('toolbox:authchange', clear);

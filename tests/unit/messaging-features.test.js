@@ -34,8 +34,12 @@ test('Messaging Features: background refreshes preserve reading position and par
   const source = fs.readFileSync(path.resolve('js/tools/messaging.js'), 'utf8');
   assert.match(source, /Search Toolbox users/);
   assert.match(source, /fingerprint/);
-  assert.match(source, /const near = /);
-  assert.match(source, /prevTop \+ \(stream\.scrollHeight - prevH\)/);
+  // At the bottom it stays pinned (also while cards and pictures load); reading higher up it
+  // keeps the same messages in view, since new ones arrive below.
+  assert.match(source, /const near = stuck/);
+  assert.match(source, /else stream\.scrollTop = prevTop;/);
+  assert.match(source, /new ResizeObserver\(\(\) => \{ if \(stuck\) stream\.scrollTop = stream\.scrollHeight; \}\)/);
+  assert.match(source, /cards\.get\(link\)/, 'cached preview cards are drawn at once, so a refresh never collapses them');
   assert.doesNotMatch(source, /title:'Add a participant'/);
 });
 
