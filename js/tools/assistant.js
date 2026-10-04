@@ -1817,6 +1817,34 @@ function mountAssistant(container, state) {
     sendBtn.animate?.([{ transform: 'translateY(0)' }, { transform: 'translateY(-4px) scale(.94)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22, 1, .36, 1)' });
   }
 
+  const titling = new Set();
+  async function nameChat(targetConv, targetMessages, turnId) {
+    if (titling.has(targetConv.id)) return;
+    titling.add(targetConv.id);
+    try {
+      const said = targetMessages.filter(m => m.role === 'user' || m.role === 'assistant').slice(0, 4)
+        .map(m => `${m.role === 'user' ? 'Person' : 'Assistant'}: ${String(m.displayText ?? m.content ?? '').replace(/\s+/g, ' ').slice(0, 500)}`).join('\n');
+      if (!said.trim()) return;
+      const { gatewayTurn } = await import('../lib/model-gateway.js');
+      const res = await gatewayTurn({
+        messages: [
+          { role: 'system', content: 'Name this conversation for a chat history list: 2 to 6 words, specific to what it is about (for example "BU-SEN 303 class 4 summary", "Compound interest on ₦50,000", "Jollof rice for 12"). Sentence case, no quotes, no full stop, no emoji. Reply with the name only.' },
+          { role: 'user', content: said },
+        ],
+        mode: 'quick',
+        turnId,
+      });
+      const title = String(res?.text || '').split('\n').find(l => l.trim())?.replace(/^["'“”‘’*#\s]+|["'“”‘’*.\s]+$/g, '').replace(/^(title|name)\s*:\s*/i, '').trim().slice(0, 70);
+      if (!title || title.length < 3) return;
+      if (store.setAiTitle(targetConv.id, title)) {
+        targetConv.title = title;
+        targetConv.aiTitle = true;
+        if (conv?.id === targetConv.id) renderTitle();
+        renderConvList();
+      }
+    } finally { titling.delete(targetConv.id); }
+  }
+
   async function runTurn() {
     const targetConv = conv;
     const targetMessages = messages;
@@ -1912,6 +1940,11 @@ function mountAssistant(container, state) {
       const away = document.hidden || !root.isConnected || conv !== targetConv;
       if (away) markUnseen(targetConv.id); else clearUnseen();
       window.dispatchEvent(new CustomEvent('toolbox:assistant-turn-done', { detail: { convId: targetConv.id, ownerId: turnOwner } }));
+      // The Assistant names the chat after its first good reply (one more step of the same turn,
+      // on the quick models). A name the person gave it is never replaced.
+      if (msg.status === 'success' && !targetConv.customTitle && !targetConv.aiTitle && getCurrentUser()?.id === turnOwner) {
+        nameChat(targetConv, targetMessages, userMsg.turnId).catch(() => {});
+      }
       // Learn about the person in the background: their words only, never a failed or stopped turn.
       if (msg.status === 'success' && getSetting('assistantLearns') !== false && getCurrentUser()?.id === turnOwner) {
         const said = typeof userMsg.content === 'string' ? userMsg.content : '';

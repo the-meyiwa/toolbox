@@ -136,6 +136,18 @@ export class ConversationStore {
 
   select(id) { this.activeId = id; this.save({ sync: false }); this.emit(); }
 
+  /** The Assistant's own name for a chat. A name the person gave it always wins. */
+  setAiTitle(id, title) {
+    const c = this.conversations.find(x => x.id === id);
+    const t = String(title || '').trim().slice(0, 80);
+    if (!c || c.customTitle || !t) return false;
+    c.title = t;
+    c.aiTitle = true;
+    this.save();
+    this.emit();
+    return true;
+  }
+
   rename(id, title) {
     const c = this.conversations.find(x => x.id === id);
     if (!c) return;
@@ -191,7 +203,8 @@ export class ConversationStore {
     if (!c) { c = conv; this.conversations.unshift(c); }
     c.messages = messages.map(compactMessage);
     if (Array.isArray(conv.chatTools)) c.chatTools = compactValue(conv.chatTools.slice(0, 12));
-    if (!c.customTitle) c.title = titleFrom(messages);
+    // Until the Assistant names the chat (or the person does), the first words stand in.
+    if (!c.customTitle && !c.aiTitle) c.title = titleFrom(messages);
     c.updatedAt = Date.now();
     this.sort();
     this.save();
