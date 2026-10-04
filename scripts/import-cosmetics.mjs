@@ -17,6 +17,7 @@ import { BRAND_ROWS } from '../js/lib/cosmetics/brands.js';
 import { NIGERIA_BRAND_ROWS } from '../js/lib/cosmetics/products-nigeria.js';
 import { INCI } from '../js/lib/cosmetics/inci.js';
 import { splitIngredients } from '../js/lib/cosmetics/db.js';
+import { COMMON_IN_NIGERIA_NAMES } from '../js/lib/cosmetics/nigeria-common.js';
 
 /** Rows of a tab-separated text, from one string or from any iterable of string chunks. */
 export function* parseTSV(input) {
@@ -52,25 +53,8 @@ const brandIds = new Map(`${BRAND_ROWS}\n${NIGERIA_BRAND_ROWS}`.split('\n').filt
 const names = new Set(Object.keys(INCI).map(norm));
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-// Everyday names on Nigerian shelves, wherever they are made (matched against the label's brand).
-export const COMMON_IN_NIGERIA = new Set([
-  'Nivea', 'Nivea Men', 'Vaseline', 'Dove', 'Dove Men+Care', 'Colgate', 'Close Up', 'Closeup', 'Close-Up', 'Pepsodent', 'Oral-B', 'Sensodyne',
-  'Aquafresh', 'Macleans', 'Signal', 'Garnier', "L'Oréal", "L'Oréal Paris", 'Loreal', "Johnson's", "Johnson's Baby", 'Johnson & Johnson',
-  "Palmer's", 'Cantu', 'SheaMoisture', 'Shea Moisture', 'Dark and Lovely', 'Dark & Lovely', 'Pears', 'Lux', 'Rexona', 'Sure', 'Degree',
-  'Axe', 'Lynx', 'Simple', 'Neutrogena', 'CeraVe', 'The Ordinary', 'Clean & Clear', 'Nice & Lovely', 'Gillette', 'Old Spice',
-  'Head & Shoulders', 'Pantene', 'Sunsilk', 'TRESemmé', 'Tresemme', 'ORS', 'Organic Root Stimulator', 'Blue Magic', 'Eva', 'Maybelline',
-  'Fenty Beauty', 'MAC', 'Mary Kay', 'Avon', 'Oriflame', 'Himalaya', 'Dettol', 'Lifebuoy', 'Protex', 'Imperial Leather', 'Carex',
-  'Cussons', 'Cussons Baby', 'Joy', 'Premier', 'Jergens', 'St. Ives', 'St Ives', 'Veet', 'Nair', 'Clere', "Pond's", 'Ponds',
-  'Fair & Lovely', 'Glow & Lovely', 'Olay', 'Vatika', 'Dabur', 'Parachute', 'Bio-Oil', 'Cetaphil', 'Eucerin', 'La Roche-Posay',
-  'Schwarzkopf', 'Wella', 'Revlon', 'Black Opal', 'Sleek', 'Sleek MakeUP', 'Zaron', 'Fashion Fair', 'Ambi', 'Palmolive', 'Fogg',
-  'Enchanteur', 'Aveeno', 'Mielle', "Carol's Daughter", 'Creme of Nature', "Africa's Best", "Dr. Miracle's", "Luster's", 'Motions',
-  'Just for Me', 'Profectiv', 'Bigen', 'Darling', 'Kiss', 'L.A. Girl', 'Ruby Rose', 'Bioaqua', 'Dr. Rashel', 'Armaf', 'Al-Rehab',
-  'Swiss Arabian', 'Lacoste', 'Hugo Boss', 'Calvin Klein', 'Versace', 'Davidoff', 'Elizabeth Arden', 'Adidas', 'Playboy', 'Nivea Sun',
-  'Huggies', 'Pampers', 'Molfix', 'Always', 'Kotex', 'Carefree', 'Listerine', 'Durex', 'Fa', 'Lady Speed Stick', 'Mennen', 'Speed Stick',
-  'Brut', 'Arrid', 'Ballet', 'Venus', 'Skala', 'Inecto', 'Hollywood Beauty', 'Ampro', 'Eco Style', 'Ecostyler', 'Murray\'s', 'Sta-Sof-Fro',
-  'Pink Oil', 'Aunt Jackie\'s', 'As I Am', 'Camille Rose', 'Kinky-Curly', 'Taliah Waajid', 'Dax', 'Black Seed', 'Carmex', 'Labello',
-  'Blistex', 'EOS', 'Bic', 'Wilkinson Sword', 'Schick', 'Sebamed', 'Mustela', 'Bepanthen', 'Sudocrem', 'E45', 'Elizabeth Anne\'s',
-].map(norm));
+// Everyday names on Nigerian shelves, wherever they are made (js/lib/cosmetics/nigeria-common.js).
+export const COMMON_IN_NIGERIA = new Set(COMMON_IN_NIGERIA_NAMES.map(norm));
 const NIGERIA_BRANDS = new Set(NIGERIA_BRAND_ROWS.split('\n').map(l => l.split(' | ')).filter(r => r.length > 2).map(r => r[0].trim()));
 
 /** 0 sold in Nigeria · 1 an everyday Nigerian brand · 2 a catalogue brand · 3 anything else. */

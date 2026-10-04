@@ -360,7 +360,7 @@ export default {
           ${CATEGORIES.map(c => `<button type="button" class="cz-chip${s.cat === c.id ? ' is-on' : ''}" data-filter-cat="${c.id}">${esc(c.label)}<small>${counts[c.id]}</small></button>`).join('')}
         </div>
         <div class="cz-filter-row">
-          <label class="cz-switch"><input type="checkbox" class="switch" data-filter="ng" ${s.ng ? 'checked' : ''}><span>Sold in Nigeria</span></label>
+          <label class="cz-switch"><input type="checkbox" class="switch" data-filter="ng" ${s.ng ? 'checked' : ''}><span>Common in Nigeria</span></label>
           <label class="cz-switch"><input type="checkbox" class="switch" data-filter="ff" ${s.ff ? 'checked' : ''}><span>No added fragrance</span></label>
           <label class="cz-switch"><input type="checkbox" class="switch" data-filter="spf" ${s.spf ? 'checked' : ''}><span>With SPF</span></label>
           <select class="tool-select" data-filter="source" aria-label="Label source"><option value="" ${!s.source ? 'selected' : ''}>All sources</option><option value="catalogue" ${s.source === 'catalogue' ? 'selected' : ''}>Curated formulas</option><option value="openbeautyfacts" ${s.source === 'openbeautyfacts' ? 'selected' : ''}>Community labels</option></select>

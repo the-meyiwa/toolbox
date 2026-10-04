@@ -23,6 +23,7 @@ import { localSuggestions, applySuggestion, carryOver } from '../lib/mind-tidy.j
 import { openContextMenu } from '../lib/context-menu.js';
 import { showDialog } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
+import { icon } from '../lib/icons.js';
 
 const CARD = '.mind-object[data-open-entity]';
 const DRAG_TYPE = 'application/x-toolbox-mind';
@@ -235,7 +236,7 @@ export function installMindInteractions(tool) {
       ${sel.size > 1 ? '<button type="button" data-sel="connect">Connect them</button>' : ''}
       <button type="button" data-sel="fav">Favourite</button>
       <button type="button" data-sel="delete" class="is-danger">Delete</button>
-      <button type="button" data-sel="clear" class="mind-selbar-x" aria-label="Clear selection">✕</button>`;
+      <button type="button" data-sel="clear" class="mind-selbar-x" aria-label="Clear selection">${icon('x', { size: 15 })}</button>`;
     requestAnimationFrame(() => bar.classList.add('is-in'));
   }
   function roomItems(ids, from) {

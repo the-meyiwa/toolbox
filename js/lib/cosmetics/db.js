@@ -17,6 +17,7 @@ import { MAKEUP_ROWS } from './products-makeup.js';
 import { MORE_ROWS } from './products-more.js';
 import { NIGERIA_BRAND_ROWS, NIGERIA_ROWS } from './products-nigeria.js';
 import { INCI } from './inci.js';
+import { isCommonInNigeria } from './nigeria-common.js';
 import OBF_SNAPSHOT from './products-openbeautyfacts.json' with { type: 'json' };
 
 export { INCI };
@@ -118,8 +119,10 @@ const CURATED_PRODUCTS = [SKINCARE_ROWS, MAKEUP_ROWS, MORE_ROWS, NIGERIA_ROWS].f
     source: 'catalogue',
   };
 });
-// Sold in Nigeria: the Nigerian catalogue, and any label whose market or country says so.
-export const soldInNigeria = (p) => p.specs?.market === 'Nigeria' || /nigeria/i.test(p.countries || '') || BRAND_BY_ID.get(p.brandId)?.country === 'Nigeria';
+const NIGERIA_SHELF = new Set(rowsOf(NIGERIA_BRAND_ROWS).map(r => r[0]));
+// Common in Nigeria: the Nigerian catalogue, labels sold there, and everyday brands on Nigerian shelves wherever they are made.
+export const soldInNigeria = (p) => p.specs?.market === 'Nigeria' || /nigeria/i.test(p.countries || '') || NIGERIA_SHELF.has(p.brandId)
+  || BRAND_BY_ID.get(p.brandId)?.country === 'Nigeria' || isCommonInNigeria(BRAND_BY_ID.get(p.brandId)?.name || p.brand);
 export const PRODUCTS = [...CURATED_PRODUCTS.filter((p, i, all) => all.findIndex(x => x.id === p.id) === i), ...OBF_SNAPSHOT.products.map(p => ({
   ...fromOpenBeautyFacts(p), offline: true, imported: OBF_SNAPSHOT.imported,
 }))];
