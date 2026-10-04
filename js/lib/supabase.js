@@ -591,7 +591,9 @@ export async function signUpWithEmail(email, password) {
   try {
     if (config.url && config.anonKey) {
       const redirectUrl = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
-      const res = await fetch(`${config.url}/auth/v1/signup`, {
+      // Supabase reads the return address from the query string (a body field is ignored, and the
+      // confirmation email then falls back to the project's Site URL).
+      const res = await fetch(`${config.url}/auth/v1/signup${redirectUrl ? `?redirect_to=${encodeURIComponent(redirectUrl)}` : ''}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -600,7 +602,6 @@ export async function signUpWithEmail(email, password) {
         body: JSON.stringify({
           email: cleanEmail,
           password,
-          ...(redirectUrl ? { redirect_to: redirectUrl } : {})
         })
       });
       const data = await res.json();
