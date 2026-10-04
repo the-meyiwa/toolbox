@@ -24,7 +24,8 @@ import { getSettings, updateSettings, exportSettings, importSettings } from './s
 import { PROFILE_PICTURES, getProfilePictureSrc, getUserAvatarHtml, warmProfilePictures } from './profile-pictures.js';
 import { personaChoices as PERSONA_CHOICES } from './assistant/personas.js';
 import { openAccountModal } from '../views/account-modal.js';
-import { NotificationEngine, prepareNotificationSound } from './notifications.js';
+import { NotificationEngine, prepareNotificationSound, chime } from './notifications.js';
+import { NOTIFICATION_SOUNDS, setCustomSound, customSoundName } from './notification-sounds.js';
 import { renderContributionSettings } from './flutterwave-contribution.js';
 import { paintSupporterProfile } from './supporter.js';
 import { renderToolPreferences } from './tool-settings-ui.js';
@@ -843,7 +844,9 @@ function renderNotificationSettings() {
   const permission = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   container.innerHTML = section('Alerts', '', `<div class="stg-card">
       ${row({ title: 'In-app notifications', hint: 'Badges and alerts for new messages and reminders', forId: 'pref-notif-enabled', control: switchInput('pref-notif-enabled', current.notificationsEnabled !== false) })}
-      ${row({ title: 'Sounds', hint: 'A soft chime when an alert arrives', forId: 'pref-notif-sound', control: switchInput('pref-notif-sound', !!current.notificationSound) })}
+      ${row({ title: 'Sounds', hint: 'Play a sound when an alert arrives', forId: 'pref-notif-sound', control: switchInput('pref-notif-sound', !!current.notificationSound) })}
+      ${row({ title: 'Sound', hint: 'Pick one and press Play to hear it', forId: 'pref-notif-sound-name', tag: 'div', cls: 'stg-sound-row', control: `<span class="stg-sound-pick"><select class="stg-select" id="pref-notif-sound-name">${NOTIFICATION_SOUNDS.map(o => `<option value="${o.id}" ${o.id === (current.notificationSoundName || 'chime') ? 'selected' : ''}>${o.label}</option>`).join('')}</select><button type="button" class="btn btn-secondary btn-sm" id="pref-notif-sound-play">Play</button></span>` })}
+      ${row({ title: 'Your own sound', hint: `<span id="pref-notif-custom-name">${customSoundName() ? `Using ${customSoundName().replace(/[&<>"']/g, '')}` : 'A short audio file (under 600 KB), kept in this browser'}</span>`, forId: 'pref-notif-custom', tag: 'div', cls: 'stg-sound-custom', control: '<input type="file" id="pref-notif-custom" accept="audio/*" hidden><button type="button" class="btn btn-secondary btn-sm" id="pref-notif-custom-btn">Choose file</button>' })}
       ${row({ title: 'Test', hint: 'Send a sample alert through the channels that are on', forId: 'pref-notif-test', control: '<button type="button" class="btn btn-secondary btn-sm" id="pref-notif-test">Send test</button>' })}
       ${row({ title: 'System alerts', hint: `Phone and desktop notifications when Toolbox is in the background<span class="stg-row-status" id="pref-notif-status" role="status">${permission === 'denied' ? 'Blocked in your browser’s site settings.' : permission === 'unsupported' ? 'Not supported by this browser.' : ''}</span>`, forId: 'pref-notif-push', control: switchInput('pref-notif-push', !!current.notificationsPush) })}
     </div>`);
@@ -852,6 +855,27 @@ function renderNotificationSettings() {
     const status = container.querySelector('#pref-notif-status');
     const sent = await NotificationEngine.sendTest();
     if (!sent && status) status.textContent = 'In-app notifications are off.';
+  });
+  const customRow = container.querySelector('.stg-sound-custom');
+  const syncCustom = () => { if (customRow) customRow.hidden = container.querySelector('#pref-notif-sound-name')?.value !== 'custom'; };
+  syncCustom();
+  container.querySelector('#pref-notif-sound-name')?.addEventListener('change', (e) => {
+    updateSettings({ notificationSoundName: e.target.value });
+    syncCustom();
+    prepareNotificationSound(); void chime(e.target.value);
+  });
+  container.querySelector('#pref-notif-sound-play')?.addEventListener('click', () => {
+    prepareNotificationSound(); void chime(container.querySelector('#pref-notif-sound-name')?.value);
+  });
+  container.querySelector('#pref-notif-custom-btn')?.addEventListener('click', () => container.querySelector('#pref-notif-custom')?.click());
+  container.querySelector('#pref-notif-custom')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0]; e.target.value = '';
+    const label = container.querySelector('#pref-notif-custom-name');
+    try {
+      await setCustomSound(file);
+      if (label) label.textContent = `Using ${file.name}`;
+      prepareNotificationSound(); void chime('custom');
+    } catch (err) { if (label) label.textContent = err.message; }
   });
   container.querySelector('#pref-notif-sound')?.addEventListener('change', (e) => {
     if (e.target.checked) prepareNotificationSound();

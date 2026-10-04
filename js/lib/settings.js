@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hapticAudio: true,
   notificationsEnabled: true,
   notificationSound: false,
+  notificationSoundName: 'chime',   // js/lib/notification-sounds.js
   notificationsPush: false,
   offlineFirst: true,
   assistantOpenTo: 'new',       // 'new' | 'last': what the Assistant shows when it opens

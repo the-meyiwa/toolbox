@@ -130,6 +130,16 @@ export function installWebAppMode() {
   paint();
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; emit(); });
   window.addEventListener('appinstalled', () => { deferredPrompt = null; paint(); emit(); window.dispatchEvent(new CustomEvent('toolbox:appinstalled')); });
+  // iOS scrolls the whole page up to make room for the keyboard and does not always scroll it
+  // back when the keyboard goes away, leaving a tool shifted up (its title under the status bar,
+  // an empty band at the bottom). A tool fills the screen exactly, so when no field has focus
+  // any more the page goes back to the top.
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (document.activeElement?.closest?.('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) return;
+      if (document.body.classList.contains('in-tool') && (window.scrollY || window.visualViewport?.offsetTop)) window.scrollTo(0, 0);
+    }, 150);
+  });
   if (typeof window.matchMedia === 'function') {
     for (const m of APP_MODES) {
       const q = window.matchMedia(`(display-mode: ${m})`);

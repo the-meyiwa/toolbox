@@ -35,7 +35,7 @@
 /* Shared type */
 .ab-kicker { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 550; letter-spacing: .02em; color: var(--text-2); }
 .ab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 12%, transparent); }
-.ab-big { font-size: clamp(36px, 5.4vw, 72px); line-height: 1; font-weight: 650; letter-spacing: -.045em; text-wrap: balance; }
+.ab-big { font-size: clamp(36px, 5.4vw, 72px); line-height: 1; font-weight: 650; letter-spacing: -.032em; text-wrap: balance; }
 .ab-soft { color: var(--text-3); }
 .ab-sub { max-width: 560px; font-size: clamp(15px, 1.4vw, 18px); line-height: 1.6; color: var(--text-2); }
 .ab-text { font-size: clamp(15px, 1.3vw, 17px); line-height: 1.65; color: var(--text-2); max-width: 460px; }
@@ -79,7 +79,7 @@
   transform: translateY(calc(var(--p) * -80px)); opacity: calc(1 - var(--p) * 1.4);
 }
 .ab-hero-copy::before { content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 130%; height: 130%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, var(--bg) 55%, color-mix(in srgb, var(--bg) 70%, transparent) 75%, transparent); pointer-events: none; }
-.ab-mega { font-size: clamp(48px, 9vw, 132px); line-height: .92; font-weight: 700; letter-spacing: -.055em; }
+.ab-mega { font-size: clamp(48px, 9vw, 132px); line-height: 1.02; font-weight: 700; letter-spacing: -.035em; }
 .ab-hero-lead { max-width: 560px; font-size: clamp(16px, 1.6vw, 20px); line-height: 1.55; color: var(--text-2); opacity: 0; transform: translateY(14px); transition: opacity 800ms ease 500ms, transform 1000ms var(--ab-glide) 500ms; }
 .ab-hero-lead strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .ab-hero-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: center; opacity: 0; transform: translateY(14px); transition: opacity 800ms ease 700ms, transform 1000ms var(--ab-glide) 700ms; }
@@ -105,7 +105,7 @@
 }
 .ab-panel-copy { display: flex; flex-direction: column; gap: 18px; transform: translate3d(calc(var(--l) * -60px), 0, 0); opacity: calc(.15 + var(--near) * .85); }
 .ab-num { font: 600 13px/1 var(--font-mono); letter-spacing: .1em; color: var(--text-3); }
-.ab-title { font-size: clamp(36px, 5vw, 68px); line-height: 1.02; font-weight: 650; letter-spacing: -.045em; text-wrap: balance; }
+.ab-title { font-size: clamp(36px, 5vw, 68px); line-height: 1.02; font-weight: 650; letter-spacing: -.032em; text-wrap: balance; }
 .ab-panel.is-in .ab-title .w > span { transform: none; }
 .ab-art { position: relative; height: min(56vh, 460px); display: grid; place-items: center; transform: translate3d(calc(var(--l) * 120px), 0, 0) rotate(calc(var(--l) * 3deg)); }
 .ab-story-dots { position: absolute; left: 50%; bottom: 28px; display: flex; gap: 8px; transform: translateX(-50%); }
@@ -177,7 +177,7 @@
 .ab-numbers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; max-width: var(--ab-max); margin: 0 auto; padding: clamp(64px, 10vw, 120px) var(--ab-pad); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .ab-stat { display: flex; flex-direction: column; gap: 10px; padding: 0 clamp(8px, 2vw, 28px); border-left: 1px solid var(--line); }
 .ab-stat:first-child { border-left: 0; }
-.ab-odo { display: inline-flex; font-size: clamp(44px, 7vw, 96px); line-height: 1; font-weight: 700; letter-spacing: -.05em; font-variant-numeric: tabular-nums; height: 1em; overflow: hidden; }
+.ab-odo { display: inline-flex; font-size: clamp(44px, 7vw, 96px); line-height: 1; font-weight: 700; letter-spacing: -.035em; font-variant-numeric: tabular-nums; height: 1em; overflow: hidden; }
 .ab-digit { display: inline-flex; flex-direction: column; height: 1em; transform: translateY(0); transition: transform 1600ms var(--ab-glide); transition-delay: calc(var(--di) * 90ms); }
 .ab-digit b { display: block; height: 1em; font-weight: inherit; }
 .ab-stat > span { font-size: 14px; color: var(--text-2); }
@@ -294,7 +294,7 @@
 .ab-mono { position: relative; width: clamp(120px, 16vw, 200px); aspect-ratio: 1; display: grid; place-items: center; }
 .ab-mono svg { position: absolute; inset: 0; transform: rotate(-90deg); }
 .ab-mono-ring { fill: none; stroke: var(--ink); stroke-width: 2; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1600ms var(--ab-glide) .2s; }
-.ab-mono span { font-size: clamp(56px, 8vw, 96px); font-weight: 700; letter-spacing: -.06em; transform: scale(.6); opacity: 0; transition: transform 1000ms var(--ab-glide) .6s, opacity 500ms ease .6s; }
+.ab-mono span { font-size: clamp(56px, 8vw, 96px); font-weight: 700; letter-spacing: -.04em; transform: scale(.6); opacity: 0; transition: transform 1000ms var(--ab-glide) .6s, opacity 500ms ease .6s; }
 .ab-maker.is-in .ab-mono-ring { stroke-dashoffset: 0; }
 .ab-maker.is-in .ab-mono span { transform: none; opacity: 1; }
 .ab-maker-copy { display: flex; flex-direction: column; gap: 14px; }

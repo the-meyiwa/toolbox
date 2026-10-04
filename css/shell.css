@@ -524,7 +524,9 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   html.webapp .mob-nav-pill-indicator { top: 5px; bottom: 5px; }
   html.webapp :is(.mob-nav-pill-indicator, .mob-nav-item) { border-radius: max(12px, calc(var(--mnav-r) - 5px)); }
   html.webapp .mob-nav-icon { width: 22px; height: 22px; }
-  html.webapp #main { padding-bottom: var(--mnav-space); }
+  /* Only where the tab bar shows: inside a tool it is hidden, and the room left for it was an
+     empty band under every tool (and let the page scroll, so the keyboard left it shifted up). */
+  html.webapp body:not(.in-tool) #main { padding-bottom: var(--mnav-space); }
   html.webapp #tips-fab { bottom: var(--mnav-space); }
   html.webapp #toolbox-toast-container { bottom: var(--mnav-space); }
   html.webapp body.in-tool #toolbox-toast-container { bottom: calc(16px + env(safe-area-inset-bottom)); }

@@ -29,18 +29,11 @@ export function prepareNotificationSound() {
     void soundContext.resume().catch(() => {});
   } catch { /* Sound is optional. */ }
 }
-function chime() {
-  try {
-    const Audio = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!Audio) return;
-    const ctx = soundContext;
-    if (!ctx || ctx.state !== 'running') return;
-    const tone = ctx.createOscillator(); const volume = ctx.createGain();
-    tone.frequency.value = 660; volume.gain.setValueAtTime(0.08, ctx.currentTime);
-    volume.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
-    tone.connect(volume); volume.connect(ctx.destination); tone.start(); tone.stop(ctx.currentTime + 0.2);
-    tone.onended = () => { tone.disconnect(); volume.disconnect(); };
-  } catch { /* Browser audio permissions must not prevent delivery. */ }
+/** Plays the chosen notification sound (Settings → Notifications). `id` previews another. */
+export async function chime(id) {
+  const { playNotificationSound } = await import('./notification-sounds.js');
+  if (soundContext?.state !== 'running') prepareNotificationSound();
+  await playNotificationSound(soundContext, id || getSettings().notificationSoundName || 'chime');
 }
 /* ---------------- delivery ----------------
    The bell list is written first; then, depending on settings and whether the page is in view:
@@ -161,7 +154,7 @@ function updateAppBadge() {
 
 function deliver(notification, markRead) {
   const settings = getSettings();
-  if (settings.notificationSound) chime();
+  if (settings.notificationSound) void chime();
   updateAppBadge();
   if (typeof document === 'undefined') return;
   if (pageInView()) {
