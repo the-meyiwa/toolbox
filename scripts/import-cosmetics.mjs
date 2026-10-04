@@ -82,7 +82,8 @@ export function nigeriaRank(p) {
 /** A reader for one export: given its header row, turns each later row into a record or null. */
 export function recordReader(header, { all = false, stats = null } = {}) {
   const pos = Object.fromEntries(header.map((key, i) => [key, i]));
-  const threshold = all ? 0.7 : 0.8;
+  // --all keeps labels with rarer ingredients too: the tool marks what the dictionary does not know.
+  const threshold = all ? 0.5 : 0.8;
   const no = (why) => { if (stats) stats[why] = (stats[why] || 0) + 1; return null; };
   return (row) => {
     if (stats) stats.rows = (stats.rows || 0) + 1;
@@ -93,7 +94,7 @@ export function recordReader(header, { all = false, stats = null } = {}) {
     const ingredients = clean(get('ingredients_text'), 6000);
     if (!/^\d{8,14}$/.test(code)) return no('badCode');
     if (!ingredients) return no('noIngredients');
-    if (!brandId && !(all && brandNames.length)) return no('noBrand');
+    if (!brandId && !all) return no('noBrand');
     if (name.length < 3) return no('noName');
     if (get('data_quality_errors_tags')) return no('qualityErrors');
     // Reject likely OCR prose, advertisements, URLs and truncated/incoherent labels.
@@ -126,11 +127,11 @@ export function rankProducts(records, { nigeria = false } = {}) {
     if (seen.has(p.code)) continue;
     seen.add(p.code);
     // The same label under several barcodes (sizes, reprints) is kept once.
-    const key = `${norm(p.brandNames[0] || p.brandId)}|${norm(p.product_name)}|${norm(p.ingredients_text).slice(0, 400)}`;
+    const key = `${norm(p.brandNames[0] || p.brandId || '')}|${norm(p.product_name)}|${norm(p.ingredients_text).slice(0, 400)}`;
     if (dupes.has(key)) continue;
     dupes.add(key);
     const tier = nigeria ? nigeriaRank(p) : (p.brandId ? 2 : 3);
-    const brand = p.brandId || `~${norm(p.brandNames[0])}`;
+    const brand = p.brandId || `~${norm(p.brandNames[0] || '')}`;
     if (!tiers.has(tier)) tiers.set(tier, new Map());
     const buckets = tiers.get(tier);
     if (!buckets.has(brand)) buckets.set(brand, []);
@@ -161,7 +162,7 @@ export function selectProducts(text, limit, { nigeria = false } = {}) {
 /** Compact shard record; the tool expands it (db.js expandShardRecord). */
 const shardRecord = p => {
   const r = { c: p.code, p: p.product_name, i: p.ingredients_text };
-  if (p.brandId) r.b = p.brandId; else r.n = p.brandNames[0];
+  if (p.brandId) r.b = p.brandId; else if (p.brandNames[0]) r.n = p.brandNames[0];
   if (p.quantity) r.q = p.quantity;
   if (p.categories) r.k = p.categories.slice(0, 200);
   if (p.countries) r.w = p.countries;
@@ -198,7 +199,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
     license: 'ODbL-1.0', licenseUrl: 'https://opendatacommons.org/licenses/odbl/1-0/',
     contentsLicense: 'https://opendatacommons.org/licenses/dbcl/1-0/',
     imported: new Date().toISOString().slice(0, 10), sha256,
-    selection: `Barcode, product name, brand and label required; at least ${all ? 70 : 80}% of label entries match the ingredient dictionary; source quality errors and duplicate labels excluded${nigeria ? '; labels sold in Nigeria and everyday Nigerian brands first' : ''}. Community labels, not manufacturer verification.`,
+    selection: `Barcode, product name${all ? '' : ', brand'} and label required; at least ${all ? 50 : 80}% of label entries match the ingredient dictionary; source quality errors and duplicate labels excluded${nigeria ? '; labels sold in Nigeria and everyday Nigerian brands first' : ''}. Community labels, not manufacturer verification.`,
   };
   const data = { ...meta, products: core.map(bundled).sort(sortByBrand) };
   fs.writeFileSync(new URL('../js/lib/cosmetics/products-openbeautyfacts.json', import.meta.url), JSON.stringify(data) + '\n');
@@ -219,6 +220,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   console.log(JSON.stringify({
     usable: records.length, bundled: core.length, shards: rest.length,
     nigeria: ranked.filter(p => nigeriaRank(p) === 0).length, nigeriaCommon: ranked.filter(p => nigeriaRank(p) === 1).length,
-    brands: new Set(ranked.map(p => p.brandId || norm(p.brandNames[0]))).size, stats,
+    brands: new Set(ranked.map(p => p.brandId || norm(p.brandNames[0] || ''))).size, stats,
   }));
 }
