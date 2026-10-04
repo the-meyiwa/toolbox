@@ -9,10 +9,13 @@
 import { WEB } from './course-web.js';
 import { JS } from './course-js.js';
 import { PYTHON } from './course-python.js';
+import { JAVA } from './course-java.js';
+import { CPP } from './course-cpp.js';
+import { SWIFT } from './course-swift.js';
 
-const ACCENT = { web: 'var(--ct-web)', javascript: 'var(--ct-js)', python: 'var(--ct-py)' };
+const ACCENT = { web: 'var(--ct-web)', javascript: 'var(--ct-js)', python: 'var(--ct-py)', java: 'var(--ct-java)', cpp: 'var(--ct-cpp)', swift: 'var(--ct-swift)' };
 
-export const PATHS = [WEB, JS, PYTHON].map((path) => {
+export const PATHS = [WEB, JS, PYTHON, JAVA, CPP, SWIFT].map((path) => {
   const sections = path.sections.map((sec) => {
     let prev = null;
     const steps = sec.steps.map((s, i) => {
@@ -20,7 +23,8 @@ export const PATHS = [WEB, JS, PYTHON].map((path) => {
       prev = s.solution;
       return {
         ...s, seed, n: i + 1, id: `${path.id}/${sec.id}/${i + 1}`, path: path.id, section: sec.id,
-        tests: s.tests.map(([text, test]) => ({ text, test })),
+        // [text, test] pairs, or a source/output check whose message is also its text.
+        tests: s.tests.map(x => (Array.isArray(x) ? { text: x[0], test: x[1] } : { text: x.text || x.msg, test: x })),
       };
     });
     return { ...sec, path: path.id, steps };

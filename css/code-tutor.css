@@ -8,6 +8,9 @@
   --ct-web: #e8692e;
   --ct-js: #c99a06;
   --ct-py: #3a74b0;
+  --ct-java: #c2410c;
+  --ct-cpp: #4c5fd7;
+  --ct-swift: #f05138;
   --ct-ok: #16a34a;
   --ct-bad: #dc2626;
   --ct-glide: cubic-bezier(.22, 1, .36, 1);
@@ -33,6 +36,9 @@
   --ct-web: #ff8a50;
   --ct-js: #f2c94c;
   --ct-py: #6aa6e6;
+  --ct-java: #fb923c;
+  --ct-cpp: #8b9bff;
+  --ct-swift: #ff7a5c;
   --ct-ok: #4ade80;
   --ct-bad: #f87171;
   --ct-ed-bg: #101010;

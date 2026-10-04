@@ -9,7 +9,7 @@ const { evaluateJs } = await import('../../js/lib/code-tutor/runner.js');
 const { createProgress } = await import('../../js/lib/code-tutor/progress.js');
 
 test('curriculum: three paths, unique ids, every step complete', () => {
-  assert.deepEqual(PATHS.map(p => p.id), ['web', 'javascript', 'python']);
+  assert.deepEqual(PATHS.map(p => p.id), ['web', 'javascript', 'python', 'java', 'cpp', 'swift']);
   assert.equal(new Set(ALL_STEPS.map(s => s.id)).size, ALL_STEPS.length);
   assert.ok(ALL_STEPS.length >= 100, `${ALL_STEPS.length} steps`);
   for (const s of ALL_STEPS) {
@@ -75,3 +75,35 @@ test('progress: completion, code, streak', () => {
   assert.ok(again.isDone('b'));
   assert.equal(createProgress('u2', storage).isDone('b'), false, 'progress is per account');
 });
+
+const { buildHarness, readResults } = await import('../../js/lib/code-tutor/compiled.js');
+
+test('compiled languages: the test program and reading its results', () => {
+  const java = buildHarness('java', 'import java.util.*;\npublic class Solution { static int two() { return 2; } }', ['check(Solution.two() == 2, "two");', { src: 'two', msg: 'm' }]);
+  assert.match(java, /^import java\.util\.\*;/);
+  assert.match(java, /^public class Main \{/m);
+  assert.match(java, /^class Solution/m, 'only the test class stays public');
+  assert.match(buildHarness('cpp', 'int f() { return 1; }', ['check(f() == 1, "one");']), /int main\(\) \{/);
+  assert.match(buildHarness('swift', 'let x = 1', ['  try check(x == 1, "one")']), /do \{\n  try check\(x == 1, "one"\)\n  print\("@@T0 PASS"\)/);
+  const tests = ['a', 'b', { out: '^hi$', msg: 'say hi' }, { src: 'fizz', msg: 'use fizz' }];
+  const r = readResults('swift', 'print("hi")', tests, { programOutput: 'hi\n@@OUT_END\n@@T0 PASS\n@@T1 FAIL nope\n' });
+  assert.deepEqual(r.results.map(x => x.pass), [true, false, true, false]);
+  assert.equal(r.results[1].message, 'nope');
+  assert.equal(r.results[3].message, 'use fizz');
+  assert.deepEqual(r.logs[0], { kind: 'log', text: 'hi' });
+  const broken = readResults('cpp', 'int f(', ['x'], { programOutput: '', compilerError: "main.cpp:1:7: error: expected ')' before end of input" });
+  assert.match(broken.results[0].message, /did not compile: expected '\)'/);
+});
+
+const { haveJava, haveGpp, runLocal } = await import('../helpers/compiled-check.mjs');
+// Compiles every Java and C++ step (a couple of minutes): run with CODE_TUTOR_COMPILERS=1.
+for (const [id, have] of [['java', haveJava], ['cpp', haveGpp]]) {
+  test(`${id}: answers pass, starting code does not (local compiler)`, { skip: (process.env.CODE_TUTOR_COMPILERS !== '1' && 'set CODE_TUTOR_COMPILERS=1') || (!have() && `no ${id} compiler`), timeout: 600_000 }, () => {
+    const path = PATHS.find(p => p.id === id);
+    for (const s of path.steps) {
+      const tests = s.tests.map(t => t.test);
+      runLocal(path.lang, s.solution, tests).results.forEach((r, i) => assert.ok(r.pass, `${s.id} answer fails "${s.tests[i].text}": ${r.message}`));
+      assert.ok(runLocal(path.lang, s.seed, tests).results.some(r => !r.pass), `${s.id}: the starting code already passes`);
+    }
+  });
+}

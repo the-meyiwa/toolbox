@@ -22,6 +22,7 @@
 import { PATHS, PATH_BY_ID, STEP_BY_ID, sectionOf, nextStep, prevStep, lessonHtml } from '../lib/code-tutor/curriculum.js';
 import { runJs, runPython, warmPython, paintFrame, runWebChecks, stopPython } from '../lib/code-tutor/runner.js';
 import { createProgress } from '../lib/code-tutor/progress.js';
+import { runCompiled } from '../lib/code-tutor/compiled.js';
 import { loadCodeMirror } from '../lib/playground/editor.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { tbConfirm } from '../lib/dialog.js';
@@ -55,9 +56,13 @@ const GLYPH = {
   web: '<path d="M4 5h16v14H4z"/><path d="M4 9h16"/><path d="M9 13l-2 2 2 2M15 13l2 2-2 2"/>',
   javascript: '<path d="M4 4h16v16H4z"/><path d="M11 9v6.2a1.8 1.8 0 0 1-3.4.8"/><path d="M17 10.2a2 2 0 0 0-3.7.7c0 2.4 3.9 1.6 3.9 4a2 2 0 0 1-3.8.7"/>',
   python: '<path d="M12 3c-3 0-4.5 1.2-4.5 3v2.5H12v1H6c-2 0-3 1.6-3 3.6S4 16.5 6 16.5h1.5V14c0-1.7 1.3-3 3-3h3c1.7 0 3-1.3 3-3V6c0-1.8-1.6-3-4.5-3z"/><path d="M12 21c3 0 4.5-1.2 4.5-3v-2.5H12v-1h6c2 0 3-1.6 3-3.6S20 7.5 18 7.5h-1.5"/><path d="M10 5.6h.01M14 18.4h.01"/>',
+  java: '<path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M9 3.5c-1 1 1 2 0 3.5M12.5 3.5c-1 1 1 2 0 3.5"/><path d="M4 21h14"/>',
+  cpp: '<path d="M11.5 7.5A5 5 0 1 0 11.5 16.5"/><path d="M15 12h4M17 10v4"/><path d="M15 6.5h3M16.5 5v3" opacity=".6"/>',
+  swift: '<path d="M20 15c1.3 2.6.7 4.6-.2 5.3-.9-.8-2.6-1.4-4.6-.9-4.6 1.1-9.4-.9-12.2-5.4 2.8 2.2 6.4 3.4 9.6 2.4-3.4-2.3-6.4-5.6-8-8.6 2.6 2.6 6 5 8.8 6.4-1.9-2-3.6-4.6-4.6-7 3.6 3.3 7.4 6 9 7 .6-2.6-.5-6-2.8-8.4 4 2 6.3 6 5 10.2z"/>',
 };
-const OUT_LABEL = { web: 'Preview', js: 'Console', python: 'Console' };
-const MODE = { web: 'htmlmixed', js: 'javascript', python: 'python' };
+const OUT_LABEL = { web: 'Preview', js: 'Console', python: 'Console', java: 'Console', cpp: 'Console', swift: 'Console' };
+const MODE = { web: 'htmlmixed', js: 'javascript', python: 'python', java: 'text/x-java', cpp: 'text/x-c++src', swift: 'swift' };
+const COMPILED = new Set(['java', 'cpp', 'swift']);
 const mod = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘' : 'Ctrl';
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(max-width: 820px)').matches;
 
@@ -365,7 +370,7 @@ export default {
     }
     const cm = CM(host, {
       value: this.pendingCode ?? code, mode: MODE[lang], lineNumbers: true, lineWrapping: true,
-      tabSize: lang === 'python' ? 4 : 2, indentUnit: lang === 'python' ? 4 : 2, indentWithTabs: false,
+      tabSize: lang === 'python' || lang === 'swift' ? 4 : 2, indentUnit: lang === 'python' || lang === 'swift' ? 4 : 2, indentWithTabs: false,
       autoCloseBrackets: true, autoCloseTags: true, matchBrackets: true, matchTags: { bothTags: true }, styleActiveLine: true,
       viewportMargin: 40, scrollbarStyle: 'native',
       extraKeys: {
@@ -452,6 +457,7 @@ export default {
     let res;
     try {
       if (lang === 'js') res = await runJs(code, tests);
+      else if (COMPILED.has(lang)) { this.consoleStatus('Compiling…'); res = await runCompiled(lang, code, tests, { onStatus: (st) => this.consoleStatus(st) }); }
       else if (lang === 'python') { this.consoleStatus('Running…'); res = await runPython(code, tests, { onStatus: (s) => this.consoleStatus(s) }); }
       else {
         clearTimeout(this.previewTimer);
