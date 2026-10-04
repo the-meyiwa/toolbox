@@ -13,7 +13,7 @@
 .lg-empty { margin: 0; font-size: 13.5px; color: var(--text-3); }
 .lg-sub { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-3); }
 .lg-warn-text { color: var(--warning); }
-.lg-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; vertical-align: 1px; }
+.lg-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: var(--radius-control-sm); background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; vertical-align: 1px; }
 .lg-num { white-space: nowrap; }
 .lg-label { font-size: 13px; font-weight: 600; color: var(--text); }
 
@@ -48,7 +48,7 @@
 /* ---- result header ---- */
 .lg-head { display: flex; flex-direction: column; gap: var(--space-3); }
 .lg-kicker { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; font-size: 12.5px; color: var(--text-3); }
-.lg-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--radius-pill); background: var(--ink); color: var(--text-inverse); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.lg-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--radius-control-sm); background: var(--ink); color: var(--text-inverse); font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 .lg-badge.is-muted { background: var(--surface-2); color: var(--text-2); }
 .lg-title { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 650; letter-spacing: -.02em; color: var(--text); overflow-wrap: anywhere; }
 .lg-meta { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 13.5px; color: var(--text-2); }
@@ -66,9 +66,9 @@
 .lg-stat[data-tone="medium"] b { color: var(--warning); }
 
 /* ---- tabs ---- */
-.lg-tabs { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-pill); overflow-x: auto; scrollbar-width: none; align-self: flex-start; max-width: 100%; }
+.lg-tabs { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-control); overflow-x: auto; scrollbar-width: none; align-self: flex-start; max-width: 100%; }
 .lg-tabs::-webkit-scrollbar { display: none; }
-.lg-tabs button { flex: none; height: 34px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.lg-tabs button { flex: none; height: 34px; padding: 0 14px; border-radius: var(--radius-control); font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
 .lg-tabs button:hover { color: var(--text); }
 .lg-tabs button small { margin-left: 4px; font-size: 11.5px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .lg-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
@@ -104,13 +104,13 @@
 .lg-res::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
 .lg-res[data-side="a"]::before { background: var(--ink); }
 .lg-pg { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 6px; border-radius: var(--radius-xs); background: var(--surface-2); font: 500 11px/1 var(--font-mono); color: var(--text-2); vertical-align: 1px; white-space: nowrap; }
-.lg-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin: 1px 4px 1px 0; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
-.lg-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text); }
+.lg-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; margin: 1px 4px 1px 0; border-radius: var(--radius-control-sm); border: 1px solid var(--line-strong); font-size: 11.5px; color: var(--text-2); white-space: nowrap; }
+.lg-pill { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-control); font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text); }
 .lg-pill[data-tone="good"], .lg-outcome[data-tone="good"] strong { background: var(--success-soft); color: var(--success); }
 .lg-pill[data-tone="bad"], .lg-outcome[data-tone="bad"] strong { background: var(--danger-soft); color: var(--danger); }
 .lg-pill[data-tone="mid"], .lg-outcome[data-tone="mid"] strong { background: var(--warning-soft); color: var(--warning); }
 .lg-outcome { display: flex; align-items: flex-start; gap: var(--space-3); margin: 0 0 var(--space-3); padding: 12px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 14px; line-height: 1.55; }
-.lg-outcome strong { flex: none; padding: 2px 9px; border-radius: var(--radius-pill); background: var(--surface); font-size: 12.5px; }
+.lg-outcome strong { flex: none; padding: 2px 9px; border-radius: var(--radius-control); background: var(--surface); font-size: 12.5px; }
 .lg-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-3); }
 .lg-note svg { flex: none; margin-top: 1px; }
 
@@ -136,7 +136,7 @@
 .lg-toa { min-width: 720px; }
 .lg-case { font-style: italic; font-weight: 500; }
 .lg-cites code { display: block; font: 12.5px/1.5 var(--font-mono); color: var(--text); white-space: nowrap; }
-.lg-weight { display: block; width: max-content; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-pill); font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--text-2); cursor: help; }
+.lg-weight { display: block; width: max-content; margin-top: 4px; padding: 1px 8px; border-radius: var(--radius-control); font-size: 11.5px; font-weight: 600; background: var(--surface-2); color: var(--text-2); cursor: help; }
 .lg-weight[data-tone="strong"] { background: var(--ink); color: var(--text-inverse); }
 .lg-weight[data-tone="mid"] { background: var(--surface-3); color: var(--text); }
 .lg-stat-list { list-style: none; margin: 0; padding: 0; }
@@ -188,7 +188,7 @@
 
 /* ---- clause map ---- */
 .lg-cov { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-4); }
-.lg-cov span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-pill); font-size: 12.5px; border: 1px solid var(--line-strong); color: var(--text); }
+.lg-cov span { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: var(--radius-control); font-size: 12.5px; border: 1px solid var(--line-strong); color: var(--text); }
 .lg-cov span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--success); }
 .lg-cov span.is-missing { border-style: dashed; color: var(--text-3); }
 .lg-cov span.is-missing::before { background: var(--danger); }
@@ -200,8 +200,8 @@
 .lg-clause-main strong { display: block; font-size: 14px; font-weight: 600; color: var(--text); }
 .lg-clause-main p { margin: 3px 0 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
 .lg-clause-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-content: flex-start; }
-.lg-type { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-pill); background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; }
-.lg-flagcount { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; background: var(--danger-soft); color: var(--danger); white-space: nowrap; }
+.lg-type { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: var(--radius-control); background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; }
+.lg-flagcount { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-control-sm); font-size: 12px; font-weight: 600; background: var(--danger-soft); color: var(--danger); white-space: nowrap; }
 .lg-flagcount.is-medium { background: var(--warning-soft); color: var(--warning); }
 
 /* ---- obligations ---- */

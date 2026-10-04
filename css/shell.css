@@ -72,7 +72,7 @@ body.is-scrolled #app-header, body.in-tool #app-header { border-bottom-color: va
   position: relative;
   display: inline-flex; align-items: center; height: var(--control-sm);
   padding: 0 var(--space-3);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   font-size: 14px; font-weight: 500; color: var(--text-2); text-decoration: none;
   transition: color var(--dur-1) ease, background-color var(--dur-1) ease;
 }
@@ -85,7 +85,7 @@ body.is-scrolled #app-header, body.in-tool #app-header { border-bottom-color: va
   display: inline-flex; align-items: center; gap: var(--space-2);
   width: 240px; height: var(--control-md); padding: 0 var(--space-2) 0 var(--space-3);
   margin-right: var(--space-2);
-  background: var(--surface-2); border: 1px solid transparent; border-radius: var(--radius-pill);
+  background: var(--surface-2); border: 1px solid transparent; border-radius: var(--radius-control-lg);
   font-size: 14px; color: var(--text-3); text-align: left;
   transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
 }
@@ -104,7 +104,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
   position: absolute; top: 6px; right: 6px;
   display: none; align-items: center; justify-content: center;
   min-width: 16px; height: 16px; padding: 0 4px;
-  border-radius: var(--radius-pill); border: 2px solid var(--bg);
+  border-radius: var(--radius-control-sm); border: 2px solid var(--bg);
   background: var(--ink); color: var(--text-inverse);
   font: 600 10px/1 var(--font-sans);
   box-sizing: content-box;
@@ -144,7 +144,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
 .home-eyebrow {
   display: inline-flex; align-items: center; gap: var(--space-2);
   height: 28px; padding: 0 var(--space-3);
-  border-radius: var(--radius-pill); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--radius-control-lg); background: var(--surface); border: 1px solid var(--line);
   font-size: 13px; font-weight: 500; color: var(--text-2);
 }
 .home-eyebrow b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -169,7 +169,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
   font-size: 16px !important;
   background: var(--surface) !important;
   border: 1px solid var(--line-strong) !important;
-  border-radius: var(--radius-pill) !important;
+  border-radius: var(--radius-control-lg) !important;
   box-shadow: var(--shadow-2);
   transition: border-color var(--dur-2) ease, box-shadow var(--dur-2) ease;
 }
@@ -207,7 +207,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
   display: inline-flex; align-items: center; gap: var(--space-2);
   height: var(--control-sm); padding: 0 var(--space-3);
   background: var(--surface); border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-lg);
   font-size: 13px; font-weight: 500; color: var(--text-2); text-decoration: none;
   transition: color var(--dur-1) ease, border-color var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
 }
@@ -256,7 +256,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
 .home-task-tool {
   display: inline-flex; align-items: center; gap: var(--space-2);
   height: 30px; padding: 0 var(--space-3) 0 var(--space-2);
-  border-radius: var(--radius-pill); background: var(--surface-2);
+  border-radius: var(--radius-control-lg); background: var(--surface-2);
   font-size: 13px; font-weight: 500; color: var(--text); text-decoration: none;
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
@@ -294,7 +294,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
 .home-footer-brand { display: flex; align-items: center; gap: var(--space-3); }
 .home-footer-brand .logo { font-size: 18px; }
 .home-footer-nav { display: flex; gap: var(--space-1); }
-.home-footer-link { padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill); color: var(--text-2); text-decoration: none; }
+.home-footer-link { padding: var(--space-1) var(--space-2); border-radius: var(--radius-control-lg); color: var(--text-2); text-decoration: none; }
 .home-footer-link:hover { color: var(--text); background: var(--tint); }
 .home-footer-ext { width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; }
 
@@ -340,7 +340,7 @@ body.tool-wide #tool-viewport { max-width: 1480px; }
 #back-btn {
   display: inline-flex; align-items: center; gap: 2px;
   height: 28px; padding: 0 var(--space-2) 0 var(--space-1); margin-left: calc(var(--space-1) * -1);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   font-size: 13px; font-weight: 500; color: var(--text-2);
   transition: color var(--dur-1) ease, background-color var(--dur-1) ease;
 }
@@ -396,7 +396,7 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
 #tips-fab {
   position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 90;
   display: grid; place-items: center;
-  width: 44px; height: 44px; border-radius: 50%;
+  width: 44px; height: 44px; border-radius: var(--radius-control);
   background: var(--surface); color: var(--text-2);
   border: 1px solid var(--line-strong); box-shadow: var(--shadow-2);
   opacity: 0; pointer-events: none; transform: translateY(8px);
@@ -443,18 +443,18 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
     height: 60px; padding: var(--space-1);
     background: color-mix(in srgb, var(--overlay) 88%, transparent);
     backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);
-    border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+    border: 1px solid var(--line-strong); border-radius: var(--radius-control-lg);
     box-shadow: var(--shadow-3);
   }
   .mob-nav-pill-indicator {
     position: absolute; top: var(--space-1); bottom: var(--space-1); left: 0; width: 0;
-    border-radius: var(--radius-pill); background: var(--surface-2);
+    border-radius: var(--radius-control); background: var(--surface-2);
     transition: transform var(--dur-3) var(--ease-out), width var(--dur-3) var(--ease-out);
   }
   .mob-nav-item {
     position: relative; z-index: 1;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    border-radius: var(--radius-pill); color: var(--text-3); text-decoration: none;
+    border-radius: var(--radius-control); color: var(--text-3); text-decoration: none;
     background: none !important; height: auto; padding: 0;
     transition: color var(--dur-2) ease;
   }
@@ -502,6 +502,37 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   body.in-tool.tool-bare #viewport-content { padding: 0; display: flex; flex-direction: column; }
 }
 #back-btn-mobile { display: none; }
+
+/* ---------- Installed web app on a phone: the whole screen ----------
+   Opened from the home screen there is no browser chrome, so Toolbox lays itself out against the
+   screen itself. The tab bar sits low, with the same gap at its sides and below it (just clear of
+   the home indicator), and its corners follow the phone's own rounded corners (concentric, as
+   Apple's tab bars are). Everything that makes room for the bar uses the same numbers. */
+@media (max-width: 768px) {
+  html.webapp {
+    --mnav-h: 64px;
+    --mnav-gap: max(10px, calc(env(safe-area-inset-bottom) - 12px));   /* 22px on Face ID iPhones */
+    --screen-r: calc(env(safe-area-inset-bottom) * 1.4);               /* ≈ the display's corner radius */
+    --mnav-r: max(18px, calc(var(--screen-r) - var(--mnav-gap)));
+    --mnav-space: calc(var(--mnav-h) + var(--mnav-gap) + 12px);       /* what the page leaves free below */
+  }
+  html.webapp .mobile-nav {
+    left: calc(var(--mnav-gap) + env(safe-area-inset-left)); right: calc(var(--mnav-gap) + env(safe-area-inset-right));
+    bottom: var(--mnav-gap); height: var(--mnav-h); padding: 5px;
+    border-radius: var(--mnav-r);
+  }
+  html.webapp .mob-nav-pill-indicator { top: 5px; bottom: 5px; }
+  html.webapp :is(.mob-nav-pill-indicator, .mob-nav-item) { border-radius: max(12px, calc(var(--mnav-r) - 5px)); }
+  html.webapp .mob-nav-icon { width: 22px; height: 22px; }
+  html.webapp #main { padding-bottom: var(--mnav-space); }
+  html.webapp #tips-fab { bottom: var(--mnav-space); }
+  html.webapp #toolbox-toast-container { bottom: var(--mnav-space); }
+  html.webapp body.in-tool #toolbox-toast-container { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  html.webapp .home-footer { padding-bottom: var(--mnav-space); }
+  /* Landscape and notches: nothing hides under a rounded corner or the sensor housing. */
+  html.webapp #app-header { padding-left: max(var(--space-4), env(safe-area-inset-left)); padding-right: max(var(--space-4), env(safe-area-inset-right)); }
+  html.webapp body.in-tool .viewport-header { padding-left: max(var(--space-3), env(safe-area-inset-left)); padding-right: max(var(--space-3), env(safe-area-inset-right)); }
+}
 
 /* Standalone (embedded) mode */
 body.standalone-mode #app-header, body.standalone-mode #mobile-nav, body.standalone-mode #tips-fab,
@@ -573,8 +604,8 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
 .tp-range { display: flex; align-items: center; gap: var(--space-3); flex: 0 1 280px; }
 .tp-range input { flex: 1; }
 .tp-range-value { min-width: 64px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--text-2); }
-.tp-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-pill); flex-wrap: wrap; }
-.tp-seg button { height: 28px; padding: 0 12px; border-radius: var(--radius-pill); font-size: 12.5px; font-weight: 500; color: var(--text-2); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+.tp-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-control); flex-wrap: wrap; }
+.tp-seg button { height: 28px; padding: 0 12px; border-radius: var(--radius-control); font-size: 12.5px; font-weight: 500; color: var(--text-2); transition: background-color .15s ease, color .15s ease, box-shadow .15s ease; }
 .tp-seg button:hover { color: var(--text); }
 .tp-seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
 [data-theme="dark"] .tp-seg button[aria-checked="true"] { background: var(--surface-3); }
@@ -621,7 +652,7 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
    browser's sideways overscroll navigation, remove the double-tap delay and keep chrome from being
    selected or popping a callout. Installed, it also stops pull-to-refresh from firing mid-scroll. */
 html { overscroll-behavior-x: none; }
-html.webapp { overscroll-behavior-y: none; }
+html.webapp { overscroll-behavior-y: none; touch-action: manipulation; }   /* no double-tap zoom in the app; pinch still works */
 a, button, [role="button"], summary, label, input, select, textarea { touch-action: manipulation; }
 :where(#app-header, #mobile-nav, .viewport-header, .home-quick, .category-chip-bar, .logo) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 :where(a, button, img, svg) { -webkit-tap-highlight-color: transparent; }

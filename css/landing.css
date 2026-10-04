@@ -159,8 +159,7 @@ html.webapp .lp-hero {
 html.webapp .lp-below { margin-bottom: 0; }
 html.webapp .lp .lp-assistant { margin-top: clamp(36px, 6vh, 56px); }
 @media (max-width: 760px) {
-  /* The bar below is 60px + 12px + the home indicator. */
-  html.webapp .lp-hero { min-height: calc(100dvh - var(--header-h, 64px) - 88px - env(safe-area-inset-bottom)); padding-top: 16px; padding-bottom: 24px; }
-  html.webapp #main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  /* The tab bar's room below is --mnav-space (shell.css). */
+  html.webapp .lp-hero { min-height: calc(100dvh - var(--header-h, 64px) - var(--mnav-space, 88px)); padding-top: 16px; padding-bottom: 24px; }
 }
 html.webapp .home-footer { margin-top: 0; }

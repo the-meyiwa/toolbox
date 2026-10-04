@@ -54,7 +54,7 @@ export function mountDeskOverview(container, engine) {
             <div class="sp-stat-item">
               <div class="sp-stat-top">
                 <span class="sp-stat-num">${onlineCount}</span>
-                <span class="sp-live-badge" style="font-size:0.65rem; font-weight:600; padding:1px 6px; border-radius:9999px; background:rgba(16,185,129,0.12); color:var(--success); border:1px solid rgba(16,185,129,0.3);">Online</span>
+                <span class="sp-live-badge" style="font-size:0.65rem; font-weight:600; padding:1px 6px; border-radius:var(--radius-control-sm); background:rgba(16,185,129,0.12); color:var(--success); border:1px solid rgba(16,185,129,0.3);">Online</span>
               </div>
               <span class="sp-stat-label">Active Members</span>
             </div>

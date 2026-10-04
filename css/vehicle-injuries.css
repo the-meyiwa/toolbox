@@ -18,7 +18,7 @@
 .inj-item > summary::-webkit-details-marker { display: none; }
 .inj-item > summary::after { content: ''; position: absolute; right: 12px; top: 50%; margin-top: -6px; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); opacity: .5; transition: transform .15s; }
 .inj-item[open] > summary::after { transform: rotate(-135deg); }
-.inj-sev { flex-shrink: 0; font-size: .6rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: 999px; }
+.inj-sev { flex-shrink: 0; font-size: .6rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 6px; border-radius: var(--radius-control); }
 .inj-minor .inj-sev { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
 .inj-serious .inj-sev { color: var(--warning); background: color-mix(in srgb, var(--warning) 16%, transparent); }
 .inj-critical .inj-sev { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
@@ -39,11 +39,11 @@
 .inj-bone { fill: color-mix(in srgb, var(--text) 10%, transparent); stroke: var(--text-muted, var(--text-2)); stroke-width: 1.5; }
 .inj-crack { fill: none; stroke: var(--danger); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .inj-sites { display: flex; flex-wrap: wrap; gap: 6px; }
-.inj-site-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--inj-site) 45%, transparent); background: color-mix(in srgb, var(--inj-site) 8%, transparent); color: var(--inj-site); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; text-align: left; }
+.inj-site-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 10px; border-radius: var(--radius-control); border: 1px solid color-mix(in srgb, var(--inj-site) 45%, transparent); background: color-mix(in srgb, var(--inj-site) 8%, transparent); color: var(--inj-site); font: inherit; font-size: .74rem; font-weight: 700; cursor: pointer; text-align: left; }
 .inj-site-chip svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex-shrink: 0; }
 .inj-site-chip:hover { background: color-mix(in srgb, var(--inj-site) 16%, transparent); }
 .inj-related { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .72rem; color: var(--text-muted, var(--text-2)); }
-.inj-tool { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text); text-decoration: none; font-weight: 600; }
+.inj-tool { padding: 3px 10px; border-radius: var(--radius-control); border: 1px solid var(--border); color: var(--text); text-decoration: none; font-weight: 600; }
 .inj-disclaimer { font-size: .7rem !important; font-style: italic; color: var(--text-muted, var(--text-2)); }
 .inj a:focus-visible, .inj-site-chip:focus-visible, .inj summary:focus-visible { outline: 2px solid var(--accent, #2563eb); outline-offset: 2px; }
 

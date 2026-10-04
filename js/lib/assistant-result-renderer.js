@@ -343,7 +343,7 @@ export class FileDeletionConfirmationRenderer extends ResultRenderer {
         <line x1="12" y1="17" x2="12.01" y2="17"/>
       </svg>
       <span style="font-weight:700; font-size:0.92rem; color:var(--text-primary, var(--text));">Confirm File Deletion</span>
-      <span style="font-size:0.75rem; padding:2px 8px; border-radius:9999px; background:var(--danger-soft); color:var(--danger); font-weight:600; border:1px solid var(--danger);">Action Required</span>
+      <span style="font-size:0.75rem; padding:2px 8px; border-radius:var(--radius-control-sm); background:var(--danger-soft); color:var(--danger); font-weight:600; border:1px solid var(--danger);">Action Required</span>
     `;
     card.appendChild(header);
 
@@ -2046,7 +2046,7 @@ export class IllustrationResultRenderer extends ResultRenderer {
 
       const stepBadge = document.createElement('span');
       stepBadge.textContent = step.badge || `Stage ${i + 1}`;
-      stepBadge.style.cssText = 'font-size:0.68rem; font-weight:800; color:var(--primary, #2563eb); background:var(--primary-light, rgba(37,99,235,0.12)); padding:2px 8px; border-radius:9999px; margin-bottom:6px;';
+      stepBadge.style.cssText = 'font-size:0.68rem; font-weight:800; color:var(--primary, #2563eb); background:var(--primary-light, rgba(37,99,235,0.12)); padding:2px 8px; border-radius:var(--radius-control-sm); margin-bottom:6px;';
 
       const nodeTitle = document.createElement('div');
       nodeTitle.textContent = step.label;
@@ -2823,7 +2823,7 @@ export class MetronomeResultRenderer extends ResultRenderer {
     toggleBtn.type = 'button';
     toggleBtn.className = 'btn btn-primary btn-sm';
     toggleBtn.innerHTML = iconLabel('play', 'Start Metronome');
-    toggleBtn.style.cssText = 'border-radius:9999px; padding:6px 20px; font-size:0.85rem; font-weight:700; cursor:pointer;';
+    toggleBtn.style.cssText = 'border-radius:var(--radius-control-sm); padding:6px 20px; font-size:0.85rem; font-weight:700; cursor:pointer;';
 
     function clickSound(isAccent) {
       try {
@@ -3039,7 +3039,7 @@ export class ElementsResultRenderer extends ResultRenderer {
       elBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-family:var(--mono); font-size:0.75rem; color:var(--g600);">Z = ${el.number || '—'}</span>
-          <span style="font-size:0.7rem; padding:2px 6px; border-radius:9999px; background:var(--g200); font-weight:700;">${el.category || 'Element'}</span>
+          <span style="font-size:0.7rem; padding:2px 6px; border-radius:var(--radius-control-sm); background:var(--g200); font-weight:700;">${el.category || 'Element'}</span>
         </div>
         <div style="display:flex; align-items:baseline; gap:6px;">
           <strong style="font-size:1.4rem; font-family:var(--mono); color:var(--black);">${el.symbol}</strong>
@@ -3584,7 +3584,7 @@ export class PdfAnnotationResultRenderer extends ResultRenderer {
       const isRedact = a.type === 'redact';
       row.innerHTML = `
         <div style="display:flex; align-items:center; gap:8px;">
-          <span style="font-size:0.7rem; padding:2px 8px; border-radius:9999px; background:${isRedact ? 'var(--danger-soft)' : 'var(--g200)'}; color:${isRedact ? 'var(--danger)' : 'var(--black)'}; font-weight:700;">${a.type.toUpperCase()}</span>
+          <span style="font-size:0.7rem; padding:2px 8px; border-radius:var(--radius-control-sm); background:${isRedact ? 'var(--danger-soft)' : 'var(--g200)'}; color:${isRedact ? 'var(--danger)' : 'var(--black)'}; font-weight:700;">${a.type.toUpperCase()}</span>
           <strong style="color:var(--black);">${a.label}</strong>
         </div>
         <span style="font-size:0.74rem; color:var(--g600);">Page ${a.page || 1}</span>
@@ -3641,7 +3641,7 @@ export class CalendarCardRenderer extends ResultRenderer {
                 <span style="font-weight:600; font-size:0.86rem; color:var(--text);">${escapeHtml(String(e.title || ''))}</span>
                 <span style="font-size:0.75rem; color:var(--text-secondary);">${e.isAllDay ? '(All day)' : `${e.startTime} – ${e.endTime}`}</span>
               </div>
-              <span style="font-size:0.68rem; font-weight:700; text-transform:uppercase; padding:2px 7px; border-radius:999px; background:rgba(59,130,246,0.12); color:var(--text);">${e.category || 'event'}</span>
+              <span style="font-size:0.68rem; font-weight:700; text-transform:uppercase; padding:2px 7px; border-radius:var(--radius-control-sm); background:rgba(59,130,246,0.12); color:var(--text);">${e.category || 'event'}</span>
             </div>
           `).join('')}
         </div>
@@ -3661,7 +3661,7 @@ export class CalendarCardRenderer extends ResultRenderer {
               <div style="font-size:0.75rem; color:var(--text-secondary);">${isCancelled ? 'Event cancelled from schedule' : isUpdated ? 'Event updated' : 'Event confirmed & scheduled'}</div>
             </div>
           </div>
-          <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; padding:3px 9px; border-radius:999px; background:${isCancelled ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)'}; color:${isCancelled ? 'var(--danger)' : 'var(--success)'};">
+          <span style="font-size:0.72rem; font-weight:700; text-transform:uppercase; padding:3px 9px; border-radius:var(--radius-control-sm); background:${isCancelled ? 'rgba(239,68,68,0.15)' : 'rgba(16,185,129,0.15)'}; color:${isCancelled ? 'var(--danger)' : 'var(--success)'};">
             ${isCancelled ? 'Cancelled' : isUpdated ? 'Updated' : 'Scheduled'}
           </span>
         </div>

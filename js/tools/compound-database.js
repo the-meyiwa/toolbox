@@ -45,7 +45,7 @@ function badge(text, tone = 'neutral') {
   const colors = tone === 'danger'
     ? 'background:rgba(220,38,38,0.08); color:var(--danger,#dc2626); border:1px solid rgba(220,38,38,0.35);'
     : 'background:var(--bg-subtle); color:var(--text-muted); border:1px solid var(--border);';
-  return `<span style="font-size:0.72rem; font-weight:600; ${colors} padding:2px 8px; border-radius:999px; white-space:nowrap;">${escapeHtml(text)}</span>`;
+  return `<span style="font-size:0.72rem; font-weight:600; ${colors} padding:2px 8px; border-radius:var(--radius-control-sm); white-space:nowrap;">${escapeHtml(text)}</span>`;
 }
 
 function isHazardous(c) {
@@ -128,7 +128,7 @@ export default {
               <div style="font-size:0.82rem; color:var(--g600);">${COMPOUNDS_DATA.length.toLocaleString()} curated compounds by field, a 76,000-compound offline index, and live PubChem lookup for the rest.</div>
             </div>
           </div>
-          <div style="display:inline-flex; align-items:center; gap:8px; background:var(--g50); border:1px solid var(--g200); padding:6px 14px; border-radius:100px; font-size:0.82rem; font-weight:600; color:var(--g800);">
+          <div style="display:inline-flex; align-items:center; gap:8px; background:var(--g50); border:1px solid var(--g200); padding:6px 14px; border-radius:var(--radius-control); font-size:0.82rem; font-weight:600; color:var(--g800);">
             <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--success);"></span>
             <span id="cd-counter-text"></span>
           </div>
@@ -136,9 +136,9 @@ export default {
 
         <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:18px;">
           <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;" id="cd-cat-group">
-            <button class="btn btn-sm is-active cd-cat-btn" data-cat="all" style="border-radius:100px; padding:6px 14px; font-weight:600; font-size:0.82rem; white-space:nowrap;">All</button>
+            <button class="btn btn-sm is-active cd-cat-btn" data-cat="all" style="border-radius:var(--radius-control); padding:6px 14px; font-weight:600; font-size:0.82rem; white-space:nowrap;">All</button>
             ${COMPOUND_FIELDS.map(f => `
-              <button class="btn btn-sm cd-cat-btn" data-cat="${escapeHtml(f)}" style="border-radius:100px; padding:6px 14px; font-weight:600; font-size:0.82rem; white-space:nowrap;">
+              <button class="btn btn-sm cd-cat-btn" data-cat="${escapeHtml(f)}" style="border-radius:var(--radius-control); padding:6px 14px; font-weight:600; font-size:0.82rem; white-space:nowrap;">
                 ${escapeHtml(FIELD_LABELS[f] || f)} <span style="opacity:0.75; font-size:0.75rem; margin-left:4px;">(${fieldCounts[f]})</span>
               </button>`).join('')}
           </div>
@@ -208,9 +208,9 @@ export default {
 
       const remaining = all.length - shown.length;
       footerEl.innerHTML = `
-        ${remaining > 0 ? `<button id="cd-load-more" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:100px; font-size:0.88rem;">Load more (${remaining.toLocaleString()} remaining)</button>` : ''}
-        ${query && !pubchemResults ? `<button id="cd-pubchem" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:100px; font-size:0.88rem;">Search PubChem for “${escapeHtml(query)}”</button>` : ''}
-        ${pubchemResults ? '<button id="cd-back" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:100px; font-size:0.88rem;">Back to offline results</button>' : ''}
+        ${remaining > 0 ? `<button id="cd-load-more" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:var(--radius-control); font-size:0.88rem;">Load more (${remaining.toLocaleString()} remaining)</button>` : ''}
+        ${query && !pubchemResults ? `<button id="cd-pubchem" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:var(--radius-control); font-size:0.88rem;">Search PubChem for “${escapeHtml(query)}”</button>` : ''}
+        ${pubchemResults ? '<button id="cd-back" class="btn btn-secondary" style="font-weight:600; padding:10px 24px; border-radius:var(--radius-control); font-size:0.88rem;">Back to offline results</button>' : ''}
       `;
     }
 

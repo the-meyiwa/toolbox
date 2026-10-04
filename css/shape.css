@@ -1,0 +1,21 @@
+/* ==========================================================================
+   Shape — controls are rounded rectangles (squircles where the browser can draw them)
+
+   Buttons, fields, chips, badges and toasts use the --radius-control tokens (tokens.css)
+   instead of pills and circles. Where `corner-shape` is supported the corners are true
+   squircles (continuous curvature, like iOS), which read squarer at the same radius, so the
+   radii grow to match. Round things that mean round stay round: avatars and profile photos,
+   switches, radio buttons, status dots, progress bars.
+   ========================================================================== */
+
+/* A profile photo in the header stays a circle inside its (now square) button. */
+.header-avatar-btn:has(> img) { border-radius: 50%; }
+
+@supports (corner-shape: squircle) {
+  :root { --radius-control-sm: 9px; --radius-control: 13px; --radius-control-lg: 20px; }
+  :where(button, input, select, textarea, .btn, [role="button"], [role="tab"], [role="option"],
+         [class*="chip"], [class*="pill"], [class*="badge"], [class*="-seg"], [class*="toast"], kbd, .mo-seg-ind)
+    :not([class*="avatar"]):not([role="switch"]):not([type="radio"]):not([type="checkbox"]):not([type="range"]) {
+    corner-shape: squircle;
+  }
+}

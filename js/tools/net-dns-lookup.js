@@ -109,7 +109,7 @@ export default {
                 <span style="font-size:0.75rem; color:var(--text-muted); margin-left:8px;">${escapeHtml(result.provider)}</span>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:0.75rem; background:var(--bg-card); border:1px solid var(--border); padding:2px 8px; border-radius:999px; color:var(--text); font-weight:600;">
+                <span style="font-size:0.75rem; background:var(--bg-card); border:1px solid var(--border); padding:2px 8px; border-radius:var(--radius-control-sm); color:var(--text); font-weight:600;">
                   ${answers.length} Record(s)
                 </span>
                 <button type="button" id="btn-copy-dns" class="btn btn-secondary btn-sm" style="padding:3px 10px; font-size:0.75rem;">Copy All</button>

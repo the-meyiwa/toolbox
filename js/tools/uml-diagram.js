@@ -188,9 +188,9 @@ export default {
         </div>
 
         <!-- Mobile Segmented View Switcher (Preview vs Source Code) -->
-        <div class="uml-mobile-switcher" id="uml-mob-switcher" style="display:none; width:100%; margin-bottom:12px; background:var(--bg-subtle); padding:3px; border-radius:9999px; border:1px solid var(--border); justify-content:center; gap:4px; box-sizing:border-box;">
-          <button type="button" class="uml-mob-btn active" data-view="preview" style="flex:1; padding:6px; font-size:0.78rem; font-weight:600; border-radius:9999px; border:none; background:var(--accent); color:var(--accent-contrast); cursor:pointer;">Preview</button>
-          <button type="button" class="uml-mob-btn" data-view="editor" style="flex:1; padding:6px; font-size:0.78rem; font-weight:600; border-radius:9999px; border:none; background:transparent; color:var(--text-secondary); cursor:pointer;">Source Code</button>
+        <div class="uml-mobile-switcher" id="uml-mob-switcher" style="display:none; width:100%; margin-bottom:12px; background:var(--bg-subtle); padding:3px; border-radius:var(--radius-control); border:1px solid var(--border); justify-content:center; gap:4px; box-sizing:border-box;">
+          <button type="button" class="uml-mob-btn active" data-view="preview" style="flex:1; padding:6px; font-size:0.78rem; font-weight:600; border-radius:var(--radius-control); border:none; background:var(--accent); color:var(--accent-contrast); cursor:pointer;">Preview</button>
+          <button type="button" class="uml-mob-btn" data-view="editor" style="flex:1; padding:6px; font-size:0.78rem; font-weight:600; border-radius:var(--radius-control); border:none; background:transparent; color:var(--text-secondary); cursor:pointer;">Source Code</button>
         </div>
 
         <div class="uml-split">

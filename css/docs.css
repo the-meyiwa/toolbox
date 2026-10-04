@@ -35,11 +35,11 @@
   display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap;
   padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); background: var(--surface);
 }
-.dx-tgroup { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-pill); flex: none; }
+.dx-tgroup { display: inline-flex; align-items: center; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-control); flex: none; }
 .dx-tgroup.is-off { opacity: .4; pointer-events: none; }
 .dx-tbtn {
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 30px; height: 30px; border-radius: var(--radius-pill); color: var(--text-2); cursor: pointer;
+  width: 30px; height: 30px; border-radius: var(--radius-control); color: var(--text-2); cursor: pointer;
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
 .dx-tbtn:hover { color: var(--text); background: var(--surface); }

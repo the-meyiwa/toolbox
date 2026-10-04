@@ -80,16 +80,22 @@
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
-  --radius-pill: 9999px;
+  --radius-pill: 9999px;          /* round things only now: avatars, switches, dots, progress bars */
+  /* Controls (buttons, fields, chips, badges) are rounded rectangles, never pills or circles. */
+  --radius-control-sm: 6px;       /* badges, tags, small chips */
+  --radius-control: 9px;          /* buttons, fields, chips, icon buttons */
+  --radius-control-lg: 14px;      /* big search bars, composers, the phone nav */
   --control-sm: 32px;
   --control-md: 40px;
   --control-lg: 48px;
   --header-h: 60px;
   --content-max: 1120px;
   --tool-max: 960px;
-  --font-sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
+  /* Anthropic Sans where it is installed; Apple's SF Pro on Apple devices; Inter (loaded from
+     Google Fonts) everywhere else, then the platform's own sans. */
+  --font-sans: "Anthropic Sans", "SF Pro Text", "SF Pro", -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "JetBrains Mono", monospace;
-  --font-pixel: "Pixelify Sans", "SF Pro Text", -apple-system, "Segoe UI", sans-serif;
+  --font-pixel: "Pixelify Sans", "Anthropic Sans", "SF Pro Text", -apple-system, "Inter", "Segoe UI", sans-serif;
   --font-readout: "VT323", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in-out: cubic-bezier(.65, 0, .35, 1);

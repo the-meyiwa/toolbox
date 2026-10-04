@@ -87,7 +87,7 @@
   height: 26px;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-2);
   font: 500 12.5px/1 var(--font-sans);
@@ -120,7 +120,7 @@
   height: var(--control-sm);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-2);
   cursor: pointer;
@@ -138,7 +138,7 @@
   min-width: 15px;
   height: 15px;
   padding: 0 4px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-sm);
   background: var(--ink);
   color: var(--text-inverse);
   font: 600 9.5px/15px var(--font-sans);
@@ -248,7 +248,7 @@
   height: var(--control-sm);
   padding: 0 30px 0 32px;
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-lg);
   background: var(--surface-2);
   color: var(--text);
   font: 13px var(--font-sans);
@@ -268,7 +268,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
@@ -281,7 +281,7 @@
   display: inline-flex;
   align-items: center;
   height: var(--control-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   color: var(--text-2);
 }
 .sv-sort svg { position: absolute; left: 9px; width: 15px; height: 15px; pointer-events: none; }
@@ -289,7 +289,7 @@
   height: 100%;
   padding: 0 12px 0 30px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-2);
   font: 500 12.5px var(--font-sans);
@@ -327,7 +327,7 @@
   height: 26px;
   padding: 0 11px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-sm);
   background: transparent;
   color: var(--text-2);
   font: 500 12px/1 var(--font-sans);
@@ -343,7 +343,7 @@
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-sm);
   background: transparent;
   cursor: pointer;
   transition: background-color var(--dur-1) ease;
@@ -489,7 +489,7 @@
   margin-left: auto;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
@@ -564,7 +564,7 @@
   display: inline-flex;
   align-items: stretch;
   height: var(--control-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--text-inverse);
   margin-left: 4px;
@@ -1014,7 +1014,7 @@
   max-width: min(480px, calc(100vw - 32px));
   margin: 0;
   padding: 10px 16px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--text-inverse);
   font: 500 13px/1.4 var(--font-sans);

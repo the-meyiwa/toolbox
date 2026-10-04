@@ -27,7 +27,7 @@
 
 .msx-icon-btn {
   display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none;
-  border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); cursor: pointer;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); cursor: pointer;
   transition: background var(--dur-1), color var(--dur-1), transform var(--dur-1);
 }
 .msx-icon-btn:hover { background: var(--tint); color: var(--text); }
@@ -40,7 +40,7 @@
 .msx-side-head h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
 .msx-search {
   display: flex; align-items: center; gap: 8px; margin: 0 12px 10px; padding: 0 12px; height: 40px;
-  border-radius: var(--radius-pill); background: var(--surface-3); color: var(--text-3);
+  border-radius: var(--radius-control); background: var(--surface-3); color: var(--text-3);
 }
 .msx-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; }
 .msx-search:focus-within { box-shadow: 0 0 0 2px var(--focus); }
@@ -79,7 +79,7 @@
 .msx-head-who small { color: var(--text-3); font-size: 12px; }
 .msx-keep {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; flex: none;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--text-2);
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
   transition: background var(--dur-1), color var(--dur-1), border-color var(--dur-1), transform var(--dur-1);
 }
@@ -91,19 +91,19 @@
 .msx-log { margin-top: auto; display: flex; flex-direction: column; }
 
 .msx-day { display: flex; justify-content: center; margin: 14px 0 6px; pointer-events: none; }
-.msx-day span { padding: 4px 12px; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-3); font-size: 12px; font-weight: 600; }
+.msx-day span { padding: 4px 12px; border-radius: var(--radius-control); background: var(--surface-2); color: var(--text-3); font-size: 12px; font-weight: 600; }
 
 .msx-row { display: flex; align-items: flex-end; gap: 8px; margin-top: 8px; max-width: 100%; }
 .msx-row.is-cont { margin-top: 2px; }
 .msx-row.is-mine { justify-content: flex-end; }
 .msx-bubble {
-  position: relative; max-width: min(560px, 78%); padding: 8px 12px 6px; border-radius: 20px;
+  position: relative; max-width: min(560px, 78%); padding: 8px 12px 6px; border-radius: 16px;
   background: var(--msx-theirs); color: var(--text); font-size: 15px; line-height: 1.42;
   overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
 }
 .msx-row:not(.is-mine):not(.is-cont) .msx-bubble { border-bottom-left-radius: 6px; }
 .msx-row.is-mine .msx-bubble { background: var(--msx-mine); color: var(--msx-mine-text); }
-.msx-row.is-mine:not(.is-cont) .msx-bubble { border-bottom-right-radius: 6px; border-bottom-left-radius: 20px; }
+.msx-row.is-mine:not(.is-cont) .msx-bubble { border-bottom-right-radius: 6px; border-bottom-left-radius: 16px; }
 .msx-text { white-space: pre-wrap; }
 .msx-from { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; color: var(--text-3); font-size: 12px; font-weight: 600; }
 .msx-from svg { width: 12px; height: 12px; }
@@ -188,7 +188,7 @@
 .msx-request { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .msx-request > div { display: flex; flex-direction: column; }
 .msx-request small { font-size: 12px; opacity: .7; }
-.msx-request button { height: 32px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--text-inverse); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.msx-request button { height: 32px; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: var(--ink); color: var(--text-inverse); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .msx-row.is-mine .msx-request button { background: var(--surface); color: var(--text); }
 .msx-request button:disabled { opacity: .55; cursor: default; }
 
@@ -206,14 +206,14 @@
 .msx-compose { padding: 8px clamp(10px, 2.5vw, 22px) calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
 .msx-compose[hidden] { display: none; }
 .msx-compose-row { display: flex; align-items: flex-end; gap: 8px; }
-.msx-field { position: relative; flex: 1; min-width: 0; display: flex; border-radius: 20px; background: var(--bg); }
+.msx-field { position: relative; flex: 1; min-width: 0; display: flex; border-radius: var(--radius-control-lg); background: var(--bg); }
 .msx-compose textarea, .msx-mirror {
   padding: 9px 14px; border: 1px solid transparent; font: inherit; font-size: 16px; line-height: 1.35; letter-spacing: normal;
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; tab-size: 4;
 }
 .msx-compose textarea {
   position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 40px; max-height: 160px; resize: none; border-color: var(--line-strong);
-  border-radius: 20px; background: transparent; color: transparent; caret-color: var(--text); outline: 0;
+  border-radius: var(--radius-control-lg); background: transparent; color: transparent; caret-color: var(--text); outline: 0;
   scrollbar-width: none; transition: border-color var(--dur-1), box-shadow var(--dur-1);
 }
 .msx-compose textarea::-webkit-scrollbar { display: none; }
@@ -225,7 +225,7 @@
 .msx-mirror { position: absolute; inset: 0; z-index: 0; margin: 0; overflow: hidden; color: var(--text); pointer-events: none; }
 .msx-mention-live { color: var(--msx-ai); border-radius: 5px; background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
 .msx-plus, .msx-send {
-  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%; cursor: pointer;
+  display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
   transition: transform var(--dur-1) var(--ease-spring), background var(--dur-1), opacity var(--dur-1);
 }
 .msx-plus { background: var(--surface-3); color: var(--text); }

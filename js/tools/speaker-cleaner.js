@@ -63,7 +63,7 @@ export default {
 
           <!-- Main Start/Stop Action Button -->
           <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-            <button type="button" class="btn btn-primary btn-lg" id="sc-toggle-btn" style="min-width:220px; height:52px; font-size:1.05rem; font-weight:700; border-radius:9999px;">
+            <button type="button" class="btn btn-primary btn-lg" id="sc-toggle-btn" style="min-width:220px; height:52px; font-size:1.05rem; font-weight:700; border-radius:var(--radius-control);">
               Start Cleaning (30s)
             </button>
             <span id="sc-timer-lbl" style="font-size:0.85rem; font-family:var(--mono); font-weight:600; color:var(--g500);">30s remaining</span>

@@ -21,12 +21,12 @@
 /* ---------- fields ---------- */
 #viewport-content :is(.tool-input, .tool-select, .tool-textarea) {
   border-color: var(--line-strong);
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   box-shadow: 0 1px 2px #0000000a;
   transition: border-color .2s ease, box-shadow .35s var(--tk-glide), background-color .2s ease;
 }
-#viewport-content .tool-textarea { border-radius: 18px; padding: 14px 16px; }
+#viewport-content .tool-textarea { border-radius: var(--radius-control-lg); padding: 14px 16px; }
 #viewport-content :is(.tool-input, .tool-select, .tool-textarea):hover { border-color: var(--line-control); }
 #viewport-content :is(.tool-input, .tool-select, .tool-textarea):focus {
   border-color: var(--line-control);

@@ -110,7 +110,7 @@
 .hs.is-open { width: min(400px, calc(100vw - 32px)); }
 .hs-field {
   display: flex; align-items: center; gap: 8px; height: var(--hs-h, 40px); padding: 0 8px 0 12px;
-  border: 1px solid var(--line-control); border-radius: 999px; background: var(--surface); color: var(--text-3);
+  border: 1px solid var(--line-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text-3);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent), var(--shadow-2);
 }
 .hs-field svg { width: 16px; height: 16px; flex: none; }

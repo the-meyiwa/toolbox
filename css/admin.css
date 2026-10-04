@@ -78,7 +78,7 @@
 .adm-person-main strong { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-person-main > span { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adm-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
-.adm-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 11px; font-weight: 500; color: var(--text-2); }
+.adm-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control-sm); font-size: 11px; font-weight: 500; color: var(--text-2); }
 .adm-tag.is-ink { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 .adm-person-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12.5px; text-align: right; }
 .adm-given { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -112,8 +112,8 @@
 .adm-access-label { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .adm-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .adm-chips:empty { display: none; }
-.adm-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 4px 0 5px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; }
-.adm-chip-x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); cursor: pointer; transition: background-color .22s ease, color .22s ease; }
+.adm-chip { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 4px 0 5px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); font-size: 13px; }
+.adm-chip-x { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-3); cursor: pointer; transition: background-color .22s ease, color .22s ease; }
 .adm-chip-x:hover { background: var(--tint); color: var(--text); }
 .adm-grant { display: flex; gap: 8px; }
 .adm-grant input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 11px; background: var(--surface); color: var(--text); font: 14px var(--font-sans); outline: 0; transition: border-color .27s ease, box-shadow .2s var(--adm-glide); }

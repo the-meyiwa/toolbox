@@ -61,7 +61,7 @@ export default {
           <canvas id="arch-canvas" style="display:block; cursor:grab;"></canvas>
 
           <!-- Floating Element Action Menu (when an element is selected) -->
-          <div id="arch-floating-actions" hidden style="position:absolute; bottom:16px; left:50%; transform:translateX(-50%); background:var(--white); border:1px solid var(--g200); border-radius:999px; box-shadow:0 8px 24px rgba(0,0,0,0.14); padding:6px 14px; display:flex; align-items:center; gap:8px; z-index:10;">
+          <div id="arch-floating-actions" hidden style="position:absolute; bottom:16px; left:50%; transform:translateX(-50%); background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-control); box-shadow:0 8px 24px rgba(0,0,0,0.14); padding:6px 14px; display:flex; align-items:center; gap:8px; z-index:10;">
             <span id="arch-selected-name" style="font-size:0.82rem; font-weight:600; color:var(--g800); margin-right:4px;">Wall</span>
             <button class="btn btn-sm btn-secondary" id="arch-rotate-el" title="Rotate element 45°">Rotate</button>
             <button class="btn btn-sm btn-secondary" id="arch-dup-el" title="Duplicate element">Duplicate</button>

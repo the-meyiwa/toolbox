@@ -106,14 +106,17 @@ test('Header: Circular Avatar Preferences Button & Mobile About Link', async () 
     'index.html must have header preferences button'
   );
   assert.ok(
-    /\.header-avatar-btn\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/.test(css),
-    '.header-avatar-btn must be circular'
+    /\.header-avatar-btn\s*\{[^}]*border-radius:\s*var\(--radius-control\)/.test(css) && /\.header-avatar-btn:has\(> img\)\s*\{\s*border-radius:\s*50%/.test(css),
+    'header buttons are rounded squares; only a profile photo stays a circle'
   );
 });
 
-test('Pill Buttons & Typography Smoothing', () => {
+test('Rounded-rectangle Buttons & Typography Smoothing', () => {
   const css = readStylesheet();
-  assert.ok(/\.btn\s*\{[^}]*border-radius:\s*var\(--radius-pill\)/.test(css), '.btn must be pill shaped');
+  // Controls are rounded rectangles (squircles where supported), never pills.
+  assert.ok(/\.btn\s*\{[^}]*border-radius:\s*var\(--radius-control\)/.test(css), '.btn uses the control radius');
+  assert.ok(/--radius-control:\s*\d+px/.test(css) && /@supports \(corner-shape: squircle\)/.test(css), 'control radius tokens and the squircle layer exist');
+  assert.match(css, /--font-sans:\s*"Anthropic Sans", "SF Pro Text"[^;]*"Inter"/, 'font stack: Anthropic Sans, SF Pro, then Inter');
   assert.ok(
     /body\s*\{[^}]*-webkit-font-smoothing:\s*antialiased/.test(css) &&
     /body\s*\{[^}]*-moz-osx-font-smoothing:\s*grayscale/.test(css),

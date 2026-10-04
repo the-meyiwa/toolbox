@@ -10,7 +10,7 @@
 .mx-bar-field {
   display: flex; align-items: center; gap: var(--space-2);
   height: 52px; padding: 0 6px 0 var(--space-4);
-  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-control);
   box-shadow: var(--shadow-1); transition: border-color .15s ease, box-shadow .15s ease;
 }
 .mx-bar-field:focus-within { border-color: var(--text-3); box-shadow: 0 0 0 3px var(--tint), var(--shadow-1); }
@@ -22,7 +22,7 @@
 .mx-input::placeholder { color: var(--text-3); font-family: var(--font-sans); font-weight: 400; }
 .mx-run {
   flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px 0 14px;
-  border-radius: var(--radius-pill); background: var(--ink); color: var(--text-inverse);
+  border-radius: var(--radius-control); background: var(--ink); color: var(--text-inverse);
   font: 600 14px/1 var(--font-sans); transition: background-color .15s ease, transform .1s ease;
 }
 .mx-run:hover { background: var(--ink-hover); }
@@ -42,7 +42,7 @@
 .mx-modes::-webkit-scrollbar { display: none; }
 .mx-mode {
   display: inline-flex; align-items: center; gap: 7px; flex: none;
-  height: 36px; padding: 0 14px 0 11px; border-radius: var(--radius-pill);
+  height: 36px; padding: 0 14px 0 11px; border-radius: var(--radius-control);
   background: var(--surface); border: 1px solid var(--line-strong); color: var(--text-2);
   font-size: 13.5px; font-weight: 500; transition: background-color .15s ease, color .15s ease, border-color .15s ease;
 }
@@ -90,7 +90,7 @@ details.mx-card > summary::-webkit-details-marker { display: none; }
 .mx-result-title { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: var(--text); overflow-wrap: anywhere; }
 .mx-result-actions { display: flex; gap: 4px; flex: none; }
 .mx-act {
-  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: var(--radius-control);
   color: var(--text-2); font-size: 12.5px; font-weight: 500; border: 1px solid transparent; transition: color .15s ease, background-color .15s ease;
 }
 .mx-act:hover { color: var(--text); background: var(--tint); }
@@ -169,8 +169,8 @@ details.mx-card > summary::-webkit-details-marker { display: none; }
 
 /* ---------- reference ---------- */
 .mx-reference { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.mx-subtabs { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-pill); max-width: 100%; }
-.mx-subtab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 13px; font-weight: 500; color: var(--text-2); }
+.mx-subtabs { display: inline-flex; flex-wrap: wrap; align-self: flex-start; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-control); max-width: 100%; }
+.mx-subtab { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-control); font-size: 13px; font-weight: 500; color: var(--text-2); }
 .mx-subtab:hover { color: var(--text); }
 .mx-subtab[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
 [data-theme="dark"] .mx-subtab[aria-selected="true"] { background: var(--surface-3); }

@@ -34,12 +34,12 @@
 
 /* ---------- top tabs ---------- */
 .iv-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.iv-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-pill); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.iv-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-control); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .iv-tabs::-webkit-scrollbar { display: none; }
 [data-theme="dark"] .iv-tabs { background: var(--surface-2); }
 .iv-tabs button {
   display: inline-flex; align-items: center; gap: 7px; flex: none; height: 34px; padding: 0 14px;
-  border-radius: var(--radius-pill); font-size: 13.5px; font-weight: 500; color: var(--text-2); background: transparent; border: 0; cursor: pointer;
+  border-radius: var(--radius-control); font-size: 13.5px; font-weight: 500; color: var(--text-2); background: transparent; border: 0; cursor: pointer;
 }
 .iv-tabs button:hover { color: var(--text); }
 .iv-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
@@ -78,7 +78,7 @@
 .iv-chips::-webkit-scrollbar { display: none; }
 .iv-chip {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 32px; padding: 0 12px;
-  border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2);
+  border-radius: var(--radius-control); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2);
   font-size: 13px; font-weight: 500; cursor: pointer;
 }
 [data-theme="dark"] .iv-chip { background: transparent; }
@@ -86,7 +86,7 @@
 .iv-chip small { font-size: 11.5px; opacity: .65; font-variant-numeric: tabular-nums; }
 .iv-chip[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 .iv-listtools { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 260px; justify-content: flex-end; min-width: 0; }
-.iv-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; flex: 0 1 300px; min-width: 0; border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text-3); }
+.iv-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; flex: 0 1 300px; min-width: 0; border-radius: var(--radius-control); background: var(--surface-2); color: var(--text-3); }
 .iv-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; outline: none; box-shadow: none; color: var(--text); font-size: 13.5px; text-align: left; }
 .iv-search:focus-within { box-shadow: 0 0 0 1px var(--ink); }
 .iv-filtered { margin: -8px 0 0; font-size: 13px; color: var(--text-2); }
@@ -115,7 +115,7 @@
 .iv-row-st { display: flex; }
 
 .iv-pill {
-  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--radius-control);
   font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--surface-2); color: var(--text-2); border: 1px solid var(--line);
 }
 .iv-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .8; }
@@ -152,7 +152,7 @@
 
 /* ---------- document bar ---------- */
 .iv-docbar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.iv-back { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 10px 0 4px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--text-2); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+.iv-back { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 10px 0 4px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); font-size: 13.5px; font-weight: 500; cursor: pointer; }
 .iv-back:hover { background: var(--tint); color: var(--text); }
 .iv-docbar-title { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
 .iv-docbar-title h2 { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -177,9 +177,9 @@
 .iv-payments strong { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
 
 .iv-tplbar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.iv-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-pill); flex-wrap: wrap; }
+.iv-seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-control); flex-wrap: wrap; }
 [data-theme="dark"] .iv-seg { background: var(--surface-3); }
-.iv-seg button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); background: transparent; font-size: 13px; font-weight: 500; color: var(--text-2); cursor: pointer; }
+.iv-seg button { height: 30px; padding: 0 12px; border: 0; border-radius: var(--radius-control); background: transparent; font-size: 13px; font-weight: 500; color: var(--text-2); cursor: pointer; }
 .iv-seg button:hover { color: var(--text); }
 .iv-seg button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
 [data-theme="dark"] .iv-seg button[aria-checked="true"] { background: var(--overlay); box-shadow: 0 0 0 1px var(--line-strong); }
@@ -329,7 +329,7 @@
 .iv-entry-main strong { font-size: 14px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iv-entry-main span { font-size: 12.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .iv-entry-tags { display: flex; gap: 6px; }
-.iv-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: transparent; font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.iv-tag { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-control-sm); border: 1px solid var(--line-strong); background: transparent; font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
 .iv-tag.is-done { background: var(--success-soft); color: var(--success); border-color: transparent; cursor: pointer; font-variant-numeric: tabular-nums; }
 .iv-entry-amt { text-align: right; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .iv-entry-actions { display: flex; justify-content: flex-end; gap: 2px; }

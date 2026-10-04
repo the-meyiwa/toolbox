@@ -107,7 +107,7 @@
 @keyframes st-pulse { 50% { opacity: .7; } }
 
 /* chips and buttons */
-.st-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: 999px; background: transparent; color: var(--text-2); font: 500 13px var(--font-sans); cursor: pointer; transition: background-color .24s ease, color .24s ease, border-color .24s ease, transform .18s ease; }
+.st-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 13px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: transparent; color: var(--text-2); font: 500 13px var(--font-sans); cursor: pointer; transition: background-color .24s ease, color .24s ease, border-color .24s ease, transform .18s ease; }
 .st-chip:hover { background: var(--tint); color: var(--text); border-color: var(--line-control); }
 .st-chip:active { transform: scale(.96); }
 .st-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 13px; background: transparent; color: var(--text); font: 500 14px var(--font-sans); white-space: nowrap; cursor: pointer; transition: background-color .24s ease, transform .18s ease, box-shadow .2s ease; }
@@ -152,7 +152,7 @@
 .st-track i { display: block; height: 100%; border-radius: inherit; background: var(--ink); transform-origin: 0 50%; transition: transform .38s var(--st-glide); }
 .st-qwrap { position: relative; }
 .st-q { display: flex; flex-direction: column; gap: 14px; }
-.st-topic { align-self: flex-start; display: inline-flex; height: 22px; align-items: center; padding: 0 9px; border-radius: 999px; background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.st-topic { align-self: flex-start; display: inline-flex; height: 22px; align-items: center; padding: 0 9px; border-radius: var(--radius-control); background: var(--surface-2); font-size: 11.5px; font-weight: 600; color: var(--text-2); }
 .st-q-text { font-size: clamp(18px, 2.2vw, 22px); line-height: 1.4; font-weight: 600; letter-spacing: -.01em; }
 .st-choices { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .st-choice {
@@ -193,7 +193,7 @@
 .st-miss { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; font-size: 14px; line-height: 1.5; }
 .st-miss.is-ok { border-style: dashed; }
 .st-miss-q { font-weight: 600; }
-.st-tag { display: inline-flex; align-items: center; height: 20px; margin-right: 8px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--text-2); }
+.st-tag { display: inline-flex; align-items: center; height: 20px; margin-right: 8px; padding: 0 8px; border-radius: var(--radius-control-sm); font-size: 11px; font-weight: 600; border: 1px solid var(--line-strong); color: var(--text-2); }
 .st-tag.is-right { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 .st-tag.is-wrong { border-style: dashed; }
 
@@ -341,7 +341,7 @@
 @keyframes st-panel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .st-ins-head { display: flex; align-items: center; gap: 8px; padding: 14px 16px 10px; flex: none; }
 .st-ins-head strong { font-size: 14px; }
-.st-ins-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--ink); color: var(--text-inverse); font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
+.st-ins-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-control-sm); background: var(--ink); color: var(--text-inverse); font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
 .st-ins-count:empty { display: none; }
 .st-ins-close { margin-left: auto; }
 .st-ins-list { list-style: none; margin: 0; padding: 4px 12px 20px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; flex: 1; }

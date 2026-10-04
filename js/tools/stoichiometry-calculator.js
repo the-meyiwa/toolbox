@@ -158,7 +158,7 @@ export default {
                   <td style="padding:6px 8px; text-align:right; font-family:var(--mono);">${e.molesRemaining.toFixed(4)}</td>
                   <td style="padding:6px 8px; text-align:right; font-family:var(--mono); font-weight:700;">${e.gramsRemaining.toFixed(2)} g</td>
                   <td style="padding:6px 8px; text-align:center;">
-                    <span style="font-size:0.72rem; font-weight:700; padding:1px 6px; border-radius:999px; background:${e.isLimiting ? 'var(--danger-soft)' : 'var(--warning-soft)'}; color:${e.isLimiting ? 'var(--danger)' : 'var(--warning)'};">
+                    <span style="font-size:0.72rem; font-weight:700; padding:1px 6px; border-radius:var(--radius-control-sm); background:${e.isLimiting ? 'var(--danger-soft)' : 'var(--warning-soft)'}; color:${e.isLimiting ? 'var(--danger)' : 'var(--warning)'};">
                       ${e.isLimiting ? 'Limiting Reagent' : 'In Excess'}
                     </span>
                   </td>

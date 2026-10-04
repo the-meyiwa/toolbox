@@ -68,7 +68,7 @@
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: 600 12px/1 var(--font-sans);
@@ -156,7 +156,7 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
 .mp-panel > section { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
 .mp-panel > section[hidden] { display: none; }
 
-.mp-search { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-2); }
+.mp-search { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface-2); }
 .mp-search:focus-within { border-color: var(--focus); background: var(--surface); }
 .mp-search > svg { color: var(--text-3); }
 .mp-search input, .mp-end input {
@@ -216,7 +216,7 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
   height: 36px;
   padding: 0 14px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font: 600 13px/1 var(--font-sans);
@@ -244,7 +244,7 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
   height: 28px;
   padding: 0 11px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text-2);
   font: 500 12px/1 var(--font-sans);
@@ -297,12 +297,12 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
 .mp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 .mp-dir-head { display: flex; align-items: center; gap: 6px; }
-.mp-seg { display: flex; flex: 1; padding: 3px; gap: 2px; border-radius: var(--radius-pill); background: var(--surface-2); }
+.mp-seg { display: flex; flex: 1; padding: 3px; gap: 2px; border-radius: var(--radius-control); background: var(--surface-2); }
 .mp-seg button {
   flex: 1;
   height: 28px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-2);
   font: 600 12px/1 var(--font-sans);
@@ -357,7 +357,7 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
   width: 36px;
   height: 36px;
   border: 1px solid var(--line);
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-2);
@@ -371,7 +371,7 @@ body.in-tool.tool-fit-screen .mp { height: auto; }
   z-index: 4;
   max-width: min(90%, 420px);
   padding: 8px 14px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background: var(--ink);
   color: var(--text-inverse);
   box-shadow: var(--shadow-3);

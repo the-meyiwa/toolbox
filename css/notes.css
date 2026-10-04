@@ -78,7 +78,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 
 .nt-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; padding: 0 14px; border-radius: var(--radius-pill);
+  height: 34px; padding: 0 14px; border-radius: var(--radius-control);
   border: 1px solid var(--line-strong) !important; background: var(--surface) !important;
   font-size: 13px; font-weight: 550; color: var(--text) !important; white-space: nowrap;
   transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
@@ -247,7 +247,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt-ed-top { flex: none; display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 10px 0 16px; }
 .nt-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 9px; max-width: 200px; min-width: 0;
-  border-radius: var(--radius-pill); background: var(--surface-2) !important;
+  border-radius: var(--radius-control); background: var(--surface-2) !important;
   font-size: 12.5px; font-weight: 550; color: var(--text-2) !important;
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
@@ -313,11 +313,11 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 12px 0 18px; font-family: var(--font-sans); }
 .nt-tag {
   display: inline-flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px 0 9px;
-  border-radius: var(--radius-pill); background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-control-sm); background: var(--surface-2); border: 1px solid var(--line);
   font-size: 12.5px; font-weight: 500; color: var(--text-2);
 }
 .nt-tag.is-inline { padding-right: 9px; background: transparent; border-style: dashed; }
-.nt-tag button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: var(--text-3); }
+.nt-tag button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-control-sm); color: var(--text-3); }
 .nt-tag button svg { width: 11px; height: 11px; }
 .nt-tag button:hover { background: var(--tint); color: var(--text); }
 .nt-tag-input {
@@ -411,13 +411,13 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt-toast {
   position: absolute; left: 50%; bottom: 20px; z-index: 30; transform: translateX(-50%);
   display: flex; align-items: center; gap: 4px; max-width: calc(100% - 32px);
-  padding: 6px 6px 6px 16px; min-height: 40px; border-radius: var(--radius-pill);
+  padding: 6px 6px 6px 16px; min-height: 40px; border-radius: var(--radius-control);
   background: var(--ink); color: var(--text-inverse); box-shadow: var(--shadow-3);
   font-size: 13.5px; font-weight: 500; white-space: nowrap;
 }
 .nt-toast > span { padding-right: 10px; overflow: hidden; text-overflow: ellipsis; }
 .nt-toast button {
-  height: 28px; padding: 0 12px; border-radius: var(--radius-pill);
+  height: 28px; padding: 0 12px; border-radius: var(--radius-control);
   color: var(--text-inverse) !important; font-weight: 650; font-size: 13px;
   background: color-mix(in srgb, var(--text-inverse) 14%, transparent) !important;
 }
@@ -503,7 +503,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt[data-layout="1"] .nt-list-hint { margin: 4px 0 12px; }
 .nt[data-layout="1"] .nt-list-bar [data-act="new"] {
   position: absolute; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 5;
-  width: 52px; height: 52px; border-radius: 50%; box-shadow: var(--shadow-3);
+  width: 52px; height: 52px; border-radius: var(--radius-control); box-shadow: var(--shadow-3);
 }
 .nt[data-layout="1"] .nt-list-bar [data-act="new"] svg { width: 22px; height: 22px; }
 

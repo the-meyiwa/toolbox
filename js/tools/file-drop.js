@@ -75,9 +75,9 @@ export default {
           </div>
 
           <!-- Mode Toggle Buttons -->
-          <div style="display:flex; background:var(--g100); padding:3px; border-radius:9999px; gap:2px;">
-            <button type="button" class="btn btn-sm ${mode === 'send' ? 'btn-primary' : 'btn-secondary'}" id="p2p-tab-send" style="padding:5px 16px; font-size:0.8rem; border-radius:9999px;">Send to Phone</button>
-            <button type="button" class="btn btn-sm ${mode === 'receive' ? 'btn-primary' : 'btn-secondary'}" id="p2p-tab-receive" style="padding:5px 16px; font-size:0.8rem; border-radius:9999px;">Receive File</button>
+          <div style="display:flex; background:var(--g100); padding:3px; border-radius:var(--radius-control); gap:2px;">
+            <button type="button" class="btn btn-sm ${mode === 'send' ? 'btn-primary' : 'btn-secondary'}" id="p2p-tab-send" style="padding:5px 16px; font-size:0.8rem; border-radius:var(--radius-control);">Send to Phone</button>
+            <button type="button" class="btn btn-sm ${mode === 'receive' ? 'btn-primary' : 'btn-secondary'}" id="p2p-tab-receive" style="padding:5px 16px; font-size:0.8rem; border-radius:var(--radius-control);">Receive File</button>
           </div>
         </div>
 

@@ -683,7 +683,7 @@ export default {
               <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                 <span class="t3d-dot" style="background:${hex(sys.color)}; width:8px; height:8px; border-radius:50%; display:inline-block;"></span>
                 <span style="font-size:0.75rem; font-weight:700; color:var(--text);">${sys.label}</span>
-                <span style="font-size:0.68rem; padding:1px 6px; border-radius:999px; background:var(--bg-subtle); color:var(--text-secondary); border:1px solid var(--border); font-family:var(--mono);">${region}</span>
+                <span style="font-size:0.68rem; padding:1px 6px; border-radius:var(--radius-control-sm); background:var(--bg-subtle); color:var(--text-secondary); border:1px solid var(--border); font-family:var(--mono);">${region}</span>
               </div>
               <button type="button" class="btn btn-secondary btn-circle" id="an-badge-close" title="Close" aria-label="Close" style="--circle-size:22px; flex-shrink:0; font-size:12px; line-height:1;">&times;</button>
             </div>
@@ -691,7 +691,7 @@ export default {
             ${detail.commonName && detail.commonName.toLowerCase() !== s.name.toLowerCase() ? `<div style="font-size:0.76rem; color:var(--text-secondary); margin-bottom:4px;">Common: ${detail.commonName}</div>` : ''}
             <p style="margin:2px 0 6px; font-size:0.78rem; line-height:1.4; color:var(--text-secondary); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${detail.functionDesc || detail.clinicalNotes || 'Anatomical structure'}</p>
             <div style="display:flex; justify-content:flex-end; align-items:center; width:100%; border-top:1px solid var(--border); padding-top:6px; margin-top:4px;">
-              <button type="button" id="an-badge-show-more" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:3px 10px; border-radius:9999px;">
+              <button type="button" id="an-badge-show-more" class="btn btn-primary btn-sm" style="font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-control);">
                 Show more details &darr;
               </button>
             </div>
@@ -712,7 +712,7 @@ export default {
               <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap;">
                 <span class="t3d-dot" style="background:${hex(sys.color)}"></span>
                 <span class="t3d-info-system" style="margin:0;">${sys.label}</span>
-                <span style="font-size:0.72rem; padding:1px 6px; border-radius:999px; background:var(--g150); color:var(--g700);">${region}</span>
+                <span style="font-size:0.72rem; padding:1px 6px; border-radius:var(--radius-control-sm); background:var(--g150); color:var(--g700);">${region}</span>
                 ${fmaUrl ? `<a class="an-fma" href="${fmaUrl}" target="_blank" rel="noopener" style="font-size:0.72rem;">FMA ${s.fma || detail.fma}</a>` : ''}
               </div>
               <h3 style="margin:0; font-size:1.15rem; color:var(--black);">${s.name}</h3>

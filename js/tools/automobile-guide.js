@@ -145,7 +145,7 @@ export default {
         .ag-search-badge {
           font-size: 0.7rem;
           padding: 2px 7px;
-          border-radius: 999px;
+          border-radius: var(--radius-control-sm);
           background: rgba(59, 130, 246, 0.15);
           color: var(--accent, #60a5fa);
           font-weight: 600;
@@ -472,7 +472,7 @@ export default {
           background: var(--bg, #0f172a);
           border: 1px solid var(--border, #334155);
           padding: 4px 9px;
-          border-radius: 999px;
+          border-radius: var(--radius-control);
           color: var(--text, #f8fafc);
           cursor: pointer;
           transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
