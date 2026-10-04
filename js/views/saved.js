@@ -29,6 +29,9 @@ import { getFileTypeIcon, getFileTypeColor, detectFileCategory } from '../lib/fi
 import { getCurrentUser } from '../lib/supabase.js';
 import { attachSegmentedSlider } from '../lib/segmented-slider.js';
 import { openAccountModal } from './account-modal.js';
+import { installPreviewBlend } from '../lib/file-preview-blend.js';
+
+if (typeof document !== 'undefined' && document.body) installPreviewBlend();
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -995,7 +998,7 @@ function renderContentBody(file, type = previewTypeOf(file), view = effectiveVie
   }
   if (type === 'pdf') {
     return src
-      ? `<iframe class="sv-frame sv-pdf-frame" src="${escapeHtml(src)}" title="${escapeHtml(file.name)}"></iframe>`
+      ? `<div class="sv-pdf" data-pdf-src="${escapeHtml(src)}" role="document" aria-label="${escapeHtml(file.name)}"><span class="sv-loading">Loading preview</span></div>`
       : '<div class="sv-media"><span class="sv-loading">Loading preview</span></div>';
   }
   if (type === 'audio' || type === 'video') {
@@ -1006,7 +1009,7 @@ function renderContentBody(file, type = previewTypeOf(file), view = effectiveVie
     const cached = docPreviewCache.get(file.path);
     if (!cached || cached.stamp !== stampOf(file)) return '<div class="sv-media"><span class="sv-loading">Loading preview</span></div>';
     // No scripts, no same-origin, and the page itself forbids network access.
-    return `<iframe class="sv-frame sv-doc-frame" sandbox="" referrerpolicy="no-referrer" srcdoc="${escapeHtml(cached.html)}" title="${escapeHtml(file.name)}"></iframe>`;
+    return `<iframe class="sv-frame sv-doc-frame" sandbox="allow-same-origin" scrolling="no" referrerpolicy="no-referrer" srcdoc="${escapeHtml(cached.html)}" title="${escapeHtml(file.name)}"></iframe>`;
   }
   if (type === 'binary') {
     return `

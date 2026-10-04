@@ -27,7 +27,7 @@ export async function fetchLiveBroadcasts({ fetchImpl = globalThis.fetch } = {})
   const { url, anonKey } = getSupabaseConfig();
   if (!url || !anonKey || typeof fetchImpl !== 'function') return [];
   const user = getCurrentUser();
-  const res = await fetchImpl(`${url}/rest/v1/toolbox_broadcasts?select=id,title,body,link,created_at,expires_at&order=created_at.desc&limit=10`, {
+  const res = await fetchImpl(`${url}/rest/v1/toolbox_broadcasts?select=*&order=created_at.desc&limit=10`, {
     headers: { apikey: anonKey, Authorization: `Bearer ${user?.token || anonKey}` },
   });
   if (!res.ok) return [];
@@ -47,7 +47,7 @@ export async function checkBroadcasts({ force = false, fetchImpl } = {}) {
     const had = new Set(delivered());
     const fresh = rows.filter(r => !had.has(r.id)).reverse();   // oldest first, so the newest ends on top
     for (const r of fresh) {
-      await NotificationEngine.addNotification(r.title, r.body, 'newsletter', r.link || null, `broadcast:${r.id}`, { broadcastId: r.id, sentAt: r.created_at });
+      await NotificationEngine.addNotification(r.title, r.body, 'newsletter', r.link || null, `broadcast:${r.id}`, { broadcastId: r.id, sentAt: r.created_at, icon: r.icon || 'megaphone' });
     }
     if (fresh.length) {
       remember(fresh.map(r => r.id));

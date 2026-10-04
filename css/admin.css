@@ -171,6 +171,17 @@
 .adm-preview-body strong { font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
 .adm-preview-body span { font-size: 13px; line-height: 1.45; color: var(--text-2); white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .adm-compose-foot { display: flex; justify-content: flex-end; }
+.adm-icons { border: 0; padding: 0; margin: 0; min-width: 0; }
+.adm-icons legend { padding: 0; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.adm-icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); gap: 6px; }
+.adm-icon-opt { position: relative; display: grid; place-items: center; height: 42px; border-radius: 12px; color: var(--text-2); cursor: pointer; transition: background-color var(--dur-1, 120ms) ease, color var(--dur-1, 120ms) ease, transform var(--dur-1, 120ms) ease; }
+.adm-icon-opt input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.adm-icon-opt em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.adm-icon-opt:hover { background: var(--surface-2); color: var(--text); }
+.adm-icon-opt:active { transform: scale(.94); }
+.adm-icon-opt:has(input:checked) { background: var(--text); color: var(--bg); }
+.adm-icon-opt:has(input:focus-visible) { outline: 2px solid var(--accent, var(--text)); outline-offset: 2px; }
+.adm-broadcast-ico { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 11px; background: var(--surface-2); color: var(--text); align-self: flex-start; }
 .adm-broadcast { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
 .adm-broadcast:last-child { border-bottom: 0; }
 .adm-broadcast-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

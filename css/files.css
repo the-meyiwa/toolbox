@@ -688,9 +688,10 @@
   flex: 1;
   width: 100%;
   min-height: 420px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border: 0;
+  border-radius: 14px;
   background: #ffffff;
+  box-shadow: 0 0 0 1px var(--line);
 }
 .sv-no-preview {
   flex: 1;
@@ -1100,9 +1101,19 @@
   .sv-toast { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 }
 
-/* Documents rendered by lib/docs sit on their own paper-grey page. */
-.sv-doc-frame { background: #ecebe8; min-height: 480px; }
-.sv-ql-body .sv-doc-frame { min-height: 70vh; }
+/* Documents rendered by lib/docs take the app's own type and colours (lib/file-preview-blend.js)
+   and grow to their content, so they read as part of Files rather than another program. */
+.sv-doc-frame { flex: none; background: transparent; border: 0; border-radius: 0; box-shadow: none; min-height: 120px; height: 480px; color-scheme: normal; opacity: 0; transition: opacity 180ms ease; }
+.sv-doc-frame.is-blended { opacity: 1; }
+.sv-ql-body .sv-doc-frame { min-height: 120px; }
+
+/* PDFs drawn with pdf.js: plain sheets, no viewer chrome. */
+.sv-pdf { display: flex; flex-direction: column; align-items: center; gap: 16px; width: 100%; padding: 2px 0 20px; }
+.sv-pdf > .sv-loading { padding: 40px 0; }
+.sv-pdf-page { position: relative; width: min(100%, 820px); background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 10px 26px -18px rgba(0, 0, 0, .35); }
+.sv-pdf-canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 220ms ease; }
+.sv-pdf-canvas.is-in { opacity: 1; }
+.sv-pdf-more { font-size: 12.5px; color: var(--text-3); margin: 0; }
 
 /* Files uses the page canvas; the filesystem and all actions remain the same. */
 .sv { max-width: 1500px; gap: 14px; }

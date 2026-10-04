@@ -213,6 +213,11 @@ create table if not exists public.toolbox_broadcasts (
   expires_at timestamptz not null default now() + interval '5 days',
   withdrawn_at timestamptz
 );
+-- The icon it shows with in notifications, from a fixed set (js/lib/broadcast-icons.js).
+alter table public.toolbox_broadcasts add column if not exists icon text not null default 'megaphone';
+alter table public.toolbox_broadcasts drop constraint if exists toolbox_broadcasts_icon_check;
+alter table public.toolbox_broadcasts add constraint toolbox_broadcasts_icon_check check (icon in (
+  'megaphone', 'sparkle', 'rocket', 'gift', 'wrench', 'star', 'heart', 'info', 'alert', 'calendar', 'book', 'shield', 'bolt', 'music', 'party', 'coffee'));
 create index if not exists toolbox_broadcasts_live on public.toolbox_broadcasts(expires_at desc);
 alter table public.toolbox_broadcasts enable row level security;
 revoke all on public.toolbox_broadcasts from public, anon, authenticated;
@@ -242,23 +247,25 @@ begin
 end;
 $$;
 
-create or replace function public.admin_send_broadcast(p_title text, p_body text, p_link text default null)
+drop function if exists public.admin_send_broadcast(text, text, text);
+create or replace function public.admin_send_broadcast(p_title text, p_body text, p_link text default null, p_icon text default 'megaphone')
 returns setof public.toolbox_broadcasts language plpgsql security definer set search_path = '' as $$
 begin
   perform toolbox_private.require_owner();
-  return query insert into public.toolbox_broadcasts(title, body, link)
-    values (btrim(p_title), btrim(p_body), nullif(btrim(coalesce(p_link, '')), ''))
+  return query insert into public.toolbox_broadcasts(title, body, link, icon)
+    values (btrim(p_title), btrim(p_body), nullif(btrim(coalesce(p_link, '')), ''), coalesce(nullif(btrim(coalesce(p_icon, '')), ''), 'megaphone'))
     returning *;
 end;
 $$;
 
+drop function if exists public.admin_list_broadcasts(integer);
 create or replace function public.admin_list_broadcasts(p_limit integer default 30)
-returns table(id uuid, title text, body text, link text, created_at timestamptz, expires_at timestamptz, withdrawn_at timestamptz, seen bigint)
+returns table(id uuid, title text, body text, link text, icon text, created_at timestamptz, expires_at timestamptz, withdrawn_at timestamptz, seen bigint)
 language plpgsql stable security definer set search_path = '' as $$
 begin
   perform toolbox_private.require_owner();
   return query
-    select b.id, b.title, b.body, b.link, b.created_at, b.expires_at, b.withdrawn_at,
+    select b.id, b.title, b.body, b.link, b.icon, b.created_at, b.expires_at, b.withdrawn_at,
       (select count(*) from toolbox_private.broadcast_reads r where r.broadcast_id = b.id)
     from public.toolbox_broadcasts b
     order by b.created_at desc
@@ -275,9 +282,9 @@ begin
 end;
 $$;
 
-revoke all on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text),
+revoke all on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text, text),
   public.admin_list_broadcasts(integer), public.admin_withdraw_broadcast(uuid) from public, anon;
-grant execute on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text),
+grant execute on function public.mark_broadcast_seen(uuid), public.admin_send_broadcast(text, text, text, text),
   public.admin_list_broadcasts(integer), public.admin_withdraw_broadcast(uuid) to authenticated;
 
 commit;

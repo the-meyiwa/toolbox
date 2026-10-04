@@ -16,6 +16,7 @@
    trusted on its own. Motion: transform and opacity only.
    ============================================================ */
 
+import { BROADCAST_ICONS, broadcastIconSvg, iconId } from '../lib/broadcast-icons.js';
 import { TOOLS, BY_ID } from '../registry/index.js';
 import { adminRpc, isOwner, refreshAdminAccess } from '../lib/admin-access.js';
 import { avatarSrcOf } from '../lib/profile-pictures.js';
@@ -129,7 +130,8 @@ export default {
       const form = e.target.closest('[data-form="newsletter"]');
       if (form) {
         const d = new FormData(form);
-        this.draft = { title: String(d.get('title') || ''), body: String(d.get('body') || ''), link: String(d.get('link') || '') };
+        this.draft = { title: String(d.get('title') || ''), body: String(d.get('body') || ''), link: String(d.get('link') || ''), icon: iconId(String(d.get('icon') || '')) };
+        form.querySelector('[data-preview="icon"]').innerHTML = broadcastIconSvg(this.draft.icon, 16);
         form.querySelector('[data-preview="title"]').textContent = this.draft.title.trim() || 'Title';
         form.querySelector('[data-preview="body"]').textContent = this.draft.body.trim() || 'Your message';
         form.querySelector('[data-count-for="body"]').textContent = `${this.draft.body.length}/4000`;
@@ -311,16 +313,21 @@ export default {
 
   /* ---------- Newsletter ---------- */
   async newsletter(paint) {
-    const draft = this.draft || { title: '', body: '', link: '' };
+    const draft = { title: '', body: '', link: '', icon: 'megaphone', ...(this.draft || {}) };
     paint(`
       <form class="adm-card adm-compose" data-form="newsletter">
         <div class="adm-compose-head"><h3>Write to everyone</h3><p class="adm-muted">Lands in everyone’s notifications. Anyone who opens Toolbox in the next ${LIVE_DAYS} days gets it once; after that it stops.</p></div>
         <label class="adm-field"><span>Title</span><input name="title" maxlength="120" required autocomplete="off" placeholder="What’s new in Toolbox" value="${esc(draft.title)}"></label>
         <label class="adm-field"><span>Message <em class="adm-muted" data-count-for="body">${draft.body.length}/4000</em></span><textarea name="body" rows="6" maxlength="4000" required placeholder="Write it the way you’d say it.">${esc(draft.body)}</textarea></label>
         <label class="adm-field"><span>Link <em class="adm-muted">optional · a tool (#mind) or https:// address</em></span><input name="link" maxlength="300" autocomplete="off" spellcheck="false" placeholder="#mind" value="${esc(draft.link)}"></label>
+        <fieldset class="adm-field adm-icons"><legend>Icon</legend>
+          <div class="adm-icon-grid" role="radiogroup" aria-label="Newsletter icon">
+            ${Object.entries(BROADCAST_ICONS).map(([id, i]) => `<label class="adm-icon-opt" title="${esc(i.label)}"><input type="radio" name="icon" value="${id}"${id === iconId(draft.icon) ? ' checked' : ''}><span>${broadcastIconSvg(id, 18)}</span><em>${esc(i.label)}</em></label>`).join('')}
+          </div>
+        </fieldset>
         <div class="adm-preview" aria-hidden="true">
           <span class="adm-preview-label">How it looks</span>
-          <div class="adm-preview-item"><span class="adm-preview-ico">${ico(I.newsletter, 16)}</span><span class="adm-preview-body"><strong data-preview="title">${esc(draft.title) || 'Title'}</strong><span data-preview="body">${esc(draft.body) || 'Your message'}</span></span></div>
+          <div class="adm-preview-item"><span class="adm-preview-ico" data-preview="icon">${broadcastIconSvg(draft.icon, 16)}</span><span class="adm-preview-body"><strong data-preview="title">${esc(draft.title) || 'Title'}</strong><span data-preview="body">${esc(draft.body) || 'Your message'}</span></span></div>
         </div>
         <div class="adm-compose-foot"><button type="submit" class="adm-btn is-ink">${ico(I.send, 15)}<span>Send to everyone</span></button></div>
       </form>
@@ -344,6 +351,7 @@ export default {
     const live = !b.withdrawn_at && left(b.expires_at);
     const state = b.withdrawn_at ? 'Withdrawn' : live ? `Live for ${live}` : 'Ended';
     return `<li class="adm-broadcast${live ? ' is-live' : ''}" data-broadcast="${esc(b.id)}">
+      <span class="adm-broadcast-ico" aria-hidden="true">${broadcastIconSvg(b.icon, 17)}</span>
       <div class="adm-broadcast-main"><strong>${esc(b.title)}</strong><span class="adm-muted">${esc(String(b.body).slice(0, 160))}${String(b.body).length > 160 ? '…' : ''}</span>
         <span class="adm-tags"><span class="adm-tag${live ? ' is-ink' : ''}">${esc(state)}</span><span class="adm-tag">Sent ${esc(ago(b.created_at))}</span><span class="adm-tag">Reached ${Number(b.seen || 0).toLocaleString()}</span>${b.link ? `<span class="adm-tag">${esc(b.link)}</span>` : ''}</span></div>
       ${live ? `<button type="button" class="adm-btn" data-act="withdraw">Withdraw</button>` : ''}
@@ -352,7 +360,7 @@ export default {
 
   async sendBroadcast(form) {
     const data = new FormData(form);
-    const title = String(data.get('title') || '').trim(), body = String(data.get('body') || '').trim(), link = String(data.get('link') || '').trim();
+    const title = String(data.get('title') || '').trim(), body = String(data.get('body') || '').trim(), link = String(data.get('link') || '').trim(), icon = iconId(String(data.get('icon') || ''));
     if (!title || !body) return;
     if (link && !/^(#[A-Za-z0-9/_?=&.-]*|https:\/\/\S+)$/.test(link)) { showToast('The link must be a tool (#mind) or an https:// address.', 'error', 4000); return; }
     const yes = await tbConfirm(`Everyone who opens Toolbox in the next ${LIVE_DAYS} days will get “${title}” in their notifications.`, { title: 'Send to everyone?', confirmText: 'Send' });
@@ -360,12 +368,13 @@ export default {
     const btn = form.querySelector('[type="submit"]');
     btn.disabled = true;
     try {
-      await adminRpc('admin_send_broadcast', { p_title: title, p_body: body, p_link: link || null });
+      await adminRpc('admin_send_broadcast', { p_title: title, p_body: body, p_link: link || null, p_icon: icon });
       this.draft = null;
       form.reset();
       form.querySelector('[data-preview="title"]').textContent = 'Title';
       form.querySelector('[data-preview="body"]').textContent = 'Your message';
       form.querySelector('[data-count-for="body"]').textContent = '0/4000';
+      form.querySelector('[data-preview="icon"]').innerHTML = broadcastIconSvg('megaphone', 16);
       showToast('Sent. It is in everyone’s notifications for the next 5 days.', 'success');
       await this.loadBroadcasts();
       import('../lib/broadcasts.js').then(m => m.checkBroadcasts({ force: true })).catch(() => {});

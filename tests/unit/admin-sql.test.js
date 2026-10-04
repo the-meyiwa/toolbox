@@ -124,6 +124,11 @@ test('newsletters: only the owner sends; everyone reads them for 5 days; withdra
   assert.equal(sent.title, 'New in Toolbox');
   assert.equal(Math.round((new Date(sent.expires_at) - new Date(sent.created_at)) / 86400000), 5);
   await assert.rejects(as(db, owner, "select * from public.admin_send_broadcast('x', 'y', 'javascript:alert(1)')"), /check/);
+  assert.equal(sent.icon, 'megaphone');
+  await assert.rejects(as(db, owner, "select * from public.admin_send_broadcast('x', 'y', null, '<svg onload>')"), /check/);
+  const [withIcon] = await as(db, owner, "select * from public.admin_send_broadcast('Faster', 'Everything loads quicker.', null, 'rocket')");
+  assert.equal(withIcon.icon, 'rocket');
+  await db.query('delete from public.toolbox_broadcasts where id = $1', [withIcon.id]);
 
   // Everyone (signed in or not) reads live newsletters, and cannot write them.
   assert.equal((await as(db, null, 'select * from public.toolbox_broadcasts')).length, 1);

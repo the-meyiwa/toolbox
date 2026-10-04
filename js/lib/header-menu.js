@@ -1,3 +1,4 @@
+import { broadcastIconSvg } from './broadcast-icons.js';
 import { tbAlert } from './dialog.js';
 /* ============================================================
    TOOLBOX — Header Dropdown Menu & Quick Action Hub
@@ -351,7 +352,7 @@ async function renderNotificationPanel() {
       if (g !== group) { html += `<p class="notif-group">${g}</p>`; group = g; }
       html += `
         <div class="notif-item${isUnread ? ' is-unread' : ''}" data-id="${escapeHtml(n.id)}" data-kind="${escapeHtml(n.type || 'info')}" role="button" tabindex="0" style="--i:${Math.min(i, 12)}" aria-label="${escapeHtml(`${isUnread ? 'Unread: ' : ''}${n.title}`)}">
-          <span class="notif-icon" aria-hidden="true">${NOTIF_ICONS[n.type] || NOTIF_ICONS.info}</span>
+          <span class="notif-icon" aria-hidden="true">${n.type === 'newsletter' && n.data?.icon ? broadcastIconSvg(n.data.icon, 16) : (NOTIF_ICONS[n.type] || NOTIF_ICONS.info)}</span>
           <span class="notif-body">
             <span class="notif-item-top">
               <span class="notif-item-title">${escapeHtml(n.title)}</span>

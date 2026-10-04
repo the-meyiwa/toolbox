@@ -15,23 +15,30 @@ import { escHtml } from './xml.js';
 
 const CSP = "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:";
 
+// The host (Files) fills the --pv-* variables from the app's own theme once the frame loads
+// (js/lib/file-preview-blend.js), so a document reads like the rest of Toolbox rather than a
+// page from another program. The defaults below are the light theme, for anywhere else.
 function page(body, css = '') {
   return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-:root{color-scheme:light}
-html,body{margin:0;background:#ecebe8}
-body{font:15px/1.55 Georgia,'Times New Roman',serif;color:#161616;padding:16px}
-.pv-page{background:#fff;max-width:780px;margin:0 auto 16px;padding:56px 64px;box-shadow:0 1px 3px rgba(0,0,0,.12);border-radius:2px;box-sizing:border-box;overflow-wrap:break-word}
-.pv-page h1,.pv-page h2,.pv-page h3,.pv-page h4{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;line-height:1.25;margin:1.1em 0 .45em}
-.pv-page h1:first-child,.pv-page h2:first-child{margin-top:0}
-.pv-page p{margin:0 0 .7em}
-.pv-page img{max-width:100%;height:auto}
-.pv-page table{border-collapse:collapse;margin:0 0 1em;width:100%}
-.pv-page td,.pv-page th{border:1px solid #c9c9c6;padding:4px 8px;vertical-align:top;text-align:left}
-.pv-page blockquote{margin:0 0 .8em;padding-left:1em;border-left:3px solid #ccc;color:#444;font-style:italic}
-.pv-page pre{white-space:pre-wrap;font:13px/1.45 ui-monospace,Menlo,Consolas,monospace;background:#f5f5f3;padding:10px;border-radius:4px}
-.pv-page hr[data-page-break]{border:0;border-top:1px dashed #bbb;margin:2em -64px}
-.pv-note{font:12px/1.4 system-ui,sans-serif;color:#666;text-align:center;margin:0 0 12px}
-@media (max-width:640px){body{padding:8px}.pv-page{padding:28px 22px}.pv-page hr[data-page-break]{margin:1.5em -22px}}
+:root{color-scheme:light dark;--pv-text:#161616;--pv-text-2:#555;--pv-text-3:#888;--pv-line:#e2e2df;--pv-surface:#f4f4f2;--pv-font:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;--pv-mono:ui-monospace,Menlo,Consolas,monospace}
+html,body{margin:0;background:transparent}
+body{font:15px/1.65 var(--pv-font);color:var(--pv-text);padding:4px 2px 24px;-webkit-font-smoothing:antialiased}
+.pv-page{max-width:760px;margin:0 0 28px;padding:0;box-sizing:border-box;overflow-wrap:break-word}
+.pv-page + .pv-page{padding-top:28px;border-top:1px solid var(--pv-line)}
+.pv-page h1,.pv-page h2,.pv-page h3,.pv-page h4{font-family:var(--pv-font);font-weight:650;letter-spacing:-.01em;line-height:1.25;margin:1.3em 0 .45em}
+.pv-page h1{font-size:1.6em}.pv-page h2{font-size:1.3em}.pv-page h3{font-size:1.1em}
+.pv-page h1:first-child,.pv-page h2:first-child,.pv-page h3:first-child{margin-top:0}
+.pv-page p{margin:0 0 .8em}
+.pv-page a{color:inherit}
+.pv-page img{max-width:100%;height:auto;border-radius:10px}
+.pv-page table{border-collapse:collapse;margin:0 0 1.1em;width:100%;font-size:.93em}
+.pv-page td,.pv-page th{border-bottom:1px solid var(--pv-line);padding:7px 10px;vertical-align:top;text-align:left}
+.pv-page th{color:var(--pv-text-2);font-weight:600}
+.pv-page blockquote{margin:0 0 .9em;padding-left:1em;border-left:3px solid var(--pv-line);color:var(--pv-text-2)}
+.pv-page pre{white-space:pre-wrap;font:13px/1.5 var(--pv-mono);background:var(--pv-surface);padding:12px 14px;border-radius:12px}
+.pv-page hr{border:0;border-top:1px solid var(--pv-line);margin:1.6em 0}
+.pv-page hr[data-page-break]{border-top-style:dashed}
+.pv-note{font:12.5px/1.4 var(--pv-font);color:var(--pv-text-3);margin:0 0 14px}
 ${css}
 </style></head><body>${body}</body></html>`;
 }
@@ -50,16 +57,16 @@ async function documentPage(bytes, ext) {
 }
 
 const SHEET_CSS = `
-html,body{background:#fff}
-body{font:13px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;padding:0}
-h2{font:600 13px system-ui,sans-serif;margin:0;padding:10px 12px;background:#f4f4f2;border-bottom:1px solid #e0e0de;position:sticky;left:0}
-.pv-sheet{margin-bottom:18px}
-.pv-wrap{overflow:auto}
+body{font-size:13px;line-height:1.35;padding:0 0 12px}
+h2{font:600 13px/1.3 var(--pv-font);margin:0 0 8px;color:var(--pv-text)}
+.pv-sheet{margin-bottom:22px}
+.pv-wrap{overflow:auto;border:1px solid var(--pv-line);border-radius:12px}
 table{border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{border:1px solid #e3e3e1;padding:3px 8px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
-th{background:#f7f7f5;color:#777;font-weight:500;text-align:center;min-width:28px}
+th,td{border-bottom:1px solid var(--pv-line);border-right:1px solid var(--pv-line);padding:5px 10px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+tr:last-child td,tr:last-child th{border-bottom:0}
+th{background:var(--pv-surface);color:var(--pv-text-3);font-weight:500;text-align:center;min-width:28px}
 td.n{text-align:right}
-.pv-note{font:12px system-ui,sans-serif;color:#666;padding:6px 12px;margin:0}
+.pv-note{padding:8px 2px 0;margin:0}
 `;
 
 const ROW_LIMIT = 300, COL_LIMIT = 40;
@@ -101,10 +108,10 @@ async function deckPage(bytes, ext) {
   }
   const slides = deck.slides.slice(0, 200).map((s, i) => `<figure class="pv-slide"><figcaption>${i + 1}</figcaption>${slideHtml(s, deck)}</figure>`).join('');
   return page(`${note ? `<p class="pv-note">${escHtml(note)}</p>` : ''}${slides}`, `
-body{padding:12px}
-.pv-slide{margin:0 auto 14px;max-width:900px;position:relative}
-.pv-slide .dk-slide{box-shadow:0 1px 3px rgba(0,0,0,.18);border-radius:2px}
-.pv-slide figcaption{font:11px system-ui,sans-serif;color:#777;margin:0 0 4px}
+body{padding:2px 2px 12px}
+.pv-slide{margin:0 0 18px;max-width:900px;position:relative}
+.pv-slide .dk-slide{border-radius:12px;box-shadow:0 0 0 1px var(--pv-line),0 6px 18px -10px rgba(0,0,0,.25)}
+.pv-slide figcaption{font:500 11.5px var(--pv-font);color:var(--pv-text-3);margin:0 0 6px}
 ${DECK_CSS}`);
 }
 
@@ -112,7 +119,7 @@ async function epubPage(bytes) {
   const { readEpub } = await import('./epub.js');
   const book = await readEpub(bytes);
   const head = book.title ? `<header class="pv-page pv-cover"><h1>${escHtml(book.title)}</h1>${book.creator ? `<p>${escHtml(book.creator)}</p>` : ''}</header>` : '';
-  return page(head + book.chapters.map(c => `<article class="pv-page">${c.html}</article>`).join(''), '.pv-cover{text-align:center;padding:80px 64px}.pv-cover h1{font-size:2em}');
+  return page(head + book.chapters.map(c => `<article class="pv-page">${c.html}</article>`).join(''), '.pv-cover{text-align:center;padding:48px 0}.pv-cover h1{font-size:2em}');
 }
 
 /**
