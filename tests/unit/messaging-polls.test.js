@@ -9,13 +9,29 @@ test('Messages SQL: message policies check the message\'s own conversation', () 
   assert.ok(!/m\.conversation_id\s*=\s*conversation_id\b/.test(sql), 'a policy compares the member row with itself');
   const policies = sql.match(/create policy "[^"]+" on public\.toolbox_messages[^;]+;/g) || [];
   assert.equal(policies.length, 3);
-  for (const p of policies) assert.match(p, /m\.conversation_id=toolbox_messages\.conversation_id/);
+  for (const p of policies) assert.match(p, /m\.conversation_id\s*=\s*toolbox_messages\.conversation_id/);
+});
+
+test('Messages SQL: one self-contained file; nothing else redefines Messages', () => {
+  for (const f of ['supabase/toolbox-all.sql', 'supabase/security-hardening.sql']) {
+    const other = fs.readFileSync(f, 'utf8');
+    assert.doesNotMatch(other, /create (table|or replace function|policy)[^;]*toolbox_(messages|conversation|message_typing)|function public\.(vote_poll|list_my_conversations|approve_conversation_participant|protect_message_fields)/, f);
+  }
+  assert.ok(!fs.existsSync('supabase/message-presence.sql'), 'the typing indicator lives in messaging.sql');
+  for (const piece of ['toolbox_message_typing', 'set_message_typing', 'search_message_profiles', 'toolbox_participant_approvals', "'message-files'", 'protect_message_fields'])
+    assert.ok(sql.includes(piece), piece);
+});
+
+test('Messages SQL: online lifetime honours the app (1 hour) but never exceeds 24 hours', () => {
+  assert.match(sql, /new\.expires_at := least\(\s*greatest\(coalesce\(new\.expires_at, now\(\) \+ interval '24 hours'\), now\(\) \+ interval '1 minute'\),\s*now\(\) \+ interval '24 hours'\)/);
+  assert.doesNotMatch(sql, /new\.expires_at := now\(\) \+ interval '24 hours';/, 'a fixed 24 hours would ignore the 1 hour setting');
+  assert.doesNotMatch(sql, /create policy "Authenticated users can discover profiles"/, 'profiles are found through search_message_profiles only');
 });
 
 test('Messages SQL: poll votes are recorded atomically on the server', () => {
   assert.match(sql, /create or replace function public\.vote_poll\(poll_message_id uuid, option_index int\)/);
   assert.match(sql, /for update;/, 'the poll row is locked while the vote is applied');
-  assert.match(sql, /grant execute on function public\.vote_poll\(uuid,int\) to authenticated/);
+  assert.match(sql, /grant execute on function[^;]*public\.vote_poll\(uuid, int\)[^;]*to authenticated/);
 });
 
 test('Messages: a vote uses the atomic vote_poll RPC and refuses databases without it', async () => {
