@@ -1323,3 +1323,14 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-kl-x { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px; color: var(--text-3); }
 .ast-kl-x:hover { background: var(--tint); color: var(--text); }
 @container astcol (max-width: 520px) { .ast-kl { flex-wrap: wrap; } .ast-kl-text { flex-basis: calc(100% - 80px); } }
+
+/* What the Assistant learned about the person from a turn */
+.ast-learned { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 10px; width: fit-content; max-width: 100%; border-radius: 12px; background: color-mix(in srgb, var(--text-1, currentColor) 5%, transparent); color: var(--text-2); font-size: 12.5px; line-height: 1.35; animation: ast-learned-in 320ms var(--ease-out, ease) both; transition: opacity 200ms ease, transform 200ms ease; }
+.ast-learned svg { width: 15px; height: 15px; flex: none; opacity: .7; }
+.ast-learned span { min-width: 0; overflow-wrap: anywhere; }
+.ast-learned strong { font-weight: 600; color: var(--text-1); margin-right: 4px; }
+.ast-learned-undo { flex: none; border: 0; background: none; color: var(--text-2); font: inherit; font-weight: 600; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.ast-learned-undo:hover { background: color-mix(in srgb, var(--text-1, currentColor) 8%, transparent); color: var(--text-1); }
+.ast-learned.is-gone { opacity: 0; transform: translateY(-3px); }
+@keyframes ast-learned-in { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .ast-learned { animation: none; } }

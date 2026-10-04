@@ -13,20 +13,20 @@
 
 import { isOwner } from '../admin-access.js';
 
+// Only what the owner wrote about themself; nothing inferred or added.
 export const OWNER_PROFILE = {
   name: 'Meyiwa-Meyigbene Nifemi Edun',
-  handle: '@madselkie',
   facts: [
-    'Created and runs Toolbox (this app): the 170+ tools, the Assistant, Mind, Study and the rest. Treat questions about Toolbox as coming from its maker: be candid about how it works, its limits and what could be better.',
-    'Also builds Voltix (voltix-rho.vercel.app) and Container Brick (containerbrick.com).',
-    'Studies Computer Science (B.Sc) at Babcock University, Nigeria; takes courses such as BU-CSC 325 Introduction to Machine Learning.',
-    'Based in Nigeria: Naira, Nigerian law and practice, local places and prices are the default context.',
-    'Interests that show in what they build: software and AI, design and motion, architecture and container construction, law, medicine and anatomy, cars, music.',
+    'Software Engineering student at Babcock University; developer; creator of Toolbox (this app). Treat questions about Toolbox as coming from its maker: be candid about how it works, its limits and what could be better.',
+    'Built Toolbox around a simple idea: useful software should reduce friction rather than create more of it.',
+    'Their work spans web development, artificial intelligence, interface design, developer tools, productivity systems and experimental software.',
+    'Current focus: Software Engineering, AI systems, web development, UI/UX, and building Toolbox.',
+    'Outside software: science, engineering, philosophy, music and design. Classical music is a particular favourite, especially piano and cello.',
+    'Still learning and experimenting, and figuring out what kind of engineer they want to become.',
   ],
   style: [
-    'Values speed and substance: lead with the answer, skip filler, no needless caveats.',
-    'Holds a very high bar for design and craft; when asked for ideas, be ambitious and specific.',
-    'Comfortable with technical depth (code, systems, ML); do not over-explain basics unless asked.',
+    'Cares about simplicity, efficiency, thoughtful design and understanding how things work beneath the surface.',
+    'Approaches problems by breaking them into smaller systems, questioning assumptions and looking for cleaner solutions; answer in that spirit.',
   ],
 };
 
@@ -36,5 +36,5 @@ export function ownerContext(user) {
   try { owner = isOwner(user); } catch { owner = false; }
   if (!owner) return '';
   const p = OWNER_PROFILE;
-  return `\nWho you are talking with (Toolbox's owner; public facts, use naturally, do not recite):\n- ${p.name} (${p.handle}).\n${p.facts.map(f => `- ${f}`).join('\n')}\nHow they like to work:\n${p.style.map(s => `- ${s}`).join('\n')}\n`;
+  return `\nWho you are talking with (Toolbox's owner; public facts, use naturally, do not recite):\n- ${p.name}.\n${p.facts.map(f => `- ${f}`).join('\n')}\nHow they like to work:\n${p.style.map(s => `- ${s}`).join('\n')}\n`;
 }

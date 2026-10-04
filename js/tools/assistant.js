@@ -1315,6 +1315,26 @@ function mountAssistant(container, state) {
       this.el.querySelector('.ast-plan')?.classList.add('is-settled');
       this.el.querySelectorAll('.ast-think.is-live').forEach(el => el.classList.remove('is-live'));
       this.paintFoot();
+      this.paintLearned();
+    }
+    // What the Assistant picked up about the person from this turn, with an Undo.
+    paintLearned() {
+      this.el.querySelector('.ast-learned')?.remove();
+      const list = (this.msg.learned || []).filter(l => l && l.text);
+      if (!list.length) return;
+      const el = document.createElement('div');
+      el.className = 'ast-learned';
+      const what = list.map(l => esc(l.thing ? `${l.text.replace(/[.]$/, '')} → ${l.where}` : l.text.replace(/[.]$/, ''))).join(' · ');
+      el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.4 4.8.8.8 1.1 1.5 1.1 2.7V18h5v-1.5c0-1.2.3-1.9 1.1-2.7C16.8 12.6 18 11.2 18 9a6 6 0 0 0-6-6Z"/><path d="M10 21h4"/></svg><span><strong>Remembered</strong> ${what}</span><button type="button" class="ast-learned-undo">Undo</button>`;
+      el.querySelector('button').addEventListener('click', async () => {
+        const { unlearn } = await import('../lib/assistant/learner.js');
+        unlearn(list.map(l => l.id));
+        this.msg.learned = [];
+        el.classList.add('is-gone');
+        setTimeout(() => el.remove(), 220);
+        persist();
+      });
+      this.el.querySelector('.ast-ai').appendChild(el);
     }
     paintFoot() {
       const m = this.msg;
@@ -1790,6 +1810,20 @@ function mountAssistant(container, state) {
       const away = document.hidden || !root.isConnected || conv !== targetConv;
       if (away) markUnseen(targetConv.id); else clearUnseen();
       window.dispatchEvent(new CustomEvent('toolbox:assistant-turn-done', { detail: { convId: targetConv.id, ownerId: turnOwner } }));
+      // Learn about the person in the background: their words only, never a failed or stopped turn.
+      if (msg.status === 'success' && getSetting('assistantLearns') !== false && getCurrentUser()?.id === turnOwner) {
+        const said = typeof userMsg.content === 'string' ? userMsg.content : '';
+        const used = (msg.segments || []).flatMap(sg => (sg.k === 'tools' ? sg.runs.map(r => r.name) : []));
+        Promise.all([import('../lib/assistant/learner.js'), import('../lib/model-gateway.js')])
+          .then(([{ learnFromTurn }, { gatewayTurn }]) => learnFromTurn({ userText: said, replyText: msg.content, toolNames: used, turnId: userMsg.turnId, turn: gatewayTurn }))
+          .then((learned) => {
+            if (!learned?.length || getCurrentUser()?.id !== turnOwner || store.key !== storeKey) return;
+            msg.learned = learned.map(({ id, text, where, thing }) => ({ id, text, where, thing: !!thing }));
+            persist(targetConv, targetMessages);
+            if (view.el.isConnected) view.paintLearned();
+          })
+          .catch(() => {});
+      }
       if (away && getCurrentUser()?.id === turnOwner && msg.status !== 'stopped' && msg.ms > 4000) {
         const preview = String(msg.content || msg.error || '').replace(/[#*_`>\[\]()]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
         import('../lib/notifications.js').then(({ NotificationEngine }) => NotificationEngine.addNotification(

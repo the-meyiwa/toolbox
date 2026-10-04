@@ -16,6 +16,10 @@
 const stack = [];
 let seq = 0;
 let skipPops = 0;
+let waiting = [];
+let leftAt = null;       // the address when a closing sheet stepped Back
+let headedTo = null;     // where the page navigated before that Back landed
+const flush = () => { if (skipPops > 0) return; const fns = waiting; waiting = []; for (const fn of fns) { try { fn(); } catch (e) { console.error(e); } } };
 
 const canPush = () => typeof history !== 'undefined' && typeof history.pushState === 'function';
 
@@ -24,7 +28,7 @@ function drop(entry) {
   if (i < 0) return;
   stack.splice(i, 1);
   // Closed some other way: take its history entry off, quietly.
-  if (entry.inHistory && history.state?.tbOverlay === entry.id) { entry.inHistory = false; skipPops++; try { history.back(); } catch { skipPops = Math.max(0, skipPops - 1); } }
+  if (entry.inHistory && history.state?.tbOverlay === entry.id) { entry.inHistory = false; skipPops++; leftAt = location.hash; try { history.back(); } catch { skipPops = Math.max(0, skipPops - 1); } }
 }
 
 /** Registers `close` while something is open. Returns the function that removes it. */
@@ -35,6 +39,18 @@ export function pushBack(close) {
     try { history.pushState({ ...(history.state || {}), tbOverlay: entry.id }, ''); entry.inHistory = true; } catch { /* sandboxed frame */ }
   }
   return () => drop(entry);
+}
+
+/**
+ * Runs `fn` once any history entry a closing sheet is taking off has gone. Closing a sheet
+ * steps Back asynchronously; navigating before that lands would be undone by it (a search
+ * result that opens a tool would bounce straight back to where the search was opened).
+ */
+export function afterBack(fn) {
+  if (skipPops <= 0) { fn(); return; }
+  waiting.push(fn);
+  // A Back the browser swallowed must not strand the navigation.
+  setTimeout(() => { if (waiting.includes(fn)) { waiting = waiting.filter(f => f !== fn); skipPops = 0; fn(); } }, 400);
 }
 
 /** Closes the topmost registered thing. True if there was one. */
@@ -51,7 +67,15 @@ export const hasBack = () => stack.length > 0;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
-    if (skipPops > 0) { skipPops--; return; }
+    if (skipPops > 0) {
+      // A link or search result that navigated while the quiet Back was in flight fires its own
+      // popstate first: remember where it was going, because the Back is about to undo it.
+      if (leftAt != null && location.hash !== leftAt) { headedTo = location.hash; return; }
+      skipPops--;
+      if (headedTo && !skipPops) { const to = headedTo; headedTo = null; leftAt = null; location.hash = to; flush(); return; }
+      flush();
+      return;
+    }
     // An entry left behind by a sheet that closed while the person moved on (a search result that
     // opened a tool, say) leads nowhere: step over it so Back is not pressed twice for one page.
     const here = history.state?.tbOverlay;

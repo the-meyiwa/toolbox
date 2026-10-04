@@ -300,6 +300,7 @@
 .ab-maker-copy { display: flex; flex-direction: column; gap: 14px; }
 .ab-maker-name { font-size: clamp(32px, 4.6vw, 62px); line-height: 1; font-weight: 650; letter-spacing: -.045em; }
 .ab-handle { font: 500 15px var(--font-mono); color: var(--text-3); }
+.ab-role { margin-top: 6px; font-weight: 600; font-size: 15px; color: var(--text-2); }
 .ab-projects { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .ab-projects > span { font-size: 13px; color: var(--text-3); margin-right: 4px; }
 .ab-projects a { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--text); text-decoration: none; font-size: 14px; font-weight: 550; transition: background-color .25s ease, color .25s ease, border-color .25s ease; }

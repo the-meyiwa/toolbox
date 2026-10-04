@@ -9,7 +9,7 @@
    webp" finds the same thing in both places.
    ============================================================ */
 
-import { pushBack } from './back-stack.js';
+import { pushBack, afterBack } from './back-stack.js';
 import { TOOLS, CATEGORY_LABELS, BY_ID, popular } from '../registry/index.js';
 import { search } from './search.js';
 import * as store from './artifacts.js';
@@ -306,7 +306,7 @@ function run(index) {
   const row = rows[index];
   if (!row) return;
   close();
-  row.go();
+  afterBack(() => row.go());
 }
 
 function onKeys(e) {

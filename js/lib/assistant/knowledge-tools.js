@@ -20,6 +20,7 @@
    ============================================================ */
 
 import { KNOWLEDGE_LIBRARY_DECLARATION } from './knowledge-library.js';
+import { DOMAIN_KB_DECLARATIONS } from './domain-declarations.js';
 import { cleanText } from '../../utils.js';
 
 /* ---------------- text cleaning ---------------- */
@@ -490,6 +491,7 @@ export const KNOWLEDGE_TOOL_DECLARATIONS = [
     },
   },
   KNOWLEDGE_LIBRARY_DECLARATION,
+  ...DOMAIN_KB_DECLARATIONS,
   {
     name: 'generate_document',
     description: 'Creates a real document file and saves it to Files: Word (docx), OpenDocument (odt), RTF, Markdown, HTML or plain text from Markdown content; spreadsheets (xlsx, ods, csv) from sheets or a Markdown table; slide decks (pptx, odp) from slides. All text is cleaned of invisible characters, smart quotes and other formatting junk. Write the full content yourself, then call this once.',
@@ -519,6 +521,10 @@ export async function executeKnowledgeTool(name, args = {}, opts = {}) {
     case 'diagnose_vehicle': return (await import('./mechanics-kb.js')).diagnoseVehicle(args);
     case 'architecture_advisor': return (await import('./architecture-kb.js')).architectureAdvisor(args);
     case 'knowledge_library': return (await import('./knowledge-library.js')).knowledgeLibraryTool(args);
+    case 'medical_reference': return (await import('./medicine-kb.js')).medicalReference(args);
+    case 'civil_engineering': return (await import('./civil-kb.js')).civilEngineering(args);
+    case 'computing_reference': return (await import('./computing-kb.js')).computingReference(args);
+    case 'world_law': return (await import('./world-law-kb.js')).worldLaw(args);
     case 'generate_document': return generateDocument(args);
     default: return undefined;
   }

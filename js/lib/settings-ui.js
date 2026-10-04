@@ -736,6 +736,7 @@ function renderAiSettings(refreshQuota = true) {
       ${personas.map(p => `<button type="button" class="stg-persona${persona === p.id ? ' is-on' : ''}" role="radio" aria-checked="${persona === p.id}" data-persona="${escapeHtml(p.id)}">
         <img class="stg-persona-img" src="${escapeHtml(p.src)}" alt="" loading="lazy" width="44" height="44"><span class="stg-persona-name">${escapeHtml(p.name)}</span><span class="stg-persona-tag">${escapeHtml(p.tagline)}</span></button>`).join('')}
     </div></div>`) + section('Pop-up', '', `<div class="stg-card">
+    ${row({ title: 'Learn about me as we talk', hint: 'The Assistant keeps lasting things you mention (where you live, what you love, how you like answers) in Mind and its memory, without being asked, and shows a Remembered note you can undo. Never passwords or ID numbers.', forId: 'ai-learns', control: switchInput('ai-learns', getSettings().assistantLearns !== false) })}
     ${row({ title: 'Open the Assistant as a pop-up', hint: 'On: “Ask Assistant” opens a floating panel over what you are doing. Off: it opens the full Assistant page.', forId: 'ai-popup', control: switchInput('ai-popup', getSettings().assistantPopup !== false) })}
     ${row({ title: 'Open full Assistant in a new tab', hint: 'Off: the full Assistant opens here. On: open a separate browser tab.', forId: 'ai-new-tab', control: switchInput('ai-new-tab', getSettings().assistantNewTab === true) })}
   </div>`) + section('Conversations', '', `<div class="stg-card">
@@ -760,6 +761,7 @@ function renderAiSettings(refreshQuota = true) {
     container.querySelectorAll('[data-persona]').forEach(x => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', String(on)); });
     flashSaved();
   });
+  container.querySelector('#ai-learns')?.addEventListener('change', (e) => { updateSettings({ assistantLearns: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-popup')?.addEventListener('change', (e) => { updateSettings({ assistantPopup: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-new-tab')?.addEventListener('change', (e) => { updateSettings({ assistantNewTab: e.target.checked }); flashSaved(); });
   container.querySelectorAll('input[name="ai-open-to"]').forEach((r) => r.addEventListener('change', (e) => { if (e.target.checked) { updateSettings({ assistantOpenTo: e.target.value }); flashSaved(); } }));
