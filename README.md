@@ -101,6 +101,8 @@ npx wrangler deploy
 
 Set `BACKEND_URL` in `wrangler.jsonc` to your Render service URL. Because `VITE_*` variables are baked in at build time, have them in `.env` (or the build environment) before `npm run build`.
 
+**The Assistant's live browser.** The Assistant drives a real Chromium on the Render API over the Chrome DevTools Protocol (`server-browser.js`), and people watch it, and can take over, in the chat. Give Render a browser by making its build command `npm install && npm run browser:install` (it downloads Chrome's headless build into `.chrome/`). Alternatively, set `BROWSER_WS_ENDPOINT` to any remote CDP browser (Browserless, your own Chrome) and nothing is installed. `BROWSER_MAX_SESSIONS` (default 4) caps browsers open at once; each signed-in person gets one, and everyone but the owner has 30 minutes of browsing a day. Pages can only reach public websites.
+
 ## Project layout
 
 ```

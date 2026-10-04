@@ -15,3 +15,4 @@ audit-*.log
 vehicle-packages/sources/
 
 __pycache__/
+.chrome/

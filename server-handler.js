@@ -13,6 +13,7 @@ import { handleAssistantGateway, authenticatedUser } from './server-assistant.js
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
+import { handleBrowserRequest } from './server-browser-routes.js';
 import { isBlockedHost, parseWebPage } from './js/lib/web-scraper-engine.js';
 import { fetchPublicUrl, isAllowedRequestOrigin, isLocalDevelopmentRequest, privateResponseHeaders } from './server-security.js';
 import {
@@ -586,6 +587,9 @@ export async function handleApiRequest(request, response) {
   // --- Toolbox Mail Client API (server-mail.js) ---
   if (url.pathname.startsWith('/api/mail/')) return handleMail(request, response, url);
   if (url.pathname.startsWith('/api/maps/')) return handleMaps(request, response, url);
+
+  // --- The Assistant's live browser (a real Chromium over CDP) ---
+  if (url.pathname.startsWith('/api/browser/')) return handleBrowserRequest(request, response, url);
 
   if (PROXY_ROUTES.has(url.pathname) && !(await proxyAllowed(request, response))) return true;
 

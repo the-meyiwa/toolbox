@@ -1368,3 +1368,48 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-turn-ai.is-live .ast-activity { animation: ast-in-up .36s var(--ast-glide, ease) both; }
 @keyframes ast-activity-open { from { opacity: 0; transform: translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .ast-activity-body, .ast-turn-ai.is-live .ast-activity { animation: none; } }
+
+/* ---------- The live browser (js/lib/assistant/live-browser-card.js) ---------- */
+.lb-card { margin: 10px 0; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-1); max-width: 760px; transition: box-shadow .3s ease, border-color .3s ease; }
+.lb-card.is-live { border-color: var(--line-strong); box-shadow: var(--shadow-2); }
+.lb-card.is-control { border-color: #2563eb; box-shadow: 0 0 0 3px color-mix(in srgb, #2563eb 22%, transparent), var(--shadow-2); }
+.lb-chrome { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.lb-dots { display: inline-flex; gap: 5px; flex: none; }
+.lb-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--line-strong); }
+.lb-card.is-live .lb-dots i:nth-child(1) { background: #ef4444; } .lb-card.is-live .lb-dots i:nth-child(2) { background: #f59e0b; } .lb-card.is-live .lb-dots i:nth-child(3) { background: #22c55e; }
+.lb-url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text-2); font: 12px/1 var(--font-mono); }
+.lb-url svg { flex: none; color: var(--success); }
+.lb-url-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-status { flex: none; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
+.lb-card.is-live .lb-status { color: #ef4444; display: inline-flex; align-items: center; gap: 5px; }
+.lb-card.is-live .lb-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: lb-pulse 1.4s ease-in-out infinite; }
+@keyframes lb-pulse { 50% { opacity: .3; transform: scale(.75); } }
+.lb-stage { position: relative; aspect-ratio: 16 / 10; background: var(--surface-2); overflow: hidden; }
+.lb-shot { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.lb-card.is-control .lb-stage { cursor: pointer; }
+.lb-badge { position: absolute; left: 50%; bottom: 10px; transform: translate(-50%, 8px); display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(10, 10, 10, .78); color: #fff; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .25s ease, transform .3s cubic-bezier(.22,1,.36,1); white-space: nowrap; }
+.lb-card.is-control .lb-badge { opacity: 1; transform: translate(-50%, 0); }
+.lb-keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; pointer-events: none; }
+.lb-ripple { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 2px solid #2563eb; pointer-events: none; animation: lb-ripple .6s ease-out forwards; }
+@keyframes lb-ripple { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+.lb-foot { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; }
+.lb-did { flex: 1; min-width: 0; font-size: 12.5px; color: var(--text-2); }
+.lb-did summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 4px 2px; list-style: none; }
+.lb-did summary::-webkit-details-marker { display: none; }
+.lb-did summary b { color: var(--danger); font-weight: 600; }
+.lb-steps { margin: 4px 0 2px; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.lb-actions { display: flex; gap: 6px; flex: none; }
+.lb-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font: 600 12.5px/1 var(--font-sans); cursor: pointer; text-decoration: none; transition: background-color .2s ease, transform .2s ease; }
+.lb-btn:hover { background: var(--surface-2); }
+.lb-btn:active { transform: scale(.96); }
+.lb-btn.is-quiet { padding: 0 9px; color: var(--text-2); }
+.lb-card.is-control [data-lb="control"] { background: #2563eb; border-color: #2563eb; color: #fff; }
+.lb-card.is-ended .lb-actions [data-lb] { display: none; }
+.lb-card.is-folded .lb-stage, .lb-card.is-folded .lb-actions { display: none; }
+.lb-card.is-folded { box-shadow: none; }
+.lb-line { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 7px 11px; border-radius: 12px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; max-width: 760px; }
+.lb-line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-line small { color: var(--text-3); flex: none; }
+.lb-line.is-error { color: var(--danger); }
+@media (max-width: 640px) { .lb-foot { flex-direction: column; } .lb-actions { align-self: flex-end; } .lb-btn span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lb-card.is-live .lb-status::before { animation: none; } }

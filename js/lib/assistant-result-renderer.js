@@ -12,6 +12,7 @@
  * 5. Cleaning up resources
  */
 
+import { LiveBrowserRenderer } from './assistant/live-browser-card.js';
 import { AssistantAudioManager } from './assistant-audio.js';
 import { sanitizeUserFacingText } from '../utils.js';
 import { renderMapCard } from './maps/map-card.js';
@@ -4615,6 +4616,7 @@ export class ImageGalleryResultRenderer extends ResultRenderer {
  * REGISTRY OF ALL RESULT RENDERERS
  */
 export const RESULT_RENDERERS = [
+  LiveBrowserRenderer,
   ErrorResultRenderer,
   MathResultRenderer,
   MathKnowledgeResultRenderer,

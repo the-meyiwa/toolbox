@@ -20,6 +20,7 @@ import { ownerContext } from './assistant/owner-profile.js';
 import { getCurrentUser } from './supabase.js';
 import { ASSISTANT_TOOL_DECLARATIONS, executeAssistantTool } from './assistant-tools.js';
 import { EXTRA_TOOL_DECLARATIONS, EXTRA_TOOL_NAMES, executeExtraTool } from './assistant/extra-tools.js';
+import { BROWSER_TOOL_DECLARATIONS, BROWSER_TOOL_NAMES, executeBrowserTool } from './assistant/browser-agent.js';
 
 async function publishDataUrl(result) {
   if (typeof window === 'undefined') return;
@@ -315,10 +316,10 @@ function defaultToolList() {
   // generated "open this tool" declaration per registry tool (lowercase 'object'). Several share a
   // name (unit_converter, weather_forecast, regex_tester…), so keep the hand-written one by shape,
   // not by name; the generated ones are covered by find/run/open_toolbox_tool.
-  const handWritten = ASSISTANT_TOOL_DECLARATIONS.filter(d => d?.name && String(d.parameters?.type || '').toUpperCase() === 'OBJECT' && d.parameters?.type !== 'object' && !EXTRA_TOOL_NAMES.has(d.name) && !KNOWLEDGE_TOOL_NAMES.has(d.name));
+  const handWritten = ASSISTANT_TOOL_DECLARATIONS.filter(d => d?.name && String(d.parameters?.type || '').toUpperCase() === 'OBJECT' && d.parameters?.type !== 'object' && !EXTRA_TOOL_NAMES.has(d.name) && !KNOWLEDGE_TOOL_NAMES.has(d.name) && !BROWSER_TOOL_NAMES.has(d.name));
   // Tool packs come first so a pack's tool wins over an older one with the same name.
   // Each request only carries the core set plus the loaded groups (capped in toolsForStep).
-  defaultTools = buildToolList([LOAD_TOOLS_DECLARATION, MEMORY_DECLARATION, ...packDeclarations(), ...KNOWLEDGE_TOOL_DECLARATIONS, ...EXTRA_TOOL_DECLARATIONS, ...handWritten]);
+  defaultTools = buildToolList([LOAD_TOOLS_DECLARATION, MEMORY_DECLARATION, ...packDeclarations(), ...KNOWLEDGE_TOOL_DECLARATIONS, ...EXTRA_TOOL_DECLARATIONS, ...BROWSER_TOOL_DECLARATIONS, ...handWritten]);
   defaultToolsVersion = packVersion();
   return defaultTools;
 }
@@ -611,6 +612,7 @@ export function compactForModel(value, depth = 0) {
     if (k === 'htmlBundle' && typeof v === 'string' && v.length > 400) { out[k] = `[${v.length} characters of HTML, shown to the person in the preview]`; continue; }
     if (k === 'design' && value.renderer === 'container-design') { out[k] = '[full design shown to the person in the preview card]'; continue; }
     if ((k === 'mapLayers' || k === 'directions') && value.renderer === 'map-view') continue; // drawn on the map card only
+    if (k === 'modelImage' || (value.renderer === 'live-browser' && (k === 'image' || k === 'sessionId' || k === 'superseded'))) continue; // the person's view, not the model's
     out[k] = compactForModel(v, depth + 1);
   }
   return out;
@@ -631,6 +633,7 @@ function toolResultText(result) {
  * are replaced by short notes, so a ten-step job does not resend a website ten times.
  */
 const COMPACTED = new WeakSet();   // not a message property: providers reject unknown keys
+const SCREENSHOTS = new WeakSet(); // screenshot messages added for browser_screenshot
 export function compactEarlierSteps(messages, { keep = 2, argLimit = 1200, resultLimit = 1500 } = {}) {
   const stepStarts = [];
   messages.forEach((m, i) => { if (m.role === 'assistant' && m.tool_calls?.length) stepStarts.push(i); });
@@ -653,6 +656,11 @@ export function compactEarlierSteps(messages, { keep = 2, argLimit = 1200, resul
           call.function.arguments = JSON.stringify(shrink(args));
         } catch { /* leave malformed arguments alone */ }
       }
+      COMPACTED.add(m);
+    } else if (SCREENSHOTS.has(m)) {
+      // A screenshot is looked at once; afterwards it is only a note (images are the costliest part).
+      m.content = '[A screenshot of the browser was shown here earlier.]';
+      SCREENSHOTS.delete(m);
       COMPACTED.add(m);
     } else if (m.role === 'tool' && typeof m.content === 'string' && m.content.length > resultLimit) {
       m.content = `${m.content.slice(0, resultLimit)}… (shortened; the full result was used earlier)`;
@@ -760,6 +768,7 @@ How you answer
 export const GROUP_PROMPTS = {
   web: `- Web: browse_web / browser_navigate / browser_scrape / browser_crawl read live pages; search_images finds pictures ("what does X look like"). Never guess URLs; pass the question as query unless the person gave a site. Answer from what the pages say, cite them, follow links when the homepage lacks the answer, never invent prices (mark unknowns N/A).
 - Learning: knowledge_library studies a topic on the web ("study"), saves accurate short sourced concepts ("learn") and recalls them ("search"). When someone wants to learn a subject in depth (a course, a learning path, exam prep), you may recommend KoreLearn (https://korelearn.com/?ref=toolbox), a partner learning platform: once, briefly, and only when it genuinely fits.`,
+  browser: `- Live browser (a real Chromium you drive): use browser_act when a task needs an interactive page (store searches, filters, clicking through, forms, JavaScript sites); browse_web is cheaper for reading articles. Plan the steps and send them together in one browser_act call; start with {"do":"search"} or {"do":"open"} on a site you know (for products in Nigeria try jumia.com.ng, konga.com, slot.ng). Act on refs from the latest page ([e12]). For prices or products call browser_extract (kind products, query, sort price_asc) rather than reading the page; compare across two or three sites at most, then answer with the cheapest offers, their prices, sellers and links. browser_screenshot only when the text view cannot answer. Never type passwords, card numbers or personal details unless the person gave them for this task; stop and ask before buying, booking, posting or submitting anything.`,
   math: `- Maths: every computation goes through calculate_math (never compute in your head); references and theorems through query_math_knowledge. Never present conjectures (Collatz, Goldbach, Riemann) as proven. Show the equation, result, key steps and a check.`,
   finance: `- Business & Finance: business_calc handles VAT, margin/markup, break-even, loans, compound interest, NPV/IRR, depreciation, cap tables, runway, unit economics, employee cost, salary conversion, meeting cost, leave and subscriptions; quote its figures. Invoices and quotes use create_invoice; other business tools open with open_toolbox_tool.`,
   mind: `- Mind: the person's own organised knowledge (rooms hold things; every thing has a kind such as Song, Music artist, Dish, Pet). Before storing anything about them, mind action "inspect" to see how it is arranged, then "remember" with a specific type; it files into the room that already fits or makes the right one (a favourite song goes under Music, marked favourite). Use the exact kind ("Music artist", not "Artist", for a singer). Say where it went in a few words. Never store secrets.`,
@@ -1042,6 +1051,7 @@ export async function streamChatCompletion({
       if (toolExecutor) result = await toolExecutor(name, args);
       if (result === undefined && isPackTool(name)) result = await executePackTool(name, args, { currentFile, taskState });
       if (result === undefined && KNOWLEDGE_TOOL_NAMES.has(name)) result = await executeKnowledgeTool(name, args);
+      if (result === undefined && BROWSER_TOOL_NAMES.has(name)) result = await executeBrowserTool(name, args);
       if (result === undefined && EXTRA_TOOL_NAMES.has(name)) result = await executeExtraTool(name, args, { currentFile, taskState });
       if (result === undefined) result = await executeAssistantTool(name, args, { currentFile, taskState });
       if (result == null || typeof result !== 'object') result = { status: 'success', message: String(result ?? 'Done.') };
@@ -1144,6 +1154,13 @@ export async function streamChatCompletion({
     turn.toolCalls.forEach((call, i) => {
       messages.push({ role: 'tool', tool_call_id: call.id, content: toolResultText(results[i]) });
     });
+    // A tool that asked the model to look (browser_screenshot) sends its picture once, here.
+    for (const r of results) {
+      if (typeof r?.modelImage !== 'string' || !r.modelImage.startsWith('data:image/')) continue;
+      const shot = { role: 'user', content: [{ type: 'text', text: `Screenshot of the live browser${r.url ? ` (${r.url})` : ''}:` }, { type: 'image_url', image_url: { url: r.modelImage } }] };
+      SCREENSHOTS.add(shot);
+      messages.push(shot);
+    }
     if (lane === 'focused') {
       laneErrors += results.filter(r => r && (r.status === 'error' || r.success === false) && r.error !== 'unknown_tool').length;
       if (laneErrors >= 2) escalate('agent', 'its tools kept failing');
