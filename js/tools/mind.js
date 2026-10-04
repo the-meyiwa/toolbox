@@ -23,6 +23,7 @@ import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-
 import { showDialog } from '../lib/dialog.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
 import { openContextMenu } from '../lib/context-menu.js';
+import { installMindInteractions } from './mind-interact.js';
 import { localSuggestions, modelSuggestions, cachedModel, storeModel, applySuggestion, dismissSuggestion, dismissedRules, carryOver } from '../lib/mind-tidy.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -151,6 +152,7 @@ export default {
     container.addEventListener('contextmenu', this.onMenu);
     this.unlight = mindPointerLight(container);
     if (typeof ResizeObserver === 'function') { this.modesRO = new ResizeObserver(() => movePill(this.el.modes)); this.modesRO.observe(this.el.modes); }
+    this.unInteract = installMindInteractions(this);
     this.draw('first');
   },
 
@@ -938,6 +940,7 @@ export default {
   destroy() {
     this.drawn++;
     this.modesRO?.disconnect();
+    this.unInteract?.();
     this.motion?.destroy();
     this.unlight?.();
     this.container?.querySelector('.mind-sheet-wrap')?.remove();
@@ -967,11 +970,16 @@ export default {
       if (!entity) return;
       title = entity.name;
       const open = () => this.go(() => { this.leaveFor(id); this.focusId = id; }, 'in', node || thingEl);
+      const extra = this.menuExtras?.(id) || {};
+      if (extra.bulk) { e.preventDefault(); openContextMenu({ x: e.clientX, y: e.clientY, title, items: extra.bulk, label: 'Actions for the selection' }); return; }
+      const suggested = (extra.suggested || []).map(s => ({ ...s, icon: ico('tidy') }));
       items = [
+        ...(suggested.length ? [{ heading: 'Suggested' }, ...suggested, { separator: true }] : []),
         { label: 'Open', icon: ico('open'), action: open },
         ...(this.view === 'map' ? [{ label: 'Centre the map here', icon: ico('map'), action: () => this.focusMap(id, node) }]
           : [{ label: 'Show on the map', icon: ico('map'), action: () => this.go(() => { this.view = 'map'; this.focusId = id; this.trail = []; this.query = ''; this.returnTo = null; }, 'next') }]),
         { label: 'Connect to…', icon: ico('connect'), action: () => this.connect(id) },
+        ...(node ? [] : (extra.more || []).map(m => ({ ...m, icon: ico(m.children ? (m.label.startsWith('Change') ? 'custom' : 'room') : 'check') }))),
         ...(unlink ? [{ label: 'Remove this connection', icon: ico('x'), action: () => { removeMindRelationship(unlink.dataset.key.replace(/^rel:/, '')); this.draw('update'); } }] : []),
         { separator: true },
         { label: 'Mark as outdated', icon: ico('archive'), action: () => { supersedeMindEntity(id); if (this.focusId === id && this.view === 'space') this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); else this.draw('update'); } },
@@ -984,7 +992,9 @@ export default {
       const room = graph.rooms.find(r => r.id === roomEl.dataset.openRoom);
       if (!room) return;
       title = room.name;
+      const suggested = (this.roomMenuExtras?.(room.id) || []).map(s => ({ ...s, icon: ico('tidy') }));
       items = [
+        ...(suggested.length ? [{ heading: 'Suggested' }, ...suggested, { separator: true }] : []),
         { label: 'Open', icon: ico('open'), action: () => this.go(() => { this.leaveFor(room.id); this.roomId = room.id; this.focusId = null; this.trail = []; }, 'in', roomEl) },
         { label: 'Rename', icon: ico('edit'), action: async () => {
           const name = await showDialog({ type: 'prompt', title: 'Rename room', defaultValue: room.name, confirmText: 'Save' });

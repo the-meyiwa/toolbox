@@ -624,3 +624,42 @@
   @keyframes mind-tidy-up { from { opacity: 0; transform: translateY(16px); } }
 }
 @media (prefers-reduced-motion: reduce) { .mind-tidy-btn.is-busy .mind-tidy-spin { animation-duration: 2.4s; } }
+
+/* ---------------- select, drag and drop (js/tools/mind-interact.js) ---------------- */
+.mind-object.is-selected { box-shadow: 0 0 0 2px var(--ink), var(--shadow-2); transform: translateY(-1px); }
+.mind-object.is-selected::after { content: ''; position: absolute; inset: 10px 10px auto auto; width: 18px; height: 18px; border: 0; opacity: 1; transform: none; z-index: 2; border-radius: 50%; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 12px no-repeat; }
+:root[data-theme="dark"] .mind-object.is-selected::after { filter: invert(1); }
+.mind-scene.is-selecting .mind-object[data-open-entity]:not(.is-selected) { opacity: .82; }
+.mind-object.is-dragging { opacity: .45; }
+.mind-object.is-drop-target, .mind-room.is-drop-target { box-shadow: 0 0 0 2px var(--ink), 0 12px 30px -12px rgba(0, 0, 0, .35); transform: scale(1.03); }
+.mind-marquee { position: fixed; z-index: 60; pointer-events: none; border: 1.5px solid color-mix(in srgb, var(--ink) 60%, transparent); background: color-mix(in srgb, var(--ink) 7%, transparent); border-radius: 10px; }
+body.mind-boxing { user-select: none; -webkit-user-select: none; }
+.mind-drag-ghost { position: fixed; top: -100px; left: -100px; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--text-inverse); font: 600 13px/1 system-ui, sans-serif; }
+
+.mind-selbar {
+  position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 70;
+  display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
+  padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--ink); color: var(--text-inverse);
+  box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .45);
+  translate: -50% 16px; opacity: 0; transition: translate .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+.mind-selbar.is-in { translate: -50% 0; opacity: 1; }
+.mind-selbar strong { font-size: 13.5px; font-weight: 650; margin-right: 6px; white-space: nowrap; }
+.mind-selbar button { flex: none; height: 34px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: inherit; font: 600 13px/1 inherit; font-family: inherit; cursor: pointer; white-space: nowrap; }
+.mind-selbar button:hover { background: color-mix(in srgb, var(--text-inverse) 14%, transparent); }
+.mind-selbar button.is-danger { color: #fca5a5; }
+.mind-selbar-x { width: 34px; padding: 0 !important; }
+
+.mind-dropdock {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 70;
+  display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center;
+  padding: 8px; border-radius: 20px; background: color-mix(in srgb, var(--overlay) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  translate: -50% 20px; opacity: 0; transition: translate .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
+}
+.mind-dropdock.is-in { translate: -50% 0; opacity: 1; }
+.mind-dropdock > span { padding: 0 8px; font-size: 12.5px; color: var(--text-3); }
+.mind-drop-room { padding: 10px 14px; border-radius: 14px; background: var(--surface-2); font-size: 13.5px; font-weight: 600; color: var(--text); transition: background-color .15s ease, transform .15s ease, box-shadow .15s ease; }
+.mind-drop-room.is-new { color: var(--text-2); border: 1.5px dashed var(--line-strong); background: transparent; }
+.mind-drop-room.is-drop-target { background: var(--ink); color: var(--text-inverse); transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .mind-selbar, .mind-dropdock { transition: opacity .15s ease; } }
