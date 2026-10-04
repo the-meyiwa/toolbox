@@ -1,201 +1,622 @@
+/* ============================================================
+   Messages — private chats between Toolbox users
+
+   Smart messages: links, emails and phone numbers are tappable (open,
+   call, copy…), the first link in a message gets a preview card, and
+   the composer previews a link while you type. Call the Assistant into
+   any chat with "@assistant …" (or + → Ask the Assistant): it answers
+   for everyone, and nobody else has to agree.
+
+   How long a chat is kept is each person's choice (the clock in the
+   chat header): 1 hour, 24 hours, or Forever on this device, which
+   keeps every message and attachment in this browser's offline storage
+   (never online: online copies always go within 24 hours).
+   ============================================================ */
+
 import { getCurrentUser } from '../lib/supabase.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { searchToolboxUsers, avatarMarkup } from '../lib/user-directory.js';
-import { listConversations, listMessages, listConversationParticipants, startDirectConversation, sendMessage, updateMessagePayload, votePoll, uploadMessageFile, loadMessageFile, listOnlineToolboxFiles, approveParticipantRequest, setMessageTyping, listMessageTyping, MESSAGE_MAX_LENGTH } from '../lib/messaging-service.js';
+import { listConversations, listMessages, listConversationParticipants, startDirectConversation, sendMessage, votePoll, uploadMessageFile, loadMessageFile, listOnlineToolboxFiles, approveParticipantRequest, setMessageTyping, listMessageTyping, MESSAGE_MAX_LENGTH } from '../lib/messaging-service.js';
 import { createTypingSession } from '../lib/messaging-presence.js';
 import { list as listOfflineFiles, get as getOfflineFile } from '../lib/artifacts.js';
-import { tbPrompt } from '../lib/dialog.js';
 import { NotificationEngine } from '../lib/notifications.js';
 import { icon } from '../lib/icons.js';
 import { fileAttrs } from '../lib/file-surface.js';
+import { openContextMenu } from '../lib/context-menu.js';
+import { tbConfirm } from '../lib/dialog.js';
+import { showToast } from '../utils.js';
+import { smartHtml, firstLink, mentionsAssistant } from '../lib/messaging/smart-text.js';
+import { previewFor } from '../lib/messaging/link-preview.js';
+import { RETENTION, retentionFor, setRetention, expiresAtFor, archiveMessages, archivedMessages, archiveFile, archivedFile, forgetArchive, mergeMessages } from '../lib/messaging/archive.js';
+import { askAssistantInChat, ASSISTANT_TAG } from '../lib/messaging/chat-assistant.js';
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-const time = value => new Date(value).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
-const fileSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes/1024).toFixed(1)} KB` : `${(bytes/1048576).toFixed(1)} MB`;
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clock = (v) => new Date(v).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const dayLabel = (v) => {
+  const d = new Date(v), today = new Date();
+  const same = (a, b) => a.toDateString() === b.toDateString();
+  if (same(d, today)) return 'Today';
+  if (same(d, new Date(today.getTime() - 86400000))) return 'Yesterday';
+  return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+};
+const ago = (v) => {
+  if (!v) return '';
+  const m = Math.round((Date.now() - new Date(v)) / 60000);
+  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : new Date(v).toLocaleDateString([], { day: 'numeric', month: 'short' });
+};
+const fileSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+const svg = (p, s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  infinity: '<path d="M18.2 8.5a4 4 0 1 1 0 7c-2.2 0-3.9-2-6.2-3.5C9.7 10.5 8 8.5 5.8 8.5a4 4 0 1 0 0 7c2.2 0 3.9-2 6.2-3.5 2.3-1.5 4-3.5 6.2-3.5z"/>',
+  device: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+  whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9.5 8.5c0 3 3 6 6 6l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/>',
+};
+
+const sparkle = icon('sparkle');
 
 export default {
   _cleanup: null,
+
   render(container, { conversationId = null } = {}) {
     this.destroy();
     const user = getCurrentUser();
-    if (!user) {
-      container.innerHTML = `<div class="msg-setup-gate"><div class="msg-setup-icon">${icon('message')}</div><h2>Messages needs your Toolbox account</h2><p>Sign in and finish your profile to become searchable, message other Toolbox users, and share files.</p><button class="btn btn-primary" id="msg-setup">Set up Messages in Settings</button></div>`;
-      container.querySelector('#msg-setup').onclick = () => openSettings('profile');
-      return;
-    }
-    if (!user.username) {
-      container.innerHTML = `<div class="msg-setup-gate"><div class="msg-setup-icon">@</div><h2>Choose your Messages identity</h2><p>Add a unique username and avatar before people can find you.</p><button class="btn btn-primary" id="msg-setup">Complete Messages setup</button></div>`;
-      container.querySelector('#msg-setup').onclick = () => openSettings('profile');
+    if (!user || !user.username) {
+      container.innerHTML = `<div class="msx-gate"><span class="msx-gate-icon">${user ? '@' : icon('message')}</span>
+        <h2>${user ? 'Choose your Messages name' : 'Messages needs your Toolbox account'}</h2>
+        <p>${user ? 'Add a unique username and a picture so people can find you.' : 'Sign in and finish your profile to message other Toolbox users and share files.'}</p>
+        <button class="btn btn-primary" id="msx-setup">${user ? 'Finish setting up' : 'Set up Messages'}</button></div>`;
+      container.querySelector('#msx-setup').onclick = () => openSettings('profile');
       return;
     }
 
-    let active = null, conversations = [], messages = [], poll = 0, stopped = false, typingSession = null;
-    let participantNames = new Map();
-    let messagesFingerprint = '', conversationsFingerprint = '';
-    container.innerHTML = `<div class="messages-v2">
-      <aside class="messages-v2-sidebar" id="msg-sidebar">
-        <div class="messages-v2-head"><div><span class="messages-eyebrow">TOOLBOX</span><h2>Messages</h2></div><button class="msg-round-btn" id="messages-new" aria-label="Find someone">${icon('plus')}</button></div>
-        <div class="messages-search"><span>${icon('search')}</span><input id="messages-search" class="msg-search-input" placeholder="Find a Toolbox user" autocomplete="off"></div>
-        <div id="messages-results" class="messages-results" hidden></div>
-        <div id="messages-conversations" class="messages-conversations"></div>
+    let active = null, conversations = [], live = [], archived = [], stopped = false, typingSession = null;
+    let names = new Map([[user.id, user.displayName || user.username || 'You']]);
+    let fingerprint = '', convFingerprint = '', retention = '24h', asking = false, composeLink = null, dismissedLink = null;
+    const archivedFiles = new Set();
+
+    container.innerHTML = `<div class="msx">
+      <aside class="msx-side">
+        <div class="msx-side-head"><h2>Messages</h2><button type="button" class="msx-icon-btn" id="msx-new" aria-label="New chat" title="New chat">${icon('plus')}</button></div>
+        <label class="msx-search">${icon('search')}<input id="msx-search" placeholder="Search Toolbox users" autocomplete="off" aria-label="Search Toolbox users"></label>
+        <div class="msx-results" id="msx-results" hidden></div>
+        <div class="msx-list" id="msx-list"></div>
       </aside>
-      <section class="messages-v2-chat">
-        <header class="messages-chat-head" id="messages-chat-head"><button class="msg-mobile-back" id="messages-back" aria-label="Back to conversations">${icon('chevron-left')}</button><div id="messages-chat-person"></div><span class="messages-expiry">Clears after 24 hours</span></header>
-        <div class="messages-stream" id="messages-stream"><div class="messages-empty"><span>${icon('message')}</span><h3>Your conversations, kept light.</h3><p>Find any Toolbox user to start a private 24-hour chat.</p></div></div>
-        <div class="messages-typing" id="messages-typing" role="status" aria-live="polite" hidden><span class="messages-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="messages-typing-label"></span></div>
-        <form class="messages-compose" id="messages-compose" hidden>
-          <input type="file" id="messages-file" hidden><input type="file" id="messages-media" accept="image/*,video/*,audio/*" hidden>
-          <div class="messages-action-wrap">
-            <button type="button" class="messages-plus" id="messages-attach" aria-label="Add to conversation" aria-haspopup="menu" aria-expanded="false"><span></span><span></span></button>
-            <div class="messages-action-menu" id="messages-action-menu" role="menu" hidden>
-              <button type="button" role="menuitem" data-message-action="poll"><span class="menu-action-icon">${icon('chart')}</span><span><strong>Polls</strong><small>Ask the group</small></span></button>
-              <button type="button" role="menuitem" data-message-action="media"><span class="menu-action-icon">${icon('image')}</span><span><strong>Media</strong><small>Photos, video or audio</small></span></button>
-              <button type="button" role="menuitem" data-message-action="files"><span class="menu-action-icon">${icon('file')}</span><span><strong>Toolbox files</strong><small>Online or offline</small></span></button>
-              <button type="button" role="menuitem" data-message-action="participant"><span class="menu-action-icon">${icon('plus')}</span><span><strong>Participant</strong><small>Invite with group approval</small></span></button>
-            </div>
-            <div class="messages-file-source" id="messages-file-source" role="menu" hidden><button type="button" data-file-source="online">Online files</button><button type="button" data-file-source="offline">Offline files</button></div>
+      <section class="msx-chat" aria-label="Conversation">
+        <header class="msx-head" id="msx-head" hidden>
+          <button type="button" class="msx-icon-btn msx-back" id="msx-back" aria-label="Back to chats">${icon('chevron-left')}</button>
+          <div class="msx-head-who" id="msx-who"></div>
+          <button type="button" class="msx-keep" id="msx-keep" aria-haspopup="menu"></button>
+        </header>
+        <div class="msx-stream" id="msx-stream" aria-live="polite">${this.emptyHtml()}</div>
+        <div class="msx-typing" id="msx-typing" hidden><span class="msx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="msx-typing-label"></span></div>
+        <form class="msx-compose" id="msx-compose" hidden>
+          <div class="msx-compose-extra" id="msx-compose-extra" hidden></div>
+          <div class="msx-compose-row">
+            <input type="file" id="msx-file" hidden><input type="file" id="msx-media" accept="image/*,video/*,audio/*" hidden>
+            <button type="button" class="msx-plus" id="msx-plus" aria-label="Add to the chat" aria-haspopup="menu">${icon('plus')}</button>
+            <textarea id="msx-input" rows="1" maxlength="${MESSAGE_MAX_LENGTH}" placeholder="Message or @assistant" aria-label="Message"></textarea>
+            <button class="msx-send" type="submit" aria-label="Send">${icon('arrow-up')}</button>
           </div>
-          <textarea id="messages-input" rows="1" maxlength="${MESSAGE_MAX_LENGTH}" placeholder="Message"></textarea><button class="messages-send" type="submit" aria-label="Send">${icon('arrow-up')}</button>
         </form>
-        <div class="messages-picker" id="messages-picker" hidden></div>
+        <div class="msx-sheet" id="msx-sheet" hidden></div>
       </section>
     </div>`;
-    const $ = selector => container.querySelector(selector);
-    const sidebar = $('.messages-v2-sidebar'), stream = $('#messages-stream'), form = $('#messages-compose'), input = $('#messages-input'), results = $('#messages-results');
-    const renderTyping = ids => {
-      const label = $('#messages-typing-label');
-      $('#messages-typing').hidden = !ids.length;
-      label.textContent = ids.length ? `${ids.slice(0, 2).map(id => participantNames.get(id) || 'Someone').join(' and ')}${ids.length > 2 ? ' and others' : ''} ${ids.length === 1 ? 'is' : 'are'} typing…` : '';
+
+    const $ = (s) => container.querySelector(s);
+    const root = $('.msx'), stream = $('#msx-stream'), form = $('#msx-compose'), input = $('#msx-input'), sheet = $('#msx-sheet'), extra = $('#msx-compose-extra');
+    const person = (p) => ({ id: p.other_id || p.id, email: p.other_email || p.email, username: p.other_username || p.username, name: p.other_name || p.name, avatarUrl: p.other_avatar_url || p.avatarUrl, profilePicture: p.other_profile_picture || p.profilePicture });
+    const merged = () => mergeMessages(RETENTION[retention].local ? archived : [], live).filter(m => m.kind !== 'game');
+
+    /* ---------------- conversations ---------------- */
+
+    const renderList = () => {
+      $('#msx-list').innerHTML = conversations.length ? conversations.map((c) => {
+        const p = person(c);
+        const keep = retentionFor(user.id, c.conversation_id);
+        return `<button type="button" class="msx-conv${active?.conversation_id === c.conversation_id ? ' is-active' : ''}" data-conversation="${esc(c.conversation_id)}">
+          ${avatarMarkup(p, 44)}
+          <span class="msx-conv-text"><strong>${esc(p.name || p.username)}</strong><small>@${esc(p.username || 'toolbox-user')}${keep === 'forever' ? ` · ${svg(I.device, 11)} kept` : ''}</small></span>
+          <time>${esc(ago(c.last_message_at))}</time></button>`;
+      }).join('') : '<div class="msx-list-empty">No chats yet.<br>Search above to find someone.</div>';
     };
-    const beginTyping = conversationId => {
+    $('#msx-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-conversation]');
+      if (b) openConversation(conversations.find(c => c.conversation_id === b.dataset.conversation));
+    });
+
+    const refreshConversations = async () => {
+      try {
+        const next = await listConversations();
+        const fp = JSON.stringify(next);
+        if (fp !== convFingerprint) { conversations = next; convFingerprint = fp; renderList(); }
+        if (active) active = conversations.find(c => c.conversation_id === active.conversation_id) || active;
+      } catch (err) { if (!conversations.length) $('#msx-list').innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+    };
+
+    /* ---------------- messages ---------------- */
+
+    const bubble = (m, prev) => {
+      const mine = m.sender_id === user.id;
+      const fromAssistant = m.payload?.from === ASSISTANT_TAG;
+      const cont = prev && prev.sender_id === m.sender_id && (prev.payload?.from === ASSISTANT_TAG) === fromAssistant && new Date(m.created_at) - new Date(prev.created_at) < 5 * 60000;
+      const onlyHere = RETENTION[retention].local && !live.some(x => x.id === m.id);
+      let body;
+      if (m.kind === 'file') {
+        const pl = m.payload || {};
+        body = `<a class="msx-file" href="#" data-file="${esc(m.id)}"${pl.packed ? ` data-packed="1" data-name="${esc(pl.name)}" data-type="${esc(pl.type || '')}"` : ''} ${fileAttrs({ key: `msg:${m.id}`, name: pl.name || m.body || 'file', type: pl.type || '', size: pl.size || 0, url: pl.url, packed: !!pl.packed, from: 'messaging', fromLabel: 'Messages', date: m.created_at })}>
+          <span class="msx-file-icon">${icon('file')}</span><span><strong>${esc(pl.name)}</strong><small>${fileSize(pl.size || 0)}${onlyHere ? ' · on this device' : ''}</small></span>${icon('download')}</a>`;
+      } else if (m.kind === 'poll') body = pollHtml(m);
+      else if (m.kind === 'participant_request') body = requestHtml(m);
+      else {
+        const link = firstLink(m.body);
+        body = `<div class="msx-text">${smartHtml(m.body)}</div>${link ? `<div class="msx-preview" data-preview="${esc(link)}"></div>` : ''}`;
+      }
+      const who = fromAssistant ? `<span class="msx-from">${sparkle} Assistant${m.payload?.asked_by ? ` · asked by ${esc(m.payload.asked_by === user.id ? 'you' : names.get(m.payload.asked_by) || 'someone')}` : ''}</span>`
+        : !mine && !cont && names.size > 2 ? `<span class="msx-from">${esc(names.get(m.sender_id) || 'Someone')}</span>` : '';
+      return `<div class="msx-row${mine && !fromAssistant ? ' is-mine' : ''}${fromAssistant ? ' is-assistant' : ''}${cont ? ' is-cont' : ''}" data-msg="${esc(m.id)}">
+        ${fromAssistant && !cont ? `<span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span>` : ''}
+        <div class="msx-bubble">${who}${body}<span class="msx-meta">${onlyHere ? `<span title="Kept on this device">${svg(I.device, 11)}</span>` : ''}<time>${clock(m.created_at)}</time></span></div></div>`;
+    };
+
+    const pollHtml = (m) => {
+      const st = m.payload || {}, opts = st.options || [];
+      const total = opts.reduce((n, o) => n + (o.voters || []).length, 0);
+      const mine = opts.some(o => (o.voters || []).includes(user.id));
+      return `<div class="msx-poll" data-poll="${esc(m.id)}"><span class="msx-kicker">${icon('chart')} Poll</span><strong>${esc(st.question || 'Poll')}</strong>
+        <div class="msx-poll-opts">${opts.map((o, i) => { const v = o.voters || []; const voted = v.includes(user.id); const pct = total ? Math.round(v.length / total * 100) : 0;
+          return `<button type="button" data-poll-option="${i}" class="${voted ? 'is-picked' : ''}" aria-pressed="${voted}" style="--p:${pct}%"><span class="msx-poll-fill"></span><span class="msx-poll-text">${voted ? icon('check') : ''}${esc(o.text)}</span><small>${total ? `${pct}% · ` : ''}${v.length}</small></button>`; }).join('')}</div>
+        <small class="msx-poll-foot">${total} vote${total === 1 ? '' : 's'} · ${mine ? 'tap your choice to take it back' : 'tap an option to vote'}</small></div>`;
+    };
+    const requestHtml = (m) => {
+      const r = m.payload || {}, approvals = r.approvals || [], agreed = approvals.includes(user.id);
+      return `<div class="msx-request" data-request="${esc(m.id)}"><div><strong>Add ${esc(r.target_name || 'someone')}?</strong><small>Everyone in this chat must agree.</small></div><button type="button" ${agreed ? 'disabled' : ''}>${agreed ? 'Agreed' : 'Agree'} · ${approvals.length}/${r.required_count || '?'}</button></div>`;
+    };
+
+    const render = ({ initial = false } = {}) => {
+      if (!active) return;
+      const list = merged();
+      const near = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
+      const prevH = stream.scrollHeight, prevTop = stream.scrollTop;
+      let html = '', lastDay = '', prev = null;
+      for (const m of list) {
+        const day = dayLabel(m.created_at);
+        if (day !== lastDay) { html += `<div class="msx-day"><span>${esc(day)}</span></div>`; lastDay = day; prev = null; }
+        html += bubble(m, prev);
+        prev = m;
+      }
+      if (asking) html += `<div class="msx-row is-assistant is-pending"><span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span><div class="msx-bubble"><span class="msx-from">${sparkle} Assistant</span><span class="msx-dots"><i></i><i></i><i></i></span></div></div>`;
+      stream.innerHTML = html || this.emptyHtml(true, RETENTION[retention]);
+      if (initial || near) stream.scrollTop = stream.scrollHeight;
+      else stream.scrollTop = prevTop + (stream.scrollHeight - prevH);
+      hydratePreviews(stream);
+      if (initial) stream.querySelectorAll('.msx-row').forEach((r, i, all) => { if (i >= all.length - 8) r.animate?.([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: (i - all.length + 8) * 30, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
+    };
+
+    const previewCard = (p) => `<a class="msx-card" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">
+      ${p.image ? `<span class="msx-card-img"><img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></span>` : ''}
+      <span class="msx-card-text"><small>${p.icon ? `<img src="${esc(p.icon)}" alt="" width="14" height="14" referrerpolicy="no-referrer" onerror="this.remove()">` : svg(I.link, 12)} ${esc(p.site || '')}</small>${p.title ? `<strong>${esc(p.title)}</strong>` : ''}${p.description ? `<span>${esc(p.description)}</span>` : ''}</span></a>`;
+    const hydratePreviews = (scope) => {
+      scope.querySelectorAll('.msx-preview[data-preview]:not(.is-loaded)').forEach((slot) => {
+        slot.classList.add('is-loaded');
+        previewFor(slot.dataset.preview).then((p) => {
+          if (!p || !slot.isConnected) { slot.remove(); return; }
+          slot.innerHTML = previewCard(p);
+          slot.animate?.([{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
+        });
+      });
+    };
+
+    const refreshMessages = async ({ initial = false } = {}) => {
+      if (!active || stopped) return;
+      const id = active.conversation_id;
+      try {
+        const next = await listMessages(id);
+        if (active?.conversation_id !== id) return;
+        const fp = JSON.stringify(next.map(m => [m.id, m.body, m.payload]));
+        if (fp === fingerprint && !initial) return;
+        live = next; fingerprint = fp;
+        if (RETENTION[retention].local) await keepOnDevice(id);
+        render({ initial });
+      } catch (err) { if (initial) stream.innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+    };
+
+    /** Forever: every message and attachment is copied to this device as it arrives. */
+    const keepOnDevice = async (id) => {
+      try {
+        await archiveMessages(user.id, id, live);
+        archived = await archivedMessages(user.id, id);
+        for (const m of live.filter(x => x.kind === 'file' && !archivedFiles.has(x.id))) {
+          archivedFiles.add(m.id);
+          if (await archivedFile(user.id, m.id)) continue;
+          fetchFileBlob(m).then(blob => blob && archiveFile(user.id, m.id, blob)).catch(() => archivedFiles.delete(m.id));
+        }
+      } catch { /* no offline storage: the chat still works */ }
+    };
+    const fetchFileBlob = (m) => (m ? loadMessageFile(m.payload || {}) : null);
+
+    const openConversation = async (c) => {
+      if (!c) return;
+      const changed = active?.conversation_id !== c.conversation_id;
+      window.dispatchEvent(new CustomEvent('toolbox:conversation-open', { detail: { id: c.conversation_id } }));
+      active = c;
+      if (changed) { live = []; archived = []; fingerprint = ''; asking = false; }
+      retention = retentionFor(user.id, c.conversation_id);
+      const p = person(c);
+      $('#msx-who').innerHTML = `${avatarMarkup(p, 38)}<span><strong>${esc(p.name || p.username)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span>`;
+      paintKeep();
+      $('#msx-head').hidden = false; form.hidden = false;
+      root.classList.add('has-chat');
+      renderList();
+      listConversationParticipants(c.conversation_id).then((ps) => { for (const x of ps || []) names.set(x.id, x.name || x.username || 'Someone'); }).catch(() => {});
+      if (RETENTION[retention].local) archived = await archivedMessages(user.id, c.conversation_id).catch(() => []);
+      await NotificationEngine.clearConversation(c.conversation_id);
+      beginTyping(c.conversation_id);
+      await refreshMessages({ initial: true });
+      if (matchMedia('(pointer: fine)').matches) input.focus();
+    };
+
+    /* ---------------- how long it is kept ---------------- */
+
+    const paintKeep = () => {
+      const r = RETENTION[retention];
+      const b = $('#msx-keep');
+      b.innerHTML = `${svg(r.local ? I.infinity : I.clock, 14)}<span>${esc(r.short)}</span>`;
+      b.title = r.note;
+      b.classList.toggle('is-forever', r.local);
+    };
+    $('#msx-keep').addEventListener('click', (e) => {
+      if (!active) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      const id = active.conversation_id;
+      const items = Object.entries(RETENTION).map(([k, v]) => ({
+        label: v.label, hint: v.note, icon: k === retention ? icon('check') : svg(v.local ? I.infinity : I.clock, 15),
+        action: async () => {
+          retention = k;
+          setRetention(user.id, id, k);
+          paintKeep(); renderList();
+          if (v.local) { await keepOnDevice(id); showToast('This chat is now kept on this device.', 'success'); }
+          render();
+        },
+      }));
+      items.push({ label: 'Remove the copy on this device', icon: icon('trash'), destructive: true, action: async () => {
+        if (!(await tbConfirm('Messages older than 24 hours will be gone from this device for good.', { title: 'Remove the saved copy', confirmText: 'Remove', destructive: true }))) return;
+        const n = await forgetArchive(user.id, id).catch(() => 0);
+        archived = [];
+        if (retention === 'forever') { retention = '24h'; setRetention(user.id, id, '24h'); paintKeep(); renderList(); }
+        render();
+        showToast(n ? `Removed ${n} saved message${n === 1 ? '' : 's'} from this device.` : 'Nothing was saved on this device.', 'info');
+      } });
+      openContextMenu({ x: r.left, y: r.bottom + 6, title: 'Keep this chat', items, label: 'How long this chat is kept' });
+    });
+
+    /* ---------------- smart text: links, numbers, emails ---------------- */
+
+    const copy = async (text, what = 'Copied') => {
+      try { await navigator.clipboard.writeText(text); showToast(what, 'success', 1800); } catch { showToast('Could not copy here: select and copy it instead.', 'warning'); }
+    };
+    stream.addEventListener('click', async (e) => {
+      const ent = e.target.closest('.msx-entity');
+      if (ent) {
+        e.preventDefault();
+        const r = ent.getBoundingClientRect(), v = ent.dataset.value, href = ent.dataset.href, kind = ent.dataset.entity;
+        const items = kind === 'url' ? [
+          { label: 'Open link', icon: icon('external'), action: () => window.open(href, '_blank', 'noopener,noreferrer') },
+          { label: 'Copy link', icon: icon('copy'), action: () => copy(href, 'Link copied') },
+        ] : kind === 'phone' ? [
+          { label: `Call ${v}`, icon: svg(I.phone, 15), action: () => { window.location.href = href; } },
+          { label: 'Copy number', icon: icon('copy'), action: () => copy(v, 'Number copied') },
+          { label: 'Message on WhatsApp', icon: svg(I.whatsapp, 15), action: () => window.open(`https://wa.me/${href.replace(/[^\d]/g, '').replace(/^0/, '234')}`, '_blank', 'noopener') },
+          { label: 'Send a text', icon: icon('message'), action: () => { window.location.href = href.replace('tel:', 'sms:'); } },
+        ] : [
+          { label: 'Write an email', icon: svg(I.mail, 15), action: () => { window.location.href = href; } },
+          { label: 'Copy address', icon: icon('copy'), action: () => copy(v, 'Address copied') },
+        ];
+        openContextMenu({ x: r.left, y: r.bottom + 4, title: v, items, label: `Actions for ${v}` });
+        return;
+      }
+      const opt = e.target.closest('[data-poll-option]');
+      if (opt) { vote(opt); return; }
+      const agree = e.target.closest('[data-request] button');
+      if (agree) {
+        agree.disabled = true;
+        try { await approveParticipantRequest(agree.closest('[data-request]').dataset.request); await refreshMessages(); await refreshConversations(); } catch (err) { agree.disabled = false; showToast(err.message, 'error'); }
+        return;
+      }
+      const file = e.target.closest('a.msx-file');
+      if (file) openFile(e, file);
+    });
+
+    // Right-click or long-press a message: copy it, or ask the Assistant about it.
+    stream.addEventListener('contextmenu', (e) => {
+      const row = e.target.closest('.msx-row[data-msg]');
+      if (!row || e.target.closest('.msx-entity, a')) return;
+      const m = merged().find(x => x.id === row.dataset.msg);
+      if (!m) return;
+      const sel = String(window.getSelection?.() || '').trim();
+      e.preventDefault();
+      openContextMenu({ x: e.clientX, y: e.clientY, title: 'Message', label: 'Message actions', items: [
+        ...(sel ? [{ label: 'Copy selection', icon: icon('copy'), action: () => copy(sel) }] : []),
+        { label: 'Copy message', icon: icon('copy'), action: () => copy(m.payload?.question || m.payload?.name || m.body) },
+        { label: 'Ask the Assistant about this', icon: sparkle, action: () => { input.value = `@assistant about "${String(m.body || '').slice(0, 120)}": `; grow(); input.focus(); } },
+      ] });
+    });
+
+    const openFile = async (e, link) => {
+      e.preventDefault();
+      const id = link.dataset.file;
+      const onlyHere = !live.some(m => m.id === id);
+      link.classList.add('is-loading');
+      try {
+        const blob = (onlyHere || RETENTION[retention].local ? await archivedFile(user.id, id) : null)
+          || await fetchFileBlob(merged().find(m => m.id === id));
+        if (!blob) throw new Error('This file is no longer available.');
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href; a.download = link.dataset.name || link.querySelector('strong')?.textContent || 'file';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 30000);
+      } catch (err) { showToast(err.message, 'error'); } finally { link.classList.remove('is-loading'); }
+    };
+
+    const vote = async (button) => {
+      const card = button.closest('[data-poll]');
+      const m = live.find(x => x.id === card.dataset.poll);
+      if (!m || card.dataset.busy) return;
+      const i = Number(button.dataset.pollOption), before = m.payload;
+      const had = (before.options?.[i]?.voters || []).includes(user.id);
+      m.payload = { ...before, options: (before.options || []).map((o, j) => ({ ...o, voters: [...(o.voters || []).filter(x => x !== user.id), ...(j === i && !had ? [user.id] : [])] })) };
+      render();
+      try { m.payload = await votePoll(m.id, i, before); } catch (err) { m.payload = before; showToast(err.message, 'error'); }
+      render();
+    };
+
+    /* ---------------- sending, and the Assistant ---------------- */
+
+    const post = async (body, kind = 'text', payload = {}) => {
+      const sent = await sendMessage(active.conversation_id, body, kind, payload, { expiresAt: expiresAtFor(retention) });
+      live.push(sent);
+      if (RETENTION[retention].local) keepOnDevice(active.conversation_id);
+      render();
+      return sent;
+    };
+
+    const callAssistant = async (question) => {
+      if (asking || !active) return;
+      asking = true; render();
+      const convId = active.conversation_id;
+      try {
+        const reply = await askAssistantInChat({ messages: merged(), names, askerId: user.id, question });
+        if (active?.conversation_id !== convId) return;
+        asking = false;
+        await post(reply, 'text', { from: ASSISTANT_TAG, asked_by: user.id });
+        refreshConversations();
+      } catch (err) {
+        asking = false; render();
+        showToast(/quota|limit/i.test(err.message) ? err.message : `The Assistant could not answer: ${err.message}`, 'error');
+      }
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const value = input.value.trim();
+      if (!active || !value) return;
+      input.value = ''; grow(); clearExtra();
+      try {
+        await post(value);
+        await NotificationEngine.clearConversation(active.conversation_id);
+        refreshConversations();
+        if (mentionsAssistant(value)) callAssistant(value);
+      } catch (err) { input.value = value; grow(); showToast(err.message, 'error'); }
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+      if (e.key === 'Tab' && extra.querySelector('[data-mention]')) { e.preventDefault(); completeMention(); }
+    });
+    const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(160, input.scrollHeight)}px`; };
+
+    // While typing: "@a…" offers the Assistant; a link shows its preview before it is sent.
+    let typeTimer = 0;
+    const clearExtra = () => { extra.hidden = true; extra.innerHTML = ''; composeLink = null; };
+    const completeMention = () => {
+      input.value = input.value.replace(/(^|\s)@\w*$/, '$1@assistant ');
+      grow(); clearExtra(); input.focus();
+    };
+    input.addEventListener('input', () => {
+      grow();
+      clearTimeout(typeTimer);
+      const v = input.value;
+      if (/(^|\s)@(a(s(s(i(s(t(a(nt?)?)?)?)?)?)?)?|ai?)?$/i.test(v) && !/@assistant\s*$/i.test(v)) {
+        extra.hidden = false;
+        extra.innerHTML = `<button type="button" class="msx-suggest" data-mention>${sparkle}<span><strong>@assistant</strong> ask the Assistant in this chat</span><kbd>Tab</kbd></button>`;
+        return;
+      }
+      if (extra.querySelector('[data-mention]')) clearExtra();
+      typeTimer = setTimeout(async () => {
+        const link = firstLink(v);
+        if (!link || link === dismissedLink) { if (!link) clearExtra(); return; }
+        if (link === composeLink) return;
+        composeLink = link;
+        const p = await previewFor(link);
+        if (!p || composeLink !== link) return;
+        extra.hidden = false;
+        extra.innerHTML = `<div class="msx-compose-card">${previewCard(p)}<button type="button" class="msx-icon-btn" data-dismiss aria-label="Remove the preview">${icon('x')}</button></div>`;
+      }, 450);
+    });
+    extra.addEventListener('click', (e) => {
+      if (e.target.closest('[data-mention]')) completeMention();
+      if (e.target.closest('[data-dismiss]')) { dismissedLink = composeLink; clearExtra(); }
+    });
+
+    /* ---------------- the + menu ---------------- */
+
+    $('#msx-plus').addEventListener('click', (e) => {
+      if (!active) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      openContextMenu({ x: r.left, y: r.top - 8, title: 'Add to the chat', label: 'Add to the chat', items: [
+        { label: 'Ask the Assistant', hint: 'It answers for everyone here', icon: sparkle, action: () => { if (!/@assistant/i.test(input.value)) input.value = `@assistant ${input.value}`.trim() + ' '; grow(); input.focus(); } },
+        { label: 'Poll', icon: icon('chart'), action: pollSheet },
+        { label: 'Photo, video or audio', icon: icon('image'), action: () => $('#msx-media').click() },
+        { label: 'File from this device', icon: icon('paperclip'), action: () => $('#msx-file').click() },
+        { label: 'Toolbox file', icon: icon('file'), children: [
+          { label: 'Online files', action: () => filesSheet('online') },
+          { label: 'Offline files', action: () => filesSheet('offline') },
+        ] },
+        { label: 'Add a person', hint: 'Everyone here must agree', icon: icon('plus'), action: peopleSheet },
+      ] });
+    });
+
+    const sendFile = async (file) => {
+      if (!file || !active) return;
+      const pl = await uploadMessageFile(file, active.conversation_id);
+      const sent = await post(file.name, 'file', pl);
+      if (RETENTION[retention].local) archiveFile(user.id, sent.id, file).catch(() => {});
+    };
+    for (const id of ['#msx-file', '#msx-media']) $(id).addEventListener('change', async (e) => { try { await sendFile(e.target.files[0]); } catch (err) { showToast(err.message, 'error'); } e.target.value = ''; });
+
+    const openSheet = (html) => {
+      sheet.hidden = false;
+      sheet.innerHTML = `<div class="msx-sheet-card">${html}</div>`;
+      sheet.querySelector('.msx-sheet-card').animate?.([{ opacity: 0, transform: 'translateY(16px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' });
+      sheet.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { sheet.hidden = true; }; });
+      return sheet.querySelector('.msx-sheet-card');
+    };
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
+
+    const filesSheet = async (mode) => {
+      const card = openSheet(`<div class="msx-sheet-head"><strong>${mode === 'online' ? 'Online' : 'Offline'} Toolbox files</strong><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div><div class="msx-sheet-list">Loading…</div>`);
+      const listEl = card.querySelector('.msx-sheet-list');
+      try {
+        const files = mode === 'online' ? await listOnlineToolboxFiles() : listOfflineFiles();
+        listEl.innerHTML = files.length ? files.map(f => `<button type="button" data-pick="${esc(f.id)}"><span class="msx-file-icon">${icon('file')}</span><span><strong>${esc(f.name)}</strong><small>${esc(f.kind || 'Toolbox file')}</small></span></button>`).join('') : `<p class="msx-muted">No ${mode} Toolbox files yet.</p>`;
+        listEl.addEventListener('click', async (e) => {
+          const b = e.target.closest('[data-pick]');
+          if (!b) return;
+          const meta = files.find(f => f.id === b.dataset.pick);
+          try {
+            if (mode === 'online') {
+              const url = meta.storage_url || meta.payload?.url;
+              if (!url) throw new Error('This online file has no downloadable copy.');
+              await post(meta.name, 'file', { name: meta.name, size: meta.payload?.size || 0, type: meta.payload?.mimeType || meta.kind, url, ...(meta.payload?.packed ? { packed: true } : {}) });
+            } else await sendFile(new File([getOfflineFile(meta.id)?.text || ''], meta.name, { type: 'text/plain' }));
+            sheet.hidden = true;
+          } catch (err) { showToast(err.message, 'error'); }
+        });
+      } catch (err) { listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
+    };
+
+    const pollSheet = () => {
+      const card = openSheet(`<div class="msx-sheet-head"><strong>New poll</strong><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+        <form class="msx-poll-form"><label><span>Question</span><input name="question" maxlength="200" required placeholder="Ask the group…" autocomplete="off"></label>
+        <div class="msx-poll-inputs">${[1, 2].map(n => `<input name="option" maxlength="80" placeholder="Option ${n}" autocomplete="off">`).join('')}</div>
+        <button type="button" class="msx-link-btn" data-add>${icon('plus')} Add option</button>
+        <p class="msx-error" role="alert" hidden></p>
+        <div class="msx-sheet-actions"><button type="button" class="btn btn-secondary" data-close>Cancel</button><button type="submit" class="btn btn-primary">Send poll</button></div></form>`);
+      const f = card.querySelector('form'), opts = card.querySelector('.msx-poll-inputs'), err = card.querySelector('.msx-error'), add = card.querySelector('[data-add]');
+      card.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { sheet.hidden = true; }; });
+      f.question.focus();
+      add.onclick = () => { const n = opts.children.length; if (n >= 6) return; opts.insertAdjacentHTML('beforeend', `<input name="option" maxlength="80" placeholder="Option ${n + 1}" autocomplete="off">`); opts.lastElementChild.focus(); add.hidden = opts.children.length >= 6; };
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const q = f.question.value.trim(), options = [...opts.querySelectorAll('input')].map(i => i.value.trim()).filter(Boolean);
+        const fail = (t) => { err.textContent = t; err.hidden = false; };
+        if (!q) return fail('Write the question first.');
+        if (options.length < 2) return fail('Add at least two options.');
+        if (new Set(options.map(o => o.toLowerCase())).size !== options.length) return fail('Each option needs to be different.');
+        try { await post(q, 'poll', { question: q, options: options.map(text => ({ text, voters: [] })) }); sheet.hidden = true; refreshConversations(); }
+        catch (e2) { fail(/kind_check|violates check/i.test(e2.message) ? 'Polls need the latest Messages database update (supabase/messaging.sql).' : e2.message); }
+      };
+    };
+
+    const peopleSheet = async () => {
+      const card = openSheet(`<div class="msx-sheet-head"><div><strong>Add a person</strong><small>Everyone in this chat must agree</small></div><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
+        <label class="msx-search">${icon('search')}<input type="search" placeholder="Search people" autocomplete="off" aria-label="Search Toolbox users"></label><div class="msx-sheet-list"><p class="msx-muted">Start typing to find someone.</p></div>`);
+      const search = card.querySelector('input'), listEl = card.querySelector('.msx-sheet-list');
+      let members = [];
+      try { members = await listConversationParticipants(active.conversation_id); } catch { members = [{ id: user.id }, person(active)]; }
+      const have = new Set(members.map(m => m.id));
+      let t = 0;
+      search.oninput = () => {
+        clearTimeout(t);
+        const q = search.value.trim();
+        if (q.length < 2) { listEl.innerHTML = '<p class="msx-muted">Type at least two characters.</p>'; return; }
+        t = setTimeout(async () => {
+          try {
+            const people = (await searchToolboxUsers(q)).filter(p => !have.has(p.id));
+            listEl.innerHTML = people.length ? people.map(p => `<button type="button" data-person="${esc(p.id)}">${avatarMarkup(p, 36)}<span><strong>${esc(p.name)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span></button>`).join('') : '<p class="msx-muted">No one else found.</p>';
+            listEl.onclick = async (e) => {
+              const b = e.target.closest('[data-person]');
+              if (!b) return;
+              const p = people.find(x => x.id === b.dataset.person);
+              b.disabled = true;
+              try { await post(`Add ${p.name}`, 'participant_request', { target_id: p.id, target_name: p.name, approvals: [user.id], required_count: Math.max(2, members.length) }); sheet.hidden = true; }
+              catch (err) { b.disabled = false; showToast(err.message, 'error'); }
+            };
+          } catch (err) { listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
+        }, 220);
+      };
+      requestAnimationFrame(() => search.focus());
+    };
+
+    /* ---------------- search, typing, back ---------------- */
+
+    let searchTimer = 0;
+    const results = $('#msx-results');
+    $('#msx-search').addEventListener('input', (e) => {
+      clearTimeout(searchTimer);
+      const q = e.target.value.trim();
+      if (!q) { results.hidden = true; return; }
+      searchTimer = setTimeout(async () => {
+        results.hidden = false;
+        results.innerHTML = '<div class="msx-list-empty">Searching…</div>';
+        try {
+          const people = await searchToolboxUsers(q);
+          results.innerHTML = people.length ? people.map(p => `<button type="button" class="msx-conv" data-user="${esc(p.id)}">${avatarMarkup(p, 40)}<span class="msx-conv-text"><strong>${esc(p.name)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span></button>`).join('') : '<div class="msx-list-empty">No Toolbox users found.</div>';
+          results.onclick = async (ev) => {
+            const b = ev.target.closest('[data-user]');
+            if (!b) return;
+            const p = people.find(x => x.id === b.dataset.user);
+            const id = await startDirectConversation(p.id);
+            await refreshConversations();
+            results.hidden = true; $('#msx-search').value = '';
+            openConversation(conversations.find(x => x.conversation_id === id) || { conversation_id: id, ...Object.fromEntries(Object.entries(p).map(([k, v]) => [`other_${k}`, v])) });
+          };
+        } catch (err) { results.innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+      }, 260);
+    });
+    $('#msx-new').onclick = () => $('#msx-search').focus();
+    $('#msx-back').onclick = () => { root.classList.remove('has-chat'); };
+
+    const renderTyping = (ids) => {
+      $('#msx-typing').hidden = !ids.length;
+      $('#msx-typing-label').textContent = ids.length ? `${ids.slice(0, 2).map(id => names.get(id) || 'Someone').join(' and ')}${ids.length > 2 ? ' and others' : ''} ${ids.length === 1 ? 'is' : 'are'} typing…` : '';
+    };
+    const beginTyping = (id) => {
       typingSession?.close();
       typingSession = createTypingSession({
         ownId: user.id,
         isVisible: () => !document.hidden && !stopped && getCurrentUser()?.id === user.id,
-        publish: typing => getCurrentUser()?.id === user.id ? setMessageTyping(conversationId, typing) : Promise.resolve(),
-        read: () => listMessageTyping(conversationId),
-        onChange: ids => { if (!stopped && active?.conversation_id === conversationId) renderTyping(ids); },
+        publish: (typing) => (getCurrentUser()?.id === user.id ? setMessageTyping(id, typing) : Promise.resolve()),
+        read: () => listMessageTyping(id),
+        onChange: (ids) => { if (!stopped && active?.conversation_id === id) renderTyping(ids); },
       });
     };
 
-    const person = profile => ({ id:profile.other_id || profile.id, email:profile.other_email || profile.email, username:profile.other_username || profile.username, name:profile.other_name || profile.name, avatarUrl:profile.other_avatar_url || profile.avatarUrl, profilePicture:profile.other_profile_picture || profile.profilePicture });
-    const renderConversations = () => {
-      $('#messages-conversations').innerHTML = conversations.length ? conversations.map(item => { const p=person(item); return `<button class="messages-person ${active?.conversation_id===item.conversation_id?'active':''}" data-conversation="${item.conversation_id}">${avatarMarkup(p,42)}<span><strong>${esc(p.name || p.username)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span></button>`; }).join('') : `<div class="messages-list-empty">No conversations yet.<br>Search above to find someone.</div>`;
-      container.querySelectorAll('[data-conversation]').forEach(button => button.onclick=()=>openConversation(conversations.find(item=>item.conversation_id===button.dataset.conversation)));
-    };
-    // Results show as bars: each option's share of the votes, my choice ticked. Tapping my choice again takes the vote back.
-    const renderPoll = message => {
-      const pollState = message.payload || {};
-      const options = pollState.options || [];
-      const total = options.reduce((n, o) => n + (o.voters || []).length, 0);
-      const mine = options.some(o => (o.voters || []).includes(user.id));
-      return `<div class="message-poll" data-poll="${message.id}"><span class="message-poll-kicker">${icon('chart')} Poll</span><strong>${esc(pollState.question || 'Poll')}</strong><div>${options.map((option,index) => {
-        const voters = option.voters || []; const voted = voters.includes(user.id);
-        const pct = total ? Math.round((voters.length / total) * 100) : 0;
-        return `<button type="button" data-poll-option="${index}" class="${voted ? 'selected' : ''}" aria-pressed="${voted}" style="--p:${pct}%"><span class="mp-fill"></span><span class="mp-text">${voted ? icon('check') : ''}${esc(option.text)}</span><small>${total ? `${pct}% · ` : ''}${voters.length}</small></button>`;
-      }).join('')}</div><small class="message-poll-foot">${total} vote${total === 1 ? '' : 's'} · ${mine ? 'tap your choice to take it back' : 'tap an option to vote'}</small></div>`;
-    };
-    const renderParticipantRequest = message => {
-      const request = message.payload || {}; const approvals = request.approvals || []; const approved = approvals.includes(user.id);
-      return `<div class="message-participant-request" data-participant-request="${message.id}"><div><strong>Add ${esc(request.target_name || 'participant')}?</strong><small>Everyone currently in this chat must agree.</small></div><button type="button" ${approved ? 'disabled' : ''}>${approved ? 'Agreed' : 'Agree'} · ${approvals.length}/${request.required_count || '?'}</button></div>`;
-    };
-    const renderMessages = ({ initial = false, stickToBottom = true } = {}) => {
-      if (!active) return;
-      messagesFingerprint=JSON.stringify(messages.map(item=>[item.id,item.kind,item.body,item.payload,item.created_at]));
-      const previousHeight = stream.scrollHeight;
-      const previousTop = stream.scrollTop;
-      const wasNearBottom = previousHeight - previousTop - stream.clientHeight < 72;
-      const visibleMessages = messages.filter(message => message.kind !== 'game');
-      stream.innerHTML = visibleMessages.length ? visibleMessages.map(message => { const mine=message.sender_id===user.id; const content=message.kind==='file' ? `<a class="message-file" href="${esc(message.payload?.url)}" target="_blank" rel="noopener"${message.payload?.packed ? ` data-packed="1" data-name="${esc(message.payload?.name)}" data-type="${esc(message.payload?.type || '')}"` : ''} ${fileAttrs({ key: `msg:${message.id}`, name: message.payload?.name || message.body || 'file', type: message.payload?.type || '', size: message.payload?.size || 0, url: message.payload?.url, packed: !!message.payload?.packed, from: 'messaging', fromLabel: 'Messages', date: message.created_at })}><span>${icon('download')}</span><span><strong>${esc(message.payload?.name)}</strong><small>${fileSize(message.payload?.size||0)}</small></span></a>` : message.kind==='poll' ? renderPoll(message) : message.kind==='participant_request' ? renderParticipantRequest(message) : `<p>${esc(message.body).replace(/\n/g,'<br>')}</p>`; return `<div class="message-row ${mine?'mine':''}"><div class="message-bubble">${content}<time>${time(message.created_at)}</time></div></div>`; }).join('') : `<div class="messages-empty"><span>${icon('message')}</span><h3>Start the conversation</h3><p>Messages disappear 24 hours after they are sent.</p></div>`;
-      stream.classList.toggle('messages-stream-settled', !initial);
-      if (initial || (stickToBottom && wasNearBottom)) stream.scrollTop=stream.scrollHeight;
-      else stream.scrollTop=previousTop + (stream.scrollHeight - previousHeight);
-      container.querySelectorAll('[data-poll-option]').forEach(button => button.onclick=async()=>{
-        const card=button.closest('[data-poll]'); const msg=messages.find(m=>m.id===card.dataset.poll); if(!msg||card.dataset.busy)return;
-        const index=Number(button.dataset.pollOption); const before=msg.payload;
-        const had=(before.options?.[index]?.voters||[]).includes(user.id);
-        // Show the vote at once; the server's answer (with everyone else's votes) replaces it.
-        msg.payload={...before,options:(before.options||[]).map((o,i)=>({...o,voters:[...(o.voters||[]).filter(id=>id!==user.id),...(i===index&&!had?[user.id]:[])]}))};
-        renderMessages({stickToBottom:false});
-        try{ msg.payload=await votePoll(msg.id,index,before); }
-        catch(error){ msg.payload=before; alert(error.message); }
-        renderMessages({stickToBottom:false});
-      });
-      container.querySelectorAll('[data-participant-request] button').forEach(button => button.onclick=async()=>{ button.disabled=true; try{await approveParticipantRequest(button.closest('[data-participant-request]').dataset.participantRequest);await refreshMessages();await refreshConversations();}catch(error){button.disabled=false;alert(error.message);}});
-    };
-    const refreshMessages = async ({ initial = false } = {}) => { if(!active||stopped)return; const conversationId=active.conversation_id; try { const next=await listMessages(conversationId); if(!active||active.conversation_id!==conversationId)return; const fingerprint=JSON.stringify(next.map(item=>[item.id,item.kind,item.body,item.payload,item.created_at])); if(fingerprint===messagesFingerprint)return; messages=next;messagesFingerprint=fingerprint;renderMessages({initial,stickToBottom:true}); } catch(error){ if(initial)stream.innerHTML=`<div class="messages-error">${esc(error.message)}</div>`; } };
-    const openConversation = async item => { const changed=active?.conversation_id!==item.conversation_id; window.dispatchEvent(new CustomEvent('toolbox:conversation-open',{detail:{id:item.conversation_id}})); active=item;if(changed){messages=[];messagesFingerprint='';stream.classList.remove('messages-stream-settled');} const p=person(item); $('#messages-chat-person').innerHTML=`${avatarMarkup(p,36)}<span><strong>${esc(p.name||p.username)}</strong><small>@${esc(p.username||'toolbox-user')}</small></span>`; form.hidden=false; sidebar.classList.add('has-chat'); renderConversations(); await NotificationEngine.clearConversation(item.conversation_id);await refreshMessages({initial:changed}); input.focus(); };
-    const refreshConversations = async () => { try { const next=await listConversations();const fingerprint=JSON.stringify(next);if(fingerprint!==conversationsFingerprint){conversations=next;conversationsFingerprint=fingerprint;renderConversations();} if(active){active=conversations.find(i=>i.conversation_id===active.conversation_id)||active;} } catch(error){ if(!conversations.length)$('#messages-conversations').innerHTML=`<div class="messages-error">${esc(error.message)}</div>`; } };
-    let searchTimer=0;
-    $('#messages-search').oninput = event => { clearTimeout(searchTimer); const q=event.target.value.trim(); if(!q){results.hidden=true;return;} searchTimer=setTimeout(async()=>{ results.hidden=false; results.innerHTML='<div class="messages-list-empty">Searching…</div>'; try { const users=await searchToolboxUsers(q); results.innerHTML=users.length?users.map(p=>`<button class="messages-person" data-user="${p.id}">${avatarMarkup(p,38)}<span><strong>${esc(p.name)}</strong><small>@${esc(p.username||'toolbox-user')}</small></span></button>`).join(''):'<div class="messages-list-empty">No Toolbox users found.</div>'; results.querySelectorAll('[data-user]').forEach(button=>button.onclick=async()=>{ const p=users.find(x=>x.id===button.dataset.user); const id=await startDirectConversation(p.id); await refreshConversations(); const item=conversations.find(x=>x.conversation_id===id)||{conversation_id:id,...Object.fromEntries(Object.entries(p).map(([k,v])=>[`other_${k}`,v]))}; results.hidden=true; $('#messages-search').value=''; openConversation(item); }); } catch(error){results.innerHTML=`<div class="messages-error">${esc(error.message)}</div>`;} },260); };
-    $('#messages-new').onclick=()=>$('#messages-search').focus(); $('#messages-back').onclick=()=>sidebar.classList.remove('has-chat');
-    form.onsubmit=async event=>{event.preventDefault(); if(!active||!input.value.trim())return; const value=input.value; input.value=''; try{messages.push(await sendMessage(active.conversation_id,value));await NotificationEngine.clearConversation(active.conversation_id);renderMessages();await refreshConversations();}catch(error){input.value=value;alert(error.message);}};
-    input.onkeydown=event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();form.requestSubmit();}};
-    const plusButton=$('#messages-attach'), actionMenu=$('#messages-action-menu'), sourceMenu=$('#messages-file-source'), picker=$('#messages-picker');
-    const closeActions=()=>{actionMenu.hidden=true;sourceMenu.hidden=true;plusButton.classList.remove('open');plusButton.setAttribute('aria-expanded','false');};
-    const toggleActions=()=>{const opening=actionMenu.hidden;closeActions();if(opening){actionMenu.hidden=false;plusButton.classList.add('open');plusButton.setAttribute('aria-expanded','true');actionMenu.querySelector('button')?.focus();}};
-    plusButton.onclick=toggleActions;
-    // Packed shares (see transfer-pack.js) are unpacked here and saved under their real name.
-    stream.addEventListener('click',async event=>{const link=event.target.closest('a.message-file[data-packed]');if(!link)return;event.preventDefault();link.classList.add('is-loading');try{const {fetchTransfer}=await import('../lib/transfer-pack.js');const blob=await fetchTransfer(link.href,{type:link.dataset.type});const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download=link.dataset.name||'file';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);}catch(error){alert(error.message);}finally{link.classList.remove('is-loading');}});
-    const sendSelectedFile=async file=>{if(!file||!active)return;const payload=await uploadMessageFile(file);messages.push(await sendMessage(active.conversation_id,file.name,'file',payload));renderMessages();};
-    $('#messages-file').onchange=async event=>{try{await sendSelectedFile(event.target.files[0]);}catch(error){alert(error.message);}event.target.value='';};
-    $('#messages-media').onchange=async event=>{try{await sendSelectedFile(event.target.files[0]);}catch(error){alert(error.message);}event.target.value='';};
-    const showFilePicker=async mode=>{
-      picker.hidden=false;picker.innerHTML='<div class="messages-picker-card"><div class="messages-picker-head"><strong>Select a file</strong><button type="button" aria-label="Close">'+icon('x')+'</button></div><div class="messages-picker-list">Loading…</div></div>';
-      picker.querySelector('.messages-picker-head button').onclick=()=>{picker.hidden=true;};
-      try{
-        const files=mode==='online' ? await listOnlineToolboxFiles() : listOfflineFiles();
-        const listEl=picker.querySelector('.messages-picker-list');
-        listEl.innerHTML=files.length ? files.map(file=>`<button type="button" data-picker-file="${esc(file.id)}" ${fileAttrs(mode==='online' ? { key: `online:${file.id}`, name: file.name, type: file.payload?.mimeType || '', size: file.payload?.size || file.payload?.bytes || 0, url: file.storage_url || file.payload?.url, packed: !!file.payload?.packed, from: 'messaging', fromLabel: 'Toolbox Files (online)' } : { key: `offline:${file.id}`, name: file.name, text: getOfflineFile(file.id)?.text ?? '', from: 'messaging', fromLabel: 'Toolbox Files' })}><span>${icon('file')}</span><span><strong>${esc(file.name)}</strong><small>${esc(file.kind||'Toolbox file')}</small></span></button>`).join('') : `<p>No ${mode} Toolbox files are available.</p>`;
-        listEl.querySelectorAll('[data-picker-file]').forEach(button=>button.onclick=async()=>{const meta=files.find(file=>file.id===button.dataset.pickerFile);try{if(mode==='online'){const url=meta.storage_url||meta.payload?.url;if(!url)throw new Error('This online file has no downloadable copy.');messages.push(await sendMessage(active.conversation_id,meta.name,'file',{name:meta.name,size:meta.payload?.size||0,type:meta.payload?.mimeType||meta.kind,url,...(meta.payload?.packed?{packed:true}:{})}));}else{const saved=getOfflineFile(meta.id);const file=new File([saved?.text||''],meta.name,{type:'text/plain'});await sendSelectedFile(file);}picker.hidden=true;renderMessages();}catch(error){alert(error.message);}});
-      }catch(error){picker.querySelector('.messages-picker-list').innerHTML=`<p>${esc(error.message)}</p>`;}
-    };
-    actionMenu.querySelector('[data-message-action="media"]').onclick=()=>{closeActions();$('#messages-media').click();};
-    actionMenu.querySelector('[data-message-action="files"]').onclick=()=>{sourceMenu.hidden=!sourceMenu.hidden;};
-    sourceMenu.querySelectorAll('[data-file-source]').forEach(button=>button.onclick=()=>{const mode=button.dataset.fileSource;closeActions();showFilePicker(mode);});
-    // Polls: a composer with a question and 2 to 6 options.
-    actionMenu.querySelector('[data-message-action="poll"]').onclick=()=>{
-      closeActions(); if(!active)return;
-      picker.hidden=false;
-      picker.innerHTML=`<div class="messages-picker-card msg-poll-composer"><div class="messages-picker-head"><strong>Create a poll</strong><button type="button" data-close aria-label="Close">${icon('x')}</button></div>
-        <form class="msg-poll-form"><label class="msg-poll-q"><span>Question</span><input name="question" maxlength="200" required placeholder="Ask the group…" autocomplete="off"></label>
-        <div class="msg-poll-opts">${[1,2].map(n=>`<input name="option" maxlength="80" placeholder="Option ${n}" autocomplete="off">`).join('')}</div>
-        <button type="button" class="msg-poll-add" data-add-option>${icon('plus')}<span>Add option</span></button>
-        <p class="msg-poll-error" role="alert" hidden></p>
-        <div class="msg-poll-actions"><button type="button" class="btn btn-secondary" data-close>Cancel</button><button type="submit" class="btn btn-primary">Send poll</button></div></form></div>`;
-      const form=picker.querySelector('form'), opts=picker.querySelector('.msg-poll-opts'), err=picker.querySelector('.msg-poll-error'), add=picker.querySelector('[data-add-option]');
-      picker.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{picker.hidden=true;});
-      form.question.focus();
-      add.onclick=()=>{ const n=opts.children.length; if(n>=6)return; opts.insertAdjacentHTML('beforeend',`<input name="option" maxlength="80" placeholder="Option ${n+1}" autocomplete="off">`); opts.lastElementChild.focus(); add.hidden=opts.children.length>=6; };
-      form.onsubmit=async event=>{
-        event.preventDefault();
-        const question=form.question.value.trim();
-        const options=[...opts.querySelectorAll('input')].map(i=>i.value.trim()).filter(Boolean);
-        const unique=[...new Set(options.map(o=>o.toLowerCase()))];
-        const fail=text=>{err.textContent=text;err.hidden=false;};
-        if(!question)return fail('Write the question first.');
-        if(options.length<2)return fail('Add at least two options.');
-        if(unique.length!==options.length)return fail('Each option needs to be different.');
-        const submit=form.querySelector('[type="submit"]'); submit.disabled=true;
-        try{ messages.push(await sendMessage(active.conversation_id,question,'poll',{question,options:options.map(text=>({text,voters:[]}))})); picker.hidden=true; renderMessages(); await refreshConversations(); }
-        catch(error){ submit.disabled=false; fail(/kind_check|violates check/i.test(error.message)?'Polls need the latest Messages database update (supabase/messaging.sql).':error.message); }
-      };
-    };
-    actionMenu.querySelector('[data-message-action="participant"]').onclick=async()=>{
-      closeActions();if(!active)return;
-      picker.hidden=false;picker.innerHTML=`<div class="messages-picker-card"><div class="messages-picker-head"><div><strong>Add a participant</strong><small>Search Toolbox by name or username</small></div><button type="button" aria-label="Close">${icon('x')}</button></div><div class="messages-participant-search"><span>${icon('search')}</span><input type="search" placeholder="Search people" autocomplete="off" aria-label="Search Toolbox users"></div><div class="messages-picker-list"><p>Start typing to find someone.</p></div></div>`;
-      const search=picker.querySelector('input'),listEl=picker.querySelector('.messages-picker-list');let inviteTimer=0,participants=[];
-      picker.querySelector('.messages-picker-head button').onclick=()=>{clearTimeout(inviteTimer);picker.hidden=true;};
-      try{participants=await listConversationParticipants(active.conversation_id);}catch{const p=person(active);participants=[{id:user.id},p].filter(item=>item.id);}
-      const existing=new Set(participants.map(item=>item.id));
-      const renderPeople=users=>{const choices=users.filter(item=>!existing.has(item.id));listEl.innerHTML=choices.length?choices.map(profile=>`<button type="button" data-participant="${profile.id}">${avatarMarkup(profile,38)}<span><strong>${esc(profile.name)}</strong><small>@${esc(profile.username||'toolbox-user')}</small></span></button>`).join(''):'<p>No eligible users found.</p>';listEl.querySelectorAll('[data-participant]').forEach(button=>button.onclick=async()=>{const target=choices.find(item=>item.id===button.dataset.participant);button.disabled=true;try{const sent=await sendMessage(active.conversation_id,`Add ${target.name}`,'participant_request',{target_id:target.id,target_name:target.name,approvals:[user.id],required_count:Math.max(2,participants.length)});messages.push(sent);messagesFingerprint='';picker.hidden=true;renderMessages();}catch(error){button.disabled=false;listEl.innerHTML=`<div class="messages-error">${esc(error.message)}</div>`;}});};
-      search.oninput=()=>{clearTimeout(inviteTimer);const query=search.value.trim();if(query.length<2){listEl.innerHTML='<p>Type at least two characters.</p>';return;}listEl.innerHTML='<div class="messages-list-empty">Searching…</div>';inviteTimer=setTimeout(async()=>{try{renderPeople(await searchToolboxUsers(query));}catch(error){listEl.innerHTML=`<div class="messages-error">${esc(error.message)}</div>`;}},220);};
-      requestAnimationFrame(()=>search.focus());
-    };
-    const outsideHandler=event=>{if(!event.target.closest('.messages-action-wrap'))closeActions();};document.addEventListener('pointerdown',outsideHandler);
-    actionMenu.onkeydown=event=>{const items=[...actionMenu.querySelectorAll('[role="menuitem"]')];const index=items.indexOf(document.activeElement);if(event.key==='Escape'){closeActions();plusButton.focus();}if(event.key==='ArrowDown'){event.preventDefault();items[(index+1)%items.length].focus();}if(event.key==='ArrowUp'){event.preventDefault();items[(index-1+items.length)%items.length].focus();}};
-    refreshConversations().then(()=>{if(conversationId){const target=conversations.find(item=>item.conversation_id===conversationId);if(target)openConversation(target);}}); poll=setInterval(()=>{refreshConversations();refreshMessages();},5000);
-    this._cleanup=()=>{stopped=true;clearInterval(poll);clearTimeout(searchTimer);document.removeEventListener('pointerdown',outsideHandler);};
+    refreshConversations().then(() => {
+      if (conversationId) openConversation(conversations.find(c => c.conversation_id === conversationId));
+    });
+    const poll = setInterval(() => { refreshConversations(); refreshMessages(); }, 5000);
+    this._cleanup = () => { stopped = true; clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
   },
-  destroy(){this._cleanup?.();this._cleanup=null;}
+
+  emptyHtml(inChat = false, keep = null) {
+    return inChat
+      ? `<div class="msx-empty"><span>${icon('message')}</span><h3>Say hello</h3><p>${esc(keep?.note || '')} Type @assistant to bring the Assistant in.</p></div>`
+      : `<div class="msx-empty"><span>${icon('message')}</span><h3>Your chats</h3><p>Pick a chat, or search for anyone on Toolbox. Links, numbers and emails become tappable, and the Assistant can join any chat.</p></div>`;
+  },
+
+  destroy() { this._cleanup?.(); this._cleanup = null; },
 };

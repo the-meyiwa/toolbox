@@ -464,7 +464,7 @@ function mountLab(container) {
     el.suggest.innerHTML = `
       <span>${added ? 'Added the rest. ' : ''}<strong>${esc(what)}</strong> isn’t in the model library yet.</span>
       <button type="button" class="lab-link" data-suggest="online" data-q="${esc(missing[0])}">${svg(I.globe, 14)}Search free online models</button>
-      <button type="button" class="lab-link" data-suggest="assistant" data-q="${esc(what)}">${svg(I.spark, 14)}Ask the Assistant to build it</button>
+      <button type="button" class="lab-link" data-needs-account data-suggest="assistant" data-q="${esc(what)}">${svg(I.spark, 14)}Ask the Assistant to build it</button>
       <button type="button" class="lab-ib lab-ib-sm" data-suggest="close" aria-label="Dismiss">${svg(I.close, 14)}</button>`;
     el.suggest.hidden = false;
   }

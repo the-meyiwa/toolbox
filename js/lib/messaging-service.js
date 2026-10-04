@@ -50,12 +50,13 @@ export async function listMessageTyping(conversationId) {
   return request(`toolbox_message_typing?conversation_id=eq.${encodeURIComponent(conversationId)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=user_id,expires_at&limit=100`);
 }
 
-export async function sendMessage(conversationId, body, kind = 'text', payload = {}) {
+/** expiresAt: when it disappears online (at most 24 hours away; see messaging/archive.js). */
+export async function sendMessage(conversationId, body, kind = 'text', payload = {}, { expiresAt } = {}) {
   const { user } = context();
   const text = String(body || '').trim();
   if (text.length > MESSAGE_MAX_LENGTH) throw new Error(`Messages can be up to ${MESSAGE_MAX_LENGTH.toLocaleString()} characters.`);
   if (!text && kind === 'text') throw new Error('Write a message first.');
-  const rows = await request('toolbox_messages?select=*', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ conversation_id: conversationId, sender_id: user.id, body: text, kind, payload }) });
+  const rows = await request('toolbox_messages?select=*', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ conversation_id: conversationId, sender_id: user.id, body: text, kind, payload, ...(expiresAt ? { expires_at: expiresAt } : {}) }) });
   return rows[0];
 }
 

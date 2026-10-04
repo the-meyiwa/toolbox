@@ -181,7 +181,7 @@ export function getVisibleTools({ isMobile = (typeof window !== 'undefined' && w
   const user = getCurrentUser();
   return TOOLS.filter(t => {
     if (t.hidden) return false;
-    if (!user && t.id === 'assistant') return false;
+    if (!user && t.account) return false;   // the Assistant and tools built on it need an account
     if (!user && isMobile && t.id === 'code-playground') return false;
     if (user && t.id === 'file-drop') return false;
     return true;
@@ -194,7 +194,7 @@ function renderGrid(originalList, { query = '', noResult = false } = {}) {
   const source = originalList || getVisibleTools({ isMobile });
   const list = source.filter(t => {
     if (t.hidden) return false;
-    if (!user && t.id === 'assistant') return false;
+    if (!user && t.account) return false;   // the Assistant and tools built on it need an account
     if (!user && isMobile && t.id === 'code-playground') return false;
     if (user && t.id === 'file-drop') return false;
     return true;
@@ -567,7 +567,9 @@ function teardownTool() {
 async function openTool(id, routeState = {}) {
   const tool = BY_ID.get(id);
   
-  if (id === 'assistant' && !getCurrentUser()) {
+  // The Assistant, and the tools built on it (Messages, Mind, Automations), need an account:
+  // signed out, a link to one goes home and asks the person to sign in.
+  if (tool?.account && !getCurrentUser()) {
     window.location.hash = '';
     showPage('home');
     openAccountModal();
@@ -1043,11 +1045,15 @@ renderHomeAssistantBanner();
 // must not rebuild the page: a refresh in the middle of a reply used to reopen the Assistant on
 // a new chat, and the reply then arrived only as a notification.
 let authUserId = getCurrentUser()?.id || null;
+const reflectSignedIn = () => document.documentElement.classList.toggle('tb-signed-out', !getCurrentUser());
+reflectSignedIn();
 window.addEventListener('toolbox:authchange', () => {
   updateSearchPlaceholder();
+  reflectSignedIn();
   const nextId = getCurrentUser()?.id || null;
   if (nextId === authUserId) return;
   authUserId = nextId;
+  if (!nextId && currentPage === 'tool' && currentToolObj?.account) window.location.hash = '#home';
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   renderGrid(getVisibleTools({ isMobile }));
   renderHomeAssistantBanner();
@@ -1086,6 +1092,7 @@ if (homeHeroInput && homeHeroDropdown) {
     for (const t of heroTools) items.push({ key: `tool:${t.id}`, title: t.name, hint: t.description, icon: t.icon, href: `#${t.id}`, tool: t });
     const ask = { key: 'ask', title: 'Ask Assistant', hint: `“${q.length > 60 ? `${q.slice(0, 60)}…` : q}”: answered here, over this page`, icon: ASK_ICON, kind: 'ai' };
     // A question goes to the Assistant first; a job description finds tools first.
+    if (!getCurrentUser()) return items;   // the Assistant needs an account
     if (detectAiIntent(q) || !heroTools.length) items.unshift(ask); else items.push(ask);
     return items;
   }

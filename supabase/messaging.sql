@@ -33,6 +33,9 @@ create table if not exists public.toolbox_messages (
 );
 alter table public.toolbox_messages drop constraint if exists toolbox_messages_kind_check;
 alter table public.toolbox_messages add constraint toolbox_messages_kind_check check (kind in ('text','file','game','poll','participant_request'));
+-- Messages live online for 24 hours at most (people may choose less; "Forever" is kept on their own device).
+alter table public.toolbox_messages drop constraint if exists toolbox_messages_expiry_check;
+alter table public.toolbox_messages add constraint toolbox_messages_expiry_check check (expires_at <= created_at + interval '24 hours 5 minutes') not valid;
 create index if not exists toolbox_messages_conversation_created on public.toolbox_messages(conversation_id,created_at);
 alter table public.toolbox_conversations enable row level security;
 alter table public.toolbox_conversation_members enable row level security;

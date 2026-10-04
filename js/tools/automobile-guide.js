@@ -1208,7 +1208,7 @@ export default {
       (comp.accuracyNote?`<p class="ag-asset-note ag-accuracy-note">${escape(comp.accuracyNote)}</p>`:'')+
       sources+
       (!comp.description&&!comp.purpose?'<p class="ag-asset-note">No component description was supplied with this asset.</p>':'')+
-      '<button type="button" class="ag-btn-assistant" data-ask-component>Copy context for Assistant</button>';
+      '<button type="button" class="ag-btn-assistant" data-needs-account data-ask-component>Copy context for Assistant</button>';
     content.setAttribute('aria-live','polite');
   },
 

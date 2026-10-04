@@ -1199,6 +1199,7 @@ export const TOOLS = [
   },
   {
     id: 'automations',
+    account: true,      // uses the Assistant or your account: hidden when signed out
     name: 'Automations',
     description: 'Recipes that run on their own: daily briefings, recurring reminders, weekly notes and tool runs on a schedule',
     category: 'everyday',
@@ -1839,6 +1840,7 @@ export const TOOLS = [
   },
   {
     id: 'assistant',
+    account: true,      // uses the Assistant or your account: hidden when signed out
     name: 'Assistant',
     badge: 'Beta',
     description: 'Intelligent AI assistant capable of multi-turn conversation, in-chat file processing, and browser tool execution',
@@ -1854,8 +1856,9 @@ export const TOOLS = [
   },
   {
     id: 'messaging',
+    account: true,      // uses the Assistant or your account: hidden when signed out
     name: 'Messaging',
-    description: 'Real-time direct messaging, channels, code snippet sharing, and file handoffs',
+    description: 'Private chats with tappable links and numbers, link previews, polls, files and the Assistant',
     category: 'everyday',
     secondary: ['developer', 'business'],
     keywords: ['messaging', 'messages', 'chat', 'direct chat', 'conversation', 'talk', 'channels', 'realtime', 'discussion'],
@@ -1884,6 +1887,7 @@ export const TOOLS = [
   },
   {
     id: 'mind',
+    account: true,      // uses the Assistant or your account: hidden when signed out
     name: 'Mind',
     description: 'Explore your people, ideas and memories through rooms and connections',
     category: 'everyday',

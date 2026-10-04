@@ -20,26 +20,22 @@ test('Messaging Features: Super-expanded Messaging Tool elements', async () => {
   
   messagingModule.render(container);
 
-  assert.ok(container.querySelector('#messages-search'), 'Must have account directory search');
-  assert.ok(container.querySelector('#messages-attach'), 'Must have file sharing');
-  assert.equal(container.querySelector('#messages-game'), null, 'removed game action must not reappear');
-  assert.ok(container.querySelector('#messages-compose'), 'Must have the conversation composer');
-  assert.deepEqual(
-    [...container.querySelectorAll('[data-message-action]')].map(button => button.dataset.messageAction),
-    ['poll', 'media', 'files', 'participant'],
-    'The animated add menu must expose all four collaboration actions'
-  );
-  assert.deepEqual([...container.querySelectorAll('[data-file-source]')].map(button => button.dataset.fileSource), ['online', 'offline']);
+  assert.ok(container.querySelector('#msx-search'), 'Must have account directory search');
+  assert.ok(container.querySelector('#msx-plus'), 'Must have the add menu (polls, files, people, the Assistant)');
+  assert.ok(container.querySelector('#msx-compose'), 'Must have the conversation composer');
+  const source = fs.readFileSync(path.resolve('js/tools/messaging.js'), 'utf8');
+  for (const label of ['Ask the Assistant', 'Poll', 'Photo, video or audio', 'Toolbox file', 'Online files', 'Offline files', 'Add a person']) assert.ok(source.includes(`'${label}'`), label);
+  assert.doesNotMatch(source, /msx-game|'Game'/, 'removed game action must not reappear');
 
   messagingModule.destroy();
 });
 
 test('Messaging Features: background refreshes preserve reading position and participant search is inline', () => {
   const source = fs.readFileSync(path.resolve('js/tools/messaging.js'), 'utf8');
-  assert.match(source, /Search Toolbox by name or username/);
-  assert.match(source, /messagesFingerprint/);
-  assert.match(source, /wasNearBottom/);
-  assert.match(source, /previousTop \+ \(stream\.scrollHeight - previousHeight\)/);
+  assert.match(source, /Search Toolbox users/);
+  assert.match(source, /fingerprint/);
+  assert.match(source, /const near = /);
+  assert.match(source, /prevTop \+ \(stream\.scrollHeight - prevH\)/);
   assert.doesNotMatch(source, /title:'Add a participant'/);
 });
 

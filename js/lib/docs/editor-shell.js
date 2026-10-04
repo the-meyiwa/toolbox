@@ -65,7 +65,7 @@ export function mountShell(container, opts) {
           <span class="dx-status" aria-live="polite"></span>
         </div>
         <div class="dx-actions">
-          <button type="button" class="btn btn-ghost btn-sm dx-ask" data-dx="ask" title="Ask Assistant about this file or your selection">${ASK_ICON}<span>Ask Assistant</span></button>
+          <button type="button" class="btn btn-ghost btn-sm dx-ask" data-needs-account data-dx="ask" title="Ask Assistant about this file or your selection">${ASK_ICON}<span>Ask Assistant</span></button>
           <span class="dx-sep" aria-hidden="true"></span>
           <button type="button" class="btn btn-ghost btn-sm" data-dx="new" title="New">${icon(ICONS.new)}<span>New</span></button>
           <label class="btn btn-ghost btn-sm dx-open" title="Open a file from this device">${icon(ICONS.open)}<span>Open</span><input type="file" accept="${esc(opts.accept)}" hidden></label>

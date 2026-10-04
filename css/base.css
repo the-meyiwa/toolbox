@@ -455,6 +455,8 @@ svg { flex-shrink: 0; }
 
 /* ---------- Utilities ---------- */
 .hidden, [hidden] { display: none !important; }
+/* Signed out: the Assistant's buttons inside other tools are left out (it needs an account). */
+html.tb-signed-out [data-needs-account] { display: none !important; }
 .hide-mobile { display: inline; }
 kbd {
   display: inline-flex; align-items: center; justify-content: center;

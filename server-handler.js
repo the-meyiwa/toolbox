@@ -14,6 +14,7 @@ import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from 
 import { handleMail } from './server-mail.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
 import { handleBrowserRequest } from './server-browser-routes.js';
+import { linkPreview } from './server-link-preview.js';
 import { isBlockedHost, parseWebPage } from './js/lib/web-scraper-engine.js';
 import { fetchPublicUrl, isAllowedRequestOrigin, isLocalDevelopmentRequest, privateResponseHeaders } from './server-security.js';
 import {
@@ -76,7 +77,7 @@ function isAllowedOrigin(origin, request) {
 const ANON_PROXY = { perAddress: 30, total: 300, windowMs: 60_000 };
 const anonByAddress = new Map();
 let anonTotal = [];
-const PROXY_ROUTES = new Set(['/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary']);
+const PROXY_ROUTES = new Set(['/api/link-preview', '/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary']);
 
 function callerAddress(request) {
   const forwarded = String(request.headers['cf-connecting-ip'] || request.headers['x-real-ip'] || String(request.headers['x-forwarded-for'] || '').split(',')[0] || '').trim();
@@ -587,6 +588,20 @@ export async function handleApiRequest(request, response) {
   // --- Toolbox Mail Client API (server-mail.js) ---
   if (url.pathname.startsWith('/api/mail/')) return handleMail(request, response, url);
   if (url.pathname.startsWith('/api/maps/')) return handleMaps(request, response, url);
+
+  // --- Link previews for Messages ---
+  if (url.pathname === '/api/link-preview' && request.method === 'GET') {
+    if (!(await proxyAllowed(request, response))) return true;
+    try {
+      const data = await linkPreview(url.searchParams.get('url'));
+      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=3600' });
+      response.end(JSON.stringify({ success: true, ...data }));
+    } catch (err) {
+      response.writeHead(err.status || 200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ success: false, error: err.message || 'No preview.' }));
+    }
+    return true;
+  }
 
   // --- The Assistant's live browser (a real Chromium over CDP) ---
   if (url.pathname.startsWith('/api/browser/')) return handleBrowserRequest(request, response, url);

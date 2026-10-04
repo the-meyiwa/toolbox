@@ -411,7 +411,7 @@ export default {
         ? `<h4>Landmarks near the destination</h4><ul class="mp-marks">${c.destinationLandmarks.map(l => `<li><b>${esc(l.name)}</b> <span class="mp-dim">${esc(l.kind)} · ${formatDistance(l.m)} ${esc(l.dir)}</span></li>`).join('')}</ul>`
         : '';
       return `${board}${lines}<h4>Roads in order</h4><ol class="mp-segs">${segs}</ol>${marks}
-        <button type="button" class="mp-btn" data-act="ask">${ASK_ICON}<span>Ask Assistant for local directions</span></button>`;
+        <button type="button" class="mp-btn" data-needs-account data-act="ask">${ASK_ICON}<span>Ask Assistant for local directions</span></button>`;
     };
 
     const askAboutRoute = (d) => {

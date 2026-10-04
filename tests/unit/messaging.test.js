@@ -38,13 +38,14 @@ test('Messaging Tool: renders sidebar, message stream, and composer', async () =
 
   tool.render(container);
 
-  assert.ok(container.querySelector('#msg-sidebar'), 'Must render #msg-sidebar');
-  assert.ok(container.querySelector('#messages-search'), 'Must render search input');
-  assert.ok(container.querySelector('#messages-conversations'), 'Must render conversations list');
-  assert.ok(container.querySelector('#messages-stream'), 'Must render message stream');
-  assert.ok(container.querySelector('#messages-input'), 'Must render message textarea');
-  assert.ok(container.querySelector('.messages-send'), 'Must render send button');
-  assert.ok(container.querySelector('#messages-attach'), 'Must render attachment button');
+  assert.ok(container.querySelector('.msx-side'), 'Must render the chats sidebar');
+  assert.ok(container.querySelector('#msx-search'), 'Must render search input');
+  assert.ok(container.querySelector('#msx-list'), 'Must render conversations list');
+  assert.ok(container.querySelector('#msx-stream'), 'Must render message stream');
+  assert.ok(container.querySelector('#msx-input'), 'Must render message textarea');
+  assert.ok(container.querySelector('.msx-send'), 'Must render send button');
+  assert.ok(container.querySelector('#msx-plus'), 'Must render the add button');
+  assert.ok(container.querySelector('#msx-keep'), 'Must render how long the chat is kept');
 
   // Verify zero technical jargon in initial UI
   const text = container.textContent.toLowerCase();

@@ -214,7 +214,7 @@ export async function quickLook(ref) {
       <div class="sv-modal-foot">
         <span class="sv-kbd-hint"><kbd>Space</kbd> or <kbd>Esc</kbd> to close</span>
         <span class="tb-ql-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-ql="ask">${icon('sparkle')}<span>Ask Assistant</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" data-needs-account data-ql="ask">${icon('sparkle')}<span>Ask Assistant</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="save">${icon('save')}<span>Save to Files</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="download">${icon('download')}<span>Download</span></button>
           ${top ? `<button type="button" class="btn btn-primary btn-sm" data-ql="open">${icon('external')}<span>Open in ${esc(top.name)}</span></button>` : ''}

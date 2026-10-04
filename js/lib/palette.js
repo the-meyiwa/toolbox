@@ -164,7 +164,7 @@ function collect(query) {
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   const availableTools = TOOLS.filter(t => {
     if (t.hidden) return false;
-    if (!user && t.id === 'assistant') return false;
+    if (!user && t.account) return false;
     if (!user && isMobile && t.id === 'code-playground') return false;
     if (user && t.id === 'file-drop') return false;
     return true;
@@ -173,7 +173,7 @@ function collect(query) {
   const toolRows = (q
     ? search(q, availableTools, { labels: CATEGORY_LABELS }).results.map(r => r.tool)
     : popular(6).filter(t => {
-        if (!user && t.id === 'assistant') return false;
+        if (!user && t.account) return false;
         if (!user && isMobile && t.id === 'code-playground') return false;
         if (user && t.id === 'file-drop') return false;
         return true;

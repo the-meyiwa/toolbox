@@ -837,7 +837,7 @@ export function getToolsForFile(file) {
     if (!toolOrId) return;
     const tool = typeof toolOrId === 'string' ? BY_ID.get(toolOrId) : toolOrId;
     if (tool && tool.id && !seen.has(tool.id)) {
-      if (!user && tool.id === 'assistant') return;
+      if (!user && tool.account) return;
       if (!user && isMobile && tool.id === 'code-playground') return;
       if (user && tool.id === 'file-drop') return;
       seen.add(tool.id);
@@ -955,7 +955,7 @@ function renderDetailPane(selected) {
         ` : '<span></span>'}
         <div class="sv-detail-actions">
           <button type="button" class="sv-icon-btn" data-act="quicklook" title="Quick Look (Space)" aria-label="Quick Look preview">${ICONS.expand}</button>
-          <button type="button" class="sv-icon-btn" data-act="ask-assistant" data-file-path="${escapeHtml(selected.path || '')}" title="Ask Assistant about this file" aria-label="Ask Assistant about this file">${ASK_ICON}</button>
+          <button type="button" class="sv-icon-btn" data-needs-account data-act="ask-assistant" data-file-path="${escapeHtml(selected.path || '')}" title="Ask Assistant about this file" aria-label="Ask Assistant about this file">${ASK_ICON}</button>
           ${isZip ? `<button type="button" class="sv-icon-btn" data-act="extract-archive" data-file-path="${escapeHtml(selected.path)}" title="Extract here" aria-label="Extract archive">${ICONS.zip}</button>` : ''}
           ${top ? `
             <div class="sv-open-split">

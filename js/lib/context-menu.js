@@ -71,6 +71,20 @@ if (typeof window !== 'undefined' && !window.__toolboxNativeMenuGuard) {
  * @param {string} [options.title] - Optional header title
  * @param {Array<Object>} options.items - Menu action items
  */
+/* The Assistant needs a Toolbox account: signed out, its menu entries ("Ask Assistant…",
+   "Open Assistant") are left out (app.js keeps html.tb-signed-out in step with the session). */
+const ASSISTANT_ITEM = /^(ask|open)\b.*\bassistant\b/i;
+export function withoutAssistantWhenSignedOut(items) {
+  if (typeof document === 'undefined' || !document.documentElement.classList.contains('tb-signed-out')) return items;
+  const out = [];
+  for (const item of items) {
+    if (item && (item.assistant || ASSISTANT_ITEM.test(item.label || ''))) continue;
+    out.push(item?.children ? { ...item, children: withoutAssistantWhenSignedOut(item.children) } : item);
+  }
+  // No separators left at the ends or doubled up.
+  return out.filter((it, i, a) => !it?.separator || (i > 0 && i < a.length - 1 && !a[i - 1]?.separator));
+}
+
 export function openContextMenu({ x, y, title = '', items = [], className = '', focusFirst = false, label = '', presentation = 'regular' }) {
   // One gesture, one menu. A long press can reach here twice (a tool's own touch timer, then
   // the system's contextmenu event) and a right-click can bubble to two listeners: the second
@@ -79,6 +93,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   if (activeMenu && lastOpenPoint && now - lastOpenPoint.at < 700 && Math.hypot(x - lastOpenPoint.x, y - lastOpenPoint.y) < 24) return;
   lastOpenPoint = { x, y, at: now };
   closeContextMenu();
+  items = withoutAssistantWhenSignedOut(items);
 
   // A menu tree shares a lifetime, focus handling and outside-click boundary.
   // Existing callers keep the regular menu; selected text uses the horizontal bar.
