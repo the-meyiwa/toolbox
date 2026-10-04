@@ -721,3 +721,70 @@ sh-Oligopeptide-2 | ~sh-oligopeptide-2 (IGF) | Peptide (growth factor)
 sh-Polypeptide-1 | ~sh-polypeptide-1 (FGF) | Peptide (growth factor)
 sh-Polypeptide-11 | ~sh-polypeptide-11 | Peptide (growth factor)
 sh-Polypeptide-9 | ~sh-polypeptide-9 (VEGF) | Peptide (growth factor)
+Hexyl Cinnamal | ~hexyl cinnamal | Fragrance ingredient (declared allergen)
+Steareth-2 | ~steareth-2 | Emulsifier
+Steareth-21 | ~steareth-21 | Emulsifier
+PPG-15 Stearyl Ether | ~PPG-15 stearyl ether | Emollient
+Sodium Monofluorophosphate | ~sodium monofluorophosphate | Anticavity agent (fluoride source)
+Sodium Silicate | ~sodium silicate | Buffering agent
+Calcium Carbonate | ~calcium carbonate | Abrasive (toothpaste), opacifier
+Calcium Hydroxide | ~calcium hydroxide | pH adjuster; relaxer and depilatory active (alkaline)
+Terpineol | ~terpineol | Fragrance ingredient, antimicrobial
+Cocamide DEA | ~cocamide DEA | Foam booster, thickener
+DMDM Hydantoin | ~DMDM hydantoin | Preservative (formaldehyde releaser)
+Hydrogenated Vegetable Oil | ~hydrogenated vegetable oil | Emollient, structuring agent
+Guanidine Carbonate | ~guanidine carbonate | pH adjuster (no-lye relaxer activator)
+Copernicia Cerifera Wax | ~carnauba wax | Wax (structuring)
+Euphorbia Cerifera Wax | ~candelilla wax | Wax (structuring)
+Citrus Limon Peel Oil | ~lemon peel oil | Fragrance, plant oil
+Trichlorocarbanilide | ~triclocarban | Antimicrobial (antibacterial soap)
+Triclocarban | ~triclocarban | Antimicrobial (antibacterial soap)
+Eugenia Caryophyllus Bud Oil | ~clove bud oil | Flavour, antimicrobial (clove)
+Mel | ~honey | Humectant (honey)
+Charcoal Powder | ~charcoal | Absorbent, colourant
+Potassium Palm Kernelate | ~potassium palm kernelate | Cleansing agent (soap)
+Citrus Aurantifolia Juice | ~lime juice | Plant extract (lime)
+Theobroma Cacao Pod Ash | ~cocoa pod ash | pH adjuster (alkali for traditional black soap)
+Pinus Sylvestris Leaf Oil | ~pine oil | Fragrance, plant oil
+CI 77007 | ~ultramarines | Colourant (ultramarine blue)
+Synthetic Fluorphlogopite | ~synthetic fluorphlogopite | Shimmer base, bulking agent
+Barium Sulfide | ~barium sulfide | Depilatory active
+Pterocarpus Osun Bark Powder | ~camwood | Colourant, botanical (camwood, osun)
+Citrus Aurantifolia Oil | ~lime oil | Fragrance, plant oil
+Pentasodium Triphosphate | ~pentasodium triphosphate | Anti-tartar, chelating agent
+Zingiber Officinale Root Extract | ~ginger root extract | Plant extract
+CI 77266 | ~carbon black | Colourant (black)
+Bentonite | ~bentonite | Absorbent clay
+Calcium Thioglycolate | ~calcium thioglycolate | Depilatory active
+Citrus Limon Fruit Extract | ~lemon fruit extract | Plant extract
+Daucus Carota Sativa Root Extract | ~carrot root extract | Plant extract
+Fragaria Vesca Fruit Extract | ~strawberry extract | Plant extract
+Orchid Extract | ~orchid extract | Plant extract
+Jasminum Officinale Flower Extract | ~jasmine extract | Plant extract, fragrance
+Sea Salt | ~sea salt | Texture (mineral sea salt)
+Dihydroxyacetone | ~dihydroxyacetone | Skin-conditioning (self-tanning agent)
+Rosa Centifolia Flower Oil | ~rose oil | Fragrance, plant oil
+Crocus Sativus Flower Extract | ~saffron extract | Plant extract
+Cymbopogon Citratus Leaf Oil | ~lemongrass oil | Fragrance, plant oil
+Vanilla Planifolia Fruit Extract | ~vanilla extract | Fragrance, plant extract
+Sulfur | ~sulfur | Antimicrobial, keratolytic
+Phyllanthus Emblica Fruit Extract | ~amla extract | Plant extract
+Sodium Cocoyl Isethionate | ~sodium cocoyl isethionate | Cleansing agent (mild)
+Zinc Citrate | ~zinc citrate | Anti-tartar (antiplaque)
+Potassium Citrate | ~potassium citrate | Anti-sensitivity (toothpaste)
+CI 74160 | ~phthalocyanine blue | Colourant (blue)
+Piper Nigrum Fruit Extract | ~black pepper extract | Plant extract
+Salvadora Persica Root Extract | ~miswak extract | Plant extract (miswak)
+Strontium Acetate | ~strontium acetate | Anti-sensitivity (toothpaste)
+Potassium Nitrate | ~potassium nitrate | Anti-sensitivity (toothpaste)
+Zinc Chloride | ~zinc chloride | Astringent, antiplaque
+Cetylpyridinium Chloride | ~cetylpyridinium chloride | Antimicrobial (mouthwash)
+Lac Powder | ~milk powder | Skin-conditioning (milk)
+Ethyl Cyanoacrylate | ~ethyl cyanoacrylate | Adhesive (nail glue)
+PMMA | ~polymethyl methacrylate | Film former, thickener
+Hydroquinone | ~hydroquinone | Preservative-stabiliser in adhesives (banned in leave-on skin products in many countries)
+Ammonium Acrylates Copolymer | ~ammonium acrylates copolymer | Film former (lash glue)
+Arbutin | ~arbutin | Brightening agent
+Cellulose | ~cellulose | Absorbent, bulking agent
+Vaccinium Angustifolium Fruit Extract | ~blueberry extract | Plant extract
+Tricalcium Phosphate | ~tricalcium phosphate | Absorbent, anticaking

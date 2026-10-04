@@ -7612,10 +7612,14 @@ export const COMPOUNDS_DATA = [
   "name": "Sulfur",
   "category": "Agricultural",
   "fields": [
-   "Agricultural"
+   "Agricultural",
+   "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Fungicide, acaricide"
+  "inci": [
+   "Sulfur"
+  ],
+  "use": "Fungicide, acaricide; Antimicrobial, keratolytic"
  },
  {
   "name": "Pentachlorophenol",
@@ -8089,7 +8093,10 @@ export const COMPOUNDS_DATA = [
   "iupac": "potassium;nitrate",
   "melt": 334.0,
   "density": 2.105,
-  "use": "Fertilizer, oxidizer; Desensitizing toothpaste agent"
+  "inci": [
+   "Potassium Nitrate"
+  ],
+  "use": "Fertilizer, oxidizer; Desensitizing toothpaste agent; Anti-sensitivity (toothpaste)"
  },
  {
   "name": "Ammonia",
@@ -8223,14 +8230,18 @@ export const COMPOUNDS_DATA = [
   "iupac": "calcium;carbonate",
   "melt": 800.0,
   "density": 2.71,
-  "use": "Agricultural lime; Color, firming agent (E170); Toothpaste abrasive"
+  "inci": [
+   "Calcium Carbonate"
+  ],
+  "use": "Agricultural lime; Color, firming agent (E170); Toothpaste abrasive; Abrasive (toothpaste), opacifier"
  },
  {
   "name": "Calcium hydroxide",
   "category": "Agricultural",
   "fields": [
    "Agricultural",
-   "Industrial"
+   "Industrial",
+   "Cosmetic & Personal Care"
   ],
   "cas": "1305-62-0",
   "cid": 6093208,
@@ -8239,10 +8250,13 @@ export const COMPOUNDS_DATA = [
   "iupac": "calcium;dihydroxide",
   "melt": 580.0,
   "density": 2.2,
+  "inci": [
+   "Calcium Hydroxide"
+  ],
   "hazards": [
    "Ontario OEL TWA 5 mg/m³"
   ],
-  "use": "Soil liming agent; Slaked lime; mortar, water treatment"
+  "use": "Soil liming agent; Slaked lime; mortar, water treatment; pH adjuster; relaxer and depilatory active (alkaline)"
  },
  {
   "name": "Calcium sulfate",
@@ -8812,14 +8826,18 @@ export const COMPOUNDS_DATA = [
   "name": "Potassium citrate",
   "category": "Food & Nutrition",
   "fields": [
-   "Food & Nutrition"
+   "Food & Nutrition",
+   "Cosmetic & Personal Care"
   ],
   "cas": "866-84-2",
   "cid": 13344,
   "formula": "C6H5K3O7",
   "molarMass": 306.395,
   "iupac": "tripotassium;2-oxidanylpropane-1,2,3-tricarboxylate",
-  "use": "Acidity regulator (E332)"
+  "inci": [
+   "Potassium Citrate"
+  ],
+  "use": "Acidity regulator (E332); Anti-sensitivity (toothpaste)"
  },
  {
   "name": "Calcium citrate",
@@ -11952,7 +11970,10 @@ export const COMPOUNDS_DATA = [
   "molarMass": 339.986,
   "iupac": "1-hexadecylpyridin-1-ium;chloride",
   "melt": 81.0,
-  "use": "Antiseptic (mouthwash)"
+  "inci": [
+   "Cetylpyridinium Chloride"
+  ],
+  "use": "Antiseptic (mouthwash); Antimicrobial (mouthwash)"
  },
  {
   "name": "Chlorhexidine",
@@ -11994,7 +12015,11 @@ export const COMPOUNDS_DATA = [
   "molarMass": 315.582,
   "iupac": "1-(4-chlorophenyl)-3-(3,4-dichlorophenyl)urea",
   "melt": 254.4,
-  "use": "Antibacterial soap agent"
+  "inci": [
+   "Trichlorocarbanilide",
+   "Triclocarban"
+  ],
+  "use": "Antibacterial soap agent; Antimicrobial (antibacterial soap)"
  },
  {
   "name": "Butylene glycol",
@@ -12191,7 +12216,10 @@ export const COMPOUNDS_DATA = [
    "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Skin-lightening agent"
+  "inci": [
+   "Arbutin"
+  ],
+  "use": "Skin-lightening agent; Brightening agent"
  },
  {
   "name": "Hydroquinone",
@@ -12208,10 +12236,13 @@ export const COMPOUNDS_DATA = [
   "boil": 288.0,
   "density": 1.33,
   "flash": 164.9,
+  "inci": [
+   "Hydroquinone"
+  ],
   "hazards": [
    "Ontario OEL TWA 1 mg/m³"
   ],
-  "use": "Skin-lightening agent (restricted)"
+  "use": "Skin-lightening agent (restricted); Preservative-stabiliser in adhesives (banned in leave-on skin products in many countries)"
  },
  {
   "name": "Squalane",
@@ -12722,7 +12753,10 @@ export const COMPOUNDS_DATA = [
    "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Formaldehyde-releasing preservative"
+  "inci": [
+   "DMDM Hydantoin"
+  ],
+  "use": "Formaldehyde-releasing preservative; Preservative (formaldehyde releaser)"
  },
  {
   "name": "Imidazolidinyl urea",
@@ -13012,7 +13046,10 @@ export const COMPOUNDS_DATA = [
   "formula": "FNa2O3P",
   "molarMass": 143.95,
   "iupac": "disodium;fluoranyl-bis(oxidanidyl)-oxidanylidene-$l^{5}-phosphane",
-  "use": "Anticavity toothpaste agent"
+  "inci": [
+   "Sodium Monofluorophosphate"
+  ],
+  "use": "Anticavity toothpaste agent; Anticavity agent (fluoride source)"
  },
  {
   "name": "Hydroxyapatite",
@@ -13159,7 +13196,10 @@ export const COMPOUNDS_DATA = [
   "formula": "C4H6CaO4S2",
   "molarMass": 222.296,
   "iupac": "calcium;2-sulfanylethanoate",
-  "use": "Depilatory agent"
+  "inci": [
+   "Calcium Thioglycolate"
+  ],
+  "use": "Depilatory agent; Depilatory active"
  },
  {
   "name": "p-Phenylenediamine",
@@ -13577,7 +13617,10 @@ export const COMPOUNDS_DATA = [
    "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Fragrance (jasmine)"
+  "inci": [
+   "Hexyl Cinnamal"
+  ],
+  "use": "Fragrance (jasmine); Fragrance ingredient (declared allergen)"
  },
  {
   "name": "Alpha-isomethyl ionone",
@@ -13730,7 +13773,10 @@ export const COMPOUNDS_DATA = [
   "molarMass": 90.078,
   "iupac": "1,3-bis(oxidanyl)propan-2-one",
   "melt": 74.0,
-  "use": "Self-tanning agent"
+  "inci": [
+   "Dihydroxyacetone"
+  ],
+  "use": "Self-tanning agent; Skin-conditioning (self-tanning agent)"
  },
  {
   "name": "Erythrulose",
@@ -13864,7 +13910,10 @@ export const COMPOUNDS_DATA = [
    "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Clay thickener"
+  "inci": [
+   "Bentonite"
+  ],
+  "use": "Clay thickener; Absorbent clay"
  },
  {
   "name": "Magnesium aluminum silicate",
@@ -15880,7 +15929,8 @@ export const COMPOUNDS_DATA = [
   "name": "Sodium silicate",
   "category": "Industrial",
   "fields": [
-   "Industrial"
+   "Industrial",
+   "Cosmetic & Personal Care"
   ],
   "cas": "6834-92-0",
   "cid": 23266,
@@ -15889,7 +15939,10 @@ export const COMPOUNDS_DATA = [
   "iupac": "disodium;bis(oxidanidyl)-oxidanylidene-silane",
   "melt": 1089.0,
   "density": 2.61,
-  "use": "Water glass; adhesives, detergents; Detergent builder"
+  "inci": [
+   "Sodium Silicate"
+  ],
+  "use": "Water glass; adhesives, detergents; Detergent builder; Buffering agent"
  },
  {
   "name": "Calcium oxide",
@@ -15914,10 +15967,14 @@ export const COMPOUNDS_DATA = [
   "name": "Carbon black",
   "category": "Industrial",
   "fields": [
-   "Industrial"
+   "Industrial",
+   "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Rubber reinforcement, pigment"
+  "inci": [
+   "CI 77266"
+  ],
+  "use": "Rubber reinforcement, pigment; Colourant (black)"
  },
  {
   "name": "Sodium sulfide",
@@ -18340,10 +18397,14 @@ export const COMPOUNDS_DATA = [
   "name": "Phthalocyanine blue",
   "category": "Industrial",
   "fields": [
-   "Industrial"
+   "Industrial",
+   "Cosmetic & Personal Care"
   ],
   "live": true,
-  "use": "Copper phthalocyanine pigment"
+  "inci": [
+   "CI 74160"
+  ],
+  "use": "Copper phthalocyanine pigment; Colourant (blue)"
  },
  {
   "name": "2-Mercaptobenzothiazole",
@@ -19561,7 +19622,8 @@ export const COMPOUNDS_DATA = [
   "name": "Tricalcium phosphate",
   "category": "Materials",
   "fields": [
-   "Materials"
+   "Materials",
+   "Cosmetic & Personal Care"
   ],
   "cas": "7758-87-4",
   "cid": 24456,
@@ -19570,7 +19632,10 @@ export const COMPOUNDS_DATA = [
   "iupac": "tricalcium;diphosphate",
   "melt": 1670.0,
   "density": 3.14,
-  "use": "Bone graft, food additive"
+  "inci": [
+   "Tricalcium Phosphate"
+  ],
+  "use": "Bone graft, food additive; Absorbent, anticaking"
  },
  {
   "name": "Calcium sulfate dihydrate",
@@ -24098,9 +24163,10 @@ export const COMPOUNDS_DATA = [
   "live": true,
   "inci": [
    "Candelilla Cera",
-   "Candelilla Wax"
+   "Candelilla Wax",
+   "Euphorbia Cerifera Wax"
   ],
-  "use": "Wax"
+  "use": "Wax; Wax (structuring)"
  },
  {
   "name": "Canola oil",
@@ -24679,9 +24745,10 @@ export const COMPOUNDS_DATA = [
   ],
   "live": true,
   "inci": [
-   "Copernicia Cerifera Cera"
+   "Copernicia Cerifera Cera",
+   "Copernicia Cerifera Wax"
   ],
-  "use": "Wax"
+  "use": "Wax; Wax (structuring)"
  },
  {
   "name": "Copper gluconate",
@@ -26428,9 +26495,10 @@ export const COMPOUNDS_DATA = [
   ],
   "live": true,
   "inci": [
-   "Lemon Peel Oil"
+   "Lemon Peel Oil",
+   "Citrus Limon Peel Oil"
   ],
-  "use": "Fragrance (essential oil)"
+  "use": "Fragrance (essential oil); Fragrance, plant oil"
  },
  {
   "name": "Maca root extract",
@@ -27903,9 +27971,10 @@ export const COMPOUNDS_DATA = [
   ],
   "live": true,
   "inci": [
-   "Polymethyl Methacrylate"
+   "Polymethyl Methacrylate",
+   "PMMA"
   ],
-  "use": "Texture (soft-focus powder)"
+  "use": "Texture (soft-focus powder); Film former, thickener"
  },
  {
   "name": "Polymethylsilsesquioxane",
@@ -28285,9 +28354,10 @@ export const COMPOUNDS_DATA = [
   ],
   "live": true,
   "inci": [
-   "Rosa Damascena Flower Oil"
+   "Rosa Damascena Flower Oil",
+   "Rosa Centifolia Flower Oil"
   ],
-  "use": "Fragrance (essential oil)"
+  "use": "Fragrance (essential oil); Fragrance, plant oil"
  },
  {
   "name": "Rose water",
@@ -29606,5 +29676,509 @@ export const COMPOUNDS_DATA = [
    "sh-Polypeptide-9"
   ],
   "use": "Peptide (growth factor)"
+ },
+ {
+  "name": "Steareth-2",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Steareth-2"
+  ],
+  "use": "Emulsifier"
+ },
+ {
+  "name": "Steareth-21",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Steareth-21"
+  ],
+  "use": "Emulsifier"
+ },
+ {
+  "name": "PPG-15 stearyl ether",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "PPG-15 Stearyl Ether"
+  ],
+  "use": "Emollient"
+ },
+ {
+  "name": "Terpineol",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Terpineol"
+  ],
+  "use": "Fragrance ingredient, antimicrobial"
+ },
+ {
+  "name": "Cocamide DEA",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Cocamide DEA"
+  ],
+  "use": "Foam booster, thickener"
+ },
+ {
+  "name": "Hydrogenated vegetable oil",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Hydrogenated Vegetable Oil"
+  ],
+  "use": "Emollient, structuring agent"
+ },
+ {
+  "name": "Guanidine carbonate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Guanidine Carbonate"
+  ],
+  "use": "pH adjuster (no-lye relaxer activator)"
+ },
+ {
+  "name": "Clove bud oil",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Eugenia Caryophyllus Bud Oil"
+  ],
+  "use": "Flavour, antimicrobial (clove)"
+ },
+ {
+  "name": "Honey",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Mel"
+  ],
+  "use": "Humectant (honey)"
+ },
+ {
+  "name": "Charcoal",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Charcoal Powder"
+  ],
+  "use": "Absorbent, colourant"
+ },
+ {
+  "name": "Potassium palm kernelate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Potassium Palm Kernelate"
+  ],
+  "use": "Cleansing agent (soap)"
+ },
+ {
+  "name": "Lime juice",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Citrus Aurantifolia Juice"
+  ],
+  "use": "Plant extract (lime)"
+ },
+ {
+  "name": "Cocoa pod ash",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Theobroma Cacao Pod Ash"
+  ],
+  "use": "pH adjuster (alkali for traditional black soap)"
+ },
+ {
+  "name": "Pine oil",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Pinus Sylvestris Leaf Oil"
+  ],
+  "use": "Fragrance, plant oil"
+ },
+ {
+  "name": "Ultramarines",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "CI 77007"
+  ],
+  "use": "Colourant (ultramarine blue)"
+ },
+ {
+  "name": "Synthetic fluorphlogopite",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Synthetic Fluorphlogopite"
+  ],
+  "use": "Shimmer base, bulking agent"
+ },
+ {
+  "name": "Barium sulfide",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Barium Sulfide"
+  ],
+  "use": "Depilatory active"
+ },
+ {
+  "name": "Camwood",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Pterocarpus Osun Bark Powder"
+  ],
+  "use": "Colourant, botanical (camwood, osun)"
+ },
+ {
+  "name": "Lime oil",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Citrus Aurantifolia Oil"
+  ],
+  "use": "Fragrance, plant oil"
+ },
+ {
+  "name": "Pentasodium triphosphate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Pentasodium Triphosphate"
+  ],
+  "use": "Anti-tartar, chelating agent"
+ },
+ {
+  "name": "Ginger root extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Zingiber Officinale Root Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Lemon fruit extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Citrus Limon Fruit Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Carrot root extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Daucus Carota Sativa Root Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Strawberry extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Fragaria Vesca Fruit Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Orchid extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Orchid Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Jasmine extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Jasminum Officinale Flower Extract"
+  ],
+  "use": "Plant extract, fragrance"
+ },
+ {
+  "name": "Sea salt",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Sea Salt"
+  ],
+  "use": "Texture (mineral sea salt)"
+ },
+ {
+  "name": "Saffron extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Crocus Sativus Flower Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Lemongrass oil",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Cymbopogon Citratus Leaf Oil"
+  ],
+  "use": "Fragrance, plant oil"
+ },
+ {
+  "name": "Vanilla extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Vanilla Planifolia Fruit Extract"
+  ],
+  "use": "Fragrance, plant extract"
+ },
+ {
+  "name": "Amla extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Phyllanthus Emblica Fruit Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Sodium cocoyl isethionate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Sodium Cocoyl Isethionate"
+  ],
+  "use": "Cleansing agent (mild)"
+ },
+ {
+  "name": "Zinc citrate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Zinc Citrate"
+  ],
+  "use": "Anti-tartar (antiplaque)"
+ },
+ {
+  "name": "Black pepper extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Piper Nigrum Fruit Extract"
+  ],
+  "use": "Plant extract"
+ },
+ {
+  "name": "Miswak extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Salvadora Persica Root Extract"
+  ],
+  "use": "Plant extract (miswak)"
+ },
+ {
+  "name": "Strontium acetate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Strontium Acetate"
+  ],
+  "use": "Anti-sensitivity (toothpaste)"
+ },
+ {
+  "name": "Zinc chloride",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Zinc Chloride"
+  ],
+  "use": "Astringent, antiplaque"
+ },
+ {
+  "name": "Milk powder",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Lac Powder"
+  ],
+  "use": "Skin-conditioning (milk)"
+ },
+ {
+  "name": "Ethyl cyanoacrylate",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Ethyl Cyanoacrylate"
+  ],
+  "use": "Adhesive (nail glue)"
+ },
+ {
+  "name": "Ammonium acrylates copolymer",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Ammonium Acrylates Copolymer"
+  ],
+  "use": "Film former (lash glue)"
+ },
+ {
+  "name": "Cellulose",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Cellulose"
+  ],
+  "use": "Absorbent, bulking agent"
+ },
+ {
+  "name": "Blueberry extract",
+  "category": "Cosmetic & Personal Care",
+  "fields": [
+   "Cosmetic & Personal Care"
+  ],
+  "live": true,
+  "inci": [
+   "Vaccinium Angustifolium Fruit Extract"
+  ],
+  "use": "Plant extract"
  }
 ];

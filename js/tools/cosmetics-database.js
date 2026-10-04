@@ -16,7 +16,7 @@
    ============================================================ */
 
 import {
-  CATEGORIES, CATEGORY_BY_ID, REGIONS, REGION_BY_ID, BRANDS, BRAND_BY_ID, PRODUCTS, PRODUCT_BY_ID, INCI, INGREDIENTS,
+  CATEGORIES, CATEGORY_BY_ID, soldInNigeria, REGIONS, REGION_BY_ID, BRANDS, BRAND_BY_ID, PRODUCTS, PRODUCT_BY_ID, INCI, INGREDIENTS,
   FUNCTION_GROUPS, FUNCTION_GROUP_BY_ID, STATS, analyse, ingredientInfo, productsOfBrand, productsWith, similarProducts, search,
   searchOnline, typeLabel, groupOf, CATALOGUE_SOURCE,
 } from '../lib/cosmetics/db.js';
@@ -86,7 +86,7 @@ export default {
   render(container) {
     this.container = container;
     this.stack = [{ page: 'discover' }];
-    this.productsState = { cat: '', ff: false, spf: false, source: '', sort: 'brand', shown: PAGE };
+    this.productsState = { cat: '', ff: false, spf: false, ng: false, source: '', sort: 'brand', shown: PAGE };
     this.brandsState = { region: '', q: '' };
     this.ingState = { group: '', q: '', shown: 120 };
     this.online = new Map();
@@ -321,7 +321,7 @@ export default {
   page_products() {
     const s = this.productsState;
     let list = PRODUCTS.filter(p => {
-      if (s.cat && p.category !== s.cat || s.source && p.source !== s.source || s.spf && !p.specs.spf) return false;
+      if (s.cat && p.category !== s.cat || s.source && p.source !== s.source || s.spf && !p.specs.spf || s.ng && !soldInNigeria(p)) return false;
       if (!s.ff) return true;
       const a = analyse(p);
       return a.complete && !a.fragrance.length && !a.allergens.length && !a.essentialOils.length;
@@ -335,6 +335,7 @@ export default {
           ${CATEGORIES.map(c => `<button type="button" class="cz-chip${s.cat === c.id ? ' is-on' : ''}" data-filter-cat="${c.id}">${esc(c.label)}<small>${counts[c.id]}</small></button>`).join('')}
         </div>
         <div class="cz-filter-row">
+          <label class="cz-switch"><input type="checkbox" class="switch" data-filter="ng" ${s.ng ? 'checked' : ''}><span>Sold in Nigeria</span></label>
           <label class="cz-switch"><input type="checkbox" class="switch" data-filter="ff" ${s.ff ? 'checked' : ''}><span>No added fragrance</span></label>
           <label class="cz-switch"><input type="checkbox" class="switch" data-filter="spf" ${s.spf ? 'checked' : ''}><span>With SPF</span></label>
           <select class="tool-select" data-filter="source" aria-label="Label source"><option value="" ${!s.source ? 'selected' : ''}>All sources</option><option value="catalogue" ${s.source === 'catalogue' ? 'selected' : ''}>Curated formulas</option><option value="openbeautyfacts" ${s.source === 'openbeautyfacts' ? 'selected' : ''}>Community labels</option></select>
@@ -450,7 +451,7 @@ export default {
       ${a.notes.length ? `<section class="cz-sec"><h3>Worth knowing</h3><div class="cz-notes">${a.notes.map(n => `<div class="cz-note is-${n.kind}"><span class="cz-note-icon">${icon(n.kind === 'good' ? 'check-circle' : n.kind === 'warn' ? 'alert' : 'info', { size: 18 })}</span><span><strong>${esc(n.title)}</strong><small>${esc(n.text)}</small></span></div>`).join('')}</div></section>` : ''}
       <section class="cz-card cz-sec">
         <div class="cz-sec-head"><h3>Every ingredient</h3><span class="cz-muted">${p.source === 'openbeautyfacts' ? 'As transcribed by contributors; verify order and completeness on the pack' : 'In label order, highest amount first (below 1% the order is free)'}</span></div>
-        ${p.typical ? `<p class="cz-typical">${icon('info', { size: 15 })}Representative list: the key ingredients are confirmed, the full list may differ from the pack you have.</p>` : ''}
+        ${p.typical ? `<p class="cz-typical">${icon('info', { size: 15 })}${p.specs?.market === 'Nigeria' ? 'Typical formula: what the product says it contains, on the usual base for its kind. Not copied from one label: check the pack you have.' : 'Representative list: the key ingredients are confirmed, the full list may differ from the pack you have.'}</p>` : ''}
         <ol class="cz-ings">${a.rows.map(row => `<li><button type="button" class="cz-irow" ${row.info ? `data-go-ingredient="${esc(row.info.inci)}"` : `data-compound-search="${esc(row.name)}"`}>
           <span class="cz-irow-pos">${row.position}</span>
           <i class="cz-dot g-${row.group}"></i>
@@ -599,7 +600,7 @@ export default {
   },
   change(e) {
     const t = e.target;
-    if (t.dataset.filter === 'ff' || t.dataset.filter === 'spf') { this.productsState[t.dataset.filter] = t.checked; this.productsState.shown = PAGE; this.refresh(); return; }
+    if (t.dataset.filter === 'ff' || t.dataset.filter === 'spf' || t.dataset.filter === 'ng') { this.productsState[t.dataset.filter] = t.checked; this.productsState.shown = PAGE; this.refresh(); return; }
     if (t.dataset.filter === 'sort') { this.productsState.sort = t.value; this.refresh(); }
     if (t.dataset.filter === 'source') { this.productsState.source = t.value; this.productsState.shown = PAGE; this.refresh(); }
   },

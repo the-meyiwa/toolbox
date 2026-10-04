@@ -1,6 +1,8 @@
 /** Import a public Open Beauty Facts TSV export, retaining only public label fields.
  * Download: https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz
- * Usage: node scripts/import-cosmetics.mjs <download.csv.gz> [limit=4000]
+ * Usage: node scripts/import-cosmetics.mjs <download.csv.gz> [limit=4000] [--nigeria]
+ *   --nigeria  takes every label sold in Nigeria first (countries list, or a Nigerian brand),
+ *              then fills the rest of the limit round-robin as before.
  * This never contacts a service, copies contributor identities, or invents ingredients.
  */
 import fs from 'node:fs';
@@ -8,6 +10,7 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { BRAND_ROWS } from '../js/lib/cosmetics/brands.js';
+import { NIGERIA_BRAND_ROWS } from '../js/lib/cosmetics/products-nigeria.js';
 import { INCI } from '../js/lib/cosmetics/inci.js';
 
 export function* parseTSV(text) {
@@ -26,13 +29,13 @@ export function* parseTSV(text) {
 }
 
 const norm = s => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
-const brandIds = new Map(BRAND_ROWS.split('\n').filter(l => l && !l.startsWith('#')).map(l => {
+const brandIds = new Map(`${BRAND_ROWS}\n${NIGERIA_BRAND_ROWS}`.split('\n').filter(l => l && !l.startsWith('#')).map(l => {
   const [id, name] = l.split(' | '); return [norm(name), id.trim()];
 }));
 const names = new Set(Object.keys(INCI).map(norm));
 const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
-export function selectProducts(text, limit) {
+export function selectProducts(text, limit, { nigeria = false } = {}) {
   const iterator = parseTSV(text), header = iterator.next().value;
   const pos = Object.fromEntries(header.map((key, i) => [key, i]));
   const buckets = new Map();
@@ -60,6 +63,13 @@ export function selectProducts(text, limit) {
   // Round-robin across brands prevents a large single-brand catalogue dominating.
   const lists = [...buckets].sort(([a], [b]) => a.localeCompare(b)).map(([, rows]) => rows.sort((a, b) => (b.modified || '').localeCompare(a.modified || '') || a.code.localeCompare(b.code)));
   const selected = [], seen = new Set();
+  if (nigeria) {
+    const ngBrands = new Set(NIGERIA_BRAND_ROWS.split('\n').map(l => l.split(' | ')).filter(r => r[2] === 'Nigeria').map(r => r[0].trim()));
+    for (const rows of lists) for (const p of rows) {
+      if (selected.length >= limit) break;
+      if ((/nigeria/i.test(p.countries) || ngBrands.has(p.brandId)) && !seen.has(p.code)) { seen.add(p.code); selected.push(p); }
+    }
+  }
   for (let i = 0; selected.length < limit && lists.some(rows => i < rows.length); i++) {
     for (const rows of lists) {
       const p = rows[i];
@@ -74,7 +84,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
   const input = process.argv[2];
   if (!input) throw new Error('Supply a downloaded Open Beauty Facts .csv.gz file.');
   const source = fs.readFileSync(input), text = zlib.gunzipSync(source).toString('utf8');
-  const products = selectProducts(text, Math.max(1, Math.min(20000, Number(process.argv[3]) || 4000)));
+  const products = selectProducts(text, Math.max(1, Math.min(20000, Number(process.argv[3]) || 4000)), { nigeria: process.argv.includes('--nigeria') });
   const data = {
     source: 'Open Beauty Facts', url: 'https://world.openbeautyfacts.org',
     download: 'https://static.openbeautyfacts.org/data/en.openbeautyfacts.org.products.csv.gz',

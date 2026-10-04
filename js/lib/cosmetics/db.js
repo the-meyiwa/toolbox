@@ -15,6 +15,7 @@ import { BRAND_ROWS } from './brands.js';
 import { SKINCARE_ROWS } from './products-skincare.js';
 import { MAKEUP_ROWS } from './products-makeup.js';
 import { MORE_ROWS } from './products-more.js';
+import { NIGERIA_BRAND_ROWS, NIGERIA_ROWS } from './products-nigeria.js';
 import { INCI } from './inci.js';
 import OBF_SNAPSHOT from './products-openbeautyfacts.json' with { type: 'json' };
 
@@ -81,7 +82,7 @@ export const REGION_BY_ID = Object.fromEntries(REGIONS.map(r => [r.id, r]));
 
 const rowsOf = (text) => text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => l.split(' | ').map(s => s.trim()));
 
-export const BRANDS = rowsOf(BRAND_ROWS).map(([id, name, country, parent, founded, focus, tier]) => ({
+export const BRANDS = [...rowsOf(BRAND_ROWS), ...rowsOf(NIGERIA_BRAND_ROWS)].filter((r, i, all) => all.findIndex(x => x[0] === r[0]) === i).map(([id, name, country, parent, founded, focus, tier]) => ({
   id, name, country, parent: parent || '', founded: founded ? Number(founded) : null,
   focus: (focus || '').split(',').map(s => s.trim()).filter(Boolean), tier: tier || '',
   region: REGION_OF[country] || 'europe',
@@ -107,7 +108,7 @@ export function parseSpecs(text) {
 
 const slug = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-const CURATED_PRODUCTS = [SKINCARE_ROWS, MAKEUP_ROWS, MORE_ROWS].flatMap(rowsOf).filter(r => r.length >= 7).map(([brandId, name, type, year, size, specText, ...rest]) => {
+const CURATED_PRODUCTS = [SKINCARE_ROWS, MAKEUP_ROWS, MORE_ROWS, NIGERIA_ROWS].flatMap(rowsOf).filter(r => r.length >= 7).map(([brandId, name, type, year, size, specText, ...rest]) => {
   const brand = BRAND_BY_ID.get(brandId);
   const { specs, flags, typical } = parseSpecs(specText);
   const inci = rest.join(' | ').split(/,\s+/).map(s => s.trim()).filter(Boolean);
@@ -117,7 +118,9 @@ const CURATED_PRODUCTS = [SKINCARE_ROWS, MAKEUP_ROWS, MORE_ROWS].flatMap(rowsOf)
     source: 'catalogue',
   };
 });
-export const PRODUCTS = [...CURATED_PRODUCTS, ...OBF_SNAPSHOT.products.map(p => ({
+// Sold in Nigeria: the Nigerian catalogue, and any label whose market or country says so.
+export const soldInNigeria = (p) => p.specs?.market === 'Nigeria' || /nigeria/i.test(p.countries || '') || BRAND_BY_ID.get(p.brandId)?.country === 'Nigeria';
+export const PRODUCTS = [...CURATED_PRODUCTS.filter((p, i, all) => all.findIndex(x => x.id === p.id) === i), ...OBF_SNAPSHOT.products.map(p => ({
   ...fromOpenBeautyFacts(p), offline: true, imported: OBF_SNAPSHOT.imported,
 }))];
 export const PRODUCT_BY_ID = new Map(PRODUCTS.map(p => [p.id, p]));
@@ -149,7 +152,7 @@ export const FUNCTION_GROUPS = [
   { id: 'silicone', label: 'Silicones', test: /^Silicone/ },
   { id: 'cleansing', label: 'Cleansing agents', test: /^Cleansing agent|^Foam booster/ },
   { id: 'emulsifier', label: 'Emulsifiers and texture', test: /^(Emulsifier|Emulsion stabilizer|Thickener|Texture|Film former|Absorbent|Abrasive|Opacifier|Solubilizer|Viscosity|Adhesive|Plasticizer|Pigment coating)/ },
-  { id: 'active', label: 'Actives', test: /^(Skin-conditioning|Exfoliant|Retinoid|Peptide|Antioxidant|Vitamin|Brightening|Sebum|Anti-dandruff|Antiperspirant|Anticavity|Anti-tartar|Anti-sensitivity|Tooth|Skin protectant|Hair conditioning|Conditioning)/ },
+  { id: 'active', label: 'Actives', test: /^(Skin-conditioning|Exfoliant|Retinoid|Peptide|Antioxidant|Vitamin|Brightening|Sebum|Anti-dandruff|Antiperspirant|Anticavity|Anti-tartar|Anti-sensitivity|Tooth|Skin protectant|Hair conditioning|Conditioning|Depilatory)/ },
   { id: 'uv', label: 'UV filters', test: /^UV (filter|absorber)|^Photostabilizer/ },
   { id: 'botanical', label: 'Plant extracts and ferments', test: /^(Plant extract|Ferment|Soothing|Astringent|Prebiotic|Antimicrobial|Antiseptic|Cooling)/ },
   { id: 'fragrance', label: 'Fragrance', test: /^(Fragrance|Flavour|Sweetener)/ },
