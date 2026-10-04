@@ -286,3 +286,50 @@ test('Automations: calendar today query executes without crashing', async () => 
 });
 
 
+
+test('fill inserts step output literally and expands each token once', () => {
+  assert.equal(A.fill('Got: {{previous}}', 'costs $& and $1 {{today}}'), 'Got: costs $& and $1 {{today}}');
+  assert.equal(A.fill('{{vars.x}}-{{x}}', '', { vars: { x: 'y' } }), 'y-y');
+  assert.equal(A.fill('{{unknown}}', ''), '{{unknown}}');
+});
+
+test('new steps: compose, json, choose, datetime, transforms and conditions', async () => {
+  const recipe = A.sanitizeRecipe({ name: 't', trigger: { type: 'manual' }, actions: [
+    { type: 'compose', text: '{"data":{"items":[{"title":"First"},{"title":"Second"}]}}' },
+    { type: 'json', path: 'data.items[1].title' },
+    { type: 'transform', op: 'uppercase' },
+    { type: 'condition', op: 'starts', right: 'sec', ifFalse: 'stop' },
+    { type: 'variable', varName: 'pick', value: '{{previous}}' },
+    { type: 'choose', list: 'only one' },
+    { type: 'compose', text: '{{vars.pick}} / {{previous}}' },
+  ] });
+  const entry = await A.runRecipe(recipe);
+  assert.ok(entry.ok, entry.summary);
+  assert.equal(entry.output, 'SECOND / only one');
+
+  const stop = await A.runRecipe(A.sanitizeRecipe({ trigger: { type: 'manual' }, actions: [
+    { type: 'compose', text: 'hello' }, { type: 'condition', op: 'not_contains', right: 'ell', ifFalse: 'stop' }, { type: 'compose', text: 'never' },
+  ] }));
+  assert.equal(stop.output, 'hello');
+  assert.equal(stop.steps[2].skipped, true);
+
+  const d = await A.runRecipe(A.sanitizeRecipe({ trigger: { type: 'manual' }, actions: [{ type: 'datetime', op: 'add', amount: 1, unit: 'days', style: 'iso' }] }), { now: Date.parse('2026-10-04T10:00:00') });
+  assert.match(d.output, /^\d{4}-\d{2}-\d{2}$/);
+  const bad = await A.runRecipe(A.sanitizeRecipe({ trigger: { type: 'manual' }, actions: [{ type: 'compose', text: 'not json' }, { type: 'json', path: 'a' }] }));
+  assert.equal(bad.ok, false);
+  assert.match(bad.summary, /not JSON/);
+  const words = await A.runRecipe(A.sanitizeRecipe({ trigger: { type: 'manual' }, actions: [{ type: 'compose', text: '<p>Hi <b>there</b> you</p>' }, { type: 'transform', op: 'strip_html' }, { type: 'transform', op: 'words' }] }));
+  assert.equal(words.output, '3');
+});
+
+test('schedules on chosen days and every few hours; coming back; stale one-offs', async () => {
+  assert.equal(A.cronFromPreset({ every: 'days', days: [5, 1, 3], time: '07:30' }), '30 7 * * 1,3,5');
+  assert.equal(A.cronFromPreset({ every: 'hours', hours: 3, time: '00:15' }), '15 */3 * * *');
+  const back = A.createAutomation({ name: 'Back', trigger: { type: 'return', awayMinutes: 60 }, actions: [{ type: 'notify', message: 'hi' }] });
+  assert.match(A.describeTrigger(back.trigger), /come back after 1 hour/);
+  assert.equal((await A.runDue({ returnedAfter: 10 * 60_000 })).length, 0);
+  assert.equal((await A.runDue({ returnedAfter: 2 * 3600_000 })).length, 1);
+  const old = A.createAutomation({ name: 'Old', trigger: { type: 'once', at: Date.now() + 60_000 }, actions: [{ type: 'notify', message: 'x' }] });
+  await A.runDue({ now: Date.now() + 3 * 86_400_000 });
+  assert.equal(A.loadAutomations().find(a => a.id === old.id).enabled, false);
+});

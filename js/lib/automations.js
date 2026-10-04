@@ -58,6 +58,7 @@ export const ACTION_TYPES = [
   'notify', 'assistant', 'tool', 'note', 'open',
   'mind', 'calendar', 'clipboard', 'fetch', 'transform',
   'calc', 'variable', 'condition', 'delay', 'speak', 'sound',
+  'compose', 'json', 'datetime', 'choose', 'file', 'reminder',
 ];
 
 export const AUTOMATION_COLORS = ['indigo', 'blue', 'cyan', 'emerald', 'amber', 'rose', 'purple', 'slate'];
@@ -66,7 +67,7 @@ export const SHORTCUT_COLORS = AUTOMATION_COLORS;
 export const SHORTCUT_ICONS = AUTOMATION_ICONS;
 
 const MAX_AUTOMATIONS = 50;
-const MAX_ACTIONS = 16;
+const MAX_ACTIONS = 24;
 const MAX_LOG = 20;
 const CATCH_UP_MS = 24 * 60 * 60_000;
 export const MIN_ASSISTANT_INTERVAL_MS = 60 * 60_000;
@@ -95,36 +96,36 @@ const str = (v, max = 2000) => (v == null ? '' : String(v)).slice(0, max);
 
 /** Replaces dynamic tokens in text: {{previous}}, {{clipboard}}, {{today}}, {{vars.name}}, etc. */
 export function fill(text, previous = '', context = {}) {
-  let s = String(text ?? '');
-  const prev = typeof previous === 'string' ? previous : (context.previous ?? '');
+  const src = String(text ?? '');
+  if (!src.includes('{{')) return src;
+  const prev = typeof previous === 'string' ? previous : (context?.previous ?? '');
   const vars = (context && typeof context === 'object' && context.vars) ? context.vars : {};
   const clip = (context && typeof context === 'object' && context.clipboard) ? context.clipboard : '';
-
-  s = s.replace(/\{\{\s*previous\s*\}\}/gi, prev);
-  s = s.replace(/\{\{\s*clipboard\s*\}\}/gi, clip);
-
-  const now = new Date();
+  const now = context?.now ? new Date(context.now) : new Date();
   const yyyy = now.getFullYear();
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
   const hh = String(now.getHours()).padStart(2, '0');
   const min = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
-
-  s = s.replace(/\{\{\s*today\s*\}\}/gi, `${yyyy}-${mm}-${dd}`);
-  s = s.replace(/\{\{\s*now\s*\}\}/gi, `${hh}:${min}`);
-  s = s.replace(/\{\{\s*time\s*\}\}/gi, `${hh}:${min}:${ss}`);
-  s = s.replace(/\{\{\s*date\s*\}\}/gi, now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }));
-  s = s.replace(/\{\{\s*timestamp\s*\}\}/gi, String(now.getTime()));
-  s = s.replace(/\{\{\s*random\s*\}\}/gi, String(Math.floor(Math.random() * 1000)));
-
-  // Custom variables: {{vars.foo}} or {{foo}}
-  s = s.replace(/\{\{\s*(?:vars\.)?([a-zA-Z0-9_]+)\s*\}\}/gi, (match, key) => {
+  const builtIn = {
+    previous: () => prev,
+    clipboard: () => clip,
+    today: () => `${yyyy}-${mm}-${dd}`,
+    now: () => `${hh}:${min}`,
+    time: () => `${hh}:${min}:${ss}`,
+    date: () => now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+    weekday: () => now.toLocaleDateString(undefined, { weekday: 'long' }),
+    timestamp: () => String(now.getTime()),
+    random: () => String(Math.floor(Math.random() * 1000)),
+  };
+  // One pass, with a function replacer: what a step produced is inserted literally (a "$&" or
+  // "{{today}}" inside a web page's text stays as it is) and never expanded a second time.
+  return src.replace(/\{\{\s*(vars\.)?([a-zA-Z0-9_]+)\s*\}\}/g, (match, isVar, key) => {
+    if (!isVar && Object.prototype.hasOwnProperty.call(builtIn, key.toLowerCase())) return builtIn[key.toLowerCase()]();
     if (Object.prototype.hasOwnProperty.call(vars, key)) return String(vars[key] ?? '');
     return match;
   });
-
-  return s;
 }
 
 export function playChime(type = 'bell') {
@@ -189,7 +190,9 @@ export function normalizeTrigger(trigger = {}) {
   }
   if (type === 'app-open') return { type };
   if (type === 'manual') return { type };
-  throw new Error(`Unknown trigger "${type}". Use cron, once, app-open or manual.`);
+  // Coming back to Toolbox after being away a while (the tab or app was in the background).
+  if (type === 'return') return { type, awayMinutes: Math.max(5, Math.min(24 * 60, Math.round(Number(trigger.awayMinutes) || 60))) };
+  throw new Error(`Unknown trigger "${type}". Use cron, once, app-open, return or manual.`);
 }
 
 export function nextRunOf(auto, from = Date.now()) {
@@ -209,6 +212,7 @@ export function describeTrigger(trigger) {
   if (!trigger) return 'No trigger';
   if (trigger.type === 'manual') return 'On demand (tap to run)';
   if (trigger.type === 'app-open') return 'Whenever Toolbox opens';
+  if (trigger.type === 'return') { const m = trigger.awayMinutes || 60; return `When you come back after ${m >= 60 ? `${Math.round(m / 60 * 10) / 10} hour${m === 60 ? '' : 's'}` : `${m} minutes`} away`; }
   if (trigger.type === 'once') {
     const d = new Date(trigger.at);
     return `Once, on ${d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} at ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -216,12 +220,17 @@ export function describeTrigger(trigger) {
   try { return describeCron(parseCron(trigger.cron), trigger.cron); } catch { return trigger.cron; }
 }
 
-export function cronFromPreset({ every = 'day', time = '08:00', weekday = 1, monthDay = 1, minutes = 30 } = {}) {
+export function cronFromPreset({ every = 'day', time = '08:00', weekday = 1, monthDay = 1, minutes = 30, days = null, hours = 2 } = {}) {
   const [h, m] = String(time || '08:00').split(':').map(n => Math.max(0, Number(n) || 0));
   const hh = Math.min(23, h), mm = Math.min(59, m);
   switch (every) {
     case 'minutes': return `*/${Math.min(59, Math.max(5, Math.round(minutes) || 30))} * * * *`;
     case 'hour': return `${mm} * * * *`;
+    case 'hours': return `${mm} */${Math.min(12, Math.max(2, Math.round(Number(hours) || 2)))} * * *`;
+    case 'days': {
+      const list = [...new Set((Array.isArray(days) ? days : []).map(Number).filter(d => d >= 0 && d <= 6))].sort((a, b) => a - b);
+      return `${mm} ${hh} * * ${list.length ? list.join(',') : '1-5'}`;
+    }
     case 'weekday': return `${mm} ${hh} * * 1-5`;
     case 'week': return `${mm} ${hh} * * ${Math.min(6, Math.max(0, Number(weekday) || 0))}`;
     case 'month': return `${mm} ${hh} ${Math.min(28, Math.max(1, Number(monthDay) || 1))} * *`;
@@ -284,7 +293,8 @@ function sanitizeAction(a) {
     out.body = str(a.body, 10000);
   }
   if (a.type === 'transform') {
-    out.op = ['uppercase', 'lowercase', 'titlecase', 'trim', 'slug', 'length', 'replace'].includes(a.op) ? a.op : 'trim';
+    out.op = ['uppercase', 'lowercase', 'titlecase', 'sentencecase', 'trim', 'slug', 'length', 'words', 'lines', 'first_line', 'replace', 'strip_html', 'truncate'].includes(a.op) ? a.op : 'trim';
+    out.limit = Math.max(1, Math.min(10000, Number(a.limit) || 280));
     out.input = str(a.input, 20000) || '{{previous}}';
     out.find = str(a.find, 500);
     out.replaceWith = str(a.replaceWith, 500);
@@ -298,7 +308,7 @@ function sanitizeAction(a) {
   }
   if (a.type === 'condition') {
     out.left = str(a.left, 5000) || '{{previous}}';
-    out.op = ['contains', 'equals', 'greater', 'less', 'empty', 'not_empty'].includes(a.op) ? a.op : 'contains';
+    out.op = ['contains', 'not_contains', 'equals', 'not_equals', 'starts', 'ends', 'greater', 'less', 'empty', 'not_empty'].includes(a.op) ? a.op : 'contains';
     out.right = str(a.right, 5000);
     out.ifFalse = a.ifFalse === 'stop' ? 'stop' : 'skip';
   }
@@ -310,6 +320,34 @@ function sanitizeAction(a) {
   }
   if (a.type === 'sound') {
     out.chime = ['bell', 'ping', 'success', 'alert'].includes(a.chime) ? a.chime : 'bell';
+  }
+  if (a.type === 'compose') {
+    out.text = str(a.text, 20000);
+    if (!out.text.trim()) return null;
+  }
+  if (a.type === 'json') {
+    out.input = str(a.input, 20000) || '{{previous}}';
+    out.path = str(a.path, 200).trim();
+  }
+  if (a.type === 'datetime') {
+    out.op = ['format', 'add'].includes(a.op) ? a.op : 'format';
+    out.amount = Math.max(-3650, Math.min(3650, Math.round(Number(a.amount) || 0)));
+    out.unit = ['minutes', 'hours', 'days', 'weeks', 'months'].includes(a.unit) ? a.unit : 'days';
+    out.style = ['date', 'long', 'time', 'iso', 'weekday', 'relative'].includes(a.style) ? a.style : 'long';
+  }
+  if (a.type === 'choose') {
+    out.list = str(a.list, 10000);
+    if (!out.list.trim()) return null;
+  }
+  if (a.type === 'file') {
+    out.name = str(a.name, 120).replace(/[\\/:*?"<>|]+/g, '-') || 'Automation output {{today}}.md';
+    out.folder = str(a.folder, 200).replace(/\.\.+/g, '') || '/Home/Automations';
+    out.content = str(a.content, 50000) || '{{previous}}';
+    out.mode = a.mode === 'append' ? 'append' : 'replace';
+  }
+  if (a.type === 'reminder') {
+    out.text = str(a.text, 300) || '{{previous}}';
+    out.minutes = Math.max(1, Math.min(7 * 24 * 60, Math.round(Number(a.minutes) || 30)));
   }
   return out;
 }
@@ -332,9 +370,16 @@ function sanitize(a) {
     createdAt: Number(a.createdAt) || Date.now(),
     lastRun: Number(a.lastRun) || null,
     lastDue: Number(a.lastDue) || null,
+    runs: Math.max(0, Number(a.runs) || 0),
     running: false,
     log: Array.isArray(a.log) ? a.log.slice(0, MAX_LOG) : [],
   };
+}
+
+/** A draft from the editor, cleaned the way a saved automation is (for Test before Save). */
+export function sanitizeRecipe(draft = {}) {
+  const auto = sanitize({ id: 'draft', ...draft });
+  return auto;
 }
 
 function check(auto) {
@@ -666,7 +711,13 @@ const defaultRunners = {
     switch (action.op) {
       case 'uppercase': return input.toUpperCase();
       case 'lowercase': return input.toLowerCase();
-      case 'titlecase': return input.replace(/\b\w/g, c => c.toUpperCase());
+      case 'titlecase': return input.toLowerCase().replace(/(^|[\s([{"'-])(\p{L})/gu, (m, a, c) => a + c.toUpperCase());
+      case 'sentencecase': return input.toLowerCase().replace(/(^\s*|[.!?]\s+)(\p{L})/gu, (m, a, c) => a + c.toUpperCase());
+      case 'words': return String((input.match(/\S+/g) || []).length);
+      case 'lines': return String(input ? input.split(/\r?\n/).length : 0);
+      case 'first_line': return input.split(/\r?\n/).find(l => l.trim()) || '';
+      case 'strip_html': return input.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n\n').trim();
+      case 'truncate': { const n = action.limit || 280; return input.length > n ? `${input.slice(0, n).replace(/\s+\S*$/, '')}…` : input; }
       case 'trim': return input.trim();
       case 'slug': return input.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       case 'length': return String(input.length);
@@ -698,7 +749,11 @@ const defaultRunners = {
     let match = false;
     switch (action.op) {
       case 'contains': match = left.toLowerCase().includes(right.toLowerCase()); break;
+      case 'not_contains': match = !left.toLowerCase().includes(right.toLowerCase()); break;
       case 'equals': match = left.trim().toLowerCase() === right.trim().toLowerCase(); break;
+      case 'not_equals': match = left.trim().toLowerCase() !== right.trim().toLowerCase(); break;
+      case 'starts': match = left.trim().toLowerCase().startsWith(right.trim().toLowerCase()); break;
+      case 'ends': match = left.trim().toLowerCase().endsWith(right.trim().toLowerCase()); break;
       case 'greater': match = Number(left) > Number(right); break;
       case 'less': match = Number(left) < Number(right); break;
       case 'empty': match = !left.trim(); break;
@@ -722,91 +777,185 @@ const defaultRunners = {
     }
     return text;
   },
-  async sound(action) {
+  async sound(action, previous) {
     playChime(action.chime || 'bell');
-    return 'Chime played';
+    return previous;
+  },
+  async compose(action, previous, auto, ctx) {
+    return fill(action.text, previous, ctx);
+  },
+  async json(action, previous, auto, ctx) {
+    const raw = fill(action.input, previous, ctx) || previous;
+    let data;
+    try { data = JSON.parse(raw); } catch { throw new Error('The input is not JSON. Put this step after a web request that returns JSON.'); }
+    const value = pickPath(data, action.path);
+    if (value === undefined) throw new Error(`Nothing at "${action.path}" in that JSON.`);
+    return typeof value === 'object' && value !== null ? JSON.stringify(value, null, 2) : String(value);
+  },
+  async datetime(action, previous, auto, ctx) {
+    const base = new Date(ctx?.now || Date.now());
+    const d = shiftDate(base, action.op === 'add' ? action.amount : 0, action.unit);
+    return formatDate(d, action.style, base);
+  },
+  async choose(action, previous, auto, ctx) {
+    const items = fill(action.list, previous, ctx).split(/\r?\n|\s*\|\s*/).map(x => x.trim()).filter(Boolean);
+    if (!items.length) throw new Error('The list is empty.');
+    return items[Math.floor(Math.random() * items.length)];
+  },
+  async file(action, previous, auto, ctx) {
+    const { fs } = await import('./filesystem.js');
+    const folder = (`/${fill(action.folder, previous, ctx)}`).replace(/\/+/g, '/').replace(/\/$/, '') || '/Home';
+    const name = fill(action.name, previous, ctx).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Automation output.md';
+    const path = `${folder}/${name}`;
+    let content = fill(action.content, previous, ctx) || previous || '';
+    if (action.mode === 'append') {
+      let before = '';
+      try { before = await fs.readFile(path, { encoding: 'utf8' }) || ''; } catch { before = ''; }
+      if (before) content = `${before.replace(/\s+$/, '')}\n\n${content}`;
+    }
+    await fs.writeFile(path, content);
+    try { window.dispatchEvent(new CustomEvent('toolbox:files-changed', { detail: { path } })); } catch { /* no window */ }
+    return previous || `Saved ${path}`;
+  },
+  async reminder(action, previous, auto, ctx) {
+    const { addReminder } = await import('./reminders.js');
+    const text = (fill(action.text, previous, ctx) || previous || auto.name).slice(0, 200);
+    const r = addReminder({ text, at: new Date(Date.now() + action.minutes * 60_000).toISOString() });
+    return `Reminder set for ${new Date(r.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}: ${text}`;
   },
 };
+
+/** "data.items[0].name" or "items.0.name" → the value there. */
+export function pickPath(data, path) {
+  const parts = String(path || '').replace(/\[(\d+)\]/g, '.$1').split('.').map(p => p.trim()).filter(Boolean);
+  let cur = data;
+  for (const p of parts) {
+    if (cur == null) return undefined;
+    if (Array.isArray(cur) && p === 'length') { cur = cur.length; continue; }
+    if (Array.isArray(cur) && p === 'last') { cur = cur[cur.length - 1]; continue; }
+    if (!Object.prototype.hasOwnProperty.call(Object(cur), p)) return undefined;
+    cur = cur[p];
+  }
+  return cur;
+}
+
+function shiftDate(d, amount, unit) {
+  const x = new Date(d);
+  if (!amount) return x;
+  if (unit === 'minutes') x.setMinutes(x.getMinutes() + amount);
+  else if (unit === 'hours') x.setHours(x.getHours() + amount);
+  else if (unit === 'weeks') x.setDate(x.getDate() + amount * 7);
+  else if (unit === 'months') x.setMonth(x.getMonth() + amount);
+  else x.setDate(x.getDate() + amount);
+  return x;
+}
+
+function formatDate(d, style, base = new Date()) {
+  const p2 = (n) => String(n).padStart(2, '0');
+  switch (style) {
+    case 'iso': return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+    case 'time': return `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+    case 'weekday': return d.toLocaleDateString(undefined, { weekday: 'long' });
+    case 'date': return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    case 'relative': {
+      const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(base.getFullYear(), base.getMonth(), base.getDate())) / 86_400_000);
+      try { return new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(days, 'day'); } catch { return `${days} days`; }
+    }
+    default: return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  }
+}
 
 let runners = defaultRunners;
 export function setActionRunners(overrides) { runners = overrides ? { ...defaultRunners, ...overrides } : defaultRunners; }
 
 const inFlight = new Set();
 
+const usesClipboard = (actions) => actions.some(a => a.type === 'clipboard' && a.clipAction === 'read') || JSON.stringify(actions).includes('{{clipboard}}');
+
+/**
+ * Runs a recipe's steps in order and returns the log entry. Used for saved automations and
+ * for "Test" on an unsaved draft in the editor.
+ */
+export async function runRecipe(auto, { reason = 'manual', now = Date.now(), onStepStart = null, onStepComplete = null, signal } = {}) {
+  const entry = { at: now, reason, ok: true, steps: [] };
+  const context = { previous: '', vars: {}, clipboard: '' };
+  // Read the clipboard only when a step uses it: reading it prompts in some browsers, and a
+  // scheduled run in a background tab cannot read it at all.
+  if (usesClipboard(auto.actions || [])) {
+    try { if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) context.clipboard = await navigator.clipboard.readText().catch(() => ''); } catch { /* not allowed */ }
+  }
+  let previous = '';
+  const actions = auto.actions || [];
+  for (let idx = 0; idx < actions.length; idx++) {
+    if (signal?.aborted) { entry.ok = false; entry.steps.push({ type: actions[idx].type, ok: false, ms: 0, error: 'Stopped' }); break; }
+    const action = actions[idx];
+    if (action.disabled) {
+      entry.steps.push({ type: action.type, ok: true, skipped: true, ms: 0, output: 'Step turned off' });
+      onStepComplete?.(idx, action, { ok: true, skipped: true, ms: 0, output: 'Step turned off' });
+      continue;
+    }
+    onStepStart?.(idx, action);
+    const started = Date.now();
+    try {
+      const out = await runners[action.type](action, previous, auto, context);
+      if (out === '__STOP__') {
+        const r = { ok: true, ms: Date.now() - started, output: 'Condition not met: stopped here' };
+        entry.steps.push({ type: action.type, ...r });
+        onStepComplete?.(idx, action, r);
+        for (let k = idx + 1; k < actions.length; k++) { entry.steps.push({ type: actions[k].type, ok: true, skipped: true, ms: 0, output: 'Not run' }); onStepComplete?.(k, actions[k], { ok: true, skipped: true, ms: 0, output: 'Not run' }); }
+        break;
+      }
+      if (out === '__SKIP__') {
+        const r = { ok: true, ms: Date.now() - started, output: 'Condition not met: skipped the next step' };
+        entry.steps.push({ type: action.type, ...r });
+        onStepComplete?.(idx, action, r);
+        if (idx + 1 < actions.length) {
+          idx++;
+          entry.steps.push({ type: actions[idx].type, ok: true, skipped: true, ms: 0, output: 'Skipped by the condition' });
+          onStepComplete?.(idx, actions[idx], { ok: true, skipped: true, ms: 0, output: 'Skipped by the condition' });
+        }
+        continue;
+      }
+      previous = typeof out === 'string' ? out : textOf(out);
+      context.previous = previous;
+      const r = { ok: true, ms: Date.now() - started, output: previous.slice(0, 600) };
+      entry.steps.push({ type: action.type, ...r });
+      onStepComplete?.(idx, action, r);
+    } catch (err) {
+      entry.ok = false;
+      const r = { ok: false, ms: Date.now() - started, error: String(err?.message || err).slice(0, 300) };
+      entry.steps.push({ type: action.type, ...r });
+      onStepComplete?.(idx, action, r);
+      break;
+    }
+  }
+  entry.output = previous.slice(0, 2000);
+  entry.summary = entry.ok ? (previous.slice(0, 200) || 'Done.') : `Stopped at step ${entry.steps.length}: ${entry.steps.at(-1)?.error || 'Failed'}`;
+  return entry;
+}
+
 /** Runs one automation now. Resolves to its log entry. */
-export async function runAutomation(id, { reason = 'manual', now = Date.now(), onStepStart = null, onStepComplete = null } = {}) {
+export async function runAutomation(id, { reason = 'manual', now = Date.now(), onStepStart = null, onStepComplete = null, signal } = {}) {
   const auto = loadAutomations().find(a => a.id === id);
   if (!auto) throw new Error('That automation no longer exists.');
   if (inFlight.has(id)) return { at: now, ok: false, reason, summary: 'Already running.' };
   inFlight.add(id);
-
-  const entry = { at: now, reason, ok: true, steps: [] };
-  const context = { previous: '', vars: {}, clipboard: '' };
-  try {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
-      context.clipboard = await navigator.clipboard.readText().catch(() => '');
-    }
-  } catch {}
-
-  let previous = '';
-
-  try {
-    for (let idx = 0; idx < auto.actions.length; idx++) {
-      const action = auto.actions[idx];
-      if (action.disabled) {
-        entry.steps.push({ type: action.type, ok: true, skipped: true, ms: 0, output: 'Step disabled' });
-        continue;
-      }
-
-      onStepStart?.(idx, action);
-      const started = Date.now();
-
-      try {
-        const out = await runners[action.type](action, previous, auto, context);
-        if (out === '__STOP__') {
-          entry.steps.push({ type: action.type, ok: true, ms: Date.now() - started, output: 'Condition ended workflow' });
-          onStepComplete?.(idx, action, { ok: true, ms: Date.now() - started, output: 'Condition ended workflow' });
-          break;
-        }
-        if (out === '__SKIP__') {
-          entry.steps.push({ type: action.type, ok: true, ms: Date.now() - started, output: 'Condition skipped next step' });
-          onStepComplete?.(idx, action, { ok: true, ms: Date.now() - started, output: 'Condition skipped next step' });
-          if (idx + 1 < auto.actions.length) {
-            idx++;
-            const skippedAction = auto.actions[idx];
-            entry.steps.push({ type: skippedAction.type, ok: true, skipped: true, ms: 0, output: 'Skipped by previous condition' });
-            onStepComplete?.(idx, skippedAction, { ok: true, skipped: true, ms: 0, output: 'Skipped by previous condition' });
-          }
-          continue;
-        }
-
-        previous = typeof out === 'string' ? out : textOf(out);
-        context.previous = previous;
-        const ms = Date.now() - started;
-        entry.steps.push({ type: action.type, ok: true, ms, output: previous.slice(0, 600) });
-        onStepComplete?.(idx, action, { ok: true, ms, output: previous.slice(0, 600) });
-      } catch (err) {
-        entry.ok = false;
-        const errMsg = String(err?.message || err).slice(0, 300);
-        entry.steps.push({ type: action.type, ok: false, ms: Date.now() - started, error: errMsg });
-        onStepComplete?.(idx, action, { ok: false, ms: Date.now() - started, error: errMsg });
-        break;
-      }
-    }
-  } finally {
-    inFlight.delete(id);
-  }
-
-  entry.summary = entry.ok ? (previous.slice(0, 200) || 'Done.') : `Stopped at step ${entry.steps.length}: ${entry.steps.at(-1)?.error || 'Failed'}`;
+  try { window.dispatchEvent(new CustomEvent('toolbox:automation-run', { detail: { id, state: 'start' } })); } catch { /* no window */ }
+  let entry;
+  try { entry = await runRecipe(auto, { reason, now, onStepStart, onStepComplete, signal }); }
+  finally { inFlight.delete(id); }
+  delete entry.output;
 
   const list = loadAutomations();
   const i = list.findIndex(a => a.id === id);
   if (i >= 0) {
     list[i].lastRun = now;
+    list[i].runs = (list[i].runs || 0) + 1;
     list[i].log = [entry, ...(list[i].log || [])].slice(0, MAX_LOG);
     if (list[i].trigger.type === 'once') list[i].enabled = false;
     save(list);
   }
+  try { window.dispatchEvent(new CustomEvent('toolbox:automation-run', { detail: { id, state: 'end', ok: entry.ok } })); } catch { /* no window */ }
 
   if (!entry.ok) {
     try {
@@ -817,13 +966,22 @@ export async function runAutomation(id, { reason = 'manual', now = Date.now(), o
   return entry;
 }
 
-export async function runDue({ now = Date.now(), opening = false } = {}) {
+export const isRunning = (id) => inFlight.has(id);
+
+export async function runDue({ now = Date.now(), opening = false, returnedAfter = 0 } = {}) {
   const list = loadAutomations();
   const due = [];
+  let changed = false;
   for (const auto of list) {
     if (!auto.enabled || !auto.actions.length) continue;
     const t = auto.trigger;
     if (t.type === 'manual') continue;
+    if (t.type === 'return') {
+      if (returnedAfter >= (t.awayMinutes || 60) * 60_000 && (!auto.lastRun || now - auto.lastRun > 5 * 60_000)) due.push({ auto, reason: 'came back' });
+      continue;
+    }
+    // A one-off missed by more than a day is not run late; it is switched off.
+    if (t.type === 'once' && !auto.lastRun && now - t.at > CATCH_UP_MS) { auto.enabled = false; changed = true; continue; }
     if (t.type === 'app-open') {
       const gap = auto.actions.some(a => a.type === 'assistant') ? MIN_ASSISTANT_INTERVAL_MS : 10 * 60_000;
       if (opening && (!auto.lastRun || now - auto.lastRun > gap)) due.push({ auto, reason: 'opened' });
@@ -836,7 +994,7 @@ export async function runDue({ now = Date.now(), opening = false } = {}) {
     if (now - next > CATCH_UP_MS) continue;
     due.push({ auto, reason: now - next > 90_000 ? 'caught up' : 'scheduled' });
   }
-  if (due.length) save(list);
+  if (due.length || changed) save(list);
   const results = [];
   for (const { auto, reason } of due) {
     try { results.push(await runAutomation(auto.id, { reason, now })); } catch { /* deleted */ }
@@ -844,13 +1002,28 @@ export async function runDue({ now = Date.now(), opening = false } = {}) {
   return results;
 }
 
+// Only one open Toolbox tab runs automations: with two tabs open, a 7:00 briefing would
+// otherwise arrive twice. Web Locks hand the job to another tab when this one closes.
+function asLeader(fn) {
+  if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+    return navigator.locks.request('toolbox-automations', { ifAvailable: true }, (lock) => (lock ? fn() : null));
+  }
+  return fn();
+}
+
 let clock = null;
 export function startAutomationClock() {
   if (clock || typeof window === 'undefined') return;
-  const tick = () => { runDue().catch(() => {}); };
-  clock = setInterval(tick, 30_000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-  setTimeout(() => { runDue({ opening: true }).catch(() => {}); }, 4000);
+  const tick = (opts = {}) => asLeader(() => runDue(opts)).catch(() => {});
+  clock = setInterval(() => tick(), 30_000);
+  let hiddenAt = document.hidden ? Date.now() : 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    const away = hiddenAt ? Date.now() - hiddenAt : 0;
+    hiddenAt = 0;
+    tick({ returnedAfter: away });
+  });
+  setTimeout(() => tick({ opening: true }), 4000);
 }
 
 /* ---------------- curated gallery starter shortcuts ---------------- */
@@ -963,6 +1136,73 @@ export const TEMPLATES = [
     trigger: { type: 'cron', cron: '30 8 * * 1-5' },
     actions: [
       { type: 'open', toolId: 'calendar', message: 'Tap to see today’s calendar schedule.' },
+    ],
+  },
+  {
+    name: 'Weekly review file',
+    description: 'Every Friday evening, asks the Assistant for a short weekly-review prompt and adds it to a running Weekly review document in Files.',
+    icon: 'note',
+    color: 'emerald',
+    tags: ['Productivity', 'Files'],
+    trigger: { type: 'cron', cron: '0 18 * * 5' },
+    actions: [
+      { type: 'datetime', op: 'format', style: 'long' },
+      { type: 'variable', varName: 'day', value: '{{previous}}' },
+      { type: 'assistant', prompt: 'Give me three short questions for a weekly review: what went well, what to change, what matters next week. Just the questions.' },
+      { type: 'file', folder: '/Home/Automations', name: 'Weekly review.md', mode: 'append', content: '## {{vars.day}}\n\n{{previous}}' },
+      { type: 'notify', title: 'Weekly review', message: 'Added this week’s questions to Weekly review.md in Files.' },
+    ],
+  },
+  {
+    name: 'Welcome back',
+    description: 'When you come back after a couple of hours away, shows what is left on today’s calendar.',
+    icon: 'sun',
+    color: 'cyan',
+    tags: ['Daily'],
+    trigger: { type: 'return', awayMinutes: 120 },
+    actions: [
+      { type: 'calendar', calAction: 'today' },
+      { type: 'condition', left: '{{previous}}', op: 'not_contains', right: 'No events', ifFalse: 'stop' },
+      { type: 'notify', title: 'Welcome back: still on today', message: '{{previous}}' },
+    ],
+  },
+  {
+    name: 'Bitcoin price check',
+    description: 'Fetches the current Bitcoin price in US dollars from a public API and notifies you.',
+    icon: 'globe',
+    color: 'amber',
+    tags: ['Web', 'Utilities'],
+    trigger: { type: 'manual' },
+    actions: [
+      { type: 'fetch', url: 'https://api.coinbase.com/v2/prices/BTC-USD/spot', method: 'GET' },
+      { type: 'json', path: 'data.amount' },
+      { type: 'notify', title: 'Bitcoin now', message: 'US$ {{previous}}' },
+    ],
+  },
+  {
+    name: 'Decide for me',
+    description: 'Picks one option at random from your list and reads it out.',
+    icon: 'sparkles',
+    color: 'rose',
+    tags: ['Utilities'],
+    trigger: { type: 'manual' },
+    actions: [
+      { type: 'choose', list: 'Jollof rice\nPounded yam and egusi\nSuya\nFried rice and chicken\nAmala and ewedu' },
+      { type: 'speak', text: 'Let’s go with {{previous}}.' },
+      { type: 'notify', title: 'Decided', message: '{{previous}}' },
+    ],
+  },
+  {
+    name: 'Deep-work timer',
+    description: 'Starts a 50-minute focus block: a chime now and a reminder when it ends.',
+    icon: 'clock',
+    color: 'indigo',
+    tags: ['Productivity', 'Wellbeing'],
+    trigger: { type: 'manual' },
+    actions: [
+      { type: 'sound', chime: 'success' },
+      { type: 'reminder', text: 'Focus block done: take a 10-minute break.', minutes: 50 },
+      { type: 'notify', title: 'Focus block started', message: '{{previous}}' },
     ],
   },
 ];

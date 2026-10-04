@@ -15,7 +15,18 @@ import {
 const ACTION_SCHEMA = {
   type: 'object',
   properties: {
-    type: { type: 'string', enum: ['notify', 'assistant', 'tool', 'note', 'open', 'mind', 'calendar', 'clipboard', 'fetch', 'transform', 'calc', 'variable', 'condition', 'delay', 'speak', 'sound'], description: 'The step type: notify, assistant, tool, note, open, mind, calendar, clipboard, fetch, transform, calc, variable, condition, delay, speak, sound.' },
+    type: { type: 'string', enum: ['notify', 'assistant', 'tool', 'note', 'open', 'mind', 'calendar', 'clipboard', 'fetch', 'transform', 'calc', 'variable', 'condition', 'delay', 'speak', 'sound', 'compose', 'json', 'datetime', 'choose', 'file', 'reminder'], description: 'The step type. compose builds text from {{variables}}; json picks a field (path) from JSON a fetch returned; datetime gives a date (op format|add, amount, unit, style); choose picks one line at random from list; file saves content to Files (folder, name, mode replace|append); reminder sets a reminder minutes from now.' },
+    path: { type: 'string', description: 'json: the field to pick, e.g. "current.temperature" or "items[0].title".' },
+    list: { type: 'string', description: 'choose: options, one per line.' },
+    folder: { type: 'string', description: 'file: folder in Files, default /Home/Automations.' },
+    mode: { type: 'string', description: 'note/file: create|append (note) or replace|append (file).' },
+    minutes: { type: 'number', description: 'reminder: minutes from now; preset every=minutes: the interval.' },
+    amount: { type: 'number', description: 'datetime add: how many units.' },
+    unit: { type: 'string', enum: ['minutes', 'hours', 'days', 'weeks', 'months'] },
+    style: { type: 'string', enum: ['date', 'long', 'time', 'iso', 'weekday', 'relative'] },
+    left: { type: 'string', description: 'condition: value to test, default {{previous}}.' },
+    right: { type: 'string', description: 'condition: value to compare with.' },
+    ifFalse: { type: 'string', enum: ['skip', 'stop'], description: 'condition: when false, skip the next step or stop.' },
     title: { type: 'string', description: 'notify/note/calendar title.' },
     message: { type: 'string', description: 'notify/open text; {{previous}} is the previous step\'s output.' },
     prompt: { type: 'string', description: 'assistant: what to ask.' },
@@ -28,7 +39,7 @@ const ACTION_SCHEMA = {
     clipAction: { type: 'string', enum: ['copy', 'read'], description: 'clipboard action: copy or read.' },
     text: { type: 'string', description: 'clipboard copy / speak text.' },
     url: { type: 'string', description: 'fetch URL.' },
-    op: { type: 'string', description: 'transform op: uppercase, lowercase, titlecase, trim, slug, length, replace.' },
+    op: { type: 'string', description: 'transform op: uppercase, lowercase, titlecase, sentencecase, trim, slug, length, words, lines, first_line, replace, strip_html, truncate. condition op: contains, not_contains, equals, not_equals, starts, ends, greater, less, empty, not_empty.' },
     expression: { type: 'string', description: 'calc math expression.' },
     varName: { type: 'string', description: 'variable name to store.' },
     value: { type: 'string', description: 'variable value to store.' },
@@ -40,11 +51,14 @@ const ACTION_SCHEMA = {
 
 const TRIGGER_SCHEMA = {
   type: 'object',
-  description: 'When it runs: manual (on demand / button tap), cron (five-field, local time), preset (every = minutes | hour | day | weekday | week | month with time "HH:MM"), once with at (ISO date-time), or app-open.',
+  description: 'When it runs: manual (on demand / button tap), cron (five-field, local time), preset (every = minutes | hour | hours | day | weekday | week | days | month with time "HH:MM"; days is a list of weekdays 0-6 for every=days; hours is the interval for every=hours), once with at (ISO date-time), app-open, or return (when they come back after awayMinutes away).',
   properties: {
-    type: { type: 'string', enum: ['cron', 'once', 'app-open', 'manual'] },
+    type: { type: 'string', enum: ['cron', 'once', 'app-open', 'manual', 'return'] },
     cron: { type: 'string' },
-    every: { type: 'string', enum: ['minutes', 'hour', 'day', 'weekday', 'week', 'month'] },
+    every: { type: 'string', enum: ['minutes', 'hour', 'hours', 'day', 'weekday', 'week', 'days', 'month'] },
+    days: { type: 'array', items: { type: 'number' } },
+    hours: { type: 'number' },
+    awayMinutes: { type: 'number' },
     time: { type: 'string' },
     weekday: { type: 'number' },
     monthDay: { type: 'number' },
@@ -111,6 +125,7 @@ export function triggerFrom(raw) {
   if (t.type === 'manual') return { type: 'manual' };
   if (t.type === 'once' || (t.at && !t.cron && !t.every)) return { type: 'once', at: t.at };
   if (t.type === 'app-open') return { type: 'app-open' };
+  if (t.type === 'return') return { type: 'return', awayMinutes: t.awayMinutes };
   if (t.cron) return { type: 'cron', cron: t.cron };
   if (t.every) return { type: 'cron', cron: cronFromPreset(t) };
   throw new Error('Say when it should run: on demand (manual), a schedule (e.g. every day at 08:00), a date and time, or when Toolbox opens.');

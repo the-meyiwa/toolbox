@@ -137,5 +137,6 @@
   body.in-tool:not(.tool-bare) #viewport-content > *:not(button):not(a):not(img):not(svg) { flex-shrink: 0; width: 100%; box-sizing: border-box; }
   /* Dashboards with sections stay anchored to the top, so switching section does not move the page. */
   body.in-tool[data-tool-id="toolbox-admin"] #viewport-content::before,
-  body.in-tool[data-tool-id="study-admin"] #viewport-content::before { flex-grow: 0; }
+  body.in-tool[data-tool-id="study-admin"] #viewport-content::before,
+  body.in-tool[data-tool-id="automations"] #viewport-content::before { flex-grow: 0; }
 }
