@@ -88,3 +88,21 @@ test('a thing with no room is offered one; smart rooms are never moved out of', 
   const smart = store.addMindRoom('Favs', { mode: 'smart', rule: { type: 'Dish' } });
   assert.equal(tidy.validAction(store.readMind(), { type: 'move', items: [e.id], room: 'Elsewhere' }, { kind: 'room', id: smart.id }), false);
 });
+
+test('applying one suggestion keeps the rest instead of asking again', () => {
+  const { room, add } = music();
+  const a = add('Kendrick Lamar', 'Person'); const b = add('Burna Boy', 'Person');
+  const scope = { kind: 'room', id: room.id };
+  const list = [
+    { title: 'Make Kendrick a music artist', action: { type: 'retype', items: [a.id], to: 'Music artist' } },
+    { title: 'Make Burna Boy a music artist', action: { type: 'retype', items: [b.id], to: 'Music artist' } },
+  ];
+  tidy.storeModel(store.readMind(), scope, list);
+  const [first] = tidy.cachedModel(store.readMind(), scope);
+  const before = store.readMind();
+  tidy.applySuggestion(first, scope);
+  tidy.carryOver(before, scope, first.id);
+  const left = tidy.cachedModel(store.readMind(), scope);
+  assert.ok(left, 'still cached after the room changed');
+  assert.deepEqual(left.map(s => s.title), ['Make Burna Boy a music artist']);
+});

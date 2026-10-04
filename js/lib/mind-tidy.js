@@ -339,6 +339,20 @@ export function storeModel(graph, scope, items) {
   for (const k of keys.slice(60)) delete all[k];
   try { localStorage.setItem(CACHE, JSON.stringify(all)); } catch { /* cache only */ }
 }
+/**
+ * After one suggestion is applied the room's contents change, which used to throw the rest of
+ * the Assistant's suggestions away (and ask again). The others carry over to the new contents;
+ * any that no longer fit drop out when they are next read.
+ */
+export function carryOver(before, scope, appliedId) {
+  const all = readCache(), k = keyOf(scope), c = all[k];
+  if (!c || c.hash !== scopeHash(before, scope)) return;
+  c.items = (c.items || []).filter(it => finish(before, scope, [it], 'model')[0]?.id !== appliedId);
+  c.hash = scopeHash(readMind(), scope);
+  c.at = Date.now();
+  try { localStorage.setItem(CACHE, JSON.stringify(all)); } catch { /* cache only */ }
+}
+
 export function dismissSuggestion(scope, id) {
   const all = readCache(), k = keyOf(scope);
   all[k] = all[k] || { hash: '', items: [], dismissed: [] };

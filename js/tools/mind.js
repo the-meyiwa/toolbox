@@ -23,7 +23,7 @@ import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-
 import { showDialog } from '../lib/dialog.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
 import { openContextMenu } from '../lib/context-menu.js';
-import { localSuggestions, modelSuggestions, cachedModel, storeModel, applySuggestion, dismissSuggestion, dismissedRules } from '../lib/mind-tidy.js';
+import { localSuggestions, modelSuggestions, cachedModel, storeModel, applySuggestion, dismissSuggestion, dismissedRules, carryOver } from '../lib/mind-tidy.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const MODES = [['space', 'Space'], ['map', 'Map'], ['sense', 'Sense']];
@@ -610,7 +610,9 @@ export default {
       const p = positions.get(n.dataset.mapFocus);
       if (!p) return;
       const was = n.classList.contains('active');
+      // The node is placed by --mx/--my (see .mind-map-node); the lines follow the same numbers.
       n.style.setProperty('--x', `${p.x}%`); n.style.setProperty('--y', `${p.y}%`);
+      n.style.setProperty('--mx', p.x); n.style.setProperty('--my', p.y);
       n.classList.remove('active', 'near', 'far', 'is-centred');
       n.classList.add(role(n.dataset.mapFocus));
       n.setAttribute('aria-pressed', String(n.dataset.mapFocus === focus));
@@ -745,7 +747,9 @@ export default {
       const item = this.tidyList(readMind(), scope).find(s => s.id === d.tidyApply);
       if (!item) return this.paintTidy(wrap);
       try {
+        const before = readMind();
         const said = applySuggestion(item, scope);
+        carryOver(before, scope, item.id);
         await this.draw('update');
         const again = this.container.querySelector(`.mind-tidy-btn[data-scope="${scope.kind}:${scope.id}"]`)?.closest('.mind-tidy-wrap');
         if (again) { again.querySelector('.mind-tidy').hidden = false; again.querySelector('.mind-tidy-btn').setAttribute('aria-expanded', 'true'); this.paintTidy(again, said); }
