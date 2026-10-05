@@ -240,6 +240,20 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-error > svg { color: var(--danger); margin-top: 2px; }
 .ast-error-acts { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: 10px; }
 
+/* One compact disclosure per reply; artifacts stay outside it. */
+.ast-process { margin: 0; color: var(--ink-muted); min-width: 0; }
+.ast-process[hidden] { display: none; }
+.ast-process > summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 36px; cursor: pointer; list-style: none; font-size: 13px; border-radius: 6px; }
+.ast-process > summary::-webkit-details-marker { display: none; }
+.ast-process > summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.ast-process-chevron { transition: transform 150ms ease; }
+.ast-process[open] .ast-process-chevron { transform: rotate(90deg); }
+.ast-process-body { padding: 8px 0; max-height: 360px; overflow: auto; overflow-wrap: anywhere; }
+.ast-process-body .ast-think-peek { display: none; }
+.ast-work:empty, .ast-work:not(:has(.ast-card)) { display: none; }
+.ast-work > .ast-cards { margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .ast-process-chevron { transition: none; } }
+
 /* ---------- thinking ---------- */
 .ast-glyph { position: relative; display: inline-block; flex: none; width: 22px; height: 22px; }
 .ast-glyph-core {

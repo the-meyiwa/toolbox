@@ -35,7 +35,12 @@ test('Assistant Tool browse_web: declared in function calling schema', () => {
   assert.ok(decl.parameters.properties.query, 'browse_web must accept query parameter');
 });
 
-test('Assistant Tool browse_web: executes search/browse and returns browser-card payload', async () => {
+test('Assistant Tool browse_web: executes search/browse and returns browser-card payload', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async url => new Response(JSON.stringify(String(url).includes('/search?')
+    ? { results: [{ title: 'Web browser', url: 'https://example.org/browser', snippet: 'A browser displays web pages.' }] }
+    : { success: true, title: 'Web browser', text: 'A browser displays web pages.', finalUrl: 'https://example.org/browser' }), { headers: { 'content-type': 'application/json' } });
   const res = await executeAssistantTool('browse_web', { query: 'Web browser' });
   assert.equal(res.status, 'success');
   assert.equal(res.type, 'browser-preview');
@@ -73,3 +78,14 @@ test('BrowserCardRenderer: preserves target URL and title without Wikipedia subs
   assert.ok(!html.includes('en.wikipedia.org'), 'Must NEVER contain en.wikipedia.org when rendering an external site');
 });
 
+
+
+test('browse_web never marks an empty search as verified', async t => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  const result = await executeAssistantTool('browse_web', { query: 'unavailable clinical guideline' });
+  assert.equal(result.status, 'error');
+  assert.equal(result.verified, false);
+  assert.equal(result.source, undefined);
+});

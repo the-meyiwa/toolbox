@@ -21,6 +21,7 @@
 
 import { KNOWLEDGE_LIBRARY_DECLARATION } from './knowledge-library.js';
 import { DOMAIN_KB_DECLARATIONS } from './domain-declarations.js';
+import { MEDICAL_CONTEXT_DECLARATION, medicalContext } from './medical-context.js';
 import { cleanText } from '../../utils.js';
 
 /* ---------------- text cleaning ---------------- */
@@ -443,6 +444,7 @@ async function generateDocument(args) {
 /* ---------------- declarations ---------------- */
 
 export const KNOWLEDGE_TOOL_DECLARATIONS = [
+  MEDICAL_CONTEXT_DECLARATION,
   {
     name: 'lookup_compound',
     description: 'Looks up a drug, medicine, chemical or compound (e.g. "Albendazole", "Paracetamol", "sodium chloride", CAS "50-78-2", formula "C9H8O4") in the Toolbox compound database (typo-tolerant, with PubChem fallback): formula, molar mass, IUPAC name, uses, physical properties and hazards. Use for any "tell me about <drug or chemical>" question. Never use the disease database for substances.',
@@ -515,6 +517,7 @@ export const KNOWLEDGE_TOOL_NAMES = new Set(KNOWLEDGE_TOOL_DECLARATIONS.map(d =>
 
 export async function executeKnowledgeTool(name, args = {}, opts = {}) {
   switch (name) {
+    case 'medical_context': return medicalContext(args, { anatomyLookup, lookupCompound: a => lookupCompound(a, opts), searchDiseases: (await import('../diseases-data.js')).searchDiseases });
     case 'lookup_compound': return lookupCompound(args, opts);
     case 'lookup_element': return lookupElement(args);
     case 'anatomy_lookup': return anatomyLookup(args);

@@ -35,7 +35,7 @@ export function renderLab3dObject(data, container) {
   const objs = Array.isArray(data.objects) ? data.objects : [];
   const el = document.createElement('section');
   el.className = 'astc astc-sm astc-lab';
-  const sub = objs.map(o => `${o.name}${o.size_m ? ` · ${mm(o.size_m.width)} × ${mm(o.size_m.height)} × ${mm(o.size_m.depth)}` : ''}`).join('  ·  ');
+  const sub = objs.length > 1 ? `${objs.length} objects · ${spec?.environment === 'outdoor' ? 'Outdoor' : 'Studio'} scene` : objs.map(o => `${o.name}${o.size_m ? ` · ${mm(o.size_m.width)} × ${mm(o.size_m.height)} × ${mm(o.size_m.depth)}` : ''}`).join('  ·  ');
   el.innerHTML = `
     <header class="astc-head">
       <span class="astc-icon">${svg(I.cube, 16)}</span>

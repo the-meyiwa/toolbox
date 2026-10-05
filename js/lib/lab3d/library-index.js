@@ -85,7 +85,9 @@ export const MODEL_INDEX = {
   ]
 };
 
+import { EXPANDED_SHAPE_INDEX } from './shape-expansion-index.js';
 export const SHAPE_INDEX = [
+  ...EXPANDED_SHAPE_INDEX,
   ['cube',['width','height','depth']],
   ['sphere',['radius','segments']],
   ['cylinder',['radius','height','segments']],

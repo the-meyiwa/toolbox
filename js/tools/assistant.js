@@ -996,6 +996,12 @@ function mountAssistant(container, state) {
       this.flow = this.el.querySelector('.ast-flow');
       this.liveEl = this.el.querySelector('.ast-live');
       this.foot = this.el.querySelector('.ast-foot');
+      this.process = document.createElement('details');
+      this.process.className = 'ast-process';
+      this.process.hidden = true;
+      this.process.innerHTML = '<summary><span class="ast-process-label">Working…</span><span class="ast-process-chevron" aria-hidden="true">›</span></summary><div class="ast-process-body"></div>';
+      this.flow.appendChild(this.process);
+      this.processBody = this.process.querySelector('.ast-process-body');
       this.segEls = [];
       this.raf = 0;
       this.timers = [];
@@ -1008,103 +1014,26 @@ function mountAssistant(container, state) {
 
     /* segments */
     mountSegment(seg, i) {
-      // Thinking and tool steps that run back to back share one line: it says what is happening
-      // now while the turn runs, and a summary afterwards; the full list opens from it.
-      if (seg.k === 'think' || seg.k === 'tools') {
-        const prev = this.msg.segments[i - 1];
-        const act = prev && (prev.k === 'think' || prev.k === 'tools') && this.curAct ? this.curAct : this.newAct();
-        const el = seg.k === 'think' ? this.thinkEl(seg) : this.toolsEl(seg, act);
-        this.segEls[i] = el;
-        act.segs.push(seg);
-        act.body.appendChild(el);
-        this.paintAct(act);
-        return;
-      }
-      if (this.curAct) { const done = this.curAct; this.curAct = null; this.closeAct(done); this.paintAct(done); }
       let el;
-      if (seg.k === 'text') el = this.textEl(seg);
+      if (seg.k === 'think') el = this.thinkEl(seg);
+      else if (seg.k === 'text') el = this.textEl(seg);
+      else if (seg.k === 'tools') el = this.toolsEl(seg);
       else if (seg.k === 'plan') el = this.planEl(seg);
       if (!el) return;
       this.segEls[i] = el;
-      this.flow.appendChild(el);
-    }
-
-    /* the activity line */
-    newAct() {
-      const el = document.createElement('div');
-      el.className = 'ast-activity';
-      el.innerHTML = `
-        <button type="button" class="ast-activity-head" aria-expanded="false">
-          <span class="ast-activity-icon"></span>
-          <span class="ast-activity-label"></span>
-          <span class="ast-activity-time u-num"></span>
-          <span class="ast-activity-chev">${icon('chev', 14, 2)}</span>
-        </button>
-        <div class="ast-activity-body" hidden></div>
-        <div class="ast-cards"></div>`;
-      const act = { el, head: el.querySelector('.ast-activity-head'), body: el.querySelector('.ast-activity-body'), cards: el.querySelector('.ast-cards'), segs: [], start: Date.now(), waiting: '' };
-      act.head.addEventListener('click', () => {
-        const open = act.head.getAttribute('aria-expanded') !== 'true';
-        act.head.setAttribute('aria-expanded', String(open));
-        el.classList.toggle('is-open', open);
-        act.body.hidden = !open;
-        // A lone thought opens straight to the thinking, without a second header.
-        const solo = act.segs.length === 1 && act.segs[0].k === 'think' ? act.body.querySelector('.ast-think-head') : null;
-        if (solo && open !== (solo.getAttribute('aria-expanded') === 'true')) solo.click();
-        onContent();
-      });
-      (this.acts ||= []).push(act);
-      this.curAct = act;
-      this.flow.appendChild(el);
-      if (this.live) {
-        const t = setInterval(() => { if (act === this.curAct && this.live) act.el.querySelector('.ast-activity-time').textContent = fmtDuration(Date.now() - act.start); }, 1000);
-        this.timers.push(t);
-      }
-      return act;
-    }
-    // The time the whole run of steps took, kept on its first segment so a reopened chat shows it.
-    closeAct(act) { if (this.live && act?.segs[0] && !act.segs[0].actMs) act.segs[0].actMs = Date.now() - act.start; }
-    actOf(seg) { return (this.acts || []).find(a => a.segs.includes(seg)); }
-    paintAct(act) {
-      if (!act) return;
-      const live = this.live && act === this.curAct;
-      const runs = act.segs.flatMap(s => (s.k === 'tools' ? s.runs : []));
-      const thinkMs = act.segs.reduce((n, s) => n + (s.k === 'think' ? (s.ms || (s.live ? Date.now() - s.start : 0)) : 0), 0);
-      let label = '', now = false, failed = 0;
-      if (live) {
-        const last = act.segs[act.segs.length - 1];
-        const running = runs.filter(r => r.status === 'running').pop();
-        if (last?.k === 'think' && last.live) { label = 'Thinking'; now = true; }
-        else if (running) {
-          const m = toolMeta(running.name, running.args, false), d = toolDetail(running.name, running.args);
-          label = d ? `${m.label} · ${d}` : m.label; now = true;
-        } else if (act.waiting) { label = act.waiting; now = true; }
-      }
-      if (!now) {
-        if (!runs.length) label = thoughtLabel(thinkMs);
-        else {
-          const counts = new Map();
-          for (const r of runs) {
-            if (r.status === 'error') failed++;
-            const l = toolMeta(r.name, r.args, true).label;
-            counts.set(l, (counts.get(l) || 0) + 1);
-          }
-          const parts = [...counts].map(([l, n]) => (n > 1 ? `${l} ×${n}` : l));
-          label = parts.slice(0, 3).join(', ') + (parts.length > 3 ? ` +${parts.length - 3} more` : '');
+      if (seg.k === 'think' || seg.k === 'plan' || seg.process) {
+        this.process.hidden = false;
+        this.processBody.appendChild(el);
+      } else {
+        this.flow.appendChild(el);
+        if (seg.k === 'tools') {
+          this.process.hidden = false;
+          this.processBody.appendChild(el.querySelector('.ast-steps'));
+          // Keep the result cards in the conversation, but put execution details together.
+          el._steps = this.processBody.lastElementChild;
         }
       }
-      const total = act.segs[0]?.actMs || (thinkMs + runs.reduce((n, r) => n + (r.ms || 0), 0));
-      act.el.classList.toggle('is-live', now);
-      act.el.classList.toggle('is-solo', act.segs.length === 1 && act.segs[0].k === 'think');
-      act.el.querySelector('.ast-activity-icon').innerHTML = now ? GLYPH : failed ? '<span class="ast-activity-fail" aria-hidden="true">!</span>' : '<span class="ast-think-done" aria-hidden="true"></span>';
-      const lab = act.el.querySelector('.ast-activity-label');
-      lab.innerHTML = now ? `<span class="ast-shimmer">${esc(label)}</span>` : `${esc(label)}${failed ? ` <em class="ast-activity-failed">· ${failed} failed</em>` : ''}`;
-      lab.title = label;
-      act.el.querySelector('.ast-activity-time').textContent = now ? fmtDuration(Date.now() - act.start) : (runs.length || thinkMs >= 1000 ? fmtDuration(total) : '');
-      const steps = runs.length + act.segs.filter(s => s.k === 'think').length;
-      act.head.setAttribute('aria-label', `${label}. ${steps} step${steps === 1 ? '' : 's'}. Show details`);
     }
-
     last() { return this.msg.segments[this.msg.segments.length - 1]; }
     push(seg) { this.msg.segments.push(seg); this.mountSegment(seg, this.msg.segments.length - 1); return seg; }
     elOf(seg) { return this.segEls[this.msg.segments.indexOf(seg)]; }
@@ -1171,7 +1100,6 @@ function mountAssistant(container, state) {
       el.querySelector('.ast-think-label').textContent = thoughtLabel(seg.ms);
       el.querySelector('.ast-think-time').textContent = '';
       el.querySelector('.ast-think-peek')?.remove();
-      this.paintAct(this.actOf(seg));
     }
 
     /* text */
@@ -1219,11 +1147,10 @@ function mountAssistant(container, state) {
     }
 
     /* tools */
-    toolsEl(seg, act) {
+    toolsEl(seg) {
       const el = document.createElement('div');
       el.className = 'ast-work';
-      el.innerHTML = '<ol class="ast-steps"></ol>';
-      el._cards = act?.cards || null;
+      el.innerHTML = '<ol class="ast-steps"></ol><div class="ast-cards"></div>';
       for (const run of seg.runs) this.addStepEl(el, run);
       for (const run of seg.runs) if (run.r != null) this.addCard(el, run);
       return el;
@@ -1232,7 +1159,7 @@ function mountAssistant(container, state) {
       const li = document.createElement('li');
       li.className = this.live ? 'ast-step is-new' : 'ast-step';
       li.dataset.run = run.id;
-      groupEl.querySelector('.ast-steps').appendChild(li);
+      (groupEl._steps || groupEl.querySelector('.ast-steps')).appendChild(li);
       this.paintStep(li, run);
       li.addEventListener('click', (e) => {
         const head = e.target.closest('.ast-step-head');
@@ -1289,6 +1216,12 @@ function mountAssistant(container, state) {
       }).catch(() => host.remove());
     }
     toolStart(name, args, id) {
+      const preceding = this.last();
+      if (preceding?.k === 'text') {
+        preceding.process = true;
+        this.processBody.appendChild(this.elOf(preceding));
+        this.process.hidden = false;
+      }
       this.endThinking();
       this.setWaiting(false);
       if (name === 'update_plan') { this.planStart(args); return; }
@@ -1297,7 +1230,6 @@ function mountAssistant(container, state) {
       const run = { id: id || newId('t'), name, args: args || {}, status: 'running', t0: Date.now() };
       seg.runs.push(run);
       this.addStepEl(this.elOf(seg), run);
-      this.paintAct(this.actOf(seg));
       onContent();
     }
     toolResult(name, result, id) {
@@ -1322,10 +1254,9 @@ function mountAssistant(container, state) {
       delete run.t0;
       run.r = r;
       const groupEl = this.elOf(seg);
-      const li = groupEl?.querySelector(`.ast-step[data-run="${CSS.escape(run.id)}"]`);
+      const li = (groupEl?._steps || groupEl)?.querySelector(`.ast-step[data-run="${CSS.escape(run.id)}"]`);
       if (li) this.paintStep(li, run);
       if (groupEl) this.addCard(groupEl, run);
-      this.paintAct(this.actOf(seg));
       this.afterTool();
     }
     afterTool() {
@@ -1364,37 +1295,14 @@ function mountAssistant(container, state) {
     }
 
     /* waiting indicator */
-    setWaiting(on, override = '') {
-      if (!this.live) { this.liveEl.hidden = true; return; }
-      // Between steps the activity line says it is still working; no second line below it.
-      const lastSeg = this.last();
-      if (this.curAct && (lastSeg?.k === 'think' || lastSeg?.k === 'tools')) {
-        this.curAct.waiting = on ? (override || 'Working') : '';
-        this.paintAct(this.curAct);
-        if (on) { this.liveEl.hidden = true; clearInterval(this.waitTimer); return; }
-      }
-      if (on) {
-        if (!this.liveEl.hidden) {
-          const shimmer = this.liveEl.querySelector('.ast-shimmer');
-          if (override && shimmer) shimmer.textContent = override;
-          return;
-        }
-        this.waitStart = Date.now();
-        const label = override || (this.msg.segments.length ? 'Working' : 'Thinking');
-        this.liveEl.innerHTML = `${GLYPH}<span class="ast-shimmer">${label}</span><span class="ast-live-time u-num"></span>`;
-        this.liveEl.hidden = false;
-        const t = this.liveEl.querySelector('.ast-live-time');
-        clearInterval(this.waitTimer);
-        this.waitTimer = setInterval(() => {
-          const s = Math.floor((Date.now() - this.waitStart) / 1000);
-          t.textContent = s >= 2 ? `${s}s` : '';
-        }, 1000);
-      } else {
-        this.liveEl.hidden = true;
-        clearInterval(this.waitTimer);
+    setWaiting(on) {
+      this.liveEl.hidden = true;
+      clearInterval(this.waitTimer);
+      if (this.live && on) {
+        this.process.hidden = false;
+        this.process.querySelector('.ast-process-label').classList.add('ast-shimmer');
       }
     }
-
     /* done */
     finish() {
       const wasLive = this.live;
@@ -1413,9 +1321,10 @@ function mountAssistant(container, state) {
       this.el.querySelectorAll('.ast-step[data-status="running"]').forEach(li => { li.dataset.status = 'stopped'; });
       this.el.querySelector('.ast-plan')?.classList.add('is-settled');
       this.el.querySelectorAll('.ast-think.is-live').forEach(el => el.classList.remove('is-live'));
-      if (this.curAct && wasLive) { this.live = true; this.closeAct(this.curAct); this.live = false; }
-      this.curAct = null;
-      for (const a of this.acts || []) { a.waiting = ''; this.paintAct(a); }
+      const failed = this.msg.segments.some(s => s.k === 'tools' && s.runs.some(r => r.status === 'error'));
+      this.process.hidden = !this.processBody.childElementCount;
+      this.process.querySelector('.ast-process-label').classList.remove('ast-shimmer');
+      this.process.querySelector('.ast-process-label').textContent = this.msg.status === 'stopped' ? 'Work stopped' : failed ? 'Work details · some steps failed' : 'Work details';
       this.paintFoot();
       this.paintLearned();
     }
@@ -1465,7 +1374,7 @@ function mountAssistant(container, state) {
         ${m.status === 'stopped' ? '<span class="ast-tag">Stopped</span>' : ''}
         ${model ? `<span class="ast-model" title="${esc(modelTitle)}">${esc(model)}</span>` : ''}`;
     }
-    dispose() { this.timers.forEach(clearInterval); clearInterval(this.waitTimer); if (this.raf) cancelAnimationFrame(this.raf); }
+    dispose() { this.timers.forEach(clearInterval); clearInterval(this.waitTimer); clearTimeout(this.paceTimer); if (this.raf) cancelAnimationFrame(this.raf); }
   }
 
   function thoughtLabel(ms) {

@@ -39,8 +39,8 @@ export const TOOL_GROUPS = {
   },
   science: {
     label: 'Science: drugs and compounds, elements, chemistry, anatomy, diseases',
-    tools: ['lookup_compound', 'lookup_element', 'anatomy_lookup', 'calculate_chemistry', 'explore_elements', 'search_diseases', 'explore_anatomy'],
-    match: /\b(chemi\w*|molar|molecules?|compounds?|reactions?|balance .*equation|stoichiom\w*|elements?|periodic|atoms?|atomic|drugs?|medicines?|medications?|tablets?|dosage|pharma\w*|antibiotics?|cas|formula of|anatomy|organs?|bones?|vertebra\w*|muscles?|nerves?|nervous|arter(y|ies)|veins?|brain|spinal|disease|symptoms?|diagnos\w*|icd|patholog\w*|syndrome|infection)\b|\w+(azole|mycin|cillin|oxacin|prazole|sartan|olol|pril|statin|caine|cycline)\b/i,
+    tools: ['medical_context', 'lookup_compound', 'lookup_element', 'anatomy_lookup', 'calculate_chemistry', 'explore_elements', 'search_diseases', 'explore_anatomy'],
+    match: /\b(injur\w*|treat\w*|hospital|clinical|surg\w*|fractur\w*|trauma|resuscitat\w*|intubat\w*|sepsis|patient|pain|wound\w*|chemi\w*|molar|molecules?|compounds?|reactions?|balance .*equation|stoichiom\w*|elements?|periodic|atoms?|atomic|drugs?|medicines?|medications?|tablets?|dosage|pharma\w*|antibiotics?|cas|formula of|anatomy|organs?|bones?|vertebra\w*|muscles?|nerves?|nervous|arter(y|ies)|veins?|brain|spinal|disease|symptoms?|diagnos\w*|icd|patholog\w*|syndrome|infection)\b|\w+(azole|mycin|cillin|oxacin|prazole|sartan|olol|pril|statin|caine|cycline)\b/i,
   },
   files: {
     label: 'Files: create, read, move, rename, zip and save files and artifacts',
@@ -134,7 +134,7 @@ export const TOOL_GROUPS = {
   },
   medicine: {
     label: 'Medicine: symptoms and red flags, clinical frameworks, drugs and interactions, lab and vital-sign ranges, procedures, clinical calculators (BMI, CrCl, QTc, GCS, CURB-65, CHA2DS2-VASc, Wells), anatomy',
-    tools: ['medical_reference', 'anatomy_lookup', 'lookup_compound', 'search_diseases', 'explore_anatomy'],
+    tools: ['medical_context', 'medical_reference', 'anatomy_lookup', 'lookup_compound', 'search_diseases', 'explore_anatomy'],
     match: /\b(medic\w*|doctor|nurse|clinic\w*|hospital|patient|symptoms?|pain(ful)?|aches?|hurts?|hurting|injur\w*|swollen|swelling|sore|wounds?|sprain\w*|fractur\w*|fever|cough|headache|migraine|nausea|vomit\w*|diarrh\w*|rash|bleed\w*|dizz\w*|faint\w*|blood pressure|hypertension|diabet\w*|glucose|insulin|asthma|malaria|typhoid|infection|antibiotic\w*|dose|dosage|drug|medication|prescri\w*|side effects?|interact\w*|overdose|lab (test|result)s?|blood test|haemoglobin|hemoglobin|creatinine|egfr|cholesterol|potassium|sodium|troponin|inr|ecg|ekg|bmi|qtc|gcs|surgery|surgical|operation|procedure|cannul\w*|catheter|lumbar puncture|intubat\w*|sutur\w*|caesarean|cesarean|cpr|first aid|pregnan\w*|anatomy|organs?|bones?|muscles?|nerves?|arter(y|ies)|veins?|heart|lungs?|kidneys?|liver|brain)\b|paracetamol|acetaminophen|aspirin|ibuprofen|diclofenac|tramadol|codeine|morphine|warfarin|heparin|metformin|coartem|artemether|lumefantrine|chloroquine|amlodipine|salbutamol|prednisolone|\w+(azole|mycin|cillin|oxacin|prazole|sartan|olol|pril|statin|caine|cycline|dipine|profen|azepam|tidine|formin|triptan|mab|tinib|vudine|virine)\b/i,
   },
   computing: {

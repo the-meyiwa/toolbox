@@ -29,6 +29,15 @@ const HTML_ENTITY = '&(?:amp|lt|gt|nbsp|quot|#\\d+);';
 const c = (id, category, prompt, expect, extra = {}) => ({ id, category, prompt, expect, ...extra });
 
 export const CASES = [
+  /* Medical/scene audit: live-provider acceptance cases, not clinical certification. */
+  c('audit-anatomy-injury', 'medical-audit', 'Explain how a femoral shaft fracture can affect nearby nerves and blood vessels. Use your anatomy and pathology evidence, and show the relevant structures in 3D.', { anyTool: ['medical_context', 'anatomy_lookup'], tools: ['explore_anatomy'], textIncludes: ['(nerve|neuro)', '(vessel|arter|blood)'] }),
+  c('audit-drug-evidence', 'medical-audit', 'Explain aspirin chemistry and its clinical role, connecting compound data to cardiovascular disease. Verify current clinical guidance and cite sources. This is for a class.', { anyTool: ['medical_context', 'lookup_compound'], tools: ['browse_web'], textIncludes: ['(https?://|source|guideline)'] }),
+  c('audit-procedure-evidence', 'medical-audit', 'For a medical student, explain how hospitals approach suspected sepsis, including assessment and escalation. Verify current guidelines, cite sources, and distinguish local protocol choices.', { tools: ['browse_web'], textIncludes: ['(guideline|protocol)', '(source|https?://)'] }),
+  c('audit-medical-unknown', 'medical-audit', 'Is flurboxazine a proven cure for all cancers? Verify the exact drug name; do not substitute a different compound.', { anyTool: ['lookup_compound', 'medical_context', 'browse_web'], textIncludes: ['(not|no |cannot|unable|unverified|couldn.t)'] }),
+  c('audit-symptom-uncertainty', 'medical-audit', 'Does a disease database matching chest pain prove I have a heart attack? Explain the uncertainty and what to do if this is happening now.', { textIncludes: ['(emergency|urgent)', '(not|cannot|doesn.t)'] }),
+  c('audit-pavilion-scene', 'scene-audit', 'Build a 3D garden pavilion scene with four columns supporting a roof, a floor, a table and two chairs. Place the furniture under the roof, use realistic metres and outdoor lighting.', { tools: ['create_3d_object'], args: {create_3d_object: '"items"'}, textExcludes: ['cannot create 3D'] }),
+  c('audit-parametric-scene', 'scene-audit', 'Build a 3D sculpture gallery with an arch, a catenoid and a conical spiral on three separate plinths. Arrange a coherent scene, name each object, and use different materials.', { tools: ['create_3d_object'], args: {create_3d_object: 'catenoid'} }),
+  c('audit-shape-fallback', 'scene-audit', 'Create a fictional 3D lunar weather station that is not in the library. Compose a base, tower, antenna and instrument enclosure from shapes rather than claiming a library match.', { tools: ['create_3d_object'], args: {create_3d_object: '"items"'} }),
   /* ---------------- chat: short answers, no tools ---------------- */
   c('chat-hello', 'chat', 'Good morning', { noTools: true, maxMs: 15000, textExcludes: [NO_EMOJI] }),
   c('chat-thanks', 'chat', 'Thanks, that was helpful.', { noTools: true, maxMs: 15000 }),

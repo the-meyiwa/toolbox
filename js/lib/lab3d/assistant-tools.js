@@ -25,7 +25,21 @@ For something not in the library, compose it in items from shapes — ${shapeLis
       type: 'object',
       properties: {
         request: { type: 'string', description: 'What to create, in words, e.g. "AK-47 with a bakelite magazine" or "red torus knot and a klein bottle". Resolved against the library.' },
-        items: { type: 'array', description: 'Explicit items: {model, params} | {shape, params, material, color} | {type:"online", source, id} | {type:"custom", vertices, faces} | {prompt}; each may take at, rotate, scale, name.', items: { type: 'object' } },
+        items: { type: 'array', description: 'Compose a scene of up to 60 objects. Position every scene item explicitly; unpositioned items are arranged in a row. Shapes are grounded before rotation. Stack using the lower object height.', items: { type: 'object', properties: {
+          type: { type: 'string', enum: ['model', 'shape', 'custom', 'online'] },
+          model: { type: 'string', enum: Object.values(MODEL_INDEX).flat(), description: 'Library model id.' },
+          shape: { type: 'string', enum: SHAPE_INDEX.map(([id]) => id) },
+          params: { type: 'object', description: 'Metres: width, height, depth, radius, top (frustum top radius), wall, tube. Counts: waves, turns, segments, teeth, points, level. Models: color, seats, headrest, arms, angle, size (monitor inches). Values are clamped to the library ranges.' },
+          name: { type: 'string' },
+          at: { type: 'array', items: { type: 'number' }, description: '[x,y,z] metres, y up, floor pivot.' },
+          rotate: { type: 'array', items: { type: 'number' }, description: '[x,y,z] degrees around the floor pivot.' },
+          scale: { anyOf: [{ type: 'number' }, { type: 'array', items: { type: 'number' } }], description: 'Positive uniform number or [x,y,z] scale factors.' },
+          material: { type: 'string', description: MATERIAL_NAMES }, color: { type: 'string' },
+          source: { type: 'string', enum: ['khronos', 'polyhaven'] }, id: { type: 'string' },
+          vertices: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
+          faces: { type: 'array', items: { type: 'array', items: { type: 'integer' } } },
+        } } },
+        environment: { type: 'string', enum: ['studio', 'outdoor'] },
         title: { type: 'string' },
       },
     },
@@ -69,7 +83,7 @@ export async function create3dObject(args = {}) {
       message: `"${missing.join(', ') || args.request || ''}" is not in the 3D library. Build it with create_3d_object items composed from shapes (cube, cylinder, sphere, capsule, torus, cone, rounded-box, prism, lathe-like vase, tube…) at real proportions, a custom mesh, or search_3d_models for a free online model. Library: ${Object.values(MODEL_INDEX).flat().join(', ')}.`,
     };
   }
-  const spec = normalizeSpec({ title: args.title, items: raw });
+  const spec = normalizeSpec({ title: args.title, environment: args.environment, items: raw });
   if (!spec.items.length) return { status: 'error', message: `Nothing could be built: ${spec.warnings.join(' ')}` };
   const objects = [];
   const warnings = [...spec.warnings];

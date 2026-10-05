@@ -64,8 +64,12 @@ export function normalizeItem(raw) {
     return { ...base, source, id: raw.id ? String(raw.id) : undefined, url: raw.url || undefined, label: raw.label || raw.name };
   }
   if (type === 'custom') {
-    const v = Array.isArray(raw.vertices) ? raw.vertices.filter(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite)) : [];
+    const v = Array.isArray(raw.vertices) ? raw.vertices : [];
+    if (v.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite))) return { error: 'Every custom vertex must contain three finite numbers; invalid vertices cannot be removed without changing face indices.' };
+    if (!Array.isArray(raw.faces) || raw.faces.length > 40000 || raw.faces.some(f => !Array.isArray(f) || f.length > 128)) return { error: 'Custom meshes need at most 40,000 faces with at most 128 indices each.' };
     const f = Array.isArray(raw.faces) ? raw.faces.filter(t => Array.isArray(t) && t.length >= 3 && t.every(i => Number.isInteger(i) && i >= 0 && i < v.length)) : [];
+    if (f.length !== raw.faces.length) return { error: 'Every custom face needs at least three valid vertex indices.' };
+    if (f.reduce((count, face) => count + face.length - 2, 0) > 100000) return { error: 'Custom meshes are limited to 100,000 triangles.' };
     if (v.length < 3 || !f.length) return { error: 'Custom meshes need vertices [[x,y,z]…] and faces [[a,b,c]…].' };
     if (v.length > 20000) return { error: 'Custom meshes are limited to 20,000 vertices.' };
     return { ...base, vertices: v, faces: f, material: MATERIALS.includes(raw.material) ? raw.material : 'plastic', color: raw.color };

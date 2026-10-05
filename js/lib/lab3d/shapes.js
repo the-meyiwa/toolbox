@@ -12,6 +12,7 @@
    ============================================================ */
 
 import * as THREE from 'three';
+import { EXPANDED_SHAPES } from './shape-expansion.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ParametricGeometry } from 'three/examples/jsm/geometries/ParametricGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -141,6 +142,7 @@ function gearShape(teeth, rOuter, rRoot, rHole) {
 /* ---------------- the catalogue ---------------- */
 
 export const SHAPES = [
+  ...EXPANDED_SHAPES,
   // ---- basic
   { id: 'cube', name: 'Cube', level: 'basic', aliases: ['box', 'block', 'cuboid'], params: { width: P.width, height: P.height, depth: P.depth },
     build: (q) => new THREE.BoxGeometry(num(q.width, 0.3), num(q.height, 0.3), num(q.depth, 0.3)) },

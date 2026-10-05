@@ -1827,7 +1827,7 @@ export const TOOLS = [
   {
     id: 'diseases-database',
     name: 'Diseases & Pathology Database',
-    description: 'Search and explore 80,000+ conditions across WHO ICD-11, Orphanet, clinical pathophysiology, diagnostic criteria, and management protocols',
+    description: 'Explore local condition summaries, symptoms, pathophysiology and recorded ICD-11 codes; verify management against current clinical guidance',
     category: 'everyday',
     secondary: ['developer', 'text'],
     keywords: ['diseases', 'pathology', 'icd 11', 'icd11', 'symptoms', 'diagnosis', 'treatment', 'medical database', 'conditions', 'illness'],

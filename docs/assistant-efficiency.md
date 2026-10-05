@@ -16,7 +16,13 @@ Free model tiers are limited two ways: **requests per day** and **tokens per min
 
 - **Websites and apps in one step.** `ide_create_project` takes every file (`files: [{path, content}]`), writes them, builds and returns the live preview in a single call. A small site is 2 requests (~40 KB) instead of 8 (~544 KB).
 - **update_plan** only for long jobs (five or more steps), sent alongside the first real tool call, never again just to tick steps off.
-- Independent tool calls in one step run in parallel.
+- Known read-only tool calls run with at most four concurrent operations. Writes and unknown tools are sequential barriers, so a read following a write sees the completed operation.
+
+## Process display and medical evidence
+
+Each reply has one closed-by-default Working disclosure. Thinking, plans, tool execution details and interim narration belong inside it; final text and artifact cards remain outside. Saved replies retain the grouping. Failed or stopped work is labelled accordingly, and an empty disclosure disappears after a text-only reply.
+
+`medical_context` retrieves named anatomy structures, condition summaries and compounds together, preserving per-source failures and evidence gaps. Clinical prompts load the science group, including injury, surgery, trauma and hospital questions. Current treatment and procedure guidance must be verified through web sources. The local disease table contains 15 educational records, not an exhaustive ICD-11 dataset; searches no longer manufacture chapter entities or random ICD codes. Missing anatomy notes no longer imply a known nerve or blood supply.
 
 ## Server gateway
 

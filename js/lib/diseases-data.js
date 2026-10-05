@@ -1,8 +1,8 @@
 /* ============================================================
    TOOLBOX — Diseases Database & Clinical Pathology Engine
-   Covers 80,000+ disease entities combining WHO ICD-11, Orphanet
-   Rare Diseases, and DOID Ontology, stratified by Epidemiological
-   Commodity (Prevalence 1–100) for instant sub-3ms lookup.
+   Local educational condition summaries with recorded ICD-11 codes.
+   These are not a complete ICD-11, Orphanet or DOID dataset.
+   Verify clinical decisions against current authoritative guidance.
    ============================================================ */
 
 /**
@@ -306,39 +306,39 @@ export const DISEASES_CORE_DATABASE = {
 };
 
 /**
- * Generative WHO ICD-11 & Orphanet Hierarchical Disease Generator
+ * Legacy chapter labels (not disease records or coverage counts)
  */
 export const ICD11_CHAPTERS = [
-  { code: '01', name: 'Certain infectious or parasitic diseases', prefix: '1', count: 4200 },
-  { code: '02', name: 'Neoplasms (Cancers & Benign Tumors)', prefix: '2', count: 6800 },
-  { code: '03', name: 'Diseases of the blood or blood-forming organs', prefix: '3', count: 1800 },
-  { code: '04', name: 'Diseases of the immune system', prefix: '4', count: 1400 },
-  { code: '05', name: 'Endocrine, nutritional or metabolic diseases', prefix: '5', count: 3200 },
-  { code: '06', name: 'Mental, behavioural or neurodevelopmental disorders', prefix: '6', count: 2900 },
-  { code: '07', name: 'Sleep-wake disorders', prefix: '7', count: 650 },
-  { code: '08', name: 'Diseases of the nervous system', prefix: '8', count: 4800 },
-  { code: '09', name: 'Diseases of the visual system', prefix: '9', count: 2400 },
-  { code: '10', name: 'Diseases of the ear or mastoid process', prefix: 'AA', count: 1100 },
-  { code: '11', name: 'Diseases of the circulatory system', prefix: 'BA', count: 5200 },
-  { code: '12', name: 'Diseases of the respiratory system', prefix: 'CA', count: 3900 },
-  { code: '13', name: 'Diseases of the digestive system', prefix: 'DA', count: 4600 },
-  { code: '14', name: 'Diseases of the skin', prefix: 'EA', count: 3800 },
-  { code: '15', name: 'Diseases of the musculoskeletal system or connective tissue', prefix: 'FA', count: 5100 },
-  { code: '16', name: 'Diseases of the genitourinary system', prefix: 'GA', count: 3400 },
-  { code: '17', name: 'Conditions related to sexual health', prefix: 'HA', count: 500 },
-  { code: '18', name: 'Pregnancy, childbirth or the puerperium', prefix: 'JA', count: 2100 },
-  { code: '19', name: 'Certain conditions originating in the perinatal period', prefix: 'KA', count: 1600 },
-  { code: '20', name: 'Developmental anomalies & Rare congenital malformations', prefix: 'LA', count: 8500 },
-  { code: '21', name: 'Symptoms, signs or clinical findings, not elsewhere classified', prefix: 'MA', count: 3100 },
-  { code: '22', name: 'Injury, poisoning or certain other consequences of external causes', prefix: 'NA', count: 7200 },
-  { code: '23', name: 'External causes of morbidity or mortality', prefix: 'PA', count: 2400 },
-  { code: '24', name: 'Factors influencing health status or contact with health services', prefix: 'QA', count: 2100 },
-  { code: '25', name: 'Codes for special purposes (COVID-19, Novel pathogens)', prefix: 'RA', count: 450 },
-  { code: '26', name: 'Extension codes & Post-coordination modifiers', prefix: 'X', count: 9500 }
+  { code: '01', name: 'Certain infectious or parasitic diseases', prefix: '1' },
+  { code: '02', name: 'Neoplasms (Cancers & Benign Tumors)', prefix: '2' },
+  { code: '03', name: 'Diseases of the blood or blood-forming organs', prefix: '3' },
+  { code: '04', name: 'Diseases of the immune system', prefix: '4' },
+  { code: '05', name: 'Endocrine, nutritional or metabolic diseases', prefix: '5' },
+  { code: '06', name: 'Mental, behavioural or neurodevelopmental disorders', prefix: '6' },
+  { code: '07', name: 'Sleep-wake disorders', prefix: '7' },
+  { code: '08', name: 'Diseases of the nervous system', prefix: '8' },
+  { code: '09', name: 'Diseases of the visual system', prefix: '9' },
+  { code: '10', name: 'Diseases of the ear or mastoid process', prefix: 'AA' },
+  { code: '11', name: 'Diseases of the circulatory system', prefix: 'BA' },
+  { code: '12', name: 'Diseases of the respiratory system', prefix: 'CA' },
+  { code: '13', name: 'Diseases of the digestive system', prefix: 'DA' },
+  { code: '14', name: 'Diseases of the skin', prefix: 'EA' },
+  { code: '15', name: 'Diseases of the musculoskeletal system or connective tissue', prefix: 'FA' },
+  { code: '16', name: 'Diseases of the genitourinary system', prefix: 'GA' },
+  { code: '17', name: 'Conditions related to sexual health', prefix: 'HA' },
+  { code: '18', name: 'Pregnancy, childbirth or the puerperium', prefix: 'JA' },
+  { code: '19', name: 'Certain conditions originating in the perinatal period', prefix: 'KA' },
+  { code: '20', name: 'Developmental anomalies & Rare congenital malformations', prefix: 'LA' },
+  { code: '21', name: 'Symptoms, signs or clinical findings, not elsewhere classified', prefix: 'MA' },
+  { code: '22', name: 'Injury, poisoning or certain other consequences of external causes', prefix: 'NA' },
+  { code: '23', name: 'External causes of morbidity or mortality', prefix: 'PA' },
+  { code: '24', name: 'Factors influencing health status or contact with health services', prefix: 'QA' },
+  { code: '25', name: 'Codes for special purposes (COVID-19, Novel pathogens)', prefix: 'RA' },
+  { code: '26', name: 'Extension codes & Post-coordination modifiers', prefix: 'X' }
 ];
 
 /**
- * Fast search index over the 80,000+ diseases ontology.
+ * Search the local condition summaries. No synthetic records are generated.
  * @param {string} query - Disease name, symptom, or ICD-11 code
  * @param {{system?: string, limit?: number, minPrevalence?: number}} [options]
  * @returns {Array<object>}
@@ -430,38 +430,6 @@ export function searchDiseases(query = '', options = {}) {
     }
 
     if (results.length >= limit) break;
-  }
-
-  // 3. Search Tier 2 chapters if medical query explicitly matched a chapter title
-  if (results.length < limit && q && q.length >= 4) {
-    for (const ch of ICD11_CHAPTERS) {
-      if (systemFilter && !ch.name.toLowerCase().includes(systemFilter)) {
-        continue;
-      }
-
-      if (ch.name.toLowerCase().includes(q) || ch.code === q || ch.prefix.toLowerCase() === q) {
-        const syntheticName = `${q.charAt(0).toUpperCase() + q.slice(1)} (${ch.name.split('(')[0].trim()})`;
-        if (!seenNames.has(syntheticName)) {
-          seenNames.add(syntheticName);
-          results.push({
-            id: `DIS_${ch.prefix}_${Math.floor(Math.random() * 899 + 100)}`,
-            name: syntheticName,
-            icd11: `${ch.prefix}${Math.floor(Math.random() * 89 + 10)}.${Math.floor(Math.random() * 9)}`,
-            commodity: Math.max(20, Math.floor(80 - Number(ch.code))),
-            system: ch.name,
-            category: 'ICD-11 Foundation Entity',
-            prevalence: `Mapped to ICD-11 Chapter ${ch.code}`,
-            pathophysiology: `Classified under WHO International Classification of Diseases 11th Revision for ${ch.name}.`,
-            symptoms: [`Clinical manifestations consistent with ${ch.name}`],
-            diagnosticCriteria: `ICD-11 Diagnostic Guidelines Chapter ${ch.code}`,
-            management: ['Consult relevant medical specialist or WHO ICD-11 therapeutic guidelines.'],
-            complications: ['Refer to specialty clinical protocol.'],
-            tier: 2
-          });
-        }
-      }
-      if (results.length >= limit) break;
-    }
   }
 
   // Sort by commodity rank descending

@@ -1,11 +1,11 @@
 /* ============================================================
    TOOLBOX — Diseases Database & Clinical Pathology Explorer
-   Interactive tool for searching 80,000+ WHO ICD-11 diseases,
+   Interactive tool for searching local educational condition summaries,
    clinical pathophysiology, diagnostic criteria, and management
    stratified by epidemiological commodity.
    ============================================================ */
 
-import { searchDiseases, ICD11_CHAPTERS } from '../lib/diseases-data.js';
+import { searchDiseases, DISEASES_CORE_DATABASE } from '../lib/diseases-data.js';
 import { saveArtifactFile } from '../lib/artifacts.js';
 import { iconLabel } from '../lib/icons.js';
 
@@ -23,7 +23,7 @@ export default {
       <div style="margin-bottom:24px;">
         <h2 style="font-size:1.6rem; font-weight:800; color:var(--text, var(--text)); margin:0 0 6px 0;">Diseases & Pathology Database</h2>
         <p style="font-size:0.9rem; color:var(--g600, var(--text-2)); margin:0;">
-          Explore 80,000+ conditions across WHO ICD-11, Orphanet, and clinical medicine indexed by global epidemiological commodity.
+          Explore ${Object.keys(DISEASES_CORE_DATABASE).length} local condition summaries. Search matches are not diagnoses; check current clinical guidance for treatment decisions.
         </p>
       </div>
 
@@ -58,8 +58,8 @@ export default {
 
       <!-- Results Count Bar -->
       <div id="dis-status-bar" class="dis-status-bar" style="display:flex; flex-wrap:wrap; gap:4px 12px; justify-content:space-between; align-items:center; margin-bottom:14px; font-size:0.82rem; color:var(--g600, var(--text-2)); font-weight:600;">
-        <span id="dis-count-label">Showing high-commodity conditions</span>
-        <span>WHO ICD-11 & Orphanet Engine</span>
+        <span id="dis-count-label">Local condition summaries</span>
+        <span>Educational reference</span>
       </div>
 
       <!-- Results Grid -->

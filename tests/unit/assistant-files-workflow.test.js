@@ -231,7 +231,7 @@ test('Assistant Tool illustrator: generates visual diagram with pedagogical step
   assert.ok(card.textContent.includes('Save SVG'));
 });
 
-test('Assistant Tool search_diseases: searches 80,000+ diseases ontology ordered by commodity', async () => {
+test('Assistant Tool search_diseases: searches local condition summaries', async () => {
   const res = await executeAssistantTool('search_diseases', {
     query: 'hypertension'
   });
@@ -532,12 +532,14 @@ test('Diseases Database Guardrail: rejects non-medical queries like driving scho
   const toolRes1 = await executeAssistantTool('search_diseases', { query: 'honey' });
   assert.equal(toolRes1.status, 'error');
   assert.equal(toolRes1.type, 'text');
-  assert.ok(toolRes1.message.includes('not a medical condition'));
+  assert.equal(toolRes1.diseases.length, 0);
+  assert.match(toolRes1.message, /No clinical disease|not a disease/);
 
   const toolRes2 = await executeAssistantTool('search_diseases', { query: 'Tell me all the compounds inside honey' });
   assert.equal(toolRes2.status, 'error');
   assert.equal(toolRes2.type, 'text');
-  assert.ok(toolRes2.message.includes('not a medical condition'));
+  assert.equal(toolRes2.diseases.length, 0);
+  assert.match(toolRes2.message, /No clinical disease/);
 });
 
 test('Assistant Tool render_map: never fills an empty request with made-up places', async () => {

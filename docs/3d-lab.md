@@ -41,7 +41,11 @@ The describe box in the Lab splits "A, B and C" into separate objects when each 
 ] }
 ```
 
-Items take `at` (metres), `rotate` (degrees), `scale` and `name`. `normalizeItem` validates everything (unknown models, non-https URLs and oversized custom meshes are rejected). Items without `at` are laid out side by side. `serialize` reads the live transforms back.
+Items take `at` (metres), `rotate` (degrees around the grounded pivot), `scale` and `name`. `normalizeItem` validates everything (unknown models, non-https URLs and oversized custom meshes are rejected). Invalid vertices or faces reject a custom mesh instead of silently changing indices; custom meshes are capped at 100,000 triangles. Items without `at` are laid out side by side. `serialize` reads the live transforms back.
+
+The library now includes **70 shapes**. `shape-expansion.js` adds 24: ellipsoid, frustum, triangular/pentagonal/octagonal prisms, annulus, arch, pipe elbow, I/T/cross beams, U-channel, rectangular frame, pyramid frustum, paraboloid, catenoid, hyperbolic paraboloid, sine surface, ripple disc, helical tube, conical spiral, Lissajous knot, corrugated panel and twisted column. Their bounded parameters feed the existing library cards and inspector, with a lightweight shared index for Assistant schemas.
+
+For an Assistant scene, pass explicit positioned `items` and `environment: "studio" | "outdoor"`. The model and shape IDs are enumerated in the tool schema so description trimming cannot hide the catalogue. Multi-object cards use a compact object-count subtitle. The audit tests build a pavilion, supports, roof and furniture as eight positioned objects and verify geometry, transforms and serialization.
 
 ## Online models and files
 
