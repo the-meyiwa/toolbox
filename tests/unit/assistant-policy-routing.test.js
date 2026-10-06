@@ -1,0 +1,47 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+process.env.SUPABASE_URL='https://policy.example.test';process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';
+process.env.OPENAI_API_KEY='offline-openai';process.env.OPENROUTER_API_KEY='offline-router';
+for(const key of ['GROQ_API_KEY','GEMINI_API_KEY','DEEPSEEK_API_KEY'])delete process.env[key];
+const {handleAssistantGateway}=await import('../../server-assistant.js');
+let owner=false,blockedRouter=false,blockedOpenai=false,upstream=[],reservations=[];
+globalThis.fetch=async(url,opts={})=>{
+ const body=JSON.parse(opts.body||'{}');
+ if(String(url).endsWith('/auth/v1/user'))return Response.json({id:'00000000-0000-4000-8000-000000000001',email:owner?'meyigbenee@gmail.com':'ada@lovelace.dev'});
+ if(String(url).endsWith('/my_assistant_access'))return Response.json({owner,trusted:false,model:'gpt-4.1-mini'});
+ if(String(url).endsWith('/assistant_reserve_provider')){assert.equal(opts.headers.Authorization,'Bearer service');reservations.push(body.p_provider);return Response.json(body.p_provider==='openrouter'?!blockedRouter:!blockedOpenai);}
+ if(String(url).endsWith('/toolbox_assistant_quota'))return Response.json({allowed:true,reservationId:body.p_reservation_id});
+ if(String(url).endsWith('/toolbox_assistant_quota_settle'))return Response.json(true);
+ upstream.push({url:String(url),body,bytes:Buffer.byteLength(opts.body,'utf8')});
+ return new Response('data: {"choices":[{"delta":{"content":"Answer"}}]}\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+};
+async function chat(content,extra={}){
+ upstream=[];reservations=[];
+ const raw=JSON.stringify({messages:[{role:'user',content}],...extra});
+ const req={method:'POST',headers:{authorization:'Bearer offline-auth',host:'localhost'},socket:{remoteAddress:'127.0.0.1'},async *[Symbol.asyncIterator](){yield raw;}};
+ let output='';const res={headersSent:false,on(){},off(){},writeHead(){this.headersSent=true;},write(s){output+=s;return true;},end(s=''){output+=s;}};
+ await handleAssistantGateway(req,res,new URL('http://localhost/api/assistant/v2/chat'));return output;
+}
+test('ordinary simple tasks use zero-price routing and ignore paid provider selection',async()=>{
+ owner=false;blockedRouter=false;blockedOpenai=false;
+ assert.match(await chat('Explain a chord',{provider:'openai',mode:'reasoning'}),/Answer/);
+ assert.equal(upstream.length,1);assert.ok(upstream[0].url.includes('openrouter.ai'));
+ assert.equal(upstream[0].body.model,'openrouter/free');assert.deepEqual(upstream[0].body.provider.max_price,{prompt:0,completion:0});
+ assert.ok(!reservations.includes('openai'));
+});
+test('complex tasks can fall through an exhausted free provider to bounded OpenAI',async()=>{
+ blockedRouter=true;
+ assert.match(await chat('Debug this pipeline and implement the fix'),/Answer/);
+ assert.equal(upstream.length,1);assert.ok(upstream[0].url.includes('api.openai.com'));
+ assert.equal(upstream[0].body.model,'gpt-4.1-mini');assert.equal(upstream[0].body.max_completion_tokens,4096);assert.equal(upstream[0].body.max_tokens,undefined);assert.ok(upstream[0].bytes<=64000);
+});
+test('exhausted providers never receive an upstream request or leak quota/payment detail',async()=>{
+ blockedOpenai=true;
+ const output=await chat('Debug this pipeline and implement the fix');
+ assert.equal(upstream.length,0);assert.match(output,/temporarily busy/);assert.doesNotMatch(output,/429|402|quota|payment|No model provider/);
+});
+test('owner selection remains available but cannot exceed the bounded paid request size',async()=>{
+ owner=true;blockedOpenai=false;blockedRouter=false;
+ assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('api.openai.com'));
+ const output=await chat('Debug '+'🎹'.repeat(20000),{provider:'openai'});
+ assert.equal(upstream.length,0);assert.match(output,/temporarily busy/);
+});

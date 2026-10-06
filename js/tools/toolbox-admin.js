@@ -42,9 +42,10 @@ const I = {
   newsletter: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
   send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
 };
-const TABS = [['overview', 'Overview'], ['people', 'People'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Private tools']];
-// On a phone all five sit side by side, so each has a short name too.
-const SHORT = { overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Private' };
+I.trusted=I.people;
+const TABS = [['overview', 'Overview'], ['people', 'People'], ['trusted', 'Trusted Users'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Private tools']];
+// On a phone all six sit side by side, so each has a short name too.
+const SHORT = { trusted:'Trusted', overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Private' };
 const LIVE_DAYS = 5;
 const left = (d) => {
   const ms = new Date(d).getTime() - Date.now();
@@ -139,7 +140,9 @@ export default {
     });
     this.el.addEventListener('submit', (e) => {
       e.preventDefault();
-      if (e.target.matches('.adm-grant')) this.grant(e.target);
+      if(e.target.matches('[data-form="trusted"]')) this.setTrusted(e.target);
+      else if (e.target.matches('.adm-grant')) this.grant(e.target);
+      if(e.target.matches('[data-form="assistant-model"]')) this.saveModel(e.target);
       if (e.target.matches('[data-form="newsletter"]')) this.sendBroadcast(e.target);
     });
     this.onResize = () => this.placePill(true);
@@ -189,6 +192,7 @@ export default {
       await this.panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 10}px)` }], { duration: 170, easing: 'ease-in', fill: 'forwards', tempo: false }).finished.catch(() => {});
       this.panel.getAnimations().forEach(a => a.cancel());
     }
+    if (tab === 'trusted') return this.trustedUsers(paint);
     if (tab === 'overview') return this.overview(paint);
     if (tab === 'people') return this.people(paint);
     if (tab === 'support') return this.support(paint);
@@ -196,6 +200,29 @@ export default {
     return this.privateTools(paint);
   },
 
+  async trustedUsers(paint) {
+    paint(this.skeleton());
+    try {
+      const [users,settings]=await Promise.all([adminRpc('admin_list_trusted_users'),adminRpc('my_assistant_access')]);
+      this.setNote(null);
+      paint('<section class="adm-card"><h3>Trusted Users</h3><p class="adm-muted">All product perks and private tools, with unlimited daily Assistant access. Toolbox Admin stays yours.</p><form class="adm-grant" data-form="trusted"><input name="who" required placeholder="Email or @username" aria-label="Trusted user email or username"><button class="adm-btn" type="submit">Add trusted user</button></form><ul class="adm-chips">'+users.map(u=>'<li class="adm-chip"><span>'+esc(u.username?'@'+u.username:u.email)+'</span><button class="adm-chip-x" type="button" data-act="untrust" data-user="'+esc(u.user_id)+'" aria-label="Remove '+esc(u.email)+' from Trusted Users">'+ico(I.x,12)+'</button></li>').join('')+'</ul>'+(users.length?'':'<p class="adm-muted">No trusted users yet.</p>')+'</section><section class="adm-card"><h3>Assistant model</h3><p class="adm-muted">Only you can change the OpenAI model. All accounts share the $10 monthly ceiling. Provider daily limits are handled silently.</p><form class="adm-grant" data-form="assistant-model"><select name="model" aria-label="OpenAI model">'+['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'].map(m=>'<option '+(m===settings.model?'selected':'')+'>'+m+'</option>').join('')+'</select><button class="adm-btn" type="submit">Save model</button></form></section>');
+    } catch(err) {this.setNote(err);paint('<section class="adm-card"><p>Trusted Users needs the database update: <code>supabase/assistant-provider-policy.sql</code>.</p></section>');}
+  },
+  async setTrusted(form) {
+    const button=form.querySelector('button');button.disabled=true;
+    try {await adminRpc('admin_set_trusted_user',{p_who:new FormData(form).get('who'),p_trusted:true});await this.show('trusted',{first:true});}
+    catch(err){showToast(err.message,'error');}finally{button.disabled=false;}
+  },
+  async untrust(button) {
+    button.disabled=true;
+    try {await adminRpc('admin_set_trusted_user',{p_who:button.dataset.user,p_trusted:false});await this.show('trusted',{first:true});}
+    catch(err){showToast(err.message,'error');}finally{button.disabled=false;}
+  },
+  async saveModel(form) {
+    const button=form.querySelector('button');button.disabled=true;
+    try {await adminRpc('admin_set_assistant_model',{p_model:new FormData(form).get('model')});showToast('Assistant model saved.','success');}
+    catch(err){showToast(err.message,'error');}finally{button.disabled=false;}
+  },
   skeleton(n = 4) {
     return `<div class="adm-skel">${Array.from({ length: n }, () => '<span></span>').join('')}</div>`;
   },
@@ -483,6 +510,7 @@ export default {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (act === 'reload') { refreshAdminAccess(); this.show(this.tab, { first: true }); }
     if (act === 'more') this.loadUsers();
+    if (act === 'untrust') this.untrust(e.target.closest('[data-user]'));
     if (act === 'revoke') this.revoke(e.target.closest('.adm-chip'));
     if (act === 'withdraw') this.withdraw(e.target.closest('.adm-broadcast'));
   },

@@ -194,7 +194,7 @@
   .adm { gap: 12px; max-width: 100%; overflow-x: clip; }
   .adm-head { gap: 8px; }
   /* All five sections side by side: an icon over a short name. */
-  .adm-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: 14px; overflow: visible; }
+  .adm-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; padding: 3px; border-radius: 14px; overflow: visible; }
   .adm-tab { flex-direction: column; justify-content: center; gap: 2px; height: 50px; padding: 0 2px; border-radius: 11px; font-size: 11px; min-width: 0; }
   .adm-tab-long { display: none; }
   .adm-tab-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 14px; }
@@ -229,3 +229,5 @@
   .adm-chip { max-width: 100%; }
   .adm-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+.adm-grant select { flex:1; min-width:0; padding:10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); }

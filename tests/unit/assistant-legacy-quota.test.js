@@ -24,20 +24,21 @@ async function chat(payload={ history: [{ role: 'user', content: 'A separate sho
   return response;
 }
 
-test('Legacy Assistant API shares the authenticated burst quota', async () => {
+test('Legacy Assistant API shares daily provider allowances and cannot bypass the gateway', async () => {
   clearAssistantQuotaForTests();
+  const {clearProviderPolicyForTests}=await import('../../server-assistant-policy.js');clearProviderPolicyForTests();
   const original = globalThis.fetch;
   let providerCalls = 0;
   globalThis.fetch = async url => {
     assert.match(String(url), /generativelanguage\.googleapis\.com/);
     providerCalls++;
-    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Okay.' }] } }] }), { status: 200 });
+    return new Response('data: {"choices":[{"delta":{"content":"Okay."}}]}\n\ndata: [DONE]\n\n', { status: 200 });
   };
   try {
-    for (let i = 0; i < 8; i++) assert.equal((await chat()).status, 200);
+    for (let i = 0; i < 5; i++) assert.equal((await chat()).status, 200);
     const blocked = await chat();
-    assert.equal(blocked.status, 429);
-    assert.equal(providerCalls, 8);
+    assert.equal(blocked.status, 503);
+    assert.equal(providerCalls, 5);
   } finally { globalThis.fetch = original; }
 });
 

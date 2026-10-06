@@ -1,3 +1,6 @@
+import { beforeEach } from 'node:test';
+import { clearProviderPolicyForTests } from '../../server-assistant-policy.js';
+beforeEach(clearProviderPolicyForTests);
 /* ============================================================
    Gateway: the quick lane.
 

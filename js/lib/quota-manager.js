@@ -78,6 +78,7 @@ export const QuotaManager = {
     return state.messageCount;
   },
   canRunHeavyTask() {
+    if(isUserUnlimited()) return {allowed:true,remaining:Infinity};
     const state = load();
     return state.heavyTaskCount >= LIMITS.HEAVY_TASKS_DAILY
       ? { allowed: false, reason: 'Daily heavy task limit reached.' }
@@ -85,6 +86,7 @@ export const QuotaManager = {
   },
   recordHeavyTask() { const state = load(); state.heavyTaskCount++; save(state); return state.heavyTaskCount; },
   canAnalyzeLargeFile() {
+    if(isUserUnlimited()) return {allowed:true,remaining:Infinity};
     const state = load();
     return state.largeFileCount >= LIMITS.LARGE_FILES_DAILY
       ? { allowed: false, reason: 'Daily large file analysis limit reached.' }

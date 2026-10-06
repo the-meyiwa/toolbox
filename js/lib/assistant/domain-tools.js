@@ -40,12 +40,12 @@ export const DOMAIN_TOOL_DECLARATIONS = [
       type: 'object',
       properties: {
         action: { type: 'string', enum: ['scale', 'chord', 'identify', 'progression', 'key', 'interval', 'transpose', 'example'] },
-        concept: { type: 'string', description: 'Built-in example: counterpoint. Otherwise provide events.' },
+        concept: { type: 'string', description: 'Built-in concepts: counterpoint, ostinato, accelerando, ritardando, crescendo, diminuendo, staccato, legato, arpeggio, canon, syncopation, drone, trill, tremolo, polyrhythm, or a named key such as D major or E minor. Otherwise provide events.' },
         title: { type: 'string' },
         explanation: { type: 'string', description: 'Explain what to listen for. Label composed illustrations as examples, not historical recordings.' },
         tempo: { type: 'number', description: '30–240 BPM.' },
         voices: { type: 'array', items: { type: 'string' } },
-        events: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' }, beat: { type: 'number' }, duration: { type: 'number' }, voice: { type: 'number' } }, required: ['note', 'beat', 'duration'] }, description: 'Up to 128 events: piano note (C4), start beat, duration in beats, voice 0–3. Overlap independent voices for counterpoint.' },
+        events: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' }, beat: { type: 'number' }, duration: { type: 'number' }, voice: { type: 'number' }, velocity: { type: 'number', description: 'Loudness 0.05–1; vary for dynamics.' } }, required: ['note', 'beat', 'duration'] }, description: 'Up to 128 events: piano note (C4), start beat, duration in beats, voice 0–3. Overlap independent voices for counterpoint.' },
         tonic: { type: 'string', description: 'Tonic or key note, e.g. "C", "F#", "Bb".' },
         scale: { type: 'string', description: 'Scale id (for scale), default major.' },
         mode: { type: 'string', enum: ['major', 'minor'], description: 'For key and progression (default major).' },
@@ -123,7 +123,8 @@ async function musicLibraryTool({ query = '', level = 'beginner' } = {}) {
   }
   const t = L.getTopic(best.id);
   const { libraryExample } = await import('../music/examples.js');
-  const example = libraryExample(t);
+  const { conceptExample } = await import('../music/concepts.js');
+  const example = libraryExample(t) || conceptExample(t.id) || conceptExample(t.title);
   const simple = strip(L.blocksText(t.simple)), deep = strip(L.blocksText(t.deep));
   return {
     status: 'success', renderer: 'music-library', type: 'music-library', kind: 'topic', id: t.id, title: t.title,
@@ -148,7 +149,10 @@ async function musicTheoryTool(args = {}) {
     switch (args.action) {
       case 'example': {
         const { COUNTERPOINT, validateExample } = await import('../music/examples.js');
-        const example = validateExample(String(args.concept || '').toLowerCase() === 'counterpoint' && !args.events ? COUNTERPOINT : args);
+        const { conceptExample } = await import('../music/concepts.js');
+        const builtIn = !args.events && conceptExample(args.concept);
+        if(!args.events && !builtIn) return {status:'error',message:'Use a known musical concept or supply timed note events.'};
+        const example = validateExample(builtIn || args);
         return { status: 'success', renderer: 'music-theory', type: 'music-theory', mode: 'example', ...example, notes: [...new Set(example.events.map(e => e.note))], message: example.title + '. ' + example.explanation + ' Play the recorded piano example in the card; isolate each voice to compare.' };
       }
       case 'scale': {

@@ -34,9 +34,9 @@ test('automatic provider affinity falls through to another configured provider',
   assert.ok(calls.includes('generativelanguage.googleapis.com'));
 });
 
-test('an explicitly selected provider remains fixed', async () => {
+test('a regular user cannot pin the gateway to a failed provider', async () => {
   calls.length = 0;
   const output = await chat({ provider: 'groq' });
-  assert.match(output, /No model provider could answer/);
-  assert.ok(calls.every(host => host === 'api.groq.com'));
+  assert.match(output, /answered/);
+  assert.ok(calls.includes('generativelanguage.googleapis.com'));
 });

@@ -16,7 +16,7 @@ import { getCurrentUser, getSupabaseConfig, refreshUserSession, MADSELKIE_EMAILS
 import { setToolGate } from '../registry/index.js';
 
 const KEY = 'toolbox_admin_access_v1';
-const EMPTY = Object.freeze({ owner: false, tools: Object.freeze([]), userId: null });
+const EMPTY = Object.freeze({ owner: false, trusted: false, tools: Object.freeze([]), userId: null });
 let access = EMPTY;
 let inflight = null;
 
@@ -35,12 +35,12 @@ export function canUseAdminTool(id) {
   if (!user) return false;
   if (isOwner(user)) return true;
   if (id === 'toolbox-admin') return false;
-  return access.userId === user.id && access.tools.includes(id);
+  return access.userId === user.id && (access.trusted || access.tools.includes(id));
 }
 
 function set(next) {
   const before = JSON.stringify(access);
-  access = Object.freeze({ owner: !!next.owner, tools: Object.freeze([...new Set(next.tools || [])].sort()), userId: next.userId || null });
+  access = Object.freeze({ owner: !!next.owner, trusted: !!next.trusted, tools: Object.freeze([...new Set(next.tools || [])].sort()), userId: next.userId || null });
   try { if (access.userId) localStorage.setItem(KEY, JSON.stringify(access)); else localStorage.removeItem(KEY); } catch { /* storage off */ }
   if (JSON.stringify(access) !== before && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('toolbox:admin-access', { detail: access }));
@@ -52,7 +52,7 @@ function restore() {
   if (!user) return;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (saved?.userId === user.id) access = Object.freeze({ owner: !!saved.owner, tools: Object.freeze(saved.tools || []), userId: saved.userId });
+    if (saved?.userId === user.id) access = Object.freeze({ owner: !!saved.owner, trusted: false, tools: Object.freeze(saved.tools || []), userId: saved.userId });
   } catch { /* ignore */ }
 }
 
@@ -91,7 +91,7 @@ export function refreshAdminAccess() {
   // The owner's own tools appear straight away; the database confirms (and adds grants) after.
   if (isOwnerEmail(user.email) && access.userId !== user.id) set({ owner: true, tools: [], userId: user.id });
   inflight = adminRpc('my_admin_access')
-    .then((r) => { set({ owner: !!r?.owner || isOwnerEmail(user.email), tools: Array.isArray(r?.tools) ? r.tools : [], userId: user.id }); return access; })
+    .then((r) => { set({ owner: !!r?.owner || isOwnerEmail(user.email), trusted: !!r?.trusted, tools: Array.isArray(r?.tools) ? r.tools : [], userId: user.id }); return access; })
     .catch(() => access)
     .finally(() => { inflight = null; });
   return inflight;

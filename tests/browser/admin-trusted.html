@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Trusted Users offline preview</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/admin.css"><style>body{padding:20px}main{max-width:1000px;margin:auto}</style></head><body><main><p>Offline UI fixture · sample accounts · no database calls</p><div id="admin"></div></main><script type="module">
+// Isolated test session. All requests are intercepted; no credentials leave this fixture.
+const key='toolbox_supabase_session', previous=localStorage.getItem(key);
+localStorage.setItem(key,JSON.stringify({id:'offline-preview',email:'meyigbenee@gmail.com',token:'offline-preview-token'}));
+addEventListener('beforeunload',()=>{if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous);});
+let users=[{user_id:'offline-ada',email:'ada@lovelace.dev',username:'ada'}], model='gpt-5-mini';
+window.fetch=async(url,opts={})=>{
+ const name=String(url).split('/').pop(),args=JSON.parse(opts.body||'{}');
+ if(name==='admin_list_trusted_users')return Response.json(users);
+ if(name==='my_assistant_access')return Response.json({owner:true,model});
+ if(name==='admin_set_assistant_model'){model=args.p_model;return Response.json(null);}
+ if(name==='admin_set_trusted_user'){if(args.p_trusted)users.push({user_id:'offline-new',username:args.p_who,email:args.p_who});else users=users.filter(u=>u.user_id!==args.p_who);return Response.json(null);}
+ if(name==='admin_overview')return Response.json({users:2});
+ return Response.json({owner:true,tools:[]});
+};
+const {default:admin}=await import('/js/tools/toolbox-admin.js');admin.render(document.querySelector('#admin'));
+</script></body></html>

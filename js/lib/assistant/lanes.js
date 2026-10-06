@@ -1,3 +1,4 @@
+import { musicExampleRequest } from '../music/concepts.js';
 /* ============================================================
    TOOLBOX — Assistant lanes
 
@@ -114,6 +115,10 @@ export function routeTurn({ text = '', history = [], hasFile = false, fileType =
   if (scope !== 'global' || custom) return { lane: 'agent', why: 'caller supplies its own tools', groups, score: 0 };
   const t = typeof text === 'string' ? text.trim() : '';
 
+  if(!hasFile && t) {
+    const example=musicExampleRequest(t);
+    if(example) return {lane:'instant',why:'music example',groups,score:0,answer:{kind:'music',text:example.explanation,example}};
+  }
   if (mode === 'reasoning') {
     const g = selectGroups({ history, hasFile, fileType });
     return { lane: 'deep', why: 'deep thinking mode', groups: g, score: 9 };
@@ -136,7 +141,8 @@ export function routeTurn({ text = '', history = [], hasFile = false, fileType =
   const hard = [...picked].filter(g => !SOFT_GROUPS.has(g));
   // Quoted text is material to work on, not an instruction: "rewrite: 'send the invoice'" sends nothing.
   const bare = t.replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, ' ');
-  const open = !ACTION.test(bare) && !LIVE.test(bare) && !TOOL_NOUN.test(bare) && !hasFile && !followUp;
+  const musicDemo = picked.has('music') && /\b(?:example|demonstrat|show|hear|sound)\w*\b/i.test(t);
+  const open = !musicDemo && !ACTION.test(bare) && !LIVE.test(bare) && !TOOL_NOUN.test(bare) && !hasFile && !followUp;
   // Asked in words, answered in words. Writing ignores which groups the words happen to touch;
   // a question does too unless a group that must compute or look something up is in play.
   const asking = open && complexity(t, 0, false) < 2 && (

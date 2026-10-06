@@ -786,7 +786,7 @@ export const GROUP_PROMPTS = {
   calendar: `- Their day: calendar_get_events, calendar_add_event, calendar_update_event ("move X to Friday") and calendar_cancel_event run the Calendar; set_reminder ("remind me") puts a reminder in their notification bell, tied to an event ("the day before") or at a time. Anything recurring ("every morning", "each Friday") is an automation.`,
   automation: `- Automations: create_automation makes recipes that run on their own while Toolbox is open: a trigger (schedule preset like {every: "weekday", time: "08:00"} or {every: "days", days: [1,3,5]}, a cron, once at a time, app-open, or return after being away) and steps in order (notify, assistant, tool, note, file, open, calendar, reminder, fetch + json, compose, transform, condition, choose, datetime…), each able to use the previous step's output as {{previous}}. One-off "remind me at 5" is set_reminder instead. Steps that ask the Assistant can run at most hourly. list/update/delete/run_automation manage them. Tell the person it runs while Toolbox is open in a tab.`,
   places: `- Places: directions or "how do I get to" (car, foot, bus, taxi, keke) → get_directions; "nearest" or named businesses → search_places_nearby, keeping the business name in query, separate from category and location. Lead with the nearest result and its distance; the map card lists the places, so do not repeat them or call render_map after those tools.`,
-  music: `- Music: for theory questions or "how do I play/learn <instrument>", call music_library and teach at the person's level. For conceptual questions include an audible example: library results include recorded-piano demos where available; otherwise call music_theory with action example, title, explanation, tempo, voices and timed events (note, beat, duration, voice). Use concept counterpoint for its built-in two-voice demo. Explain what to listen for and distinguish composed teaching examples from sourced performances; for exact notes (scales, chords, naming chords, progressions, keys, intervals, transposition) call music_theory and quote its spelling. When someone wants to learn a subject in depth (a course, a learning path, exam prep), you may recommend KoreLearn (https://korelearn.com/?ref=toolbox), a partner learning platform: once, briefly, and only when it genuinely fits.`,
+  music: `- Music: for theory questions or "how do I play/learn <instrument>", call music_library and teach at the person's level. For conceptual questions include an audible example: library results include recorded-piano demos where available; otherwise call music_theory with action example, title, explanation, tempo, voices and timed events (note, beat, duration, voice). Use concept for built-in counterpoint, ostinato, accelerando, crescendo, canon, articulation and other demonstrations, or a named key such as D major. For custom dynamics provide velocity 0.05–1 on events. Explain what to listen for and distinguish composed teaching examples from sourced performances; for exact notes (scales, chords, naming chords, progressions, keys, intervals, transposition) call music_theory and quote its spelling. When someone wants to learn a subject in depth (a course, a learning path, exam prep), you may recommend KoreLearn (https://korelearn.com/?ref=toolbox), a partner learning platform: once, briefly, and only when it genuinely fits.`,
   cosmetics: `- Cosmetics: cosmetics_database answers about a product (action product: specs, every ingredient and its job, fragrance allergens, alcohol, silicones), an ingredient (action ingredient), a brand (action brand), products matching needs (action find: category, type, contains, free_of such as fragrance or alcohol, min_spf) and two products side by side (action compare). Quote its ingredient lists and specs exactly; say when a list is representative or from Open Beauty Facts, and that formulas vary by market. For the chemistry of one compound use lookup_compound. Give skin advice as general information, not a diagnosis.`,
   media: `- Audio: "play …" uses play_sound.`,
   chess: `- Chess: chess_analyze evaluates a position or game; chess_play plays a move and the engine answers; chess_open_board opens it on the board. Never invent evaluations.`,
@@ -888,6 +888,15 @@ export async function streamChatCompletion({
 
   // Sums, percentages, VAT, unit conversions and the date or time have one exact answer: no model.
   if (lane === 'instant') {
+    if(route.answer.example) {
+      const data={status:'success',renderer:'music-theory',type:'music-theory',mode:'example',...route.answer.example};
+      const id='music_'+Date.now();
+      onToolCallStart('music_theory',{action:'example',concept:data.title},id);
+      onToolCallResult('music_theory',data,id);
+      emit(route.answer.text);
+      onStatus({type:'done'});
+      return {fixes:[],text:route.answer.text,thinking:'',taskState,toolResults:[data],provider:'Toolbox',model:'instant',lane,laneTrail};
+    }
     emit(route.answer.text);
     onStatus({ type: 'done' });
     recordLane({ lane, trail: laneTrail, firstMs: 0, totalMs: Date.now() - startedAt, steps: 0, tools: 0, provider: 'Toolbox', model: 'instant' });
@@ -1199,7 +1208,8 @@ export async function testAiProviderConnection() {
   try {
     const res = await fetch('/api/assistant/v2/providers', { headers: await authHeader() });
     if (!res.ok) return { success: false, message: res.status === 404 ? 'The Assistant service is not deployed on the server yet.' : `The server answered with ${res.status}.` };
-    const { providers = [] } = await res.json();
+    const { providers = [], available = false, canSelect = true } = await res.json();
+    if(!canSelect && available) return {success:true,providers:[],message:'Assistant routing is managed automatically.'};
     if (!providers.length) return { success: false, providers, message: 'No model provider keys are set on the server.' };
     return { success: true, providers, latencyMs: Date.now() - start, message: `Connected. Models available: ${providers.map(p => p.label).join(', ')}.` };
   } catch (err) {

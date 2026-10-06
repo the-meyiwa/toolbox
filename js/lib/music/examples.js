@@ -15,7 +15,9 @@ export function validateExample(input) {
     const n = T.parseNote(String(e.note)), m = n && T.midi(n);
     const beat = Number(e.beat), duration = Number(e.duration), voice = Number(e.voice ?? 0);
     if (!n || !Number.isFinite(m) || m < 21 || m > 108 || !Number.isFinite(beat) || beat < 0 || beat > 64 || !Number.isFinite(duration) || duration <= 0 || duration > 16 || !Number.isInteger(voice) || voice < 0 || voice > 3) throw new Error('Invalid note event: use piano notes, beats 0–64, duration 0–16 and voices 0–3.');
-    return { note: T.noteName(n, { octave: true }), beat, duration, voice };
+    const velocity=Number(e.velocity ?? .65);
+    if(!Number.isFinite(velocity)||velocity<.05||velocity>1) throw new Error('Velocity must be 0.05–1.');
+    return { note: T.noteName(n, { octave: true }), beat, duration, voice, velocity };
   });
   return { title: String(input.title || 'Musical example').slice(0, 120), explanation: String(input.explanation || '').slice(0, 1200), tempo, events: cleaned, voices: Array.from({ length: Math.max(...cleaned.map(e => e.voice)) + 1 }, (_, i) => String(input.voices?.[i] || `Voice ${i + 1}`).slice(0, 60)) };
 }

@@ -61,8 +61,9 @@ export function createSamplePlayer() {
         const at = e.beat * beat, duration = e.duration * beat;
         const source = context.createBufferSource(), gain = context.createGain();
         source.buffer = loaded[i].buffer; source.playbackRate.value = loaded[i].rate;
-        gain.gain.setValueAtTime(0.3, start + at);
-        gain.gain.setValueAtTime(0.5, start + at + duration);
+        const volume=Math.max(.05,Math.min(1,Number(e.velocity ?? .65)))*.6;
+        gain.gain.setValueAtTime(volume, start + at);
+        gain.gain.setValueAtTime(volume, start + at + duration);
         gain.gain.linearRampToValueAtTime(0, start + at + duration + 0.12);
         source.connect(gain).connect(output);
         sources.add(source);

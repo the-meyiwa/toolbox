@@ -1,3 +1,4 @@
+import { assistantPrivileges, reserveProviderCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -90,7 +91,7 @@ const PROVIDERS = [
     label: 'OpenRouter',
     key: () => process.env.OPENROUTER_API_KEY,
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    models: () => [process.env.ASSISTANT_OPENROUTER_MODEL, 'openrouter/auto'].filter(Boolean),
+    models: () => [process.env.ASSISTANT_OPENROUTER_MODEL, 'openrouter/free'].filter(Boolean),
     headers: { 'HTTP-Referer': 'https://toolbox.meyigbenee.workers.dev', 'X-Title': 'Toolbox' },
     vision: true,
   },
@@ -128,6 +129,8 @@ const hkey = (p, m, tools) => `${p.id}:${m}${tools ? ':tools' : ''}`;
 
 function cooling(p, m, tools, bytes) {
   const now = Date.now();
+  const account=health.get(p.id+':account');
+  if(account?.until>now) return account.reason;
   for (const k of [hkey(p, m, false), ...(tools ? [hkey(p, m, true)] : [])]) {
     const h = health.get(k);
     if (h && h.until > now) return h.reason;
@@ -165,6 +168,7 @@ function remember(p, m, err, { tools, bytes }) {
     until = minutes(1);
   }
   health.set(key, { until, reason: msg.slice(0, 240) });
+  if([401,402,403,429].includes(status)) health.set(p.id+':account',{until:Math.min(until,Date.now()+(status===429?60_000:5*60_000)),reason:'Temporarily unavailable'});
 }
 
 /* ---------------- warm-up ---------------- */
@@ -229,9 +233,11 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
     body.tools = tools;
     body.tool_choice = 'auto';
   }
+  if(provider.id==='openrouter') body.provider={max_price:{prompt:0,completion:0}};
   if (mode === 'light') {
     // A reply to small talk is short by design; the cap also bounds what a light turn can cost.
-    body.max_tokens = LIGHT_MAX_TOKENS;
+    if(provider.id==='openai') body.max_completion_tokens=LIGHT_MAX_TOKENS;
+    else body.max_tokens = LIGHT_MAX_TOKENS;
     return body;
   }
   if (mode === 'quick') {
@@ -239,6 +245,8 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
     // short enough that this lane cannot stand in for real work.
     body.max_tokens = QUICK_MAX_TOKENS;
   }
+  if(provider.id==='openai') {body.max_completion_tokens=mode==='quick'?QUICK_MAX_TOKENS:OPENAI_MAX_OUTPUT;delete body.max_tokens;}
+  if(provider.id==='openrouter') body.provider={max_price:{prompt:0,completion:0}};
   if (plain) return body;
   if (provider.id === 'gemini') {
     // Gemini takes either reasoning_effort or a thinking_config, not both.
@@ -259,10 +267,17 @@ async function open(provider, model, payload, signal) {
   let plain = variants.get(vkey) === 'plain';
   let low = noneRejected.has(vkey);
   for (;;) {
+    const serialized=JSON.stringify(providerBody(provider,model,payload,plain,low));
+    if(payload.policy && provider.id==='openai' && (!OPENAI_MODELS.includes(model)||Buffer.byteLength(serialized,'utf8')>OPENAI_MAX_BYTES)) {
+      const oversized=new Error('This request uses another provider.');oversized.policy=true;throw oversized;
+    }
+    if(payload.reserveCall && !await payload.reserveCall(provider.id)) {
+      const unavailable=new Error('This provider is unavailable for this request.'); unavailable.policy=true; throw unavailable;
+    }
     const res = await fetch(provider.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.key()}`, ...(provider.headers || {}) },
-      body: JSON.stringify(providerBody(provider, model, payload, plain, low)),
+      body: serialized,
       signal,
     });
     if (res.ok && res.body) {
@@ -326,6 +341,7 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
   let text = '';
   let verdict = null;
   try {
+    if(payload.policy && cooling(c.provider,c.model,Boolean(payload.tools?.length),Buffer.byteLength(JSON.stringify(payload.messages),'utf8'))) {const err=new Error('Temporarily unavailable');err.policy=true;throw err;}
     const res = await open(c.provider, c.model, payload, both);
     reader = res.body.getReader();
     while (!verdict) {
@@ -368,7 +384,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
       let idx = 0;
       if (hedging) {
         const busy = new Set([...running].map(r => r.c.provider.id));
-        idx = queue.findIndex(q => !busy.has(q.provider.id));
+        idx = queue.findIndex(q => q.provider.id!=='openai' && !busy.has(q.provider.id));
         if (idx < 0) return;
       }
       const [c] = queue.splice(idx, 1);
@@ -381,7 +397,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
       running.add(entry);
       // A hedge bills the whole prompt a second time, so only small requests are hedged;
       // big ones (long chats, documents, code) wait for the first model or its failure.
-      hedge = bytes > HEDGE_MAX_BYTES ? null : setTimeout(() => { if (!winner && running.size < 2) launch(true); }, hedgeMs);
+      hedge = bytes > HEDGE_MAX_BYTES || c.provider.id==='openai' ? null : setTimeout(() => { if (!winner && running.size < 2) launch(true); }, hedgeMs);
       startAssistantProviderStream(c, payload, ctrl.signal, timeoutMs).then((won) => {
         clearTimeout(hedge);
         running.delete(entry);
@@ -396,7 +412,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
         running.delete(entry);
         signal.removeEventListener('abort', onAbort);
         if (winner || ctrl.signal.aborted && !/no answer within/.test(err.message)) { settleIfDone(); return; }
-        remember(c.provider, c.model, err, { tools: Boolean(payload.tools?.length), bytes });
+        if(!err.policy) remember(c.provider, c.model, err, { tools: Boolean(payload.tools?.length), bytes });
         onError(err);
         if (!running.size) launch();
         settleIfDone();
@@ -414,23 +430,25 @@ function candidatesFor(payload, bytes) {
   // A user-selected provider stays fixed. The provider that answered an earlier
   // step is only an affinity hint: tool follow-ups still need working fallbacks.
   if (payload.provider && ids.includes(payload.provider)) ids = [payload.provider];
-  else if (process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK === '0') ids = ids.filter(id => PROVIDERS.find(p => p.id === id)?.key()).slice(0, 1);
+  else if (payload.policy?.owner && process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK === '0') ids = ids.filter(id => PROVIDERS.find(p => p.id === id)?.key()).slice(0, 1);
   else if (payload.preferredProvider && ids.includes(payload.preferredProvider)) ids = [payload.preferredProvider, ...ids.filter(id => id !== payload.preferredProvider)];
   const all = [];
   const skipped = [];
   for (const id of ids) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) continue;
+    if(payload.policy && id==='openai' && (!payload.policy.complex && !(payload.policy.owner && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
+    if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
-    const models = mode === 'light' && provider.lightModels ? provider.lightModels()
+    const models = payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
       const why = cooling(provider, model, tools, bytes);
       (why ? skipped : all).push({ provider, model, why });
     }
   }
-  // If everything is cooling down, try anyway rather than refuse.
-  return { list: all.length ? all : skipped, skipped: all.length ? skipped : [] };
+  // Honour account/model cooldowns even when every candidate is unavailable.
+  return { list: all, skipped };
 }
 
 /* ---------------- diagnostics ---------------- */
@@ -463,8 +481,11 @@ async function diagnose(request, response) {
     return true;
   };
   if (!isLocalDevelopmentRequest(request)) return send(403, { error: 'Provider diagnostics are available only on the local development server.' });
+  let diagnosticUser;
   try {
-    if (!(await authorised(request))) return send(401, { error: 'Sign in to Toolbox first.' });
+    diagnosticUser=await authenticatedUser(request);
+    if (!diagnosticUser) return send(401, { error: 'Sign in to Toolbox first.' });
+    if(diagnosticUser.id!=='local-development' && !(await assistantPrivileges(diagnosticUser,request)).owner) return send(403,{error:'Only the Toolbox owner can inspect providers.'});
   } catch { return send(503, { error: 'Could not verify your Toolbox session.' }); }
   const tool = { type: 'function', function: { name: 'calculate', description: 'Evaluate an arithmetic expression and return the result.', parameters: { type: 'object', properties: { expression: { type: 'string', description: 'For example 12*7' } }, required: ['expression'] } } };
   const messages = [{ role: 'user', content: 'What is 12*7? If a calculate tool is available, call it.' }];
@@ -478,7 +499,7 @@ async function diagnose(request, response) {
           const started = Date.now();
           const row = { provider: provider.id, model, tools: withTools };
           try {
-            const res = await open(provider, model, { messages, tools: withTools ? [tool] : undefined, mode: 'fast' }, AbortSignal.timeout(50_000));
+            const res = await open(provider, model, { messages, tools: withTools ? [tool] : undefined, mode: 'fast', policy:{owner:true}, reserveCall:id=>reserveProviderCall(diagnosticUser,request,id) }, AbortSignal.timeout(50_000));
             Object.assign(row, await probeStream(res));
           } catch (err) {
             Object.assign(row, { ok: false, status: err.status, error: err.message });
@@ -516,6 +537,9 @@ export async function handleAssistantGateway(request, response, url) {
     return true;
   }
   if (url.pathname === '/api/assistant/v2/providers' && request.method === 'GET') {
+    const user=await authenticatedUser(request).catch(()=>null);
+    const permissions=user?await assistantPrivileges(user,request).catch(()=>({})):{};
+    if(!permissions.owner) {response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({providers:[],canSelect:false,available:PROVIDERS.some(p=>p.key())}));return true;}
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     response.end(JSON.stringify({ providers: assistantProviders() }));
     return true;
@@ -572,7 +596,7 @@ export async function handleAssistantGateway(request, response, url) {
     return fail(400, 'The tool list is invalid or too large.');
   }
   if (!payload.messages.some(message => message.role === 'user' && (typeof message.content === 'string' ? message.content.trim() : Array.isArray(message.content) && message.content.length))) return fail(400, 'A user message is required.');
-  if (!PROVIDERS.some(p => p.key())) return fail(503, 'No Assistant model provider is configured on this server.');
+  if (!PROVIDERS.some(p => p.key())) return fail(503, 'The Assistant is temporarily unavailable. Please try again shortly.');
   // A light turn is honoured only when the server agrees the latest message is small talk, and
   // then it carries no tools and gets a capped reply: it can never be a cheap way to run real work.
   if (payload.mode === 'light') {
@@ -592,8 +616,15 @@ export async function handleAssistantGateway(request, response, url) {
   }
   const mode = ORDER[payload.mode] ? payload.mode : 'auto';
   const bytes = raw.length;
+  let privileges;
+  try { privileges=await assistantPrivileges(user,request); }
+  catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
+  payload.policy={...privileges,complex:isComplexTask(payload)};
+  if(!privileges.owner) {delete payload.provider;delete payload.preferredProvider;}
+  // Functions stay server-side and cannot be supplied in JSON by the caller.
+  payload.reserveCall=id=>reserveProviderCall(user,request,id);
   const { list, skipped } = candidatesFor(payload, bytes);
-  if (!list.length) return fail(503, 'No model that can read images is configured on this server.');
+  if (!list.length) return fail(503, 'The Assistant is temporarily busy. Please try again shortly.');
   const controller = new AbortController();
   let replyTimeout = null;
   const onClose = () => { clearInterval(heartbeat); clearTimeout(replyTimeout); controller.abort(); };
@@ -644,14 +675,14 @@ export async function handleAssistantGateway(request, response, url) {
     onError: (err) => { const message = safeProviderError('Assistant provider', err); errors.push(message); console.warn('[assistant]', message); },
   });
   if (controller.signal.aborted) { winner?.abort(); await refund(); if (!response.destroyed) return fail(504, 'The Assistant reply was stopped or timed out.'); return true; }
-  if (!winner) { await refund(); return fail(502, `No model provider could answer. ${errors.slice(-3).join(' · ')}`); }
+  if (!winner) { await refund(); return fail(503, 'The Assistant is temporarily busy. Your message is saved; please try again shortly.'); }
 
   clearInterval(heartbeat);
   const { c, reader, held } = winner;
   const abortUpstream = () => { winner.abort(); reader.cancel().catch(() => {}); };
   controller.signal.addEventListener('abort', abortUpstream, { once: true });
   const failed = [...skipped.map(s => `${s.provider.label}: temporarily unavailable.`), ...errors].slice(-8);
-  if (failed.length) response.write(`event: attempts\ndata: ${JSON.stringify({ failed })}\n\n`);
+  if (privileges.owner && failed.length) response.write(`event: attempts\ndata: ${JSON.stringify({ failed })}\n\n`);
   response.write(`event: provider\ndata: ${JSON.stringify({ provider: c.provider.id, label: c.provider.label, model: c.model, firstTokenMs: Date.now() - received })}\n\n`);
   let completed = false; let streamFailed = false; let pending = '';
   const decoder = new TextDecoder();

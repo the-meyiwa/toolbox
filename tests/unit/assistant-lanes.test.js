@@ -270,3 +270,10 @@ test('lane log: summarises time to first word and escalations per starting lane'
   clearLaneLog();
   assert.equal(laneLog().length, 0);
 });
+
+test('engine: music examples emit a playable card without provider requests',async()=>{
+  const cards=[];
+  const {result,requests:r}=await run([{role:'user',content:'Gimme an example of crescendo'}],[],{onToolCallResult:(name,data)=>cards.push({name,data})});
+  assert.equal(r.length,0);assert.equal(result.lane,'instant');assert.equal(cards[0].name,'music_theory');assert.equal(cards[0].data.renderer,'music-theory');assert.equal(result.toolResults[0].renderer,'music-theory');
+  assert.ok(cards[0].data.events.at(-1).velocity>cards[0].data.events[0].velocity);
+});

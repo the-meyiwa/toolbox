@@ -22,7 +22,7 @@ export function assistantTurnKey(payload) {
 export function createMemoryAssistantQuotaStore() {
   const usage = new Map();
   const limits = ASSISTANT_QUOTA_LIMITS;
-  const unlimited = user => ['meyigbenee@gmail.com', 'meyigbenee@icloud.com'].includes(String(user.email || '').toLowerCase());
+  const unlimited = user => ['meyigbenee@gmail.com', 'meyigbenee@icloud.com', 'laoluwaabiodun1@gmail.com'].includes(String(user.email || '').toLowerCase());
   function settle(state, receipt, success) {
     if (!receipt || receipt.status === 'failed' || success && receipt.status !== 'pending') return false;
     if (success) { receipt.status = 'succeeded'; return true; }

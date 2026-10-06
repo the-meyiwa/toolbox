@@ -710,35 +710,32 @@ export async function handleApiRequest(request, response) {
           response.end(JSON.stringify({ success: false, error: 'A conversation is required.' }));
           return true;
         }
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) {
-          response.writeHead(503, { 'Content-Type': 'application/json' });
-          response.end(JSON.stringify({ success: false, error: 'The Assistant provider is not configured on this deployment.' }));
+        // Older clients use the same authenticated routing, daily allowances and budget.
+        const messages=[...(systemInstruction?[{role:'system',content:systemInstruction}]:[]),...history];
+        const forwarded={method:'POST',headers:request.headers,socket:request.socket,
+          async *[Symbol.asyncIterator](){yield JSON.stringify({messages,mode:'auto'});}};
+        let output='',status=200;
+        const bridge={headersSent:false,destroyed:false,
+          writeHead(code){status=code;this.headersSent=true;},
+          write(chunk){output+=String(chunk);return true;},end(chunk=''){output+=String(chunk);},
+          on:(...args)=>response.on?.(...args),off:(...args)=>response.off?.(...args)};
+        await handleAssistantGateway(forwarded,bridge,new URL('http://localhost/api/assistant/v2/chat'));
+        let text='',error='';
+        for(const line of output.split('\n')){
+          if(!line.startsWith('data:'))continue;
+          try {const event=JSON.parse(line.slice(5));
+            if(event.error){error=typeof event.error==='string'?event.error:event.error.message;status=event.status||503;}
+            for(const choice of event.choices||[])text+=choice.delta?.content||'';
+          }catch{/* Stream terminator. */}
+        }
+        if(status!==200||error||!text){
+          if(!error)try{error=JSON.parse(output).error;}catch{/* Generic retry copy below. */}
+          response.writeHead(status===200?503:status,{'Content-Type':'application/json'});
+          response.end(JSON.stringify({success:false,error:error||'The Assistant is temporarily busy. Please try again shortly.'}));
           return true;
         }
-        reservation = await reserveAssistantTurn(user, { messages: history }, request);
-        if (!reservation.allowed) {
-          response.writeHead(429, { 'Content-Type': 'application/json', 'Retry-After': String(Math.max(0, reservation.retryAfter || 0)) });
-          response.end(JSON.stringify({ success: false, error: reservation.reason }));
-          return true;
-        }
-        const contents = history.filter(message => message?.content).map(message => ({
-          role: message.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: String(message.content) }]
-        }));
-        // The key travels in a header: URLs end up in proxy and provider logs.
-        const geminiResponse = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-          body: JSON.stringify({ contents, systemInstruction: { parts: [{ text: systemInstruction }] } }),
-          signal: AbortSignal.timeout(45000)
-        });
-        const result = await geminiResponse.json();
-        const text = result.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('') || '';
-        if (!geminiResponse.ok || !text) throw new Error(result.error?.message || 'The Assistant provider returned an empty response.');
-        await commitAssistantTurn(user, reservation, request);
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: true, text }));
+        response.writeHead(200,{'Content-Type':'application/json'});
+        response.end(JSON.stringify({success:true,text}));
       } catch (error) {
         if (reservation?.allowed) await releaseAssistantTurn(user, reservation, request);
         response.writeHead(error.status || 500, { 'Content-Type': 'application/json' });

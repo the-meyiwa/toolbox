@@ -3,6 +3,9 @@
 begin;
 
 create schema if not exists toolbox_private;
+create table if not exists toolbox_private.trusted_users(user_id uuid primary key references auth.users(id) on delete cascade,granted_at timestamptz not null default now());
+alter table toolbox_private.trusted_users enable row level security;
+revoke all on toolbox_private.trusted_users from public,anon,authenticated;
 revoke all on schema toolbox_private from public, anon, authenticated;
 
 create table if not exists toolbox_private.assistant_quota_accounts (
@@ -96,8 +99,9 @@ begin
   if v_account.usage_day <> v_day then
     update toolbox_private.assistant_quota_accounts set usage_day=v_day,messages_count=0,requests_count=0,light_count=0 where user_id=v_user;
   end if;
-  select exists(select 1 from auth.users u where u.id=v_user and u.email_confirmed_at is not null and lower(u.email) in ('meyigbenee@gmail.com','meyigbenee@icloud.com'))
-    or exists(select 1 from toolbox_private.assistant_quota_exemptions where user_id=v_user) into v_unlimited;
+  select exists(select 1 from auth.users u where u.id=v_user and u.email_confirmed_at is not null and lower(u.email) in ('meyigbenee@gmail.com','meyigbenee@icloud.com','laoluwaabiodun1@gmail.com'))
+    or exists(select 1 from toolbox_private.assistant_quota_exemptions where user_id=v_user)
+    or exists(select 1 from toolbox_private.trusted_users where user_id=v_user) into v_unlimited;
 
   -- Refund abandoned pending replies, but never refund provider work attempts.
   -- The lease is longer than the gateway's maximum reply duration.
