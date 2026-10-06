@@ -1,3 +1,4 @@
+import { PipelineState, renderPipeline } from './ml-pipeline.js';
 /* ============================================================
    Code Playground IDE.
 
@@ -145,6 +146,7 @@ class TerminalSession {
       resolveServerResponse: (m) => ide.resolveServerResponse(m),
       hasServer: (port) => ide.servers.has(port),
       requestServer: (port, req) => ide.requestServer(port, req),
+      pipeline: (m) => ide.onPipeline(m, self),
       testReport: (r) => ide.testReport(r),
       workspaceName: () => ide.meta.name,
       refreshTree: () => ide.renderTree(),
@@ -225,6 +227,7 @@ class TerminalSession {
 
   dispose() {
     this.interrupt();
+    this.shell.host.resetPython?.();
     this.view.dispose();
     this.el.remove();
   }
@@ -283,6 +286,8 @@ export class PlaygroundIDE {
     });
     this.renderLayout();
     this.bindChrome();
+    this.pipelineState = new PipelineState(); this.pipelineState.status = 'idle';
+    this.$('#cpg-pane-pipeline').innerHTML = renderPipeline(this.pipelineState);
     this.editor = new CodeEditor(this.$('#cpg-editor-host'), {
       theme: this.theme,
       fontSize: this.prefs.fontSize,
@@ -348,6 +353,8 @@ export class PlaygroundIDE {
 
   dispose() {
     this.alive = false;
+    clearTimeout(this.pipelineRender);
+    clearInterval(this.pipelineClock);
     for (const d of this.disposers) try { d(); } catch { /* ignore */ }
     this.saver?.flush().catch(() => {});
     this.saver?.dispose();
@@ -486,6 +493,7 @@ export class PlaygroundIDE {
           <button type="button" class="cpg-drawer-tab active" data-tab="terminal">Terminal</button>
           <button type="button" class="cpg-drawer-tab" data-tab="problems">Problems <span class="cpg-badge" id="cpg-problems-count" hidden>0</span></button>
           <button type="button" class="cpg-drawer-tab" data-tab="output">Console <span class="cpg-badge" id="cpg-console-count" hidden>0</span></button>
+          <button type="button" class="cpg-drawer-tab" data-tab="pipeline">Pipeline</button>
           <div class="cpg-term-tabs" id="cpg-term-tabs"></div>
           <div class="cpg-panel-tools">
             <span id="cpg-proc-status" class="cpg-proc-status" hidden>RUNNING</span>
@@ -500,6 +508,7 @@ export class PlaygroundIDE {
         </div>
         <div id="cpg-pane-terminal" class="cpg-drawer-pane cpg-term-stack"></div>
         <div id="cpg-pane-problems" class="cpg-drawer-pane" hidden><div id="cpg-problems-content" class="cpg-problems">No problems have been detected in the workspace.</div></div>
+        <div id="cpg-pane-pipeline" class="cpg-drawer-pane cpg-ml-pipeline" hidden></div>
         <div id="cpg-pane-output" class="cpg-drawer-pane" hidden><div id="cpg-console" class="cpg-console"></div></div>
       </section>
     </main>
@@ -712,6 +721,10 @@ export class PlaygroundIDE {
     on(this.$('#cpg-status-ast-btn'), 'click', () => this.toggleAssistant());
     on(this.$('#cpg-langs'), 'change', (e) => this.changeLanguage(e.target.value));
     on(this.$('#cpg-cpp-engine'), 'change', (e) => { this.meta.settings.cppEngine = e.target.value; this.saveMeta(); this.toast(`C/C++ will run with: ${e.target.selectedOptions[0].textContent.replace('C++: ', '')}`); });
+    on(this.$('#cpg-pane-pipeline'), 'click', e => {
+      if (e.target.closest('[data-ml-stop]')) this.pipelineSession?.interrupt();
+      if (e.target.closest('[data-ml-log]') && this.pipelineSession) { this.setActiveSession(this.pipelineSession); this.showPanelTab('terminal'); }
+    });
     on(this.$('#cpg-problems-content'), 'click', (e) => { const r = e.target.closest('[data-file]'); if (r) this.openFile(r.dataset.file, { line: Number(r.dataset.line), col: Number(r.dataset.col) }); });
     on(this.$('#cpg-console'), 'click', (e) => { const r = e.target.closest('[data-file]'); if (r && r.dataset.file) this.openFile(r.dataset.file, { line: Number(r.dataset.line) || 1 }); });
 
@@ -1556,6 +1569,8 @@ export class PlaygroundIDE {
     } else if (scripts.start) cmd = 'npm start';
     else if (scripts.dev) cmd = 'npm run dev';
     else if (p.node) cmd = `node ${quoteArg(p.node)}`;
+    else if (p.ml) cmd = `ml ${quoteArg(p.ml)}`;
+    else if (p.php) cmd = `php ${quoteArg(p.php)}`;
     else if (p.python) cmd = `python ${quoteArg(p.python)}`;
     else if (p.cpp) cmd = runCommandFor(this.vfs, p.cpp, s.shell.cwd);
     else if (p.html) { await this.openPreview({ file: p.html }); return; }
@@ -1876,7 +1891,7 @@ export class PlaygroundIDE {
     const note = this.$('#cpg-note');
     if (note && !this.noteLocked) {
       const info = langInfo(cur);
-      note.textContent = info.runner === 'remote' ? `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
+      note.textContent = info.runner === 'remote' ? `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'php' ? 'PHP 8.3 · WebAssembly · runs in your browser' : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
     }
   }
 
@@ -1912,6 +1927,27 @@ export class PlaygroundIDE {
     this.toast('Example code inserted (undo with Ctrl+Z)');
   }
 
+  onPipeline(message, session) {
+    if (!this.alive) return;
+    if (message.event === 'reset') {
+      this.pipelineSession = session;
+      this.pipelineState = new PipelineState();
+      clearInterval(this.pipelineClock);
+      this.pipelineClock = setInterval(() => {
+        const status = this.$('#cpg-pane-pipeline .cpg-ml-status');
+        if (status && this.pipelineState.status === 'running') status.textContent = 'running · ' + ((Date.now()-this.pipelineState.started)/1000).toFixed(1) + 's';
+      }, 500);
+      this.togglePanel(true); this.showPanelTab('pipeline');
+    }
+    if (session !== this.pipelineSession || !this.pipelineState) return;
+    this.pipelineState.update(message);
+    if (message.event === 'finish') clearInterval(this.pipelineClock);
+    if (!this.pipelineRender) this.pipelineRender = setTimeout(() => {
+      this.pipelineRender = null;
+      if (this.alive) this.$('#cpg-pane-pipeline').innerHTML = renderPipeline(this.pipelineState);
+    }, 80);
+  }
+
   /* ---------------- bottom panel ---------------- */
 
   togglePanel(force) {
@@ -1928,6 +1964,7 @@ export class PlaygroundIDE {
     this.$('#cpg-pane-terminal').hidden = tab !== 'terminal';
     this.$('#cpg-pane-problems').hidden = tab !== 'problems';
     this.$('#cpg-pane-output').hidden = tab !== 'output';
+    this.$('#cpg-pane-pipeline').hidden = tab !== 'pipeline';
     this.$('#cpg-term-tabs').hidden = tab !== 'terminal';
     if (tab === 'terminal') setTimeout(() => this.activeSession()?.view.focus(), 20);
     if (tab === 'output') this.updateConsoleCount(0);
@@ -2433,6 +2470,7 @@ export function starterFor(path) {
   const lang = languageOf(path);
   const name = basename(path).replace(/\.[^.]+$/, '');
   switch (lang) {
+    case 'php': return `<?php\necho "Hello from PHP!\\n";\n`;
     case 'python': return `def main():\n    print("Hello from ${name}.py")\n\n\nif __name__ == "__main__":\n    main()\n`;
     case 'cpp': return `#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << "Hello from ${name}.cpp" << endl;\n    return 0;\n}\n`;
     case 'c': return `#include <stdio.h>\n\nint main(void) {\n    printf("Hello from ${name}.c\\n");\n    return 0;\n}\n`;
@@ -2465,7 +2503,7 @@ function testTemplate(file, active) {
 
 function exampleFor(path) {
   const lang = languageOf(path);
-  const tpl = { python: 'python', cpp: 'cpp', c: 'c', java: 'java', sql: 'sql', lua: 'lua', html: 'web' }[lang];
+  const tpl = { php: 'php', python: 'python', cpp: 'cpp', c: 'c', java: 'java', sql: 'sql', lua: 'lua', html: 'web' }[lang];
   if (tpl) {
     const files = TEMPLATES[tpl].files();
     const main = TEMPLATES[tpl].open;

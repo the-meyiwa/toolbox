@@ -787,53 +787,16 @@ export function renderMusicLibrary(data, container) {
 }
 
 export function renderMusicTheory(data, container) {
-  const el = card('music', {
-    icon: MUSIC_ICON,
-    title: data.title,
-    sub: esc(data.formula ? `Formula ${data.formula}` : data.signature || data.intervalName || (data.mode === 'progression' ? 'Progression' : '')),
-    actions: `${btn('Play', PLAY_ICON, 'data-act="play"')}${btn('Open lab', I.external, 'data-act="open"')}`,
-  });
+  const el = card('music', { icon: MUSIC_ICON, title: data.title,
+    sub: esc(data.formula ? 'Formula ' + data.formula : data.signature || data.intervalName || 'Music Theory · Recorded piano'),
+    actions: btn('Open in library', I.external, 'data-act="open"') });
   const body = el.querySelector('.astc-body');
-  body.innerHTML = '<p class="astc-muted">Drawing…</p>';
-  let W = null, A = null, T = null;
-  (async () => {
-    [W, A, T] = await Promise.all([import('../music/widgets.js'), import('../music/audio.js'), import('../music/theory.js')]);
-    const P = (s) => T.parseNote(s);
-    const piano = (names) => {
-      const ms = names.map(n => T.midi(P(n)));
-      const lo = Math.min(...ms), hi = Math.max(...ms);
-      const from = Math.floor(lo / 12) * 12, to = Math.max(from + 23, Math.ceil((hi + 1) / 12) * 12 - 1);
-      return W.pianoSvg({ from, to, marks: new Map(ms.map((m, i) => [m, { tone: i === 0 ? 'root' : 'on', label: T.noteName(P(names[i])) }])) });
-    };
-    if (data.mode === 'progression' || data.mode === 'key') {
-      const chords = data.chords || [];
-      body.innerHTML = `${data.mode === 'key' ? `<div class="astc-ml-scroll">${W.staffSvg(data.notes, { labels: data.names })}</div>${sheet([['Key signature', data.signature], ['Relative key', data.relative], ['Scale', (data.names || []).join(' ')]])}` : ''}
-        <div class="astc-ml-chords">${chords.map((c, i) => `<button type="button" data-chord="${i}"><b>${esc(c.numeral)}</b><span>${esc(c.symbol)}</span><small>${esc(c.names.join(' '))}</small></button>`).join('')}</div>
-        ${data.mode === 'progression' ? `<div class="astc-ml-scroll">${W.staffSvg(chords.map(c => c.notes))}</div>` : ''}`;
-    } else {
-      body.innerHTML = `<div class="astc-ml-scroll">${W.staffSvg(data.mode === 'chord' ? [data.notes] : data.notes, { labels: data.mode === 'chord' ? [] : data.names })}</div>
-        <div class="astc-ml-scroll">${piano(data.notes)}</div>
-        ${data.candidates?.length > 1 ? `<p class="astc-muted">Also: ${data.candidates.slice(1).map(c => esc(c.symbol)).join(', ')}</p>` : ''}`;
-    }
-  })().catch(() => { body.innerHTML = `<p>${esc((data.names || []).join(' '))}</p>`; });
-  const playChord = (c) => A.playChord(c.notes.map(n => T.midi(T.parseNote(n))));
-  el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-act="open"]')) { openMusic(data.open || { query: data.title }); return; }
-    if (!A) return;
-    const ch = e.target.closest('[data-chord]');
-    if (ch) { playChord(data.chords[+ch.dataset.chord]); return; }
-    const key = e.target.closest('[data-midi]');
-    if (key) { A.playChord([+key.dataset.midi], { dur: 0.9 }); return; }
-    if (e.target.closest('[data-act="play"]')) {
-      A.stopAll();
-      if (data.chords?.length) A.playProgression(data.chords.map(c => c.notes.map(n => T.midi(T.parseNote(n)))), { tempo: 84, beatsEach: 2 });
-      else {
-        const ms = data.notes.map(n => T.midi(T.parseNote(n)));
-        if (data.mode === 'chord') A.playArpeggioChord(ms); else A.playSequence(ms);
-      }
-    }
-  });
+  body.innerHTML = '<p class="astc-muted">Preparing piano…</p>';
+  el.addEventListener('click', e => { if (e.target.closest('[data-act="open"]')) openMusic(data.open || { query: data.title }); });
   container.appendChild(el);
+  import('../music/assistant-player.js').then(({ mountMusicExample }) => {
+    if (el.isConnected) mountMusicExample(body, data);
+  }).catch(() => { body.textContent = 'The music player could not load. Reopen the example to retry.'; });
   return el;
 }
 

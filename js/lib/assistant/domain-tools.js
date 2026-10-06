@@ -23,7 +23,7 @@ export const DOMAIN_TOOL_DECLARATIONS = [
   COSMETICS_TOOL_DECLARATION,
   {
     name: 'music_library',
-    description: 'Search the Music Theory Library (108 topics from first notes to expert analysis, world traditions and jazz; 25 instrument guides — how to hold and play, first lessons, practice, care and a beginner-to-advanced roadmap; 181 glossary terms). Returns the best entry\'s text for you to teach from, related entries, and a card that opens the library on that page. Use it for any music-theory or "how do I play/learn <instrument>" question, then explain at the person\'s level (beginner: plain words; expert: precise terms).',
+    description: 'Search the Music Theory Library (108 topics from first notes to expert analysis, world traditions and jazz; 25 instrument guides — how to hold and play, first lessons, practice, care and a beginner-to-advanced roadmap; 181 glossary terms). Returns the best entry\'s text for you to teach from, related entries, and a card that opens the library on that page. Use it for any music-theory or "how do I play/learn <instrument>" question, Includes playable recorded-piano examples where available. For any other audible teaching example, also call music_theory action example with timed note events. Then explain at the person\'s level (beginner: plain words; expert: precise terms).',
     parameters: {
       type: 'object',
       properties: {
@@ -35,11 +35,17 @@ export const DOMAIN_TOOL_DECLARATIONS = [
   },
   {
     name: 'music_theory',
-    description: 'Exact music-theory answers, correctly spelled (F♯ not G♭ where theory requires it), shown on a staff and keyboard the person can play. Actions: scale (tonic + scale), chord (symbol like "Bbmaj7", "F#m7b5", "G7b9", "C/E"), identify (notes → chord names), progression (key + Roman numerals, e.g. "ii V I", "i bVI bIII bVII"), key (key signature, relative key and diatonic chords), interval (two notes → interval name), transpose (notes by an interval, up or down). Scales: ' + SCALE_IDS.join(', ') + '.',
+    description: 'Exact music-theory answers, correctly spelled (F♯ not G♭ where theory requires it), shown on a staff and keyboard the person can play. For conceptual or audible demonstrations use action example: supply title, explanation, tempo and timed note events with separate voice numbers. Use concept counterpoint for the built-in two-voice example. Playback uses real recorded piano samples. Actions: scale (tonic + scale), chord (symbol like "Bbmaj7", "F#m7b5", "G7b9", "C/E"), identify (notes → chord names), progression (key + Roman numerals, e.g. "ii V I", "i bVI bIII bVII"), key (key signature, relative key and diatonic chords), interval (two notes → interval name), transpose (notes by an interval, up or down). Scales: ' + SCALE_IDS.join(', ') + '.',
     parameters: {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['scale', 'chord', 'identify', 'progression', 'key', 'interval', 'transpose'] },
+        action: { type: 'string', enum: ['scale', 'chord', 'identify', 'progression', 'key', 'interval', 'transpose', 'example'] },
+        concept: { type: 'string', description: 'Built-in example: counterpoint. Otherwise provide events.' },
+        title: { type: 'string' },
+        explanation: { type: 'string', description: 'Explain what to listen for. Label composed illustrations as examples, not historical recordings.' },
+        tempo: { type: 'number', description: '30–240 BPM.' },
+        voices: { type: 'array', items: { type: 'string' } },
+        events: { type: 'array', items: { type: 'object', properties: { note: { type: 'string' }, beat: { type: 'number' }, duration: { type: 'number' }, voice: { type: 'number' } }, required: ['note', 'beat', 'duration'] }, description: 'Up to 128 events: piano note (C4), start beat, duration in beats, voice 0–3. Overlap independent voices for counterpoint.' },
         tonic: { type: 'string', description: 'Tonic or key note, e.g. "C", "F#", "Bb".' },
         scale: { type: 'string', description: 'Scale id (for scale), default major.' },
         mode: { type: 'string', enum: ['major', 'minor'], description: 'For key and progression (default major).' },
@@ -116,13 +122,15 @@ async function musicLibraryTool({ query = '', level = 'beginner' } = {}) {
     };
   }
   const t = L.getTopic(best.id);
+  const { libraryExample } = await import('../music/examples.js');
+  const example = libraryExample(t);
   const simple = strip(L.blocksText(t.simple)), deep = strip(L.blocksText(t.deep));
   return {
     status: 'success', renderer: 'music-library', type: 'music-library', kind: 'topic', id: t.id, title: t.title,
     section: L.SECTIONS.find(s => s.id === t.section)?.title || t.section, level: L.LEVELS[t.level] || '',
     summary: strip(t.summary), simple: strip((t.simple || []).filter(b => typeof b === 'string').slice(0, 2).join(' ')).slice(0, 900),
     related: [...(t.related || []).map(id => L.resolveId(id)).filter(Boolean).map(r => ({ id: r.item.id, title: r.item.title || r.item.name, kind: r.kind })), ...others].filter((x, i, a) => a.findIndex(y => y.id === x.id) === i).slice(0, 6),
-    terms, open: { topic: t.id },
+    terms, example, open: { topic: t.id },
     message: `${t.title} (${L.LEVELS[t.level] || ''}): ${strip(t.summary)}\n${simple.slice(0, 3500)}${deep ? `\nIn depth: ${deep.slice(0, expert ? 4500 : 1500)}` : ''}\nShown as a card with a button to open the full page (with its interactive demo).`,
   };
 }
@@ -138,6 +146,11 @@ async function musicTheoryTool(args = {}) {
   const tonic = args.tonic || 'C';
   try {
     switch (args.action) {
+      case 'example': {
+        const { COUNTERPOINT, validateExample } = await import('../music/examples.js');
+        const example = validateExample(String(args.concept || '').toLowerCase() === 'counterpoint' && !args.events ? COUNTERPOINT : args);
+        return { status: 'success', renderer: 'music-theory', type: 'music-theory', mode: 'example', ...example, notes: [...new Set(example.events.map(e => e.note))], message: example.title + '. ' + example.explanation + ' Play the recorded piano example in the card; isolate each voice to compare.' };
+      }
       case 'scale': {
         const id = SCALE_IDS.includes(args.scale) ? args.scale : (Object.keys(T.SCALES).find(k => T.SCALES[k].name.toLowerCase().includes(String(args.scale || 'major').toLowerCase())) || 'major');
         const notes = [...T.scaleNotes(note(tonic), id)];

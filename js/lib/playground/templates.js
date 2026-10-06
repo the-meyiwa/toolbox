@@ -1,3 +1,4 @@
+import { ML_TEMPLATES } from './ml-templates.js';
 /* ============================================================
    Starter projects for Code Playground. Each one runs as-is with the
    Run button and is laid out the way the real tool would lay it out
@@ -10,6 +11,15 @@ const pkg = (name, extra = {}) => `${JSON.stringify({ name, version: '1.0.0', pr
 const GITIGNORE = 'node_modules/\ndist/\n.env\n__pycache__/\n*.pyc\n';
 
 export const TEMPLATES = {
+  ...ML_TEMPLATES,
+  php: {
+    name:'PHP', description:'PHP 8.3 with multiple files and JSON output, running locally in WebAssembly.',icon:'php',open:'index.php',
+    files:()=>({
+      'index.php': '<?php\nrequire __DIR__ . "/helpers.php";\n\n$names = ["Ada", "Grace", "Linus"];\nforeach ($names as $name) {\n    echo greeting($name) . "\\n";\n}\n\nfile_put_contents("results.json", json_encode(["language" => "PHP", "version" => PHP_VERSION], JSON_PRETTY_PRINT));\necho "Saved results.json\\n";\n',
+      'helpers.php':'<?php\nfunction greeting(string $name): string {\n    return "Hello, " . $name . "!";\n}\n',
+      'README.md':'# PHP in Toolbox\n\nPress Run on index.php or type php index.php. PHP 8.3 runs in a browser worker; no code is sent to a remote compiler. Includes and workspace files work, and generated files appear in the explorer.\n\nCommands: php index.php, php -r code, php -l index.php.\n\nThe first run downloads PHP from pinned public CDNs. Runs stop after 60 seconds and use a PHP memory limit of 128 MB. Stop or Ctrl+C terminates execution.\n\nThis is a script workspace: Composer, persistent HTTP serving, native extensions and external databases are not supported.\n',
+    }),
+  },
   blank: {
     name: 'Blank',
     description: 'An empty workspace with a README.',
@@ -1206,7 +1216,7 @@ setInterval(() => { step(); draw(); }, 110);
 };
 
 /** Order shown on the landing page. */
-export const TEMPLATE_ORDER = ['web', 'vite-react', 'express', 'node-cli', 'python', 'python-data', 'cpp', 'cpp-project', 'c', 'java', 'sql', 'typescript', 'vite-react-ts', 'vite-vanilla', 'vite-vue', 'game', 'lua', 'blank'];
+export const TEMPLATE_ORDER = ['web', 'vite-react', 'express', 'node-cli', 'python', 'python-data', 'php', 'ml-classification', 'ml-regression', 'cpp', 'cpp-project', 'c', 'java', 'sql', 'typescript', 'vite-react-ts', 'vite-vanilla', 'vite-vue', 'game', 'lua', 'blank'];
 
 export function instantiateTemplate(key, opts = {}) {
   const t = TEMPLATES[key] || TEMPLATES.blank;

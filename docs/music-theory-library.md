@@ -72,3 +72,13 @@ There are two tools, in the `music` tool group (`js/lib/assistant/domain-tools.j
 - the Assistant tools.
 
 With `npm run dev`, `/tests/browser/domain-cards.html` renders the Assistant cards.
+
+## Assistant audible examples
+
+Conceptual answers can include a playable teaching example directly in the conversation. Counterpoint has a built-in two-voice illustration, with Together / Upper melody / Lower melody controls. Library chord, scale and progression demonstrations also appear in their topic cards. For other concepts, music_theory action example accepts a title, explanation, tempo, voice labels and up to 128 timed note events ({note, beat, duration, voice}). Inputs are validated before rendering.
+
+The Assistant player reuses the library's staff and piano SVGs, with accessible keys, synchronized highlights, tempo, Stop, loading feedback and retryable errors. Removing a card stops its audio and pending callbacks. The existing library's audio engine is separate.
+
+Assistant playback uses recordings of Alexander Holm's Salamander Yamaha C5, hosted by Tone.js at https://tonejs.github.io/audio/salamander/. Source and CC BY 3.0 attribution are visible on every player. Nearest sampled notes are pitch-shifted by at most one semitone. There is no oscillator fallback: if a recording cannot load, the player reports the error. A composed teaching example uses real instrument recordings but is not represented as a historical performance. The first playback requires a browser gesture and an internet connection; decoded samples are reused during the session.
+
+Files: js/lib/music/examples.js, sampled-piano.js and assistant-player.js. Tests: tests/unit/music-examples.test.js; standalone visual harness: /tests/browser/music-example.html.

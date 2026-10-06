@@ -17,6 +17,8 @@
     import { renderMusicLibrary, renderMusicTheory, renderBusinessCalc, renderNetworkResult } from '/js/lib/assistant/renderers.js';
     const R = { 'music-library': renderMusicLibrary, 'music-theory': renderMusicTheory, 'business-calc': renderBusinessCalc, 'network-result': renderNetworkResult };
     const calls = [
+      ['music_library', { query: 'counterpoint' }],
+      ['music_theory', { action: 'example', concept: 'counterpoint' }],
       ['music_library', { query: 'Dorian mode' }],
       ['music_library', { query: 'how to play the kora' }],
       ['music_theory', { action: 'scale', tonic: 'F#', scale: 'harmonic-minor' }],

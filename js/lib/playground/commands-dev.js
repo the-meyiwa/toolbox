@@ -1,3 +1,4 @@
+import { acquireHeavyRuntime, boundedWorker, validateRuntimeFiles } from './runtime-limits.js';
 /* ============================================================
    Developer tool commands for the playground terminal:
      node, npm, npx, vite, vitest/jest, tsc, ts-node/tsx
@@ -31,6 +32,7 @@ function workerIo(ctx, host, { diagnosticsFor } = {}) {
     writeErr: (s) => ctx.stderr.write(s),
     readLine: () => (ctx.stdin?.readLine ? ctx.stdin.readLine() : Promise.resolve(null)),
     prompt: async (message) => { ctx.stdout.write(message ? `${message} ` : ''); return ctx.stdin?.readLine ? ctx.stdin.readLine() : null; },
+    pipeline: (m) => host.pipeline?.(m),
     status: (t) => host.status?.(t),
     image: (m) => host.showImage?.(m),
     clear: () => host.clearTerminal?.(),
@@ -661,8 +663,10 @@ export function registerDevCommands(shell, host) {
 
   async function runPython(ctx, msg) {
     const bridge = syncBridgeReady() || await ensureSyncBridge({ timeout: 1500 });
-    const worker = pythonWorker();
     const files = collectFiles(vfs, { binary: true });
+    if (msg.pipeline) validateRuntimeFiles(files);
+    if (ctx.signal?.aborted) return 130;
+    const worker = pythonWorker();
     const errors = [];
     const proc = attachWorker({
       worker,
@@ -677,6 +681,24 @@ export function registerDevCommands(shell, host) {
     reportErrors(host, errors, { source: 'python' });
     return res.code;
   }
+
+  reg('ml', async ctx => {
+    const entry = resolveScript(ctx, ctx.args[0] || 'pipeline.py', ['', '.py']);
+    if (!entry) { ctx.err('ML: pipeline script not found. Usage: ml pipeline.py'); return 2; }
+    let release;
+    try { release = acquireHeavyRuntime(vfs, 'Machine learning'); } catch (err) { ctx.err(err.message); return 1; }
+    host.pipeline?.({type:'pipeline',event:'reset',name:entry});
+    let stages = [];
+    try { const config=JSON.parse(vfs.readFile(normalize(dirname(entry) + '/toolbox-ml.json'))); if (Array.isArray(config.stages)) stages=config.stages.filter(x=>typeof x==='string').slice(0,30); } catch {}
+    for (const name of ['Load runtime','Load packages',...stages]) host.pipeline?.({type:'pipeline',event:'stage',id:name==='Load runtime'?'runtime':name==='Load packages'?'packages':name,name,status:'pending'});
+    const limit = new AbortController();
+    const abort = () => limit.abort(); ctx.signal?.addEventListener('abort',abort,{once:true});
+    if (ctx.signal?.aborted) limit.abort();
+    const timer = setTimeout(() => { ctx.err('ML exceeded its five-minute limit and was stopped.'); limit.abort(); }, 300000);
+    let code = 1;
+    try { code = await runPython({...ctx,signal:limit.signal}, {type:'run',entry,argv:ctx.args.slice(1),pipeline:true}); return code; }
+    finally { clearTimeout(timer); ctx.signal?.removeEventListener('abort',abort); release(); host.pipeline?.({type:'pipeline',event:'finish',status:code === 0 ? 'complete' : code === 130 ? 'stopped' : 'failed'}); }
+  }, 'ml [pipeline.py]', 'Train and evaluate locally with a live pipeline (five-minute limit)');
 
   reg('python', async (ctx) => {
     const a = ctx.args;
@@ -1070,7 +1092,26 @@ export function registerDevCommands(shell, host) {
   remoteRunner('go', 'go', 'go run main.go');
   remoteRunner('rust', 'rustc', 'rustc main.rs');
   shell.aliases.set('cargo', 'rustc');
-  remoteRunner('php', 'php', 'php index.php');
+  reg('php', async ctx => {
+    const a = ctx.args;
+    if (a[0] === '--version' || a[0] === '-v') a.splice(0,a.length,'-r','echo PHP_VERSION . "\\n";');
+    const inline = a[0] === '-r', lint = a[0] === '-l';
+    if (a[0] === '-S') { ctx.err('PHP web serving is not supported yet. Run php index.php for script output.'); return 2; }
+    const file = inline ? null : resolveScript(ctx, a[lint ? 1 : 0] || 'index.php', ['', '.php']);
+    if (!inline && !file) { ctx.err('PHP: script not found. Usage: php index.php | php -r code | php -l index.php'); return 2; }
+    let release;
+    try { release = acquireHeavyRuntime(vfs, 'PHP'); } catch (err) { ctx.err(err.message); return 1; }
+    try {
+      const files = validateRuntimeFiles(collectFiles(vfs,{binary:true}));
+      if (ctx.signal?.aborted) return 130;
+      const stdinText = ctx.stdin?.isTTY === false ? await ctx.stdin.readAll() : '';
+      const worker = new Worker(workerUrl('php-runtime.js'));
+      const proc = attachWorker({worker,io:workerIo(ctx,host),vfs});
+      const done = boundedWorker(proc, 60000, () => ctx.err('PHP exceeded its 60-second limit and was stopped.'));
+      proc.post({type:'run', entry:file, code:inline ? a[1] : undefined, lint, argv:a.slice(lint || inline ? 2 : 1), cwd:shell.cwd, files, apiURL:cdn('phpApi'), loaderURL:cdn('phpLoader'), stdinText});
+      return (await done).code;
+    } finally { release(); }
+  }, 'php index.php | php -r code | php -l index.php', 'Run PHP 8.3 locally in a bounded WebAssembly worker');
   remoteRunner('ruby', 'ruby', 'ruby main.rb');
   remoteRunner('swift', 'swift', 'swift main.swift');
   remoteRunner('csharp', 'dotnet', 'dotnet run Program.cs');
@@ -1292,7 +1333,7 @@ export function registerDevCommands(shell, host) {
     if (!path) { ctx.err('usage: run <file>'); return 1; }
     if (vfs.isDir(path)) {
       const p = detectProject(vfs, path);
-      path = p.node || p.python || p.cpp || p.html || null;
+      path = p.node || p.ml || p.php || p.python || p.cpp || p.html || null;
       if (!path) { ctx.err('Nothing to run in this folder.'); return 1; }
     }
     if (!vfs.isFile(path)) { ctx.err(`${target}: No such file`); return 1; }
@@ -1417,7 +1458,9 @@ export function runCommandFor(vfs, path, cwd = '') {
       if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(path)) return `npx vitest run ${q(rel)}`;
       if (lang === 'jsx' || lang === 'tsx') return `preview`;
       return `node ${q(rel)}`;
+    case 'php': return `php ${q(rel)}`;
     case 'python':
+      if (basename(path) === 'pipeline.py' && vfs.isFile(normalize(dirname(path) + '/toolbox-ml.json'))) return `ml ${q(rel)}`;
       if (/(^|\/)test_[^/]*\.py$|_test\.py$/.test(path)) return `pytest ${q(rel)}`;
       return `python ${q(rel)}`;
     case 'cpp': case 'c': {

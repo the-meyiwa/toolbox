@@ -510,3 +510,18 @@
   .mtl-card.mtl-arrived, .mtl-card.mtl-arrived:hover { transform: none; }
   .mtl-level .mtl-pill, .mtl-pm::before, .mtl-pm::after { transition: none; }
 }
+
+/* Assistant teaching player shares the library's staff and piano visuals. */
+.astc-music-player { display: grid; gap: 14px; }
+.astc-music-controls, .astc-music-voices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.astc-music-controls label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); margin-left: auto; }
+.astc-music-controls input { width: 100px; accent-color: var(--mtl-accent, var(--accent)); }
+.astc-music-controls output { min-width: 58px; font-variant-numeric: tabular-nums; }
+.astc-music-voices button { border: 1px solid var(--border); border-radius: 999px; padding: 7px 12px; background: var(--surface); color: var(--text); cursor: pointer; }
+.astc-music-voices button[aria-pressed="true"] { background: var(--mtl-accent-soft); border-color: var(--mtl-accent); color: var(--mtl-accent); }
+.astc-music-score > div { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 8px; }
+.astc-music-score span { font-size: 12px; color: var(--text-2); }
+.astc-music-credit { font-size: 10px; line-height: 1.6; color: var(--text-2); }
+.astc-music-player .mk-key.is-sounding rect { fill: var(--mtl-accent, #a78bfa); filter: brightness(1.15); }
+.astc-music-player .mk-key:focus-visible rect { stroke: var(--mtl-accent, #a78bfa); stroke-width: 3px; }
+@media (max-width: 480px) { .astc-music-controls label { margin-left: 0; width: 100%; } .astc-music-score > div { grid-template-columns: 1fr; } }

@@ -245,11 +245,73 @@ self._pg_image = function (bytes, name) {
 
 /* ---------------- run ---------------- */
 
+var pipelineEnabled = false, pipelineLast = new Map(), pipelinePending = new Map();
+function flushPipeline() { pipelinePending.forEach(function(event) { send(event); }); pipelinePending.clear(); }
+self._pg_pipeline = function (text) {
+  if (!pipelineEnabled) return;
+  try {
+    var event = Object.assign({}, JSON.parse(String(text)), {type:'pipeline'});
+    var key = event.event + ':' + String(event.id || event.name || '').slice(0,100);
+    if (event.event === 'metric' || (event.event === 'stage' && event.progress != null && event.status === 'running')) {
+      if (!pipelineLast.has(key) && pipelineLast.size >= 64) return;
+      if (Date.now() - (pipelineLast.get(key) || 0) < 25) { pipelinePending.set(key,event); return; }
+      pipelineLast.set(key,Date.now()); pipelinePending.delete(key);
+    } else flushPipeline();
+    send(event);
+  } catch (e) {}
+};
+var PIPELINE_HOOK = [
+  "from contextlib import contextmanager",
+  "import sys, types, json",
+  "from js import _pg_pipeline",
+  "_pg_pipeline_module = types.ModuleType('toolbox_pipeline')",
+  "exec('''",
+  "from contextlib import contextmanager",
+  "import json",
+  "from js import _pg_pipeline",
+  "_active = None",
+  "@contextmanager",
+  "def stage(name):",
+  "    global _active",
+  "    previous = _active",
+  "    _active = str(name)",
+  "    _pg_pipeline(json.dumps({\"event\":\"stage\",\"id\":_active,\"name\":_active,\"status\":\"running\"}))",
+  "    try:",
+  "        yield",
+  "    except BaseException:",
+  "        _pg_pipeline(json.dumps({\"event\":\"stage\",\"id\":_active,\"name\":_active,\"status\":\"failed\"}))",
+  "        raise",
+  "    else:",
+  "        _pg_pipeline(json.dumps({\"event\":\"stage\",\"id\":_active,\"name\":_active,\"status\":\"complete\",\"progress\":1}))",
+  "    finally:",
+  "        _active = previous",
+  "",
+  "def metric(name, value):",
+  "    _pg_pipeline(json.dumps({\"event\":\"metric\",\"name\":str(name),\"value\":float(value)}))",
+  "",
+  "def progress(current, total, detail=\"\"):",
+  "    if _active is None:",
+  "        raise RuntimeError(\"Use progress inside a stage block\")",
+  "    if total <= 0:",
+  "        raise ValueError(\"total must be positive\")",
+  "    _pg_pipeline(json.dumps({\"event\":\"stage\",\"id\":_active,\"status\":\"running\",\"progress\":float(current)/float(total),\"detail\":str(detail)}))",
+  "''', _pg_pipeline_module.__dict__)",
+  "sys.modules['toolbox_pipeline'] = _pg_pipeline_module",
+  ""
+].join('\n');
 async function run(msg) {
+  pipelineEnabled = Boolean(msg.pipeline); pipelineLast.clear(); pipelinePending.clear();
+  if (pipelineEnabled) send({type:'pipeline',event:'stage',id:'runtime',name:'Load runtime',status:'running'});
   var py = await boot(msg.indexURL);
+  if (pipelineEnabled) {
+    send({type:'pipeline',event:'stage',id:'runtime',name:'Load runtime',status:'complete'});
+    send({type:'pipeline',event:'stage',id:'packages',name:'Load packages',status:'running'});
+  }
+  py.runPython(PIPELINE_HOOK);
   batchInput = String(msg.stdinText || '').split(/(?<=\n)/).filter(function (x) { return x.length; });
   var before = writeWorkspace(py, msg.files || {}, msg.dirs || []);
   await loadImports(py, msg.files || {});
+  if (pipelineEnabled) send({type:'pipeline',event:'stage',id:'packages',name:'Load packages',status:'complete'});
   var cwd = ROOT + (msg.cwd ? '/' + msg.cwd : '');
   var entryAbs = msg.entry ? ROOT + '/' + msg.entry : null;
   py.globals.set('_pg_argv', py.toPy([msg.entry || '-c'].concat(msg.argv || [])));
@@ -317,6 +379,7 @@ async function run(msg) {
   flushOut();
   try { py.runPython('_pg_setup_mpl()\nimport sys\nif "matplotlib.pyplot" in sys.modules:\n    import matplotlib.pyplot as _p\n    if _p.get_fignums(): _p.show()'); } catch (e) { /* ignore */ }
   try { syncBack(py, before); } catch (e) { send({ type: 'status', text: 'Could not copy files back: ' + e.message }); }
+  flushPipeline();
   send({ type: 'exit', code: code });
 }
 

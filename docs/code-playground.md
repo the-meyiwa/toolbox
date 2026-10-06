@@ -31,7 +31,9 @@ stored in IndexedDB (`toolbox-code-playground`) and autosaved as you type.
   - `public/vendor/jscpp/VERSION` records a local patch: `getline` no longer echoes its input.
 - **SQL**: `sqlite3` with `.read`, `.tables`, `.schema`, `.mode`, `-csv`/`-json`/…; database files persist in the workspace.
 - **Lua**: 5.4 via wasmoon.
-- **Other languages** (Java, Go, Rust, PHP, Ruby, C#, …): compiled remotely on Wandbox.
+- **PHP**: PHP 8.3 WebAssembly in a worker, using WordPress's official PHP WASM packages pinned to 3.1.57. Multi-file scripts, includes, argv, piped STDIN, syntax checking and workspace output files work. The template is a script workspace; Composer, persistent HTTP serving, native extensions and external databases are not supported.
+- **Machine learning**: Classification and regression starter workspaces use real scikit-learn training in the existing Pyodide worker. The Run button or terminal command `ml pipeline.py` shows a Pipeline panel. Stages, measured metrics and progress arrive from running code. Data preparation fits only training data; evaluation uses a held-out split; model coefficients and scaler parameters are exported to results/model.json.
+- **Other languages** (Java, Go, Rust, Ruby, C#, …): compiled remotely on Wandbox.
 
 ## Terminal
 
@@ -65,3 +67,13 @@ Requests go straight to Gemini when the user has saved their own key. Otherwise,
   - Optional environment variables `PG_PYODIDE_DIR` and `PG_SQLJS_DIR` serve local runtime copies,
     which the page uses when you add `?cdn=pyodide=/cdn/pyodide/&cdn=sqljs=/cdn/sqljs/`.
   - `POST /__mock/agent` queues scripted Gemini-style responses. The harness serves them as the gateway's streamed replies, so the agent can be tested offline.
+
+## PHP and machine learning resource limits
+
+Execution stays on the user's device. Toolbox serves the small worker files; PHP binaries come directly from pinned esm.sh/jsDelivr URLs, and Python packages come directly from the existing Pyodide CDN. Neither feature adds a server execution endpoint or a compiler fallback. Loading is lazy and uses browser HTTP caching.
+
+A workspace accepts one PHP/ML job at a time, with at most 2000 files / 32 MB of input. PHP runs stop after 60 seconds (including download) and use a 128 MB PHP memory limit and a 20-second PHP execution limit. ML jobs stop after five minutes. Stop training / Ctrl+C terminate the worker; a stopped Python worker is discarded and recreated on the next run. Closing a terminal or the IDE also releases its Python worker. Pyodide supports scientific packages and pure Python wheels, not CUDA or native TensorFlow/PyTorch wheels.
+
+Custom Python pipelines use `from toolbox_pipeline import stage, metric, progress`: wrap work in `with stage("Train"):`, send measured `metric("Loss", value)`, and report actual `progress(epoch, epochs)`. Exceptions mark the active stage failed; interruption marks it stopped. Worker-side event throttling and panel rendering at at most 12.5 updates/sec bound UI overhead. Histories hold at most 100 samples for each of 24 metrics and 32 stages. View log opens the correct terminal; Stop training targets that pipeline's own process.
+
+New modules: ml-templates.js, ml-pipeline.js, runtime-limits.js; worker: public/playground/php-runtime.js. Regression tests: tests/unit/playground-php-ml.test.js. PHP API reference: https://developer.wordpress.org/playground/developers/architecture/php-wasm-packages/ (official packages).

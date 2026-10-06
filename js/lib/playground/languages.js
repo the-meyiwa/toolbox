@@ -45,7 +45,7 @@ export const LANGS = {
   csharp: { id: 'csharp', name: 'C#', mode: 'text/x-csharp', runner: 'remote', remote: 'csharp', comment: '//', color: '#178600', abbr: 'C#' },
   go: { id: 'go', name: 'Go', mode: 'go', runner: 'remote', remote: 'go', comment: '//', color: '#00add8', abbr: 'GO' },
   rust: { id: 'rust', name: 'Rust', mode: 'rust', runner: 'remote', remote: 'rust', comment: '//', color: '#dea584', abbr: 'RS' },
-  php: { id: 'php', name: 'PHP', mode: 'application/x-httpd-php', runner: 'remote', remote: 'php', comment: '//', color: '#4f5d95', abbr: 'PHP' },
+  php: { id: 'php', name: 'PHP', mode: 'application/x-httpd-php', runner: 'php', comment: '//', color: '#4f5d95', abbr: 'PHP' },
   ruby: { id: 'ruby', name: 'Ruby', mode: 'ruby', runner: 'remote', remote: 'ruby', comment: '#', color: '#701516', abbr: 'RB' },
   swift: { id: 'swift', name: 'Swift', mode: 'swift', runner: 'remote', remote: 'swift', comment: '//', color: '#f05138', abbr: 'SW' },
   scala: { id: 'scala', name: 'Scala', mode: 'text/x-scala', runner: 'remote', remote: 'scala', comment: '//', color: '#c22d40', abbr: 'SC' },
@@ -134,8 +134,8 @@ export function isRunnable(path = '') {
 
 /** Languages offered in the status-bar picker (id → label), grouped. */
 export function pickerGroups() {
-  const local = ['javascript', 'typescript', 'jsx', 'python', 'cpp', 'c', 'sql', 'lua', 'html', 'css', 'markdown', 'json', 'text'];
-  const remote = ['java', 'csharp', 'go', 'rust', 'php', 'ruby', 'swift', 'kotlin', 'scala', 'haskell', 'perl', 'pascal', 'r', 'bash'];
+  const local = ['javascript', 'typescript', 'jsx', 'python', 'php', 'cpp', 'c', 'sql', 'lua', 'html', 'css', 'markdown', 'json', 'text'];
+  const remote = ['java', 'csharp', 'go', 'rust', 'ruby', 'swift', 'kotlin', 'scala', 'haskell', 'perl', 'pascal', 'r', 'bash'];
   return [
     { label: 'Runs in your browser', ids: local },
     { label: 'Compiled on a server (Wandbox)', ids: remote.filter((id) => LANGS[id]) },

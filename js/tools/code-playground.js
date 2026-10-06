@@ -40,6 +40,7 @@ export function setPlaygroundMode(mode) {
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const TEMPLATE_BADGE = {
+  php: ['PHP', '#777bb4'], ml: ['ML', '#a78bfa'],
   file: ['MD', '#8a8f98'], globe: ['WEB', '#e34c26'], react: ['JSX', '#149eca'], js: ['JS', '#d4b300'], vue: ['VUE', '#41b883'],
   node: ['NODE', '#539e43'], server: ['API', '#6d5dfc'], python: ['PY', '#3572a5'], chart: ['DATA', '#e07a1f'], cpp: ['C++', '#f34b7d'],
   c: ['C', '#555d6b'], java: ['JAVA', '#b07219'], database: ['SQL', '#336791'], ts: ['TS', '#3178c6'], game: ['GAME', '#c23b8a'], lua: ['LUA', '#5b6ee1'],

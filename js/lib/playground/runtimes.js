@@ -16,6 +16,8 @@ import { normalize, extname, dirname } from './paths.js';
 import { isBinaryPath } from './languages.js';
 
 const DEFAULT_CDN = {
+  phpApi: 'https://esm.sh/@php-wasm/universal@3.1.57?bundle',
+  phpLoader: 'https://cdn.jsdelivr.net/npm/@php-wasm/web-8-3@3.1.57/asyncify/php_8_3.js',
   pyodide: 'https://cdn.jsdelivr.net/pyodide/v0.28.3/full/',
   sqljs: 'https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/',
   wasmoon: 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/+esm',
@@ -131,6 +133,7 @@ export function attachWorker({ worker, io, vfs = null, fsRoot = '', onMessage = 
       }
       case 'fs': if (vfs) applyFsOp(vfs, m, rel); break;
       case 'error': errors.push(m); break;
+      case 'pipeline': io.pipeline?.(m); break;
       case 'image': io.image?.(m); break;
       case 'exit': finish(Number(m.code) || 0); break;
       default: break;
@@ -300,6 +303,8 @@ export function detectProject(vfs, root = '') {
     deps,
     isWeb,
     isServer,
+    ml: has('pipeline.py') && has('toolbox-ml.json') ? j('pipeline.py') : null,
+    php: has('index.php') ? j('index.php') : has('main.php') ? j('main.php') : null,
     python: has('main.py') ? j('main.py') : has('app.py') ? j('app.py') : null,
     node: pkg?.main && has(pkg.main) ? j(pkg.main) : ['index.js', 'main.js', 'server.js', 'app.js', 'src/index.js', 'index.ts', 'src/index.ts', 'main.ts'].map(j).find((p) => vfs.isFile(p)) || null,
     cpp: ['main.cpp', 'src/main.cpp', 'main.cc', 'main.c', 'src/main.c'].map(j).find((p) => vfs.isFile(p)) || null,
