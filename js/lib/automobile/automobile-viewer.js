@@ -33,6 +33,10 @@ export class AutomobileViewer {
     this.controls.maxDistance = 30;
     this.invalidate = () => this.requestRender();
     this.controls.addEventListener('change', this.invalidate);
+    this.onInteractionStart = () => { this.interacting = true; this.requestRender(); };
+    this.onInteractionEnd = () => { this.interacting = false; this.requestRender(); };
+    this.controls.addEventListener('start', this.onInteractionStart);
+    this.controls.addEventListener('end', this.onInteractionEnd);
     window.addEventListener('toolbox:themechange', this.invalidate);
     this.onVisible=()=>{if(!document.hidden)this.requestRender();};
     document.addEventListener('visibilitychange', this.onVisible);
@@ -348,7 +352,7 @@ export class AutomobileViewer {
       if (this.disposed || this.contextLost) return;
       if (this.asset) {
         this.pipeline.render(this.scene, this.camera, this.asset.registry, {
-          mode: this.mode, selectedId: this.selectedId, hoverId: this.hoverId
+          mode: this.mode, selectedId: this.selectedId, hoverId: this.hoverId, interacting: Boolean(this.interacting)
         });
         this.onRender?.();
       } else {
@@ -366,6 +370,8 @@ export class AutomobileViewer {
     cancelAnimationFrame(this.animationFrame);
     this.observer.disconnect();
     this.controls.removeEventListener('change', this.invalidate);
+    this.controls.removeEventListener('start', this.onInteractionStart);
+    this.controls.removeEventListener('end', this.onInteractionEnd);
     window.removeEventListener('toolbox:themechange', this.invalidate);
     document.removeEventListener('visibilitychange', this.onVisible);
     this.controls.dispose();

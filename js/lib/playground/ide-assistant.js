@@ -1,3 +1,4 @@
+import { mountModelPicker } from '../assistant/model-picker.js';
 /* ============================================================
    Assistant panel UI for the Code Playground agent.
    Shows the agent's plan, every file it reads or edits, every command
@@ -41,7 +42,7 @@ export class AssistantPanel {
           <button type="button" class="cpg-icon-btn" id="cpg-assistant-close-btn" title="Close assistant" aria-label="Close assistant">${uiIcon('x')}</button>
         </div>
       </div>
-      <div class="cpg-ast-chips">
+      <div class="tb-model-picker cpg-model-picker" hidden></div><div class="cpg-ast-chips">
         <button type="button" class="cpg-ast-chip" id="cpg-ast-debug" title="Reproduce, fix and verify bugs">Debug &amp; Fix</button>
         <button type="button" class="cpg-ast-chip" id="cpg-ast-tests" title="Write and run tests">Write Tests</button>
         <button type="button" class="cpg-ast-chip" id="cpg-ast-build" title="Plan and implement a feature">Build Feature</button>
@@ -62,6 +63,7 @@ export class AssistantPanel {
           <button type="button" class="cpg-btn cpg-btn-primary" id="cpg-ast-send">Send</button>
         </div>
       </div>`;
+    this.disposeModelPicker=mountModelPicker(el.querySelector('.tb-model-picker'),'code');
     this.log = el.querySelector('#cpg-ast-chat-log');
     this.input = el.querySelector('#cpg-ast-input');
     this.sendBtn = el.querySelector('#cpg-ast-send');

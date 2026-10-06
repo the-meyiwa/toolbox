@@ -33,8 +33,8 @@ const DEFAULTS = {
   dark: false,              // realism: darker studio/dusk palette for dark themes
   grid: undefined,          // realism: draw the faint measuring grid (default off)
   ambientOcclusion: true,   // realism: GTAO when the device can afford it
-  renderOnDemand: false,    // draw only when the camera, input or scene changes (call invalidate() after edits)
-  adaptiveQuality: false,   // realism: skip ambient occlusion while the view moves, then refine once it settles
+  renderOnDemand: true,    // draw only when the camera, input or scene changes (call invalidate() after edits)
+  adaptiveQuality: true,   // realism: skip ambient occlusion while the view moves, then refine once it settles
   fog: null,                // realism: { near, far } in metres, to fade the floor into the backdrop sooner
 };
 
@@ -73,12 +73,14 @@ export class Viewer3D {
     this.camera.position.set(6, 5, 10);
 
     // --- Renderer ---
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference:'high-performance' });
     const lowMemory = (navigator.deviceMemory && navigator.deviceMemory <= 4)
       || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
     this.mobileTier = isMobileTier();
     const modestDevice = lowMemory || this.mobileTier;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lowMemory ? 1.25 : this.mobileTier ? 1.5 : 2));
+    this._maxDpr=Math.min(window.devicePixelRatio||1,lowMemory?1.25:this.mobileTier?1.5:2);
+    this.renderer.setPixelRatio(this._maxDpr);
+    this._frameCost=0;this._qualityFrames=0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.localClippingEnabled = true;
@@ -159,7 +161,7 @@ export class Viewer3D {
     const key = new THREE.DirectionalLight(0xffffff, 2.0);
     key.position.set(8, 14, 9);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(this.mobileTier?1024:2048,this.mobileTier?1024:2048);
     key.shadow.camera.near = 1;
     key.shadow.camera.far = 80;
     const d = 22;
@@ -742,6 +744,7 @@ export class Viewer3D {
       this.controls.update();
       return;
     }
+    const frameStarted=performance.now();
     const moved = this.controls.update();
     if (this.opts.renderOnDemand && !moved && !this._needsRender && !this.controls.autoRotate
       && !this._pointerMoved && !this._refine && performance.now() > this._activeUntil) return;
@@ -750,7 +753,10 @@ export class Viewer3D {
     // (the costliest pass); the frame after it settles is drawn in full.
     const moving = moved || this.controls.autoRotate || !!this._downAt;
     const fast = this.composer && this.opts.adaptiveQuality && moving;
-    this._refine = !!fast;
+    this._refine = Boolean(moving && this.opts.adaptiveQuality);
+    // Camera movement does not move lights or geometry. Reuse the shadow map
+    // during orbit/pan and refresh the final, settled frame.
+    this.renderer.shadowMap.autoUpdate=!moving;
     // Skip hover picking while a button is held: that is an orbit or pan
     // drag, and raycasting large scenes every frame makes it stutter.
     if (this._pointerMoved && !this._downAt) {
@@ -761,6 +767,12 @@ export class Viewer3D {
     this._updateLabels();
     if (this.composer && !fast) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this._frameCost=this._frameCost*.85+(performance.now()-frameStarted)*.15;
+    if(moving && ++this._qualityFrames>=30){
+      this._qualityFrames=0;
+      const ratio=this.renderer.getPixelRatio();
+      if(this._frameCost>22&&ratio>1){this.renderer.setPixelRatio(Math.max(1,ratio-.25));this.resize();}
+    }
   }
 
   dispose() {

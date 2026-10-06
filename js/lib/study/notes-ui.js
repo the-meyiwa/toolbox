@@ -89,10 +89,13 @@ export const NotesUI = {
     this.bindReader(reader);
     this.paintInsights({ first });
     const id = this.noteId;
+    this.note=null;
+    this.stage.querySelectorAll('[data-act^="note-"]').forEach(button=>button.disabled=true);
     const note = await this.store.readFile(id).catch(() => null);
     if (this.dead || this.noteId !== id || !reader.isConnected) return;
     this.note = note ? { ...(this.session.files.find(f => f.id === id) || {}), text: note.text || '', images: note.images || [] } : null;
     reader.innerHTML = this.readerHtml(this.note);
+    this.stage.querySelectorAll('[data-act^="note-"]').forEach(button=>button.disabled=!this.note);
     if (reduced()) return;
     const blocks = [...reader.children].slice(0, 14);
     blocks.forEach((b, i) => b.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: 60 + i * 45, easing: GLIDE, fill: 'backwards' }));
@@ -255,7 +258,8 @@ export const NotesUI = {
   /* ---------- running actions ---------- */
 
   noteActions(kind, anchor) {
-    if (!this.note) return;
+    if (!this.note) {showToast('The note is still loading. Try again when it appears.','info');return;}
+    if(!this.note.text?.trim()){showToast('This note contains no readable text. Select a picture to have it explained.','info');return;}
     if (kind === 'explain-menu') {
       const r = anchor.getBoundingClientRect();
       openContextMenu({ x: r.left, y: r.bottom + 8, label: 'Explain the note', items: Object.entries(UNITS).map(([unit, label]) => ({ label, icon: I[unit], action: () => this.act('explain', { text: this.firstPart(unit), unit, whole: true, title: this.note.name, excerpt: this.note.name }) })) });

@@ -8,8 +8,8 @@ const { PATHS, ALL_STEPS, STEP_BY_ID, nextStep, lessonHtml } = await import('../
 const { evaluateJs } = await import('../../js/lib/code-tutor/runner.js');
 const { createProgress } = await import('../../js/lib/code-tutor/progress.js');
 
-test('curriculum: three paths, unique ids, every step complete', () => {
-  assert.deepEqual(PATHS.map(p => p.id), ['web', 'javascript', 'python', 'java', 'cpp', 'swift']);
+test('curriculum: core paths retained, unique ids, every step complete', () => {
+  assert.deepEqual(PATHS.slice(0,6).map(p => p.id), ['web', 'javascript', 'python', 'java', 'cpp', 'swift']);
   assert.equal(new Set(ALL_STEPS.map(s => s.id)).size, ALL_STEPS.length);
   assert.ok(ALL_STEPS.length >= 100, `${ALL_STEPS.length} steps`);
   for (const s of ALL_STEPS) {

@@ -376,3 +376,5 @@
   .st-note-tabs { padding: 10px 14px 0; }
   .st-reader { padding: 16px 16px 32px; font-size: 15.5px; }
 }
+
+@media(max-width:768px){body.in-tool[data-tool-id="study"] .st{height:100%;flex:1 1 auto;min-height:0} .st-tool:disabled{opacity:.5;cursor:wait}}

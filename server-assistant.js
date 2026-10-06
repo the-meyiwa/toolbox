@@ -1,4 +1,4 @@
-import { assistantPrivileges, reserveProviderCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
+import { assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -188,7 +188,7 @@ export function warmProviders() {
 /* ---------------- helpers ---------------- */
 
 export function assistantProviders() {
-  return PROVIDERS.filter(p => p.key()).map(p => ({ id: p.id, label: p.label, model: p.models()[0], vision: p.vision }));
+  return PROVIDERS.filter(p => p.key()).map(p => ({ id: p.id, label: p.label, model: p.models()[0], models: [...new Set(p.id==='openai'?OPENAI_MODELS:[...p.models(),...(p.quickModels?.()||[]),...(p.lightModels?.()||[])])], vision: p.vision }));
 }
 
 export async function authenticatedUser(request) {
@@ -212,7 +212,7 @@ export async function authenticatedUser(request) {
   // Test, placeholder and throwaway accounts are not allowed (js/lib/account-policy.js).
   if (isTestAccountEmail(user.email)) return null;
   const expiry = (() => { try { return JSON.parse(Buffer.from(header.slice(7).split('.')[1], 'base64url')).exp * 1000; } catch { return 0; } })();
-  const verified = { id: String(user.id), email: String(user.email || '').toLowerCase().trim() };
+  const verified = { id: String(user.id), email: String(user.email || '').toLowerCase().trim(),emailConfirmed:Boolean(user.email_confirmed_at||user.confirmed_at) };
   authCache.set(cacheKey, { user: verified, until: Math.min(now + 60_000, expiry || now) });
   if (authCache.size > 500) authCache.delete(authCache.keys().next().value);
   return verified;
@@ -437,10 +437,12 @@ function candidatesFor(payload, bytes) {
   for (const id of ids) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) continue;
-    if(payload.policy && id==='openai' && (!payload.policy.complex && !(payload.policy.owner && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
+    if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) continue;
+    if(payload.policy && id==='openai' && (!payload.policy.complex && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
-    const models = payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
+    const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
+    const models = selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
       const why = cooling(provider, model, tools, bytes);
@@ -539,9 +541,9 @@ export async function handleAssistantGateway(request, response, url) {
   if (url.pathname === '/api/assistant/v2/providers' && request.method === 'GET') {
     const user=await authenticatedUser(request).catch(()=>null);
     const permissions=user?await assistantPrivileges(user,request).catch(()=>({})):{};
-    if(!permissions.owner) {response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({providers:[],canSelect:false,available:PROVIDERS.some(p=>p.key())}));return true;}
+    if(!permissions.owner&&!permissions.trusted) {response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({providers:[],canSelect:false,available:PROVIDERS.some(p=>p.key())}));return true;}
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    response.end(JSON.stringify({ providers: assistantProviders() }));
+    response.end(JSON.stringify({ providers: assistantProviders().filter(p=>!permissions.legacyPolicy||!['openai','deepseek'].includes(p.id)),canSelect:true,founder:permissions.owner===true,policyReady:!permissions.legacyPolicy }));
     return true;
   }
   if (url.pathname === '/api/assistant/v2/diagnose' && request.method === 'GET') {
@@ -620,9 +622,10 @@ export async function handleAssistantGateway(request, response, url) {
   try { privileges=await assistantPrivileges(user,request); }
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
   payload.policy={...privileges,complex:isComplexTask(payload)};
-  if(!privileges.owner) {delete payload.provider;delete payload.preferredProvider;}
+  if(!privileges.owner&&!privileges.trusted) {delete payload.provider;delete payload.preferredProvider;delete payload.model;}
+  if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.
-  payload.reserveCall=id=>reserveProviderCall(user,request,id);
+  payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges) : reserveProviderCall(user,request,id);
   const { list, skipped } = candidatesFor(payload, bytes);
   if (!list.length) return fail(503, 'The Assistant is temporarily busy. Please try again shortly.');
   const controller = new AbortController();

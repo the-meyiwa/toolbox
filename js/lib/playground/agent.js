@@ -1,3 +1,4 @@
+import { modelSelection } from '../assistant/model-picker.js';
 /* ============================================================
    Code Playground agent.
 
@@ -231,7 +232,7 @@ async function generateWithGateway({ system, contents, tools, signal, turnId }) 
       if (signal?.aborted) throw aborted();
       lastErr = step.timedOut() ? Object.assign(new Error('The model stopped responding'), { status: 0 }) : err;
       // The server already tried every provider it has; asking again at once will not help.
-      if (!isSwitchable(lastErr.status ?? 0, lastErr.message) || /no model provider could answer/i.test(lastErr.message)) break;
+      if (lastErr.status===503 || !isSwitchable(lastErr.status ?? 0, lastErr.message) || /no model provider could answer/i.test(lastErr.message)) break;
     } finally {
       step.done();
     }
@@ -250,7 +251,7 @@ async function generateWithGateway({ system, contents, tools, signal, turnId }) 
  */
 export async function generate({ system, contents, tools, signal, run }) {
   const key = userApiKey();
-  if (key && !run.useGateway && Date.now() >= keyCooldownUntil) {
+  if (key && !modelSelection('code') && !run.useGateway && Date.now() >= keyCooldownUntil) {
     try {
       return await generateWithGemini({ key, system, contents, tools, signal });
     } catch (err) {

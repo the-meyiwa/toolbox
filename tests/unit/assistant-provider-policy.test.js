@@ -44,6 +44,8 @@ test('database protects trusted management, daily provider limits and shared mon
     for(let i=0;i<5;i++)assert.equal(await reserve(regular,'openai'),true);
     assert.equal(await reserve(regular,'openai'),false);
     assert.equal(await reserve(regular,'groq'),true);
+    for(let i=0;i<5;i++)assert.equal((await as(regular,"select public.assistant_reserve_provider('gemini') allowed"))[0].allowed,true);
+    assert.equal((await as(regular,"select public.assistant_reserve_provider('gemini') allowed"))[0].allowed,false);
     await as(owner,'select public.admin_set_trusted_user($1,true)',[regular]);
     assert.equal(await reserve(regular,'openai'),true);
     const [{my_admin_access:access}]=await as(regular,'select public.my_admin_access()');

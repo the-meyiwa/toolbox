@@ -1,3 +1,4 @@
+import { readBlob } from '../upload-progress.js';
 /* ============================================================
    Study — reading context files as text
 
@@ -22,13 +23,13 @@ export async function readFileText(file) {
   const name = file.name || '';
   const type = file.type || '';
   if (TEXT.test(type) || TEXT_EXT.test(name)) {
-    const raw = await file.text();
+    const raw = await readBlob(file,'text');
     return (/\.html?$/i.test(name) ? raw.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ') : raw).slice(0, MAX_FILE_CHARS);
   }
   if (/pdf/i.test(type) || /\.pdf$/i.test(name)) {
     const pdfjs = await import('pdfjs-dist');
     if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
-    const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+    const doc = await pdfjs.getDocument({ data: new Uint8Array(await readBlob(file)) }).promise;
     let out = '';
     for (let n = 1; n <= doc.numPages && out.length < MAX_FILE_CHARS; n++) {
       const page = await doc.getPage(n);
@@ -39,14 +40,14 @@ export async function readFileText(file) {
   }
   if (/wordprocessingml/.test(type) || /\.docx$/i.test(name)) {
     const JSZip = (await import('jszip')).default;
-    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const zip = await JSZip.loadAsync(await readBlob(file));
     const xml = await zip.file('word/document.xml')?.async('string') || '';
     return decodeXml(xml.replace(/<w:tab\/>/g, '\t').replace(/<w:br[^>]*\/>/g, '\n').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, ''))
       .replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_FILE_CHARS);
   }
   if (/presentationml/.test(type) || /\.pptx$/i.test(name)) {
     const JSZip = (await import('jszip')).default;
-    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const zip = await JSZip.loadAsync(await readBlob(file));
     const slides = Object.keys(zip.files).filter(k => /^ppt\/slides\/slide\d+\.xml$/.test(k)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
     const parts = [];
     for (const k of slides) parts.push(`[Slide ${k.match(/\d+/)[0]}]\n${decodeXml((await zip.file(k).async('string')).replace(/<\/a:p>/g, '\n').replace(/<[^>]+>/g, ''))}`);
@@ -81,7 +82,7 @@ async function shrink(blob) {
 
 async function zipImages(file, folder) {
   const JSZip = (await import('jszip')).default;
-  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const zip = await JSZip.loadAsync(await readBlob(file));
   const names = Object.keys(zip.files).filter(k => k.startsWith(folder) && IMAGE_EXT.test(k)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, MAX_IMAGES);
   const out = [];
   for (const n of names) {
@@ -96,7 +97,7 @@ async function zipImages(file, folder) {
 async function pdfPictures(file) {
   const pdfjs = await import('pdfjs-dist');
   if (!pdfjs.GlobalWorkerOptions.workerSrc) pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).href;
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await readBlob(file)) }).promise;
   const draws = new Set([pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintImageMaskXObject].filter(Boolean));
   const out = [];
   for (let n = 1; n <= doc.numPages && out.length < MAX_IMAGES && n <= 60; n++) {

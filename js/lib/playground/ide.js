@@ -1,3 +1,4 @@
+import { uploadProgress,readBlob } from '../upload-progress.js';
 import { PipelineState, renderPipeline } from './ml-pipeline.js';
 /* ============================================================
    Code Playground IDE.
@@ -364,6 +365,7 @@ export class PlaygroundIDE {
     this.preview?.dispose();
     this.ts.dispose();
     this.assistant?.agent?.stop();
+    this.assistant?.disposeModelPicker?.();
     closeContextMenu();
   }
 
@@ -2242,12 +2244,14 @@ export class PlaygroundIDE {
   }
 
   async writeUploaded(path, file) {
-    const buf = new Uint8Array(await file.arrayBuffer());
+    const progress=uploadProgress('Importing to workspace',[file]);progress.start(file);
+    let buf;try{buf=new Uint8Array(await readBlob(file));}catch(error){progress.fail();progress.finish();throw error;}
+    progress.processing('Saving '+file.name);
     let content = buf;
     if (!isBinaryPath(path) && buf.length < 5_000_000) {
       try { content = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { content = buf; }
     }
-    this.vfs.writeFile(path, content);
+    try{this.vfs.writeFile(path,content);progress.complete(file);}catch(error){progress.fail();throw error;}finally{progress.finish();}
   }
 
   async importDataTransfer(dt, target) {
@@ -2277,8 +2281,10 @@ export class PlaygroundIDE {
 
   async importZipFile(file, target = '') {
     if (!file) return;
+    const progress=uploadProgress('Importing ZIP',[file]);progress.start(file);
     try {
-      const entries = await extractZip(new Uint8Array(await file.arrayBuffer()));
+      const entries = await extractZip(new Uint8Array(await readBlob(file)));
+      progress.processing('Extracting workspace');
       // Strip a single top-level folder (GitHub "Download ZIP" style)
       const tops = new Set(entries.map((e) => e.path.split('/')[0]));
       const strip = tops.size === 1 && entries.every((e) => e.path.includes('/')) ? `${[...tops][0]}/` : '';
@@ -2293,10 +2299,10 @@ export class PlaygroundIDE {
         this.vfs.writeFile(p, content);
         n++;
       }
-      this.toast(`Imported ${n} files from ${file.name}`);
+      this.toast(`Imported ${n} files from ${file.name}`);progress.complete(file);
     } catch (err) {
-      this.toast(`Couldn't read the zip: ${err.message}`);
-    }
+      progress.fail();this.toast(`Couldn't read the zip: ${err.message}`);
+    }finally{progress.finish();}
     this.$('#cpg-upload-zip').value = '';
   }
 

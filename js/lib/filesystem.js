@@ -1,3 +1,4 @@
+import {readBlob} from './upload-progress.js';
 /* ============================================================
    TOOLBOX — Authoritative Hierarchical Filesystem (ToolboxFilesystem)
    Standardized browser-based filesystem abstraction with nested folders,
@@ -646,7 +647,7 @@ export class ToolboxFilesystem {
     if (content instanceof Uint8Array || content instanceof ArrayBuffer || (typeof Blob !== 'undefined' && content instanceof Blob)) {
       isBinary = true;
       if (content instanceof Blob) {
-        binaryData = new Uint8Array(await content.arrayBuffer());
+        binaryData = new Uint8Array(await readBlob(content));
       } else if (content instanceof ArrayBuffer) {
         binaryData = new Uint8Array(content);
       } else {

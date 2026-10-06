@@ -1,3 +1,4 @@
+import { uploadProgress } from '../lib/upload-progress.js';
 /* ============================================================
    TOOLBOX — Files (Browser File Explorer)
    One window, three views (preview, icons, list) over the in-browser
@@ -1475,16 +1476,19 @@ function wire(host, ctx, refresh, ui) {
   }
 
   async function saveUploads(files, destDir = currentPath) {
-    const added = [];
+    const added = [];const progress=uploadProgress('Adding to Toolbox Files',files);
     for (const f of files) {
+      progress.start(f);
       try {
         const dest = uniquePath(destDir, f.name);
         await fs.writeFile(dest, f, { mimeType: f.type || 'application/octet-stream', storage: currentStorage });
-        added.push(dest);
+        added.push(dest);progress.complete(f);
       } catch (err) {
+        progress.fail();
         console.warn(`Failed to save ${f.name}:`, err);
       }
     }
+    progress.finish();
     if (added.length) {
       const failed = files.length - added.length;
       flash(`Added ${plural(added.length, 'file')} to ${folderLabel(destDir)}${failed ? `, ${failed} failed` : ''}.`, failed ? 'bad' : 'good');

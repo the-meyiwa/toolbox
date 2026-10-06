@@ -15,7 +15,7 @@ export class TechnicalRenderer {
     this.settings = { ...TECHNICAL_SETTINGS, ...settings };
     this.mobile = mobile;
     // Retain the last demand-rendered frame across browser/theme repaints. Pixel caps bound this buffer.
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: false, preserveDrawingBuffer: true, powerPreference: mobile?'low-power':'high-performance' });
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = NoToneMapping;
     this.renderer.autoClear = false;
@@ -41,7 +41,7 @@ export class TechnicalRenderer {
     }
   }
   resetParts() { for (const mat of this.partMaterials.values()) mat.dispose(); this.partMaterials.clear(); }
-  render(scene, camera, registry, { mode = 'technical', selectedId = null, hoverId = null } = {}) {
+  render(scene, camera, registry, { mode = 'technical', selectedId = null, hoverId = null, interacting = false } = {}) {
     const renderer = this.renderer;
     const entries = registry.list();
     const meshes = entries.flatMap(entry => entry.meshes);
@@ -74,6 +74,8 @@ export class TechnicalRenderer {
       renderGeometry(this.ids);
       renderer.setRenderTarget(this.hidden); renderer.clear();
       this.hiddenComponentLimit = this.mobile ? this.settings.mobileHiddenComponents : this.settings.maxHiddenComponents;
+      // Keep selected parts first while orbiting; restore full hidden-line detail on release.
+      if (interacting) this.hiddenComponentLimit = Math.min(this.hiddenComponentLimit, this.mobile ? 4 : 8);
       if (mode === 'xray') {
         const selectedEntry = entries.find(entry => entry.numericId === selected);
         const rank = entry => (entry.numericId === selected ? 0 : entry.numericId === hovered ? 1 : selectedEntry && entry.layer && entry.layer === selectedEntry.layer ? 2 : 3);

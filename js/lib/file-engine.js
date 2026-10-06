@@ -1,3 +1,4 @@
+import {uploadProgress,readBlob} from './upload-progress.js';
 import { tbAlert } from './dialog.js';
 /* ============================================================
    File & image engine.
@@ -260,7 +261,7 @@ const EXIF_TAGS = {
  * @returns {Promise<{present: boolean, gps: boolean, tags: Array<{name:string,value:string}>, raw: number}>}
  */
 export async function readExif(file) {
-  const buf = await file.arrayBuffer();
+  const buf = await readBlob(file);
   const view = new DataView(buf);
   const empty = { present: false, gps: false, tags: [], raw: 0 };
 
@@ -409,17 +410,20 @@ export function attachFileInput(zone, input, onFiles, options = {}) {
 
   const dispatch = async (files) => {
     if (!files || !files.length) return;
+    const progress=uploadProgress('Adding files',files);
+    progress.start(files[0]);progress.processing('Preparing '+files.length+' file'+(files.length===1?'':'s'));
     try {
       zone.classList.add('is-loading');
       const result = onFiles(files);
       if (result instanceof Promise) {
         await result;
       }
+      files.forEach(file=>progress.complete(file));
     } catch (err) {
-      console.error('[Toolbox Upload Error]', err);
+      progress.fail();console.error('[Toolbox Upload Error]', err);
       tbAlert(`Could not process file: ${err.message || err}`);
     } finally {
-      zone.classList.remove('is-loading');
+      zone.classList.remove('is-loading');progress.finish();
     }
   };
 

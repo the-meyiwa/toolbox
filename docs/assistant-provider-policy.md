@@ -5,7 +5,7 @@ Apply these migrations in the Supabase SQL editor, in order:
 2. Re-run assistant-quotas.sql (adds trusted-account daily exemptions).
 3. Run assistant-provider-policy.sql.
 
-Set SUPABASE_SERVICE_ROLE_KEY on the server only, in addition to the existing Supabase settings. Never use a VITE_ prefix for this secret. The gateway fails closed for model calls when policy storage is unavailable. No live database migration is performed by the repository build.
+The server uses the signed-in session and anon key for atomic reservations. SUPABASE_SERVICE_ROLE_KEY is optional and must remain server-only if configured. Paid calls fail closed when the policy ledger is unavailable. No live database migration is performed by the repository build.
 
 Regular accounts receive five upstream attempts per provider per UTC day. Every network attempt counts, including failed calls, schema retries and hedged requests. OpenAI is used for complex work only; provider/model preferences from ordinary clients are ignored. Owner and trusted accounts bypass daily provider and Assistant message limits. Only the owner can change the shared OpenAI model or manage Trusted Users. Trusted Users receive all private tools except Toolbox Admin, plus the existing heavy-task and file-analysis exemptions. Reserved owner identity and admin management are not shared.
 
@@ -17,3 +17,9 @@ Music example requests are rendered locally, without provider availability or us
 
 Official API controls: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
 Model pricing: https://developers.openai.com/api/docs/models/gpt-5-mini
+
+The Main Assistant and Code Playground Assistant offer individual model selectors to owner and trusted accounts across configured providers. Founder context is injected by the API using the verified account role; trusted users do not inherit founder identity. OpenAI choices remain budget-approved.
+
+Re-run assistant-provider-policy.sql to add the session-authorized reservation overload. The server can reserve using the signed-in user JWT and anon key; a service role key remains optional. The overload derives auth.uid() and cannot reserve for another user.
+
+During rollout, confirmed founder accounts can still use free providers when the access RPC is missing. Ordinary accounts fall back only on a missing policy RPC (404), with additional reservations in the existing durable Assistant ledger. The general message reservation remains in place. This temporarily imposes a conservative global five-reservation cap per UTC day, including message reservations, instead of five attempts per provider. Paid providers remain disabled in compatibility mode. Apply the policy SQL to activate five-per-provider limits, trusted access and bounded OpenAI spending. If the existing ledger is unavailable, requests remain closed. No live migration is performed by these source changes.

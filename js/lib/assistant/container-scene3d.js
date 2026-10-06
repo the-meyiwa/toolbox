@@ -331,7 +331,7 @@ export function mountDesign3D(mount, design, view, { dark = false } = {}) {
     },
     snapshot() {
       return new Promise((resolve) => {
-        if (viewer.composer) viewer.composer.render(); else viewer.renderer.render(viewer.scene, viewer.camera);
+        viewer.invalidate();
         viewer.renderer.domElement.toBlob(b => resolve(b), 'image/png');
       });
     },

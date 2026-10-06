@@ -1,0 +1,30 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Toolbox mobile polish fixture</title><link rel="stylesheet" href="/css/style.css"></head><body class="in-tool tool-bare tool-fill"><div id="app"><main id="main"><section id="tool-viewport"><header class="viewport-header"><div><h1 id="viewport-title">Study</h1></div><select id="fixture-tool" aria-label="Fixture tool"><option value="study">Study</option><option value="tutor">Code Tutor</option><option value="assistant">Assistant</option><option value="long">Long page</option><option value="scene">3D viewer</option></select></header><div id="viewport-content"></div></section></main></div><script type="module">
+import {Viewer3D} from '/js/lib/viewer3d.js';import * as THREE from 'three';
+import Study from '/js/tools/study.js';import Tutor from '/js/tools/code-tutor.js';import Assistant from '/js/tools/assistant.js';
+import {PATHS} from '/js/lib/code-tutor/curriculum.js';import {runWorkspace} from '/js/lib/code-tutor/workspace-runner.js';
+localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'polish-fixture-owner',email:'meyigbenee@gmail.com',token:'fixture-token'}));
+const nativeFetch=window.fetch;window.fetch=async(url,options)=>{
+ const endpoint=String(url);
+ if(endpoint.includes('/api/assistant/v2/providers'))return Response.json({canSelect:true,founder:true,providers:[{id:'groq',label:'Groq',models:['openai/gpt-oss-20b','llama-3.1-8b-instant']},{id:'gemini',label:'Gemini',models:['gemini-flash-latest']},{id:'openai',label:'OpenAI',models:['gpt-5-mini','gpt-4.1-mini']},{id:'openrouter',label:'OpenRouter',models:['openrouter/free']},{id:'deepseek',label:'DeepSeek',models:['deepseek-chat']}]});
+ if(endpoint.includes('/api/assistant/v2/chat')){
+  const body=JSON.parse(options.body);document.documentElement.dataset.lastModel=body.model||'automatic';
+  const text='A study example: photosynthesis uses light energy to turn carbon dioxide and water into glucose and oxygen. Chlorophyll absorbs light in chloroplasts.';
+  return new Response('event: provider\ndata: '+JSON.stringify({provider:body.provider||'groq',model:body.model||'fixture',label:'Fixture'})+'\n\ndata: '+JSON.stringify({choices:[{delta:{content:text},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ }
+ if(endpoint.includes('/api/assistant/'))return Response.json({isUnlimited:true,available:true});
+ return nativeFetch(url,options);
+};
+let active;
+async function show(kind){active?.destroy?.();const host=document.querySelector('#viewport-content');host.innerHTML='';document.body.dataset.toolId=kind==='tutor'?'code-tutor':kind;document.querySelector('#viewport-title').textContent=kind==='tutor'?'Code Tutor':kind==='assistant'?'Assistant':kind==='long'?'Long page':'Study';document.body.classList.toggle('tool-bare',kind!=='long');
+ if(kind==='study'){active=Study;await Study.render(host);await Study.addFiles([new File([Array.from({length:150},(_,i)=>'Section '+(i+1)+': Photosynthesis uses light energy to convert carbon dioxide and water into glucose and oxygen. Chlorophyll absorbs light in chloroplasts.').join('\n\n')+'\n\nEnd of the note.'],'Biology.txt',{type:'text/plain'})]);Study.setMode('notes');}
+ if(kind==='tutor'){active=Tutor;await Tutor.render(host);}
+ if(kind==='assistant'){active=Assistant;await Assistant.render(host);}
+ if(kind==='scene'){const mount=document.createElement('div');mount.style.cssText='width:100%;height:500px;position:relative';host.append(mount);const viewer=new Viewer3D(mount,{ground:false});const mesh=new THREE.Mesh(new THREE.BoxGeometry(2,2,2),new THREE.MeshStandardMaterial({color:0x5b7e7a}));viewer.scene.add(mesh);viewer.invalidate();active={destroy(){viewer.dispose();mesh.geometry.dispose();mesh.material.dispose();}};const proof=document.createElement('p');proof.id='scene-proof';proof.textContent='Waiting for idle';host.append(proof);setTimeout(()=>{const frames=viewer.renderer.info.render.frame;setTimeout(()=>{proof.textContent=viewer.renderer.info.render.frame===frames?'Idle viewer passed':'Viewer is still drawing';},700);},1000);}
+ if(kind==='long'){active=null;host.innerHTML=Array.from({length:100},(_,i)=>'<article style="padding:28px 0;border-bottom:1px solid var(--line)"><h2>Section '+(i+1)+'</h2><p>A long page should remain scrollable all the way to its final section.</p></article>').join('')+'<p id="fixture-end">End of the long page</p>';}
+}
+document.querySelector('#fixture-tool').addEventListener('change',e=>show(e.target.value));
+const runtime=document.createElement('button');runtime.textContent='Verify worker';runtime.className='btn btn-sm';runtime.id='fixture-worker';document.querySelector('.viewport-header').append(runtime);
+const stack=document.createElement('select');stack.setAttribute('aria-label','Runtime fixture');for(const id of ['node-cli','php','vite-react','sql']){const option=document.createElement('option');option.value=id;option.textContent=id;stack.append(option);}document.querySelector('.viewport-header').append(stack);
+runtime.addEventListener('click',async()=>{runtime.disabled=true;runtime.textContent='Running '+stack.value;const path=PATHS.find(p=>p.template===stack.value),s=path.steps[0];try{const frame=document.createElement('iframe');frame.setAttribute('title','Runtime fixture preview');frame.style.cssText='position:fixed;bottom:20px;right:20px;width:150px;height:100px';document.body.append(frame);const r=await runWorkspace(path,s.solution,s.tests.map(t=>t.test),{frame});frame.remove();runtime.textContent=r.results.every(t=>t.pass)?stack.value+' passed':stack.value+' failed';}catch(e){runtime.textContent='Worker error: '+e.message;}runtime.disabled=false;});
+await show('study');
+</script></body></html>

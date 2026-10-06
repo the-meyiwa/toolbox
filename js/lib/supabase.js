@@ -1,3 +1,4 @@
+import { uploadProgress } from './upload-progress.js';
 /* ============================================================
    TOOLBOX — Supabase Integration & Dual Storage Engine
    Manages user authentication, cloud storage synchronization,
@@ -693,14 +694,20 @@ export async function uploadToSupabaseStorage(bucketName, filePath, fileBlob) {
   const encodedPath = safePath.split('/').map(encodeURIComponent).join('/');
 
   if (config.url && config.anonKey) {
-    const res = await fetch(`${config.url}/storage/v1/object/${bucketName}/${encodedPath}`, {
-      method: 'POST',
-      headers: {
-        'apikey': config.anonKey,
-        'Authorization': `Bearer ${user.token}`
-      },
-      body: fileBlob
-    });
+    const progress=uploadProgress('Uploading to cloud',[fileBlob]);progress.processing('Uploading file');
+    let res;
+    try {
+      res=await new Promise((resolve,reject)=>{
+        if(typeof XMLHttpRequest==='undefined'){fetch(`${config.url}/storage/v1/object/${bucketName}/${encodedPath}`,{method:'POST',headers:{apikey:config.anonKey,Authorization:'Bearer '+user.token},body:fileBlob}).then(resolve,reject);return;}
+        const xhr=new XMLHttpRequest();xhr.open('POST',`${config.url}/storage/v1/object/${bucketName}/${encodedPath}`);
+        xhr.setRequestHeader('apikey',config.anonKey);xhr.setRequestHeader('Authorization','Bearer '+user.token);
+        xhr.timeout=180000;xhr.upload.onprogress=e=>progress.update(e.loaded,e.lengthComputable?e.total:0);
+        xhr.upload.onload=()=>progress.processing('Saving to cloud');
+        xhr.onload=()=>resolve({ok:xhr.status>=200&&xhr.status<300,json:async()=>{try{return JSON.parse(xhr.responseText);}catch{return {};}}});
+        xhr.onerror=()=>reject(new Error('Cloud upload connection failed.'));xhr.ontimeout=()=>reject(new Error('Cloud upload timed out.'));xhr.onabort=()=>reject(new Error('Cloud upload cancelled.'));xhr.send(fileBlob);
+      });
+      if(!res.ok)progress.fail();else progress.complete(fileBlob);
+    }catch(error){progress.fail();throw error;}finally{progress.finish();}
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.message || 'Cloud storage upload failed.');

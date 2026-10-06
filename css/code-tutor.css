@@ -465,3 +465,7 @@
   .ct-welcome-steps li, .ct-dots i, .ct-tutor.is-busy .ct-tutor-mark svg { animation: none; }
   .ct-path-body, .ct-tab-pill { transition: none; }
 }
+
+.ct-runtime-progress{padding:12px 16px;border-bottom:1px solid var(--line);max-height:45%;overflow:auto;flex:none}.ct-runtime-progress .cpg-ml-toolbar{padding:10px 0}.ct-runtime-progress [data-ml-stop]{display:none}.ct-runtime-progress [data-ml-log]{display:none}.ct-runtime-progress .cpg-ml-stages{padding:10px 0}.ct-runtime-progress .cpg-ml-metrics{padding:10px 0}
+
+@media(max-width:768px){body.in-tool[data-tool-id="code-tutor"] .ct-lesson{height:100%;min-height:0}}

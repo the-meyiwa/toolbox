@@ -1,3 +1,6 @@
+import {runWorkspace} from '../lib/code-tutor/workspace-runner.js';
+import {LANGS} from '../lib/playground/languages.js';
+import {PipelineState,renderPipeline} from '../lib/playground/ml-pipeline.js';
 /* ============================================================
    Code Tutor — a private tool
 
@@ -125,6 +128,7 @@ export default {
     this.container?.removeEventListener('click', this.onClick);
     this.container?.removeEventListener('submit', this.onSubmit);
     this.tutorAbort?.abort();
+    this.workspaceAbort?.abort();
     document.removeEventListener('keydown', this.onKey, true);
     this.flushSave();
     stopPython();
@@ -217,7 +221,7 @@ export default {
     const path = PATH_BY_ID.get(step.path), sec = sectionOf(step);
     const fresh = !this.progress.doneCount(path.steps);
     return `<button type="button" class="ct-resume" data-step="${esc(step.id)}" style="--accent:${path.accent}">
-      <span class="ct-resume-glyph">${ico(GLYPH[path.id], 26, 1.6)}</span>
+      <span class="ct-resume-glyph">${ico(GLYPH[path.id]||I.code, 26, 1.6)}</span>
       <span class="ct-resume-text"><small>${fresh ? 'Start here' : 'Continue where you left off'}</small><strong>${esc(sec.title)}</strong><span>Step ${step.n}: ${esc(step.title)}</span></span>
       <span class="ct-resume-go">${fresh ? 'Start' : 'Continue'} ${ico(I.next, 16, 2.2)}</span>
     </button>`;
@@ -230,7 +234,7 @@ export default {
     const cert = P.state.certs[path.id];
     return `<article class="ct-path${open ? ' is-open' : ''}${cert ? ' is-certified' : ''}" data-path="${path.id}" style="--accent:${path.accent}">
       <button type="button" class="ct-path-head" data-toggle-path="${path.id}" aria-expanded="${open}">
-        <span class="ct-path-glyph">${ico(GLYPH[path.id], 30, 1.5)}</span>
+        <span class="ct-path-glyph">${ico(GLYPH[path.id]||I.code, 30, 1.5)}</span>
         <span class="ct-path-text"><strong>${esc(path.title)}</strong><small>${esc(path.blurb)}</small></span>
         <span class="ct-ring" title="${d} of ${n} steps">${ring(p)}<b>${Math.round(p * 100)}%</b></span>
         <span class="ct-chev">${ico(I.next, 18, 2.2)}</span>
@@ -289,6 +293,7 @@ export default {
     const first = this.view !== 'lesson';
     this.view = 'lesson';
     this.tutorAbort?.abort();
+    this.workspaceAbort?.abort();
     this.step = step;
     this.passed = false;
     this.lastRun = null;
@@ -318,7 +323,7 @@ export default {
         <span class="ct-tab-pill" aria-hidden="true"></span>
         <button type="button" role="tab" data-tab="learn" aria-selected="true">${ico(I.book, 16)} Lesson</button>
         <button type="button" role="tab" data-tab="code" aria-selected="false">${ico(I.code, 16)} Code</button>
-        <button type="button" role="tab" data-tab="out" aria-selected="false">${ico(lang === 'web' ? I.eye : I.term, 16)} ${OUT_LABEL[lang]}</button>
+        <button type="button" role="tab" data-tab="out" aria-selected="false">${ico(lang === 'web' ? I.eye : I.term, 16)} ${(OUT_LABEL[lang]||(lang==='stack-web'?'Preview':'Console'))}</button>
       </div>
       <section class="ct-pane ct-learn" data-pane="learn"><div class="ct-learn-scroll"></div></section>
       <section class="ct-pane ct-code" data-pane="code">
@@ -326,8 +331,8 @@ export default {
         <div class="ct-editor"></div>
       </section>
       <section class="ct-pane ct-out" data-pane="out">
-        <div class="ct-file"><span class="ct-file-dot is-out"></span><span class="ct-file-name">${OUT_LABEL[lang]}</span>${lang === 'web' ? '' : '<button type="button" class="ct-file-btn" data-clear title="Clear the console">Clear</button>'}</div>
-        ${lang === 'web' ? '<div class="ct-preview"><iframe class="ct-frame" title="Preview of your page" sandbox="allow-same-origin"></iframe></div>' : '<div class="ct-console" role="log" aria-live="polite"><p class="ct-console-empty">Output from your code appears here when you check it.</p></div>'}
+        <div class="ct-file"><span class="ct-file-dot is-out"></span><span class="ct-file-name">${(OUT_LABEL[lang]||(lang==='stack-web'?'Preview':'Console'))}</span>${lang === 'web' ? '' : '<button type="button" class="ct-file-btn" data-clear title="Clear the console">Clear</button>'}</div>
+        ${lang === 'web'||lang==='stack-web' ? '<div class="ct-preview"><iframe class="ct-frame" title="Preview of your page" sandbox="allow-same-origin"></iframe></div>' : '<div class="ct-console" role="log" aria-live="polite"><p class="ct-console-empty">Output from your code appears here when you check it.</p></div>'}
       </section>
       <div class="ct-dock">
         <button type="button" class="ct-check" data-check><span class="ct-check-label">${ico(I.play, 15, 2.2)} Check your code</span><kbd>${mod} ↵</kbd></button>
@@ -398,7 +403,7 @@ export default {
       return;
     }
     const cm = CM(host, {
-      value: this.pendingCode ?? code, mode: MODE[lang], lineNumbers: true, lineWrapping: true,
+      value: this.pendingCode ?? code, mode: MODE[lang]||LANGS[lang]?.mode, lineNumbers: true, lineWrapping: true,
       tabSize: lang === 'python' || lang === 'swift' ? 4 : 2, indentUnit: lang === 'python' || lang === 'swift' ? 4 : 2, indentWithTabs: false,
       autoCloseBrackets: true, autoCloseTags: true, matchBrackets: true, matchTags: { bothTags: true }, styleActiveLine: true,
       viewportMargin: 40, scrollbarStyle: 'native',
@@ -483,11 +488,24 @@ export default {
     const lang = PATH_BY_ID.get(step.path).lang;
     const code = this.code();
     const tests = step.tests.map(t => t.test);
+    this.el.view.querySelectorAll('.ct-runtime-progress').forEach(p=>p.remove());
     this.setCheckState('running');
     this.el.learn.querySelectorAll('.ct-test').forEach(li => { li.dataset.state = 'running'; li.querySelector('.ct-test-msg').hidden = true; });
     let res;
     try {
-      if (lang === 'js') res = await runJs(code, tests);
+      const path=PATH_BY_ID.get(step.path);
+      if(path.workspace){
+        const runController=new AbortController();this.workspaceAbort=runController;
+        const deadline=setTimeout(()=>runController.abort(),path.template?.startsWith('ml-')?300000:75000);
+        let pipeline;
+        if(path.template?.startsWith('ml-')){pipeline=new PipelineState();}
+        const panel=document.createElement('div');panel.className='ct-runtime-progress';
+        const stop=document.createElement('button');stop.type='button';stop.className='btn btn-sm';stop.textContent='Stop run';stop.addEventListener('click',()=>runController.abort());
+        const visual=document.createElement('div');panel.append(stop,visual);this.el.view.querySelector('.ct-out').prepend(panel);
+        try{res=await runWorkspace(path,code,tests,{signal:runController.signal,frame:this.el.frame,onStatus:s=>this.consoleStatus(s),onPipeline:m=>{pipeline?.update(m);if(pipeline)visual.innerHTML=renderPipeline(pipeline);}});}
+        finally{clearTimeout(deadline);stop.remove();if(!pipeline)panel.remove();else{pipeline.update({event:'finish',status:runController.signal.aborted?'stopped':res?.error||!res?'failed':'complete'});visual.innerHTML=renderPipeline(pipeline);}}
+      }
+      else if (lang === 'js') res = await runJs(code, tests);
       else if (COMPILED.has(lang)) { this.consoleStatus('Compiling…'); res = await runCompiled(lang, code, tests, { onStatus: (st) => this.consoleStatus(st) }); }
       else if (lang === 'python') { this.consoleStatus('Running…'); res = await runPython(code, tests, { onStatus: (s) => this.consoleStatus(s) }); }
       else {

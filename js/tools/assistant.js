@@ -1,3 +1,5 @@
+import { uploadProgress,reportFileProgress } from '../lib/upload-progress.js';
+import { mountModelPicker } from '../lib/assistant/model-picker.js';
 /* ============================================================
    TOOLBOX — Assistant
 
@@ -355,6 +357,7 @@ function makeThumb(dataUrl, max = 160) {
 function readAttachment(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+    reader.onprogress=e=>reportFileProgress(file,e.loaded,e.total||file.size);
     const text = isTextFile(file) && !/^image\//.test(file.type);
     reader.onerror = () => reject(reader.error || new Error('Could not read the file.'));
     reader.onload = async () => {
@@ -535,7 +538,7 @@ function mountAssistant(container, state) {
                 <button type="button" class="ast-mode" data-act="mode-menu" aria-haspopup="menu" aria-expanded="false"><span class="ast-mode-name"></span>${icon('chevDown', 14, 2)}</button>
                 <div class="ast-pop ast-mode-pop" role="menu" hidden></div>
               </div>
-              <span class="ast-bar-space"></span>
+              <span class="tb-model-picker" hidden></span><span class="ast-bar-space"></span>
               <button type="submit" class="ast-send" aria-label="Send" title="Send">${icon('up', 18, 2.2)}</button>
             </div>
           </form>
@@ -547,6 +550,7 @@ function mountAssistant(container, state) {
     </div>`;
 
   const root = container.querySelector('.ast');
+  const disposeModelPicker=mountModelPicker(root.querySelector('.tb-model-picker'),'main');
   const $ = (sel) => root.querySelector(sel);
   const side = $('.ast-side');
   const convList = $('.ast-convs');
@@ -1521,20 +1525,26 @@ function mountAssistant(container, state) {
 
   async function addFiles(fileList) {
     const files = [...(fileList || [])];
+    if(!files.length)return;
+    const progress=uploadProgress('Attaching files',files);
     for (const file of files) {
-      if (file.size > MAX_ATTACH) { tbAlert(`${file.name} is larger than 20 MB.`, 'File too large'); continue; }
+      if (file.size > MAX_ATTACH) { progress.fail();tbAlert(`${file.name} is larger than 20 MB.`, 'File too large'); continue; }
+      progress.start(file);
       try {
         const att = await readAttachment(file);
+        progress.processing('Preparing '+file.name);
         if (!att.isText && attachments.filter(a => !a.isText).length >= MAX_BINARY_FILES) {
-          tbAlert(`You can send up to ${MAX_BINARY_FILES} images or documents in one message. Text and code files can be added on top.`, 'Attachment');
+          progress.fail();tbAlert(`You can send up to ${MAX_BINARY_FILES} images or documents in one message. Text and code files can be added on top.`, 'Attachment');
           continue;
         }
         attachments.push(att);
         if (attachments.length > 10) attachments = attachments.slice(-10);
+        progress.complete(file);
       } catch (err) {
-        tbAlert(err?.message || 'Could not read that file.', 'Attachment');
+        progress.fail();tbAlert(err?.message || 'Could not read that file.', 'Attachment');
       }
     }
+    progress.finish();
     renderFiles();
     input.focus();
   }
@@ -2159,7 +2169,7 @@ function mountAssistant(container, state) {
       return true;
     },
     teardown() {
-      dead = true;
+      dead = true; disposeModelPicker();
       // A reply that is still streaming keeps going and is saved when it ends.
       disposers.forEach(fn => { try { fn(); } catch { /* ignore */ } });
     },

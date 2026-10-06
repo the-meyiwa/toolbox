@@ -1427,3 +1427,5 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .lb-line.is-error { color: var(--danger); }
 @media (max-width: 640px) { .lb-foot { flex-direction: column; } .lb-actions { align-self: flex-end; } .lb-btn span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .lb-card.is-live .lb-status::before { animation: none; } }
+
+.tb-model-picker[hidden]{display:none!important}.tb-model-picker{min-width:0;max-width:190px}.tb-model-select{height:30px;max-width:100%;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface);color:var(--text-2);padding:0 8px;font:inherit;font-size:12px;text-overflow:ellipsis}.cpg-model-picker{max-width:none;padding:8px 12px;border-bottom:1px solid var(--line)}.cpg-model-picker .tb-model-select{width:100%}@media(max-width:480px){.ast-bar .tb-model-picker{max-width:135px}}

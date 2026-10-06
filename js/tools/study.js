@@ -1,3 +1,4 @@
+import { uploadProgress } from '../lib/upload-progress.js';
 /* ============================================================
    Study — a private tool
 
@@ -429,7 +430,9 @@ export default {
 
   async addFiles(list) {
     if (!list?.length || !this.session) return;
-    for (const file of list.slice(0, 12)) {
+    const uploadFiles=list.slice(0,12);const progress=uploadProgress('Adding study material',uploadFiles);
+    for (const file of uploadFiles) {
+      progress.start(file);
       try {
         const { text, images } = await readNote(file);
         const meta = await this.store.addFile(this.session, { name: file.name || 'Notes', type: file.type, size: file.size || text.length, text, images });
@@ -438,10 +441,13 @@ export default {
         this.paintFiles({ added: meta.id });
         if (!text && !images.length) showToast(`No readable text in ${file.name}. A scanned PDF needs text recognition first.`, 'info', 5000);
         if (this.session.mode === 'notes') { this.noteId = meta.id; this.paintStage(); }
+        progress.complete(file);
       } catch (err) {
+        progress.fail();
         showToast(`Could not read ${file.name}: ${err?.message || err}`, 'error', 5000);
       }
     }
+    progress.finish();
     if (this.input) this.input.placeholder = this.placeholder();
     if (this.session.mode === 'mcq' && !this.currentQuiz()) this.paintStage();
   },

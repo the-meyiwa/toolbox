@@ -1,3 +1,4 @@
+import {WORKSPACE_COURSES} from './course-workspaces.js';
 /* ============================================================
    Code Tutor — the curriculum
 
@@ -15,7 +16,7 @@ import { SWIFT } from './course-swift.js';
 
 const ACCENT = { web: 'var(--ct-web)', javascript: 'var(--ct-js)', python: 'var(--ct-py)', java: 'var(--ct-java)', cpp: 'var(--ct-cpp)', swift: 'var(--ct-swift)' };
 
-export const PATHS = [WEB, JS, PYTHON, JAVA, CPP, SWIFT].map((path) => {
+export const PATHS = [{...WEB,template:"web"},JS,{...PYTHON,template:"python"},{...JAVA,template:"java"},{...CPP,template:"cpp"},SWIFT,...WORKSPACE_COURSES].map((path) => {
   const sections = path.sections.map((sec) => {
     let prev = null;
     const steps = sec.steps.map((s, i) => {
@@ -29,7 +30,7 @@ export const PATHS = [WEB, JS, PYTHON, JAVA, CPP, SWIFT].map((path) => {
     });
     return { ...sec, path: path.id, steps };
   });
-  return { ...path, accent: ACCENT[path.id], sections, steps: sections.flatMap(s => s.steps) };
+  return { ...path, accent: ACCENT[path.id]||"var(--ct-js)", sections, steps: sections.flatMap(s => s.steps) };
 });
 
 export const PATH_BY_ID = new Map(PATHS.map(p => [p.id, p]));

@@ -82,3 +82,15 @@ grant execute on function public.assistant_reserve_provider(uuid,text) to servic
 revoke all on function public.my_assistant_access(),public.admin_list_trusted_users(),public.admin_set_trusted_user(text,boolean),public.admin_set_assistant_model(text) from public,anon,authenticated;
 grant execute on function public.my_assistant_access(),public.admin_list_trusted_users(),public.admin_set_trusted_user(text,boolean),public.admin_set_assistant_model(text) to authenticated;
 commit;
+
+-- Session-authorized reservation: keeps the ledger durable on deployments that
+-- use only the anon key and a verified user session. No user can spend for another.
+create or replace function public.assistant_reserve_provider(p_provider text)
+returns boolean language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in required'; end if;
+  return public.assistant_reserve_provider(auth.uid(), p_provider);
+end;
+$$;
+revoke all on function public.assistant_reserve_provider(text) from public, anon;
+grant execute on function public.assistant_reserve_provider(text) to authenticated;
