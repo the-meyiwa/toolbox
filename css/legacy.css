@@ -3769,8 +3769,9 @@ input[type="date"] {
   }
   .art-strip-main { align-items: stretch; }
   .art-name { max-width: none; }
-  .art-actions { margin-left: 0; }
-  .art-menu { width: min(300px, calc(100vw - 48px)); }
+  .art-actions { position: relative; margin-left: 0; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .art-menu-wrap { position: static; }
+  .art-menu { left: 0; right: auto; width: min(300px, 100%); }
   .pal-panel { margin-top: 6vh; }
   .wk-hero { width: 100%; height: 190px; }
   .wk-card-thumb { width: 56px; height: 56px; }

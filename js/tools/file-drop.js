@@ -83,7 +83,7 @@ export default {
 
         <!-- SENDER VIEW -->
         <div id="p2p-send-view" style="display:${mode === 'send' ? 'block' : 'none'};">
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px;">
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap:18px;">
             
             <!-- Left: Dropzone & File Info -->
             <div style="display:flex; flex-direction:column; gap:14px;">

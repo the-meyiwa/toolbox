@@ -896,7 +896,14 @@ function mountLab(container) {
 
   // Keyboard shortcuts (not while typing)
   on(el.lab, 'keydown', (e) => {
-    if (e.key === 'Escape') { if (!el.menu.hidden) { closeMenu(); return; } if (el.lab.dataset.drawer) { setDrawer(null); return; } selectObj(null); return; }
+    if (e.key === 'Escape') {
+      if (!el.menu.hidden) { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+      if (el.lab.dataset.drawer) {
+        e.preventDefault(); e.stopPropagation(); const which = el.lab.dataset.drawer;
+        setDrawer(null); $('[data-act="toggle-' + which + '"]').focus({ preventScroll: true }); return;
+      }
+      selectObj(null); return;
+    }
     if (e.target.closest('input, select, textarea')) return;
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
@@ -953,15 +960,31 @@ function mountLab(container) {
     if (el.lab.dataset.narrow !== 'true') {
       if (desktopToggle === 'side') el.lab.dataset.side = el.lab.dataset.side === 'open' ? 'closed' : 'open';
       if (desktopToggle === 'insp') el.lab.dataset.insp = el.lab.dataset.insp === 'open' ? 'closed' : 'open';
+      syncPanels();
       setTimeout(() => viewer?.resize(), 320);
       return;
     }
     if (which) el.lab.dataset.drawer = which; else delete el.lab.dataset.drawer;
+    syncPanels();
+  }
+
+  function syncPanels() {
+    const narrow = el.lab.dataset.narrow === 'true';
+    for (const name of ['side', 'insp']) {
+      const open = narrow ? el.lab.dataset.drawer === name : el.lab.dataset[name] === 'open';
+      const panel = $('.lab-' + name);
+      const restoreFocus = !open && panel.contains(document.activeElement);
+      panel.inert = !open;
+      const toggle = $('[data-act="toggle-' + name + '"]');
+      toggle.setAttribute('aria-expanded', String(open));
+      if (restoreFocus) toggle.focus({ preventScroll: true });
+    }
   }
 
   const ro = new ResizeObserver(() => {
     const narrow = el.lab.clientWidth < 900;
     if (String(narrow) !== el.lab.dataset.narrow) { el.lab.dataset.narrow = String(narrow); if (!narrow) delete el.lab.dataset.drawer; }
+    syncPanels();
     placeInd($('.lab-libtabs'), '.lab-libtabs-ind', `[data-lib="${L.libTab}"]`);
     placeInd(el.modes, '.lab-seg-ind', `[data-mode="${L.mode}"]`);
   });

@@ -332,12 +332,12 @@
 .lab[data-narrow="true"] .lab-side,
 .lab[data-narrow="true"] .lab-insp {
   position: absolute; top: 0; bottom: 0; z-index: 20; width: min(340px, 88%); box-shadow: var(--shadow-3);
-  transition: transform .42s var(--lab-ease); visibility: visible; opacity: 1;
+  transition: transform .42s var(--lab-ease), visibility 0s .42s; visibility: hidden; opacity: 1;
 }
 .lab[data-narrow="true"] .lab-side { left: 0; transform: translateX(-104%); }
 .lab[data-narrow="true"] .lab-insp { right: 0; transform: translateX(104%); border-left: 1px solid var(--line); }
-.lab[data-narrow="true"][data-drawer="side"] .lab-side { transform: none; }
-.lab[data-narrow="true"][data-drawer="insp"] .lab-insp { transform: none; }
+.lab[data-narrow="true"][data-drawer="side"] .lab-side { transform: none; visibility: visible; transition-delay: 0s; }
+.lab[data-narrow="true"][data-drawer="insp"] .lab-insp { transform: none; visibility: visible; transition-delay: 0s; }
 .lab[data-narrow="true"][data-drawer] .lab-scrim { display: block; position: absolute; inset: 0; z-index: 15; background: rgba(0, 0, 0, .28); animation: lab-fade .25s ease; }
 .lab[data-narrow="true"] .lab-bar { flex-wrap: wrap; row-gap: 6px; }
 .lab[data-narrow="true"] .lab-describe { order: 5; flex-basis: 100%; }

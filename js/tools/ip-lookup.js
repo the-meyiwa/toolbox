@@ -19,7 +19,7 @@ export default {
               <div class="tool-stat-value" id="res-ip" style="font-family:var(--pixel); font-size:3rem; word-break:break-all;"></div>
             </div>
 
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+            <div class="ip-result-grid" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; overflow-wrap:anywhere;">
               <div class="tool-stat" style="padding:16px;">
                 <div class="tool-stat-label" style="margin-bottom:4px;">Location</div>
                 <div class="tool-stat-value" id="res-loc" style="font-size:1.15rem;"></div>

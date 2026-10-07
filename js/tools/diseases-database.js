@@ -93,14 +93,14 @@ export default {
     for (const d of items) {
       const card = document.createElement('div');
       card.className = 'tool-card';
-      card.style.cssText = 'border:1px solid var(--border); border-radius:14px; background:var(--bg-card); overflow:hidden; display:flex; flex-direction:column;';
+      card.style.cssText = 'padding:0; border:1px solid var(--border); border-radius:14px; background:var(--bg-card); overflow:hidden; display:flex; flex-direction:column;';
 
       // Header
       const cardHeader = document.createElement('div');
       cardHeader.style.cssText = 'padding:12px 18px; background:var(--bg-subtle); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;';
 
       const headLeft = document.createElement('div');
-      headLeft.style.cssText = 'display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;';
+      headLeft.style.cssText = 'display:flex; min-width:0; max-width:100%; overflow-wrap:anywhere; align-items:baseline; gap:10px; flex-wrap:wrap;';
 
       const nameText = document.createElement('strong');
       nameText.textContent = d.name;
@@ -151,7 +151,7 @@ export default {
 
       if ((d.symptoms && d.symptoms.length) || d.diagnosticCriteria || (d.management && d.management.length)) {
         const gridDiv = document.createElement('div');
-        gridDiv.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px;';
+        gridDiv.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap:12px;';
         gridDiv.className = 'dis-details-grid';
 
         if (d.symptoms && d.symptoms.length) {

@@ -772,9 +772,10 @@ body.in-tool.tool-fit-screen .cal { height: auto; }
   width: min(280px, 85%);
   box-shadow: var(--shadow-3);
   transform: translateX(-102%);
-  transition: transform var(--dur-3) var(--ease-out);
+  visibility: hidden;
+  transition: transform var(--dur-3) var(--ease-out), visibility 0s var(--dur-3);
 }
-.cal[data-narrow="true"][data-side="open"] .cal-side { transform: none; }
+.cal[data-narrow="true"][data-side="open"] .cal-side { transform: none; visibility: visible; transition-delay: 0s; }
 .cal[data-narrow="true"][data-side="open"] .cal-scrim {
   display: block;
   position: absolute;

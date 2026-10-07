@@ -164,7 +164,7 @@ export default {
 
     const $ = (sel) => container.querySelector(sel);
     const root = $('.cal');
-    const initiallyNarrow = root.clientWidth < 760;
+    const initiallyNarrow = isNarrow();
     root.dataset.narrow = String(initiallyNarrow);
     root.dataset.side = initiallyNarrow ? 'closed' : 'open';
     const monthTitle = $('#cal-month-title');
@@ -533,11 +533,21 @@ export default {
     $('#cal-next-btn').addEventListener('click', () => step(1));
     $('#cal-today-btn').addEventListener('click', () => select(formatDateKey(new Date()), { focus: false }));
     viewBtns.forEach(btn => btn.addEventListener('click', () => setView(btn.dataset.view)));
+    function syncSidebar() {
+      const open = root.dataset.side === 'open';
+      const sidebar = root.querySelector('.cal-side');
+      const restoreFocus = !open && sidebar.contains(document.activeElement);
+      sidebar.inert = !open;
+      $('#cal-side-toggle').setAttribute('aria-expanded', String(open));
+      if (restoreFocus) $('#cal-side-toggle').focus({ preventScroll: true });
+    }
+    syncSidebar();
     $('#cal-side-toggle').addEventListener('click', () => {
       root.dataset.side = root.dataset.side === 'open' ? 'closed' : 'open';
+      syncSidebar();
       requestAnimationFrame(() => updateCalSlider?.());
     });
-    root.querySelector('[data-close-side]').addEventListener('click', () => { root.dataset.side = 'closed'; });
+    root.querySelector('[data-close-side]').addEventListener('click', () => { root.dataset.side = 'closed'; syncSidebar(); $('#cal-side-toggle').focus(); });
 
     /* ---------- sidebar interactions ---------- */
 
@@ -553,7 +563,7 @@ export default {
       const pick = e.target.closest('[data-pick]');
       if (pick) {
         select(pick.dataset.pick, { focus: false });
-        if (isNarrow()) root.dataset.side = 'closed';
+        if (isNarrow()) { root.dataset.side = 'closed'; syncSidebar(); }
       }
     });
 
@@ -723,6 +733,9 @@ export default {
       if (e.defaultPrevented || e.altKey || document.querySelector('#toolbox-context-menu, .custom-dialog-backdrop')) return;
       const t = e.target;
       if (t !== root && !root.contains(t) && t !== document.body) return;
+      if (e.key === 'Escape' && isNarrow() && root.dataset.side === 'open') {
+        e.preventDefault(); e.stopPropagation(); root.dataset.side = 'closed'; syncSidebar(); $('#cal-side-toggle').focus(); return;
+      }
       if (t.closest?.('input, textarea, select, [contenteditable="true"]')) return;
       if (e.ctrlKey || e.metaKey) return;
 
@@ -908,7 +921,8 @@ export default {
 
     /* ---------- layout ---------- */
 
-    function isNarrow() { return root.clientWidth < 760; }
+    // Reserve enough room for the toolbar before showing the persistent sidebar.
+    function isNarrow() { return root.clientWidth < 900; }
     let resizeObserver = null;
     if (typeof ResizeObserver !== 'undefined') {
       let wasNarrow = initiallyNarrow;
@@ -919,6 +933,7 @@ export default {
           if (narrow) root.dataset.side = 'closed';
           else root.dataset.side = 'open';
           wasNarrow = narrow;
+          syncSidebar();
           if (currentView === 'week') renderCurrentView();
         }
         updateCalSlider?.();

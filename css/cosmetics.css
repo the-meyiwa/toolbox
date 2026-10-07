@@ -108,6 +108,8 @@
 .cz-chips-scroll::-webkit-scrollbar { display: none; }
 .cz-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: var(--radius-control); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); font-size: 13.5px; font-weight: 500; white-space: nowrap; transition: background-color .15s ease, border-color .15s ease, color .15s ease; }
 .cz-chip small { font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+/* Long ingredient and category names remain readable inside a phone-width chip. */
+.cz-chips:not(.cz-chips-scroll) .cz-chip { max-width: 100%; min-height: 36px; height: auto; padding-block: 4px; flex-wrap: wrap; white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .cz-chip:hover { border-color: var(--line-control); background: var(--surface-2); }
 .cz-chip.is-on { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 .cz-chip.is-on small { color: color-mix(in srgb, var(--text-inverse) 70%, transparent); }

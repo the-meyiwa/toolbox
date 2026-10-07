@@ -30,7 +30,7 @@ export default {
         <div style="background:var(--g50); border:1px solid var(--g200); border-radius:10px; padding:16px; margin-bottom:16px;">
           <h4 style="margin:0 0 10px; font-size:0.95rem; font-weight:800; color:var(--black);">Given Reactant Quantities</h4>
           <div id="st-reactant-inputs" style="display:flex; flex-direction:column; gap:10px;"></div>
-          <button class="btn btn-primary btn-sm" id="st-calc-btn" style="margin-top:12px;">Calculate Theoretical Yield &amp; Limiting Reactant</button>
+          <button class="btn btn-primary btn-sm" id="st-calc-btn" style="margin-top:12px;">Calculate yield</button>
         </div>
 
         <!-- Results Display Stage -->
