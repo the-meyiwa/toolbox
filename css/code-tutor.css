@@ -95,9 +95,8 @@
   position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 18px; text-align: left;
   border-radius: var(--radius-lg); border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); cursor: pointer; overflow: hidden;
   background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), var(--surface) 70%); color: var(--text);
-  transition: transform .3s var(--ct-glide), box-shadow .3s ease;
+  transition: transform .3s var(--ct-glide), box-shadow .3s ease, outline-color 180ms ease;
 }
-.ct-resume:hover { transform: translateY(-2px); box-shadow: var(--shadow-3); }
 .ct-resume:active { transform: scale(.99); }
 .ct-resume-glyph { display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 16px; background: var(--accent); color: #fff; }
 .ct-resume-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
@@ -105,15 +104,13 @@
 .ct-resume-text strong { font-size: 17px; }
 .ct-resume-text span { color: var(--text-2); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ct-resume-go { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: var(--radius-control); background: var(--ink); color: var(--text-inverse); font-weight: 600; font-size: 14px; flex: none; }
-.ct-resume-go svg { transition: transform .3s var(--ct-glide); }
-.ct-resume:hover .ct-resume-go svg { transform: translateX(3px); }
+.ct-resume-go svg { transition: transform .3s var(--ct-glide), outline-color 180ms ease; }
 
 .ct-paths { display: flex; flex-direction: column; gap: 12px; }
 .ct-path { border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); overflow: hidden; transition: box-shadow .3s ease, border-color .3s ease; }
 .ct-path.is-open { box-shadow: var(--shadow-2); border-color: var(--line-strong); }
 .ct-path-head { display: flex; align-items: center; gap: 16px; width: 100%; padding: 16px 18px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
 .ct-path-glyph { display: grid; place-items: center; width: 54px; height: 54px; flex: none; border-radius: 16px; color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); transition: transform .4s var(--ct-glide); }
-.ct-path-head:hover .ct-path-glyph { transform: rotate(-6deg) scale(1.05); }
 .ct-path-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .ct-path-text strong { font-size: 17px; letter-spacing: -.01em; }
 .ct-path-text small { color: var(--text-2); font-size: 13.5px; line-height: 1.45; }
@@ -144,9 +141,9 @@
 .ct-cell {
   width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--text-2);
   font: 600 12.5px/1 var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
-  transition: transform .25s var(--ct-glide), background-color .2s ease, border-color .2s ease, color .2s ease;
+  transition: transform .25s var(--ct-glide), background-color .2s ease, border-color .2s ease, color .2s ease, outline-color 180ms ease;
 }
-.ct-cell:hover { transform: translateY(-2px); border-color: var(--accent); color: var(--text); }
+.ct-cell:hover {  border-color: var(--accent); color: var(--text); }
 .ct-cell.is-done { background: var(--accent); border-color: var(--accent); color: #fff; }
 .ct-cell.is-next { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); animation: ct-next 2.4s ease-in-out infinite; }
 @keyframes ct-next { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 8%, transparent); } }

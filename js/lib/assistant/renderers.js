@@ -165,7 +165,7 @@ function boardSvgOverlay(arrows = []) {
   return `<svg class="astc-arrows" viewBox="0 0 8 8" aria-hidden="true">${parts}</svg>`;
 }
 
-function renderChess(data, container) {
+export function renderChess(data, container) {
   const board = parseFenBoard(data.fen);
   const turn = data.turn === 'black' ? 'Black' : 'White';
   const hasEval = data.evaluation != null || data.mate;

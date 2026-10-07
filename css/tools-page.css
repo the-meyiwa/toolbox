@@ -48,25 +48,25 @@
   isolation: isolate; overflow: hidden;
   padding: 14px; border: 1px solid transparent; border-radius: 18px;
   background: transparent; box-shadow: none;
-  transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s var(--tp-glide);
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s var(--tp-glide), outline-color 180ms ease;
 }
 .tools-page .tool-card::before {
   content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none;
   background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--ink) 6%, transparent), transparent 70%);
-  transition: opacity .3s ease;
+  transition: opacity .3s ease, outline-color 180ms ease;
 }
-.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line); box-shadow: 0 1px 2px #0000000a, 0 16px 34px -26px #00000059; transform: translateY(-2px); }
+.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line);   }
 .tools-page .tool-card:hover::before { opacity: 1; }
 .tools-page .tool-card:active { transform: scale(.985); transition-duration: .1s; }
 .tools-page .tool-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tools-page .tool-card-icon {
   width: 42px; height: 42px; border-radius: 13px;
   background: transparent; border: 1px solid var(--line-strong); color: var(--text);
-  transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .35s cubic-bezier(.22, 1, .36, 1);
+  transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .35s cubic-bezier(.22, 1, .36, 1), outline-color 180ms ease;
 }
-.tools-page .tool-card:hover .tool-card-icon { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); transform: scale(1.06); }
+.tools-page .tool-card:hover .tool-card-icon { background: var(--ink); border-color: var(--ink); color: var(--text-inverse);  }
 .tools-page .tool-card-name { font-size: 15px; font-weight: 600; }
-.tools-page .tool-card-desc { color: var(--text-3); transition: color .2s ease; }
+.tools-page .tool-card-desc { color: var(--text-3); transition: color .2s ease, outline-color 180ms ease; }
 .tools-page .tool-card:hover .tool-card-desc { color: var(--text-2); }
 
 /* Arrival: each category's cards cascade in when it scrolls into view. */

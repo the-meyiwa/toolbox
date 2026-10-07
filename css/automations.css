@@ -92,8 +92,7 @@
 .au-empty h3 { margin: 0; font-size: 17px; }
 .au-empty p { margin: 0; max-width: 420px; font-size: 14px; color: var(--text-2); line-height: 1.5; }
 .au-starters { display: grid; gap: 8px; width: min(100%, 460px); margin: 14px 0 8px; }
-.au-starter { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; transition: box-shadow 160ms ease, transform 160ms ease; }
-.au-starter:hover { box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-2); transform: translateY(-1px); }
+.au-starter { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 14px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; transition: box-shadow 160ms ease, transform 160ms ease, outline-color 180ms ease; }
 .au-starter .au-glyph { width: 34px; height: 34px; border-radius: 10px; }
 .au-starter span:last-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .au-starter strong { font-size: 14px; }
@@ -101,8 +100,7 @@
 
 /* templates */
 .au-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-.au-tpl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 0; border-radius: var(--au-r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; transition: box-shadow 180ms ease, transform 180ms ease; animation: au-in 280ms ease both; }
-.au-tpl:hover { box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-2); transform: translateY(-2px); }
+.au-tpl { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 0; border-radius: var(--au-r); background: var(--surface); box-shadow: 0 0 0 1px var(--line); text-align: left; color: inherit; font: inherit; cursor: pointer; transition: box-shadow 180ms ease, transform 180ms ease, outline-color 180ms ease; animation: au-in 280ms ease both; }
 .au-tpl strong { font-size: 15px; margin-top: 4px; }
 .au-tpl-desc { font-size: 13px; line-height: 1.45; color: var(--text-2); flex: 1; }
 .au-tpl-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; font-size: 12px; color: var(--text-3); }

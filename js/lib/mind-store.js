@@ -1,6 +1,9 @@
 import { getCurrentUser } from './supabase.js';
 import { compileMind, retrieveMind } from './mind-compiler.js';
 import { canonicalKind } from './mind-kinds.js';
+import { mergeMindRevision } from './mind-revisions.js';
+
+const snapshots = new WeakMap();
 
 const KEY = 'toolbox_mind_v1', CLAIM = KEY + '_owner';
 const uid = () => globalThis.crypto?.randomUUID?.() || 'mind-' + Math.random().toString(36).slice(2);
@@ -88,7 +91,7 @@ function absorbLegacyMemory(graph, key) {
   return backfillAssistantOrigin(graph, key);
 }
 
-export function readMind() {
+function readStoredMind() {
   try {
     const value = JSON.parse(localStorage.getItem(storageKey()) || 'null');
     if (!value) return absorbLegacyMemory(empty(), storageKey());
@@ -101,14 +104,37 @@ export function readMind() {
   } catch { /* Keep the UI usable if storage is unavailable. */ }
   return empty();
 }
+export function readMind() {
+  const key = storageKey(), graph = readStoredMind();
+  snapshots.set(graph, { key, base: JSON.parse(JSON.stringify(graph)) });
+  return graph;
+}
 export function isAssistantMemoryEntity(entity) {
   return entity?.status === 'active' && entity.type === 'Memory' && entity.memoryType !== 'working' &&
     entity.properties?.origin === 'assistant';
 }
 export function writeMind(graph) {
   if (!fields.every(k => Array.isArray(graph[k]))) throw new Error('Invalid Mind graph.');
-  graph.version = 2; graph.revision = (graph.revision || 0) + 1;
-  localStorage.setItem(storageKey(), JSON.stringify(graph));
+  const key = storageKey(), snapshot = snapshots.get(graph);
+  const current = readStoredMind();
+  let updated = graph;
+  try {
+    if (snapshot && snapshot.key !== key) throw Object.assign(new Error('Your account changed. Reopen Mind before saving this edit.'), { code: 'MIND_ACCOUNT_CHANGED', pendingGraph: graph });
+    if ((graph.revision || 0) !== (current.revision || 0)) {
+      if (!snapshot) throw Object.assign(new Error('Mind changed since this edit began. Reload the latest version before saving.'), { code: 'MIND_CONFLICT', pendingGraph: graph });
+      updated = mergeMindRevision(snapshot.base, graph, current);
+    }
+    updated = { ...updated, version: 2, revision: (current.revision || 0) + 1 };
+    localStorage.setItem(key, JSON.stringify(updated));
+  } catch (error) {
+    if (error.code) {
+      try { globalThis.sessionStorage?.setItem((snapshot?.key || key) + ':pending-edit', JSON.stringify(graph)); } catch { /* The error also retains the pending edit in memory. */ }
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('toolbox:mindconflict', { detail: { message: error.message } }));
+    }
+    throw error;
+  }
+  Object.assign(graph, updated);
+  snapshots.set(graph, { key, base: JSON.parse(JSON.stringify(graph)) });
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('toolbox:mindchange'));
   return graph;
 }
@@ -150,8 +176,8 @@ export function addMindSource({ kind = 'manual', ref = '', excerpt = '' } = {}) 
   const graph = readMind(), source = { id: uid(), kind: clean(kind, 40), ref: clean(ref, 500), excerpt: clean(excerpt, 2000), createdAt: Date.now() };
   graph.sources.push(source); writeMind(graph); return source;
 }
-export function upsertMindEntity(input = {}) {
-  const graph = readMind(), name = clean(input.name, 120);
+export function upsertMindEntity(input = {}, { graph = readMind() } = {}) {
+  const name = clean(input.name, 120);
   if (!name) throw new Error('Name the thing to remember.');
   const existingById = input.id ? graph.entities.find(e => e.id === input.id) : null;
   if (input.id && !existingById) throw new Error('Mind entity not found.');

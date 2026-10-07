@@ -193,16 +193,14 @@
 .mind-object::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
   background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 50%), var(--c-soft, var(--tint)), transparent 65%);
-  transition: opacity .4s var(--mind-ease);
+  transition: opacity .4s var(--mind-ease), outline-color 180ms ease;
 }
 .mind-object:hover::before { opacity: 1; }
 /* A coloured edge says what kind of thing it is. */
 .mind-object::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, var(--line-strong)); opacity: .9; }
-.mind-object.rv-arrived { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out, border-color .2s ease, box-shadow .3s var(--mind-ease); }
-.mind-object.rv-arrived:hover, .mind-object:not(.rv-u):hover { border-color: var(--c-line, var(--line-control)); box-shadow: 0 16px 40px -22px #00000059; }
-.mind-object.rv-arrived:hover { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-3px); }
-.mind-object:not(.rv-u):not(.rv-arrived) { transition: transform .45s var(--mind-glide), box-shadow .45s var(--mind-ease), border-color .3s var(--mind-ease); }
-.mind-object:not(.rv-u):not(.rv-arrived):hover { transform: translateY(-3px); }
+.mind-object.rv-arrived { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out, border-color .2s ease, box-shadow .3s var(--mind-ease), outline-color 180ms ease; }
+.mind-object.rv-arrived:hover, .mind-object:not(.rv-u):hover { border-color: var(--c-line, var(--line-control));  }
+.mind-object:not(.rv-u):not(.rv-arrived) { transition: transform .45s var(--mind-glide), box-shadow .45s var(--mind-ease), border-color .3s var(--mind-ease), outline-color 180ms ease; }
 .mind-object:active { transform: scale(.98); transition-duration: .1s; }
 .mind-obj-top { display: flex; align-items: center; gap: 8px; width: 100%; }
 .mind-type-ico { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px; background: var(--c-soft, var(--surface-2)); color: var(--c, var(--text-2)); }
@@ -394,19 +392,18 @@
   display: inline-flex; align-items: center; gap: 7px; max-width: 180px; padding: 5px 11px 5px 5px;
   border: 1px solid var(--c-line); border-radius: 999px; background: var(--surface); color: var(--text);
   box-shadow: var(--shadow-1); text-align: left;
-  transition: translate .7s var(--mind-glide), opacity .5s var(--mind-ease), transform .5s var(--mind-glide), box-shadow .3s ease;
+  transition: translate .7s var(--mind-glide), opacity .5s var(--mind-ease), transform .5s var(--mind-glide), box-shadow .3s ease, outline-color 180ms ease;
 }
 .mind-map-node .mind-type-ico { width: 24px; height: 24px; border-radius: 50%; }
 .mind-map-node strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mind-map-node.active { z-index: 2; transform: scale(1.18); border-color: var(--c); box-shadow: 0 0 0 6px var(--c-soft), var(--shadow-2); }
 .mind-map-node.far { opacity: .38; }
-.mind-map-node:hover { transform: translateY(-2px) scale(1.05); opacity: 1; box-shadow: var(--shadow-2); }
-.mind-map-node.active:hover { transform: translateY(-2px) scale(1.2); }
+.mind-map-node:hover {  opacity: 1;  }
 .mind-map-node:active { transform: scale(.96); transition-duration: .1s; }
 .mind-map-node::before {
   content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
   background: radial-gradient(100px circle at var(--gx, 50%) var(--gy, 50%), var(--c-soft), transparent 70%);
-  transition: opacity .35s var(--mind-ease);
+  transition: opacity .35s var(--mind-ease), outline-color 180ms ease;
 }
 .mind-map-node:hover::before { opacity: 1; }
 /* The newly centred thing announces itself once. */
@@ -429,9 +426,8 @@
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px;
   border: 1px solid var(--c-line); background: radial-gradient(circle at 35% 30%, var(--c-soft), var(--surface) 72%);
   color: var(--text); text-align: center; box-shadow: 0 16px 40px -26px var(--c);
-  transition: transform .45s var(--mind-glide), box-shadow .45s var(--mind-ease);
+  transition: transform .45s var(--mind-glide), box-shadow .45s var(--mind-ease), outline-color 180ms ease;
 }
-.mind-bubbles button:hover { transform: scale(1.05); box-shadow: 0 22px 50px -24px var(--c); }
 .mind-bubbles button:active { transform: scale(.96); transition-duration: .1s; }
 .mind-bubbles span { font-size: clamp(14px, calc(var(--d) / 8), 22px); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; max-width: 88%; overflow-wrap: anywhere; }
 .mind-bubbles b { font-size: 11.5px; font-weight: 500; color: var(--text-2); }
@@ -541,7 +537,6 @@
   .mind-map-field line { stroke-dashoffset: 0 !important; opacity: .5 !important; }
   .mind-map-field line.far { opacity: .12 !important; }
   .mind-tethers line { opacity: .5 !important; }
-  .mind-object.rv-arrived, .mind-object.rv-arrived:hover { transform: none !important; }
   .mind-self::after { display: none; }
   .mind-layer { display: none; }
 }

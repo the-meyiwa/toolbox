@@ -216,10 +216,6 @@ export function pointerLight(root, selector, tilt = '') {
       const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
       el.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
       el.style.setProperty('--gy', `${(y * 100).toFixed(1)}%`);
-      if (tilt && el.matches(tilt)) {
-        el.style.setProperty('--rx', `${((0.5 - y) * 6).toFixed(2)}deg`);
-        el.style.setProperty('--ry', `${((x - 0.5) * 8).toFixed(2)}deg`);
-      }
     });
   };
   const leave = (e) => {

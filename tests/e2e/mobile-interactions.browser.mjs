@@ -17,7 +17,13 @@ const touch=async (selector, ratio=.5)=>{
  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:r.x+r.width*ratio,y:r.y+r.height/2,id:0}]});
  await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await pause(550);
 };
-const route=async name=>{await evaluate(`location.hash=${JSON.stringify(name)}`);await pause(1500);};
+const route=async name=>{
+ await evaluate(`location.hash=${JSON.stringify(name)}`);await pause(1500);
+ if(name==='calendar'){
+  for(let attempt=0;attempt<40;attempt++){if(await evaluate(`!!document.querySelector('.cal-side')`))return;await pause(100);}
+  await shot('calendar-not-ready');throw new Error('Calendar did not mount: '+await evaluate(`location.hash+' '+document.querySelector('#viewport-content')?.textContent.slice(0,400)`));
+ }
+};
 const fits=async selector=>{
  const expression=`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&r.width>0})()`;
  for(let i=0;i<30;i++){if(await evaluate(expression))return;await pause(100);}

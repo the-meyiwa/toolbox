@@ -1,6 +1,6 @@
 import { newProject, makeClip, makeTitle, uid, clone, History, clamp, durationOf, endOf, timecode, frameTime, splitClip, trimClip, removeClip, snapTime, validateProject, dissolveFromPrevious } from '../lib/video-editor/model.js';
 import { Preview } from '../lib/video-editor/preview.js';
-import { draft } from '../lib/video-editor/storage.js';
+import { createDraftSession, draftOwner } from '../lib/video-editor/storage.js';
 import { readMedia, mediaAccept } from '../lib/video-editor/media.js';
 import { animatedProperties, valueAt, setKeyframe } from '../lib/video-editor/animation.js';
 import { parseCaptions, serializeCaptions } from '../lib/video-editor/captions.js';
@@ -49,6 +49,7 @@ function download(blob, name) {
 class Editor {
   constructor(container, context) {
     this.container = container; this.context = context; this.project = newProject(); this.assets = new Map(); this.history = new History();
+    this.drafts = createDraftSession();
     this.selected = null; this.time = 0; this.zoom = 60; this.snap = true; this.abort = new AbortController(); this.closed = false;
     try { this.preferredMode = localStorage.getItem('toolbox-video-mode') === 'pro' ? 'pro' : 'express'; } catch { this.preferredMode = 'express'; }
     this.expressSection = 'Timing';
@@ -132,7 +133,15 @@ class Editor {
     listen(document, 'visibilitychange', () => { if (document.hidden) this.pause(); });
     listen(window, 'beforeunload', event => { if (this.unsaved && !this.savedLocally) { event.preventDefault(); event.returnValue = ''; } });
     this.applyMode();
-    draft('get').then(value => { if (!this.closed && value?.project?.clips?.length && !this.project.clips.length && !this.assets.size) { this.recovery = value; this.q('.ve-recovery').hidden = false; } }).catch(() => {});
+    this.drafts.draft('get').then(value => { if (!this.closed && value?.project?.clips?.length && !this.project.clips.length && !this.assets.size) { this.recovery = value; this.q('.ve-recovery').hidden = false; } }).catch(error => { if (!this.closed) this.status(error.message, true); });
+    this.onAccountChange = () => {
+      if (this.closed || draftOwner() === this.drafts.owner) return;
+      if (this.unsaved && !this.savedLocally) this.drafts.preserveOnAccountChange(this.snapshot()).catch(() => {});
+      this.destroy(); editor = new Editor(this.container, this.context);
+      editor.status('Account changed. This account has its own editing workspace.');
+    };
+    window.addEventListener('toolbox:authchange', this.onAccountChange);
+    window.addEventListener('storage', this.onAccountChange);
   }
   status(message, error = false) { if (this.closed) return; this.q('.ve-status').textContent = message; this.q('.ve-status').classList.toggle('is-error', error); }
   current() { return this.project.clips.find(c => c.id === this.selected); }
@@ -508,8 +517,8 @@ class Editor {
   snapshot() { return { project: clone(this.project), assets: [...this.assets.values()].map(a => ({ ...metadata(a), file: a.file, previewFile: a.previewFile, renderFile: a.renderFile })) }; }
   async persist(generation = this.generation) {
     const snapshot = this.snapshot();
-    try { await draft('put', snapshot); if (!this.closed && generation === this.generation) { this.savedLocally = true; this.q('.ve-save-state').textContent = 'Draft saved on this device'; } }
-    catch { if (!this.closed) { this.q('.ve-save-state').textContent = 'Local save unavailable · download a project'; this.status('Your edit is still open. Save a project file to protect it from storage limits.', true); } }
+    try { await this.drafts.draft('put', snapshot); if (!this.closed && generation === this.generation) { this.savedLocally = true; this.q('.ve-save-state').textContent = 'Draft saved on this device'; } }
+    catch (error) { if (!this.closed) { this.savedLocally = false; this.q('.ve-save-state').textContent = 'Draft not saved · download a project'; this.status(error.code ? error.message : 'Your edit is still open. Save a project file to protect it from storage limits.', true); } }
   }
   async saveProject() {
     if (this.savingProject || this.importing) return;
@@ -664,6 +673,8 @@ class Editor {
   }
   destroy() {
     if (this.closed) return;
+    window.removeEventListener('toolbox:authchange', this.onAccountChange);
+    window.removeEventListener('storage', this.onAccountChange);
     this.q('.ve-source-media')?.pause?.();
     clearTimeout(this.saveTimer); if (this.unsaved && !this.savedLocally) this.persist();
     this.closed = true; this.abort.abort(); this.exportController?.abort(); this.preview.destroy();

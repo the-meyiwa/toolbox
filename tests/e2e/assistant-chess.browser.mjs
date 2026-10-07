@@ -36,11 +36,12 @@ try {
       window.Worker = class { constructor(url, options) { if (String(url).includes('stockfish')) throw new Error('Test engine load failure'); return new OriginalWorker(url, options); } };
       fallback = await executeExtraTool('chess_analyze', { fen: '7k/8/5KQ1/8/8/8/8/8 w - - 0 1', depth: 'fast' });
     } finally { window.Worker = OriginalWorker; }
-    await import('/js/lib/assistant/renderers.js');
-    const { renderToolResult } = await import('/js/lib/assistant-result-renderer.js');
+    const { renderChess } = await import('/js/lib/assistant/renderers.js');
     const host = document.createElement('div'); host.style.cssText = 'width:100%;max-width:100%;padding:8px;box-sizing:border-box'; document.body.replaceChildren(host);
-    await renderToolResult(window.chessTestResult, host);
-    host.querySelector('details').open = true;
+    renderChess(window.chessTestResult, host);
+    const details = host.querySelector('details');
+    if (!details) throw new Error('Chess card did not render: ' + JSON.stringify({ result: window.chessTestResult, html: host.innerHTML.slice(0, 1200) }));
+    details.open = true;
     return { results, judgement: judged.judgement.verdict, reviewEngine: judged.judgement.engine, fallbackEngine: fallback.engine, fallbackWarning: fallback.engineWarning, boardSquares: host.querySelectorAll('.astc-sq').length, assumptions: host.textContent.includes('Castling rights are unknown'), overflow: document.documentElement.scrollWidth > innerWidth + 1 };
   })()`);
   for (const [index, r] of result.results.entries()) {

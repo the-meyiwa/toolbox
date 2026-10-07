@@ -21,6 +21,7 @@ import {
 } from '../lib/mind-store.js';
 import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-kinds.js';
 import { showDialog } from '../lib/dialog.js';
+import { showToast } from '../utils.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
 import { openContextMenu } from '../lib/context-menu.js';
 import { installMindInteractions } from './mind-interact.js';
@@ -91,6 +92,7 @@ const count = (n) => `<span class="mind-count" data-count="${n}">${n}</span>`;
 export default {
   render(container) {
     this.container = container; this.roomId = null; this.focusId = null; this.trail = []; this.editDesk = false; this.view = 'space'; this.query = '';
+    this.formSnapshots = new WeakMap();
     this.drawn = 0; this.lastKey = null; this.returnTo = null; this.filter = 'all';
     this.motion = new MindMotion(container);
     container.innerHTML = `<main class="mind">
@@ -115,7 +117,7 @@ export default {
       modes: container.querySelector('.mind-modes'), path: container.querySelector('.mind-path'), scene: container.querySelector('.mind-scene'),
       search: container.querySelector('[data-search]'), tally: container.querySelector('.mind-tally'), newMenu: container.querySelector('[data-new-menu]'),
     };
-    this.onClick = e => this.click(e);
+    this.onClick = e => this.click(e).catch(error => showToast(error.message, 'error'));
     this.onInput = e => {
       if (e.target.matches?.('[data-kind-input]')) this.paintKinds(e.target.closest('[data-kindpick]'));
       if (e.target === this.el.search) { this.query = e.target.value; this.draw('update'); return; }
@@ -123,8 +125,8 @@ export default {
       if (form) this.markDirty(form, e.target);
     };
     this.onSubmit = e => {
-      if (e.target.matches('[data-entity-form]')) { e.preventDefault(); this.saveEntity(e.target); }
-      else if (e.target.matches('[data-capture]')) { e.preventDefault(); this.capture(e.target); }
+      if (e.target.matches('[data-entity-form]')) { e.preventDefault(); this.saveEntity(e.target).catch(error => { const state = e.target.querySelector('.mind-save-state'); if (state) state.textContent = error.message; showToast(error.message, 'error'); }); }
+      else if (e.target.matches('[data-capture]')) { e.preventDefault(); Promise.resolve().then(() => this.capture(e.target)).catch(error => showToast(error.message, 'error')); }
     };
     this.onKey = e => {
       // "/" jumps to search from anywhere in Mind.
@@ -216,7 +218,9 @@ export default {
 
     this.motion.reset();
     scene.style.transformOrigin = '';
-    scene.innerHTML = this.sceneHTML(readMind());
+    const graph = readMind();
+    scene.innerHTML = this.sceneHTML(graph);
+    scene.querySelectorAll('[data-entity-form]').forEach(form => this.formSnapshots.set(form, graph));
     this.lastKey = key;
 
     // New pages start at the top; going back keeps you near where you were.
@@ -911,7 +915,8 @@ export default {
       if (/^(-?\d+(\.\d+)?|true|false|null|\[.*\]|\{.*\})$/s.test(raw)) { try { value = JSON.parse(raw); } catch { value = raw; } }
       properties[key] = value;
     });
-    const existing = readMind().entities.find(e => e.id === id);
+    const graph = this.formSnapshots.get(form) || readMind();
+    const existing = graph.entities.find(e => e.id === id);
     // A kind of the person's own: remember it and what they said it keeps, so every one of that kind offers those.
     const kind = canonicalKind(String(data.get('type') || '')) || existing?.type || 'Note';
     if (kind !== 'Desk' && !resolveKind(kind)) {
@@ -920,7 +925,7 @@ export default {
       for (const k of extra) if (!(k in properties)) properties[k] = '';
     }
     if (existing?.properties?.origin) properties.origin = existing.properties.origin;
-    upsertMindEntity({ id, name: data.get('name'), type: kind, content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true });
+    upsertMindEntity({ id, name: data.get('name'), type: kind, content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true }, { graph });
     const wasOpen = form.querySelector('.mind-more')?.open;
     await this.draw('update');
     const fresh = this.el.scene.querySelector('[data-entity-form]');

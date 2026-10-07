@@ -21,8 +21,10 @@ try{
  // This is an isolated test profile; previous interaction fixtures must not affect route layout.
  await evaluate('localStorage.clear(); location.reload()');await pause(1500);
  const tools=await evaluate(`(async()=>{const {PUBLIC_TOOLS}=await import('/js/registry/index.js');return PUBLIC_TOOLS.map(t=>t.id)})()`);
+ const known=await evaluate(`(async()=>{const {TOOLS}=await import('/js/registry/index.js');return TOOLS.map(t=>t.id)})()`);
  const widths=(process.env.MOBILE_WIDTHS||'320,390').split(',').map(Number);
  const routes=process.env.MOBILE_ROUTES?.split(',')||['home','tools',...tools];
+ for(const route of routes)if(!['home','tools','files','about',...known].includes(route))throw new Error('Unknown audit route: '+route);
  for(const width of widths){
   await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
   for(const route of routes){

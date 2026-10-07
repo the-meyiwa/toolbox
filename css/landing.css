@@ -73,9 +73,9 @@
   height: 34px; padding: 0 12px 0 10px; gap: 8px;
   border: 1px solid transparent; border-radius: 12px; background: transparent;
   font-size: 13.5px; font-weight: 500; color: var(--text-2);
-  transition: color .18s ease, background-color .18s ease, transform .12s ease;
+  transition: color .18s ease, background-color .18s ease, transform .12s ease, outline-color 180ms ease;
 }
-.lp-chip.home-quick-item:hover { color: var(--text); background: var(--tint); transform: none; }
+.lp-chip.home-quick-item:hover { color: var(--text); background: var(--tint);  }
 
 .lp-ask { display: flex; align-items: center; gap: 16px; text-align: left; padding: 6px 0; }
 .lp-ask-mark {
@@ -119,12 +119,11 @@
   position: relative; width: var(--qw); height: var(--qw); padding: 0; justify-content: center; gap: 0; border-radius: 22px;
   border: 1px solid var(--line-strong); background: var(--surface); color: var(--text);
   box-shadow: 0 1px 2px #0000000a, 0 14px 26px -20px #0000004d;
-  transition: transform .45s var(--lp-glide), box-shadow .45s var(--lp-glide), border-color .2s ease, background-color .2s ease;
+  transition: transform .45s var(--lp-glide), box-shadow .45s var(--lp-glide), border-color .2s ease, background-color .2s ease, outline-color 180ms ease;
 }
 .lp .home-quick[data-style="icons"] .home-quick-icon { width: 28px; height: 28px; transition: transform .45s var(--lp-glide); }
 .lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:hover,
-.lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:focus-visible { transform: translateY(-4px); border-color: var(--line-control); background: var(--surface); box-shadow: 0 1px 2px #0000000a, 0 22px 34px -18px #00000066; }
-.lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:hover .home-quick-icon { transform: scale(1.1); }
+.lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:focus-visible {  border-color: var(--line-control); background: var(--surface);  }
 .lp .home-quick[data-style="icons"] .lp-chip.home-quick-item:active { transform: translateY(-1px) scale(.96); transition-duration: .12s; }
 
 /* ---------- responsive ---------- */

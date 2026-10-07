@@ -1,0 +1,32 @@
+import WebSocket from 'ws';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+const port = process.env.MOBILE_CDP_PORT || 9237, base = process.env.MOBILE_BASE_URL || 'http://127.0.0.1:3001';
+const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+const ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise(r => ws.once('open', r));
+let id = 0; const pending = new Map();
+ws.on('message', bytes => { const m = JSON.parse(bytes); if (m.id) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(m.error.message)) : p.resolve(m.result); } });
+const call = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; pending.set(key, { resolve, reject }); ws.send(JSON.stringify({ id: key, method, params })); });
+const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+try {
+  await call('Page.enable'); await call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await call('Page.navigate', { url: base + '/#tools' }); await pause(1800);
+  const checks = [];
+  for (const theme of ['light', 'dark']) {
+    await evaluate(`document.documentElement.dataset.theme='${theme}'`);
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await pause(250);
+    await evaluate(`document.querySelector('.tools-page .tool-card').scrollIntoView({block:'center'})`); await pause(1000);
+    const before = await evaluate(`(()=>{const e=document.querySelector('.tools-page .tool-card'),r=e.getBoundingClientRect(),s=getComputedStyle(e);return{x:r.x,y:r.y,width:r.width,height:r.height,transform:s.transform,outline:s.outlineColor,transition:s.transitionProperty,icon:getComputedStyle(e.querySelector('.tool-card-icon')).transform}})()`);
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: before.x + before.width / 2, y: before.y + before.height / 2 }); await pause(350);
+    const after = await evaluate(`(()=>{const e=document.querySelector('.tools-page .tool-card'),r=e.getBoundingClientRect(),s=getComputedStyle(e);return{x:r.x,y:r.y,width:r.width,height:r.height,transform:s.transform,outline:s.outlineColor,icon:getComputedStyle(e.querySelector('.tool-card-icon')).transform}})()`);
+    for (const key of ['x', 'y', 'width', 'height', 'transform', 'icon']) assert.equal(after[key], before[key], `${theme}: hover changed ${key}`);
+    assert.notEqual(after.outline, before.outline); assert.match(before.transition, /outline-color|all/);
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 }); await pause(300);
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.tools-page .tool-card')).outlineColor`), before.outline);
+    checks.push(theme);
+  }
+  await fs.mkdir('.chrome/mobile-audit', { recursive: true });
+  const shot = await call('Page.captureScreenshot', { format: 'png' }); await fs.writeFile('.chrome/mobile-audit/tile-outlines.png', Buffer.from(shot.data, 'base64'));
+  console.log('Stationary tiles and fading outlines:', checks.join(', '));
+} finally { ws.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); }

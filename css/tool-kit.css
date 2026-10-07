@@ -117,8 +117,8 @@
 }
 
 /* Related tools under a tool: the same open cards as the Tools page. */
-.related-list .tool-card { background: transparent; border-color: transparent; box-shadow: none; border-radius: 18px; transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s cubic-bezier(.22, 1, .36, 1); }
-.related-list .tool-card:hover { background: var(--surface); border-color: var(--line); box-shadow: 0 16px 34px -26px #00000059; transform: translateY(-2px); }
+.related-list .tool-card { background: transparent; border-color: transparent; box-shadow: none; border-radius: 18px; transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s cubic-bezier(.22, 1, .36, 1), outline-color 180ms ease; }
+.related-list .tool-card:hover { background: var(--surface); border-color: var(--line);   }
 .related-list .tool-card-icon { background: transparent; border: 1px solid var(--line-strong); border-radius: 12px; }
 .related-list .tool-card:hover .tool-card-icon { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
 
