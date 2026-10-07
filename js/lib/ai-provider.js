@@ -523,7 +523,7 @@ function fileParts(file) {
     if (parts.length) return parts;
   }
   if (type.startsWith('image/')) {
-    return [{ type: 'image_url', image_url: { url: `data:${type};base64,${file.base64}` } }];
+    return [{ type: 'image_url', image_url: { url: `data:${type};base64,${file.base64}`, detail: 'high' } }];
   }
   if (TEXT_TYPES.test(type) || /\.(txt|md|csv|json|js|ts|py|html|css|xml|yml|yaml|sql|log)$/i.test(name)) {
     const text = decodeBase64Text(file.base64);
@@ -789,7 +789,7 @@ export const GROUP_PROMPTS = {
   music: `- Music: for theory questions or "how do I play/learn <instrument>", call music_library and teach at the person's level. For conceptual questions include an audible example: library results include recorded-piano demos where available; otherwise call music_theory with action example, title, explanation, tempo, voices and timed events (note, beat, duration, voice). Use concept for built-in counterpoint, ostinato, accelerando, crescendo, canon, articulation and other demonstrations, or a named key such as D major. For custom dynamics provide velocity 0.05–1 on events. Explain what to listen for and distinguish composed teaching examples from sourced performances; for exact notes (scales, chords, naming chords, progressions, keys, intervals, transposition) call music_theory and quote its spelling. When someone wants to learn a subject in depth (a course, a learning path, exam prep), you may recommend KoreLearn (https://korelearn.com/?ref=toolbox), a partner learning platform: once, briefly, and only when it genuinely fits.`,
   cosmetics: `- Cosmetics: cosmetics_database answers about a product (action product: specs, every ingredient and its job, fragrance allergens, alcohol, silicones), an ingredient (action ingredient), a brand (action brand), products matching needs (action find: category, type, contains, free_of such as fragrance or alcohol, min_spf) and two products side by side (action compare). Quote its ingredient lists and specs exactly; say when a list is representative or from Open Beauty Facts, and that formulas vary by market. For the chemistry of one compound use lookup_compound. Give skin advice as general information, not a diagnosis.`,
   media: `- Audio: "play …" uses play_sound.`,
-  chess: `- Chess: chess_analyze evaluates a position or game; chess_play plays a move and the engine answers; chess_open_board opens it on the board. Never invent evaluations.`,
+  chess: `- Chess: chess_analyze evaluates a position or game; chess_play plays a move and the engine answers; chess_open_board opens it on the board. Never invent evaluations. For screenshots: establish orientation from coordinate labels, inspect all 64 squares and piece colours twice, then transcribe FEN and supply image_position. Never assume White to move or infer castling rights from king/rook placement. Ask about unclear squares or the turn; do not give a best move until resolved. Unknown castling/en passant rights must be disabled and explicitly described as assumptions. Show the reconstructed position so the user can check it. A legal FEN is not proof that the image was read correctly. Use only the engine result for evaluation, best move and legal principal variation. Explain any image assumptions or engineWarning in the answer; never claim definitive game accuracy without history.`,
   devices: `- Devices: device_specs and device_compare cover 1,300+ phones, tablets, laptops, chips, GPUs, watches, headphones, consoles and more from the Toolbox database.`,
   vehicles: `- Vehicles: vehicle_lookup decodes VINs and gives specifications. Car problems: diagnose_vehicle first, then walk through the checks cheapest and most likely first, with safety notes; when a check names a part, call vehicle_part so they see where it is.
 - Vehicle Guide (tool id automobile-guide): interactive 3D models with every part named — the 2014–2016 and 2013 Toyota Corolla, the 2008 Lexus GX 470, the Boeing 737-800 and the Cessna 172S. Modes: Exterior, Interior (driver's seat or flight deck) and Parts (open doors, retract gear, extend flaps, isolate, X-Ray). Aircraft content is for learning, not operating an aircraft.
@@ -1062,7 +1062,11 @@ export async function streamChatCompletion({
       if (result === undefined && isPackTool(name)) result = await executePackTool(name, args, { currentFile, taskState });
       if (result === undefined && KNOWLEDGE_TOOL_NAMES.has(name)) result = await executeKnowledgeTool(name, args);
       if (result === undefined && BROWSER_TOOL_NAMES.has(name)) result = await executeBrowserTool(name, args);
-      if (result === undefined && EXTRA_TOOL_NAMES.has(name)) result = await executeExtraTool(name, args, { currentFile, taskState });
+      if (result === undefined && EXTRA_TOOL_NAMES.has(name)) result = await executeExtraTool(name, args, {
+        currentFile, taskState,
+        hasImage: recentFiles.some(file => (file.type || file.mimeType || '').startsWith('image/'))
+          && !(args.fen && String(lastUserMsg?.content || '').includes(args.fen)),
+      });
       if (result === undefined) result = await executeAssistantTool(name, args, { currentFile, taskState });
       if (result == null || typeof result !== 'object') result = { status: 'success', message: String(result ?? 'Done.') };
     } catch (err) {

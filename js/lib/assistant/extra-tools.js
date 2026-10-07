@@ -13,6 +13,7 @@
    ============================================================ */
 
 import { toolboxHelp, TOOLBOX_HELP_DECLARATION } from './toolbox-guide.js';
+import { validateImagePosition } from '../chess/image-position.js';
 import { STUDY_TOOL_DECLARATIONS, STUDY_TOOL_NAMES, executeStudyTool } from '../study/assistant.js';
 import { GENERATORS as STRUCTURE_GENERATORS } from '../structure-model.js';
 import { LAB3D_TOOL_DECLARATIONS, create3dObject, search3dModels } from '../lab3d/assistant-tools.js';
@@ -65,6 +66,17 @@ export const EXTRA_TOOL_DECLARATIONS = [
         moves: { type: 'array', items: { type: 'string' }, description: 'Moves from the start position, SAN or UCI, e.g. ["e4","e5","Nf3"].' },
         move_to_judge: { type: 'string', description: 'Optional move (SAN/UCI) to classify from the given position: best / good / inaccuracy / mistake / blunder.' },
         depth: { type: 'string', enum: ['fast', 'normal', 'deep'], description: 'How long to think (default normal).' },
+        image_position: {
+          type: 'object', description: 'Required for a screenshot-derived FEN. Read all 64 squares twice using board labels. Report uncertainty honestly; never infer turn or historical rights from piece placement.',
+          properties: {
+            orientation: { type: 'string', enum: ['white-bottom', 'black-bottom', 'unknown'] },
+            turn_known: { type: 'boolean', description: 'True only when the user or unambiguous game UI establishes whose turn it is.' },
+            uncertain_squares: { type: 'array', items: { type: 'string' }, description: 'Unclear squares/pieces; empty only after checking the entire board.' },
+            castling_known: { type: 'boolean', description: 'True only if game history or explicit user information establishes castling rights.' },
+            en_passant_known: { type: 'boolean', description: 'True only if the previous move or explicit user information establishes en passant.' },
+          },
+          required: ['orientation', 'turn_known', 'uncertain_squares', 'castling_known', 'en_passant_known'],
+        },
       },
     },
   },
@@ -465,6 +477,17 @@ function askWorker(msg, timeout = 20000) {
   });
 }
 
+async function askAnalysisEngine(message) {
+  const { StockfishBridge } = await import('../chess/stockfish-bridge.js');
+  const bridge = new StockfishBridge();
+  try {
+    return { ...await bridge.ask({ ...message, level: 10 }), engine: 'Stockfish 19' };
+  } catch {
+    const result = await askWorker(message, message.timeMs * 2 + 15000);
+    return { ...result, engine: 'Toolbox fallback engine', engineWarning: 'Stockfish was unavailable. This evaluation uses the weaker fallback engine.' };
+  } finally { bridge.cancel(); }
+}
+
 /** Build a position from fen / pgn / moves. Returns { pos, startFen, uci[] } */
 async function positionFrom({ fen, pgn, moves }) {
   const { engine } = await chess();
@@ -502,7 +525,9 @@ function describeStatus(pos, st) {
 
 const fmtEval = (cp, mate) => mate ? `mate in ${Math.abs(mate)} for ${mate > 0 ? 'White' : 'Black'}` : `${cp > 0 ? '+' : ''}${(cp / 100).toFixed(2)} (White's view)`;
 
-async function chessAnalyze(args) {
+async function chessAnalyze(args, ctx) {
+  const image = validateImagePosition(args, ctx);
+  if (image?.needsClarification) return image;
   const { pos, startFen, uci, sans } = await positionFrom(args);
   const st = pos.status();
   const time = { fast: 500, normal: 1500, deep: 3500 }[args.depth] || 1500;
@@ -512,25 +537,28 @@ async function chessAnalyze(args) {
     check: st.check, gameOver: st.over, result: st.result || null, reason: st.reason || null,
     legalMoves: st.moves.map(m => pos.toSan(m, st.moves)).slice(0, 60),
     summary: describeStatus(pos, st),
+    ...(image ? { imagePosition: args.image_position, assumptions: image.assumptions } : {}),
   };
   if (!st.over) {
-    const a = await askWorker({ type: 'analyse', startFen, moves: uci, timeMs: time }, time + 15000);
+    const a = await askAnalysisEngine({ type: 'analyse', startFen, moves: uci, timeMs: time });
     Object.assign(result, {
       evaluation: a.score, mate: a.mate || 0, evalText: fmtEval(a.score, a.mate),
       bestMove: a.san, bestMoveUci: a.move, principalVariation: a.pvSan?.slice(0, 8) || [], depth: a.depth,
       arrows: a.move ? [{ from: a.move.slice(0, 2), to: a.move.slice(2, 4), kind: 'best' }] : [],
+      engine: a.engine, ...(a.engineWarning ? { engineWarning: a.engineWarning } : {}),
     });
   }
   if (args.move_to_judge && !st.over) {
     const m = pos.fromSan(String(args.move_to_judge));
     if (!m) throw new Error(`"${args.move_to_judge}" is not legal here. Legal moves: ${result.legalMoves.join(', ')}`);
-    const r = await askWorker({ type: 'review', startFen, moves: uci, played: pos.toUci(m), timeMs: time }, time * 2 + 15000);
+    const r = await askAnalysisEngine({ type: 'review', startFen, moves: uci, played: pos.toUci(m), timeMs: time });
     const loss = r.loss;
     const verdict = r.forced ? 'only move' : r.isBest ? 'best move' : loss < 0.02 ? 'excellent' : loss < 0.05 ? 'good' : loss < 0.1 ? 'inaccuracy' : loss < 0.2 ? 'mistake' : 'blunder';
     result.judgement = {
       move: pos.toSan(m), verdict, bestMove: r.best?.san, bestLine: r.best?.pvSan?.slice(0, 6),
       evalBefore: fmtEval(r.bestScore, r.best?.mate), evalAfter: fmtEval(r.playedScore, r.after?.mate),
       refutation: r.after?.pvSan?.slice(0, 4) || [], winChanceLost: Math.round(loss * 100),
+      engine: r.engine, ...(r.engineWarning ? { engineWarning: r.engineWarning } : {}),
     };
   }
   let opening = null;
@@ -1302,7 +1330,7 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
       const done = steps.filter(s => s.status === 'done').length;
       return { status: 'success', renderer: 'task-plan', type: 'task-plan', title: args.title || 'Plan', steps, message: `Plan: ${done}/${steps.length} steps done.` };
     }
-    case 'chess_analyze': return chessAnalyze(args);
+    case 'chess_analyze': return chessAnalyze(args, ctx);
     case 'chess_play': return chessPlay(args);
     case 'chess_open_board': return chessOpenBoard(args);
     case 'device_specs': return deviceSpecs(args);

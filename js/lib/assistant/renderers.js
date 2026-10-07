@@ -229,6 +229,9 @@ function renderChess(data, container) {
           <div class="astc-kv"><span>Best move</span><strong class="astc-move">${esc(data.bestMove)}</strong></div>
           ${pv.length > 1 ? `<div class="astc-line">${pv.map((m, i) => `<span class="${i === 0 ? 'is-first' : ''}">${esc(m)}</span>`).join('')}</div>` : ''}` : ''}
         ${opening ? `<div class="astc-kv"><span>Opening</span><strong>${opening}</strong></div>` : ''}
+        ${data.engine ? `<div class="astc-kv"><span>Engine</span><strong>${esc(data.engine)}</strong></div>` : ''}
+        ${data.engineWarning ? `<p class="astc-muted">${esc(data.engineWarning)}</p>` : ''}
+        ${data.assumptions?.length ? `<details class="astc-moves"><summary>Position assumptions</summary><div>${data.assumptions.map(note => `<p>${esc(note)}</p>`).join('')}</div></details>` : ''}
         ${j ? `
           <div class="astc-judge" data-tone="${v.tone}">
             <div class="astc-judge-head"><strong>${esc(j.move)}${v.mark ? `<sup>${v.mark}</sup>` : ''}</strong><span class="astc-badge">${esc(v.label)}</span></div>
