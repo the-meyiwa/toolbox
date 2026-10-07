@@ -76,6 +76,20 @@ try {
   assert.equal(await evaluate(`document.querySelectorAll('.ast-files .ast-file').length`), 0, 'late attachment is not shown to the new account');
   assert.equal(await evaluate(`document.querySelector('.ast-input').value`), '', 'unsent composer text is cleared on account change');
   await evaluate('window.FileReader=window.__OriginalReader');
+  await evaluate(`document.querySelectorAll('[aria-label="Dismiss transfer progress"]').forEach(button=>button.click());`);
+  // The automatic account cannot inherit saved controls from another account.
+  await evaluate(`localStorage.setItem('toolbox_ai_mode','files');localStorage.setItem('toolbox_ai_provider','deepseek');localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'automatic-fixture',token:'fixture-only',email:'meyigbenee@icloud.com'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));`);
+  await delay(150);
+  assert.equal(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length`),0,'automatic account has no visible AI mode control');
+  assert.equal(await evaluate(`(async()=>{const a=await import('/js/lib/ai-provider.js');return a.getActiveAiMode()==='auto'&&a.getPreferredProvider()==='';})()`),true,'saved mode and provider preferences are ignored');
+  assert.equal(await evaluate(`(async()=>{const a=await import('/js/lib/assistant/model-picker.js');const host=document.createElement('span');document.body.append(host);const dispose=a.mountModelPicker(host,'code');const okay=host.hidden&&host.children.length===0&&a.modelSelection('code')===null&&a.modelSelection('main')===null;dispose();host.remove();return okay;})()`),true,'both main and IDE model controls remain absent');
+  for (const width of [320,390,768]) for (const theme of ['light','dark']) {
+    await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+    await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await delay(100);
+    assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth&&!document.querySelector('.tb-model-select')&&document.querySelector('[data-act=mode-menu]').getClientRects().length===0`),true,`${width}px ${theme} automatic UI`);
+    const screenshot=await call('Page.captureScreenshot',{format:'png'});
+    await fs.writeFile(`.chrome/assistant-audit/automatic-${width}-${theme}.png`,Buffer.from(screenshot.data,'base64'));
+  }
   // A picker that is still loading must disappear on account change and teardown.
   await evaluate(`(async()=>{const {fs}=await import('/js/lib/filesystem.js');window.__realList=fs.listAllMeta;fs.listAllMeta=()=>new Promise(r=>window.__finishList=r);document.querySelector('[data-act=pick-toolbox]').click();})()`);
   await waitFor(`!!document.querySelector('.ast-modal')`);
@@ -85,9 +99,14 @@ try {
   await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'third-fixture',token:'fixture-only',email:'third@example.invalid'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));window.__finishList([]);`);
   await delay(100);
   assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'account change closes the old account file picker');
+  assert.ok(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length`),'other accounts regain their mode controls');
   await evaluate(`document.querySelector('[data-act=pick-toolbox]').click();window.__assistant.destroy();window.__finishList([]);`);
   await delay(50);
   assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'teardown removes detached file picker overlays');
+  await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'automatic-fixture',token:'fixture-only',email:'meyigbenee@icloud.com'}));window.__assistant.render(document.getElementById('viewport-content'),{compact:true});`);
+  assert.equal(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length===0&&!document.querySelector('.tb-model-select')`),true,'compact popup shares automatic account controls');
+  assert.equal(await evaluate(`(async()=>{const {default:admin}=await import('/js/tools/toolbox-admin.js');const original=window.fetch;window.fetch=async(url,options)=>String(url).includes('admin_list_trusted_users')?Response.json([]):String(url).includes('my_assistant_access')?Response.json({model:'gpt-5-mini'}):original(url,options);let markup='';try{await admin.trustedUsers.call({skeleton:()=>'',setNote:()=>{}},html=>markup=html);}finally{window.fetch=original;}return markup.includes('Trusted Users')&&!markup.includes('data-form="assistant-model"');})()`),true,'admin does not render the account model picker');
+  await evaluate(`window.__assistant.destroy()`);
   assert.deepEqual(errors, []);
   console.log('PASS: startup, response completion, Stop, mode menu bounds/scroll/keyboard/focus, attachment account isolation, file picker cleanup, 320/390/768px light/dark. Timings:', { ...cold, terminalMs: Math.round(terminalMs) });
 } finally { socket.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); }

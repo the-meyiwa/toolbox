@@ -19,6 +19,7 @@ import { afterMindCommit, withMindWrite } from './mind-store.js';
 import { fileInMind, readFact } from './mind-organizer.js';
 import { ownerContext } from './assistant/owner-profile.js';
 import { getCurrentUser } from './supabase.js';
+import { usesAutomaticAssistant } from './account-policy.js';
 import { ASSISTANT_TOOL_DECLARATIONS, executeAssistantTool } from './assistant-tools.js';
 import { scheduleToolCalls } from './assistant/tool-scheduler.js';
 import { waitForWork } from './assistant/async-work.js';
@@ -113,10 +114,12 @@ export function setGeminiApiKey(key) {
 }
 
 export function getActiveAiMode() {
+  if (usesAutomaticAssistant(getCurrentUser())) return 'auto';
   try { const m = localStorage.getItem(STORAGE_AI_MODE); return AI_MODES[m] ? m : 'auto'; } catch { return 'auto'; }
 }
 
 export function setActiveAiMode(mode) {
+  if (usesAutomaticAssistant(getCurrentUser())) return;
   try {
     localStorage.setItem(STORAGE_AI_MODE, mode);
     window.dispatchEvent(new CustomEvent('toolbox:aimodechange', { detail: { mode } }));
@@ -125,6 +128,7 @@ export function setActiveAiMode(mode) {
 
 /** Preferred provider id ('' = let the server choose). */
 export function getPreferredProvider() {
+  if (usesAutomaticAssistant(getCurrentUser())) return '';
   try { return localStorage.getItem(STORAGE_AI_PROVIDER) || ''; } catch { return ''; }
 }
 export function setPreferredProvider(id) {
@@ -862,7 +866,7 @@ export async function streamChatCompletion({
   provider = null,
 }) {
   if (signal?.aborted) throw new DOMException('The reply was stopped.', 'AbortError');
-  const selectedMode = AI_MODES[mode] ? mode : getActiveAiMode();
+  const selectedMode = usesAutomaticAssistant(getCurrentUser()) ? 'auto' : AI_MODES[mode] ? mode : getActiveAiMode();
   const isRealBrowser = typeof window !== 'undefined' && Boolean(window.location?.hostname);
   if (!isRealBrowser) {
     const lastUser = [...history].reverse().find(m => m.role === 'user')?.content || 'Hello';
@@ -973,7 +977,7 @@ export async function streamChatCompletion({
   await waitForWork(filesReady, signal);
   if (signal?.aborted) throw new DOMException('The reply was stopped.', 'AbortError');
   const messages = buildMessages(history, currentFile, system);
-  const chosenProvider = provider || getPreferredProvider() || undefined;
+  const chosenProvider = usesAutomaticAssistant(getCurrentUser()) ? undefined : provider || getPreferredProvider() || undefined;
   let sticky = undefined;
   // Steps per reply. These guard against a model looping, not against real work: accounts
   // without limits get room for long jobs; everyone else stays inside the server's per-task cap.

@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import { isLocalDevelopmentRequest } from './server-security.js';
+import { usesAutomaticAssistant } from './js/lib/account-policy.js';
 
 export const OPENAI_MODELS = ['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'];
 export const OPENAI_CALL_USD = .05;
@@ -11,7 +12,7 @@ const owners = ['meyigbenee@gmail.com','meyigbenee@icloud.com','laoluwaabiodun1@
 
 // Match only the identity returned by server-side session verification.
 export function accountAssistantProviders(user) {
-  return String(user?.email || '').trim().toLowerCase() === 'meyigbenee@icloud.com'
+  return usesAutomaticAssistant(user)
     ? ['openai', 'gemini'] : null;
 }
 

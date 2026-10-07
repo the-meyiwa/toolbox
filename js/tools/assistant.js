@@ -1,5 +1,6 @@
 import { uploadProgress,reportFileProgress } from '../lib/upload-progress.js';
 import { mountModelPicker } from '../lib/assistant/model-picker.js';
+import { usesAutomaticAssistant } from '../lib/account-policy.js';
 /* ============================================================
    TOOLBOX — Assistant
 
@@ -1489,6 +1490,9 @@ function mountAssistant(container, state) {
   }
 
   function renderModeButton() {
+    const automatic = usesAutomaticAssistant(getCurrentUser());
+    root.querySelector('[data-act="mode-menu"]').parentElement.hidden = automatic;
+    if (automatic) { mode = 'auto'; modePop.hidden = true; modePop.innerHTML = ''; return; }
     const m = AI_MODES[mode] || AI_MODES.auto;
     root.querySelector('.ast-mode-name').textContent = m.name;
     modePop.innerHTML = `<div class="ast-pop-h">Mode</div>${Object.values(AI_MODES).map(x => `
@@ -2131,6 +2135,7 @@ function mountAssistant(container, state) {
   let ownerId = getCurrentUser()?.id || null;
   on(window, 'toolbox:authchange', async () => {
     if (dead) return;
+    mode = getActiveAiMode(); renderModeButton();
     // A refreshed token or an edited profile is not a different person: the chat carries on.
     const nextId = getCurrentUser()?.id || null;
     if (nextId === ownerId) return;

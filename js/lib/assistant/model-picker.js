@@ -1,8 +1,9 @@
 import {getCurrentUser,refreshUserSession} from '../supabase.js';
+import {usesAutomaticAssistant} from '../account-policy.js';
 const permissions=new Map();
 const key=scope=>'toolbox_assistant_model_'+scope+'_'+(getCurrentUser()?.id||'guest');
 export function modelSelection(scope='main') {
-  const user=getCurrentUser();if(!user||!permissions.get(user.id))return null;
+  const user=getCurrentUser();if(!user||usesAutomaticAssistant(user)||!permissions.get(user.id))return null;
   try {const value=JSON.parse(localStorage.getItem(key(scope)));return value?.provider&&value?.model?value:null;}catch{return null;}
 }
 export function mountModelPicker(host,scope='main') {
@@ -10,6 +11,7 @@ export function mountModelPicker(host,scope='main') {
   const load=async()=>{
     const ticket=++revision;host.innerHTML="";host.hidden=true;
     const user=getCurrentUser();if(!user)return;
+    if(usesAutomaticAssistant(user)){permissions.delete(user.id);return;}
     try {
       let res=await fetch('/api/assistant/v2/providers',{headers:{Authorization:'Bearer '+user.token}});
       if(res.status===401&&user.refreshToken){const fresh=await refreshUserSession();res=await fetch('/api/assistant/v2/providers',{headers:{Authorization:'Bearer '+fresh.token}});}

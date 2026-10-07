@@ -21,6 +21,8 @@ import { TOOLS, BY_ID } from '../registry/index.js';
 import { adminRpc, isOwner, refreshAdminAccess } from '../lib/admin-access.js';
 import { avatarSrcOf } from '../lib/profile-pictures.js';
 import { showToast } from '../utils.js';
+import { getCurrentUser } from '../lib/supabase.js';
+import { usesAutomaticAssistant } from '../lib/account-policy.js';
 import { tbConfirm } from '../lib/dialog.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
@@ -205,7 +207,7 @@ export default {
     try {
       const [users,settings]=await Promise.all([adminRpc('admin_list_trusted_users'),adminRpc('my_assistant_access')]);
       this.setNote(null);
-      paint('<section class="adm-card"><h3>Trusted Users</h3><p class="adm-muted">All product perks and private tools, with unlimited daily Assistant access. Toolbox Admin stays yours.</p><form class="adm-grant" data-form="trusted"><input name="who" required placeholder="Email or @username" aria-label="Trusted user email or username"><button class="adm-btn" type="submit">Add trusted user</button></form><ul class="adm-chips">'+users.map(u=>'<li class="adm-chip"><span>'+esc(u.username?'@'+u.username:u.email)+'</span><button class="adm-chip-x" type="button" data-act="untrust" data-user="'+esc(u.user_id)+'" aria-label="Remove '+esc(u.email)+' from Trusted Users">'+ico(I.x,12)+'</button></li>').join('')+'</ul>'+(users.length?'':'<p class="adm-muted">No trusted users yet.</p>')+'</section><section class="adm-card"><h3>Assistant model</h3><p class="adm-muted">Only you can change the OpenAI model. All accounts share the $10 monthly ceiling. Provider daily limits are handled silently.</p><form class="adm-grant" data-form="assistant-model"><select name="model" aria-label="OpenAI model">'+['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'].map(m=>'<option '+(m===settings.model?'selected':'')+'>'+m+'</option>').join('')+'</select><button class="adm-btn" type="submit">Save model</button></form></section>');
+      paint('<section class="adm-card"><h3>Trusted Users</h3><p class="adm-muted">All product perks and private tools, with unlimited daily Assistant access. Toolbox Admin stays yours.</p><form class="adm-grant" data-form="trusted"><input name="who" required placeholder="Email or @username" aria-label="Trusted user email or username"><button class="adm-btn" type="submit">Add trusted user</button></form><ul class="adm-chips">'+users.map(u=>'<li class="adm-chip"><span>'+esc(u.username?'@'+u.username:u.email)+'</span><button class="adm-chip-x" type="button" data-act="untrust" data-user="'+esc(u.user_id)+'" aria-label="Remove '+esc(u.email)+' from Trusted Users">'+ico(I.x,12)+'</button></li>').join('')+'</ul>'+(users.length?'':'<p class="adm-muted">No trusted users yet.</p>')+'</section>'+(usesAutomaticAssistant(getCurrentUser())?'':'<section class="adm-card"><h3>Assistant model</h3><p class="adm-muted">Only you can change the OpenAI model. All accounts share the $10 monthly ceiling. Provider daily limits are handled silently.</p><form class="adm-grant" data-form="assistant-model"><select name="model" aria-label="OpenAI model">'+['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'].map(m=>'<option '+(m===settings.model?'selected':'')+'>'+m+'</option>').join('')+'</select><button class="adm-btn" type="submit">Save model</button></form></section>'));
     } catch(err) {this.setNote(err);paint('<section class="adm-card"><p>Trusted Users needs the database update: <code>supabase/assistant-provider-policy.sql</code>.</p></section>');}
   },
   async setTrusted(form) {

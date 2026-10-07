@@ -1,6 +1,6 @@
 # Assistant routing and privileges
 
-The verified account `meyigbenee@icloud.com` is restricted server-side to the direct OpenAI and Gemini APIs. Its picker excludes other providers; stale or crafted provider preferences cannot route to them. Automatic routing, tool follow-ups, diagnostics, warm-up, and legacy compatibility honor the restriction. Automatic Gemini routing uses the normal models rather than Flash Lite shortcuts. Existing OpenAI model choices and shared spending limits still apply. If the allowed services cannot answer, the request fails closed with the normal retry message; no other provider is used. Other accounts retain their existing routing policy.
+The verified account `meyigbenee@icloud.com` is restricted server-side to the direct OpenAI and Gemini APIs, with automatic routing and no model or AI mode pickers in the main Assistant, popup, Code Playground, or admin model settings. Saved and request-supplied model/provider preferences are ignored for this account. Automatic routing, tool follow-ups, diagnostics, warm-up, and legacy compatibility honor the restriction. Automatic Gemini routing uses the normal models rather than Flash Lite shortcuts. Existing shared OpenAI model settings and spending limits still apply. If the allowed services cannot answer, the request fails closed with the normal retry message; no other provider is used. Other accounts retain their existing routing policy and controls.
 
 Apply these migrations in the Supabase SQL editor, in order:
 1. Existing prerequisites: supporters.sql, admin.sql.

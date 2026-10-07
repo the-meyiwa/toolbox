@@ -45,6 +45,11 @@ export function isTestAccountEmail(email) {
 
 export const TEST_ACCOUNT_MESSAGE = 'Toolbox accounts are for real people. Use an email address you own; test and throwaway addresses are not allowed.';
 
+/** This account uses automatic Assistant routing and has no model or mode controls. */
+export function usesAutomaticAssistant(user) {
+  return String(user?.email || '').trim().toLowerCase() === 'meyigbenee@icloud.com';
+}
+
 /** True for an access token the auth provider could have issued (a three-part JWT). */
 export function isIssuedAccessToken(token) {
   return typeof token === 'string' && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);

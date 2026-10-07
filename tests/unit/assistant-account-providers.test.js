@@ -44,13 +44,14 @@ test('restricted account uses only direct OpenAI/Gemini for every lane and stale
     assert.ok(upstream.every(p => !/lite|nano/.test(p.body.model)));
     assert.ok(reservations.every(id => ['openai','gemini'].includes(id)));
   }
-  assert.match((await chat({provider:'openai'})).output,/Answer/);
-  assert.equal(upstream[0].body.model,'gpt-5-mini');
-  assert.match(upstream[0].url,/api.openai.com/);
+  assert.match((await chat({provider:'openai',model:'gpt-4.1-nano'})).output,/Answer/);
+  assert.equal(upstream[0].body.model,'gemini-flash-latest', 'manual model preferences are ignored for the automatic account');
 });
-test('account model picker hides other providers while other owners retain them', async () => {
+test('account has no model selection permission while other owners retain their pickers', async () => {
   const restricted = JSON.parse((await call('providers')).output);
-  assert.deepEqual(restricted.providers.map(p=>p.id).sort(),['gemini','openai']);
+  assert.deepEqual(restricted.providers,[]);
+  assert.equal(restricted.canSelect,false);
+  assert.equal(restricted.available,true);
   email = 'meyigbenee@gmail.com';
   assert.equal(JSON.parse((await call('providers')).output).providers.length,5);
   email = 'meyigbenee@icloud.com';
@@ -69,6 +70,7 @@ test('automatic routing falls back from Gemini to OpenAI even for a simple greet
   assert.match((await chat({provider:'groq'})).output,/Answer/);
   assert.ok(upstream.length);
   assert.ok(upstream.every(p => p.url.includes('api.openai.com')));
+  assert.equal(upstream[0].body.model,'gpt-5-mini');
   blockGemini = false;
 });
 test('exhausted allowed providers fail closed instead of using another provider', async () => {
