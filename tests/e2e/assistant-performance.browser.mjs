@@ -21,6 +21,22 @@ try {
   await delay(1600);
   const cold = await evaluate(`({readyMs:window.__readyMs,compoundDownloads:performance.getEntriesByType('resource').filter(r=>r.name.includes('compounds-dataset')).length})`);
   assert.equal(cold.compoundDownloads, 0, 'opening an idle Assistant does not fetch the compound database');
+  // A short phone viewport must keep the complete mode menu reachable.
+  await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 480, deviceScaleFactor: 1, mobile: true });
+  await evaluate(`document.querySelector('[data-act=mode-menu]').click();for(const a of document.getAnimations())if(Number.isFinite(a.effect?.getComputedTiming().endTime))a.finish();`);
+  const menu = await evaluate(`(()=>{const el=document.querySelector('.ast-mode-pop'),r=el.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,scroll:el.scrollHeight,height:el.clientHeight};})()`);
+  assert.ok(menu.left >= 0 && menu.right <= 320 && menu.top >= 0 && menu.bottom <= 480, JSON.stringify(menu));
+  assert.ok(menu.top >= await evaluate(`document.querySelector('.ast-top').getBoundingClientRect().bottom`), 'the menu does not overlap the phone header buttons');
+  assert.ok(menu.scroll > menu.height, 'long phone menus scroll instead of extending off screen');
+  await fs.mkdir('.chrome/assistant-audit', { recursive: true });
+  const shortMenu = await call('Page.captureScreenshot', { format: 'png' });
+  await fs.writeFile('.chrome/assistant-audit/menu-320.png', Buffer.from(shortMenu.data, 'base64'));
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
+  assert.equal(await evaluate(`document.activeElement.dataset.mode`), 'files', 'keyboard reaches the last menu item');
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+  assert.equal(await evaluate(`document.activeElement.dataset.act`), 'mode-menu', 'Escape returns focus to the menu trigger');
+  assert.equal(await evaluate(`document.querySelector('.ast-mode-pop').hidden`), true);
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await submit('Write a short poem about rain.');
   await waitFor('window.__requests.length === 1');
   await evaluate(`document.querySelector('[data-act=new]').click()`);
@@ -40,6 +56,10 @@ try {
   await evaluate(`document.querySelector('.ast-send').click()`);
   await waitFor(`window.__streamCancelled && document.querySelector('.ast-send').dataset.act !== 'stop'`);
   assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`), /Stopped/);
+  await evaluate(`{const files=new DataTransfer();for(let i=0;i<11;i++)files.items.add(new File(['draft '+i],'Draft-'+i+'.txt',{type:'text/plain'}));const input=document.querySelector('.ast-file-input');input.files=files.files;input.dispatchEvent(new Event('change'));}`);
+  await waitFor(`document.querySelectorAll('.ast-files .ast-file').length === 10 && !!document.querySelector('.custom-dialog-confirm')`);
+  assert.equal(await evaluate(`document.querySelector('.ast-files .ast-file-name').textContent`), 'Draft-0.txt', 'an eleventh file does not silently replace the first selection');
+  await evaluate(`document.querySelector('.custom-dialog-confirm').click();while(document.querySelector('.ast-files [data-remove]'))document.querySelector('.ast-files [data-remove]').click();`);
   await fs.mkdir('.chrome/assistant-audit', { recursive: true });
   for (const width of [320, 390, 768]) for (const theme of ['light', 'dark']) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -48,6 +68,26 @@ try {
     const { data } = await call('Page.captureScreenshot', { format: 'png' });
     await fs.writeFile(`.chrome/assistant-audit/${width}-${theme}.png`, Buffer.from(data, 'base64'));
   }
+  // A delayed device read must not appear in the next account's composer.
+  await evaluate(`document.querySelector('.ast-input').value='Private unsent message';window.__OriginalReader=window.FileReader;window.FileReader=class extends window.__OriginalReader{readAsText(file){window.__finishRead=()=>super.readAsText(file);}};const files=new DataTransfer();files.items.add(new File(['private draft'],'Private.txt',{type:'text/plain'}));const input=document.querySelector('.ast-file-input');input.files=files.files;input.dispatchEvent(new Event('change'));`);
+  await waitFor('!!window.__finishRead');
+  await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'second-fixture',token:'fixture-only',email:'second@example.invalid'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));window.__finishRead();`);
+  await delay(150);
+  assert.equal(await evaluate(`document.querySelectorAll('.ast-files .ast-file').length`), 0, 'late attachment is not shown to the new account');
+  assert.equal(await evaluate(`document.querySelector('.ast-input').value`), '', 'unsent composer text is cleared on account change');
+  await evaluate('window.FileReader=window.__OriginalReader');
+  // A picker that is still loading must disappear on account change and teardown.
+  await evaluate(`(async()=>{const {fs}=await import('/js/lib/filesystem.js');window.__realList=fs.listAllMeta;fs.listAllMeta=()=>new Promise(r=>window.__finishList=r);document.querySelector('[data-act=pick-toolbox]').click();})()`);
+  await waitFor(`!!document.querySelector('.ast-modal')`);
+  assert.equal(await evaluate(`document.activeElement.closest('.ast-modal')!==null`), true, 'file picker takes focus while it loads');
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab' });
+  assert.equal(await evaluate(`document.activeElement.hasAttribute('data-close')`), true, 'Tab stays in the file picker instead of reaching the chat behind it');
+  await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'third-fixture',token:'fixture-only',email:'third@example.invalid'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));window.__finishList([]);`);
+  await delay(100);
+  assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'account change closes the old account file picker');
+  await evaluate(`document.querySelector('[data-act=pick-toolbox]').click();window.__assistant.destroy();window.__finishList([]);`);
+  await delay(50);
+  assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'teardown removes detached file picker overlays');
   assert.deepEqual(errors, []);
-  console.log('PASS: idle startup avoids compound downloads; late cancelled turn preserves new turn; DONE without EOF; Stop on stalled stream; 320/390/768px light/dark. Timings:', { ...cold, terminalMs: Math.round(terminalMs) });
+  console.log('PASS: startup, response completion, Stop, mode menu bounds/scroll/keyboard/focus, attachment account isolation, file picker cleanup, 320/390/768px light/dark. Timings:', { ...cold, terminalMs: Math.round(terminalMs) });
 } finally { socket.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); }

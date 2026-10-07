@@ -19,7 +19,8 @@ window.fetch = async (url, options = {}) => {
   return realFetch(url, options);
 };
 const { default: assistant } = await import('/js/tools/assistant.js');
-window.__assistant = assistant.render(document.getElementById('viewport-content'), { tool: { id: 'assistant', name: 'Assistant' } });
+window.__assistant = assistant;
+assistant.render(document.getElementById('viewport-content'), { tool: { id: 'assistant', name: 'Assistant' } });
 window.__readyMs = performance.now();
 window.__assistantReady = true;
 </script></body></html>

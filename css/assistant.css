@@ -576,6 +576,8 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   animation: ast-pop var(--dur-2) var(--ease-out) both;
 }
 .ast-pop[hidden] { display: none; }
+.ast-pop { overflow-y: auto; overscroll-behavior: contain; }
+.ast-pop > button { flex-shrink: 0; }
 .ast-pop button {
   display: flex; align-items: center; gap: var(--space-3);
   width: 100%; padding: 9px 10px;

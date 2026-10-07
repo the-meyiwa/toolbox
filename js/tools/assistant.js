@@ -494,6 +494,11 @@ function mountAssistant(container, state) {
   let conv = null;          // active conversation
   let messages = [];        // its messages
   let attachments = [];
+  let attachmentRevision = 0;
+  const attachmentScope = () => {
+    const revision = attachmentRevision, owner = getCurrentUser()?.id, conversation = conv;
+    return () => !dead && revision === attachmentRevision && owner === getCurrentUser()?.id && conversation === conv;
+  };
   let mode = getActiveAiMode();
   let running = null;       // { conv, abort, view }
   let stick = true;
@@ -1524,39 +1529,45 @@ function mountAssistant(container, state) {
   }
 
   async function addFiles(fileList) {
+    const active = attachmentScope();
     const files = [...(fileList || [])];
     if(!files.length)return;
     const progress=uploadProgress('Attaching files',files);
     for (const file of files) {
+      if (!active()) break;
+      if (attachments.length >= 10) { progress.fail(); tbAlert('You can attach up to 10 files in one message.', 'Attachment'); break; }
       if (file.size > MAX_ATTACH) { progress.fail();tbAlert(`${file.name} is larger than 20 MB.`, 'File too large'); continue; }
       progress.start(file);
       try {
         const att = await readAttachment(file);
+        if (!active()) { progress.fail(); break; }
         progress.processing('Preparing '+file.name);
         if (!att.isText && attachments.filter(a => !a.isText).length >= MAX_BINARY_FILES) {
           progress.fail();tbAlert(`You can send up to ${MAX_BINARY_FILES} images or documents in one message. Text and code files can be added on top.`, 'Attachment');
           continue;
         }
         attachments.push(att);
-        if (attachments.length > 10) attachments = attachments.slice(-10);
         progress.complete(file);
       } catch (err) {
-        progress.fail();tbAlert(err?.message || 'Could not read that file.', 'Attachment');
+        progress.fail();if (active()) tbAlert(err?.message || 'Could not read that file.', 'Attachment');
       }
     }
     progress.finish();
+    if (!active()) return;
     renderFiles();
     input.focus();
   }
 
   /** Attaches a file from Toolbox Files (the picker, or a drag from the Files app). */
   async function attachFromFiles(f) {
+    const active = attachmentScope();
+    if (!f || f.size > MAX_ATTACH) throw new Error('Choose a file smaller than 20 MB.');
     const type = f.mimeType || mimeFromName(f.name);
     const pseudo = { name: f.name, size: f.size || 0, type };
     let att;
     if (isTextFile(pseudo) && !/^image\//.test(type)) {
       const text = String(await fs.readFile(f.path, { encoding: 'utf-8' }));
-      att = { id: newId('f'), ...pseudo, text, base64: b64FromText(text), isText: true, path: f.path };
+      att = { id: newId('f'), ...pseudo, size: pseudo.size || new Blob([text]).size, text, base64: b64FromText(text), isText: true, path: f.path };
     } else {
       const bytes = await fs.readFile(f.path, { encoding: 'binary' });
       const base64 = bytesToBase64(bytes);
@@ -1569,6 +1580,9 @@ function mountAssistant(container, state) {
       }
       if (attachments.filter(a => !a.isText).length >= MAX_BINARY_FILES) throw new Error(`up to ${MAX_BINARY_FILES} images or documents per message`);
     }
+    if (!active()) return;
+    if (att.size > MAX_ATTACH) throw new Error('Choose a file smaller than 20 MB.');
+    if (attachments.length >= 10) throw new Error('You can attach up to 10 files in one message.');
     attachments.push(att);
     renderFiles();
     updateComposerState();
@@ -1576,7 +1590,9 @@ function mountAssistant(container, state) {
 
   /** Files dragged from the Toolbox Files app carry their paths (folders attach every file inside, up to 10). */
   async function attachDroppedPaths(paths) {
+    const active = attachmentScope();
     const metas = await fs.listAllMeta();
+    if (!active()) return;
     const picked = [];
     for (const p of paths) {
       const m = metas.find(x => x.path === p);
@@ -1585,12 +1601,14 @@ function mountAssistant(container, state) {
       else picked.push(m);
     }
     for (const f of picked.slice(0, 10)) {
-      try { await attachFromFiles(f); } catch (err) { tbAlert(`Could not attach ${f.name}: ${err?.message || err}`); }
+      if (!active()) break;
+      try { await attachFromFiles(f); } catch (err) { if (active()) tbAlert(`Could not attach ${f.name}: ${err?.message || err}`); }
     }
-    input.focus();
+    if (active()) input.focus();
   }
 
   async function openToolboxFilePicker() {
+    const active = attachmentScope();
     const backdrop = document.createElement('div');
     backdrop.className = 'ast-modal';
     backdrop.innerHTML = `
@@ -1600,14 +1618,29 @@ function mountAssistant(container, state) {
         <div class="ast-modal-list"><p class="ast-convs-empty">Loading your files…</p></div>
       </div>`;
     document.body.appendChild(backdrop);
-    const close = () => { backdrop.remove(); document.removeEventListener('keydown', onKey); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const previousFocus = document.activeElement;
+    let closed = false;
+    const close = () => { if (closed) return; closed = true; backdrop.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('toolbox:authchange', onAuth); if (!dead && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
+    const onAuth = () => { if (!active()) close(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Tab') {
+        const items = [...backdrop.querySelectorAll('button:not(:disabled),input')];
+        const first = items[0], last = items.at(-1);
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }
+    };
+    window.addEventListener('toolbox:authchange', onAuth);
     document.addEventListener('keydown', onKey);
+    disposers.push(close);
     backdrop.addEventListener('click', (e) => { if (e.target === backdrop || e.target.closest('[data-close]')) close(); });
     const list = backdrop.querySelector('.ast-modal-list');
     const search = backdrop.querySelector('input');
+    search.focus({ preventScroll: true });
     try {
       const meta = await fs.listAllMeta();
+      if (!active() || !backdrop.isConnected) { close(); return; }
       const files = (meta || []).filter(f => !f.isDirectory);
       const paint = () => {
         const q = search.value.trim().toLowerCase();
@@ -1623,33 +1656,56 @@ function mountAssistant(container, state) {
       search.focus();
       list.addEventListener('click', async (e) => {
         const row = e.target.closest('[data-path]');
-        if (!row) return;
+        if (!row || !active() || row.disabled) return;
         const f = files.find(x => x.path === row.dataset.path);
         row.classList.add('is-loading');
+        row.disabled = true;
         try {
           await attachFromFiles(f);
           close();
-          input.focus();
+          if (active()) input.focus();
         } catch (err) {
           row.classList.remove('is-loading');
-          tbAlert(`Could not read that file: ${err?.message || err}`);
+          row.disabled = false;
+          if (active() && backdrop.isConnected) tbAlert(`Could not read that file: ${err?.message || err}`);
         }
       });
     } catch (err) {
-      list.innerHTML = `<p class="ast-convs-empty">Could not load your files: ${esc(err?.message || err)}</p>`;
+      if (active() && backdrop.isConnected) list.innerHTML = `<p class="ast-convs-empty">Could not load your files: ${esc(err?.message || err)}</p>`;
     }
   }
 
-  function closePops() {
+  function closePops(restoreFocus = false) {
+    const open = root.querySelector('.ast-pop:not([hidden])');
     root.querySelectorAll('.ast-pop').forEach(p => { p.hidden = true; });
     root.querySelectorAll('[aria-expanded="true"][aria-haspopup]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+    if (restoreFocus) open?._trigger?.focus({ preventScroll: true });
   }
+  function positionPop(pop) {
+    const viewport = window.visualViewport;
+    const left = viewport?.offsetLeft || 0, top = viewport?.offsetTop || 0;
+    const width = viewport?.width || window.innerWidth;
+    const button = pop._trigger?.getBoundingClientRect();
+    if (!button) return;
+    const headerBottom = root.querySelector('.ast-top')?.getBoundingClientRect().bottom || top;
+    pop.style.left = '0px';
+    pop.style.maxWidth = `${Math.max(0, width - 24)}px`;
+    pop.style.minWidth = `${Math.min(250, Math.max(0, width - 24))}px`;
+    pop.style.maxHeight = `${Math.max(60, button.top - Math.max(top + 12, headerBottom + 12) - 12)}px`;
+    const parent = pop.offsetParent.getBoundingClientRect();
+    const x = Math.max(left + 12, Math.min(parent.left, left + width - 12 - pop.offsetWidth));
+    pop.style.left = `${x - parent.left}px`;
+  }
+  const repositionPops = () => root.querySelectorAll('.ast-pop:not([hidden])').forEach(positionPop);
+  on(window, 'resize', repositionPops);
+  if (window.visualViewport) { on(window.visualViewport, 'resize', repositionPops); on(window.visualViewport, 'scroll', repositionPops); }
   function togglePop(pop, button) {
     const open = pop.hidden;
     closePops();
     pop.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
-    if (open) pop.querySelector('button')?.focus({ preventScroll: true });
+    if (open) { pop._trigger = button; positionPop(pop); pop.querySelector('button')?.focus({ preventScroll: true }); }
+    else button.focus({ preventScroll: true });
   }
 
   /* ---------------- sending ---------------- */
@@ -1688,6 +1744,7 @@ function mountAssistant(container, state) {
     const sentEl = userView(msg);
     thread.appendChild(sentEl);
     input.value = '';
+    attachmentRevision++;
     attachments = [];
     renderFiles();
     grow();
@@ -2010,9 +2067,16 @@ function mountAssistant(container, state) {
   }
 
   on(root, 'keydown', (e) => {
+    const pop = e.target.closest?.('.ast-pop:not([hidden])');
+    if (pop && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+      const buttons = [...pop.querySelectorAll('button:not(:disabled)')];
+      const index = buttons.indexOf(document.activeElement);
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+      e.preventDefault(); buttons[next]?.focus(); return;
+    }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('[data-md-img]')) { e.preventDefault(); handleMarkdownClick(e); return; }
     if (e.key === 'Escape') {
-      if (root.querySelector('.ast-pop:not([hidden])')) { closePops(); return; }
+      if (root.querySelector('.ast-pop:not([hidden])')) { e.preventDefault(); e.stopPropagation(); closePops(true); return; }
       if (isDrawer() && root.dataset.side === 'open') { setSidebar(false); return; }
     }
   });
@@ -2071,8 +2135,11 @@ function mountAssistant(container, state) {
     const nextId = getCurrentUser()?.id || null;
     if (nextId === ownerId) return;
     ownerId = nextId;
+    attachmentRevision++;
     running?.abort.abort();
     attachments = [];
+    input.value = ''; grow();
+    workContext = null; contextSent = false; renderUsing();
     taskState = { activeToolId: ctxToolId(), attachedFiles: [] };
     renderFiles();
     await store.load();
