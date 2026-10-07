@@ -13,7 +13,7 @@
 .ia-banner {
   position: relative; display: flex; align-items: center; gap: 16px;
   margin: 8px 0 clamp(36px, 7vh, 72px); padding: 14px 14px 14px 16px;
-  border: 1px solid var(--line-strong); border-radius: 20px; background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface) 70%, transparent);
   transition: border-color .25s ease, background-color .25s ease;
 }
 .ia-banner:hover { border-color: var(--line-control); }
@@ -51,7 +51,7 @@
   --ia-glide: cubic-bezier(.22, 1, .36, 1);
   position: relative; display: flex; flex-direction: column; gap: 14px;
   width: min(500px, 100%); max-height: min(92dvh, 760px); overflow: auto; overscroll-behavior: contain;
-  padding: 20px 20px 18px; border: 1px solid var(--line-strong); border-radius: 26px;
+  padding: 20px 20px 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-lg);
   background: var(--overlay); box-shadow: var(--shadow-3);
   transform: translateY(18px) scale(.985); opacity: 0;
   transition: transform .5s var(--ia-glide), opacity .35s ease;

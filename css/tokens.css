@@ -76,15 +76,16 @@
   --space-10: 40px;
   --space-12: 48px;
   --space-16: 64px;
-  --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 20px;
+  /* Compact geometry: 6px controls, 10px cards, 12px floating panels. */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
   --radius-pill: 9999px;          /* round things only now: avatars, switches, dots, progress bars */
   /* Controls (buttons, fields, chips, badges) are rounded rectangles, never pills or circles. */
-  --radius-control-sm: 6px;       /* badges, tags, small chips */
-  --radius-control: 9px;          /* buttons, fields, chips, icon buttons */
-  --radius-control-lg: 14px;      /* big search bars, composers, the phone nav */
+  --radius-control-sm: 4px;       /* badges, tags, small chips */
+  --radius-control: 6px;          /* buttons, fields, chips, icon buttons */
+  --radius-control-lg: 10px;      /* big search bars, composers, the phone nav */
   --control-sm: 32px;
   --control-md: 40px;
   --control-lg: 48px;

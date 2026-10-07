@@ -1,29 +1,28 @@
 /* ==========================================================================
    TOOLBOX — Tools page
 
-   Same layout, lighter hand, in Home's language: cards without boxes
-   until you reach for them, monochrome icon tiles, a quiet filter field,
+   Compact, bordered cards in Home's language: monochrome icon tiles, a quiet filter field,
    one sliding indicator in the category bar, and cards that cascade in
    (js/tools-motion.js).
    ========================================================================== */
 
 .tools-page { --tp-glide: cubic-bezier(.22, 1, .36, 1); }
-.tools-page .page-title { font-size: clamp(30px, 3.6vw, 40px); line-height: 1.1; font-weight: 650; letter-spacing: -.035em; }
+.tools-page .page-title { font-size: clamp(26px, 3vw, 32px); line-height: 1.15; font-weight: 650; letter-spacing: -.035em; }
 .tools-page .page-desc { margin-top: 6px; color: var(--text-2); }
 
 /* Filter field: the Home search, smaller. */
 .tools-head .search-wrapper input {
-  height: 44px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--surface);
+  height: 44px; border-radius: var(--radius-control); border: 1px solid var(--line-strong); background: var(--surface);
   box-shadow: 0 1px 2px #0000000a; transition: border-color .2s ease, box-shadow .35s var(--tp-glide);
 }
 .tools-head .search-wrapper input:hover { border-color: var(--line-control); }
 .tools-head .search-wrapper input:focus { outline: 0; border-color: var(--line-control); box-shadow: 0 0 0 5px color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Category bar: plain labels and one indicator that slides between them. */
-.category-chip-bar { position: sticky; isolation: isolate; }
+.category-chip-bar { position: sticky; isolation: isolate; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .category-chip-bar .category-chip {
   position: relative; z-index: 1; height: 34px; padding: 0 14px;
-  border: 0; border-radius: 11px; background: transparent; color: var(--text-2);
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2);
   font-size: 13.5px; font-weight: 500; box-shadow: none;
   transition: color .2s ease, transform .12s ease;
 }
@@ -31,7 +30,7 @@
 .category-chip-bar .category-chip:active { transform: scale(.96); }
 .category-chip-bar .category-chip.active { color: var(--text-inverse); background: transparent; }
 .chip-ind {
-  position: absolute; z-index: 0; left: 0; top: 50%; height: 34px; margin-top: -17px; border-radius: 11px;
+  position: absolute; z-index: 0; left: 0; top: 50%; height: 34px; margin-top: -17px; border-radius: var(--radius-control);
   background: var(--ink); pointer-events: none; opacity: 0;
   transition: transform .42s var(--tp-glide), width .42s var(--tp-glide), opacity .2s ease;
 }
@@ -39,15 +38,15 @@
 /* Category heads: the title, its count, and a hairline that runs on to the edge. */
 .grid-category-head { align-items: center; }
 .grid-category-head::after { content: ''; flex: 1; height: 1px; margin-left: 4px; background: linear-gradient(90deg, var(--line), transparent); }
-.category-label { font-size: 21px; font-weight: 650; letter-spacing: -.02em; }
+.category-label { font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
 
-/* Cards: open, until you reach for them. */
-.tools-page .category-tools { gap: 6px; align-items: start; }
+/* Flat cards: the outline strengthens on hover without lifting the tile. */
+.tools-page .category-tools { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; align-items: stretch; }
 .tools-page .tool-card:has(.tool-card-flag, .tool-card-badge) .tool-card-info { padding-right: 52px; }
 .tools-page .tool-card {
   isolation: isolate; overflow: hidden;
-  padding: 14px; border: 1px solid transparent; border-radius: 18px;
-  background: transparent; box-shadow: none;
+  padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--surface); box-shadow: none;
   transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s var(--tp-glide), outline-color 180ms ease;
 }
 .tools-page .tool-card::before {
@@ -55,12 +54,12 @@
   background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--ink) 6%, transparent), transparent 70%);
   transition: opacity .3s ease, outline-color 180ms ease;
 }
-.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line);   }
+.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line-control); }
 .tools-page .tool-card:hover::before { opacity: 1; }
 .tools-page .tool-card:active { transform: scale(.985); transition-duration: .1s; }
 .tools-page .tool-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tools-page .tool-card-icon {
-  width: 42px; height: 42px; border-radius: 13px;
+  width: 42px; height: 42px; border-radius: var(--radius-control);
   background: transparent; border: 1px solid var(--line-strong); color: var(--text);
   transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .35s cubic-bezier(.22, 1, .36, 1), outline-color 180ms ease;
 }

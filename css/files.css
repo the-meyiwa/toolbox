@@ -689,7 +689,7 @@
   width: 100%;
   min-height: 420px;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-md);
   background: #ffffff;
   box-shadow: 0 0 0 1px var(--line);
 }
