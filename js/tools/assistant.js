@@ -1922,7 +1922,10 @@ function mountAssistant(container, state) {
       inflightChats.delete(targetConv.id);
       // Long replies often finish while the person is elsewhere: tell them it is ready.
       const away = document.hidden || !root.isConnected || conv !== targetConv;
-      if (away) markUnseen(targetConv.id); else clearUnseen();
+      if (getCurrentUser()?.id === turnOwner && store.key === storeKey) {
+        if (away && msg.status !== 'stopped') markUnseen(targetConv.id);
+        else if (!away) clearUnseen();
+      }
       window.dispatchEvent(new CustomEvent('toolbox:assistant-turn-done', { detail: { convId: targetConv.id, ownerId: turnOwner } }));
       // The Assistant names the chat after its first good reply (one more step of the same turn,
       // on the quick models). A name the person gave it is never replaced.
@@ -2155,7 +2158,7 @@ function mountAssistant(container, state) {
   disposers.push(store.onChange(() => { if (!dead) renderConvList(); }));
   // A reply that finished in an earlier page of the Assistant appears here, in the chat it belongs to.
   on(window, 'toolbox:assistant-turn-done', async (e) => {
-    if (dead || running || !conv || e.detail?.convId !== conv.id) return;
+    if (dead || running || !conv || e.detail?.ownerId !== getCurrentUser()?.id || e.detail?.convId !== conv.id) return;
     // The other page saved through its own store: read what is on disk, not this page's copy.
     const saved = (await new ConversationStore().load()).conversations.find(c => c.id === e.detail.convId);
     root.querySelector('.ast-finishing')?.remove();

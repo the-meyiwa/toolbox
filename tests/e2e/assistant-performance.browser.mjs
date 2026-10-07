@@ -29,6 +29,7 @@ try {
   assert.ok(menu.top >= await evaluate(`document.querySelector('.ast-top').getBoundingClientRect().bottom`), 'the menu does not overlap the phone header buttons');
   assert.ok(menu.scroll > menu.height, 'long phone menus scroll instead of extending off screen');
   await fs.mkdir('.chrome/assistant-audit', { recursive: true });
+  await evaluate(`document.querySelectorAll('[aria-label="Dismiss transfer progress"]').forEach(button=>button.click());`);
   const shortMenu = await call('Page.captureScreenshot', { format: 'png' });
   await fs.writeFile('.chrome/assistant-audit/menu-320.png', Buffer.from(shortMenu.data, 'base64'));
   await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
@@ -56,23 +57,45 @@ try {
   await evaluate(`document.querySelector('.ast-send').click()`);
   await waitFor(`window.__streamCancelled && document.querySelector('.ast-send').dataset.act !== 'stop'`);
   assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`), /Stopped/);
+  await submit('Write a reply for a fast chat-switch test.');
+  await waitFor('window.__requests.length === 4');
+  await evaluate(String.raw`window.__requests[3].resolve(new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Partial reply kept across chat switching."}}]}\n\n'));}}),{headers:{'content-type':'text/event-stream'}}));`);
+  await waitFor(`document.querySelector('.ast-thread').textContent.includes('Partial reply kept across chat switching.')`);
+  await evaluate(`{const id=document.querySelector('.ast-conv.is-active').dataset.id;document.querySelector('[data-act=new]').click();document.querySelector('.ast-conv[data-id="'+id+'"] [data-act=open-conv]').click();}`);
+  await waitFor(`document.querySelector('.ast-send').dataset.act!=='stop'`);
+  assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`),/Partial reply kept across chat switching\./,'returning immediately preserves the partial reply');
+  assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`),/Stopped/,'returned chat shows the completed cancellation state');
   await evaluate(`{const files=new DataTransfer();for(let i=0;i<11;i++)files.items.add(new File(['draft '+i],'Draft-'+i+'.txt',{type:'text/plain'}));const input=document.querySelector('.ast-file-input');input.files=files.files;input.dispatchEvent(new Event('change'));}`);
   await waitFor(`document.querySelectorAll('.ast-files .ast-file').length === 10 && !!document.querySelector('.custom-dialog-confirm')`);
   assert.equal(await evaluate(`document.querySelector('.ast-files .ast-file-name').textContent`), 'Draft-0.txt', 'an eleventh file does not silently replace the first selection');
   await evaluate(`document.querySelector('.custom-dialog-confirm').click();while(document.querySelector('.ast-files [data-remove]'))document.querySelector('.ast-files [data-remove]').click();`);
   await fs.mkdir('.chrome/assistant-audit', { recursive: true });
+  await submit('Show a long formatted answer for mobile layout checks.');
+  await waitFor('window.__requests.length === 5');
+  const formatted = '## Formatting stress test\n\n' + 'A detailed paragraph with useful context. '.repeat(40) + '\n\nhttps://example.org/' + 'longsegment'.repeat(50) + '\n\n```javascript\nconst example = "' + 'long-code-'.repeat(70) + '";\n```\n\n| Feature | Detail |\n| --- | --- |\n| Wide value | ' + 'unbroken'.repeat(60) + ' |\n\n- First point\n- Second point\n';
+  await evaluate(`window.__requests[4].resolve(window.__complete(${JSON.stringify(formatted)}))`);
+  await waitFor(`document.querySelector('.ast-send').dataset.act!=='stop'`);
   for (const width of [320, 390, 768]) for (const theme of ['light', 'dark']) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
     await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await delay(120);
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${width}px ${theme} overflow`);
+    assert.equal(await evaluate(`(()=>{const scroll=document.querySelector('.ast-scroll');return scroll.scrollWidth<=scroll.clientWidth+1;})()`),true,`${width}px ${theme} answer stays within the chat`);
+    assert.equal(await evaluate(`!!document.querySelector('.ast-md .md-code pre')&&!!document.querySelector('.ast-md .md-table table')`),true,'formatted code and table remain available');
+    assert.equal(await evaluate(`['.md-code pre','.md-table'].every(selector=>{const el=document.querySelector('.ast-md '+selector);el.scrollLeft=50;const reachable=el.scrollLeft>0;el.scrollLeft=0;return reachable;})`),true,'wide code and table content is reachable through horizontal scrolling');
     const { data } = await call('Page.captureScreenshot', { format: 'png' });
     await fs.writeFile(`.chrome/assistant-audit/${width}-${theme}.png`, Buffer.from(data, 'base64'));
   }
   // A delayed device read must not appear in the next account's composer.
+  await submit('Write a response that will be cancelled during an account change.');
+  await waitFor('window.__requests.length === 6');
+  await evaluate(`sessionStorage.removeItem('toolbox_assistant_unseen');`);
   await evaluate(`document.querySelector('.ast-input').value='Private unsent message';window.__OriginalReader=window.FileReader;window.FileReader=class extends window.__OriginalReader{readAsText(file){window.__finishRead=()=>super.readAsText(file);}};const files=new DataTransfer();files.items.add(new File(['private draft'],'Private.txt',{type:'text/plain'}));const input=document.querySelector('.ast-file-input');input.files=files.files;input.dispatchEvent(new Event('change'));`);
   await waitFor('!!window.__finishRead');
   await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'second-fixture',token:'fixture-only',email:'second@example.invalid'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));window.__finishRead();`);
   await delay(150);
+  await evaluate(`window.__requests[5].reject(new DOMException('Stopped','AbortError'))`);
+  await delay(100);
+  assert.equal(await evaluate(`sessionStorage.getItem('toolbox_assistant_unseen')`),null,'old account cancellation cannot create an unseen reply for the next user');
   assert.equal(await evaluate(`document.querySelectorAll('.ast-files .ast-file').length`), 0, 'late attachment is not shown to the new account');
   assert.equal(await evaluate(`document.querySelector('.ast-input').value`), '', 'unsent composer text is cleared on account change');
   await evaluate('window.FileReader=window.__OriginalReader');
