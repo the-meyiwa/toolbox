@@ -202,7 +202,7 @@ export function flip(root, { duration = 560, easing = 'cubic-bezier(.16, 1, .3, 
 }
 
 /** A soft light follows the pointer over `selector`, and elements matching `tilt` lean toward it. */
-export function pointerLight(root, selector, tilt = '') {
+export function pointerLight(root, selector, tilt = '', tiltDegrees = 0) {
   if (reduced() || typeof matchMedia !== 'function' || !matchMedia('(hover: hover) and (pointer: fine)').matches) return () => {};
   let raf = 0, ev = null;
   const move = (e) => {
@@ -210,12 +210,18 @@ export function pointerLight(root, selector, tilt = '') {
     if (raf) return;
     raf = requestAnimationFrame(() => {
       raf = 0;
+      if (reduced()) return;
       const el = ev.target.closest?.(selector);
       if (!el || !root.contains(el)) return;
       const r = el.getBoundingClientRect();
       const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
       el.style.setProperty('--gx', `${(x * 100).toFixed(1)}%`);
       el.style.setProperty('--gy', `${(y * 100).toFixed(1)}%`);
+      if (tiltDegrees && tilt && el.matches(tilt)) {
+        const clamp = v => Math.max(-1, Math.min(1, v));
+        el.style.setProperty('--rx', `${(-clamp(y * 2 - 1) * tiltDegrees).toFixed(2)}deg`);
+        el.style.setProperty('--ry', `${(clamp(x * 2 - 1) * tiltDegrees).toFixed(2)}deg`);
+      }
     });
   };
   const leave = (e) => {

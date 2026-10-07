@@ -42,7 +42,7 @@
 /* ---------- search ---------- */
 .lp-search.home-search-wrap { width: min(680px, 100%); margin-top: 36px; }
 .lp .home-search-input {
-  height: 58px !important; border-radius: var(--radius-md) !important;
+  height: 50px !important; border-radius: var(--radius-md) !important;
   background: var(--surface) !important; border: 1px solid var(--line-strong) !important;
   box-shadow: 0 1px 2px #0000000a, 0 22px 44px -32px #00000059 !important;
   transition: border-color .2s ease, box-shadow .4s var(--lp-glide) !important;
@@ -79,7 +79,7 @@
 
 .lp-ask { display: flex; align-items: center; gap: 16px; text-align: left; padding: 6px 0; }
 .lp-ask-mark {
-  display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: var(--radius-control);
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: var(--radius-control);
   border: 1px solid var(--line-strong); color: var(--text);
 }
 .lp-ask-mark svg { width: 19px; height: 19px; }

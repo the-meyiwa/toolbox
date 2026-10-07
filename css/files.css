@@ -72,7 +72,7 @@
   gap: 2px;
   padding: 3px;
   background: var(--surface-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-lg);
   box-sizing: border-box;
 }
 .sv-storage-btn,
@@ -581,14 +581,14 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.sv-open-primary { padding: 0 12px 0 14px; border-radius: var(--radius-pill) 0 0 var(--radius-pill); max-width: 240px; }
+.sv-open-primary { padding: 0 12px 0 14px; border-radius: var(--radius-control) 0 0 var(--radius-control); max-width: 240px; }
 .sv-open-primary span { overflow: hidden; text-overflow: ellipsis; }
 .sv-open-primary svg { width: 14px; height: 14px; flex-shrink: 0; }
 .sv-open-dropdown-wrap { position: relative; display: flex; }
 .sv-open-dropdown-toggle {
   padding: 0 10px 0 8px;
   border-left: 1px solid color-mix(in srgb, var(--text-inverse) 22%, transparent);
-  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 .sv-open-primary:hover, .sv-open-dropdown-toggle:hover { background: var(--ink-hover); }
 .sv-open-dropdown-menu {

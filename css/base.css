@@ -211,11 +211,11 @@ svg { flex-shrink: 0; }
   position: relative; display: inline-flex; align-items: center; gap: 2px;
   padding: 3px;
   background: var(--surface-2);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-lg);
 }
 .segmented-slider-pill {
   position: absolute; top: 0; left: 0; z-index: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control-lg);
   background: var(--surface);
   box-shadow: var(--shadow-2);
   pointer-events: none;

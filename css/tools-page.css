@@ -40,12 +40,12 @@
 .grid-category-head::after { content: ''; flex: 1; height: 1px; margin-left: 4px; background: linear-gradient(90deg, var(--line), transparent); }
 .category-label { font-size: 19px; font-weight: 650; letter-spacing: -.02em; }
 
-/* Flat cards: the outline strengthens on hover without lifting the tile. */
+/* Soft cards with a restrained desktop tilt and a stationary touch layout. */
 .tools-page .category-tools { grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 12px; align-items: stretch; }
 .tools-page .tool-card:has(.tool-card-flag, .tool-card-badge) .tool-card-info { padding-right: 52px; }
 .tools-page .tool-card {
   isolation: isolate; overflow: hidden;
-  padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-md);
+  padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-md);
   background: var(--surface); box-shadow: none;
   transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s var(--tp-glide), outline-color 180ms ease;
 }
@@ -54,12 +54,12 @@
   background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), color-mix(in srgb, var(--ink) 6%, transparent), transparent 70%);
   transition: opacity .3s ease, outline-color 180ms ease;
 }
-.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line-control); }
+.tools-page .tool-card:hover { background: var(--surface); border-color: var(--line); }
 .tools-page .tool-card:hover::before { opacity: 1; }
 .tools-page .tool-card:active { transform: scale(.985); transition-duration: .1s; }
 .tools-page .tool-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tools-page .tool-card-icon {
-  width: 42px; height: 42px; border-radius: var(--radius-control);
+  width: 36px; height: 36px; border-radius: var(--radius-control);
   background: transparent; border: 1px solid var(--line-strong); color: var(--text);
   transition: background-color .2s ease, color .2s ease, border-color .2s ease, transform .35s cubic-bezier(.22, 1, .36, 1), outline-color 180ms ease;
 }
@@ -74,7 +74,7 @@
   .tools-page .grid-category.is-in .grid-category-head { animation: tp-rise .6s var(--tp-glide) both; }
   .tools-page .grid-category.is-in .grid-category-head::after { animation: tp-rule .9s var(--tp-glide) .1s both; transform-origin: 0 50%; }
   .tools-page .grid-category.is-in .category-blurb { animation: tp-rise .6s var(--tp-glide) .05s both; }
-  .tools-page .grid-category.is-in .tool-card { animation: tp-card .62s var(--tp-glide) both; animation-delay: calc(min(var(--i, 0), 14) * 32ms + 80ms); }
+  .tools-page .grid-category.is-in .tool-card { animation: tp-card .62s var(--tp-glide) backwards; animation-delay: calc(min(var(--i, 0), 14) * 32ms + 80ms); }
   .tools-page #tool-grid.is-searching .grid-category.is-in .tool-card { animation-duration: .42s; animation-delay: calc(min(var(--i, 0), 14) * 22ms); }
 }
 @keyframes tp-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -88,3 +88,16 @@
 .kl-out-text { max-width: 420px; margin: 0; color: var(--text-2); animation: tp-rise .6s cubic-bezier(.22, 1, .36, 1) .1s both; }
 .kl-out-btn { margin-top: 12px; animation: tp-rise .6s cubic-bezier(.22, 1, .36, 1) .14s both; }
 .tool-card-ext { position: absolute; top: 12px; right: 12px; width: 14px; height: 14px; color: var(--text-3); }
+
+/* Pointer tilt is confined to desktop tiles; presses and arrival motion remain independent. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tools-page .tool-card:hover {
+    transform: perspective(900px) translateY(-2px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(1.012);
+    box-shadow: 0 8px 20px -12px color-mix(in srgb, var(--text) 28%, transparent);
+    outline-color: transparent;
+    z-index: 2;
+  }
+  .tools-page .tool-card:active { transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) scale(.985); }
+}
+.tools-page .tool-card:hover { outline-color: transparent; }
+.tools-page .tool-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

@@ -224,7 +224,7 @@
 .mind-desk { min-height: 132px; background: linear-gradient(180deg, var(--c-soft), var(--surface) 75%); }
 .mind-desk-items { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; }
 .mind-desk-items i, .mind-desk-items em {
-  max-width: 100%; padding: 2px 8px; border-radius: 999px; font-style: normal; font-size: 12px; line-height: 18px;
+  max-width: 100%; padding: 2px 8px; border-radius: var(--radius-control-lg); font-style: normal; font-size: 12px; line-height: 18px;
   background: var(--c-soft, var(--surface-2)); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .mind-desk-items em { background: var(--surface-2); color: var(--text-3); }
@@ -390,7 +390,7 @@
      layouts never needs a layout pass, and entrance and hover transforms never shift it. */
   position: absolute; left: 0; top: 0; translate: calc(var(--mx) * 1cqw - 50%) calc(var(--my) * 1cqh - 50%);
   display: inline-flex; align-items: center; gap: 7px; max-width: 180px; padding: 5px 11px 5px 5px;
-  border: 1px solid var(--c-line); border-radius: 999px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--c-line); border-radius: var(--radius-control-lg); background: var(--surface); color: var(--text);
   box-shadow: var(--shadow-1); text-align: left;
   transition: translate .7s var(--mind-glide), opacity .5s var(--mind-ease), transform .5s var(--mind-glide), box-shadow .3s ease, outline-color 180ms ease;
 }
@@ -634,7 +634,7 @@ body.mind-boxing { user-select: none; -webkit-user-select: none; }
 .mind-selbar {
   position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 70;
   display: flex; align-items: center; gap: 4px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
-  padding: 6px 6px 6px 16px; border-radius: 999px; background: var(--ink); color: var(--text-inverse);
+  padding: 6px 6px 6px 16px; border-radius: var(--radius-control-lg); background: var(--ink); color: var(--text-inverse);
   box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .45);
   translate: -50% 16px; opacity: 0; transition: translate .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
 }

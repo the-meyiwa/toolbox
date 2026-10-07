@@ -101,5 +101,5 @@ let lit = false;
 export function installToolCardLight(grid) {
   if (lit || !grid) return;
   lit = true;
-  pointerLight(grid, '.tool-card', '');
+  pointerLight(grid, '.tool-card', '.tool-card', 3);
 }
