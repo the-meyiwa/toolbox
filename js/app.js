@@ -152,6 +152,7 @@ export const LONG_CONTENT_TOOL_IDS = new Set([
 
 /* Tools that bring their own full-screen chrome: no panel around them. */
 const BARE_TOOL_IDS = new Set([
+  'video-editor',
   'assistant', 'code-playground', 'container-planner', 'mail', 'messaging', 'calendar',
   'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'spotify', '3d-lab', 'mind', 'study', 'code-tutor',
 ]);
@@ -166,6 +167,7 @@ const WIDE_TOOL_IDS = new Set([
 ]);
 /* Tools whose content should stretch to fill the panel's height. */
 const FILL_TOOL_IDS = new Set([
+  'video-editor',
   'flowchart', 'architecture-editor', 'uml-diagram', 'logic-lab', 'algorithm-lab', 'pdf-editor',
   'watermark-remover', 'data-bot', 'video-player', 'calculator', 'timer',
   'assistant', 'container-planner', 'scribe', 'ledger', 'podium', '3d-lab', 'study', 'code-tutor',
