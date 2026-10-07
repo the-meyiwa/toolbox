@@ -198,7 +198,7 @@ export class ConversationStore {
 
   /** Stores the messages of a conversation (creating it if needed). */
   put(conv, messages) {
-    if (this.key !== storageKey()) return;
+    if (this.key !== storageKey() || this.deleted?.includes(conv.id)) return;
     let c = this.conversations.find(x => x.id === conv.id);
     if (!c) { c = conv; this.conversations.unshift(c); }
     c.messages = messages.map(compactMessage);

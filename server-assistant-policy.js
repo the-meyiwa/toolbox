@@ -12,8 +12,11 @@ const owners = ['meyigbenee@gmail.com','meyigbenee@icloud.com','laoluwaabiodun1@
 
 // Match only the identity returned by server-side session verification.
 export function accountAssistantProviders(user) {
-  return usesAutomaticAssistant(user)
-    ? ['openai', 'gemini'] : null;
+  const models = accountAssistantModels(user);
+  return models ? Object.keys(models) : null;
+}
+export function accountAssistantModels(user) {
+  return usesAutomaticAssistant(user) ? {openai:'gpt-5-mini',gemini:'gemini-3.8-flash'} : null;
 }
 
 export function isComplexTask(payload) {

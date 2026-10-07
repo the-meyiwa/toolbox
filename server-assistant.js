@@ -1,4 +1,4 @@
-import { accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
+import { accountAssistantModels, accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -250,7 +250,7 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   if (plain) return body;
   if (provider.id === 'gemini') {
     // Gemini takes either reasoning_effort or a thinking_config, not both.
-    body.reasoning_effort = mode === 'reasoning' ? 'high' : (wantsNone(provider, mode) && !low ? 'none' : 'low');
+    body.reasoning_effort = mode === 'reasoning' ? 'high' : (wantsNone(provider, mode) && !low && model !== 'gemini-3.8-flash' ? 'none' : 'low');
   } else if (provider.id === 'openai') {
     body.reasoning_effort = mode === 'reasoning' ? 'high' : (mode === 'fast' || mode === 'quick') ? 'minimal' : 'low';
   } else if (provider.id === 'groq' && /gpt-oss/.test(model)) {
@@ -427,11 +427,11 @@ function candidatesFor(payload, bytes) {
   const needsVision = hasImages(payload.messages);
   const tools = Boolean(payload.tools?.length);
   let ids = ORDER[mode].slice();
-  if (payload.policy?.allowedProviders) ids = ids.filter(id => payload.policy.allowedProviders.includes(id));
+  if (payload.policy?.allowedProviders) ids = payload.policy.allowedProviders.slice();
   // A user-selected provider stays fixed. The provider that answered an earlier
   // step is only an affinity hint: tool follow-ups still need working fallbacks.
   if (payload.provider && ids.includes(payload.provider)) ids = [payload.provider];
-  else if (payload.policy?.owner && process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK === '0') ids = ids.filter(id => PROVIDERS.find(p => p.id === id)?.key()).slice(0, 1);
+  else if (!payload.policy?.allowedProviders && payload.policy?.owner && process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK === '0') ids = ids.filter(id => PROVIDERS.find(p => p.id === id)?.key()).slice(0, 1);
   else if (payload.preferredProvider && ids.includes(payload.preferredProvider)) ids = [payload.preferredProvider, ...ids.filter(id => id !== payload.preferredProvider)];
   const all = [];
   const skipped = [];
@@ -439,11 +439,11 @@ function candidatesFor(payload, bytes) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) continue;
     if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) continue;
-    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
+    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || (needsVision && !payload.policy.allowedProviders))) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
     const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
-    const models = selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : payload.policy?.allowedProviders ? provider.models().filter(model => !/lite/i.test(model)) : mode === 'light' && provider.lightModels ? provider.lightModels()
+    const models = payload.policy?.accountModels?.[id] ? [payload.policy.accountModels[id]] : selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
       const why = cooling(provider, model, tools, bytes);
@@ -498,7 +498,8 @@ async function diagnose(request, response) {
     const allowed = accountAssistantProviders(diagnosticUser);
     if (allowed && !allowed.includes(provider.id)) continue;
     if (!provider.key()) { results.push({ provider: provider.id, configured: false }); continue; }
-    for (const model of [...new Set(provider.models())]) {
+    const pinnedModel = accountAssistantModels(diagnosticUser)?.[provider.id];
+    for (const model of pinnedModel ? [pinnedModel] : [...new Set(provider.models())]) {
       for (const withTools of [false, true]) {
         jobs.push((async () => {
           const started = Date.now();
@@ -625,7 +626,7 @@ export async function handleAssistantGateway(request, response, url) {
   let privileges;
   try { privileges=await assistantPrivileges(user,request); }
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
-  payload.policy={...privileges,allowedProviders:accountAssistantProviders(user),complex:isComplexTask(payload)};
+  payload.policy={...privileges,allowedProviders:accountAssistantProviders(user),accountModels:accountAssistantModels(user),complex:isComplexTask(payload)};
   if(payload.policy.allowedProviders||(!privileges.owner&&!privileges.trusted)) {delete payload.provider;delete payload.preferredProvider;delete payload.model;}
   if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.

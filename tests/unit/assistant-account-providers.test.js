@@ -6,16 +6,17 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = 'service';
 for (const id of ['OPENAI','GEMINI','GROQ','OPENROUTER','DEEPSEEK']) process.env[id + '_API_KEY'] = 'offline-key';
 const {handleAssistantGateway} = await import('../../server-assistant.js');
 const {accountAssistantProviders, reserveProviderCall, reserveLegacyFreeCall} = await import('../../server-assistant-policy.js');
-let email = 'meyigbenee@icloud.com', unavailable = false, legacy = false, blockGemini = false;
+let email = 'meyigbenee@icloud.com', unavailable = false, legacy = false, blockOpenai = false, failOpenai = false;
 let upstream = [], reservations = [];
 globalThis.fetch = async (url, options = {}) => {
   const body = JSON.parse(options.body || '{}');
   if (String(url).endsWith('/auth/v1/user')) return Response.json({id:'00000000-0000-4000-8000-000000000001', email, email_confirmed_at:'2026-01-01'});
-  if (String(url).endsWith('/my_assistant_access')) return legacy ? Response.json({}, {status:404}) : Response.json({owner:true, trusted:false, model:'gpt-5-mini'});
-  if (String(url).endsWith('/assistant_reserve_provider')) { reservations.push(body.p_provider); return Response.json(!unavailable && !(blockGemini && body.p_provider === 'gemini')); }
+  if (String(url).endsWith('/my_assistant_access')) return legacy ? Response.json({}, {status:404}) : Response.json({owner:true, trusted:false, model:'gpt-4.1-nano'});
+  if (String(url).endsWith('/assistant_reserve_provider')) { reservations.push(body.p_provider); return Response.json(!unavailable && !(blockOpenai && body.p_provider === 'openai')); }
   if (String(url).endsWith('/toolbox_assistant_quota')) return Response.json({allowed:true, reservationId:body.p_reservation_id, summary:{requestsUsed:1}});
   if (String(url).endsWith('/toolbox_assistant_quota_settle')) return Response.json(true);
   upstream.push({url:String(url), body});
+  if (failOpenai && String(url).includes('api.openai.com')) return Response.json({error:{message:'Temporarily unavailable'}},{status:503});
   return new Response('data: {"choices":[{"delta":{"content":"Answer"}}]}\n\ndata: [DONE]\n\n', {headers:{'Content-Type':'text/event-stream'}});
 };
 let token = 0;
@@ -37,15 +38,31 @@ test('account warm-up opens connections only to OpenAI and Gemini', async () => 
 });
 test('restricted account uses only direct OpenAI/Gemini for every lane and stale provider preference', async () => {
   for (const mode of ['light','quick','fast','auto','reasoning','code']) {
-    const result = await chat({mode,provider:'groq',preferredProvider:'openrouter',model:'deepseek-chat',policy:{allowedProviders:['groq']}});
+    const result = await chat({mode,provider:'groq',preferredProvider:'gemini',model:'deepseek-chat',policy:{allowedProviders:['groq'],accountModels:{openai:'gpt-4.1-nano'}}});
     assert.match(result.output,/Answer/);
     assert.ok(upstream.length);
     assert.ok(upstream.every(p => /generativelanguage.googleapis.com|api.openai.com/.test(p.url)));
     assert.ok(upstream.every(p => !/lite|nano/.test(p.body.model)));
+    assert.match(upstream[0].url,/api.openai.com/);
+    assert.equal(upstream[0].body.model,'gpt-5-mini');
     assert.ok(reservations.every(id => ['openai','gemini'].includes(id)));
   }
   assert.match((await chat({provider:'openai',model:'gpt-4.1-nano'})).output,/Answer/);
-  assert.equal(upstream[0].body.model,'gemini-flash-latest', 'manual model preferences are ignored for the automatic account');
+  assert.equal(upstream[0].body.model,'gpt-5-mini', 'manual and shared model preferences cannot override the account model');
+});
+test('image requests prioritize OpenAI when they fit the existing paid payload limit', async () => {
+  assert.match((await call('chat',{messages:[{role:'user',content:[{type:'text',text:'Describe this image'},{type:'image_url',image_url:{url:'data:image/png;base64,aGVsbG8='}}]}]})).output,/Answer/);
+  assert.match(upstream[0].url,/api.openai.com/);
+  assert.equal(upstream[0].body.model,'gpt-5-mini');
+});
+test('other owner accounts retain their existing provider order and models', async () => {
+  email = 'meyigbenee@gmail.com';
+  try {
+    assert.match((await chat({mode:'quick'})).output,/Answer/);
+    assert.match(upstream[0].url,/api.groq.com/);
+    assert.match((await chat({provider:'gemini'})).output,/Answer/);
+    assert.equal(upstream[0].body.model,'gemini-flash-latest');
+  } finally { email = 'meyigbenee@icloud.com'; }
 });
 test('account has no model selection permission while other owners retain their pickers', async () => {
   const restricted = JSON.parse((await call('providers')).output);
@@ -65,13 +82,17 @@ test('reservation guards reject other providers including legacy compatibility w
     assert.equal(await reserveLegacyFreeCall(user,{},id,{owner:true}),false);
   }
 });
-test('automatic routing falls back from Gemini to OpenAI even for a simple greeting', async () => {
-  blockGemini = true;
-  assert.match((await chat({provider:'groq'})).output,/Answer/);
+test('account falls back only to Gemini 3.8 Flash after OpenAI is unavailable', async () => {
+  blockOpenai = true;
+  process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK='0';
+  assert.match((await chat({mode:'quick',provider:'groq'})).output,/Answer/);
   assert.ok(upstream.length);
-  assert.ok(upstream.every(p => p.url.includes('api.openai.com')));
-  assert.equal(upstream[0].body.model,'gpt-5-mini');
-  blockGemini = false;
+  assert.ok(upstream.every(p => p.url.includes('generativelanguage.googleapis.com')));
+  assert.equal(upstream[0].body.model,'gemini-3.8-flash');
+  assert.equal(upstream[0].body.reasoning_effort,'low');
+  assert.deepEqual(reservations,['openai','gemini']);
+  blockOpenai = false;
+  delete process.env.ASSISTANT_ALLOW_CROSS_PROVIDER_FALLBACK;
 });
 test('exhausted allowed providers fail closed instead of using another provider', async () => {
   unavailable = true;
@@ -85,5 +106,14 @@ test('missing policy migration still limits compatibility routing to Gemini', as
   legacy = true;
   assert.match((await chat({provider:'deepseek'})).output,/Answer/);
   assert.ok(upstream.every(p => p.url.includes('generativelanguage.googleapis.com')));
+  assert.equal(upstream[0].body.model,'gemini-3.8-flash');
   legacy = false;
+});
+test('an upstream OpenAI failure falls through sequentially to the pinned Gemini model', async () => {
+  failOpenai = true;
+  try {
+    assert.match((await chat({mode:'code'})).output,/Answer/);
+    assert.deepEqual(upstream.map(p=>p.body.model),['gpt-5-mini','gemini-3.8-flash']);
+    assert.deepEqual(reservations,['openai','gemini']);
+  } finally { failOpenai = false; }
 });

@@ -153,6 +153,16 @@ try {
   await waitFor(`window.__requests.length===${editStart+3}`);
   await evaluate(`window.__requests[${editStart+2}].resolve(window.__complete('Edited answer.'))`);
   await waitFor(`document.querySelector('.ast-thread').textContent.includes('Edited answer.')&&document.querySelector('.ast-send').dataset.act!=='stop'`);
+  const deleteStart=await evaluate('window.__requests.length');
+  await submit('This pending conversation will be deleted.');
+  await waitFor(`window.__requests.length===${deleteStart+1}`);
+  await evaluate(`window.__deletedChat=document.querySelector('.ast-conv.is-active').dataset.id;document.querySelector('.ast-conv.is-active [data-act=conv-menu]').click();`);
+  await evaluate(`[...document.querySelectorAll('#toolbox-context-menu [role=menuitem]')].find(button=>button.textContent.trim()==='Delete').click()`);
+  await waitFor(`!!document.querySelector('.custom-dialog-confirm')`);
+  await evaluate(`document.querySelector('.custom-dialog-confirm').click()`);
+  await waitFor(`!document.querySelector('.ast-conv[data-id="'+window.__deletedChat+'"]')`);
+  await evaluate(`window.__requests[${deleteStart}].reject(new DOMException('Stopped','AbortError'))`); await delay(120);
+  assert.equal(await evaluate(`!!document.querySelector('.ast-conv[data-id="'+window.__deletedChat+'"]')`),false,'a late cancelled reply cannot resurrect a deleted chat');
   await evaluate(`window.__assistant.destroy()`);
   assert.deepEqual(errors, []);
   console.log('PASS: startup, response completion, Stop, mode menu bounds/scroll/keyboard/focus, attachment account isolation, file picker cleanup, 320/390/768px light/dark. Timings:', { ...cold, terminalMs: Math.round(terminalMs) });
