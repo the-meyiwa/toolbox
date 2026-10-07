@@ -98,3 +98,24 @@ test('The browser accepts a complete final SSE event without a trailing newline'
   const result=await readTurn(new Response('data: {"choices":[{"delta":{"content":"Finished."},"finish_reason":"stop"}]}'),{ onText:noop,onThinking:noop,onProvider:noop });
   assert.equal(result.text,'Finished.'); assert.equal(result.finish,'stop');
 });
+
+test('A DONE event completes immediately even when the transport stays open', { timeout: 2000 }, async () => {
+  let cancelled = false;
+  const body = new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(first + 'data: [DONE]\n\n')); }, cancel() { cancelled = true; } });
+  const result = await readTurn(new Response(body), { onText: noop, onThinking: noop, onProvider: noop });
+  assert.equal(result.text, 'A useful reply');
+  assert.equal(cancelled, true, 'completed streams release their connection');
+});
+
+test('Stop unblocks a pending stream read and does not emit held-back text', { timeout: 2000 }, async () => {
+  let cancelled = false, tokens = '';
+  const body = new ReadableStream({ start(controller) { controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Partial <th"}}]}\n\n')); }, cancel() { cancelled = true; } });
+  const abort = new AbortController();
+  const reading = readTurn(new Response(body), { onText: t => { tokens += t; }, onThinking: noop, onProvider: noop, signal: abort.signal });
+  await delay(10);
+  abort.abort();
+  const result = await reading;
+  assert.equal(result.text, 'Partial ');
+  assert.equal(tokens, 'Partial ');
+  assert.equal(cancelled, true);
+});

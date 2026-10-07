@@ -1739,6 +1739,8 @@ function mountAssistant(container, state) {
   const titling = new Set();
   async function nameChat(targetConv, targetMessages, turnId) {
     if (titling.has(targetConv.id)) return;
+    const titleOwner = getCurrentUser()?.id;
+    const titleStoreKey = store.key;
     titling.add(targetConv.id);
     try {
       const said = targetMessages.filter(m => m.role === 'user' || m.role === 'assistant').slice(0, 4)
@@ -1753,6 +1755,7 @@ function mountAssistant(container, state) {
         mode: 'quick',
         turnId,
       });
+      if (getCurrentUser()?.id !== titleOwner || store.key !== titleStoreKey) return;
       const title = String(res?.text || '').split('\n').find(l => l.trim())?.replace(/^["'“”‘’*#\s]+|["'“”‘’*.\s]+$/g, '').replace(/^(title|name)\s*:\s*/i, '').trim().slice(0, 70);
       if (!title || title.length < 3) return;
       if (store.setAiTitle(targetConv.id, title)) {
@@ -1787,7 +1790,8 @@ function mountAssistant(container, state) {
     const msg = { id: newId('m'), turnId: userMsg.turnId, role: 'assistant', content: '', segments: [], toolResults: [], status: 'streaming', timestamp: Date.now() };
     const view = new TurnView(msg, { live: true });
     const abort = new AbortController();
-    running = { conv: targetConv, msg, view, abort };
+    const activeTurn = { conv: targetConv, msg, view, abort };
+    running = activeTurn;
     inflightChats.set(targetConv.id, Date.now());
     targetMessages.push(msg);
     if (conv === targetConv) { thread.appendChild(view.el); scrollToBottom(true); }
@@ -1850,7 +1854,7 @@ function mountAssistant(container, state) {
       msg.ms = Date.now() - started;
       msg.content = cleanReplyText(msg.content || '');
       view.finish();
-      running = null;
+      if (running === activeTurn) running = null;
       if (getCurrentUser()?.id === turnOwner && store.key === storeKey) persist(targetConv, targetMessages);
       if (conv === targetConv) { updateComposerState(); onContent(); }
       renderConvList();

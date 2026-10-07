@@ -21,6 +21,7 @@ import { ownerContext } from './assistant/owner-profile.js';
 import { getCurrentUser } from './supabase.js';
 import { ASSISTANT_TOOL_DECLARATIONS, executeAssistantTool } from './assistant-tools.js';
 import { scheduleToolCalls } from './assistant/tool-scheduler.js';
+import { waitForWork } from './assistant/async-work.js';
 import { EXTRA_TOOL_DECLARATIONS, EXTRA_TOOL_NAMES, executeExtraTool } from './assistant/extra-tools.js';
 import { BROWSER_TOOL_DECLARATIONS, BROWSER_TOOL_NAMES, executeBrowserTool } from './assistant/browser-agent.js';
 
@@ -827,7 +828,8 @@ function withinMs(promise, ms) {
 
 /** Loads what the first message would otherwise wait for (called when the Assistant opens). */
 export function prewarmAssistant() {
-  entityHints('aspirin').catch(() => {});
+  // Warm schemas without downloading the compound database for every chat opening.
+  defaultToolList();
 }
 
 /** The recent conversation as plain text turns: what the no-tool lanes send instead of the full history. */
@@ -859,6 +861,7 @@ export async function streamChatCompletion({
   maxSteps = null,
   provider = null,
 }) {
+  if (signal?.aborted) throw new DOMException('The reply was stopped.', 'AbortError');
   const selectedMode = AI_MODES[mode] ? mode : getActiveAiMode();
   const isRealBrowser = typeof window !== 'undefined' && Boolean(window.location?.hostname);
   if (!isRealBrowser) {
@@ -914,6 +917,12 @@ export async function streamChatCompletion({
   // Small talk ("hello", "thanks") is a light turn: short prompt, no tools, one capped step on
   // the fastest, cheapest models (the server re-checks the text before honouring it).
   const light = lane === 'light';
+  // Independent preparation starts together; an attachment does not wait behind
+  // optional hints or the introductory snapshot before its decoder can load.
+  const recentFiles = [...new Set([currentFile, ...history.filter(m => m.role === 'user').slice(-2).flatMap(m => [m.fileData, ...(Array.isArray(m.moreFiles) ? m.moreFiles : [])])].filter(Boolean))];
+  const filesReady = Promise.all(recentFiles.flatMap(f => [preparePdf(f).catch(() => {}), prepareOffice(f).catch(() => {})]));
+  const lifeReady = scope === 'global' && typeof lastUserText === 'string' && INTRO_PATTERN.test(lastUserText)
+    ? withinMs(gatherLifeContext(), 250).catch(() => null) : Promise.resolve(null);
   let entities = null;
   if (scope === 'global' && typeof lastUserText === 'string' && !light) {
     // Hints are a nicety: the first message of a session must not wait for the compound table
@@ -934,9 +943,8 @@ export async function streamChatCompletion({
   if (lane === 'quick' && entities?.hint) { route.groups.add('science'); escalate('focused', 'names a compound or element'); }
   // A greeting or "what can you do" gets a snapshot of their things, so the answer is about them.
   let lifeBlock = '';
-  if (scope === 'global' && typeof lastUserText === 'string' && INTRO_PATTERN.test(lastUserText)) {
-    try { const life = await withinMs(gatherLifeContext(), 250); lifeBlock = life ? `\n${contextBlock(life)}\n${INTRO_VOICE}\n` : ''; } catch { lifeBlock = ''; }
-  }
+  const life = await lifeReady;
+  lifeBlock = life ? `\n${contextBlock(life)}\n${INTRO_VOICE}\n` : '';
   // Tools: a caller-supplied list as is; otherwise the core set plus the groups this conversation needs.
   const fullList = toolDeclarations ? buildToolList(toolDeclarations) : defaultToolList();
   const byName = new Map(fullList.map(t => [t.function.name, t]));
@@ -962,8 +970,8 @@ export async function streamChatCompletion({
     : `${systemInstruction || ''}\n${environment}`);
   const system = systemFor();
   // Read attached PDFs (last two user messages) before building the request.
-  const recentFiles = [currentFile, ...history.filter(m => m.role === 'user').slice(-2).flatMap(m => [m.fileData, ...(Array.isArray(m.moreFiles) ? m.moreFiles : [])])].filter(Boolean);
-  await Promise.all(recentFiles.flatMap(f => [preparePdf(f).catch(() => {}), prepareOffice(f).catch(() => {})]));
+  await waitForWork(filesReady, signal);
+  if (signal?.aborted) throw new DOMException('The reply was stopped.', 'AbortError');
   const messages = buildMessages(history, currentFile, system);
   const chosenProvider = provider || getPreferredProvider() || undefined;
   let sticky = undefined;
@@ -992,7 +1000,7 @@ export async function streamChatCompletion({
       } catch (err) {
         if (attempt >= 2 || shown || !transient(err)) throw err;
         onStatus({ type: 'retrying', attempt: attempt + 1 });
-        await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+        await waitForWork(new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1))), signal);
         if (signal?.aborted) throw err;
       }
     }

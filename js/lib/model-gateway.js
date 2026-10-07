@@ -76,6 +76,9 @@ export async function openGateway(body, signal) {
  */
 export async function readTurn(res, { onText, onThinking, onProvider, signal }) {
   const reader = res.body.getReader();
+  const cancel = () => { try { Promise.resolve(reader.cancel()).catch(() => {}); } catch { /* closed */ } };
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (signal?.aborted) cancel();
   const decoder = new TextDecoder();
   let buffer = '';
   let event = 'message';
@@ -154,20 +157,23 @@ export async function readTurn(res, { onText, onThinking, onProvider, signal }) 
     for (;;) {
       if (signal?.aborted) break;
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done || signal?.aborted) break;
       buffer += decoder.decode(value, { stream: true });
       let nl;
-      while ((nl = buffer.indexOf('\n')) !== -1) {
+      while (!completed && (nl = buffer.indexOf('\n')) !== -1) {
         const line = buffer.slice(0, nl);
         buffer = buffer.slice(nl + 1);
         lineReceived(line);
       }
+      if (completed) break;
     }
-    if (buffer) lineReceived(buffer + decoder.decode());
+    if (buffer && !completed && !signal?.aborted) lineReceived(buffer + decoder.decode());
   } finally {
+    signal?.removeEventListener('abort', cancel);
+    cancel();
     try { reader.releaseLock(); } catch { /* already released */ }
   }
-  if (pending) {
+  if (pending && !signal?.aborted) {
     if (inThought) { thinking += pending; onThinking(pending); } else { text += pending; onText(pending); }
   }
   if (!provider && !text && !thinking && !calls.length && !signal?.aborted) {

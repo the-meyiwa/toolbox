@@ -1,0 +1,53 @@
+import WebSocket from 'ws';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+const port = process.env.MOBILE_CDP_PORT || 9237;
+const base = process.env.MOBILE_BASE_URL || 'http://127.0.0.1:3001';
+const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json();
+const socket = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(resolve => socket.once('open', resolve));
+let counter = 0; const pending = new Map(), errors = [];
+socket.on('message', bytes => { const message = JSON.parse(bytes); if (message.id) { const p = pending.get(message.id); pending.delete(message.id); message.error ? p.reject(new Error(message.error.message)) : p.resolve(message.result); } else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text); });
+const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++counter; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
+const evaluate = async expression => { const r = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text); return r.result.value; };
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const waitFor = async expression => { for (let i = 0; i < 200; i++) { if (await evaluate(expression)) return; await delay(50); } throw new Error(`Timed out: ${expression}`); };
+const submit = async text => evaluate(`document.querySelector('.ast-input').value=${JSON.stringify(text)};document.querySelector('.ast-input').dispatchEvent(new Event('input'));document.querySelector('.ast-composer').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));`);
+try {
+  await call('Runtime.enable'); await call('Page.enable'); await call('Page.bringToFront');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await call('Page.navigate', { url: `${base}/tests/fixtures/assistant-performance.html` });
+  await waitFor('window.__assistantReady && !!document.querySelector(".ast-composer")');
+  await delay(1600);
+  const cold = await evaluate(`({readyMs:window.__readyMs,compoundDownloads:performance.getEntriesByType('resource').filter(r=>r.name.includes('compounds-dataset')).length})`);
+  assert.equal(cold.compoundDownloads, 0, 'opening an idle Assistant does not fetch the compound database');
+  await submit('Write a short poem about rain.');
+  await waitFor('window.__requests.length === 1');
+  await evaluate(`document.querySelector('[data-act=new]').click()`);
+  await submit('Write a short poem about sunlight.');
+  await waitFor('window.__requests.length === 2');
+  assert.equal(await evaluate('window.__requests[0].signal.aborted'), true);
+  await evaluate(`window.__requests[0].reject(new DOMException('Stopped','AbortError'))`);
+  await delay(100);
+  assert.equal(await evaluate(`document.querySelector('.ast-send').dataset.act`), 'stop', 'a late old turn cannot clear the new turn state');
+  const terminalMs = await evaluate(`(async()=>{const start=performance.now();window.__requests[1].resolve(window.__complete('Sunlight warms the quiet garden.'));while(document.querySelector('.ast-send').dataset.act==='stop'&&performance.now()-start<2000)await new Promise(r=>setTimeout(r,10));return performance.now()-start;})()`);
+  assert.ok(terminalMs < 1500, `DONE must finish without transport EOF (${terminalMs}ms)`);
+  assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`), /Sunlight warms/);
+  await submit('Write one more poem about the moon.');
+  await waitFor('window.__requests.length === 3');
+  await evaluate(String.raw`window.__streamCancelled=false;window.__requests[2].resolve(new Response(new ReadableStream({start(c){c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Moonlight falls softly."}}]}\n\n'));},cancel(){window.__streamCancelled=true;}}),{headers:{'content-type':'text/event-stream'}}));`);
+  await waitFor(`document.querySelector('.ast-thread').textContent.includes('Moonlight falls softly.')`);
+  await evaluate(`document.querySelector('.ast-send').click()`);
+  await waitFor(`window.__streamCancelled && document.querySelector('.ast-send').dataset.act !== 'stop'`);
+  assert.match(await evaluate(`document.querySelector('.ast-thread').textContent`), /Stopped/);
+  await fs.mkdir('.chrome/assistant-audit', { recursive: true });
+  for (const width of [320, 390, 768]) for (const theme of ['light', 'dark']) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+    await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await delay(120);
+    assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `${width}px ${theme} overflow`);
+    const { data } = await call('Page.captureScreenshot', { format: 'png' });
+    await fs.writeFile(`.chrome/assistant-audit/${width}-${theme}.png`, Buffer.from(data, 'base64'));
+  }
+  assert.deepEqual(errors, []);
+  console.log('PASS: idle startup avoids compound downloads; late cancelled turn preserves new turn; DONE without EOF; Stop on stalled stream; 320/390/768px light/dark. Timings:', { ...cold, terminalMs: Math.round(terminalMs) });
+} finally { socket.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`); }
