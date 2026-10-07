@@ -970,6 +970,7 @@ function mountAssistant(container, state) {
     ta.setSelectionRange(ta.value.length, ta.value.length);
     const cancel = () => turnEl.replaceWith(userView(m));
     const send = () => {
+      if (running || !turnEl.isConnected) return;
       const text = ta.value.trim();
       if (!text) return;
       const idx = messages.indexOf(m);
@@ -1478,6 +1479,7 @@ function mountAssistant(container, state) {
   function updateComposerState() {
     const signedIn = Boolean(getCurrentUser());
     const busy = Boolean(running && running.conv === conv);
+    root.querySelectorAll('[data-act="edit-send"]').forEach(button => { button.disabled = busy; });
     const canSend = signedIn && (input.value.trim() || attachments.length);
     root.classList.toggle('is-busy', busy);
     input.disabled = !signedIn;
@@ -1545,6 +1547,7 @@ function mountAssistant(container, state) {
       try {
         const att = await readAttachment(file);
         if (!active()) { progress.fail(); break; }
+        if (attachments.length >= 10) { progress.fail(); tbAlert('You can attach up to 10 files in one message.', 'Attachment'); break; }
         progress.processing('Preparing '+file.name);
         if (!att.isText && attachments.filter(a => !a.isText).length >= MAX_BINARY_FILES) {
           progress.fail();tbAlert(`You can send up to ${MAX_BINARY_FILES} images or documents in one message. Text and code files can be added on top.`, 'Attachment');
