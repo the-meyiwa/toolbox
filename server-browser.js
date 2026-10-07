@@ -142,7 +142,7 @@ async function launchLocal() {
     '--disable-features=Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions',
     `--window-size=${VIEW.width},${VIEW.height}`,
   ];
-  if (process.getuid?.() === 0) args.push('--no-sandbox');
+  if (process.getuid?.() === 0 || (process.env.NODE_ENV === 'test' && process.env.BROWSER_TEST_NO_SANDBOX === '1')) args.push('--no-sandbox');
   const proc = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
   const url = await new Promise((resolve, reject) => {
     let buf = '';

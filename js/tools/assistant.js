@@ -1343,7 +1343,7 @@ function mountAssistant(container, state) {
       el.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.4 4.8.8.8 1.1 1.5 1.1 2.7V18h5v-1.5c0-1.2.3-1.9 1.1-2.7C16.8 12.6 18 11.2 18 9a6 6 0 0 0-6-6Z"/><path d="M10 21h4"/></svg><span><strong>Remembered</strong> ${what}</span><button type="button" class="ast-learned-undo">Undo</button>`;
       el.querySelector('button').addEventListener('click', async () => {
         const { unlearn } = await import('../lib/assistant/learner.js');
-        unlearn(list.map(l => l.id));
+        await unlearn(list.map(l => l.id));
         this.msg.learned = [];
         el.classList.add('is-gone');
         setTimeout(() => el.remove(), 220);

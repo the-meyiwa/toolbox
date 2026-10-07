@@ -1,3 +1,5 @@
+import { afterMindCommit, withMindWrite, mindAccountKey } from '../mind-store.js';
+import { showToast } from '../../utils.js';
 /* ============================================================
    TOOLBOX — Assistant memory in Preferences → Assistant
    Shows the facts the Assistant keeps about the person (stored on
@@ -10,7 +12,6 @@ function getAssistantMemory() {
   const graph = readMind();
   return graph.entities.filter(isAssistantMemoryEntity).map(e => ({ id: e.id, text: e.content || e.name, at: e.createdAt }));
 }
-function clearAssistantMemory() { save([]); }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -24,7 +25,7 @@ function save(list) {
     const sourceIds = current ? [] : [addMindSource({ kind: 'assistant' }).id];
     upsertMindEntity({ id: fact.id, type: 'Memory', name: fact.text.slice(0, 100), content: fact.text, memoryType: 'explicit', importance: .7, properties: { origin: 'assistant' }, sourceIds, deduplicate: false });
   }
-  window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { memory: list } }));
+  afterMindCommit(() => window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { memory: list } })));
 }
 
 // Concepts the Assistant learned from the web (same storage as assistant/knowledge-library.js).
@@ -58,8 +59,15 @@ function learnedHtml() {
 
 export function renderAssistantMemory(container) {
   if (!container) return;
+  let opened, owner;
+  const commit = async fn => {
+    const originalOwner = owner;
+    try { await withMindWrite(() => { if (mindAccountKey() !== originalOwner) throw new Error('Your account changed. Reopen Preferences before editing memory.'); return fn(); }); return true; }
+    catch (error) { showToast(error.message, 'error'); return false; }
+  };
   const paint = () => {
-    const list = getAssistantMemory();
+    opened = readMind(); owner = mindAccountKey();
+    const list = opened.entities.filter(isAssistantMemoryEntity).map(e => ({ id: e.id, text: e.content || e.name }));
     container.innerHTML = `
       <div class="amem">
         <div class="amem-head">
@@ -71,7 +79,7 @@ export function renderAssistantMemory(container) {
         </div>
         <ul class="amem-list">
           ${list.length ? list.map((f, i) => `
-            <li class="amem-item" data-i="${i}">
+            <li class="amem-item" data-i="${i}" data-id="${esc(f.id)}">
               <input class="tool-input amem-text" value="${esc(f.text)}" aria-label="Remembered fact ${i + 1}" maxlength="240">
               <button type="button" class="btn btn-ghost btn-sm" data-act="del" aria-label="Delete this fact">Delete</button>
             </li>`).join('') : '<li class="amem-empty">Nothing yet.</li>'}
@@ -84,29 +92,27 @@ export function renderAssistantMemory(container) {
       </div>`;
   };
   paint();
-  container.addEventListener('click', (e) => {
+  container.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'clear') { clearAssistantMemory(); paint(); }
+    if (act === 'clear') { if (await commit(() => save([]))) paint(); }
     if (act === 'forget-concept') {
       const i = Number(e.target.closest('[data-ci]').dataset.ci);
       const list = getLearned(); list.splice(i, 1); saveLearned(list); paint();
     }
     if (act === 'clear-learned') { saveLearned([]); paint(); }
     if (act === 'del') {
-      const i = Number(e.target.closest('[data-i]').dataset.i);
-      const list = getAssistantMemory(); list.splice(i, 1); save(list); paint();
+      const id = e.target.closest('[data-id]').dataset.id;
+      if (await commit(() => forgetMindEntity(id))) paint();
     }
   });
-  container.addEventListener('change', (e) => {
+  container.addEventListener('change', async (e) => {
     const li = e.target.closest('.amem-item');
     if (!li || !e.target.classList.contains('amem-text')) return;
-    const list = getAssistantMemory();
     const text = e.target.value.trim();
-    if (text) list[Number(li.dataset.i)] = { ...list[Number(li.dataset.i)], text, at: Date.now() };
-    else list.splice(Number(li.dataset.i), 1);
-    save(list); paint();
+    const graph = opened, id = li.dataset.id;
+    if (await commit(() => text ? upsertMindEntity({ id, name: text.slice(0, 100), content: text }, { graph }) : forgetMindEntity(id))) paint();
   });
-  container.addEventListener('submit', (e) => {
+  container.addEventListener('submit', async (e) => {
     e.preventDefault();
     const input = e.target.querySelector('input[name="fact"]');
     const text = input.value.trim();
@@ -114,6 +120,6 @@ export function renderAssistantMemory(container) {
     if (/\b(password|passcode|cvv|card number|account number|bvn|nin)\b|\b\d{10,19}\b/i.test(text)) {
       input.setCustomValidity('Passwords, card, account and ID numbers are not stored.'); input.reportValidity(); input.setCustomValidity(''); return;
     }
-    const list = getAssistantMemory(); list.push({ text, at: Date.now() }); save(list); paint();
+    if (await commit(() => { const list = getAssistantMemory(); list.push({ text, at: Date.now() }); save(list); })) paint();
   });
 }

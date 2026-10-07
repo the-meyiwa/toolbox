@@ -658,3 +658,6 @@ body.mind-boxing { user-select: none; -webkit-user-select: none; }
 .mind-drop-room.is-new { color: var(--text-2); border: 1.5px dashed var(--line-strong); background: transparent; }
 .mind-drop-room.is-drop-target { background: var(--ink); color: var(--text-inverse); transform: scale(1.06); }
 @media (prefers-reduced-motion: reduce) { .mind-selbar, .mind-dropdock { transition: opacity .15s ease; } }
+.mind-recovery { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-2); color: var(--text); }
+.mind-recovery[hidden] { display: none; }
+.mind-recovery > span { flex: 1 1 200px; min-width: 0; }

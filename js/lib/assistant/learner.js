@@ -1,3 +1,4 @@
+import { afterMindCommit, withMindWrite, mindAccountKey } from '../mind-store.js';
 /* ============================================================
    TOOLBOX — Assistant: learning about the person as it goes
 
@@ -164,22 +165,22 @@ function keepThing(f, turnId) {
 }
 
 /** Files what was learned; returns what was kept (for the "Remembered" note). */
-export function applyLearned({ facts = [], style = [] } = {}, { turnId = '' } = {}) {
+function applyLearned({ facts = [], style = [] } = {}, { turnId = '' } = {}) {
   const kept = [];
   for (const f of facts) {
     const r = f.kind && f.name ? keepThing(f, turnId) : keepMemory(f.text, { replaces: f.replaces || null, turnId });
     if (r) kept.push(r);
   }
   for (const s of style) { const r = keepMemory(s, { category: 'style', turnId }); if (r) kept.push(r); }
-  if (kept.length) { try { window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { learned: kept } })); } catch { /* no window */ } }
+  if (kept.length) { try { afterMindCommit(() => window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { learned: kept } }))); } catch { /* no window */ } }
   return kept;
 }
 
 /** Takes back something just learned (the Undo on the note). */
-export function unlearn(ids = []) {
+export function unlearn(ids = []) { return withMindWrite(() => {
   for (const id of ids) if (id) { try { forgetMindEntity(id); } catch { /* already gone */ } }
-  try { window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { unlearned: ids } })); } catch { /* no window */ }
-}
+  try { afterMindCommit(() => window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { unlearned: ids } }))); } catch { /* no window */ }
+}); }
 
 /**
  * Looks back at one finished turn and keeps what lasts.
@@ -190,16 +191,17 @@ export function unlearn(ids = []) {
  *   turn        gatewayTurn (injected for tests)
  */
 export async function learnFromTurn({ userText = '', replyText = '', toolNames = [], turnId = '', turn = null, now = Date.now(), signal } = {}) {
+  const accountKey = mindAccountKey();
   const text = String(userText || '').trim();
   if (!worthLearning(text)) return [];
   if (toolNames.some(n => n === 'update_memory' || n === 'mind')) return [];
 
   // Clear sentences first: no model, no wait.
   const local = localFacts(text);
-  const kept = applyLearned({
+  const kept = await withMindWrite(() => applyLearned({
     facts: local.map(f => (f.type === 'thing' ? { text: f.text, kind: f.kind, name: f.name, favorite: f.favorite } : { text: f.text, replaces: f.replaces || '' })),
     style: [],
-  }, { turnId });
+  }, { turnId }), { accountKey });
   // Everything the sentence rules covered is done; a long or subtle message still goes to the model.
   const covered = local.length && sentences(text).length <= local.length && !STYLE.test(text);
   if (covered || !turn) return kept;
@@ -218,5 +220,5 @@ export async function learnFromTurn({ userText = '', replyText = '', toolNames =
     const r = await turn({ messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], mode: 'quick', turnId: turnId || undefined, signal });
     reply = r?.text ?? r?.content ?? (typeof r === 'string' ? r : '');
   } catch { return kept; }
-  return [...kept, ...applyLearned(parseLearned(reply), { turnId })];
+  return [...kept, ...await withMindWrite(() => applyLearned(parseLearned(reply), { turnId }), { accountKey })];
 }

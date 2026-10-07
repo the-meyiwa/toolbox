@@ -16,7 +16,7 @@
    ============================================================ */
 
 import {
-  readMind, writeMind, addMindRoom, removeMindRoom, upsertMindEntity, addMindMembership, removeMindMembership,
+  withMindWrite, pendingMindEdit, dismissPendingMindEdit, preservePendingMindForm, mindAccountKey, readMind, writeMind, addMindRoom, removeMindRoom, upsertMindEntity, addMindMembership, removeMindMembership,
   roomEntities, relateMindEntities, removeMindRelationship, forgetMindEntity, supersedeMindEntity, recallMind, reviewMindSuggestion, mindKinds, defineMindKind,
 } from '../lib/mind-store.js';
 import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-kinds.js';
@@ -90,7 +90,8 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const count = (n) => `<span class="mind-count" data-count="${n}">${n}</span>`;
 
 export default {
-  render(container) {
+  async render(container) {
+    await withMindWrite(() => {}).catch(error => showToast(error.message, 'error'));
     this.container = container; this.roomId = null; this.focusId = null; this.trail = []; this.editDesk = false; this.view = 'space'; this.query = '';
     this.formSnapshots = new WeakMap();
     this.drawn = 0; this.lastKey = null; this.returnTo = null; this.filter = 'all';
@@ -111,6 +112,7 @@ export default {
         </div>
       </header>
       <nav class="mind-path" aria-label="Mind location"></nav>
+      <aside class="mind-recovery" hidden role="status"><span>An unsaved Mind edit is available in this tab.</span><button class="mind-btn" data-action="review-recovery">Review edit</button><button class="mind-btn" data-action="dismiss-recovery">Dismiss</button></aside>
       <section class="mind-scene" aria-live="polite"></section>
     </main>`;
     this.el = {
@@ -118,6 +120,23 @@ export default {
       search: container.querySelector('[data-search]'), tally: container.querySelector('.mind-tally'), newMenu: container.querySelector('[data-new-menu]'),
     };
     this.onClick = e => this.click(e).catch(error => showToast(error.message, 'error'));
+    this.onConflict = () => { this.container.querySelector('.mind-recovery').hidden = !pendingMindEdit(); };
+    window.addEventListener('toolbox:mindconflict', this.onConflict);
+    this.onConflict();
+    this.onAccountChange = () => {
+      const key = mindAccountKey();
+      if (key === this.accountKey) return;
+      const form = this.container.querySelector('[data-entity-form]');
+      if (form?.querySelector('.mind-save-state.is-dirty')) preservePendingMindForm(this.formSnapshots.get(form) || {}, form, this.accountKey);
+      this.accountKey = key;
+      this.roomId = this.focusId = null; this.trail = []; this.query = ''; this.el.search.value = '';
+      this.container.querySelector('.mind-sheet-wrap')?.remove();
+      this.unInteract?.(); this.unInteract = installMindInteractions(this);
+      this.draw('update'); this.onConflict();
+    };
+    this.accountKey = mindAccountKey();
+    window.addEventListener('toolbox:authchange', this.onAccountChange);
+    window.addEventListener('storage', this.onAccountChange);
     this.onInput = e => {
       if (e.target.matches?.('[data-kind-input]')) this.paintKinds(e.target.closest('[data-kindpick]'));
       if (e.target === this.el.search) { this.query = e.target.value; this.draw('update'); return; }
@@ -736,6 +755,7 @@ export default {
   },
 
   async click(event) {
+    const accountKey = this.accountKey;
     const button = event.target.closest('button'); if (!button || !this.container.contains(button) || button.closest('.mind-sheet-wrap')) return;
     const d = button.dataset;
     if (d.action === 'tidy') {
@@ -754,7 +774,7 @@ export default {
       if (!item) return this.paintTidy(wrap);
       try {
         const before = readMind();
-        const said = applySuggestion(item, scope);
+        const said = await withMindWrite(() => applySuggestion(item, scope), { accountKey });
         carryOver(before, scope, item.id);
         await this.draw('update');
         const again = this.container.querySelector(`.mind-tidy-btn[data-scope="${scope.kind}:${scope.id}"]`)?.closest('.mind-tidy-wrap');
@@ -785,6 +805,21 @@ export default {
       return;
     }
     this.closeMenus();
+    if (d.action === 'review-recovery') {
+      const pending = pendingMindEdit(); if (!pending) return this.onConflict();
+      const current = readMind();
+      const changed = (pending.entities || []).filter(entity => JSON.stringify(entity) !== JSON.stringify(current.entities.find(e => e.id === entity.id)));
+      const download = await showDialog({ type: 'confirm', title: 'Keep your pending edit', message: `${changed.length} thing(s) differ from the latest Mind. The latest saved version stays in place. Download the pending graph to review your words and keep a separate copy.`, confirmText: 'Download pending edit' });
+      if (download) {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(pending, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a'); link.href = url; link.download = 'toolbox-mind-pending.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      return;
+    }
+    if (d.action === 'dismiss-recovery') {
+      if (await showDialog({ type: 'confirm', title: 'Dismiss pending edit?', message: 'Download it first if you need a separate copy. This removes the recovery copy from this tab.', confirmText: 'Dismiss', destructive: true })) { dismissPendingMindEdit(); this.onConflict(); }
+      return;
+    }
     if (d.mode) {
       // Tactile pop on the mode button while the pill glides to it.
       button.classList.remove('is-picked');
@@ -796,9 +831,9 @@ export default {
     if (d.openEntity) return this.go(() => { if (this.view === 'space' && !this.query && this.focusId && this.focusId !== d.openEntity) this.trail.push(this.focusId); this.leaveFor(d.openEntity); this.focusId = d.openEntity; }, 'in', button);
     if (d.mapFocus) return this.focusMap(d.mapFocus, button);
     if (d.filter) { this.filter = d.filter; return this.draw('update'); }
-    if (d.unlink) { removeMindRelationship(d.unlink); return this.draw('update'); }
-    if (d.leaveRoom) { removeMindMembership(d.leaveRoom, this.focusId); return this.draw('update'); }
-    if (d.review) { reviewMindSuggestion(d.review, d.accept === 'true'); return this.draw('update'); }
+    if (d.unlink) { await withMindWrite(() => removeMindRelationship(d.unlink), { accountKey }); return this.draw('update'); }
+    if (d.leaveRoom) { await withMindWrite(() => removeMindMembership(d.leaveRoom, this.focusId), { accountKey }); return this.draw('update'); }
+    if (d.review) { await withMindWrite(() => reviewMindSuggestion(d.review, d.accept === 'true'), { accountKey }); return this.draw('update'); }
     if (d.action === 'home') return this.go(() => { this.view = 'space'; this.roomId = this.focusId = this.returnTo = null; this.editDesk = false; this.trail = []; this.query = ''; }, 'out');
     if (d.action === 'room') return this.go(() => { this.view = 'space'; this.roomId = d.id; this.focusId = null; this.editDesk = false; this.trail = []; this.query = ''; }, 'out');
     if (d.action === 'trail') return this.go(() => { const index = this.trail.indexOf(d.id); if (index >= 0) { this.focusId = d.id; this.trail = this.trail.slice(0, index); this.editDesk = false; this.query = ''; } }, 'out');
@@ -815,7 +850,7 @@ export default {
     if (d.action === 'supersede') {
       const yes = await showDialog({ type: 'confirm', title: 'Mark as outdated?', message: 'It leaves your rooms, the map and the Assistant’s memory, but is kept in your history.', confirmText: 'Mark as outdated' });
       if (!yes) return;
-      supersedeMindEntity(this.focusId);
+      await withMindWrite(() => supersedeMindEntity(this.focusId), { accountKey });
       return this.go(() => { this.focusId = this.trail.pop() || null; }, 'out');
     }
     if (d.action === 'delete-entity') return this.removeEntity();
@@ -832,77 +867,86 @@ export default {
   },
 
   /** Quick capture: a name and a kind, straight into Mind (and into the room you are in). */
-  saveCapture(form) {
+  async saveCapture(form) {
+    const accountKey = this.accountKey;
     const name = String(new FormData(form).get('name') || '').trim();
     if (!name) { form.querySelector('input')?.focus(); return; }
     const type = canonicalKind(String(new FormData(form).get('type') || '')) || 'Note';
-    const entity = upsertMindEntity({ name, type, memoryType: 'explicit' });
+    const entity = await withMindWrite(() => upsertMindEntity({ name, type, memoryType: 'explicit' }), { accountKey });
     // A kind Mind has never seen: keep it, and open the thing so the person can say what to remember about it.
     const fresh = !resolveKind(type) && !mindKinds().some(k => k.name.toLowerCase() === type.toLowerCase());
-    if (fresh) { defineMindKind(type, []); return this.go(() => { this.focusId = entity.id; }, 'in'); }
+    if (fresh) { await withMindWrite(() => defineMindKind(type, []), { accountKey }); return this.go(() => { this.focusId = entity.id; }, 'in'); }
     const graph = readMind(), room = graph.rooms.find(r => r.id === this.roomId);
-    if (room?.mode === 'manual' && this.view === 'space' && !this.focusId) addMindMembership(room.id, entity.id);
+    if (room?.mode === 'manual' && this.view === 'space' && !this.focusId) await withMindWrite(() => addMindMembership(room.id, entity.id), { accountKey });
     this.draw('update');
   },
 
   async createRoom() {
+    const accountKey = this.accountKey;
     const name = await showDialog({ type: 'prompt', title: 'New room', message: 'Name an area of your life: people, work, music, a place…', confirmText: 'Create' });
     if (!name?.trim()) return;
-    const room = addMindRoom(name);
+    const room = await withMindWrite(() => addMindRoom(name), { accountKey });
     this.go(() => { this.view = 'space'; this.roomId = room.id; this.focusId = null; this.editDesk = false; this.trail = []; this.query = ''; this.returnTo = null; }, 'in');
   },
   async renameRoom() {
+    const accountKey = this.accountKey;
     const graph = readMind(), room = graph.rooms.find(r => r.id === this.roomId); if (!room) return;
     const name = await showDialog({ type: 'prompt', title: 'Rename room', defaultValue: room.name, confirmText: 'Save' });
     if (!name?.trim()) return;
-    room.name = name.trim().slice(0, 120); room.updatedAt = Date.now(); writeMind(graph); this.draw('update');
+    room.name = name.trim().slice(0, 120); room.updatedAt = Date.now(); await withMindWrite(() => writeMind(graph), { accountKey }); this.draw('update');
   },
   async deleteRoom() {
+    const accountKey = this.accountKey;
     const room = readMind().rooms.find(r => r.id === this.roomId); if (!room) return;
     const yes = await showDialog({ type: 'confirm', destructive: true, title: 'Delete room?', message: `Remove ${room.name} from Mind? Its things stay in Mind and in their other rooms.`, confirmText: 'Delete room' });
     if (!yes) return;
-    removeMindRoom(room.id);
+    await withMindWrite(() => removeMindRoom(room.id), { accountKey });
     this.go(() => { this.roomId = this.focusId = null; this.trail = []; this.editDesk = false; }, 'out');
   },
   async createEntity(type = null) {
+    const accountKey = this.accountKey;
     const name = await showDialog({ type: 'prompt', title: type === 'Desk' ? 'New desk' : 'Add to Mind', message: type === 'Desk' ? 'Name a place inside this room.' : 'Name a person, idea, project, memory, or anything that matters.', confirmText: 'Add' });
     if (!name?.trim()) return;
-    const entity = upsertMindEntity({ name, type: type || 'Note', memoryType: 'explicit' });
+    const entity = await withMindWrite(() => upsertMindEntity({ name, type: type || 'Note', memoryType: 'explicit' }), { accountKey });
     const parent = readMind().entities.find(e => e.id === this.focusId && e.type === 'Desk')?.id || null;
-    if (readMind().rooms.find(r => r.id === this.roomId)?.mode === 'manual' && this.view === 'space') addMindMembership(this.roomId, entity.id, parent);
-    if (parent) relateMindEntities(parent, entity.id, 'contains');
+    if (readMind().rooms.find(r => r.id === this.roomId)?.mode === 'manual' && this.view === 'space') await withMindWrite(() => addMindMembership(this.roomId, entity.id, parent), { accountKey });
+    if (parent) await withMindWrite(() => relateMindEntities(parent, entity.id, 'contains'), { accountKey });
     this.go(() => { if (parent) this.trail.push(parent); this.leaveFor(entity.id); this.focusId = entity.id; }, 'in');
   },
   async placeExisting() {
+    const accountKey = this.accountKey;
     const graph = readMind(), parent = graph.entities.find(e => e.id === this.focusId && e.type === 'Desk')?.id || null;
     const room = graph.rooms.find(r => r.id === this.roomId);
     const here = new Set([...(room ? roomEntities(graph, room).map(e => e.id) : []), ...(parent ? this.deskItems(graph, { id: parent }).map(e => e.id) : []), parent].filter(Boolean));
     const picked = await this.pick({ title: parent ? 'Place on this desk' : `Place in ${room?.name || 'this room'}`, hint: 'It stays the same thing everywhere it appears.', items: this.thingItems(graph, here).filter(it => it.sub !== 'Desk' || !parent), placeholder: 'Find a thing…', create: true });
     if (!picked) return;
-    const id = picked.create ? upsertMindEntity({ name: picked.create, type: 'Note', memoryType: 'explicit' }).id : picked.id;
-    if (room?.mode === 'manual') addMindMembership(room.id, id, parent);
-    if (parent) relateMindEntities(parent, id, 'contains');
+    const id = picked.create ? (await withMindWrite(() => upsertMindEntity({ name: picked.create, type: 'Note', memoryType: 'explicit' }), { accountKey })).id : picked.id;
+    if (room?.mode === 'manual') await withMindWrite(() => addMindMembership(room.id, id, parent), { accountKey });
+    if (parent) await withMindWrite(() => relateMindEntities(parent, id, 'contains'), { accountKey });
     this.draw('update');
   },
   async connect(fromId = this.focusId) {
+    const accountKey = this.accountKey;
     const graph = readMind();
     const linked = new Set([fromId, ...graph.relationships.filter(r => r.status === 'active' && (r.from === fromId || r.to === fromId)).flatMap(r => [r.from, r.to])]);
     const picked = await this.pick({ title: 'Connect to…', hint: 'Choose how they are related, then the thing.', items: this.thingItems(graph, linked), relations: RELATIONS, placeholder: 'Find a person, idea, memory…', create: true });
     if (!picked) return;
-    const id = picked.create ? upsertMindEntity({ name: picked.create, type: 'Note', memoryType: 'explicit' }).id : picked.id;
-    relateMindEntities(fromId, id, picked.relation || 'related');
+    const id = picked.create ? (await withMindWrite(() => upsertMindEntity({ name: picked.create, type: 'Note', memoryType: 'explicit' }), { accountKey })).id : picked.id;
+    await withMindWrite(() => relateMindEntities(fromId, id, picked.relation || 'related'), { accountKey });
     this.draw('update');
   },
   async addToRoom() {
+    const accountKey = this.accountKey;
     const graph = readMind();
     const inRooms = new Set(graph.rooms.filter(r => roomEntities(graph, r).some(e => e.id === this.focusId)).map(r => r.id));
     const items = graph.rooms.filter(r => r.mode === 'manual' && !inRooms.has(r.id)).map(r => ({ id: r.id, name: r.name, sub: `${roomEntities(graph, r).length} things`, icon: 'room', hue: roomHue(r.id) }));
     const picked = await this.pick({ title: 'Add to a room', items, placeholder: 'Find a room…' });
     if (!picked?.id) return;
-    addMindMembership(picked.id, this.focusId);
+    await withMindWrite(() => addMindMembership(picked.id, this.focusId), { accountKey });
     this.draw('update');
   },
   async saveEntity(form) {
+    const accountKey = this.accountKey;
     const data = new FormData(form), id = form.dataset.id;
     // Properties are edited as rows; values that read as numbers, true/false or JSON keep their type.
     const properties = {};
@@ -921,11 +965,11 @@ export default {
     const kind = canonicalKind(String(data.get('type') || '')) || existing?.type || 'Note';
     if (kind !== 'Desk' && !resolveKind(kind)) {
       const extra = String(data.get('kindProps') || '').split(',').map(x => x.trim()).filter(Boolean);
-      defineMindKind(kind, [...extra, ...Object.keys(properties)]);
+      await withMindWrite(() => defineMindKind(kind, [...extra, ...Object.keys(properties)]), { accountKey });
       for (const k of extra) if (!(k in properties)) properties[k] = '';
     }
     if (existing?.properties?.origin) properties.origin = existing.properties.origin;
-    upsertMindEntity({ id, name: data.get('name'), type: kind, content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true }, { graph });
+    await withMindWrite(() => upsertMindEntity({ id, name: data.get('name'), type: kind, content: data.get('content'), memoryType: data.get('memoryType'), access: data.get('access'), importance: data.get('importance'), confidence: data.get('confidence'), properties, replaceProperties: true }, { graph }), { accountKey });
     const wasOpen = form.querySelector('.mind-more')?.open;
     await this.draw('update');
     const fresh = this.el.scene.querySelector('[data-entity-form]');
@@ -937,12 +981,16 @@ export default {
     this.motion.later(() => { if (save?.isConnected) { save.classList.remove('is-saved'); save.querySelector('span').textContent = 'Save'; save.disabled = true; } }, 1600);
   },
   async removeEntity() {
+    const accountKey = this.accountKey;
     const entity = readMind().entities.find(e => e.id === this.focusId);
     if (!entity) return;
     const yes = await showDialog({ type: 'confirm', destructive: true, title: entity.type === 'Desk' ? 'Delete desk?' : 'Delete from Mind?', message: `Delete ${entity.name} and its connections everywhere? This cannot be undone.`, confirmText: 'Delete' });
-    if (yes) { forgetMindEntity(entity.id); this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); }
+    if (yes) { await withMindWrite(() => forgetMindEntity(entity.id), { accountKey }); this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); }
   },
   destroy() {
+    window.removeEventListener('toolbox:mindconflict', this.onConflict);
+    window.removeEventListener('toolbox:authchange', this.onAccountChange);
+    window.removeEventListener('storage', this.onAccountChange);
     this.drawn++;
     this.modesRO?.disconnect();
     this.unInteract?.();
@@ -961,6 +1009,7 @@ export default {
 
   /** Right-click (or long-press) on a thing, a room, a map node or a connection: what you can do with it. */
   contextMenu(e) {
+    const accountKey = this.accountKey;
     if (e.defaultPrevented || e.target.closest('input, textarea, select, .mind-sheet-wrap')) return;
     const graph = readMind();
     const unlink = e.target.closest('.mind-link-row');
@@ -985,12 +1034,12 @@ export default {
           : [{ label: 'Show on the map', icon: ico('map'), action: () => this.go(() => { this.view = 'map'; this.focusId = id; this.trail = []; this.query = ''; this.returnTo = null; }, 'next') }]),
         { label: 'Connect to…', icon: ico('connect'), action: () => this.connect(id) },
         ...(node ? [] : (extra.more || []).map(m => ({ ...m, icon: ico(m.children ? (m.label.startsWith('Change') ? 'custom' : 'room') : 'check') }))),
-        ...(unlink ? [{ label: 'Remove this connection', icon: ico('x'), action: () => { removeMindRelationship(unlink.dataset.key.replace(/^rel:/, '')); this.draw('update'); } }] : []),
+        ...(unlink ? [{ label: 'Remove this connection', icon: ico('x'), action: async () => { await withMindWrite(() => removeMindRelationship(unlink.dataset.key.replace(/^rel:/, '')), { accountKey }); this.draw('update'); } }] : []),
         { separator: true },
-        { label: 'Mark as outdated', icon: ico('archive'), action: () => { supersedeMindEntity(id); if (this.focusId === id && this.view === 'space') this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); else this.draw('update'); } },
+        { label: 'Mark as outdated', icon: ico('archive'), action: async () => { await withMindWrite(() => supersedeMindEntity(id), { accountKey }); if (this.focusId === id && this.view === 'space') this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); else this.draw('update'); } },
         { label: 'Delete', icon: ico('trash'), destructive: true, action: async () => {
           const yes = await showDialog({ type: 'confirm', destructive: true, title: 'Delete from Mind?', message: `Delete ${entity.name} and its connections everywhere? This cannot be undone.`, confirmText: 'Delete' });
-          if (yes) { forgetMindEntity(id); if (this.focusId === id) this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); else this.draw('update'); }
+          if (yes) { await withMindWrite(() => forgetMindEntity(id), { accountKey }); if (this.focusId === id) this.go(() => { this.focusId = this.trail.pop() || null; }, 'out'); else this.draw('update'); }
         } },
       ];
     } else if (roomEl && !roomEl.closest('.mind-chip')) {
@@ -1005,12 +1054,12 @@ export default {
           const name = await showDialog({ type: 'prompt', title: 'Rename room', defaultValue: room.name, confirmText: 'Save' });
           if (!name?.trim()) return;
           const g = readMind(), r = g.rooms.find(x => x.id === room.id); if (!r) return;
-          r.name = name.trim().slice(0, 120); r.updatedAt = Date.now(); writeMind(g); this.draw('update');
+          r.name = name.trim().slice(0, 120); r.updatedAt = Date.now(); await withMindWrite(() => writeMind(g), { accountKey }); this.draw('update');
         } },
         { separator: true },
         { label: 'Delete room', icon: ico('trash'), destructive: true, action: async () => {
           const yes = await showDialog({ type: 'confirm', destructive: true, title: 'Delete room?', message: `Remove ${room.name} from Mind? Its things stay in Mind and in their other rooms.`, confirmText: 'Delete room' });
-          if (yes) { removeMindRoom(room.id); this.draw('update'); }
+          if (yes) { await withMindWrite(() => removeMindRoom(room.id), { accountKey }); this.draw('update'); }
         } },
       ];
     } else return;

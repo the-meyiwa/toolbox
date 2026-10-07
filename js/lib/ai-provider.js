@@ -1,3 +1,4 @@
+import { afterMindCommit, withMindWrite } from './mind-store.js';
 /* ============================================================
    TOOLBOX — Assistant engine
 
@@ -148,9 +149,9 @@ function saveAssistantMemory(list) {
     const source = addMindSource({ kind: 'assistant' });
     upsertMindEntity({ type: 'Memory', name: fact.text.slice(0, 100), content: fact.text, memoryType: 'explicit', importance: .7, properties: { origin: 'assistant' }, sourceIds: [source.id], deduplicate: false });
   }
-  try { window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { memory: list } })); } catch { /* no window */ }
+  try { afterMindCommit(() => window.dispatchEvent(new CustomEvent('toolbox:assistant-memory', { detail: { memory: list } }))); } catch { /* no window */ }
 }
-export function clearAssistantMemory() { saveAssistantMemory([]); }
+export function clearAssistantMemory() { return withMindWrite(() => saveAssistantMemory([])); }
 
 const MEMORY_DECLARATION = {
   name: 'update_memory',
@@ -1019,7 +1020,7 @@ export async function streamChatCompletion({
       return ref;
     }
     if (name === 'update_memory') {
-      const res = applyMemory(args || {});
+      const res = await withMindWrite(() => applyMemory(args || {}));
       cache.set(key, res);
       return res;
     }

@@ -4,6 +4,90 @@ import { canonicalKind } from './mind-kinds.js';
 import { mergeMindRevision } from './mind-revisions.js';
 
 const snapshots = new WeakMap();
+const committedGraphs = new Map();
+if (typeof window !== 'undefined') window.addEventListener?.('storage', event => { if (event.key && event.key !== CLAIM) committedGraphs.delete(event.key); else committedGraphs.clear(); });
+let writing = false, transactionGraph = null, transactionClaim, database;
+let changedGraphs = [];
+let commitCallbacks = [];
+export function afterMindCommit(callback) { if (writing && transactionGraph) commitCallbacks.push(callback); else callback(); }
+const browserRuntime = () => typeof window !== 'undefined' && typeof Document !== 'undefined' && window.document instanceof Document;
+const browserStorage = () => browserRuntime() && !!globalThis.indexedDB;
+const canMigrate = () => writing || !browserRuntime();
+const clone = value => JSON.parse(JSON.stringify(value));
+async function mindDatabase() {
+  database ??= new Promise((resolve, reject) => {
+    let blocked = false;
+    const request = indexedDB.open('toolbox-mind', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('graphs');
+    request.onerror = () => { database = null; reject(request.error); };
+    request.onblocked = () => { blocked = true; database = null; reject(new Error('Close older Mind tabs and reopen to save safely.')); };
+    request.onsuccess = () => {
+      const connection = request.result;
+      if (blocked) { connection.close(); return; }
+      connection.onversionchange = () => { connection.close(); database = null; };
+      resolve(connection);
+    };
+  });
+  return database;
+}
+/** Every runtime writer enters one serialized IndexedDB transaction. Callbacks are synchronous. */
+export async function withMindWrite(mutate, { accountKey } = {}) {
+  if (mutate?.constructor?.name === 'AsyncFunction') throw new Error('Mind transactions must complete without waiting.');
+  const owner = getCurrentUser()?.id || null;
+  const checkOwner = () => { if ((getCurrentUser()?.id || null) !== owner || (accountKey && storageKey() !== accountKey)) throw new Error('Your account changed. Reopen Mind before saving.'); };
+  if (!browserStorage()) {
+    if (browserRuntime()) throw new Error('Safe Mind storage is unavailable. Your edit remains open.');
+    checkOwner(); writing = true;
+    try { const result = mutate(); if (result?.then) throw new Error('Mind transactions must complete without waiting.'); return result; } finally { writing = false; }
+  }
+  const connection = await mindDatabase(); checkOwner();
+  return new Promise((resolve, reject) => {
+    const tx = connection.transaction('graphs', 'readwrite'), store = tx.objectStore('graphs');
+    let result, error, key, saved, claimedOwner, rejected = false, originals = [], callbacks = [];
+    const claim = store.get('legacy-owner');
+    claim.onsuccess = () => {
+      try {
+        checkOwner(); writing = true; transactionClaim = claim.result ?? localStorage.getItem(CLAIM);
+        key = storageKey(); writing = false;
+        const request = store.get(key);
+        request.onsuccess = () => {
+          try {
+            checkOwner(); writing = true; changedGraphs = []; commitCallbacks = [];
+            transactionGraph = request.result ? clone(request.result) : readStoredMind();
+            result = mutate();
+            if (result?.then) throw new Error('Mind transactions must complete without waiting.');
+            saved = clone(transactionGraph); originals = changedGraphs; callbacks = commitCallbacks;
+            store.put(saved, key);
+            claimedOwner = transactionClaim;
+            if (claimedOwner) store.put(claimedOwner, 'legacy-owner');
+          } catch (cause) { error = cause; originals = changedGraphs; tx.abort(); }
+          finally { writing = false; transactionGraph = null; transactionClaim = undefined; changedGraphs = []; commitCallbacks = []; }
+        };
+      } catch (cause) { writing = false; transactionClaim = undefined; error = cause; tx.abort(); }
+    };
+    tx.oncomplete = () => {
+      committedGraphs.set(key, saved);
+      try { if (claimedOwner) localStorage.setItem(CLAIM, claimedOwner); localStorage.setItem(key, JSON.stringify(saved)); } catch { /* IndexedDB is authoritative when the UI cache is full. */ }
+      if (saved && (getCurrentUser()?.id || null) === owner) window.dispatchEvent(new Event('toolbox:mindchange'));
+      if ((getCurrentUser()?.id || null) === owner) for (const callback of callbacks) { try { callback(); } catch { /* A UI observer cannot undo a committed save. */ } }
+      try { checkOwner(); } catch (cause) { reject(cause); return; }
+      resolve(result);
+    };
+    tx.onerror = tx.onabort = () => {
+      if (rejected) return; rejected = true;
+      for (const { graph, before, snapshot } of [...originals].reverse()) { Object.assign(graph, before); if (snapshot) snapshots.set(graph, snapshot); else snapshots.delete(graph); }
+      reject(error || tx.error || new Error('Mind save was interrupted. Your edit remains open.'));
+    };
+  });
+}
+
+export function pendingMindEdit() {
+  try { return JSON.parse(sessionStorage.getItem(storageKey() + ':pending-edit') || 'null'); } catch { return null; }
+}
+export function dismissPendingMindEdit() { sessionStorage.removeItem(storageKey() + ':pending-edit'); }
+export function preservePendingMindForm(graph, form, key) {
+  try { sessionStorage.setItem(key + ':pending-edit', JSON.stringify({ ...graph, pendingForm: [...new FormData(form)] })); } catch { /* Keep normal form-save errors visible. */ }
+}
 
 const KEY = 'toolbox_mind_v1', CLAIM = KEY + '_owner';
 const uid = () => globalThis.crypto?.randomUUID?.() || 'mind-' + Math.random().toString(36).slice(2);
@@ -14,11 +98,13 @@ const score = (v, fallback) => Math.max(0, Math.min(1, Number.isFinite(Number(v)
 
 function storageKey() {
   const user = getCurrentUser()?.id;
-  if (!user) return localStorage.getItem(CLAIM) ? KEY + ':anonymous' : KEY;
+  const claimed = transactionClaim === undefined ? localStorage.getItem(CLAIM) : transactionClaim;
+  if (!user) return claimed ? KEY + ':anonymous' : KEY;
   const scoped = KEY + ':' + user;
-  if (!localStorage.getItem(scoped) && !localStorage.getItem(CLAIM) && localStorage.getItem(KEY)) {
+  if (canMigrate() && !localStorage.getItem(scoped) && !claimed && localStorage.getItem(KEY)) {
     localStorage.setItem(scoped, localStorage.getItem(KEY));
     localStorage.setItem(CLAIM, user);
+    if (writing) transactionClaim = user;
   }
   return scoped;
 }
@@ -44,6 +130,7 @@ function migrate(old) {
 }
 
 function backfillAssistantOrigin(graph, key) {
+  if (!canMigrate()) return graph;
   const marker = key + ':assistant-origin-v2';
   if (localStorage.getItem(marker)) return graph;
   const owner = localStorage.getItem('toolbox_assistant_memory_v1_owner');
@@ -69,6 +156,7 @@ function backfillAssistantOrigin(graph, key) {
 }
 
 function absorbLegacyMemory(graph, key) {
+  if (!canMigrate()) return graph;
   const marker = key + ':memory-migrated';
   if (localStorage.getItem(marker)) return backfillAssistantOrigin(graph, key);
   const legacyOwnerKey = 'toolbox_assistant_memory_v1_owner';
@@ -92,18 +180,21 @@ function absorbLegacyMemory(graph, key) {
 }
 
 function readStoredMind() {
+  if (writing && transactionGraph) return clone(transactionGraph);
+  if (!writing && committedGraphs.has(storageKey())) return clone(committedGraphs.get(storageKey()));
   try {
     const value = JSON.parse(localStorage.getItem(storageKey()) || 'null');
     if (!value) return absorbLegacyMemory(empty(), storageKey());
     if (value.version === 2 && fields.every(k => Array.isArray(value[k]))) return absorbLegacyMemory(value, storageKey());
     if (['rooms', 'desks', 'files', 'links'].every(k => Array.isArray(value[k]))) {
       const graph = migrate(value);
-      localStorage.setItem(storageKey(), JSON.stringify(graph));
+      if (canMigrate()) localStorage.setItem(storageKey(), JSON.stringify(graph));
       return absorbLegacyMemory(graph, storageKey());
     }
-  } catch { /* Keep the UI usable if storage is unavailable. */ }
+  } catch (error) { if (writing) throw error; /* Reads can still show the empty state when storage is unavailable. */ }
   return empty();
 }
+export const mindAccountKey = () => storageKey();
 export function readMind() {
   const key = storageKey(), graph = readStoredMind();
   snapshots.set(graph, { key, base: JSON.parse(JSON.stringify(graph)) });
@@ -114,6 +205,7 @@ export function isAssistantMemoryEntity(entity) {
     entity.properties?.origin === 'assistant';
 }
 export function writeMind(graph) {
+  if (browserRuntime() && !writing) throw new Error('Mind saves must use the shared write transaction. Your edit remains open.');
   if (!fields.every(k => Array.isArray(graph[k]))) throw new Error('Invalid Mind graph.');
   const key = storageKey(), snapshot = snapshots.get(graph);
   const current = readStoredMind();
@@ -125,7 +217,8 @@ export function writeMind(graph) {
       updated = mergeMindRevision(snapshot.base, graph, current);
     }
     updated = { ...updated, version: 2, revision: (current.revision || 0) + 1 };
-    localStorage.setItem(key, JSON.stringify(updated));
+    if (transactionGraph) transactionGraph = clone(updated);
+    else localStorage.setItem(key, JSON.stringify(updated));
   } catch (error) {
     if (error.code) {
       try { globalThis.sessionStorage?.setItem((snapshot?.key || key) + ':pending-edit', JSON.stringify(graph)); } catch { /* The error also retains the pending edit in memory. */ }
@@ -133,9 +226,10 @@ export function writeMind(graph) {
     }
     throw error;
   }
+  if (transactionGraph) changedGraphs.push({ graph, before: clone(graph), snapshot });
   Object.assign(graph, updated);
   snapshots.set(graph, { key, base: JSON.parse(JSON.stringify(graph)) });
-  if (typeof window !== 'undefined') window.dispatchEvent(new Event('toolbox:mindchange'));
+  if (typeof window !== 'undefined' && !transactionGraph) window.dispatchEvent(new Event('toolbox:mindchange'));
   return graph;
 }
 export function compiledMind() {

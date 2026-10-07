@@ -63,7 +63,8 @@ class Editor {
         <div class="ve-actions">${small('new', 'New project', 'plus')}${small('open', 'Open project', 'folder')}${small('save', 'Save project (Ctrl/⌘ S)', 'save')}${small('help', 'Keyboard shortcuts', 'help')}${button('export', 'Export', 'export', 've-primary')}</div>
       </header>
       <div class="ve-modebar"><div class="ve-mode-switch" role="group" aria-label="Editing mode">${button('mode-express', 'Express', null, '', 'aria-pressed="true"')}${button('mode-pro', 'Pro', null, '', 'aria-pressed="false"')}</div><span class="ve-mode-description"></span><div class="ve-mode-tools">${button('captions', 'Captions', 'text')}${button('mixer', 'Mixer', 'volume', 've-pro-only')}</div></div>
-      <div class="ve-recovery" hidden><span>A saved local draft is available.</span>${button('restore', 'Restore draft', 'undo')}${small('dismiss-restore', 'Dismiss recovery notice', 'close')}</div>
+      <div class="ve-recovery" hidden><span>A saved local draft is available.</span>${button('restore', 'Restore draft', 'undo')}${button('download-recovery', 'Download copy', 'save')}${small('dismiss-restore', 'Dismiss recovery notice', 'close')}</div>
+      <div class="ve-legacy-recovery ve-recovery" hidden><span>An older project is stored on this device.</span>${button('review-legacy', 'Recover older project', 'undo')}${small('dismiss-legacy', 'Dismiss older project notice', 'close')}</div>
       <div class="ve-import-state ve-recovery" hidden><progress max="1" value="0" aria-label="Media preparation progress"></progress><span role="status" aria-live="polite"></span>${button('cancel-import', 'Cancel', 'close')}</div>
       <div class="ve-edit-area">
         <nav class="ve-panel-tabs" aria-label="Workspace panels">${button('panel-media', 'Media', 'folder', 'is-active', 'aria-pressed="true"')}${button('panel-inspector', 'Inspector', 'settings', '', 'aria-pressed="false"')}</nav>
@@ -134,6 +135,7 @@ class Editor {
     listen(window, 'beforeunload', event => { if (this.unsaved && !this.savedLocally) { event.preventDefault(); event.returnValue = ''; } });
     this.applyMode();
     this.drafts.draft('get').then(value => { if (!this.closed && value?.project?.clips?.length && !this.project.clips.length && !this.assets.size) { this.recovery = value; this.q('.ve-recovery').hidden = false; } }).catch(error => { if (!this.closed) this.status(error.message, true); });
+    this.drafts.legacyAvailable().then(available => { if (!this.closed) this.q('.ve-legacy-recovery').hidden = !available; }).catch(error => this.status(error.message, true));
     this.onAccountChange = () => {
       if (this.closed || draftOwner() === this.drafts.owner) return;
       if (this.unsaved && !this.savedLocally) this.drafts.preserveOnAccountChange(this.snapshot()).catch(() => {});
@@ -384,6 +386,10 @@ class Editor {
       case 'save': this.saveProject(); break;
       case 'new': if (this.importing || this.savingProject) break; if ((this.assets.size || this.project.clips.length) && !confirm('Start a new project? Save a project file first if you want to keep this edit.')) break; this.replaceProject(newProject(), new Map()); break;
       case 'restore': this.restoreDraft(); break;
+      case 'download-recovery': if (this.recovery) this.saveProject(this.recovery); break;
+      case 'dismiss-legacy': this.q('.ve-legacy-recovery').hidden = true; break;
+      case 'review-legacy': this.dialog(`<h2>Recover older project</h2><p>This older project has no recorded account owner. Confirm that it is your project to copy it into this account. Your current edit stays open.</p><p class="ve-legacy-status" role="status"></p>${button('claim-legacy', 'This is my project', null, 've-primary')}`); break;
+      case 'claim-legacy': this.recoverLegacy(); break;
       case 'dismiss-restore': this.q('.ve-recovery').hidden = true; this.recovery = null; break;
       case 'add-asset': this.addAsset(node.dataset.id); break;
       case 'source': this.sourceDialog(node.dataset.id); break;
@@ -520,10 +526,10 @@ class Editor {
     try { await this.drafts.draft('put', snapshot); if (!this.closed && generation === this.generation) { this.savedLocally = true; this.q('.ve-save-state').textContent = 'Draft saved on this device'; } }
     catch (error) { if (!this.closed) { this.savedLocally = false; this.q('.ve-save-state').textContent = 'Draft not saved · download a project'; this.status(error.code ? error.message : 'Your edit is still open. Save a project file to protect it from storage limits.', true); } }
   }
-  async saveProject() {
+  async saveProject(recovery = null) {
     if (this.savingProject || this.importing) return;
     this.savingProject = true; this.status('Packing project and original media…');
-    const snapshot = this.snapshot();
+    const snapshot = recovery || this.snapshot();
     try {
       const { default: JSZip } = await import('jszip'); const zip = new JSZip();
       const assets = snapshot.assets.map((a, index) => { const path = `media/${index}`; zip.file(path, a.file); const { file, previewFile, renderFile, ...rest } = a; const previewPath = previewFile ? `media/preview-${index}` : undefined; if (previewFile) zip.file(previewPath, previewFile); const renderPath = renderFile ? `media/render-${index}` : undefined; if (renderFile) zip.file(renderPath, renderFile); return { ...rest, path, previewPath, previewMime: previewFile?.type, renderPath, renderMime: renderFile?.type }; });
@@ -566,10 +572,20 @@ class Editor {
   }
   async restoreDraft() {
     if (!this.recovery || this.importing) return;
+    if ((this.assets.size || this.project.clips.length) && !confirm('Replace the current edit with the recovery copy? Download your current project first to keep both.')) return;
     this.beginImport();
     try { await this.loadSnapshot(this.recovery, data => data.file); }
     catch (error) { this.status(`Draft could not be restored: ${error.message}`, true); }
     finally { this.endImport(); }
+  }
+  async recoverLegacy() {
+    try {
+      const recovery = await this.drafts.claimLegacy();
+      if (this.closed) return;
+      this.q('.ve-dialog').close();
+      this.recovery = recovery; this.q('.ve-recovery').hidden = false; this.q('.ve-legacy-recovery').hidden = true;
+      this.status('Older project copied to this account. Restore it or download a separate copy.');
+    } catch (error) { const state = this.q('.ve-legacy-status'); if (state) state.textContent = error.message; this.status(error.message, true); }
   }
   replaceProject(project, assets) {
     this.pause(); clearTimeout(this.saveTimer); this.preview.destroy();

@@ -11,7 +11,7 @@ const start = (command, args, options = {}) => spawn(command, args, { stdio: 'in
 const ready = async url => { for (let attempt = 0; attempt < 100; attempt++) { try { if ((await fetch(url)).ok) return; } catch {} await new Promise(r => setTimeout(r, 200)); } throw new Error(`Test service did not start: ${url}`); };
 const env = { ...process.env, MOBILE_CDP_PORT: port, MOBILE_BASE_URL: base, VE_CDP_PORT: port, VE_BASE_URL: base, MOBILE_ROUTES: 'home,tools,mind,video-editor,code-tutor,3d-lab,cosmetics-database,calendar', MOBILE_WIDTHS: '320,390,768' };
 let server, browser;
-const suites = ['storage-safety.browser.mjs', 'tile-hover.browser.mjs', 'assistant-chess.browser.mjs', 'mobile-layout.browser.mjs', 'mobile-interactions.browser.mjs', 'video-editor.browser.mjs'];
+const suites = ['storage-safety.browser.mjs', 'mind-storage.browser.mjs', 'tile-hover.browser.mjs', 'assistant-chess.browser.mjs', 'mobile-layout.browser.mjs', 'mobile-interactions.browser.mjs', 'video-editor.browser.mjs'];
 const requested = process.argv.slice(2);
 for (const file of requested) if (!suites.includes(file)) throw new Error(`Unknown browser suite: ${file}`);
 try {

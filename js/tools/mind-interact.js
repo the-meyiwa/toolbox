@@ -15,7 +15,7 @@
    ============================================================ */
 
 import {
-  readMind, addMindRoom, addMindMembership, removeMindMembership, relateMindEntities, upsertMindEntity, forgetMindEntity, recallMind,
+  withMindWrite, mindAccountKey, readMind, addMindRoom, addMindMembership, removeMindMembership, relateMindEntities, upsertMindEntity, forgetMindEntity, recallMind,
 } from '../lib/mind-store.js';
 import { findRoomFor } from '../lib/mind-organizer.js';
 import { kindInfo, resolveKind } from '../lib/mind-kinds.js';
@@ -126,6 +126,7 @@ export function suggestionsFor(graph, entity, { roomId = null, scope = null } = 
 /* ---------------- the installer ---------------- */
 
 export function installMindInteractions(tool) {
+  const accountKey = mindAccountKey();
   const root = tool.container;
   const sel = new Set();
   tool.selected = sel;
@@ -136,7 +137,7 @@ export function installMindInteractions(tool) {
   const deskId = () => { const g = readMind(); const e = tool.focusId && g.entities.find(x => x.id === tool.focusId); return e?.type === 'Desk' ? e.id : null; };
   const scope = () => (deskId() ? { kind: 'desk', id: deskId() } : viewRoom() ? { kind: 'room', id: viewRoom() } : null);
   const redraw = (msg) => { if (msg) showToast(msg, 'success', 2600); tool.draw('update'); };
-  const run = (fn) => { try { redraw(fn()); } catch (err) { showToast(err.message, 'error', 4000); } };
+  const run = async (fn) => { try { redraw(await withMindWrite(fn, { accountKey })); } catch (err) { showToast(err.message, 'error', 4000); } };
 
   /* ----- selection ----- */
   function paint() {
@@ -266,7 +267,7 @@ export function installMindInteractions(tool) {
   async function removeMany(ids) {
     const yes = await showDialog({ type: 'confirm', destructive: true, title: `Delete ${plural(ids.length, 'thing')}?`, message: 'They leave Mind with their connections. This cannot be undone.', confirmText: 'Delete' });
     if (!yes) return;
-    ids.forEach(id => forgetMindEntity(id));
+    await withMindWrite(() => ids.forEach(id => forgetMindEntity(id)), { accountKey });
     sel.clear();
     redraw(`Deleted ${plural(ids.length, 'thing')}.`);
   }

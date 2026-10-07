@@ -1,3 +1,4 @@
+import { withMindWrite } from '../mind-store.js';
 /* ============================================================
    TOOLBOX — Assistant capability pack
 
@@ -1295,7 +1296,7 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
   if (STUDY_TOOL_NAMES.has(name)) return executeStudyTool(name, args);
   switch (name) {
     case 'toolbox_help': return toolboxHelp(args.topic || '');
-    case 'mind': {
+    case 'mind': return withMindWrite(() => {
       const { action, query, parentId, content, fileId, otherFileId } = args;
       if (action === 'inspect') return { status: 'success', ...inspectMind(), kindIdeas: query ? suggestKinds(query, { limit: 8 }).map(k => ({ kind: k.name, room: k.room, properties: k.properties.slice(0, 5) })) : undefined };
       if (action === 'list') { const c = compiledMind(); return { status: 'success', snapshot: c.global, rooms: Object.values(c.rooms).map(r => ({ id: r.id, summary: r.summary, count: r.entityIds.length })), openHash: '#mind' }; }
@@ -1321,7 +1322,7 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
       const kind = ({ create_room: 'room', create_desk: 'desk', create_file: 'file' })[action];
       if (kind) return { status: 'success', item: addMindItem(kind, args.name, parentId, content), openHash: '#mind' };
       throw new Error('Unknown Mind action.');
-    }
+    });
     case 'analyze_legal_document': return analyzeLegalDocument(args);
     case 'parse_citations': return parseCitationsTool(args);
     case 'case_digest': return caseDigestTool(args);

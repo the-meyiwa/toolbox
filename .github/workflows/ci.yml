@@ -41,6 +41,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # The runner preloads tests/helpers/offline.js, so no test reaches the network.
       - run: npm test
+        env:
+          NODE_ENV: test
+          BROWSER_TEST_NO_SANDBOX: '1'
 
   build:
     name: Build

@@ -626,18 +626,18 @@ const defaultRunners = {
     return previous;
   },
   async mind(action, previous, auto, ctx) {
-    const { upsertMindEntity } = await import('./mind-store.js');
+    const { upsertMindEntity, withMindWrite } = await import('./mind-store.js');
     const name = fill(action.name, previous, ctx) || 'Thought from Automation';
     const content = fill(action.content, previous, ctx) || previous;
     if (/\b(password|passcode|pin|cvv|card number|account number|bvn|nin)\b|\b\d{10,19}\b/i.test(`${name} ${content}`)) {
       throw new Error('Sensitive secrets cannot be stored in Mind.');
     }
-    const entity = upsertMindEntity({
+    const entity = await withMindWrite(() => upsertMindEntity({
       name,
       type: action.mindType || 'Idea',
       memoryType: action.memoryType || 'explicit',
       content,
-    });
+    }));
     return `Saved to Mind: ${entity.name}`;
   },
   async calendar(action, previous, auto, ctx) {

@@ -19,9 +19,10 @@ const touch=async (selector, ratio=.5)=>{
 };
 const route=async name=>{
  await evaluate(`location.hash=${JSON.stringify(name)}`);await pause(1500);
- if(name==='calendar'){
-  for(let attempt=0;attempt<40;attempt++){if(await evaluate(`!!document.querySelector('.cal-side')`))return;await pause(100);}
-  await shot('calendar-not-ready');throw new Error('Calendar did not mount: '+await evaluate(`location.hash+' '+document.querySelector('#viewport-content')?.textContent.slice(0,400)`));
+ const ready = {calendar: '.cal-side', '3d-lab': '.lab-insp'}[name];
+ if(ready){
+  for(let attempt=0;attempt<100;attempt++){if(await evaluate(`!!document.querySelector(${JSON.stringify(ready)})`))return;await pause(100);}
+  await shot(name+'-not-ready');throw new Error(name+' did not mount: '+await evaluate(`location.hash+' '+document.querySelector('#viewport-content')?.textContent.slice(0,400)`));
  }
 };
 const fits=async selector=>{
@@ -35,6 +36,7 @@ try{
  await call('Emulation.setTouchEmulationEnabled',{enabled:true});
  await call('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
  await call('Page.navigate',{url:base+'/#json-formatter'});await pause(1700);
+ for(let attempt=0;attempt<100;attempt++){if(await evaluate(`!!document.querySelector('#viewport-content textarea')`))break;await pause(100);}
  await evaluate(`document.querySelector('#viewport-content textarea').value='{"mobile":true}';document.querySelector('#viewport-content textarea').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#viewport-content .btn-primary').click()`);
  await touch('.art-actions [data-act="open-in"]');await fits('.art-menu');
  assert.equal(await evaluate(`document.querySelector('.art-menu').hidden`),false);

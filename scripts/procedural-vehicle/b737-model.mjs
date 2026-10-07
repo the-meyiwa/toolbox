@@ -597,7 +597,8 @@ function buildMotion(ctx) {
   const { A, art, W, wingControls: WC, engines, gear, columns } = ctx;
   const ax = (key, id) => WC[key].axes[id];
   const piv = (key, id) => WC[key].pivots[id].name;
-  const rot = (node, axis, degrees, extra = {}) => ({ node, rotate: { axis, degrees }, ...extra });
+  // V8 versions differ by a few ulps in trigonometry. Keep serialized axes reproducible.
+  const rot = (node, axis, degrees, extra = {}) => ({ node, rotate: { axis: axis.map(value => Number(value.toFixed(12))), degrees }, ...extra });
   // Doors.
   for (const d of A.doors) {
     const node = `tbx_pivot_${d.id}`;

@@ -56,6 +56,35 @@ export function createDraftSession() {
     });
   };
   return { owner,
+    async legacyAvailable() {
+      checkOwner(); const connection = await db(); checkOwner();
+      return new Promise((resolve, reject) => {
+        const tx = connection.transaction('draft', 'readonly'), request = tx.objectStore('draft').get('current');
+        let available = false;
+        request.onsuccess = () => { available = !!request.result && (!request.result.claimedOwner || request.result.claimedOwner === owner); };
+        tx.oncomplete = () => { try { checkOwner(); resolve(available); } catch (error) { reject(error); } };
+        tx.onerror = () => reject(tx.error);
+      });
+    },
+    /** Called only after the person explicitly confirms this older device project is theirs. */
+    async claimLegacy() {
+      checkOwner(); const connection = await db(); checkOwner();
+      return new Promise((resolve, reject) => {
+        const tx = connection.transaction('draft', 'readwrite'), store = tx.objectStore('draft'), request = store.get('current');
+        let snapshot, error;
+        request.onsuccess = () => {
+          try {
+            checkOwner(); const legacy = request.result;
+            if (!legacy || (legacy.claimedOwner && legacy.claimedOwner !== owner)) throw new Error('This older project is unavailable for this account.');
+            snapshot = legacy.snapshot || legacy;
+            store.put({ owner, kind: 'recovery', snapshot, savedAt: Date.now() }, `legacy-recovery:${owner}`);
+            store.put({ ...legacy, claimedOwner: owner }, 'current');
+          } catch (cause) { error = cause; tx.abort(); }
+        };
+        tx.oncomplete = () => resolve(snapshot);
+        tx.onerror = tx.onabort = () => reject(error || tx.error || new Error('Legacy recovery was interrupted.'));
+      });
+    },
     async preserveOnAccountChange(snapshot) {
       if (draftOwner() === owner) return;
       const pending = { snapshot, savedAt: Date.now() };
