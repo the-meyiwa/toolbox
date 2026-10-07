@@ -144,7 +144,13 @@ async function launchLocal() {
   ];
   if (process.getuid?.() === 0 || (process.env.NODE_ENV === 'test' && process.env.BROWSER_TEST_NO_SANDBOX === '1')) args.push('--no-sandbox');
   const proc = spawn(bin, args, { stdio: ['ignore', 'ignore', 'pipe'] });
-  const url = await new Promise((resolve, reject) => {
+  const cleanup = () => {
+    const resolved = path.resolve(profile);
+    if (path.dirname(resolved) === path.resolve(os.tmpdir()) && path.basename(resolved).startsWith('tb-chrome-')) fs.rm(resolved, { recursive: true, force: true }, () => {});
+  };
+  proc.once('exit', cleanup);
+  try {
+    const url = await new Promise((resolve, reject) => {
     let buf = '';
     const t = setTimeout(() => reject(new Error('The browser engine did not start.')), 20_000);
     proc.stderr.on('data', (d) => {
@@ -153,10 +159,14 @@ async function launchLocal() {
       if (m) { clearTimeout(t); resolve(m[1]); }
     });
     proc.once('exit', () => { clearTimeout(t); reject(new Error('The browser engine stopped while starting.')); });
+    proc.once('error', error => { clearTimeout(t); reject(error); });
   });
   const cdp = await CDP.connect(url);
-  proc.once('exit', () => { fs.rm(profile, { recursive: true, force: true }, () => {}); });
   return { cdp, proc };
+  } catch (error) {
+    proc.kill('SIGKILL'); cleanup();
+    throw error;
+  }
 }
 
 async function getEngine() {

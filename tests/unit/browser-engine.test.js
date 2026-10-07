@@ -8,6 +8,13 @@ import http from 'node:http';
 const B = await import('../../server-browser.js');
 const chrome = B.findChrome();
 
+test('failed browser startup rejects promptly and can be retried', { timeout: 10000 }, async () => {
+  const previous = process.env.CHROME_PATH;
+  process.env.CHROME_PATH = process.execPath; // Node rejects Chromium's switches and exits immediately.
+  try { await assert.rejects(B.createSession({ id: 'startup-failure' }), /stopped while starting/); }
+  finally { if (previous) process.env.CHROME_PATH = previous; else delete process.env.CHROME_PATH; await B.shutdownBrowser(); }
+});
+
 const SHOP = `<!doctype html><html><head><title>Gadget Shop</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"ItemList","itemListElement":[
  {"@type":"ListItem","item":{"@type":"Product","name":"MacBook Air M4 13-inch 16GB/256GB","url":"/p/air13","offers":{"@type":"Offer","price":"1650000","priceCurrency":"NGN","availability":"https://schema.org/InStock"}}}]}</script>
