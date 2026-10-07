@@ -172,6 +172,12 @@ try {
   // Reopen the portable project independently of the draft.
   await evaluate(`window.confirm=()=>true;const files=new DataTransfer();files.items.add(new File([window.__veProject],'Roundtrip.toolbox-video'));document.querySelector('.ve-project-input').files=files.files;document.querySelector('.ve-project-input').dispatchEvent(new Event('change',{bubbles:true}));`);
   await waitFor('document.querySelector(".ve-status").textContent.startsWith("Project restored")');
+  // Cancellation must also protect the existing edit when the archive has no media
+  // (there are no media decoder awaits to observe the abort in that case).
+  await evaluate(`(async()=>{const {default:JSZip}=await import('/node_modules/.vite/deps/jszip.js');const {newProject}=await import('/js/lib/video-editor/model.js');const zip=new JSZip();zip.file('project.json',JSON.stringify({project:newProject(),assets:[]}));const blob=await zip.generateAsync({type:'blob'});const files=new DataTransfer();files.items.add(new File([blob],'Empty.toolbox-video'));const input=document.querySelector('.ve-project-input');input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-action=cancel-import]').click();})()`);
+  await waitFor('document.querySelector(".ve-status").textContent.includes("Opening cancelled")');
+  assert.equal(await evaluate('document.querySelectorAll(".ve-clip").length'), 3, 'cancelled empty archive preserves the current sequence');
+  assert.equal(await evaluate('document.querySelectorAll(".ve-asset").length'), 2, 'cancelled archive preserves linked media');
   // Add the actual encoded video as a source, then retime and transform it.
   await evaluate(`const videoFiles=new DataTransfer();videoFiles.items.add(new File([window.__veVideo],'Encoded.mp4',{type:'video/mp4'}));document.querySelector('.ve-file-input').files=videoFiles.files;document.querySelector('.ve-file-input').dispatchEvent(new Event('change',{bubbles:true}));`);
   await waitFor('document.querySelectorAll(".ve-asset").length === 3');
@@ -185,7 +191,14 @@ try {
   await evaluate('document.querySelector(".ve-export-format").value="webm"; document.querySelector("[data-action=render-export]").click()');
   await waitFor('!document.querySelector("[data-action=download-export]").hidden || !document.querySelector("[data-action=render-export]").hidden');
   assert.match(await evaluate('document.querySelector(".ve-export-progress span").textContent'), /Ready/);
-  await evaluate('document.querySelector("[data-action=close-dialog]").click(); location.hash="tools"');
+  await evaluate('document.querySelector("[data-action=close-dialog]").click()');
+  const clipCount = await evaluate('document.querySelectorAll(".ve-clip").length');
+  await evaluate(`(async()=>{const bytes=new ArrayBuffer(64),v=new DataView(bytes);const text=(offset,s)=>[...s].forEach((c,i)=>v.setUint8(offset+i,c.charCodeAt(0)));text(0,'RIFF');v.setUint32(4,56,true);text(8,'WAVE');text(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,48000,true);v.setUint32(28,96000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);text(36,'data');v.setUint32(40,20,true);const files=new DataTransfer();files.items.add(new File([bytes],'Subframe.wav',{type:'audio/wav'}));const input=document.querySelector('.ve-file-input');input.files=files.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await waitFor('document.querySelectorAll(".ve-asset").length === 4');
+  await evaluate('document.querySelectorAll("[data-action=add-asset]")[3].click()');
+  assert.equal(await evaluate('document.querySelectorAll(".ve-clip").length'), clipCount, 'subframe media does not create an invalid clip');
+  assert.match(await evaluate('document.querySelector(".ve-status").textContent'), /previous edit is intact/, 'rejected media insertion retains its error instead of reporting success');
+  await evaluate('location.hash="tools"');
   await waitFor('!document.body.classList.contains("in-tool")');
   assert.deepEqual(errors.filter(e => /video-editor|\bve-/.test(e)), []);
   console.log('PASS: import, edits, split, undo/redo, themes, mobile, reduced motion, picture/audio in real MP4 export, project archive, draft recovery, video-source retiming/transforms, export cancellation, WebM export, playback, teardown. Screenshots:', artifacts);

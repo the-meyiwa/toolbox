@@ -298,7 +298,9 @@ class Editor {
     if (!track || track.type !== type || track.locked) { this.status('Choose an unlocked track of the matching media type.', true); return; }
     if (this.project.clips.length >= 500) { this.status('This project has reached the 500 clip limit.', true); return; }
     const start = time ?? Math.max(0, ...this.project.clips.filter(c => c.track === track.id).map(endOf));
-    this.edit(() => { const clip = makeClip(asset, track.id, start); if (sourceRange) { clip.in = sourceRange.in; clip.duration = sourceRange.out - sourceRange.in; } this.project.clips.push(clip); this.selected = clip.id; }); this.seek(start); this.status(`Added ${asset.name} to ${track.name}.`);
+    if (this.edit(() => { const clip = makeClip(asset, track.id, start); if (sourceRange) { clip.in = sourceRange.in; clip.duration = sourceRange.out - sourceRange.in; } this.project.clips.push(clip); this.selected = clip.id; })) {
+      this.seek(start); this.status(`Added ${asset.name} to ${track.name}.`);
+    }
   }
   async importFiles(files) {
     if (this.importing || this.exportController) return;
@@ -540,13 +542,17 @@ class Editor {
     finally { this.savingProject = false; }
   }
   async loadSnapshot(snapshot, getFile) {
+    const signal = this.importController.signal;
+    const check = () => { if (this.closed || signal.aborted) throw new DOMException('Import cancelled', 'AbortError'); };
+    check();
     const project = validateProject(snapshot.project, snapshot.assets); const assets = new Map();
     try {
       for (const data of snapshot.assets) {
-        const file = await getFile(data); const asset = await readMedia(file, { signal: this.importController.signal, id: data.id, progress: (value, message) => this.importProgress(value, message), cached: data.previewFile || data.renderFile ? { previewFile: data.previewFile, renderFile: data.renderFile, type: data.type, probe: { width: data.width, height: data.height, duration: data.duration, hdr: data.hdr, codec: data.codec } } : undefined }); assets.set(asset.id, asset);
+        check(); const file = await getFile(data); check();
+        const asset = await readMedia(file, { signal, id: data.id, progress: (value, message) => this.importProgress(value, message), cached: data.previewFile || data.renderFile ? { previewFile: data.previewFile, renderFile: data.renderFile, type: data.type, probe: { width: data.width, height: data.height, duration: data.duration, hdr: data.hdr, codec: data.codec } } : undefined }); assets.set(asset.id, asset); check();
       }
       validateProject(project, [...assets.values()].map(metadata));
-      if (this.closed) throw new DOMException('Closed', 'AbortError');
+      check();
       this.replaceProject(project, assets); this.status('Project restored. All source media is linked.');
     } catch (error) { for (const a of assets.values()) URL.revokeObjectURL(a.url); throw error; }
   }
@@ -556,7 +562,7 @@ class Editor {
     this.beginImport();
     try {
       if (file.size > 1024 ** 3) throw new Error('This project archive exceeds the 1 GB browser limit.');
-      this.status('Opening project…'); const { default: JSZip } = await import('jszip'); const zip = await JSZip.loadAsync(file);
+      this.importProgress(0, 'Opening project…'); const { default: JSZip } = await import('jszip'); const zip = await JSZip.loadAsync(file);
       const manifest = zip.file('project.json'); if (!manifest) throw new Error('This archive contains no Toolbox video project.');
       const text = await manifest.async('string'); if (text.length > 2_000_000) throw new Error('The project manifest is too large.');
       const snapshot = JSON.parse(text);
@@ -567,7 +573,7 @@ class Editor {
         if (data.renderPath && /^media\/render-\d+$/.test(data.renderPath) && zip.file(data.renderPath)) data.renderFile = new File([await zip.file(data.renderPath).async('blob')], 'compatible.' + (data.renderMime === 'video/mp4' ? 'mp4' : 'webm'), { type: data.renderMime || '' });
         return new File([blob], data.name, { type: data.mime });
       });
-    } catch (error) { if (error.name !== 'AbortError') this.status(error.message, true); }
+    } catch (error) { this.status(error.name === 'AbortError' ? 'Opening cancelled. Your current edit is intact.' : error.message, error.name !== 'AbortError'); }
     finally { this.endImport(); }
   }
   async restoreDraft() {
@@ -575,7 +581,7 @@ class Editor {
     if ((this.assets.size || this.project.clips.length) && !confirm('Replace the current edit with the recovery copy? Download your current project first to keep both.')) return;
     this.beginImport();
     try { await this.loadSnapshot(this.recovery, data => data.file); }
-    catch (error) { this.status(`Draft could not be restored: ${error.message}`, true); }
+    catch (error) { this.status(error.name === 'AbortError' ? 'Restore cancelled. Your current edit is intact.' : `Draft could not be restored: ${error.message}`, error.name !== 'AbortError'); }
     finally { this.endImport(); }
   }
   async recoverLegacy() {

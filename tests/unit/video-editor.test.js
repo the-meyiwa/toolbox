@@ -152,6 +152,15 @@ test('captions import SRT and VTT, retain timing and export editable text withou
   assert.throws(() => parseCaptions('bad input', 'v2')); assert.throws(() => parseCaptions('00:00:05,000 --> 00:00:01,000\nBad', 'v2'));
 });
 
+test('caption entities render as text and survive an SRT roundtrip without becoming markup', () => {
+  const cue = 'WEBVTT\n\n00:01.000 --> 00:02.000\n<b>A &amp; B</b> &lt;tag&gt; &#39; &#x1F600; &amp;lt; &lrm;';
+  const clips = parseCaptions(cue, 'v2');
+  assert.equal(clips[0].text, "A & B <tag> ' 😀 &lt; \u200e");
+  const project = newProject(); project.clips = clips;
+  assert.equal(parseCaptions(serializeCaptions(project), 'v2')[0].text, clips[0].text);
+  assert.equal(parseCaptions('00:01.000 --> 00:02.000\n&#x110000; &#0; &#xD800;', 'v2')[0].text, '&#x110000; &#0; &#xD800;');
+});
+
 test('dissolve overlaps adjacent clips, crossfades sound, and ripples only their track', () => {
   const p = newProject(), left = makeClip(source, 'v1', 0), right = makeClip(source, 'v1', 2), next = makeClip(source, 'v1', 4), overlay = makeTitle('v2', 4);
   left.duration = right.duration = next.duration = 2; p.clips.push(left, right, next, overlay);
