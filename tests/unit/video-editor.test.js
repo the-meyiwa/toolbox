@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { valueAt, setKeyframe, animatedClip, animationExpression } from '../../js/lib/video-editor/animation.js';
 import { parseCaptions, serializeCaptions } from '../../js/lib/video-editor/captions.js';
+import { mediaType, mediaAccept, parseProbe, compatibilityJob, hdrFilters } from '../../js/lib/video-editor/media.js';
 import assert from 'node:assert/strict';
 import { newProject, makeClip, makeTitle, splitClip, trimClip, removeClip, History, clone, durationOf, snapTime, envelope, audioEnvelope, dissolveFromPrevious, validateProject, timecode, visualGeometry } from '../../js/lib/video-editor/model.js';
 import { buildExport } from '../../js/lib/video-editor/export.js';
@@ -162,4 +163,31 @@ test('dissolve overlaps adjacent clips, crossfades sound, and ripples only their
   assert.doesNotThrow(() => validateProject(p, [source]));
   const split = splitClip(p, right.id, 2.5); assert.equal(split.audioFadeIn, 0);
   trimClip(left, 'end', .1, source.duration, p.fps); assert.equal(left.audioFadeOut, .1);
+});
+
+test('media imports accept modern containers and missing MIME types without relying on a MOV extension as a codec', () => {
+  for (const name of ['Clip.MOV', 'clip.mp4', 'clip.mkv', 'clip.webm', 'clip.avi', 'clip.mxf', 'clip.mts', 'clip.m2ts', 'clip.ts', 'clip.3gp']) assert.equal(mediaType({ name, type: '' }), 'video');
+  assert.equal(mediaType({ name: 'audio.aiff', type: '' }), 'audio');
+  assert.equal(mediaType({ name: 'image.avif', type: '' }), 'image');
+  assert.equal(mediaType({ name: 'image.svg', type: '' }), 'image');
+  assert.equal(mediaType({ name: 'unknown', type: 'application/octet-stream' }), 'video');
+  assert.equal(mediaType({ name: 'document.pdf', type: 'application/pdf' }), null);
+  assert.match(mediaAccept, /\.mkv/); assert.match(mediaAccept, /video\/\*/);
+});
+
+test('compatibility probe preserves 4K portrait orientation and detects HDR audio/video streams', () => {
+  const probe = parseProbe(['Duration: 00:00:07.27, start: 0.0', 'Stream #0:0: Video: hevc (Main), yuv420p(tv, bt709), 3840x2160, 30 fps', 'displaymatrix: rotation of -90.00 degrees', 'Stream #0:1: Audio: aac']);
+  assert.deepEqual(probe, { duration: 7.27, width: 2160, height: 3840, hasVideo: true, hasAudio: true, codec: 'hevc', hdr: false });
+  const hdr = parseProbe(['Duration: 00:00:02.00', 'Stream #0:0: Video: hevc (Main 10), yuv420p10le(tv, bt2020nc/bt2020/smpte2084), 1920x1080']);
+  assert.equal(hdr.hdr, true);
+  const job = compatibilityJob('video', hdr);
+  assert.equal(job.output, 'preview.mp4'); assert.ok(job.args.includes('yuv420p')); assert.match(job.args[job.args.indexOf('-vf') + 1], /tonemap=tonemap=hable/);
+  assert.equal(job.args[job.args.indexOf('-i') + 1], 'source.bin');
+  assert.equal(compatibilityJob('audio', { hasVideo: false }).output, 'preview.m4a');
+});
+
+test('HDR conversion is shared by source preparation and final export instead of exporting washed-out raw HDR', () => {
+  const { p, c } = fixture(), hdrSource = { ...source, hdr: true };
+  const job = buildExport(p, new Map([[source.id, hdrSource]]), [{ clipId: c.id, name: 'hdr.mov', hasAudio: false }]);
+  assert.ok(job.args[job.args.indexOf('-filter_complex') + 1].includes(hdrFilters.join(',')));
 });

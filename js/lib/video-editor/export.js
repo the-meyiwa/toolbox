@@ -1,6 +1,8 @@
 import { durationOf, visualGeometry, trackGain } from './model.js';
 import { animationExpression } from './animation.js';
 import { titleCanvas } from './preview.js';
+import { openEngine } from './engine.js';
+import { hdrFilters } from './media.js';
 
 const num = value => Number(value.toFixed(6));
 function tempo(speed) {
@@ -37,7 +39,7 @@ export function buildExport(project, assets, inputs, { format = 'mp4', quality =
       const cropX = Math.max(0, Math.floor(-left / 2) * 2), cropY = Math.max(0, Math.floor(-top / 2) * 2);
       const cropW = Math.min(g.width - cropX, Math.ceil((w - Math.max(0, left)) / 2) * 2);
       const cropH = Math.min(g.height - cropY, Math.ceil((h - Math.max(0, top)) / 2) * 2);
-      const vf = ['setpts=PTS-STARTPTS'];
+      const vf = ['setpts=PTS-STARTPTS', ...(asset.hdr ? hdrFilters : [])];
       if (c.type === 'video' && c.speed !== 1) vf.push(`setpts=PTS/${num(c.speed)}`);
       if (c.flip) vf.push('hflip');
       if (c.rotation === 90) vf.push('transpose=1');
@@ -96,26 +98,10 @@ export function buildExport(project, assets, inputs, { format = 'mp4', quality =
 }
 
 export async function exportProject(project, assets, options, { signal, progress }) {
-  let ff; const urls = []; const logs = [];
+  let engine, ff; const logs = [];
   const cancelled = () => { if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError'); };
-  const abort = () => ff?.terminate();
-  signal.addEventListener('abort', abort, { once: true });
   try {
-    cancelled(); progress(0, 'Loading the export engine…');
-    const { FFmpeg } = await import('@ffmpeg/ffmpeg');
-    cancelled();
-    const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
-    // This editor owns its worker: cancellation cannot terminate another tool's job.
-    ff = new FFmpeg();
-    const fetchURL = async (url, type) => {
-      const response = await fetch(url, { signal });
-      if (!response.ok) throw new Error('The export engine could not be downloaded. Check your connection and retry.');
-      const blob = new Blob([await response.arrayBuffer()], { type });
-      const result = URL.createObjectURL(blob); urls.push(result); return result;
-    };
-    // Keep the worker's script same-origin, including deployments without COOP/COEP.
-    const [coreURL, wasmURL] = await Promise.all([fetchURL(`${base}/ffmpeg-core.js`, 'text/javascript'), fetchURL(`${base}/ffmpeg-core.wasm`, 'application/wasm')]);
-    cancelled(); await ff.load({ coreURL, wasmURL }); cancelled();
+    engine = await openEngine(signal, progress); ff = engine.ff; cancelled();
     const names = new Map(); const hasAudio = new Map(); const inputs = []; let index = 0;
     for (const c of project.clips) {
       cancelled(); const track = project.tracks.find(t => t.id === c.track);
@@ -132,15 +118,22 @@ export async function exportProject(project, assets, options, { signal, progress
         if (!a?.file) throw new Error(`Source media missing: ${c.name}. Reimport the source before exporting.`);
         name = names.get(a.id);
         if (!name) {
-          const extension = a.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || 'bin';
+          const inputFile = a.renderFile || a.file;
+          const extension = inputFile.name.match(/\.([a-z0-9]{1,8})$/i)?.[1] || 'bin';
           name = `media-${index}.${extension}`; names.set(a.id, name);
           progress(.02, `Reading ${a.name}…`);
-          await ff.writeFile(name, new Uint8Array(await a.file.arrayBuffer())); cancelled();
+          await ff.writeFile(name, new Uint8Array(await inputFile.arrayBuffer())); cancelled();
           if (a.type !== 'image') {
-            let audio = false;
-            const probe = ({ message }) => { if (/Stream.*Audio:/.test(message)) audio = true; };
+            let audio = false, codec = '';
+            const probe = ({ message }) => { if (/Stream.*Audio:/.test(message)) audio = true; const video = message.match(/Stream.*Video:\s*([^ ,]+)/); if (video) codec = video[1]; };
             ff.on('log', probe);
             try { await ff.exec(['-i', name]); } finally { ff.off('log', probe); }
+            if (codec === 'av1') {
+              const { nativeCompatibility } = await import('./native-compat.js');
+              a.renderFile = await nativeCompatibility(a.file, signal, progress, a.duration); cancelled();
+              await ff.deleteFile(name); name = `compatible-${index}.${a.renderFile.name.split('.').pop()}`; names.set(a.id, name);
+              await ff.writeFile(name, new Uint8Array(await a.renderFile.arrayBuffer())); cancelled();
+            }
             hasAudio.set(a.id, audio);
           }
         }
@@ -168,6 +161,6 @@ export async function exportProject(project, assets, options, { signal, progress
     if (/memory|out of bounds|aborted|unreachable/i.test(message)) throw new Error('The browser ran out of encoding memory. Try 720p, MP4, or a shorter sequence. Your edit is intact.');
     throw new Error(message || logs.slice(-3).join(' ') || 'The encoder could not finish. Try MP4 or a lower resolution.');
   } finally {
-    signal.removeEventListener('abort', abort); ff?.terminate(); urls.forEach(url => URL.revokeObjectURL(url));
+    engine?.dispose();
   }
 }

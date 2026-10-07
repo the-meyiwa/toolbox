@@ -41,7 +41,7 @@ export class Preview {
     entry = { element, assetId: asset.id, gain: null, source: null };
     element.onseeked = () => { if (!this.playing) this.draw(); };
     element.onloadeddata = () => { if (!this.playing) this.draw(); };
-    element.onerror = () => this.onError?.(`“${asset.name}” could not be decoded. Try an MP4 (H.264), WebM, or WAV source.`);
+    element.onerror = () => this.onError?.(`The preview for “${asset.name}” could not play. Reimport it to prepare a fresh preview.`);
     this.nodes.set(clip.id, entry);
     return entry;
   }

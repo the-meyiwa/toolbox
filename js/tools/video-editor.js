@@ -1,6 +1,7 @@
 import { newProject, makeClip, makeTitle, uid, clone, History, clamp, durationOf, endOf, timecode, frameTime, splitClip, trimClip, removeClip, snapTime, validateProject, dissolveFromPrevious } from '../lib/video-editor/model.js';
 import { Preview } from '../lib/video-editor/preview.js';
 import { draft } from '../lib/video-editor/storage.js';
+import { readMedia, mediaAccept } from '../lib/video-editor/media.js';
 import { animatedProperties, valueAt, setKeyframe } from '../lib/video-editor/animation.js';
 import { parseCaptions, serializeCaptions } from '../lib/video-editor/captions.js';
 
@@ -28,8 +29,8 @@ const paths = {
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.film}</svg>`;
 const button = (action, label, glyph, cls = '', extra = '') => `<button type="button" class="ve-button ${cls}" data-action="${action}" title="${esc(label)}" ${extra}>${glyph ? icon(glyph) : ''}<span>${esc(label)}</span></button>`;
 const small = (action, label, glyph, extra = '') => button(action, label, glyph, 've-icon-button', `aria-label="${esc(label)}" ${extra}`);
-const metadata = asset => ({ id: asset.id, name: asset.name, type: asset.type, duration: asset.duration, width: asset.width, height: asset.height, size: asset.file.size, mime: asset.file.type });
-const fileTypes = 'video/mp4,video/webm,video/quicktime,audio/*,image/png,image/jpeg,image/webp,.mp4,.mov,.webm,.m4v,.wav,.mp3,.m4a,.ogg,.flac';
+const metadata = asset => ({ id: asset.id, name: asset.name, type: asset.type, duration: asset.duration, width: asset.width, height: asset.height, size: asset.file.size, mime: asset.file.type, hdr: !!asset.hdr, codec: asset.codec || '' });
+const fileTypes = mediaAccept;
 const safeName = name => String(name || 'Sequence').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-').trim() || 'Sequence';
 const legacyOptions = [
   { key: 'rotate', label: 'Rotate', type: 'select', default: '0', options: ['0', '90', '180', '270'] },
@@ -44,52 +45,6 @@ function download(blob, name) {
   link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-async function readAsset(file, signal, id = uid()) {
-  const extension = file.name.split('.').pop().toLowerCase();
-  const type = file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp'].includes(extension) ? 'image'
-    : file.type.startsWith('audio/') || ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac', 'opus'].includes(extension) ? 'audio'
-      : file.type.startsWith('video/') || ['mp4', 'mov', 'webm', 'm4v'].includes(extension) ? 'video' : null;
-  if (!type) throw new Error(`“${file.name}” is not a supported media file.`);
-  if (file.size > 1024 ** 3) throw new Error(`“${file.name}” is over 1 GB. Use a smaller source for this browser session.`);
-  const url = URL.createObjectURL(file); const element = document.createElement(type === 'image' ? 'img' : type);
-  try {
-    await new Promise((resolve, reject) => {
-      let timer;
-      const done = error => {
-        clearTimeout(timer); signal.removeEventListener('abort', abort);
-        element.onload = element.onloadedmetadata = element.onerror = null;
-        error ? reject(error) : resolve();
-      };
-      const abort = () => done(new DOMException('Import cancelled', 'AbortError'));
-      if (signal.aborted) return abort();
-      signal.addEventListener('abort', abort, { once: true });
-      element.onload = element.onloadedmetadata = () => done();
-      element.onerror = () => done(new Error(`The browser cannot read “${file.name}”. Try H.264 MP4, WebM, PNG, or WAV.`));
-      timer = setTimeout(() => done(new Error(`Reading “${file.name}” timed out.`)), 15000);
-      element.preload = 'metadata'; element.src = url;
-    });
-    const duration = type === 'image' ? 5 : element.duration;
-    if (!Number.isFinite(duration) || duration <= 0 || duration > 86400) throw new Error(`“${file.name}” has no usable duration.`);
-    const asset = { id, file, name: file.name, type, url, duration,
-      width: type === 'image' ? element.naturalWidth : element.videoWidth || 0,
-      height: type === 'image' ? element.naturalHeight : element.videoHeight || 0 };
-    if (type === 'image') asset.image = element;
-    else { element.removeAttribute('src'); element.load(); }
-    // Real waveform peaks, when decoding is affordable; never fabricate audio data.
-    const OfflineAudio = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-    if (type === 'audio' && OfflineAudio && file.size < 40 * 1024 * 1024 && duration < 1200) {
-      try {
-        const decoded = await new OfflineAudio(1, 1, 48000).decodeAudioData(await file.arrayBuffer());
-        const samples = decoded.getChannelData(0); const bins = 1000; const stride = Math.max(1, Math.floor(samples.length / bins));
-        asset.peaks = Array.from({ length: bins }, (_, i) => {
-          let peak = 0; for (let j = i * stride; j < Math.min(samples.length, (i + 1) * stride); j += Math.max(1, Math.floor(stride / 100))) peak = Math.max(peak, Math.abs(samples[j]));
-          return peak;
-        });
-      } catch { /* Playback and editing do not depend on waveform decoding. */ }
-    }
-    return asset;
-  } catch (error) { URL.revokeObjectURL(url); element.removeAttribute('src'); if (type !== 'image') element.load(); throw error; }
-}
 
 class Editor {
   constructor(container, context) {
@@ -108,6 +63,7 @@ class Editor {
       </header>
       <div class="ve-modebar"><div class="ve-mode-switch" role="group" aria-label="Editing mode">${button('mode-express', 'Express', null, '', 'aria-pressed="true"')}${button('mode-pro', 'Pro', null, '', 'aria-pressed="false"')}</div><span class="ve-mode-description"></span><div class="ve-mode-tools">${button('captions', 'Captions', 'text')}${button('mixer', 'Mixer', 'volume', 've-pro-only')}</div></div>
       <div class="ve-recovery" hidden><span>A saved local draft is available.</span>${button('restore', 'Restore draft', 'undo')}${small('dismiss-restore', 'Dismiss recovery notice', 'close')}</div>
+      <div class="ve-import-state ve-recovery" hidden><progress max="1" value="0" aria-label="Media preparation progress"></progress><span role="status" aria-live="polite"></span>${button('cancel-import', 'Cancel', 'close')}</div>
       <div class="ve-edit-area">
         <nav class="ve-panel-tabs" aria-label="Workspace panels">${button('panel-media', 'Media', 'folder', 'is-active', 'aria-pressed="true"')}${button('panel-inspector', 'Inspector', 'settings', '', 'aria-pressed="false"')}</nav>
         <div class="ve-workspace" data-panel="media">
@@ -335,17 +291,32 @@ class Editor {
   }
   async importFiles(files) {
     if (this.importing || this.exportController) return;
-    this.importing = true; let added = 0; const errors = [];
+    this.beginImport(); let added = 0; const errors = [];
     try {
       for (const file of files) {
-        if (this.closed) return;
+        if (this.closed) return; if (this.importController.signal.aborted) break;
         if (this.assets.size >= 100) { errors.push('The media bin is limited to 100 files per project.'); break; }
         this.status(`Importing ${file.name}…`);
-        try { const asset = await readAsset(file, this.abort.signal); if (this.closed) { URL.revokeObjectURL(asset.url); return; } this.assets.set(asset.id, asset); added++; }
+        try { const asset = await readMedia(file, { signal: this.importController.signal, id: uid(), progress: (value, message) => this.importProgress(value, message) }); if (this.closed) { URL.revokeObjectURL(asset.url); return; } this.assets.set(asset.id, asset); added++; }
         catch (error) { if (error.name !== 'AbortError') errors.push(error.message); }
       }
-      if (!this.closed) { this.renderBin(); this.unsaved = true; this.scheduleSave(); this.context.analytics?.started?.(); this.status(errors.length ? errors.join(' ') : `${added} file${added === 1 ? '' : 's'} imported. Use + or drag a file onto a track.`, !!errors.length); }
-    } finally { this.importing = false; }
+      if (!this.closed) { this.renderBin(); if (added) { this.unsaved = true; this.scheduleSave(); this.context.analytics?.started?.(); } this.status(this.importController.signal.aborted ? `Import cancelled. ${added} completed file${added === 1 ? '' : 's'} kept.` : errors.length ? errors.join(' ') : `${added} file${added === 1 ? '' : 's'} imported. Use + or drag a file onto a track.`, !!errors.length); }
+    } finally { this.endImport(); }
+  }
+  beginImport() {
+    this.importing = true; this.importController = new AbortController();
+    this.abortImport = () => this.importController?.abort();
+    this.abort.signal.addEventListener('abort', this.abortImport, { once: true });
+  }
+  endImport() {
+    this.abort.signal.removeEventListener('abort', this.abortImport); this.importing = false; this.importController = null;
+    if (!this.closed) this.q('.ve-import-state').hidden = true;
+  }
+  importProgress(value, message) {
+    if (this.closed) return;
+    const panel = this.q('.ve-import-state'); panel.hidden = false;
+    panel.querySelector('progress').value = value; panel.querySelector('span').textContent = `${message}${value ? ` ${Math.round(value * 100)}%` : ''}`;
+    this.status(message);
   }
   addLayer(id, range) {
     const asset = this.assets.get(id); if (!asset || this.project.clips.length >= 500) return;
@@ -375,6 +346,7 @@ class Editor {
     const clip = this.current();
     if (['split', 'duplicate', 'delete', 'ripple-delete', 'reset', 'detach', 'keyframe-add', 'keyframe-delete', 'animation-clear', 'look', 'fade-preset', 'dissolve'].includes(action) && (!clip || this.project.tracks.find(t => t.id === clip.track)?.locked)) return;
     switch (action) {
+      case 'cancel-import': this.importController?.abort(); break;
       case 'mode-express': case 'mode-pro': this.applyMode(action.slice(5)); break;
       case 'express-section': this.expressSection = node.dataset.section; this.action('panel-inspector'); this.renderInspector(); break;
       case 'captions': this.dialog(`<h2>Captions</h2><p>Add editable captions from an SRT or WebVTT file, or write a caption at the playhead. Captions appear in your exported video.</p><div class="ve-dialog-actions">${button('import-captions', 'Import captions', 'import')}${button('add-caption', 'Write caption', 'text')}${button('export-captions', 'Download SRT', 'export', '', this.project.clips.some(c => c.caption) ? '' : 'disabled')}</div>`); break;
@@ -533,7 +505,7 @@ class Editor {
     const generation = this.generation = (this.generation || 0) + 1;
     this.saveTimer = setTimeout(() => this.persist(generation), 500);
   }
-  snapshot() { return { project: clone(this.project), assets: [...this.assets.values()].map(a => ({ ...metadata(a), file: a.file })) }; }
+  snapshot() { return { project: clone(this.project), assets: [...this.assets.values()].map(a => ({ ...metadata(a), file: a.file, previewFile: a.previewFile, renderFile: a.renderFile })) }; }
   async persist(generation = this.generation) {
     const snapshot = this.snapshot();
     try { await draft('put', snapshot); if (!this.closed && generation === this.generation) { this.savedLocally = true; this.q('.ve-save-state').textContent = 'Draft saved on this device'; } }
@@ -545,7 +517,7 @@ class Editor {
     const snapshot = this.snapshot();
     try {
       const { default: JSZip } = await import('jszip'); const zip = new JSZip();
-      const assets = snapshot.assets.map((a, index) => { const path = `media/${index}`; zip.file(path, a.file); const { file, ...rest } = a; return { ...rest, path }; });
+      const assets = snapshot.assets.map((a, index) => { const path = `media/${index}`; zip.file(path, a.file); const { file, previewFile, renderFile, ...rest } = a; const previewPath = previewFile ? `media/preview-${index}` : undefined; if (previewFile) zip.file(previewPath, previewFile); const renderPath = renderFile ? `media/render-${index}` : undefined; if (renderFile) zip.file(renderPath, renderFile); return { ...rest, path, previewPath, previewMime: previewFile?.type, renderPath, renderMime: renderFile?.type }; });
       zip.file('project.json', JSON.stringify({ project: snapshot.project, assets }, null, 2));
       const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
       if (!this.closed) { download(blob, `${safeName(snapshot.project.name)}.toolbox-video`); this.status('Project saved with all source media. Open it here to keep editing.'); }
@@ -556,7 +528,7 @@ class Editor {
     const project = validateProject(snapshot.project, snapshot.assets); const assets = new Map();
     try {
       for (const data of snapshot.assets) {
-        const file = await getFile(data); const asset = await readAsset(file, this.abort.signal, data.id); assets.set(asset.id, asset);
+        const file = await getFile(data); const asset = await readMedia(file, { signal: this.importController.signal, id: data.id, progress: (value, message) => this.importProgress(value, message), cached: data.previewFile || data.renderFile ? { previewFile: data.previewFile, renderFile: data.renderFile, type: data.type, probe: { width: data.width, height: data.height, duration: data.duration, hdr: data.hdr, codec: data.codec } } : undefined }); assets.set(asset.id, asset);
       }
       validateProject(project, [...assets.values()].map(metadata));
       if (this.closed) throw new DOMException('Closed', 'AbortError');
@@ -566,7 +538,7 @@ class Editor {
   async openProject(file) {
     if (this.importing) return;
     if ((this.assets.size || this.project.clips.length) && !confirm('Replace the current edit with this project? Save your current project first if you need it.')) return;
-    this.importing = true;
+    this.beginImport();
     try {
       if (file.size > 1024 ** 3) throw new Error('This project archive exceeds the 1 GB browser limit.');
       this.status('Opening project…'); const { default: JSZip } = await import('jszip'); const zip = await JSZip.loadAsync(file);
@@ -576,17 +548,19 @@ class Editor {
       await this.loadSnapshot(snapshot, async data => {
         if (!/^media\/\d+$/.test(data.path) || !zip.file(data.path)) throw new Error(`Missing source media: ${data.name}`);
         const blob = await zip.file(data.path).async('blob');
+        if (data.previewPath && /^media\/preview-\d+$/.test(data.previewPath) && zip.file(data.previewPath)) data.previewFile = new File([await zip.file(data.previewPath).async('blob')], 'preview', { type: data.previewMime || '' });
+        if (data.renderPath && /^media\/render-\d+$/.test(data.renderPath) && zip.file(data.renderPath)) data.renderFile = new File([await zip.file(data.renderPath).async('blob')], 'compatible.' + (data.renderMime === 'video/mp4' ? 'mp4' : 'webm'), { type: data.renderMime || '' });
         return new File([blob], data.name, { type: data.mime });
       });
     } catch (error) { if (error.name !== 'AbortError') this.status(error.message, true); }
-    finally { this.importing = false; }
+    finally { this.endImport(); }
   }
   async restoreDraft() {
     if (!this.recovery || this.importing) return;
-    this.importing = true;
+    this.beginImport();
     try { await this.loadSnapshot(this.recovery, data => data.file); }
     catch (error) { this.status(`Draft could not be restored: ${error.message}`, true); }
-    finally { this.importing = false; }
+    finally { this.endImport(); }
   }
   replaceProject(project, assets) {
     this.pause(); clearTimeout(this.saveTimer); this.preview.destroy();
@@ -624,7 +598,7 @@ class Editor {
         if (this.closed) return; this.q('.ve-export-progress progress').value = value; this.q('.ve-export-progress span').textContent = `${label} ${value > 0 ? `${Math.round(value * 100)}%` : ''}`;
       } });
       if (this.closed) return;
-      this.outputFormat = format; this.q('[data-action="download-export"]').hidden = false; this.q('[data-action="save-export"]').hidden = false; this.q('.ve-export-progress span').textContent = `Ready · ${(this.output.size / 1024 / 1024).toFixed(1)} MB`;
+      this.scheduleSave(); this.outputFormat = format; this.q('[data-action="download-export"]').hidden = false; this.q('[data-action="save-export"]').hidden = false; this.q('.ve-export-progress span').textContent = `Ready · ${(this.output.size / 1024 / 1024).toFixed(1)} MB`;
       this.context.analytics?.completed?.(); this.status('Export complete. Download your video from the export window.');
     } catch (error) { if (!this.closed) { this.q('.ve-export-progress span').textContent = error.name === 'AbortError' ? 'Export cancelled. Your edit is intact.' : error?.message || String(error); this.q('[data-action="render-export"]').hidden = false; } }
     finally { this.exportController = null; if (!this.closed) { this.q('.ve-edit-area').inert = false; this.q('[data-action="cancel-export"]').hidden = true; this.q('.ve-export-format').disabled = this.q('.ve-export-quality').disabled = false; } }
