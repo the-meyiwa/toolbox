@@ -1,4 +1,4 @@
-import { assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
+import { accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -175,11 +175,11 @@ function remember(p, m, err, { tools, bytes }) {
 
 let warmedAt = 0;
 /** Opens a keep-alive connection to each configured provider (no key sent, nothing billed). */
-export function warmProviders() {
+export function warmProviders(allowed = null) {
   const now = Date.now();
   if (now - warmedAt < 60_000) return;
   warmedAt = now;
-  const origins = new Set(PROVIDERS.filter(p => p.key()).map(p => new URL(p.url).origin));
+  const origins = new Set(PROVIDERS.filter(p => p.key() && (!allowed || allowed.includes(p.id))).map(p => new URL(p.url).origin));
   for (const origin of origins) {
     fetch(origin, { method: 'HEAD', signal: AbortSignal.timeout(8000) }).then(r => r.body?.cancel?.()).catch(() => {});
   }
@@ -427,6 +427,7 @@ function candidatesFor(payload, bytes) {
   const needsVision = hasImages(payload.messages);
   const tools = Boolean(payload.tools?.length);
   let ids = ORDER[mode].slice();
+  if (payload.policy?.allowedProviders) ids = ids.filter(id => payload.policy.allowedProviders.includes(id));
   // A user-selected provider stays fixed. The provider that answered an earlier
   // step is only an affinity hint: tool follow-ups still need working fallbacks.
   if (payload.provider && ids.includes(payload.provider)) ids = [payload.provider];
@@ -438,11 +439,11 @@ function candidatesFor(payload, bytes) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) continue;
     if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) continue;
-    if(payload.policy && id==='openai' && (!payload.policy.complex && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
+    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || needsVision)) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
     const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
-    const models = selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
+    const models = selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : payload.policy?.allowedProviders ? provider.models().filter(model => !/lite/i.test(model)) : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
       const why = cooling(provider, model, tools, bytes);
@@ -494,6 +495,8 @@ async function diagnose(request, response) {
   const results = [];
   const jobs = [];
   for (const provider of PROVIDERS) {
+    const allowed = accountAssistantProviders(diagnosticUser);
+    if (allowed && !allowed.includes(provider.id)) continue;
     if (!provider.key()) { results.push({ provider: provider.id, configured: false }); continue; }
     for (const model of [...new Set(provider.models())]) {
       for (const withTools of [false, true]) {
@@ -540,10 +543,11 @@ export async function handleAssistantGateway(request, response, url) {
   }
   if (url.pathname === '/api/assistant/v2/providers' && request.method === 'GET') {
     const user=await authenticatedUser(request).catch(()=>null);
+    const allowed=accountAssistantProviders(user);
     const permissions=user?await assistantPrivileges(user,request).catch(()=>({})):{};
     if(!permissions.owner&&!permissions.trusted) {response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({providers:[],canSelect:false,available:PROVIDERS.some(p=>p.key())}));return true;}
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    response.end(JSON.stringify({ providers: assistantProviders().filter(p=>!permissions.legacyPolicy||!['openai','deepseek'].includes(p.id)),canSelect:true,founder:permissions.owner===true,policyReady:!permissions.legacyPolicy }));
+    response.end(JSON.stringify({ providers: assistantProviders().filter(p=>(!allowed||allowed.includes(p.id))&&(!permissions.legacyPolicy||!['openai','deepseek'].includes(p.id))),canSelect:true,founder:permissions.owner===true,policyReady:!permissions.legacyPolicy }));
     return true;
   }
   if (url.pathname === '/api/assistant/v2/diagnose' && request.method === 'GET') {
@@ -555,7 +559,7 @@ export async function handleAssistantGateway(request, response, url) {
     // connections to the model providers so the first request does not pay for the handshake.
     response.writeHead(204, { 'Cache-Control': 'no-store' });
     response.end();
-    warmProviders();
+    authenticatedUser(request).then(user => { if (user) warmProviders(accountAssistantProviders(user)); }).catch(() => {});
     authorised(request).catch(() => {});
     return true;
   }
@@ -621,7 +625,7 @@ export async function handleAssistantGateway(request, response, url) {
   let privileges;
   try { privileges=await assistantPrivileges(user,request); }
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
-  payload.policy={...privileges,complex:isComplexTask(payload)};
+  payload.policy={...privileges,allowedProviders:accountAssistantProviders(user),complex:isComplexTask(payload)};
   if(!privileges.owner&&!privileges.trusted) {delete payload.provider;delete payload.preferredProvider;delete payload.model;}
   if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.

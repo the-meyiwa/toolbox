@@ -9,6 +9,12 @@ const localUsage = new Map();
 let localSpend = {month:'',calls:0};
 const owners = ['meyigbenee@gmail.com','meyigbenee@icloud.com','laoluwaabiodun1@gmail.com'];
 
+// Match only the identity returned by server-side session verification.
+export function accountAssistantProviders(user) {
+  return String(user?.email || '').trim().toLowerCase() === 'meyigbenee@icloud.com'
+    ? ['openai', 'gemini'] : null;
+}
+
 export function isComplexTask(payload) {
   const latest=[...payload.messages].reverse().find(m=>m.role==='user');
   const text=typeof latest?.content==='string'?latest.content:JSON.stringify(latest?.content||'');
@@ -39,6 +45,8 @@ export async function assistantPrivileges(user,request) {
 // Called immediately before EVERY upstream attempt, including schema retries and hedges.
 // A lost connection remains charged: an interrupted stream can still be billed upstream.
 export async function reserveProviderCall(user,request,provider) {
+  const allowed = accountAssistantProviders(user);
+  if (allowed && !allowed.includes(provider)) return false;
   if(local(request)) {
     const now=new Date(), day=now.toISOString().slice(0,10), month=day.slice(0,7);
     const key=`${user.id}:${day}:${provider}`, count=localUsage.get(key)||0;
@@ -58,6 +66,8 @@ export function clearProviderPolicyForTests(){localUsage.clear();localSpend={mon
 // its existing general turn reservation. Additional atomic reservations count
 // every free upstream attempt, with a conservative five-attempt global cap.
 export async function reserveLegacyFreeCall(user,request,provider,privileges){
+  const providers = accountAssistantProviders(user);
+  if (providers && !providers.includes(provider)) return false;
   if(!['groq','gemini','openrouter'].includes(provider))return false;
   if(privileges.owner)return true;
   const id=randomUUID();
