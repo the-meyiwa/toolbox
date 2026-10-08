@@ -609,4 +609,22 @@ kbd {
 :where(.page-title, .home-title, .home-assistant-title, .home-section-title, #viewport-title, .tp-card-title, .tp-group-title, .finder-menu-label) { -webkit-user-select: none; user-select: none; }
 
 
-.tb-upload-stack{position:fixed;right:16px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:2200;display:grid;gap:8px;width:min(330px,calc(100vw - 32px));pointer-events:none}.tb-upload-progress{pointer-events:auto;display:grid;grid-template-columns:1fr 24px;gap:6px 8px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--text);box-shadow:var(--shadow-1);font-size:13px}.tb-upload-progress strong{font-weight:600}.tb-upload-progress button{color:var(--text-3);font-size:18px;line-height:20px}.tb-upload-detail{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-2);font-size:12px}.tb-upload-progress progress{grid-column:1/-1;width:100%;height:5px;border:0;border-radius:8px;overflow:hidden;accent-color:var(--ink);background:var(--surface-2)}.tb-upload-progress progress::-webkit-progress-bar{background:var(--surface-2)}.tb-upload-progress progress::-webkit-progress-value{background:var(--ink);border-radius:8px}.tb-upload-progress progress::-moz-progress-bar{background:var(--ink);border-radius:8px}@media(max-width:768px){body:not(.in-tool) .tb-upload-stack{bottom:calc(var(--mnav-space,90px) + env(safe-area-inset-bottom))}}
+.tb-transfer-host{position:relative!important;overflow:visible!important}
+.tb-transfer-ring{--transfer-color:var(--text);position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;display:block;border-radius:50%;background:var(--surface);color:var(--transfer-color);box-shadow:0 0 0 2px var(--surface);pointer-events:auto;z-index:2;cursor:default}
+.tb-transfer-ring[data-tone="upload"]{--transfer-color:#2583eb}
+.tb-transfer-ring[data-tone="download"]{--transfer-color:#24a568}
+.tb-transfer-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:3}
+.tb-transfer-track{stroke:var(--line)}.tb-transfer-value{stroke:currentColor;stroke-linecap:round;transition:stroke-dasharray .15s linear}
+.tb-transfer-ring[data-indeterminate="true"] svg{animation:tb-transfer-spin 1.2s linear infinite}
+.tb-transfer-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700}
+.tb-transfer-ring[data-state="error"]{--transfer-color:var(--text)}
+.tb-transfer-files{display:flex;flex-wrap:wrap;gap:8px;min-width:0;padding:6px 0}
+.tb-transfer-file{display:inline-flex;align-items:center;gap:9px;max-width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:var(--radius-md);color:var(--text);font-size:12px}
+.tb-transfer-file>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.tb-transfer-file .ast-file-icon{display:inline-flex;flex:none}
+.sv-item-icon .tb-transfer-ring,.ml-att-icon .tb-transfer-ring,.msx-file-icon .tb-transfer-ring,.ast-file-icon .tb-transfer-ring{width:14px;height:14px;right:-4px;bottom:-4px}
+.sv-grid-glyph.tb-transfer-host{justify-self:center;align-self:center;width:max-content}
+.sv-grid-thumb.has-thumb:has(.tb-transfer-ring) .sv-grid-glyph{display:grid;position:absolute!important;right:10px;bottom:10px}
+.sv-grid-thumb.has-thumb:has(.tb-transfer-ring) .sv-grid-glyph>svg{visibility:hidden;width:20px;height:20px}
+@keyframes tb-transfer-spin{to{transform:rotate(270deg)}}
+@media(prefers-reduced-motion:reduce){.tb-transfer-ring[data-indeterminate="true"] svg{animation:none}.tb-transfer-value{transition:none}}

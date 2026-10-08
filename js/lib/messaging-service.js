@@ -111,7 +111,7 @@ export function messageFileLocation(payload, configUrl = getSupabaseConfig().url
   return { bucket, path };
 }
 
-export async function loadMessageFile(payload) {
+export async function loadMessageFile(payload, onProgress) {
   const { user, url, headers } = context(), { bucket, path } = messageFileLocation(payload, url);
   const response = await fetch(`${url}/storage/v1/object/sign/${bucket}/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers, body: JSON.stringify({ expiresIn: 60 }) });
   if (!response.ok) throw new Error('This attachment is unavailable, expired or not shared with you.');
@@ -121,8 +121,8 @@ export async function loadMessageFile(payload) {
   const signed = new URL(signedPath.startsWith('/object/') ? `/storage/v1${signedPath}` : signedPath, `${url}/storage/v1/`);
   if (signed.origin !== new URL(url).origin || !signed.pathname.startsWith('/storage/v1/object/sign/')) throw new Error('Invalid attachment download address.');
   let blob;
-  if (payload.packed) blob = await (await import('./transfer-pack.js')).fetchTransfer(signed.href, { type: payload.type });
-  else { const fileResponse = await fetch(signed.href, { referrerPolicy: 'no-referrer' }); if (!fileResponse.ok) throw new Error('The attachment could not be downloaded.'); blob = await fileResponse.blob(); }
+  if (payload.packed) blob = await (await import('./transfer-pack.js')).fetchTransfer(signed.href, { type: payload.type, onProgress });
+  else { const fileResponse = await fetch(signed.href, { referrerPolicy: 'no-referrer' }); blob = await (await import('./file-transfer.js')).responseBlob(fileResponse, onProgress); }
   if (getCurrentUser()?.id !== user.id) throw new Error('Your Messages account changed.');
   return blob;
 }

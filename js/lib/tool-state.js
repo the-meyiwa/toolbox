@@ -58,12 +58,36 @@ function db() {
   }));
 }
 const wait = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
-async function get(key) { const d = await db(); return wait(d.transaction(STORE).objectStore(STORE).get(key)); }
+async function get(key) {
+  const account = getCurrentUser()?.id;
+  let cloud;
+  if (account && key.startsWith(`${account}:`)) {
+    try {
+      const { pullWorkspace } = await import('./workspace-sync.js');
+      const row = (await pullWorkspace(account, 'tool', key.slice(account.length + 1)))[0];
+      if (row && getCurrentUser()?.id === account) cloud = row.deleted ? null : (await import('./workspace-snapshot.js')).decodeSnapshot(row.value);
+    } catch { /* Restore local work when cloud is unavailable. */ }
+  }
+  if (cloud !== undefined) {
+    const d = await db(), tx = d.transaction(STORE, 'readwrite');
+    if (cloud === null) tx.objectStore(STORE).delete(key); else tx.objectStore(STORE).put(cloud, key);
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    return cloud;
+  }
+  const d = await db(); return wait(d.transaction(STORE).objectStore(STORE).get(key));
+}
 async function put(key, value) {
   const d = await db();
   const tx = d.transaction(STORE, 'readwrite');
   tx.objectStore(STORE).put(value, key);
   await new Promise((res, rej) => { tx.oncomplete = res; tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); });
+  const account = getCurrentUser()?.id;
+  if (account && key.startsWith(`${account}:`)) {
+    void (async () => {
+      const { queueWorkspace } = await import('./workspace-sync.js');
+      await queueWorkspace(account, 'tool', key.slice(account.length + 1), key.slice(account.length + 1), value);
+    })().catch(() => {});
+  }
 }
 async function del(key) { const d = await db(); const tx = d.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(key); return new Promise(r => { tx.oncomplete = r; tx.onerror = r; }); }
 async function prune() {
@@ -82,10 +106,17 @@ export async function clearToolState(everyone = false) {
     const d = await db();
     if (everyone) { const tx = d.transaction(STORE, 'readwrite'); tx.objectStore(STORE).clear(); return new Promise(r => { tx.oncomplete = r; tx.onerror = r; }); }
     const keys = await wait(d.transaction(STORE).objectStore(STORE).getAllKeys());
-    for (const k of keys) if (String(k).startsWith(scope() + ':')) await del(k);
+    for (const k of keys) if (String(k).startsWith(scope() + ':')) await forgetTool(String(k).slice(scope().length + 1));
   } catch { /* nothing kept */ }
 }
-export const forgetTool = (toolId) => del(keyFor(toolId)).catch(() => {});
+export const forgetTool = async (toolId) => {
+  const account = getCurrentUser()?.id;
+  await del(keyFor(toolId)).catch(() => {});
+  if (account) {
+    const { queueWorkspace } = await import('./workspace-sync.js');
+    await queueWorkspace(account, 'tool', toolId, toolId, null, true);
+  }
+};
 
 // "Start fresh": the open session must not save on its way out, and the next one must not restore.
 const fresh = new Set();

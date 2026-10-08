@@ -1,4 +1,5 @@
 import { accountAssistantModels, accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
+import { assistantUnavailable } from './server-assistant-availability.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -168,7 +169,8 @@ function remember(p, m, err, { tools, bytes }) {
     until = minutes(1);
   }
   health.set(key, { until, reason: msg.slice(0, 240) });
-  if([401,402,403,429].includes(status)) health.set(p.id+':account',{until:Math.min(until,Date.now()+(status===429?60_000:5*60_000)),reason:'Temporarily unavailable'});
+  // Model rate limits must not disable every model on the provider account.
+  if([401,402,403].includes(status)) health.set(p.id+':account',{until:Math.min(until,Date.now()+5*60_000),reason:'Temporarily unavailable'});
 }
 
 /* ---------------- warm-up ---------------- */
@@ -387,6 +389,7 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
  * Failures start the next candidate immediately.
  */
 function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError }) {
+  const blockedProviders = new Set();
   if (signal.aborted) return Promise.resolve(null);
   const queue = candidates.slice();
   const running = new Set();
@@ -396,6 +399,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
     const settleIfDone = () => { if (!winner && (signal.aborted || !running.size && !queue.length)) resolve(null); };
     const launch = (hedging = false) => {
       if (winner || signal.aborted) return;
+      for (let i = queue.length - 1; i >= 0; i--) if (blockedProviders.has(queue[i].provider.id)) queue.splice(i, 1);
       // A hedge goes to a different provider: another model from a slow provider is usually slow too.
       let idx = 0;
       if (hedging) {
@@ -429,6 +433,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
         signal.removeEventListener('abort', onAbort);
         if (winner || ctrl.signal.aborted && !/no answer within/.test(err.message)) { settleIfDone(); return; }
         if(!err.policy) remember(c.provider, c.model, err, { tools: Boolean(payload.tools?.length), bytes });
+        if (err.code === 'provider_allowance_exhausted') blockedProviders.add(c.provider.id);
         onError(err);
         if (!running.size) launch();
         settleIfDone();
@@ -453,15 +458,18 @@ function candidatesFor(payload, bytes) {
   const skipped = [];
   for (const id of ids) {
     const provider = PROVIDERS.find(p => p.id === id);
-    if (!provider?.key()) continue;
-    if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) continue;
-    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !((payload.policy.owner||payload.policy.trusted) && payload.provider==='openai') || bytes>OPENAI_MAX_BYTES || (needsVision && !payload.policy.allowedProviders))) continue;
+    if (!provider?.key()) { skipped.push({ provider, why: 'api_key_missing' }); continue; }
+    if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) { skipped.push({ provider, why: 'policy_migration_required' }); continue; }
+    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted || (needsVision && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted))) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
     const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
     const models = payload.policy?.accountModels?.[id] ? [payload.policy.accountModels[id]] : selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
+      // The paid limit applies to the actual upstream body, not UI metadata,
+      // mode flags or the caller's turn identifier.
+      if (id === 'openai' && Buffer.byteLength(JSON.stringify(providerBody(provider, model, payload, false, false)), 'utf8') > OPENAI_MAX_BYTES) { skipped.push({ provider, model, why: 'request_size_limit' }); continue; }
       const why = cooling(provider, model, tools, bytes);
       (why ? skipped : all).push({ provider, model, why });
     }
@@ -471,6 +479,45 @@ function candidatesFor(payload, bytes) {
 }
 
 /* ---------------- diagnostics ---------------- */
+
+// Background research shares the gateway's routing, cooldowns and spending ledger.
+// It cannot run the client's tools or make external writes.
+export async function answerResearch(user, messages, owner, signal) {
+  const request = { headers: { authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } };
+  const payload = { messages, mode: 'auto', policy: { owner, trusted: false, complex: true, allowedProviders: accountAssistantProviders(user), accountModels: accountAssistantModels(user) }, reserveCall: id => reserveProviderCall(user, request, id) };
+  const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+  const { list, skipped } = candidatesFor(payload, bytes);
+  const codes = [];
+  const winner = await race(list, payload, { signal, bytes, hedgeMs: HEDGE_MS.auto, timeoutMs: FIRST_TOKEN_TIMEOUT_MS.auto, onError: error => { codes.push(error.code || 'upstream_error'); } });
+  if (!winner) throw Object.assign(new Error(assistantUnavailable(codes.length ? codes : skipped.map(item => item.why)).error), { code: 'research_answer_failed' });
+  let buffer = '', answer = '', finished = false;
+  const consume = chunk => {
+    buffer += chunk;
+    const lines = buffer.split('\n'); buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const data = line.slice(6).trim();
+      if (data === '[DONE]') { finished = true; continue; }
+      const value = JSON.parse(data);
+      if (value.error) throw new Error('The research reply was interrupted.');
+      answer += value.choices?.[0]?.delta?.content || '';
+      if (value.choices?.[0]?.finish_reason === 'stop') finished = true;
+      if (answer.length > 100_000) throw new Error('The research reply exceeded its limit.');
+    }
+  };
+  const decoder = new TextDecoder();
+  try {
+    for (const chunk of winner.held) consume(decoder.decode(chunk, { stream: true }));
+    for (;;) {
+      if (signal.aborted) throw new Error('Research was stopped.');
+      const { done, value } = await winner.reader.read(); if (done) break;
+      consume(decoder.decode(value, { stream: true }));
+    }
+    consume(decoder.decode() + '\n');
+    if (!finished || !answer.trim()) throw new Error('The research reply ended before completion.');
+    return answer;
+  } finally { await winner.reader.cancel().catch(() => {}); winner.abort(); }
+}
 
 async function probeStream(res) {
   const reader = res.body.getReader();
@@ -570,6 +617,18 @@ export async function handleAssistantGateway(request, response, url) {
   if (url.pathname === '/api/assistant/v2/diagnose' && request.method === 'GET') {
     return diagnose(request, response);
   }
+  if (url.pathname === '/api/assistant/v2/status' && request.method === 'GET') {
+    const user = await authenticatedUser(request).catch(() => null);
+    const permissions = user ? await assistantPrivileges(user, request).catch(() => null) : null;
+    const send = (status, body) => { response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); response.end(JSON.stringify(body)); return true; };
+    if (!user) return send(401, { error: 'Sign in first.' });
+    if (!permissions?.owner) return send(403, { error: 'Only the Toolbox owner can inspect service status.' });
+    const now = Date.now(), allowed = accountAssistantProviders(user);
+    return send(200, { policyReady: !permissions.legacyPolicy, accountProviders: allowed, accountModels: accountAssistantModels(user), paidRequestMaxBytes: OPENAI_MAX_BYTES,
+      providers: PROVIDERS.filter(p => !allowed || allowed.includes(p.id)).map(p => ({ id: p.id, configured: Boolean(p.key()), models: p.models() })),
+      cooldowns: [...health.entries()].filter(([, value]) => value.until > now).map(([key, value]) => ({ key, retryAfterSeconds: Math.ceil((value.until - now) / 1000) })),
+      usage: await assistantQuotaSummary(user, request).catch(() => null) });
+  }
   if (url.pathname === '/api/assistant/v2/warm' && (request.method === 'GET' || request.method === 'POST')) {
     // Called when the person opens the Assistant or starts typing: wakes this server, checks and
     // caches their session (so the first message skips that round trip), and opens the TLS
@@ -583,14 +642,14 @@ export async function handleAssistantGateway(request, response, url) {
   if (url.pathname !== '/api/assistant/v2/chat' || request.method !== 'POST') return false;
 
   let heartbeat = null;
-  const fail = (status, error) => {
+  const fail = (status, error, code) => {
     clearInterval(heartbeat);
     if (response.headersSent) {
-      response.end(`event: error\ndata: ${JSON.stringify({ error, status })}\n\n`);
+      response.end(`event: error\ndata: ${JSON.stringify({ error, status, code })}\n\n`);
       return true;
     }
     response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    response.end(JSON.stringify({ error }));
+    response.end(JSON.stringify({ error, code }));
     return true;
   };
 
@@ -652,7 +711,11 @@ export async function handleAssistantGateway(request, response, url) {
     if(reason) console.warn('[assistant-provider]',JSON.stringify({provider:'openai',model:'gpt-5-mini',code:reason}));
   }
   const { list, skipped } = candidatesFor(payload, bytes);
-  if (!list.length) return fail(503, 'The Assistant is temporarily busy. Please try again shortly.');
+  if (!list.length) {
+    const unavailable = assistantUnavailable(skipped.map(item => item.why));
+    console.warn('[assistant-routing]', JSON.stringify({ code: unavailable.code, skipped: skipped.map(({provider,model,why}) => ({provider:provider?.id,model,code:why})) }));
+    return fail(unavailable.status, unavailable.error, unavailable.code);
+  }
   const controller = new AbortController();
   let replyTimeout = null;
   const onClose = () => { clearInterval(heartbeat); clearTimeout(replyTimeout); controller.abort(); };
@@ -695,18 +758,20 @@ export async function handleAssistantGateway(request, response, url) {
   heartbeat = setInterval(() => { try { response.write(': ping\n\n'); } catch { /* closed */ } }, 10_000);
 
   const errors = [];
+  const failureCodes = [];
   const winner = await race(list, payload, {
     signal: controller.signal,
     hedgeMs: HEDGE_MS[mode],
     timeoutMs: FIRST_TOKEN_TIMEOUT_MS[mode],
     bytes,
     onError: (err) => {
+      failureCodes.push(err.code || 'upstream_error');
       const message = safeProviderError('Assistant provider', err); errors.push(message);
       console.warn('[assistant-provider]',JSON.stringify({provider:err.provider,model:err.model,status:err.status,code:err.code|| (err.policy?'policy_unavailable':'upstream_error'),requestId:err.requestId}));
     },
   });
   if (controller.signal.aborted) { winner?.abort(); await refund(); if (!response.destroyed) return fail(504, 'The Assistant reply was stopped or timed out.'); return true; }
-  if (!winner) { await refund(); return fail(503, 'The Assistant is temporarily busy. Your message is saved; please try again shortly.'); }
+  if (!winner) { await refund(); const unavailable = assistantUnavailable(failureCodes); return fail(unavailable.status, unavailable.error, unavailable.code); }
 
   clearInterval(heartbeat);
   const { c, reader, held } = winner;

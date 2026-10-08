@@ -37,7 +37,7 @@ test('Legacy Assistant API shares daily provider allowances and cannot bypass th
   try {
     for (let i = 0; i < 5; i++) assert.equal((await chat()).status, 200);
     const blocked = await chat();
-    assert.equal(blocked.status, 503);
+    assert.equal(blocked.status, 429);
     assert.equal(providerCalls, 5);
   } finally { globalThis.fetch = original; }
 });

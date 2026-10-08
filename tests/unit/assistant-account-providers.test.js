@@ -30,6 +30,14 @@ async function call(path, payload) {
 }
 const chat = extra => call('chat', {messages:[{role:'user',content:'hello'}],...extra});
 
+test('owner diagnostics report restricted account configuration without exposing keys', async () => {
+  const result = await call('status');
+  assert.equal(result.status, 200);
+  const data = JSON.parse(result.output);
+  assert.deepEqual(data.accountProviders, ['openai', 'gemini']);
+  assert.doesNotMatch(result.output, /offline-key|Bearer|service/);
+});
+
 test('account warm-up opens connections only to OpenAI and Gemini', async () => {
   assert.equal((await call('warm')).status,204);
   await new Promise(resolve => setImmediate(resolve));
@@ -96,7 +104,7 @@ test('account falls back only to Gemini 3.8 Flash after OpenAI is unavailable', 
 });
 test('exhausted allowed providers fail closed instead of using another provider', async () => {
   unavailable = true;
-  assert.match((await chat({provider:'openrouter'})).output,/temporarily busy/);
+  assert.match((await chat({provider:'openrouter'})).output,/provider_allowance_exhausted/);
   assert.equal(upstream.length,0);
   assert.ok(reservations.length);
   assert.ok(reservations.every(id => ['openai','gemini'].includes(id)));

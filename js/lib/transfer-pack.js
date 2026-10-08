@@ -65,9 +65,11 @@ export async function unpackTransfer(bytes) {
 }
 
 /** Downloads a shared file and returns the original as a Blob (unpacked when needed). */
-export async function fetchTransfer(url, { type = '' } = {}) {
-  const res = await fetch(url);
+export async function fetchTransfer(url, { type = '', onProgress } = {}) {
+  const { resolveStorageDownloadUrl } = await import('./supabase.js');
+  const res = await fetch(await resolveStorageDownloadUrl(url), { referrerPolicy: 'no-referrer' });
   if (!res.ok) throw new Error(`Download failed (${res.status}).`);
-  const bytes = await unpackTransfer(new Uint8Array(await res.arrayBuffer()));
+  const blob = await (await import('./file-transfer.js')).responseBlob(res, onProgress);
+  const bytes = await unpackTransfer(new Uint8Array(await blob.arrayBuffer()));
   return new Blob([bytes], { type: type || res.headers.get('content-type') || 'application/octet-stream' });
 }

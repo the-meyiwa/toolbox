@@ -63,9 +63,10 @@ test('Files cloud sync: uploads the packed file and keeps the bytes out of the d
     const { fs: files } = await import('../../js/lib/filesystem.js');
     const bytes = csv();
     await files._syncOnline({ id: 'f1', name: 'sales.csv', path: '/sales.csv', mimeType: 'text/csv', size: bytes.length, kind: 'file', content: '', binaryData: bytes });
-    const upload = calls.find(c => c.url.includes('/storage/v1/object/toolbox-files/'));
+    const upload = calls.find(c => c.url.includes('/api/storage/objects/toolbox-files/'));
     const row = calls.find(c => c.url.includes('/rest/v1/saved_artifacts'));
-    assert.ok(upload.url.endsWith('/u1/sales.csv.kpk'), upload.url);
+    assert.match(upload.url, /\/u1\/f1\/[^/]+\/sales.csv.kpk$/);
+    assert.equal(upload.init.method, 'PUT');
     assert.ok(upload.init.body.size < bytes.length / 2, 'the upload is the packed copy');
     const payload = JSON.parse(row.init.body).payload;
     assert.equal(payload.binaryData, undefined, 'bytes are not duplicated into the JSON row');

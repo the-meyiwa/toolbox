@@ -1,4 +1,4 @@
-import { uploadProgress } from '../lib/upload-progress.js';
+import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
 /* ============================================================
    TOOLBOX — Files (Browser File Explorer)
    One window, three views (preview, icons, list) over the in-browser
@@ -232,7 +232,11 @@ function uniquePath(dir, name) {
 /* ---------------- Reading the filesystem ---------------- */
 
 function listDir(path) {
-  try { return fs.listSync(path, { storage: currentStorage }); } catch { return []; }
+  let files = [];
+  try { files = fs.listSync(path, { storage: currentStorage }); } catch {}
+  const byPath = new Map(files.map(file => [file.path, file]));
+  for (const file of pendingFiles(path, currentStorage)) if (!byPath.has(file.path)) byPath.set(file.path, file);
+  return [...byPath.values()];
 }
 
 /** Every item under root (not root itself), depth first. */
@@ -366,6 +370,8 @@ export function renderSaved(host, selectedId = null) {
   window.addEventListener('toolbox:authchange', authHandler);
 
   const unFs = fs.onChange(() => { if (!unmounted) refresh(); });
+  const transferHandler = () => { if (!unmounted) refresh(); };
+  window.addEventListener('toolbox:filetransfers', transferHandler);
 
   refresh();
 
@@ -375,6 +381,7 @@ export function renderSaved(host, selectedId = null) {
     unmounted = true;
     teardown();
     unFs();
+    window.removeEventListener('toolbox:filetransfers', transferHandler);
     window.removeEventListener('toolbox:authchange', authHandler);
     selectedPaths.clear();
     for (const { url } of blobUrlCache.values()) { try { URL.revokeObjectURL(url); } catch {} }
@@ -1476,19 +1483,22 @@ function wire(host, ctx, refresh, ui) {
   }
 
   async function saveUploads(files, destDir = currentPath) {
-    const added = [];const progress=uploadProgress('Adding to Toolbox Files',files);
-    for (const f of files) {
-      progress.start(f);
+    const added = [], storage = currentStorage;
+    // Reserve every name before reading bytes, so the complete batch appears at once.
+    const batch = files.map(f => {
+      const dest = uniquePath(destDir, f.name);
+      const file = { name: getBaseName(dest), path: dest, parentPath: destDir, storage, size: f.size, mimeType: f.type, kind: kindFromFilename(f.name), isDirectory: false };
+      return { f, dest, progress: beginTransfer({ path: dest, file, pending: true, tone: storage === 'online' ? 'upload' : 'local', label: storage === 'online' ? 'Uploading' : 'Importing' }) };
+    });
+    for (const { f, dest, progress } of batch) {
       try {
-        const dest = uniquePath(destDir, f.name);
-        await fs.writeFile(dest, f, { mimeType: f.type || 'application/octet-stream', storage: currentStorage });
-        added.push(dest);progress.complete(f);
+        await fs.writeFile(dest, f, { mimeType: f.type || 'application/octet-stream', storage, onProgress: progress.update });
+        added.push(dest);progress.complete();
       } catch (err) {
         progress.fail();
         console.warn(`Failed to save ${f.name}:`, err);
       }
     }
-    progress.finish();
     if (added.length) {
       const failed = files.length - added.length;
       flash(`Added ${plural(added.length, 'file')} to ${folderLabel(destDir)}${failed ? `, ${failed} failed` : ''}.`, failed ? 'bad' : 'good');
@@ -1515,17 +1525,27 @@ function wire(host, ctx, refresh, ui) {
 
   async function downloadPaths(paths) {
     if (!paths?.length) return;
+    const transfers = [];
+    const storage = currentStorage;
+    const readDownload = async (path, encoding = 'binary') => {
+      const progress = beginTransfer({ path, tone: 'download', label: 'Downloading to device' });
+      transfers.push(progress);
+      return fs.readFile(path, { encoding, storage, onProgress: progress.update });
+    };
     try {
       if (paths.length === 1 && !lookup(paths[0])?.isDirectory) {
         const item = lookup(paths[0]);
+        const progress = beginTransfer({ path: paths[0], tone: 'download', label: 'Downloading to device' });
+        transfers.push(progress);
         let blob;
-        try { blob = await fs.readFile(paths[0], { encoding: 'blob', storage: currentStorage }); }
+        try { blob = await fs.readFile(paths[0], { encoding: 'blob', storage: currentStorage, onProgress: progress.update }); }
         catch {
           const text = withBody(item)?.text;
-          if (text == null) throw new Error('File not found');
+          if (text == null) { progress.fail(); throw new Error('File not found'); }
           blob = new Blob([text], { type: 'text/plain' });
         }
         await downloadBlob(blob, getBaseName(paths[0]));
+        progress.complete();
         flash(`Downloaded "${getBaseName(paths[0])}".`);
         return;
       }
@@ -1533,13 +1553,13 @@ function wire(host, ctx, refresh, ui) {
       const addDir = async (dir, prefix) => {
         for (const c of listDir(dir)) {
           if (c.isDirectory) await addDir(c.path, `${prefix}${c.name}/`);
-          else entries.push({ path: `${prefix}${c.name}`, data: await fs.readFile(c.path, { encoding: 'binary' }) });
+          else entries.push({ path: `${prefix}${c.name}`, data: await readDownload(c.path) });
         }
       };
       for (const p of paths) {
         const item = lookup(p);
         if (item?.isDirectory) await addDir(p, `${item.name}/`);
-        else entries.push({ path: getBaseName(p), data: await fs.readFile(p, { encoding: 'binary' }) });
+        else entries.push({ path: getBaseName(p), data: await readDownload(p) });
       }
       if (!entries.length) {
         flash('There\'s nothing inside to download.', 'bad');
@@ -1547,8 +1567,10 @@ function wire(host, ctx, refresh, ui) {
       }
       const zipName = paths.length === 1 ? `${getBaseName(paths[0])}.zip` : `${folderLabel(currentPath)} (${paths.length} items).zip`;
       await downloadBlob(await createZip(entries), zipName);
+      transfers.forEach(progress => progress.complete());
       flash(`Downloaded "${zipName}".`);
     } catch (err) {
+      transfers.forEach(progress => progress.fail());
       flash(`Download failed: ${err.message}`, 'bad');
     }
   }

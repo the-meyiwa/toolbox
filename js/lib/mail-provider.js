@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { getCurrentUser, refreshUserSession } from './supabase.js';
+import { responseBlob } from './file-transfer.js';
 
 const ACTIVE_KEY = 'toolbox_mail_active_account';
 
@@ -18,7 +19,7 @@ function authHeaders() {
   return user?.token ? { Authorization: `Bearer ${user.token}` } : {};
 }
 
-async function request(path, { method = 'GET', params, body, blob = false, retried = false, signal } = {}) {
+async function request(path, { method = 'GET', params, body, blob = false, retried = false, signal, onProgress } = {}) {
   if (!getCurrentUser()?.token) throw new MailApiError('Sign in to Toolbox to use Mail.', 401, 'signin');
   const qs = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]))}` : '';
   let res;
@@ -38,7 +39,7 @@ async function request(path, { method = 'GET', params, body, blob = false, retri
     if (data.code === 'signin') {
       const before = getCurrentUser()?.token;
       const after = (await refreshUserSession())?.token;
-      if (after && after !== before) return request(path, { method, params, body, blob, retried: true, signal });
+      if (after && after !== before) return request(path, { method, params, body, blob, retried: true, signal, onProgress });
     }
   }
   if (blob) {
@@ -46,7 +47,7 @@ async function request(path, { method = 'GET', params, body, blob = false, retri
       const data = await res.json().catch(() => ({}));
       throw new MailApiError(data.error || 'Download failed.', res.status, data.code);
     }
-    return res.blob();
+    return responseBlob(res, onProgress);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.success === false) {
@@ -72,8 +73,8 @@ export const mailApi = {
   },
   message(accountId, id, signal) { return request('message', { params: { accountId, id }, signal }).then(d => d.message); },
   thread(accountId, id, signal) { return request('thread', { params: { accountId, id }, signal }).then(d => d.thread); },
-  attachment(accountId, messageId, att) {
-    return request('attachment', { params: { accountId, messageId, id: att.id, filename: att.filename, mimeType: att.mimeType }, blob: true });
+  attachment(accountId, messageId, att, onProgress) {
+    return request('attachment', { params: { accountId, messageId, id: att.id, filename: att.filename, mimeType: att.mimeType }, blob: true, onProgress });
   },
 
   /** { to, cc, bcc, subject, html, text, inReplyTo, references, threadId, replyToId, mode, attachments } */

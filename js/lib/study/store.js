@@ -38,12 +38,39 @@ export function createStudyStore(accountId = 'local') {
   const db = () => (dbp ||= open(`toolbox_study_${String(accountId).replace(/[^a-zA-Z0-9_-]/g, '')}`));
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(); } catch { /* ignore */ } });
+  let pulled = false;
+  const sync = async (session, deleted = false) => {
+    const { queueWorkspace } = await import('../workspace-sync.js');
+    const d = await db();
+    const files = await result(d.transaction('files').objectStore('files').index('session').getAll(session.id));
+    await queueWorkspace(accountId, 'study', session.id, session.title, { session, files }, deleted);
+  };
+  const pull = async () => {
+    if (pulled) return;
+    try {
+      const { pullWorkspace } = await import('../workspace-sync.js');
+      const rows = await pullWorkspace(accountId, 'study');
+      const d = await db();
+      for (const row of rows) {
+        const tx = d.transaction(['sessions', 'files'], 'readwrite');
+        if (row.deleted) tx.objectStore('sessions').delete(row.id);
+        else {
+          if (row.value?.session?.id !== row.id) continue;
+          tx.objectStore('sessions').put(row.value.session);
+          for (const file of row.value.files || []) if (file.sessionId === row.id) tx.objectStore('files').put(file);
+        }
+        await done(tx);
+      }
+      pulled = true;
+    } catch { /* Local work remains available while offline. */ }
+  };
 
   return {
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     uid,
 
     async list() {
+      await pull();
       const d = await db();
       const all = await result(d.transaction('sessions').objectStore('sessions').getAll());
       return all.sort((a, b) => b.updatedAt - a.updatedAt);
@@ -56,6 +83,7 @@ export function createStudyStore(accountId = 'local') {
       const tx = d.transaction('sessions', 'readwrite');
       tx.objectStore('sessions').put(session);
       await done(tx);
+      void sync(session).catch(() => {});
       if (!quiet) emit();
       return session;
     },
@@ -66,6 +94,7 @@ export function createStudyStore(accountId = 'local') {
     },
 
     async remove(id) {
+      await sync({ id, title: 'Deleted session' }, true);
       const d = await db();
       const tx = d.transaction(['sessions', 'files'], 'readwrite');
       tx.objectStore('sessions').delete(id);

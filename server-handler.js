@@ -15,6 +15,7 @@ import { handleMail } from './server-mail.js';
 import { handlePushRequest } from './server-push.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
 import { handleBrowserRequest } from './server-browser-routes.js';
+import { handleResearch } from './server-research.js';
 import { linkPreview } from './server-link-preview.js';
 import { isBlockedHost, parseWebPage } from './js/lib/web-scraper-engine.js';
 import { fetchPublicUrl, isAllowedRequestOrigin, isLocalDevelopmentRequest, privateResponseHeaders } from './server-security.js';
@@ -607,6 +608,7 @@ export async function handleApiRequest(request, response) {
 
   // --- The Assistant's live browser (a real Chromium over CDP) ---
   if (url.pathname.startsWith('/api/browser/')) return handleBrowserRequest(request, response, url);
+  if (url.pathname.startsWith('/api/assistant/tasks')) return handleResearch(request, response, url);
 
   if (PROXY_ROUTES.has(url.pathname) && !(await proxyAllowed(request, response))) return true;
 

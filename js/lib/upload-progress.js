@@ -1,29 +1,43 @@
-import {icon} from './icons.js';
-// Progress comes from bytes read/transferred and completed files, never a timer.
-const watchers=new WeakMap();
-export function reportFileProgress(file,loaded,total){watchers.get(file)?.(loaded,total);}
-export function readBlob(file,kind='arrayBuffer'){
-  if(typeof FileReader==='undefined')return kind==='text'?file.text():file.arrayBuffer();
-  return new Promise((resolve,reject)=>{const r=new FileReader();r.onprogress=e=>reportFileProgress(file,e.loaded,e.total||file.size);r.onerror=()=>reject(r.error||new Error('Could not read file'));r.onabort=()=>reject(new DOMException('Cancelled','AbortError'));r.onload=()=>{reportFileProgress(file,file.size,file.size);resolve(r.result);};if(kind==='text')r.readAsText(file);else r.readAsArrayBuffer(file);});
+import { getFileTypeIcon } from './file-icons.js';
+import { beginTransfer } from './file-transfer.js';
+const watchers = new WeakMap();
+export function reportFileProgress(file, loaded, total) { watchers.get(file)?.(loaded, total); }
+export function readBlob(file, kind = 'arrayBuffer', onProgress) {
+  if (typeof FileReader === 'undefined') return kind === 'text' ? file.text() : file.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onprogress = e => { reportFileProgress(file, e.loaded, e.total || file.size); onProgress?.(e.loaded, e.total || file.size); };
+    r.onerror = () => reject(r.error || new Error('Could not read file'));
+    r.onabort = () => reject(new DOMException('Cancelled', 'AbortError'));
+    r.onload = () => { reportFileProgress(file, file.size, file.size); resolve(r.result); };
+    kind === 'text' ? r.readAsText(file) : r.readAsArrayBuffer(file);
+  });
 }
-export function uploadProgress(label,files=[]){
-  if(typeof document==='undefined')return {start(){},processing(){},complete(){},fail(){},finish(){},update(){}};
-  let stack=document.querySelector('.tb-upload-stack');if(!stack){stack=document.createElement('div');stack.className='tb-upload-stack';stack.setAttribute('aria-label','File transfers');document.body.appendChild(stack);}
-  const card=document.createElement('section');card.className='tb-upload-progress';
-  const title=document.createElement('strong');title.textContent=label;
-  const detail=document.createElement('span');detail.className='tb-upload-detail';detail.setAttribute('role','status');
-  const bar=document.createElement('progress');bar.max=Math.max(1,files.reduce((n,f)=>n+(f.size||1),0));bar.value=0;bar.setAttribute('aria-label',label);
-  const close=document.createElement('button');close.type='button';close.innerHTML=icon('x');close.setAttribute('aria-label','Dismiss transfer progress');close.addEventListener('click',()=>card.remove());
-  for(const child of [title,close,detail,bar])card.appendChild(child);stack.appendChild(card);
-  let completed=0,count=0,failed=0,current=null;
-  const update=(loaded,total)=>{if(total>0){bar.max=total;bar.value=Math.min(total,loaded);}else bar.removeAttribute('value');};
-  const release=()=>{if(current)watchers.delete(current);current=null;};
+// Compact file chips stay in the accepting surface; never an overlay.
+export function uploadProgress(label, files = [], { target, tone = 'local', silent = false } = {}) {
+  const rows = new Map(); let current;
+  const host = !silent && typeof document !== 'undefined' ? target || document.querySelector('.tool-content, #tool-viewport, main') : null;
+  const group = host ? document.createElement('div') : null;
+  if (group) {
+    group.className = 'tb-transfer-files'; group.setAttribute('aria-label', label);
+    for (const file of files) {
+      const chip = document.createElement('span'), key = crypto.randomUUID();
+      chip.className = 'tb-transfer-file'; chip.dataset.transferKey = key;
+      const glyph = document.createElement('span'); glyph.className = 'ast-file-icon'; glyph.innerHTML = getFileTypeIcon(file.name || 'file', null, 24);
+      const name = document.createElement('span'); name.textContent = file.name || 'File';
+      chip.append(glyph, name); group.append(chip);
+      rows.set(file, { chip, key });
+    }
+    host.append(group); host.hidden = false;
+    for (const [file, row] of rows) row.transfer = beginTransfer({ key: row.key, tone, label: `Preparing ${file.name || 'file'}` });
+  }
+  const release = () => { if (current) watchers.delete(current); current = null; };
   return {
-    start(file){release();current=file;detail.textContent='Reading '+(file.name||'file');bar.max=Math.max(1,files.reduce((n,f)=>n+(f.size||1),0));bar.value=completed;watchers.set(file,(loaded,total)=>{bar.value=completed+Math.min(file.size||1,total?loaded/total*(file.size||1):0);if(loaded>=total&&total)this.processing('Processing '+(file.name||'file'));});},
-    processing(text='Processing file'){detail.textContent=text;bar.removeAttribute('value');},
-    update,
-    complete(file){release();completed+=file.size||1;count++;bar.max=Math.max(1,files.reduce((n,f)=>n+(f.size||1),0));bar.value=completed;detail.textContent=count+' of '+files.length+' files added';},
-    fail(){failed++;release();},
-    finish(){release();bar.max=1;bar.value=failed?count/Math.max(1,files.length):1;card.dataset.state=failed?'error':'done';detail.textContent=failed?count+' added · '+failed+' failed':'Complete';setTimeout(()=>{card.remove();if(!stack.children.length)stack.remove();},failed?8000:2200);}
+    start(file) { release(); current = file; watchers.set(file, (loaded, total) => rows.get(file)?.transfer?.update(loaded, total)); },
+    update(loaded, total) { rows.get(current || files[0])?.transfer?.update(loaded, total); },
+    processing(text) { rows.get(current || files[0])?.transfer?.processing(text); },
+    complete(file) { rows.get(file)?.transfer?.complete(); rows.get(file)?.chip?.remove(); if (current === file) release(); },
+    fail() { rows.get(current)?.transfer?.fail(); release(); },
+    finish() { release(); for (const row of rows.values()) if (row.transfer?.state.state === 'active') row.transfer.fail(); const timer = setTimeout(() => group?.remove(), 1600); timer.unref?.(); }
   };
 }

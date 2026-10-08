@@ -1,4 +1,4 @@
-import { uploadProgress } from './upload-progress.js';
+import { uploadObject, isObjectAddress, signObject, objectAddress } from './cloud-objects.js';
 /* ============================================================
    TOOLBOX — Supabase Integration & Dual Storage Engine
    Manages user authentication, cloud storage synchronization,
@@ -681,46 +681,17 @@ export function onAuthChange(callback) {
 }
 
 /**
- * Upload file to Supabase Storage Bucket
+ * Upload private object contents; PostgreSQL records keep the returned address.
  */
-export async function uploadToSupabaseStorage(bucketName, filePath, fileBlob) {
-  const config = getSupabaseConfig();
+export async function uploadToSupabaseStorage(bucketName, filePath, fileBlob, onProgress) {
   const user = getCurrentUser();
-  if (!user) throw new Error('You must be signed in to upload files to Supabase cloud storage.');
-
-  // Enforce user isolation: prefix user.id so RLS prevents cross-user access
-  const safePath = filePath.startsWith(`${user.id}/`) ? filePath : `${user.id}/${filePath.replace(/^\/+/, '')}`;
-  if (!/^[a-z0-9_-]+$/i.test(bucketName) || safePath.split('/').some(part => !part || part === '.' || part === '..' || /[\\\u0000-\u001f]/.test(part))) throw new Error('Invalid storage path.');
-  const encodedPath = safePath.split('/').map(encodeURIComponent).join('/');
-
-  if (config.url && config.anonKey) {
-    const progress=uploadProgress('Uploading to cloud',[fileBlob]);progress.processing('Uploading file');
-    let res;
-    try {
-      res=await new Promise((resolve,reject)=>{
-        if(typeof XMLHttpRequest==='undefined'){fetch(`${config.url}/storage/v1/object/${bucketName}/${encodedPath}`,{method:'POST',headers:{apikey:config.anonKey,Authorization:'Bearer '+user.token},body:fileBlob}).then(resolve,reject);return;}
-        const xhr=new XMLHttpRequest();xhr.open('POST',`${config.url}/storage/v1/object/${bucketName}/${encodedPath}`);
-        xhr.setRequestHeader('apikey',config.anonKey);xhr.setRequestHeader('Authorization','Bearer '+user.token);
-        xhr.timeout=180000;xhr.upload.onprogress=e=>progress.update(e.loaded,e.lengthComputable?e.total:0);
-        xhr.upload.onload=()=>progress.processing('Saving to cloud');
-        xhr.onload=()=>resolve({ok:xhr.status>=200&&xhr.status<300,json:async()=>{try{return JSON.parse(xhr.responseText);}catch{return {};}}});
-        xhr.onerror=()=>reject(new Error('Cloud upload connection failed.'));xhr.ontimeout=()=>reject(new Error('Cloud upload timed out.'));xhr.onabort=()=>reject(new Error('Cloud upload cancelled.'));xhr.send(fileBlob);
-      });
-      if(!res.ok)progress.fail();else progress.complete(fileBlob);
-    }catch(error){progress.fail();throw error;}finally{progress.finish();}
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.message || 'Cloud storage upload failed.');
-    }
-    if (getCurrentUser()?.id !== user.id) throw new Error('The account changed during upload.');
-    return { path: safePath, url: `${config.url}/storage/v1/object/authenticated/${bucketName}/${encodedPath}` };
-  }
-
-  throw new Error('Cloud storage is not configured.');
+  if (!user) throw new Error('Sign in to save online files.');
+  return uploadObject(bucketName, filePath, fileBlob, user, getCurrentUser, onProgress);
 }
 
 /** Generate a short-lived download URL at use time; never store it as file metadata. */
 export async function resolveStorageDownloadUrl(value) {
+  if (isObjectAddress(value)) return signObject(value, getCurrentUser(), getCurrentUser);
   const config = getSupabaseConfig();
   let target, base;
   try { target = new URL(value); base = new URL(config.url); } catch { return value; }
@@ -746,6 +717,13 @@ export async function resolveStorageDownloadUrl(value) {
  * Delete file from Supabase Storage Bucket
  */
 export async function deleteFromSupabaseStorage(bucketName, filePath) {
+  const user = getCurrentUser();
+  if (!user) return false;
+  const res = await fetch(objectAddress(bucketName, filePath, user), { method: 'DELETE', headers: { Authorization: `Bearer ${user.token}` } });
+  return res.ok;
+}
+
+export async function deleteFromLegacyStorage(bucketName, filePath) {
   const config = getSupabaseConfig();
   const user = getCurrentUser();
   if (!user) return false;

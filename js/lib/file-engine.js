@@ -410,7 +410,7 @@ export function attachFileInput(zone, input, onFiles, options = {}) {
 
   const dispatch = async (files) => {
     if (!files || !files.length) return;
-    const progress=uploadProgress('Adding files',files);
+    const progress=uploadProgress('Adding files',files, { target: zone });
     progress.start(files[0]);progress.processing('Preparing '+files.length+' file'+(files.length===1?'':'s'));
     try {
       zone.classList.add('is-loading');

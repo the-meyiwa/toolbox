@@ -24,6 +24,7 @@
    ============================================================ */
 
 import { icon } from './icons.js';
+import { beginTransfer, responseBlob } from './file-transfer.js';
 
 const REG = new Map();
 const MAX = 400;
@@ -76,22 +77,22 @@ export const fileById = (id) => REG.get(id);
 const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
 
 /** The file's body as a Blob, loaded once and kept. */
-export async function blobOf(ref) {
+export async function blobOf(ref, onProgress) {
   if (!ref) throw new Error('That file is no longer available.');
   if (ref.blob) return ref.blob;
   let blob = null;
   if (ref.text != null) blob = new Blob([ref.text], { type: ref.type || 'text/plain' });
-  else if (ref.load) blob = await ref.load();
+  else if (ref.load) blob = await ref.load(onProgress);
   else if (ref.path) {
     const { fs } = await import('./filesystem.js');
-    blob = await fs.readFile(ref.path, { encoding: 'blob', storage: ref.storage || 'offline' });
+    blob = await fs.readFile(ref.path, { encoding: 'blob', storage: ref.storage || 'offline', onProgress });
   } else if (ref.url) {
-    if (ref.packed) blob = await (await import('./transfer-pack.js')).fetchTransfer(ref.url, { type: ref.type });
+    if (ref.packed) blob = await (await import('./transfer-pack.js')).fetchTransfer(ref.url, { type: ref.type, onProgress });
     else {
       const { resolveStorageDownloadUrl } = await import('./supabase.js');
       const res = await fetch(await resolveStorageDownloadUrl(ref.url), { referrerPolicy: 'no-referrer' });
       if (!res.ok) throw new Error(`The file could not be downloaded (${res.status}).`);
-      blob = await res.blob();
+      blob = await responseBlob(res, onProgress);
     }
   }
   if (!blob) throw new Error('That file could not be read.');
@@ -120,14 +121,47 @@ async function fail(err) {
 /* ---------------- actions ---------------- */
 
 export async function downloadFile(ref) {
+  const progress = beginTransfer({ refId: ref.id, path: ref.path, tone: 'download', label: 'Downloading to device' });
   try {
-    const blob = await blobOf(ref);
+    const blob = await blobOf(ref, progress.update);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = ref.name || 'file';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
-  } catch (err) { fail(err); }
+    progress.complete();
+  } catch (err) { progress.fail(); fail(err); }
+}
+
+export async function downloadToOffline(ref) {
+  const { getCurrentUser } = await import('./supabase.js');
+  const account = getCurrentUser()?.id;
+  const { fs } = await import('./filesystem.js');
+  await fs.init();
+  let name = ref.name || 'file';
+  const clean = name.replace(/[<>:"|?*/\\\u0000-\u001f]/g, '-');
+  name = clean;
+  let path = `/Home/${name}`;
+  for (let n = 2; fs.statSync(path) || (await import('./file-transfer.js')).transferForPath(path); n++) {
+    name = clean.replace(/(\.[^.]+)?$/, ` (${n})$1`); path = `/Home/${name}`;
+  }
+  const progress = beginTransfer({ refId: ref.id, path, pending: true, tone: 'download', label: 'Downloading to Offline Files', file: { name, path, parentPath: '/Home', storage: 'offline', size: ref.size || 0, mimeType: ref.type, isDirectory: false, kind: 'file' } });
+  try {
+    const blob = await blobOf(ref, progress.update);
+    if (getCurrentUser()?.id !== account) throw new Error('The account changed during download.');
+    progress.processing('Saving to Offline Files');
+    await fs.writeFile(path, blob, { mimeType: ref.type || blob.type, storage: 'offline' });
+    progress.complete(); toast(`Saved to Offline Files: ${name}`, 'success');
+  } catch (error) { progress.fail(); fail(error); }
+}
+
+export async function openDownloadMenu(ref, anchor) {
+  const { openContextMenu } = await import('./context-menu.js');
+  const rect = anchor?.getBoundingClientRect?.();
+  openContextMenu({ x: rect?.left ?? 24, y: rect?.bottom ?? 80, title: 'Download to', label: `Download ${ref.name}`, items: [
+    { label: 'Device', icon: icon('download'), action: () => downloadFile(ref) },
+    { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => downloadToOffline(ref) }
+  ] });
 }
 
 export async function askAboutFile(ref) {
@@ -228,7 +262,7 @@ export async function quickLook(ref) {
     if (!act) return;
     if (act === 'ask') { look.close(); askAboutFile(ref); }
     if (act === 'save') saveFileToFiles(ref);
-    if (act === 'download') downloadFile(ref);
+    if (act === 'download') openDownloadMenu(ref, e.target.closest('button'));
     if (act === 'open' && top) { look.close(); openFileIn(ref, top.id); }
   });
   const body = look.el.querySelector('.sv-ql-body');
@@ -289,7 +323,10 @@ export async function fileMenuItems(ref, extra = []) {
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
     { separator: true },
     ...(ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => saveFileToFiles(ref) }]),
-    { label: 'Download', icon: icon('download'), action: () => downloadFile(ref) },
+    { label: 'Download', icon: icon('download'), children: [
+      { label: 'Device', icon: icon('download'), action: () => downloadFile(ref) },
+      { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => downloadToOffline(ref) }
+    ] },
     { label: 'Get info', icon: icon('info'), action: () => infoDialog(ref) },
     ...(extra.length ? [{ separator: true }, ...extra] : []),
   ];

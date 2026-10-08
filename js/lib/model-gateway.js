@@ -26,7 +26,7 @@ export async function proxyFetch(url, init = {}) {
 }
 
 export class GatewayError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, code) { super(message); this.status = status; this.code = code; }
 }
 
 let lastWarm = 0;
@@ -65,7 +65,7 @@ export async function openGateway(body, signal) {
     if (res.status === 401 && attempt === 0 && getCurrentUser()?.refreshToken) continue;
     if (res.status === 404) throw new GatewayError('The Assistant service is not available on this server yet. Redeploy the Toolbox API.', 404);
     const reason = typeof payload.error === 'string' ? payload.error : payload.error?.message;
-    throw new GatewayError(reason || `The Assistant service answered with ${res.status}.`, res.status);
+    throw new GatewayError(reason || `The Assistant service answered with ${res.status}.`, res.status, payload.code);
   }
   throw new GatewayError('Sign in to Toolbox to use the Assistant.', 401);
 }
@@ -127,7 +127,7 @@ export async function readTurn(res, { onText, onThinking, onProvider, signal }) 
     try { json = JSON.parse(data); } catch { return; }
     if (evt === 'provider') { provider = json; onProvider(json); return; }
     if (evt === 'error' || (json.error && !json.choices)) {
-      throw new GatewayError(json.error?.message || json.error || 'The model stopped unexpectedly.', 502);
+      throw new GatewayError(json.error?.message || json.error || 'The model stopped unexpectedly.', json.status || 502, json.code);
     }
     const choice = json.choices?.[0];
     if (!choice) return;

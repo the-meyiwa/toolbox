@@ -3072,7 +3072,8 @@ export async function executeAssistantTool(name, args, { currentFile, taskState 
         return { status: 'error', success: false, operation: 'read_file', error: 'Path is required.', message: 'Path is required.' };
       }
       let targetPath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
-      let stat = await fs.stat(targetPath);
+      const storage = targetPath.startsWith('/Online/') ? 'online' : 'offline';
+      let stat = await fs.stat(targetPath, { storage });
       if (!stat && !rawPath.startsWith('/')) {
         for (const dir of ['/Documents', '/Projects', '/Home']) {
           const tryPath = `${dir}/${rawPath}`;
@@ -3084,7 +3085,7 @@ export async function executeAssistantTool(name, args, { currentFile, taskState 
         return { status: 'error', success: false, operation: 'read_file', error: `File not found: ${rawPath}`, message: `File not found: ${rawPath}` };
       }
       try {
-        const text = await fs.readFile(targetPath, { encoding: 'utf-8' });
+        const text = await fs.readFile(targetPath, { encoding: 'utf-8', storage });
         return {
           status: 'success',
           success: true,

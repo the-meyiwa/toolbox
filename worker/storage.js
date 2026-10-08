@@ -1,0 +1,69 @@
+// Private object contents live in R2. Durable references, never access tokens,
+// are stored by the Files metadata layer in PostgreSQL.
+const PREFIX = '/api/storage/objects/';
+const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+const json = (body, status = 200) => Response.json(body, { status, headers });
+function partsOf(path) {
+  const parts = path.slice(PREFIX.length).split('/').map(decodeURIComponent);
+  if (parts.length < 3 || parts.some(p => !p || p === '.' || p === '..' || /[\\/\u0000-\u001f]/.test(p)) || !/^[a-z0-9_-]+$/i.test(parts[0])) throw new Error('Invalid file address.');
+  return parts;
+}
+async function signingKey(env) {
+  if (!env.STORAGE_SIGNING_SECRET || env.STORAGE_SIGNING_SECRET.length < 32) throw new Error('Storage access is not configured.');
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(env.STORAGE_SIGNING_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+const message = (key, expires) => new TextEncoder().encode(`${key}\n${expires}`);
+const hex = bytes => [...new Uint8Array(bytes)].map(n => n.toString(16).padStart(2, '0')).join('');
+async function userOf(request, env) {
+  if (!/^Bearer [\w.-]+$/.test(request.headers.get('Authorization') || '')) return null;
+  const res = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, { headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: request.headers.get('Authorization') }, signal: AbortSignal.timeout(8000) });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error('Account verification is unavailable.');
+  const user = await res.json();
+  return user.id && user.email_confirmed_at ? user : null;
+}
+export async function handleStorage(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname !== '/api/storage/config' && !url.pathname.startsWith(PREFIX)) return null;
+  if (url.pathname === '/api/storage/config') return request.method === 'GET' ? json({ provider: 'r2', ready: Boolean(env.FILES && env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.STORAGE_SIGNING_SECRET?.length >= 32) }) : json({ error: 'Method not allowed.' }, 405);
+  if (!env.FILES || !env.SUPABASE_URL || !env.SUPABASE_ANON_KEY || !(env.STORAGE_SIGNING_SECRET?.length >= 32)) return json({ error: 'Online files are not configured yet.' }, 503);
+  let parts;
+  try { parts = partsOf(url.pathname); } catch { return json({ error: 'Invalid file address.' }, 400); }
+  const key = parts.join('/');
+  try {
+    if (request.method === 'GET' && url.searchParams.has('signature')) {
+      const expires = url.searchParams.get('expires'), signature = url.searchParams.get('signature');
+      if (!/^\d+$/.test(expires || '') || Number(expires) < Date.now() || Number(expires) > Date.now() + 65_000 || !/^[a-f0-9]{64}$/.test(signature || '')) return json({ error: 'This file link expired.' }, 403);
+      const bytes = new Uint8Array(signature.match(/../g).map(x => parseInt(x, 16)));
+      if (!await crypto.subtle.verify('HMAC', await signingKey(env), bytes, message(key, expires))) return json({ error: 'Invalid file link.' }, 403);
+    } else {
+      const internal = request.method === 'PUT' && parts[0] === 'toolbox-research' && /^[0-9a-f-]{36}$/i.test(parts[1]) && env.STORAGE_SERVICE_SECRET?.length >= 32 && request.headers.get('X-Toolbox-Storage-Secret') === env.STORAGE_SERVICE_SECRET;
+      if (!internal) {
+        const user = await userOf(request, env);
+        if (!user) return json({ error: 'Sign in to open online files.' }, 401);
+        if (parts[1] !== user.id) return json({ error: 'You do not have access to this file.' }, 403);
+      }
+      if (request.method === 'POST' && url.searchParams.has('sign')) {
+        if (!await env.FILES.head(key)) return json({ error: 'File not found.' }, 404);
+        const expires = String(Date.now() + 60_000);
+        const signature = hex(await crypto.subtle.sign('HMAC', await signingKey(env), message(key, expires)));
+        url.search = new URLSearchParams({ expires, signature }).toString();
+        return json({ url: url.href });
+      }
+    }
+    if (request.method === 'PUT') {
+      const length = Number(request.headers.get('Content-Length'));
+      const max = Number(env.STORAGE_MAX_UPLOAD_BYTES) || 100 * 1024 * 1024;
+      if (!Number.isSafeInteger(length) || length < 0 || length > max || !request.headers.has('Content-Length')) return json({ error: 'File exceeds the upload limit.' }, 413);
+      // Unique versions avoid overwriting another saved file with the same name.
+      await env.FILES.put(key, request.body, { httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' } });
+      return json({ path: parts.slice(1).join('/'), url: url.pathname });
+    }
+    if (request.method === 'DELETE') { await env.FILES.delete(key); return json({ success: true }); }
+    if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Method not allowed.' }, 405);
+    const object = request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key);
+    if (!object) return json({ error: 'File not found.' }, 404);
+    // Serve arbitrary uploads as downloads: active HTML must not execute on the app origin.
+    return new Response(request.method === 'HEAD' ? null : object.body, { headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': String(object.size), 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(parts.at(-1))}`, 'Content-Security-Policy': "sandbox; default-src 'none'", ETag: object.httpEtag } });
+  } catch { return json({ error: 'Online files are temporarily unavailable.' }, 503); }
+}

@@ -21,7 +21,7 @@ import { createTypingSession } from '../lib/messaging-presence.js';
 import { list as listOfflineFiles, get as getOfflineFile } from '../lib/artifacts.js';
 import { NotificationEngine } from '../lib/notifications.js';
 import { icon } from '../lib/icons.js';
-import { fileAttrs } from '../lib/file-surface.js';
+import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
 import { openContextMenu } from '../lib/context-menu.js';
 import { tbConfirm } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
@@ -373,18 +373,14 @@ export default {
     const openFile = async (e, link) => {
       e.preventDefault();
       const id = link.dataset.file;
-      const onlyHere = !live.some(m => m.id === id);
-      link.classList.add('is-loading');
-      try {
-        const blob = (onlyHere || RETENTION[retention].local ? await archivedFile(user.id, id) : null)
-          || await fetchFileBlob(merged().find(m => m.id === id));
-        if (!blob) throw new Error('This file is no longer available.');
-        const href = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = href; a.download = link.dataset.name || link.querySelector('strong')?.textContent || 'file';
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(href), 30000);
-      } catch (err) { showToast(err.message, 'error'); } finally { link.classList.remove('is-loading'); }
+      const ref = fileRefOf(link);
+      if (!ref) return;
+      ref.load = async onProgress => {
+        const onlyHere = !live.some(m => m.id === id);
+        const local = onlyHere || RETENTION[retention].local ? await archivedFile(user.id, id) : null;
+        return local || await loadMessageFile(merged().find(m => m.id === id)?.payload || {}, onProgress);
+      };
+      await openDownloadMenu(ref, link);
     };
 
     const vote = async (button) => {

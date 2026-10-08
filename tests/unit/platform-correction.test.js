@@ -372,6 +372,9 @@ test('Assistant Tool: browse_web handles explicit target without diversion', asy
 });
 
 test('Assistant Tool: browse_web returns honest error on invalid domain without fake placeholders', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Domain not found'); };
+  try {
   const res = await executeAssistantTool('browse_web', {
     url: 'https://this-domain-definitely-does-not-exist-12345.xyz'
   });
@@ -380,4 +383,5 @@ test('Assistant Tool: browse_web returns honest error on invalid domain without 
   assert.equal(res.success, false);
   assert.ok(res.message.toLowerCase().includes('could not reach') || res.message.toLowerCase().includes('not found') || res.message.toLowerCase().includes('error'));
   assert.equal(res.placeholder, undefined);
+  } finally { globalThis.fetch = originalFetch; }
 });

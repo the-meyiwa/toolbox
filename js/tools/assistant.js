@@ -362,6 +362,7 @@ function readAttachment(file) {
     const text = isTextFile(file) && !/^image\//.test(file.type);
     reader.onerror = () => reject(reader.error || new Error('Could not read the file.'));
     reader.onload = async () => {
+      reportFileProgress(file, 0, 0); // Processing may continue after all bytes are read.
       const raw = reader.result;
       const att = { id: newId('f'), name: file.name || 'file', size: file.size, type: file.type || (text ? 'text/plain' : 'application/octet-stream') };
       if (text) {
@@ -495,6 +496,7 @@ function mountAssistant(container, state) {
   let conv = null;          // active conversation
   let messages = [];        // its messages
   let attachments = [];
+  let pendingAttachments = 0;
   let attachmentRevision = 0;
   const attachmentScope = () => {
     const revision = attachmentRevision, owner = getCurrentUser()?.id, conversation = conv;
@@ -1480,7 +1482,7 @@ function mountAssistant(container, state) {
     const signedIn = Boolean(getCurrentUser());
     const busy = Boolean(running && running.conv === conv);
     root.querySelectorAll('[data-act="edit-send"]').forEach(button => { button.disabled = busy; });
-    const canSend = signedIn && (input.value.trim() || attachments.length);
+    const canSend = signedIn && !pendingAttachments && (input.value.trim() || attachments.length);
     root.classList.toggle('is-busy', busy);
     input.disabled = !signedIn;
     sendBtn.disabled = busy ? false : !canSend;
@@ -1506,8 +1508,10 @@ function mountAssistant(container, state) {
 
   const shownChips = new Set();
   function renderFiles() {
-    filesRow.hidden = !attachments.length;
+    const pending = [...filesRow.querySelectorAll('.tb-transfer-files')];
+    filesRow.hidden = !attachments.length && !pending.length;
     filesRow.innerHTML = attachments.map(a => attachmentChip(a, { removable: true })).join('');
+    filesRow.append(...pending);
     // Only chips that just arrived pop in; the rest stay put.
     filesRow.querySelectorAll('.ast-file[data-id]').forEach((chip) => { if (!shownChips.has(chip.dataset.id)) chip.classList.add('is-new'); });
     shownChips.clear();
@@ -1538,7 +1542,9 @@ function mountAssistant(container, state) {
     const active = attachmentScope();
     const files = [...(fileList || [])];
     if(!files.length)return;
-    const progress=uploadProgress('Attaching files',files);
+    const progress=uploadProgress('Attaching files',files, { target: filesRow, tone: 'upload' });
+    pendingAttachments++;
+    updateComposerState();
     for (const file of files) {
       if (!active()) break;
       if (attachments.length >= 10) { progress.fail(); tbAlert('You can attach up to 10 files in one message.', 'Attachment'); break; }
@@ -1555,11 +1561,14 @@ function mountAssistant(container, state) {
         }
         attachments.push(att);
         progress.complete(file);
+        renderFiles();
       } catch (err) {
         progress.fail();if (active()) tbAlert(err?.message || 'Could not read that file.', 'Attachment');
       }
     }
     progress.finish();
+    pendingAttachments--;
+    updateComposerState();
     if (!active()) return;
     renderFiles();
     input.focus();
@@ -1571,12 +1580,15 @@ function mountAssistant(container, state) {
     if (!f || f.size > MAX_ATTACH) throw new Error('Choose a file smaller than 20 MB.');
     const type = f.mimeType || mimeFromName(f.name);
     const pseudo = { name: f.name, size: f.size || 0, type };
+    const progress = uploadProgress('Attaching file', [pseudo], { target: filesRow, tone: 'upload' });
+    progress.start(pseudo); pendingAttachments++; updateComposerState();
+    try {
     let att;
     if (isTextFile(pseudo) && !/^image\//.test(type)) {
-      const text = String(await fs.readFile(f.path, { encoding: 'utf-8' }));
+      const text = String(await fs.readFile(f.path, { encoding: 'utf-8', storage: f.storage === 'online' ? 'online' : 'offline', onProgress: progress.update }));
       att = { id: newId('f'), ...pseudo, size: pseudo.size || new Blob([text]).size, text, base64: b64FromText(text), isText: true, path: f.path };
     } else {
-      const bytes = await fs.readFile(f.path, { encoding: 'binary' });
+      const bytes = await fs.readFile(f.path, { encoding: 'binary', storage: f.storage === 'online' ? 'online' : 'offline', onProgress: progress.update });
       const base64 = bytesToBase64(bytes);
       const dataUrl = `data:${type};base64,${base64}`;
       att = { id: newId('f'), ...pseudo, size: pseudo.size || bytes.length, dataUrl, base64, path: f.path };
@@ -1591,8 +1603,11 @@ function mountAssistant(container, state) {
     if (att.size > MAX_ATTACH) throw new Error('Choose a file smaller than 20 MB.');
     if (attachments.length >= 10) throw new Error('You can attach up to 10 files in one message.');
     attachments.push(att);
+    progress.complete(pseudo);
     renderFiles();
     updateComposerState();
+    } catch (error) { progress.fail(); throw error; }
+    finally { progress.finish(); pendingAttachments--; updateComposerState(); }
   }
 
   /** Files dragged from the Toolbox Files app carry their paths (folders attach every file inside, up to 10). */
@@ -1721,7 +1736,7 @@ function mountAssistant(container, state) {
     if (running && running.conv === conv) return;
     if (!getCurrentUser()) { openAccountModal(); return; }
     const text = input.value.trim();
-    if (!text && !attachments.length) return;
+    if (pendingAttachments || (!text && !attachments.length)) return;
     const quota = QuotaManager.canSendMessage();
     if (!quota.allowed) { tbAlert(quota.reason || 'You have reached your message limit.', 'Assistant'); return; }
 
@@ -2149,6 +2164,7 @@ function mountAssistant(container, state) {
     attachmentRevision++;
     running?.abort.abort();
     attachments = [];
+    filesRow.querySelectorAll('.tb-transfer-files').forEach(group => group.remove());
     input.value = ''; grow();
     workContext = null; contextSent = false; renderUsing();
     taskState = { activeToolId: ctxToolId(), attachedFiles: [] };

@@ -118,6 +118,7 @@ export default {
           </div>
           <button type="button" class="st-nav" data-act="progress">${ico(I.chart, 17)}<span>Progress</span></button>
           <p class="st-side-label">Sessions</p>
+          <p class="st-side-label" data-sync-status role="status"></p>
           <ul class="st-sessions" role="list"></ul>
         </aside>
         <div class="st-scrim" data-act="drawer-close"></div>
@@ -137,6 +138,12 @@ export default {
         <input type="file" class="st-file-input" multiple hidden accept=".pdf,.txt,.md,.markdown,.docx,.pptx,.csv,.json,.html,.htm,.tex,.rtf,.png,.jpg,.jpeg,.webp,.gif,text/*,application/pdf,image/*">
       </div>`;
     this.el = container.querySelector('.st');
+    this.onSync = event => {
+      if (event.detail.account !== getCurrentUser()?.id) return;
+      const node = container.querySelector('[data-sync-status]');
+      if (node) { node.textContent = ({saved:'Saved online',syncing:'Saving…',offline:'Saved on this device · sync pending',conflict:'Sync conflict · local work preserved'})[event.detail.state] || ''; node.title = event.detail.detail || ''; }
+    };
+    window.addEventListener('toolbox:syncstatus', this.onSync);
     this.viewEl = container.querySelector('.st-view');
     this.listEl = container.querySelector('.st-sessions');
     this.topTitle = container.querySelector('.st-top-title');
@@ -157,6 +164,7 @@ export default {
   },
 
   destroy() {
+    window.removeEventListener('toolbox:syncstatus', this.onSync);
     this.dead = true;
     this.abort?.abort();
     this.offPrefs?.();

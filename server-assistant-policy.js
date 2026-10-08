@@ -16,7 +16,7 @@ export function accountAssistantProviders(user) {
   return models ? Object.keys(models) : null;
 }
 export function accountAssistantModels(user) {
-  return usesAutomaticAssistant(user) ? {openai:'gpt-5-mini',gemini:'gemini-3.8-flash'} : null;
+  return usesAutomaticAssistant(user) ? {openai:OPENAI_MODELS.includes(process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL)?process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL:'gpt-5-mini',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'} : null;
 }
 
 export function isComplexTask(payload) {

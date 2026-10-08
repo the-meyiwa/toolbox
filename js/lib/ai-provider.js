@@ -41,6 +41,7 @@ import { CORE_TOOLS, TOOL_GROUPS, LOAD_TOOLS_DECLARATION, selectGroups, groupOfT
 import { packDeclarations, packVersion, isPackTool, executePackTool } from './assistant/tool-packs.js';
 import './assistant/life-tools.js';
 import './assistant/automation-tools.js';
+import './assistant/workspace-tools.js';
 import './assistant/mail-tools.js';
 import { coerceArgs, missingArgsResult } from './assistant/args.js';
 import { personaInstruction } from './assistant/personas.js';

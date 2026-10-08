@@ -16,3 +16,6 @@ vehicle-packages/sources/
 
 __pycache__/
 .chrome/
+
+# Cloudflare local secrets
+.dev.vars*

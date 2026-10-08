@@ -37,13 +37,13 @@ test('complex tasks can fall through an exhausted free provider to bounded OpenA
 test('exhausted providers never receive an upstream request or leak quota/payment detail',async()=>{
  blockedOpenai=true;
  const output=await chat('Debug this pipeline and implement the fix');
- assert.equal(upstream.length,0);assert.match(output,/temporarily busy/);assert.doesNotMatch(output,/429|402|quota|payment|No model provider/);
+ assert.equal(upstream.length,0);assert.match(output,/provider_allowance_exhausted/);assert.doesNotMatch(output,/402|quota|payment|No model provider/);
 });
 test('owner selection remains available but cannot exceed the bounded paid request size',async()=>{
  owner=true;blockedOpenai=false;blockedRouter=false;
  assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('api.openai.com'));
  const output=await chat('Debug '+'🎹'.repeat(20000),{provider:'openai'});
- assert.equal(upstream.length,0);assert.match(output,/temporarily busy/);
+ assert.equal(upstream.length,0);assert.match(output,/request_size_limit/);
 });
 
 test('verified founder identity is server-injected and individual model selection is honored',async()=>{
@@ -58,7 +58,7 @@ test('missing new policy RPC preserves general quotas and bounds compatibility a
  owner=false;missingPolicy=true;legacyCount=0;
  assert.match(await chat('Explain photosynthesis'),/Answer/);assert.equal(legacyCount,2);assert.equal(upstream.length,1);
  await chat('Explain gravity');assert.equal(legacyCount,4);
- const blocked=await chat('Explain tides');assert.equal(upstream.length,0);assert.match(blocked,/temporarily busy/);
+ const blocked=await chat('Explain tides');assert.equal(upstream.length,0);assert.match(blocked,/provider_allowance_exhausted/);
  owner=true;assert.match(await chat('Explain tides',{provider:'openrouter'}),/Answer/);assert.equal(upstream.length,1);
  assert.match(upstream[0].body.messages[0].content,/founder/);missingPolicy=false;
 });

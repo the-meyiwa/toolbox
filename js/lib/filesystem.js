@@ -541,6 +541,7 @@ export class ToolboxFilesystem {
   async stat(filePath, { storage = 'offline' } = {}) {
     await this.init();
     const norm = normalizePath(filePath);
+    if (storage === 'online') return (await this._listOnline('/Online')).find(item => item.path === norm) || null;
     if (norm === '/') {
       return {
         path: '/',
@@ -569,13 +570,23 @@ export class ToolboxFilesystem {
    * @param {{encoding?: 'utf-8'|'binary'|'blob'|'dataurl', storage?: 'offline'|'online'}} options
    * @returns {Promise<string|Uint8Array|Blob>}
    */
-  async readFile(filePath, { encoding = 'utf-8', storage = 'offline' } = {}) {
+  async readFile(filePath, { encoding = 'utf-8', storage = 'offline', onProgress } = {}) {
     await this.init();
     const norm = normalizePath(filePath);
-    const rec = await dbDriver.get(norm);
+    let rec = storage === 'online' ? (await this._listOnline('/Online')).find(item => item.path === norm) : await dbDriver.get(norm);
 
     if (!rec) throw new Error(`File not found: ${norm}`);
     if (rec.isDirectory) throw new Error(`Cannot read directory as file: ${norm}`);
+
+    if (rec.storageUrl) {
+      const { resolveStorageDownloadUrl } = await import('./supabase.js');
+      const blob = rec.packed ? await (await import('./transfer-pack.js')).fetchTransfer(rec.storageUrl, { type: rec.mimeType, onProgress }) : await (async () => {
+        const response = await fetch(await resolveStorageDownloadUrl(rec.storageUrl), { referrerPolicy: 'no-referrer' });
+        if (!response.ok) throw new Error('Could not download this file.');
+        return new Blob([await (await import('./file-transfer.js')).responseBlob(response, onProgress)], { type: rec.mimeType });
+      })();
+      rec = { ...rec, binaryData: new Uint8Array(await blob.arrayBuffer()) };
+    }
 
     if (rec.binaryData) {
       let bytes;
@@ -613,7 +624,7 @@ export class ToolboxFilesystem {
    * @param {{encoding?: string, mimeType?: string, storage?: 'offline'|'online'}} options
    * @returns {Promise<Object>} File metadata
    */
-  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline' } = {}) {
+  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline', onProgress } = {}) {
     await this.init();
     const norm = normalizePath(filePath);
     const name = getBaseName(norm);
@@ -647,7 +658,7 @@ export class ToolboxFilesystem {
     if (content instanceof Uint8Array || content instanceof ArrayBuffer || (typeof Blob !== 'undefined' && content instanceof Blob)) {
       isBinary = true;
       if (content instanceof Blob) {
-        binaryData = new Uint8Array(await readBlob(content));
+        binaryData = new Uint8Array(await readBlob(content, 'arrayBuffer', storage === 'online' ? undefined : onProgress));
       } else if (content instanceof ArrayBuffer) {
         binaryData = new Uint8Array(content);
       } else {
@@ -705,7 +716,7 @@ export class ToolboxFilesystem {
 
     // Sync to Supabase Online if requested and signed in
     if (storage === 'online') {
-      await this._syncOnline(record);
+      await this._syncOnline(record, onProgress);
     }
 
     this._notify();
@@ -1118,14 +1129,20 @@ export class ToolboxFilesystem {
     let moved = 0;
     const failed = [];
     for (const path of files) {
+      let progress;
       try {
         const rec = await dbDriver.get(path);
-        const data = rec.binaryData ? await this.readFile(path, { encoding: 'blob' }) : (rec.content || '');
-        await this.writeFile(`${destRoot}/${freeName(rec.name)}`, data, { mimeType: rec.mimeType, storage: to });
+        const destination = `${destRoot}/${freeName(rec.name)}`;
+        const { beginTransfer } = await import('./file-transfer.js');
+        progress = beginTransfer({ path: destination, sourcePath: path, pending: true, file: { ...rec, path: destination, parentPath: destRoot, storage: to }, tone: to === 'online' ? 'upload' : 'download', label: to === 'online' ? 'Uploading' : 'Downloading' });
+        const data = await this.readFile(path, { encoding: 'blob', storage: rec.storage === 'online' ? 'online' : 'offline', onProgress: to === 'offline' ? progress.update : undefined });
+        await this.writeFile(destination, data, { mimeType: rec.mimeType, storage: to, onProgress: to === 'online' ? progress.update : undefined });
         if (to === 'offline' && rec.id) await this._deleteOnline(rec.id);
         await this.delete(path);
         moved++;
+        progress.complete();
       } catch (err) {
+        progress?.fail();
         failed.push(getBaseName(path));
         console.warn('[ToolboxFilesystem] Transfer failed:', path, err);
       }
@@ -1169,52 +1186,57 @@ export class ToolboxFilesystem {
           'Authorization': `Bearer ${user.token}`
         }
       });
-      if (!res.ok) return [];
+      if (!res.ok) throw new Error('Online files could not be loaded.');
       const data = await res.json();
-      return data.map(item => ({
+      const records = data.map(item => ({
         id: item.id,
         name: item.name,
         path: `/Online/${item.name}`,
         parentPath: '/Online',
         isDirectory: false,
         size: item.payload?.bytes || 0,
-        mimeType: getMimeType(item.name),
         kind: item.kind,
         createdAt: new Date(item.created_at).getTime(),
         updatedAt: new Date(item.updated_at).getTime(),
-        storage: 'online'
+        storage: 'online',
+        storageUrl: item.storage_url || item.payload?.storageUrl,
+        packed: item.payload?.packed === true,
+        content: item.payload?.content ?? item.payload?.text ?? '',
+        mimeType: item.payload?.mimeType || getMimeType(item.name)
       }));
-    } catch {
-      return [];
-    }
+      if (getCurrentUser()?.id !== user.id) throw new Error('The account changed while loading files.');
+      for (const record of records) if (!await dbDriver.get(record.path)) await dbDriver.put(record);
+      return records;
+    } catch (error) { throw error; }
   }
 
-  async _syncOnline(record) {
+  async _syncOnline(record, onProgress) {
     const user = getCurrentUser();
-    if (!user) return;
+    if (!user) throw new Error('Sign in to save online files.');
     const config = getSupabaseConfig();
-    if (!config.url || !config.anonKey) return;
+    if (!config.url || !config.anonKey) throw new Error('Online files are not configured.');
 
     try {
       // 1. Upload to Supabase Storage if binary
       let storageUrl = null;
       let packed = false;
-      if (record.binaryData) {
+      {
         // Packed losslessly before upload when it shrinks (documents, PDFs, text); see transfer-pack.js.
         const { packForTransfer } = await import('./transfer-pack.js');
-        const pack = await packForTransfer(new Blob([record.binaryData], { type: record.mimeType }), { name: record.name, type: record.mimeType });
+        const pack = await packForTransfer(new Blob([record.binaryData || record.content || ''], { type: record.mimeType }), { name: record.name, type: record.mimeType });
         packed = pack.packed;
-        const uploadRes = await uploadToSupabaseStorage('toolbox-files', pack.packed ? `${record.name}.kpk` : record.name, pack.blob);
+        const uploadRes = await uploadToSupabaseStorage('toolbox-files', `${record.id}/${crypto.randomUUID()}/${pack.packed ? `${record.name}.kpk` : record.name}`, pack.blob, onProgress);
         storageUrl = uploadRes?.url || null;
+        onProgress?.(0, 0); // Wait for metadata acknowledgement before showing completion.
       }
       // The bytes live in Storage: the record carries metadata (and text content only for
       // text files). Before, binaryData was also serialised into this JSON as {"0":..,"1":..},
       // about seven times the file's size, on every sync.
       const { binaryData, ...rest } = record;
-      const payloadRecord = binaryData ? (({ content, ...m }) => m)(rest) : rest;
+      const { content, ...payloadRecord } = rest;
 
       // 2. Sync to saved_artifacts table
-      await fetch(`${config.url}/rest/v1/saved_artifacts`, {
+      const response = await fetch(`${config.url}/rest/v1/saved_artifacts`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1237,8 +1259,10 @@ export class ToolboxFilesystem {
           updated_at: new Date().toISOString()
         })
       });
+      if (!response.ok) throw new Error('File uploaded, but its saved record could not be updated. Your local copy is preserved.');
     } catch (err) {
       console.warn('[ToolboxFilesystem] Online sync warning:', err);
+      throw err;
     }
   }
 }

@@ -16,7 +16,7 @@
    ============================================================ */
 
 import { mailApi, takeMailIntent } from '../lib/mail-provider.js';
-import { fileAttrs } from '../lib/file-surface.js';
+import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
 import { createMailSetupUI, connectMailbox } from '../views/mail-setup.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { openSettings } from '../lib/settings-ui.js';
@@ -1044,7 +1044,7 @@ export default {
   /** An attachment is a file like any other: draggable, Space to preview, the file menu. */
   attachmentFile(m, a) {
     const accountId = this.S.accountId;
-    return fileAttrs({ key: `mail:${accountId}:${m.id}:${a.id}`, name: a.filename || 'attachment', type: a.mimeType || '', size: a.size || 0, from: 'mail', fromLabel: `Mail · ${m.subject || '(no subject)'}`, date: m.date, load: () => mailApi.attachment(accountId, m.id, a) });
+    return fileAttrs({ key: `mail:${accountId}:${m.id}:${a.id}`, name: a.filename || 'attachment', type: a.mimeType || '', size: a.size || 0, from: 'mail', fromLabel: `Mail · ${m.subject || '(no subject)'}`, date: m.date, load: onProgress => mailApi.attachment(accountId, m.id, a, onProgress) });
   },
 
   /** A draft's attachment: read from the draft itself, or from the message it forwards. */
@@ -1064,19 +1064,8 @@ export default {
   },
 
   async download(mid, aid) {
-    const m = this.S.reader?.messages.find(x => x.id === mid);
-    const att = m?.attachments.find(a => a.id === aid);
-    if (!att) return;
-    const t = this.toast(`Downloading ${att.filename}…`, { duration: 60000 });
-    try {
-      const blob = await mailApi.attachment(this.S.accountId, mid, att);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = att.filename || 'attachment';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      t.dismiss();
-    } catch (err) { t.dismiss(); this.toast(err.message, { tone: 'error' }); }
+    const element = [...this.root.querySelectorAll('[data-act="download"]')].find(el => el.dataset.mid === mid && el.dataset.aid === aid);
+    if (element) return openDownloadMenu(fileRefOf(element), element);
   },
 
   /* ================= events ================= */
@@ -1125,7 +1114,7 @@ export default {
       }
       case 'expand-thread': S.showAllInThread = true; S.reader?.messages.forEach(m => S.expanded.add(m.id)); this.renderPane(); S.showAllInThread = false; return;
       case 'show-images': S.imagesFor.add(t.dataset.mid); this.renderPane(); return;
-      case 'download': void this.download(t.dataset.mid, t.dataset.aid); return;
+      case 'download': void openDownloadMenu(fileRefOf(t), t); return;
       case 'account-menu': this.accountMenu(t); return;
       case 'move-menu': this.moveMenu(t, t.dataset.scope === 'selection' ? [...S.selected] : [S.openKey]); return;
       case 'msg-menu': this.messageMenu(t, t.dataset.mid); return;
