@@ -1145,8 +1145,12 @@
 .sv-grid-icon.is-selected .sv-grid-thumb { border-color: color-mix(in srgb, var(--tint, var(--ink)) 55%, var(--line)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tint, var(--ink)) 16%, transparent); }
 .sv-thumb-img { width: 100%; height: 100%; border-radius: 11px; }
 .sv-grid-name, .sv-grid-meta, .sv-grid-icon .sv-tags-dots { margin-left: 9px; margin-right: 9px; }
-.sv-grid-name { -webkit-line-clamp: 2; font-size: 13px; }
+.sv-grid-name { -webkit-line-clamp: 2; font-size: 13px; min-height: 2.6em; }
 .sv-grid-meta { margin-bottom: 10px; }
+.sv-grid-meta { display: flex; align-items: center; gap: 4px; width: auto; }
+.sv-grid-meta > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-grid-transfer { position: relative; flex: 0 0 14px; height: 18px; margin-left: auto; }
+.sv-grid-transfer .tb-transfer-ring { width: 14px; height: 14px; top: 2px; left: 0; right: auto; bottom: auto; box-shadow: none; }
 @media (max-width: 720px) {
   #saved-view:not(.hidden) { height: auto; max-height: none; overflow: visible; display: block; }
   .sv { gap: 10px; }
@@ -1161,9 +1165,12 @@
   .sv-nav { flex-basis: 100%; }
   .sv-nav .sv-storage-switch { margin-right: 4px; }
   .sv-nav .sv-storage-btn { padding: 0 8px; }
-  .sv-grid-view { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 11px; }
-  .sv-grid-thumb { height: 104px; }
-  .sv-grid-glyph svg { width: 48px; height: 48px; }
+  .sv-grid-view { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .sv-grid-thumb { height: 78px; }
+  .sv-grid-glyph svg { width: 40px; height: 40px; }
+  .sv-grid-name, .sv-grid-meta, .sv-grid-icon .sv-tags-dots { margin-left: 5px; margin-right: 5px; }
+  .sv-grid-name { font-size: 12px; }
+  .sv-grid-meta { font-size: 10px; margin-bottom: 7px; width: auto; }
 }
 @media (prefers-reduced-motion: reduce) { .sv-grid-icon { transition: none; } }
 

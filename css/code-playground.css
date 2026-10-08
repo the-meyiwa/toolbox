@@ -1601,6 +1601,15 @@ body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing) {
   border: 0; border-radius: 0; box-shadow: none; background: transparent;
 }
 body[data-tool-id="code-playground"] #cpg-root :is(.cpg-header,.cpg-activitybar,.cpg-sidebar) { background: transparent; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-activity.active {
+  background: color-mix(in srgb, var(--ink) 6%, transparent) !important;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ink) 12%, transparent) !important;
+}
+@media (min-width: 769px) {
+  body.in-tool.tool-fit-screen[data-tool-id="code-playground"] #tool-viewport { max-width: none; padding: 0; }
+  body[data-tool-id="code-playground"] #viewport-content { padding: 0; }
+  body[data-tool-id="code-playground"] #cpg-root { flex: 1; height: 100%; min-height: 0; }
+}
 body[data-tool-id="code-playground"] .cpg-landing { padding: 12px 0 28px; }
 body[data-tool-id="code-playground"] .cm-s-toolbox.CodeMirror { color: var(--cpg-editor-fg); }
 body[data-tool-id="code-playground"] :is(.cpg-btn-danger,.cpg-btn-run.is-stop,.cpg-dropdown-item:hover,.cpg-dropdown-item:focus-visible,.cpg-dropdown-item.is-danger:hover,.cpg-activity-badge,.cpg-ast-user) { background: var(--ink) !important; color: var(--text-inverse) !important; border-color: var(--ink) !important; }

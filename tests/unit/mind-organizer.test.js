@@ -10,6 +10,27 @@ const store = await import('../../js/lib/mind-store.js');
 const org = await import('../../js/lib/mind-organizer.js');
 beforeEach(reset);
 
+test('plain memories are filed and report a real destination', () => {
+  const saved = org.fileInMind({ name: 'Meeting decisions', content: 'Keep the complete decisions and next steps.' });
+  assert.ok(saved.room);
+  assert.ok(!saved.message.includes('undefined'));
+  const graph = store.readMind();
+  assert.ok(graph.memberships.some(m => m.entityId === saved.entity.id));
+  assert.equal(saved.entity.content, 'Keep the complete decisions and next steps.');
+});
+
+test('an explicit room wins over a room containing more matching entities', () => {
+  const old = store.addMindRoom('Songs');
+  for (let i = 0; i < 25; i++) {
+    const item = store.upsertMindEntity({ name: 'Song ' + i, type: 'Song' });
+    store.addMindMembership(old.id, item.id);
+  }
+  const requested = store.addMindRoom('Trip soundtrack');
+  const saved = org.fileInMind({ name: 'Bolero', kind: 'Song', room: requested.name });
+  assert.equal(saved.room, requested.name);
+  assert.ok(store.readMind().memberships.some(m => m.roomId === requested.id && m.entityId === saved.entity.id));
+});
+
 test('catalogue is large and keeps related kinds distinct', () => {
   assert.ok(kinds.KINDS.length > 500, `only ${kinds.KINDS.length} kinds`);
   assert.equal(kinds.resolveKind('singer').name, 'Music artist');

@@ -138,7 +138,7 @@ export function pickerGroups() {
   const remote = ['java', 'csharp', 'go', 'rust', 'ruby', 'swift', 'kotlin', 'scala', 'haskell', 'perl', 'pascal', 'r', 'bash'];
   return [
     { label: 'Runs in your browser', ids: local },
-    { label: 'Compiled on a server (Wandbox)', ids: remote.filter((id) => LANGS[id]) },
+    { label: 'Compiled on a server', ids: remote.filter((id) => LANGS[id]) },
   ];
 }
 

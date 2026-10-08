@@ -3,7 +3,8 @@
 
    Used for g++ / gcc when a program needs full C++ (classes, templates,
    the whole STL) and for languages that cannot run in a browser (Java,
-   Go, Rust, C#, PHP, Ruby, Swift, ...). Wandbox is free, needs no key
+   Go, Rust, C#, PHP, Ruby, ...). Swift delegates to Compiler Explorer.
+   Wandbox is free, needs no key
    and accepts several files per request, so multi-file projects compile
    exactly as they would locally. The UI always says when code leaves the
    device.
@@ -12,6 +13,8 @@
    a day) so a retired compiler never breaks the playground; the
    hard-coded names below are only a fallback.
    ============================================================ */
+
+import { compileSwift, pickSwiftCompiler } from './swift-runtime.js';
 
 const ENDPOINT = 'https://wandbox.org/api/compile.json';
 const LIST = 'https://wandbox.org/api/list.json';
@@ -26,7 +29,7 @@ export const REMOTE = {
   rust: { language: 'Rust', prefer: [/^rust-1\.\d+/], fallback: 'rust-1.82.0', ext: '.rs', main: 'main.rs' },
   php: { language: 'PHP', prefer: [/^php-8\./], fallback: 'php-8.3.12', ext: '.php', main: 'main.php' },
   ruby: { language: 'Ruby', prefer: [/^ruby-3\.\d/, /^ruby-\d/], fallback: 'ruby-3.4.9', ext: '.rb', main: 'main.rb' },
-  swift: { language: 'Swift', prefer: [/^swift-\d/], fallback: 'swift-6.0.1', ext: '.swift', main: 'main.swift' },
+  swift: { language: 'Swift', provider: 'Compiler Explorer', ext: '.swift', main: 'main.swift' },
   scala: { language: 'Scala', prefer: [/^scala-3/], fallback: 'scala-3.5.1', ext: '.scala', main: 'Main.scala' },
   haskell: { language: 'Haskell', prefer: [/^ghc-9/], fallback: 'ghc-9.10.1', ext: '.hs', main: 'Main.hs' },
   perl: { language: 'Perl', prefer: [/^perl-5/], fallback: 'perl-5.42.0', ext: '.pl', main: 'main.pl' },
@@ -64,6 +67,7 @@ async function compilerList() {
 
 /** Pick the best available compiler for a language id. */
 export async function pickCompiler(lang) {
+  if (lang === 'swift') return pickSwiftCompiler();
   const spec = REMOTE[lang];
   if (!spec) throw new Error(`No remote compiler for ${lang}`);
   const list = (await compilerList()).filter((c) => c.language === spec.language && !/head/.test(c.name));
@@ -88,6 +92,7 @@ function versionCmp(a, b) {
  * main: file name that holds the entry point; files: every source file by name (paths allowed)
  */
 export async function compileAndRun(lang, { main, files, stdin = '', std = '', extraFlags = '', signal } = {}) {
+  if (lang === 'swift') return compileSwift({ main, files, stdin, extraFlags, signal });
   const spec = REMOTE[lang];
   const compiler = await pickCompiler(lang);
   const names = Object.keys(files);

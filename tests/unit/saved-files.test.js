@@ -6,6 +6,24 @@ import { renderSaved } from '../../js/views/saved.js';
 const { document } = setupDOMEnvironment();
 const artifacts = await import('../../js/lib/artifacts.js');
 
+test('Files selection and background updates preserve the file nodes and unmount still clears them', () => {
+  const file = artifacts.save({ name: 'smooth-refresh.txt', kind: 'text', text: 'Keep the file visible.' });
+  const host = document.createElement('div');
+  const unmount = renderSaved(host, file.id);
+  const item = host.querySelector('[data-context-target][data-path]');
+  assert.ok(item);
+  const path = item.dataset.path;
+  const icon = item.querySelector('svg');
+  for (let i = 0; i < 3; i++) {
+    item.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    window.dispatchEvent(new CustomEvent('toolbox:filetransfers'));
+    assert.equal(host.querySelector(`[data-context-target][data-path="${path}"]`), item);
+    assert.equal(item.querySelector('svg'), icon);
+  }
+  unmount();
+  assert.equal(host.childNodes.length, 0);
+});
+
 test('Files View: renders multiple viewing options (split, grid, list switcher)', () => {
   // Clear artifacts
   for (const item of artifacts.list()) artifacts.remove(item.id);

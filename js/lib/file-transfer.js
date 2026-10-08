@@ -21,7 +21,7 @@ function paint() {
   for (const t of transfers.values()) {
     const roots = [...document.querySelectorAll('[data-path], [data-tb-file], [data-transfer-key]')].filter(el => (t.path && el.dataset.path === t.path) || (t.sourcePath && el.dataset.path === t.sourcePath) || (t.refId && el.dataset.tbFile === t.refId) || (t.key && el.dataset.transferKey === t.key));
     for (const root of roots) {
-      const host = root.querySelector('.sv-grid-glyph, .sv-item-icon, .msx-file-icon, .ml-att-icon, .ast-file-icon, .ast-file-thumb') || root;
+      const host = root.querySelector('.sv-grid-transfer, .sv-item-icon, .msx-file-icon, .ml-att-icon, .ast-file-icon, .ast-file-thumb') || root;
       host.classList.add('tb-transfer-host');
       const old = host.querySelector(`[data-transfer-id="${t.id}"]`);
       const markup = ringMarkup(t);

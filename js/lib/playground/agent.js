@@ -302,6 +302,7 @@ ENVIRONMENT
 - Web apps (index.html + CSS/JS, or React/Vue with ES modules and JSX/TSX) run in the Preview; bare imports like 'react' resolve automatically. No build step is required.
 - Python is CPython 3 (Pyodide): pure-Python packages via pip; numpy/pandas/matplotlib are available. input() works.
 - C/C++: an in-browser interpreter for simple programs, real g++ 13 (remote) for full C++; run with "g++ main.cpp -o main && ./main".
+- Swift: "swift Examples.swift" compiles and runs that file on Compiler Explorer (godbolt.org). This is a remote adapter, not a native binary in the browser. Version output alone does not verify the execution service. Use an actual run to verify syntax and output; distinguish compiler diagnostics from provider/network failures, and report unverified code plainly.
 - Tests: "npm test"/"npx vitest run" (describe/it/test/expect, vi.fn), "pytest", "node --test".
 
 HOW TO WORK

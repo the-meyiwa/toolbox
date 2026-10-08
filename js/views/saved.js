@@ -380,6 +380,7 @@ export function renderSaved(host, selectedId = null) {
   return () => {
     unmounted = true;
     teardown();
+    host.innerHTML = '';
     unFs();
     window.removeEventListener('toolbox:filetransfers', transferHandler);
     window.removeEventListener('toolbox:authchange', authHandler);
@@ -776,15 +777,17 @@ function isImageName(name) { return /\.(png|jpe?g|webp|gif|svg|bmp|avif)$/i.test
 
 function renderGridIcon(item) {
   const loc = currentSearch ? locationOf(item) : '';
+  const cached = blobUrlCache.get(item.path);
+  const thumbUrl = cached?.stamp === stampOf(item) ? cached.url : '';
   const thumb = !item.isDirectory && isImageName(item.name)
-    ? `<img class="sv-thumb-img" alt="" data-thumb-path="${escapeHtml(item.path)}" hidden>`
+    ? `<img class="sv-thumb-img" alt="" data-thumb-path="${escapeHtml(item.path)}" ${thumbUrl ? `src="${escapeHtml(thumbUrl)}"` : 'hidden'}>`
     : '';
   const tint = getFileTypeColor(item.name, item.isDirectory ? 'folder' : item.kind);
   return `
     <div ${itemAttrs(item).replace('__CLS__', 'sv-grid-icon')} title="${escapeHtml(item.name)}">
-      <div class="sv-grid-thumb ${item.isDirectory ? 'is-folder' : ''}" style="--tint:${tint}">${thumb}<span class="sv-grid-glyph">${getFileTypeIcon(item.name, item.isDirectory ? 'folder' : item.kind, 56)}</span></div>
+      <div class="sv-grid-thumb ${item.isDirectory ? 'is-folder' : ''} ${thumbUrl ? 'has-thumb' : ''}" style="--tint:${tint}">${thumb}<span class="sv-grid-glyph">${getFileTypeIcon(item.name, item.isDirectory ? 'folder' : item.kind, 56)}</span></div>
       <div class="sv-grid-name">${escapeHtml(item.name)}</div>
-      <div class="sv-grid-meta">${escapeHtml(kindOf(item))} · ${loc ? escapeHtml(loc) : itemMeta(item)}</div>
+      <div class="sv-grid-meta"><span>${escapeHtml(kindOf(item))} · ${loc ? escapeHtml(loc) : itemMeta(item)}</span><span class="sv-grid-transfer"></span></div>
       ${renderTagDots(item.tags)}
     </div>
   `;
@@ -1261,6 +1264,7 @@ function wire(host, ctx, refresh, ui) {
     if (!item) return;
     loadBlobUrl(item).then(url => {
       if (!url || !img.isConnected) return;
+      if (img.getAttribute('src') === url) return;
       img.onload = () => { img.hidden = false; img.closest('.sv-grid-thumb')?.classList.add('has-thumb'); };
       img.src = url;
     }).catch(() => {});
@@ -1397,17 +1401,19 @@ function wire(host, ctx, refresh, ui) {
       : (first?.isDirectory ? `Delete the folder ${name} and everything in it? This can't be undone.` : `Delete ${name}? This can't be undone.`);
     if (!(await tbConfirm(msg, { title: paths.length === 1 ? 'Delete item' : 'Delete items', destructive: true, confirmText: 'Delete' }))) return;
     let deleted = 0;
+    const failures = [];
     for (const p of paths) {
       try {
-        if (!(await removePath(p))) continue;
+        if (!(await removePath(p))) { failures.push(`${getBaseName(p)}: not found`); continue; }
         deleted++;
         selectedPaths.delete(p);
         textCache.delete(p);
       } catch (err) {
-        flash(err.message, 'bad');
+        failures.push(`${getBaseName(p)}: ${err.message}`);
       }
     }
-    if (deleted) flash(`Deleted ${plural(deleted, 'item')}.`);
+    if (failures.length) flash(`${deleted ? `Deleted ${plural(deleted, 'item')}. ` : ''}Could not delete ${failures.join('; ')}`, 'bad');
+    else if (deleted) flash(`Deleted ${plural(deleted, 'item')}.`);
     if (/^#(files|saved)\//.test(window.location.hash || '')) history.replaceState(null, '', '#files');
     refresh();
   }
@@ -2539,6 +2545,5 @@ function wire(host, ctx, refresh, ui) {
     clearTimeout(touchTimer);
     closeDragDesk();
     cleanups.forEach(fn => fn());
-    host.innerHTML = '';
   };
 }

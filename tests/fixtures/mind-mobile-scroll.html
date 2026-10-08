@@ -1,0 +1,13 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mind mobile scrolling verification</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/mind.css"></head><body class="in-tool tool-bare tool-wide tool-fill tool-fit-screen" data-tool-id="mind"><div id="app"><header id="app-header"></header><main id="main"><div id="tool-viewport" class="page-view"><div class="viewport-header"><div><h1 id="viewport-title">Mind</h1></div></div><div id="viewport-content" tabindex="0"></div></div></main></div>
+<script type="module">
+// Test-only account. Seed only its own private fixture graph.
+const data=new Map();
+Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}});
+localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'mind-mobile-scroll-fixture',token:'fixture-only',email:'fixture@example.invalid',user_metadata:{full_name:'Mobile test'}}));
+const realFetch=window.fetch.bind(window);
+window.fetch=(url,options)=>String(url).includes('/api/') || /^https?:/.test(String(url)) && !String(url).startsWith(location.origin) ? Promise.resolve(Response.json({})) : realFetch(url,options);
+const {withMindWrite,readMind,addMindRoom}=await import('/js/lib/mind-store.js');
+await withMindWrite(()=>{if(readMind().rooms.length<12) for(let i=1;i<=12;i++) addMindRoom('Scroll test room '+i);});
+const {default:mind}=await import('/js/tools/mind.js');
+mind.render(document.querySelector('#viewport-content'),{tool:{id:'mind',name:'Mind'}});
+</script></body></html>

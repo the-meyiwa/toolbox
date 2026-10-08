@@ -1896,7 +1896,7 @@ export class PlaygroundIDE {
     const note = this.$('#cpg-note');
     if (note && !this.noteLocked) {
       const info = langInfo(cur);
-      note.textContent = info.runner === 'remote' ? `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'php' ? 'PHP 8.3 · WebAssembly · runs in your browser' : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
+      note.textContent = info.runner === 'remote' ? cur === 'swift' ? 'Swift is compiled on Compiler Explorer (code is sent to godbolt.org)' : `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'php' ? 'PHP 8.3 · WebAssembly · runs in your browser' : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
     }
   }
 
@@ -2125,7 +2125,7 @@ export class PlaygroundIDE {
           <li><b>Web</b> — HTML/CSS/JS, React, Vue and ES modules with live preview.</li>
           <li><b>Python 3</b> — Pyodide: input(), files, pip, pytest, numpy, pandas, matplotlib.</li>
           <li><b>C / C++</b> — JSCPP interpreter in the browser (interactive cin), or real g++ 13 on Wandbox.</li>
-          <li><b>SQL</b> (SQLite), <b>Lua</b>, and Java, Go, Rust, C#, PHP, Ruby, Swift… compiled on Wandbox.</li>
+          <li><b>SQL</b> (SQLite) and <b>Lua</b> run locally; Java, Go, Rust, C#, Ruby… compile on Wandbox. Swift compiles on Compiler Explorer; PHP runs locally.</li>
           <li><b>Git</b> with push, pull and clone to GitHub.</li>
         </ul>
         <p class="cpg-dim">Editor: CodeMirror 5 · C/C++ interpreter: JSCPP (thatcrazydave/JSCPP) · Python: Pyodide · SQL: sql.js · Formatter: Prettier · Types: TypeScript.</p>

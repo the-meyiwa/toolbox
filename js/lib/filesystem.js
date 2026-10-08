@@ -901,6 +901,7 @@ export class ToolboxFilesystem {
       const all = await dbDriver.listAllMeta();
       const targets = all.filter(m => m.path === norm || m.path.startsWith(norm + '/'));
       for (const t of targets) {
+        if (!t.isDirectory && t.storage === 'online' && t.id) await this._deleteOnline(t.id);
         await dbDriver.delete(t.path);
         // Text files are mirrored into the artifact store; drop the mirror
         // too, or the file resurfaces in Home after its folder is gone.
@@ -909,6 +910,7 @@ export class ToolboxFilesystem {
         }
       }
     } else {
+      if (record.storage === 'online' && record.id) await this._deleteOnline(record.id);
       await dbDriver.delete(norm);
       if (record.id) {
         try { legacyArtifacts.remove(record.id); } catch {}
@@ -1137,7 +1139,6 @@ export class ToolboxFilesystem {
         progress = beginTransfer({ path: destination, sourcePath: path, pending: true, file: { ...rec, path: destination, parentPath: destRoot, storage: to }, tone: to === 'online' ? 'upload' : 'download', label: to === 'online' ? 'Uploading' : 'Downloading' });
         const data = await this.readFile(path, { encoding: 'blob', storage: rec.storage === 'online' ? 'online' : 'offline', onProgress: to === 'offline' ? progress.update : undefined });
         await this.writeFile(destination, data, { mimeType: rec.mimeType, storage: to, onProgress: to === 'online' ? progress.update : undefined });
-        if (to === 'offline' && rec.id) await this._deleteOnline(rec.id);
         await this.delete(path);
         moved++;
         progress.complete();
@@ -1161,7 +1162,7 @@ export class ToolboxFilesystem {
   async _deleteOnline(id) {
     const user = getCurrentUser();
     const config = getSupabaseConfig();
-    if (!user || !config.url || !config.anonKey || !id) return;
+    if (!user || !config.url || !config.anonKey || !id) throw new Error('Sign in to remove the online copy.');
     const res = await fetch(`${config.url}/rest/v1/saved_artifacts?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(user.id)}`, {
       method: 'DELETE',
       headers: { apikey: config.anonKey, Authorization: `Bearer ${user.token}` },

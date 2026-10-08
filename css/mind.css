@@ -668,3 +668,8 @@ body.mind-boxing { user-select: none; -webkit-user-select: none; }
   --radius-control-lg: var(--radius-lg);
   --radius-control-sm: 8px;
 }
+
+@media (max-width: 768px) {
+  /* Let the page scroller measure every room instead of shrinking Mind and clipping its tail. */
+  body[data-tool-id="mind"] #viewport-content > .mind { flex: 0 0 auto; }
+}

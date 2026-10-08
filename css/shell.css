@@ -536,6 +536,9 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
     flex-basis: 0;
   }
   body.in-tool.tool-bare #viewport-content { padding: 0; display: flex; flex-direction: column; }
+  /* Tool-specific workspace padding must not leave a band below the phone's top bar. */
+  body.in-tool #tool-viewport, body.in-tool #viewport-content { margin-top: 0; padding-top: 0 !important; }
+  body.in-tool #viewport-content > :is(div, section, main, form):first-child { margin-top: 0 !important; padding-top: 0 !important; }
 }
 #back-btn-mobile { display: none; }
 

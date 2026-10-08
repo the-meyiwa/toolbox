@@ -19,7 +19,7 @@ import {
 import {
   interpreterBlockers, readsInput, buildTranslationUnit, mapLine, parseCompileArgs, makeExecutable, readExecutable, defaultOutputName, EXE_MAGIC,
 } from './cpp.js';
-import { compileAndRun, parseCompilerDiagnostics, rewriteProgName, REMOTE } from './wandbox.js';
+import { compileAndRun, pickCompiler, parseCompilerDiagnostics, rewriteProgName, REMOTE } from './wandbox.js';
 import { createZip, extractZip } from '../archive-engine.js';
 import { TEMPLATES, instantiateTemplate } from './templates.js';
 
@@ -1058,14 +1058,16 @@ export function registerDevCommands(shell, host) {
     const dir = dirname(path);
     const files = {};
     const ext = extname(path);
-    for (const f of vfs.listFiles(dir)) if (extname(f) === ext && dirname(f) === dir) files[basename(f)] = vfs.readFile(f);
+    for (const f of vfs.listFiles(dir)) if ((lang !== 'swift' || f === path) && extname(f) === ext && dirname(f) === dir) files[basename(f)] = vfs.readFile(f);
     const main = basename(path);
     const code = vfs.readFile(path);
     const piped = ctx.stdin && ctx.stdin.isTTY === false;
     let stdin = piped ? await ctx.stdin.readAll() : '';
     const needsInput = /Scanner\s*\(|System\.in|readLine|bufio\.NewReader|fmt\.Scan|stdin|gets|STDIN|Console\.Read|read_line|io::stdin|readln|scanf|input\(/.test(code);
     if (!piped && needsInput) stdin = await collectStdin(ctx);
-    ctx.stderr.write(color('gray', `Running ${langInfo(lang).name} on Wandbox (your code is sent to wandbox.org)…\n`));
+    const provider = lang === 'swift' ? 'Compiler Explorer' : 'Wandbox';
+    const domain = lang === 'swift' ? 'godbolt.org' : 'wandbox.org';
+    ctx.stderr.write(color('gray', `Running ${langInfo(lang).name} on ${provider} (your code is sent to ${domain})…\n`));
     let r;
     try { r = await compileAndRun(lang, { main, files, stdin, signal: ctx.signal }); } catch (err) {
       if (err.name === 'AbortError') return 130;
@@ -1081,12 +1083,17 @@ export function registerDevCommands(shell, host) {
     return r.status;
   }
   const remoteRunner = (lang, name, usage) => reg(name, async (ctx) => {
+    if (ctx.args[0] === '--version' || ctx.args[0] === '-v') {
+      const compiler = await pickCompiler(lang);
+      ctx.outln(`${langInfo(lang).name} ${compiler.version} (${compiler.provider || 'Wandbox'} remote adapter)`);
+      return 0;
+    }
     const file = ctx.args.find((a) => !a.startsWith('-') && a !== 'run');
     if (!file) { ctx.err(`usage: ${usage}`); return 1; }
     const p = resolveScript(ctx, file, ['', REMOTE[lang].ext]);
     if (!p) { ctx.err(`${file}: No such file`); return 1; }
     return runRemoteLanguage(ctx, lang, p, ctx.args.slice(ctx.args.indexOf(file) + 1));
-  }, usage, `Run ${langInfo(lang).name} (compiled on Wandbox)`, 'Other languages (server)');
+  }, usage, `Run ${langInfo(lang).name} (compiled on ${lang === 'swift' ? 'Compiler Explorer' : 'Wandbox'})`, 'Other languages (server)');
   remoteRunner('java', 'java', 'java Main.java');
   shell.aliases.set('javac', 'java');
   remoteRunner('go', 'go', 'go run main.go');

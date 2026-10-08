@@ -75,11 +75,14 @@ export function attachSegmentedSlider(container, buttonSelector = 'button', acti
     if (btnRadius) slider.style.borderRadius = btnRadius;
   };
 
+  const clickHandlers = new Map();
   buttons.forEach(btn => {
-    btn.addEventListener('click', () => {
+    const handleClick = () => {
       buttons.forEach(b => b.classList.toggle(activeClass, b === btn));
       update();
-    });
+    };
+    clickHandlers.set(btn, handleClick);
+    btn.addEventListener('click', handleClick);
   });
 
   let resizeObserver = null;
@@ -90,11 +93,14 @@ export function attachSegmentedSlider(container, buttonSelector = 'button', acti
     } catch {}
   }
 
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(update);
-  }
-  setTimeout(update, 50);
+  const frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(update) : null;
+  const timer = setTimeout(update, 50);
 
-  update.dispose = () => resizeObserver?.disconnect();
+  update.dispose = () => {
+    resizeObserver?.disconnect();
+    if (frame != null) cancelAnimationFrame(frame);
+    clearTimeout(timer);
+    clickHandlers.forEach((handleClick, btn) => btn.removeEventListener('click', handleClick));
+  };
   return update;
 }

@@ -100,6 +100,11 @@ export function readFact(text) {
 /* ---------------- filing ---------------- */
 
 function ensureRoom(graph, kind, hint) {
+  // An explicitly requested destination takes precedence over inferred matches.
+  if (hint) {
+    const named = graph.rooms.find(r => r.mode === 'manual' && slug(r.name) === slug(hint));
+    return { room: named || addMindRoom(hint), created: !named, why: 'you named it' };
+  }
   const found = findRoomFor(graph, kind, hint);
   if (found) return { room: found.room, created: false, why: found.why };
   const info = kindInfo(kind, mindKinds(graph));
@@ -154,7 +159,7 @@ export function fileInMind(input = {}) {
   const fresh = readMind();
   const placed = fresh.memberships.filter(m => m.entityId === entity.id).map(m => fresh.rooms.find(r => r.id === m.roomId)).filter(Boolean);
   const wanted = tidy(input.room);
-  if ((!placed.length && kind !== 'Memory') || wanted) {
+  if (!placed.length || wanted) {
     const hit = ensureRoom(fresh, kind, wanted);
     if (!placed.some(r => r.id === hit.room.id)) addMindMembership(hit.room.id, entity.id);
     moves.push({ room: hit.room.name, created: hit.created, why: hit.why });
@@ -162,7 +167,7 @@ export function fileInMind(input = {}) {
   let fav = null;
   if (props.favorite === true) { fav = ensureFavoritesRoom(); moves.push({ room: fav.room.name, created: fav.created, why: 'marked as a favourite', automatic: true }); }
 
-  const primary = moves[0] || { room: placed[0]?.name, created: false, why: 'already filed' };
+  const primary = moves[0] || { room: placed[0]?.name || 'Mind', created: false, why: 'already filed' };
   const missing = info.properties.filter(p => !Object.keys(props).some(k => slug(k) === slug(p) || canonicalKey(k) === canonicalKey(p))).slice(0, 4);
   return {
     entity: readMind().entities.find(e => e.id === entity.id), kind, room: primary.room, rooms: moves,

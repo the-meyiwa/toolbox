@@ -728,6 +728,10 @@ class MockElement extends MockNode {
     return el;
   }
 
+  get attributes() { return [...this._attributes].map(([name, value]) => ({ name, value })); }
+  get content() { return this.tagName === 'TEMPLATE' ? this : undefined; }
+  isEqualNode(other) { return other instanceof MockElement && this.tagName === other.tagName && JSON.stringify(this.attributes) === JSON.stringify(other.attributes) && this.innerHTML === other.innerHTML; }
+
   closest(selector) {
     let current = this;
     while (current) {
@@ -892,6 +896,8 @@ class MockElement extends MockNode {
 }
 
 class MockTextNode extends MockNode {
+  get nodeValue() { return this.textContent; }
+  set nodeValue(value) { this.textContent = value; }
   constructor(text = '') {
     super();
     this.textContent = String(text);
@@ -962,6 +968,10 @@ class MockDocument extends MockElement {
 
   createElement(tagName) {
     return new MockElement(tagName);
+  }
+
+  importNode(node, deep = false) {
+    return node instanceof MockElement ? node.cloneNode(deep) : new MockTextNode(node.textContent);
   }
 
   createElementNS(ns, tagName) {

@@ -2,9 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setupDOMEnvironment } from '../helpers/dom-env.js';
 setupDOMEnvironment();
-// The lightweight DOM helper has no HTMLTemplateElement.content implementation.
-const createElement=document.createElement.bind(document);
-document.createElement=tag=>{const el=createElement(tag);if(tag==='template')el.content=el;return el;};
 const { default: assistant } = await import('../../js/tools/assistant.js');
 const { updateSettings } = await import('../../js/lib/settings.js');
 

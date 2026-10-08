@@ -26,3 +26,30 @@ test('moving to Online Files needs an account', async () => {
   await assert.rejects(fs.transfer(['/Home/private.txt'], 'online'), /Sign in/);
   assert.equal(await fs.readFile('/Home/private.txt'), 'x', 'nothing is lost when the move cannot happen');
 });
+
+test('deleting an online file removes its account record before its local copy', async () => {
+  const sync = fs._syncOnline, remove = fs._deleteOnline;
+  fs._syncOnline = async () => {};
+  const calls = [];
+  try {
+    const file = await fs.writeFile('/Online/delete-check.txt', 'delete me', { storage: 'online' });
+    fs._deleteOnline = async id => {
+      calls.push(id);
+      assert.ok(await fs.stat('/Online/delete-check.txt'), 'local copy remains until remote deletion succeeds');
+    };
+    assert.equal(await fs.delete('/Online/delete-check.txt'), true);
+    assert.deepEqual(calls, [file.id]);
+    assert.equal(await fs.stat('/Online/delete-check.txt'), null);
+  } finally { fs._syncOnline = sync; fs._deleteOnline = remove; }
+});
+
+test('failed online deletion preserves the local file for retry', async () => {
+  const sync = fs._syncOnline, remove = fs._deleteOnline;
+  fs._syncOnline = async () => {};
+  try {
+    await fs.writeFile('/Online/delete-retry.txt', 'keep me', { storage: 'online' });
+    fs._deleteOnline = async () => { throw Error('Could not remove the online copy (503).'); };
+    await assert.rejects(fs.delete('/Online/delete-retry.txt'), /503/);
+    assert.ok(await fs.stat('/Online/delete-retry.txt'));
+  } finally { fs._syncOnline = sync; fs._deleteOnline = remove; }
+});
