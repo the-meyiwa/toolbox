@@ -1,0 +1,8 @@
+<!doctype html><html data-theme="light"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Automation notification verification</title><link rel="stylesheet" href="/css/style.css"></head><body><header id="app-header"><button id="header-notif-btn" aria-label="Notifications">Notifications</button></header><main><h1>Automation response verification</h1></main><script type="module">
+const data=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}});
+const realFetch=window.fetch.bind(window);window.fetch=(url,options)=>/^https?:/.test(String(url))&&!String(url).startsWith(location.origin)?Promise.resolve(Response.json({})):realFetch(url,options);
+const {installHeaderMenu}=await import('/js/lib/header-menu.js');installHeaderMenu();
+const {NotificationEngine}=await import('/js/lib/notifications.js');
+const response='# Morning brief\n\n'+Array.from({length:12},(_,i)=>`## Story ${i+1}\n\nFull report paragraph ${i+1}: retained beyond the notification preview. [Source](https://example.com/news/${i+1})`).join('\n\n')+'\n\n**END OF COMPLETE BRIEF**';
+await NotificationEngine.saveNotifications([{id:'brief-test',title:'Morning brief ready',message:response.slice(0,600),type:'automation',link:'#automations',date:new Date().toISOString(),read:false,data:{automationId:'brief-fixture',automationName:'News briefing',response}}]);
+</script></body></html>

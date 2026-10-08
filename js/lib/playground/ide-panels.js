@@ -165,7 +165,7 @@ export class GitPanel {
     if (root === null) {
       this.el.innerHTML = `
         <div class="cpg-panel-head"><span>Source Control</span></div>
-        <div class="cpg-empty">
+        <div class="cpg-empty cpg-scm-empty">
           <p>This workspace isn't a Git repository yet. Git tracks every version of your code and lets you publish it to GitHub.</p>
           <button type="button" class="cpg-btn cpg-btn-primary" data-git="init">Initialize Repository</button>
           <button type="button" class="cpg-btn" data-git="clone">Clone from GitHub…</button>

@@ -424,6 +424,12 @@ async function renderNotificationPanel() {
       const id = item.getAttribute('data-id');
       const targetNotif = notifications.find(n => n.id === id);
       await NotificationEngine.markAsRead(id);
+      if (targetNotif?.type === 'automation' && targetNotif.link === '#automations') {
+        closeNotificationPanel();
+        const { openAutomationResponse } = await import('./automation-response.js');
+        openAutomationResponse(targetNotif);
+        return;
+      }
       const link = safeNotificationLink(targetNotif?.link);
       if (link) {
         closeNotificationPanel();

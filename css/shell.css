@@ -705,5 +705,9 @@ a, button, [role="button"], summary, label, input, select, textarea { touch-acti
   box-shadow: 0 10px 24px -8px #0000008c; transform: translate(-48px, 0);
 }
 .tb-edge-swipe.is-ready { box-shadow: 0 0 0 6px color-mix(in srgb, var(--ink) 14%, transparent), 0 10px 24px -8px #0000008c; }
+@media (max-width: 768px) {
+  kbd, .finder-menu-shortcut, .search-kbd, .home-search-keys, .sv-kbd-hint, .cal-keys, .cal-sheet-hint, .cpg-kbd-table, .shortcut-list, .ve-shortcuts { display: none !important; }
+  #beside-btn { display: none !important; }
+}
 
 @media(max-width:768px){body.in-tool #main{flex:0 0 100dvh;min-height:0}body.in-tool #viewport-content{overflow-x:clip}body.in-tool #viewport-content :is(.beside-body,.ldg-viewport,.ct-learn-scroll){overscroll-behavior-y:auto}body.in-tool:not(.tool-bare) #viewport-content > :first-child{margin-top:0}}

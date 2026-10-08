@@ -10,12 +10,15 @@ import { PlaygroundAgent } from './agent.js';
 import { esc, diffHtml, fileIcon } from './ide-panels.js';
 import { icon as uiIcon } from '../icons.js';
 
-const QUICK = {
-  debug: 'Find and fix the bugs in this project. Run it (and its tests, if any) to reproduce the problem, fix the cause, and run it again to confirm it works.',
-  tests: 'Write unit tests for the active file (or the most important logic in this project), run them, and fix anything that fails.',
-  build: 'Help me build the next feature for this app. Look at what exists, propose a short plan, then implement it and verify it runs.',
-  examine: 'Explain how this project is structured and how it works, then point out bugs, risks and the most valuable improvements. Do not change any files.',
-};
+export function contextualPrompts(context = {}) {
+  if (context.selection) return ['Explain this selection', 'Find bugs in this selection', 'Simplify this code'];
+  if (context.problems?.length) return ['Help me fix these errors', 'Explain the reported problems', 'Check what caused this failure'];
+  if (context.activeFile) {
+    const name = context.activeFile.split('/').pop();
+    return [`Help me improve ${name}`, `Explain how ${name} works`, `Write tests for ${name}`];
+  }
+  return ["Let's build"];
+}
 
 export class AssistantPanel {
   /**
@@ -36,27 +39,21 @@ export class AssistantPanel {
         <div class="cpg-ast-head-actions">
           <select id="cpg-ast-mode" class="cpg-select-sm" aria-label="Assistant mode" title="Agent edits files and runs commands; Ask only reads and explains">
             <option value="agent">Agent</option>
-            <option value="ask">Ask</option>
+            <option value="ask">Chat</option>
           </select>
           <button type="button" class="cpg-icon-btn" id="cpg-ast-new" title="New conversation" aria-label="New conversation">${uiIcon('plus')}</button>
           <button type="button" class="cpg-icon-btn" id="cpg-assistant-close-btn" title="Close assistant" aria-label="Close assistant">${uiIcon('x')}</button>
         </div>
       </div>
-      <div class="tb-model-picker cpg-model-picker" hidden></div><div class="cpg-ast-chips">
-        <button type="button" class="cpg-ast-chip" id="cpg-ast-debug" title="Reproduce, fix and verify bugs">Debug &amp; Fix</button>
-        <button type="button" class="cpg-ast-chip" id="cpg-ast-tests" title="Write and run tests">Write Tests</button>
-        <button type="button" class="cpg-ast-chip" id="cpg-ast-build" title="Plan and implement a feature">Build Feature</button>
-        <button type="button" class="cpg-ast-chip" id="cpg-ast-examine" title="Explain and review the code">Examine Code</button>
-      </div>
+      <div class="tb-model-picker cpg-model-picker" hidden></div>
       <div id="cpg-ast-chat-log" class="cpg-ast-log" aria-live="polite">
         <div class="cpg-ast-welcome">
           <strong>Your coding agent</strong>
           <p>Describe what you want to build or fix. The agent plans the work, edits files, runs your code and tests in its own terminal, checks the preview, and fixes what breaks. You can review or undo every change.</p>
-          <p class="cpg-dim">Try: “Add a dark-mode toggle”, “Why does my loop never end?”, “Make this an Express API with a /users route and tests”.</p>
         </div>
       </div>
       <div class="cpg-ast-composer">
-        <textarea id="cpg-ast-input" rows="2" placeholder="Ask the agent to build, fix or explain…  (Enter to send, Shift+Enter for a new line)"></textarea>
+        <textarea id="cpg-ast-input" rows="2" aria-label="Message Code Assistant" placeholder="Let's build"></textarea>
         <div class="cpg-ast-composer-row">
           <span class="cpg-dim cpg-ast-ctx" id="cpg-ast-ctx"></span>
           <button type="button" class="cpg-btn cpg-btn-danger" id="cpg-ast-stop" hidden>Stop</button>
@@ -71,12 +68,10 @@ export class AssistantPanel {
     el.querySelector('#cpg-assistant-close-btn').addEventListener('click', () => o.onClose?.());
     el.querySelector('#cpg-ast-new').addEventListener('click', () => this.newChat());
     el.querySelector('#cpg-ast-mode').addEventListener('change', (e) => { this.mode = e.target.value; });
-    for (const [k, prompt] of Object.entries(QUICK)) {
-      el.querySelector(`#cpg-ast-${k}`).addEventListener('click', () => {
-        if (k === 'examine') { this.mode = 'ask'; el.querySelector('#cpg-ast-mode').value = 'ask'; }
-        this.send(prompt);
-      });
-    }
+    this.placeholderIndex = 0;
+    this.refreshPlaceholder();
+    this.placeholderTimer = setInterval(() => this.refreshPlaceholder(true), 6500);
+    this.placeholderTimer.unref?.();
     this.sendBtn.addEventListener('click', () => this.send(this.input.value));
     this.stopBtn.addEventListener('click', () => this.agent.stop());
     this.input.addEventListener('keydown', (e) => {
@@ -91,7 +86,28 @@ export class AssistantPanel {
     this.input.focus();
   }
 
+  setMode(mode) {
+    this.mode = mode === 'ask' ? 'ask' : 'agent';
+    this.el.querySelector('#cpg-ast-mode').value = this.mode;
+  }
+
+  refreshPlaceholder(advance = false) {
+    if (this.input.value || this.agent.running || this.el.hidden || document.hidden) return;
+    const prompts = contextualPrompts(this.o.ide.context());
+    const key = prompts.join('|');
+    if (key !== this.placeholderKey) { this.placeholderIndex = 0; this.placeholderKey = key; }
+    else if (advance) this.placeholderIndex = (this.placeholderIndex + 1) % prompts.length;
+    this.input.placeholder = prompts[this.placeholderIndex];
+  }
+
+  dispose() {
+    clearInterval(this.placeholderTimer);
+    this.agent.stop();
+    this.disposeModelPicker?.();
+  }
+
   updateContext(text) {
+    this.refreshPlaceholder();
     const el = this.el.querySelector('#cpg-ast-ctx');
     if (el) el.textContent = text || '';
   }

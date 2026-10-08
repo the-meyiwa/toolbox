@@ -583,7 +583,7 @@ const defaultRunners = {
   async notify(action, previous, auto, ctx) {
     const { NotificationEngine } = await import('./notifications.js');
     const message = fill(action.message, previous, ctx) || previous || 'Done.';
-    await NotificationEngine.addNotification(fill(action.title, previous, ctx) || auto.name, message.slice(0, 600), 'automation', '#automations', null, { automationId: auto.id });
+    await NotificationEngine.addNotification(fill(action.title, previous, ctx) || auto.name, message.slice(0, 600), 'automation', '#automations', null, { automationId: auto.id, response: message, automationName: auto.name });
     return message;
   },
   async assistant(action, previous, auto, ctx) {
@@ -929,7 +929,7 @@ export async function runRecipe(auto, { reason = 'manual', now = Date.now(), onS
       break;
     }
   }
-  entry.output = previous.slice(0, 2000);
+  entry.output = previous;
   entry.summary = entry.ok ? (previous.slice(0, 200) || 'Done.') : `Stopped at step ${entry.steps.length}: ${entry.steps.at(-1)?.error || 'Failed'}`;
   return entry;
 }
@@ -944,7 +944,6 @@ export async function runAutomation(id, { reason = 'manual', now = Date.now(), o
   let entry;
   try { entry = await runRecipe(auto, { reason, now, onStepStart, onStepComplete, signal }); }
   finally { inFlight.delete(id); }
-  delete entry.output;
 
   const list = loadAutomations();
   const i = list.findIndex(a => a.id === id);

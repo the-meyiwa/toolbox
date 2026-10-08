@@ -364,8 +364,7 @@ export class PlaygroundIDE {
     this.editor?.dispose();
     this.preview?.dispose();
     this.ts.dispose();
-    this.assistant?.agent?.stop();
-    this.assistant?.disposeModelPicker?.();
+    this.assistant?.dispose();
     closeContextMenu();
   }
 
@@ -390,10 +389,9 @@ export class PlaygroundIDE {
   <header id="cpg-header" class="cpg-header">
     <div class="cpg-header-left">
       <button type="button" class="cpg-menu-trigger cpg-back" id="cpg-close-ws-btn" title="Back to your workspaces">←<span class="cpg-hide-sm"> Workspaces</span></button>
-      <div class="cpg-menubar" role="menubar">${menuHtml}</div>
+      <div class="cpg-menubar" role="menubar"><button type="button" id="cpg-project-name" class="cpg-menu-trigger cpg-project-name" title="Rename workspace"><span class="cpg-dot"></span><span class="cpg-project-label">${esc(this.meta.name)}</span></button>${menuHtml}</div>
     </div>
     <div id="cpg-header-controls" class="cpg-header-right">
-      <span id="cpg-project-name" class="cpg-project-name" title="Rename workspace"><span class="cpg-dot"></span><span class="cpg-project-label">${esc(this.meta.name)}</span></span>
       <span id="cpg-save-state" class="cpg-save-state" aria-live="polite"></span>
       <button type="button" class="cpg-menu-trigger cpg-hide-sm" id="cpg-cmd-palette" title="Command palette (${MOD}+Shift+P)"><kbd class="cpg-kbd">${MOD}⇧P</kbd></button>
       <button type="button" class="cpg-btn cpg-btn-ghost" id="cpg-top-preview-btn" title="Toggle the preview pane">
@@ -418,7 +416,6 @@ export class PlaygroundIDE {
       <button type="button" class="cpg-activity active" data-side="explorer" title="Explorer (${MOD}+Shift+E)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>
       <button type="button" class="cpg-activity" data-side="search" title="Search (${MOD}+Shift+F)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
       <button type="button" class="cpg-activity" data-side="scm" title="Source control (${MOD}+Shift+G)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 3-3 4-7 4.5"/></svg><span class="cpg-activity-badge" id="cpg-scm-badge" hidden></span></button>
-      ${signedIn ? `<button type="button" class="cpg-activity cpg-activity-ai" data-side="assistant" title="AI assistant"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg></button>` : ''}
     </nav>
 
     <aside id="cpg-sidebar" class="cpg-sidebar ide-sidebar">
@@ -535,7 +532,7 @@ export class PlaygroundIDE {
         <option value="compiler">C++: g++ 13 (Wandbox)</option>
       </select>
       ${signedIn ? `<button type="button" class="cpg-status-btn cpg-ai-btn" id="cpg-status-ast-btn" title="AI assistant"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg><span>Assistant</span></button>` : ''}
-      <select class="cpg-status-select" id="cpg-langs" aria-label="Language mode" title="Language of the current file"></select>
+      <button type="button" class="cpg-status-btn" id="cpg-langs" aria-label="Language mode" aria-haspopup="menu" title="Language of the current file">Plain Text</button>
     </div>
   </footer>
 
@@ -656,6 +653,10 @@ export class PlaygroundIDE {
     on(window, 'toolbox:themechange', ({ detail }) => {
       if (['light', 'dark'].includes(detail?.theme) && detail.theme !== this.theme) this.setTheme(detail.theme, false);
     });
+    on(window, 'toolbox:playground-assistant', ({ detail }) => {
+      this.assistant?.setMode(detail?.mode || 'agent');
+      this.toggleAssistant(true);
+    });
 
     on(this.$('#cpg-close-ws-btn'), 'click', () => this.o.onExit?.());
     on(this.$('#cpg-project-name'), 'click', () => this.renameWorkspace());
@@ -724,7 +725,7 @@ export class PlaygroundIDE {
     on(this.$('#cpg-status-problems'), 'click', () => { this.togglePanel(true); this.showPanelTab('problems'); });
     on(this.$('#cpg-status-branch'), 'click', () => this.showSidePanel('scm'));
     on(this.$('#cpg-status-ast-btn'), 'click', () => this.toggleAssistant());
-    on(this.$('#cpg-langs'), 'change', (e) => this.changeLanguage(e.target.value));
+    on(this.$('#cpg-langs'), 'click', () => this.openLanguageMenu());
     on(this.$('#cpg-cpp-engine'), 'change', (e) => { this.meta.settings.cppEngine = e.target.value; this.saveMeta(); this.toast(`C/C++ will run with: ${e.target.selectedOptions[0].textContent.replace('C++: ', '')}`); });
     on(this.$('#cpg-pane-pipeline'), 'click', e => {
       if (e.target.closest('[data-ml-stop]')) this.pipelineSession?.interrupt();
@@ -1879,14 +1880,21 @@ export class PlaygroundIDE {
 
   /* ---------------- language picker ---------------- */
 
+  openLanguageMenu() {
+    const rect = this.$('#cpg-langs').getBoundingClientRect();
+    const current = languageOf(this.activePath || '');
+    openContextMenu({ x: rect.right, y: rect.top, title: 'Language mode', focusFirst: true,
+      className: 'cpg-language-menu',
+      items: pickerGroups().map(group => ({ label: group.label,
+        children: group.ids.map(id => ({ label: LANGS[id].name, shortcut: id === current ? 'Current' : '', action: () => this.changeLanguage(id) })) })),
+    });
+  }
+
   renderLangSelect() {
     const sel = this.$('#cpg-langs');
     if (!sel) return;
     const cur = this.activePath ? languageOf(this.activePath) : '';
-    const groups = pickerGroups();
-    const known = new Set(groups.flatMap((g) => g.ids));
-    sel.innerHTML = `${cur && !known.has(cur) ? `<option value="${cur}">${esc(LANGS[cur]?.name || cur)}</option>` : ''}${groups.map((g) => `<optgroup label="${esc(g.label)}">${g.ids.map((id) => `<option value="${id}">${esc(LANGS[id].name)}</option>`).join('')}</optgroup>`).join('')}`;
-    sel.value = cur || 'text';
+    sel.textContent = LANGS[cur]?.name || 'Plain Text';
     const isC = ['cpp', 'c', 'header'].includes(cur);
     this.$('#cpg-cpp-engine').hidden = !isC;
     const stdin = this.$('#cpg-stdin-wrap');

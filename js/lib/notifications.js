@@ -83,7 +83,7 @@ async function systemAlert(notification, markRead) {
   }
   try {
     const alert = new Notification(notification.title, options);
-    alert.onclick = () => { window.focus(); if (notification.link?.startsWith('#')) window.location.hash = notification.link; void markRead(notification.id); alert.close(); };
+    alert.onclick = () => { window.focus(); if (notification.type === 'automation' && notification.link === '#automations') import('./automation-response.js').then(m => m.openAutomationResponse(notification)); else if (notification.link?.startsWith('#')) window.location.hash = notification.link; void markRead(notification.id); alert.close(); };
     return true;
   } catch { return false; }   // e.g. Android Chrome without a service worker
 }
@@ -133,6 +133,11 @@ export function showNotificationBanner(notification) {
       const items = current?.el === el ? current.items : [];
       closeBanner();
       const one = items.length === 1 ? items[0] : null;
+      if (one?.type === 'automation' && one.link === '#automations') {
+        void NotificationEngine.markAsRead(one.id);
+        import('./automation-response.js').then(m => m.openAutomationResponse(one));
+        return;
+      }
       const link = one && safeNotificationLink(one.link);
       if (link?.startsWith('#')) { window.location.hash = link; void NotificationEngine.markAsRead(one.id); }
       else document.getElementById('header-notif-btn')?.click();
@@ -180,9 +185,16 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
   window.addEventListener('keydown', unlock, { once: true, capture: true });
   window.addEventListener('toolbox:notifications-updated', updateAppBadge);
   // A tapped system notification (from the service worker) opens its link here.
-  globalThis.navigator?.serviceWorker?.addEventListener?.('message', (event) => {
+  globalThis.navigator?.serviceWorker?.addEventListener?.('message', async (event) => {
     const msg = event.data || {};
     if (msg.type !== 'toolbox-open') return;
+    const notification = typeof msg.id === 'string' ? (await NotificationEngine.getNotifications()).find(n => n.id === msg.id) : null;
+    if (notification?.type === 'automation' && notification.link === '#automations') {
+      await NotificationEngine.markAsRead(notification.id);
+      const { openAutomationResponse } = await import('./automation-response.js');
+      openAutomationResponse(notification);
+      return;
+    }
     const link = safeNotificationLink(msg.link);
     if (link?.startsWith('#')) window.location.hash = link;
     if (typeof msg.id === 'string') void NotificationEngine.markAsRead(msg.id);

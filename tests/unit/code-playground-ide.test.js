@@ -199,10 +199,7 @@ test('Code Playground IDE: Assistant visibility (hidden for non-signed in, besid
   const parent = signedAstBtn.parentElement;
   assert.ok(parent.contains(langsSelect), 'Assistant button must be located beside the language selector in the status bar');
 
-  // Verify quick action chips in Assistant
-  assert.ok(signedAstPanel.querySelector('#cpg-ast-debug'), 'Assistant must have Debug action chip');
-  assert.ok(signedAstPanel.querySelector('#cpg-ast-tests'), 'Assistant must have Tests action chip');
-  assert.ok(signedAstPanel.querySelector('#cpg-ast-build'), 'Assistant must have Build action chip');
-  assert.ok(signedAstPanel.querySelector('#cpg-ast-examine'), 'Assistant must have Examine action chip');
+  assert.equal(signedAstPanel.querySelector('.cpg-ast-chips'), null, 'Suggestions belong in the placeholder');
+  assert.equal(containerIn.querySelector('.cpg-activity-ai'), null, 'Assistant has no duplicate activity button');
   assert.ok(signedAstPanel.querySelector('#cpg-ast-input'), 'Assistant must have prompt input box');
 });

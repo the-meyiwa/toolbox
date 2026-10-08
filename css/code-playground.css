@@ -530,6 +530,7 @@ textarea.cpg-input { height: auto; resize: vertical; line-height: 1.4; }
   scrollbar-width: none;
 }
 .cpg-tabs::-webkit-scrollbar { display: none; }
+.cpg-tabs { height: 48px; gap: 6px; padding: 7px 10px; background: var(--cpg-editor-bg); border-bottom: 0; }
 .cpg-tab {
   display: flex;
   align-items: center;
@@ -546,7 +547,14 @@ textarea.cpg-input { height: auto; resize: vertical; line-height: 1.4; }
   position: relative;
 }
 .cpg-tab:hover { background: var(--cpg-bg-3); color: var(--cpg-text-2); }
-.cpg-tab.active { background: var(--cpg-editor-bg); color: var(--cpg-text); box-shadow: inset 0 2px 0 var(--cpg-accent); }
+.cpg-tab { border: 1px solid var(--cpg-border); border-radius: var(--radius-md, 14px); background: var(--cpg-bg-2); }
+.cpg-tab.active { background: var(--cpg-bg-3); color: var(--cpg-text); border-color: color-mix(in srgb, var(--cpg-text) 25%, transparent); box-shadow: 0 2px 6px rgb(0 0 0 / .06); }
+.cpg-scm-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.cpg-scm-empty p { margin-bottom: 2px; }
+.cpg-language-menu { border-radius: var(--radius-lg, 18px); min-width: 240px; }
+.cpg-language-menu .finder-menu-item { border-radius: var(--radius-md, 14px); min-height: 34px; }
+.cpg-menubar > .cpg-project-name { display: inline-flex; flex: 0 0 auto; gap: 6px; max-width: 180px; }
+.cpg-project-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cpg-tab.has-error .cpg-tab-name { color: var(--cpg-red); }
 .cpg-tab-name { overflow: hidden; text-overflow: ellipsis; }
 .cpg-tab-dir { font-size: 11px; }

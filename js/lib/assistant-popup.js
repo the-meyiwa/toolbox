@@ -148,9 +148,11 @@ export function claimHandoff() {
   });
 }
 
-export async function openAssistant({ prompt = '', artifact = null, send = true, context = null, forcePopup = false } = {}) {
+export async function openAssistant({ prompt = '', artifact = null, send = true, context = null, forcePopup = false, resumeLast = false } = {}) {
   // Already on the Assistant page: hand the question to it.
   if (onAssistantPage()) {
+    if (resumeLast) window.dispatchEvent(new CustomEvent('toolbox:assistant-resume-last'));
+    if (context) window.dispatchEvent(new CustomEvent('toolbox:assistant-context', { detail: { context } }));
     if (prompt || artifact) window.dispatchEvent(new CustomEvent('toolbox:assistant-ask', { detail: { prompt, artifact, send } }));
     else document.querySelector('.ast-input')?.focus({ preventScroll: true });
     return;
@@ -180,12 +182,13 @@ export async function openAssistant({ prompt = '', artifact = null, send = true,
   mod = mod || (await import('../tools/assistant.js')).default;
   if (!mounted) {
     mounted = true;
-    mod.render(body, { compact: true, prompt, send, artifact, context });
+    mod.render(body, { compact: true, prompt, send, artifact, context, resumeLast });
   } else if (prompt || artifact) {
     window.dispatchEvent(new CustomEvent('toolbox:assistant-ask', { detail: { prompt, artifact, send, context } }));
   } else if (context !== null || forcePopup) {
     // Opened over a tool: the chat continues (or starts fresh, per Settings) with the tool as context.
-    if (!wasOpen) window.dispatchEvent(new CustomEvent('toolbox:assistant-reopened'));
+    if (!wasOpen && !resumeLast) window.dispatchEvent(new CustomEvent('toolbox:assistant-reopened'));
+    if (resumeLast) window.dispatchEvent(new CustomEvent('toolbox:assistant-resume-last'));
     window.dispatchEvent(new CustomEvent('toolbox:assistant-context', { detail: { context } }));
     body.querySelector('.ast-input')?.focus({ preventScroll: true });
   } else if (!wasOpen) {

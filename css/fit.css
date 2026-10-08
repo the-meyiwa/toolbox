@@ -76,6 +76,12 @@ body.tool-fit-screen.tool-fill[data-tool-id="timer"] #viewport-content > .tm:onl
   /* (an older rule lays these panes out as keypad | paper tape side by side: on a phone they stack) */
   body[data-tool-id="calculator"] #viewport-content :is(#pane-standard, #pane-scientific, #pane-rpn).active { display: flex !important; flex-direction: column !important; }
   body[data-tool-id="calculator"] #viewport-content .calc-main-layout { flex: 1 1 auto; height: auto !important; width: 100% !important; max-width: none !important; align-self: stretch; }
+  /* One horizontal mode strip and one vertical content scroller. */
+  body[data-tool-id="calculator"] .calc-mode-bar { flex: 0 0 auto !important; height: 44px !important; min-height: 44px !important; max-height: 44px !important; overflow-y: hidden !important; align-items: center; touch-action: pan-x; overscroll-behavior-x: contain; }
+  body[data-tool-id="calculator"] .calc-mode-btn { height: 34px; }
+  body[data-tool-id="calculator"] .calc-views-container { height: auto !important; overscroll-behavior-y: contain; }
+  body[data-tool-id="calculator"] #viewport-content #pane-scientific.active { height: auto !important; max-height: none !important; flex: 0 0 auto !important; }
+  body[data-tool-id="calculator"] #viewport-content #pane-scientific .calc-main-layout { max-height: none !important; flex: 0 0 auto !important; }
   /* Maps: the map takes the room; the panel below sizes to what it holds (and scrolls if long). */
   body[data-tool-id="interactive-map"] .mp { grid-template-rows: minmax(260px, 1fr) auto; }
   body[data-tool-id="interactive-map"] .mp-panel { max-height: 55dvh; overflow-y: auto; }

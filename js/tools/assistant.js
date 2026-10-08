@@ -2207,6 +2207,11 @@ function mountAssistant(container, state) {
   }
   on(window, 'toolbox:assistant-ask', (e) => { if (e.detail?.context !== undefined) setWorkContext(e.detail.context); ask(e.detail || {}); });
   on(window, 'toolbox:assistant-context', (e) => { if (!dead) setWorkContext(e.detail?.context || null); });
+  on(window, 'toolbox:assistant-resume-last', () => {
+    if (dead || running) return;
+    const last = store.conversations.filter(c => c.messages?.length).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+    if (last) openConversation(last.id);
+  });
   on(window, 'toolbox:assistant-reopened', () => { if (!dead && !running && messages.length && getSetting('assistantOpenTo') !== 'last') startNewChat(); });
   // "Ask Assistant" with the pop-up turned off queues the question for this page.
   const queued = window.__toolboxQueuedAsk && Date.now() - window.__toolboxQueuedAsk.at < 60_000 ? window.__toolboxQueuedAsk : null;
@@ -2218,11 +2223,11 @@ function mountAssistant(container, state) {
     await store.load();
     if (dead) return;
     // A fresh chat every time, unless Settings → Assistant says pick up the last one.
-    const resume = getSetting('assistantOpenTo') === 'last';
+    const resume = state.resumeLast || getSetting('assistantOpenTo') === 'last';
     // A reply being written, or finished while the person was elsewhere, comes first.
     const waitingId = [...inflightChats.keys()].pop() || readUnseen();
     const waiting = !pendingAsk && waitingId ? store.conversations.find(c => c.id === waitingId && c.messages?.length) : null;
-    const last = waiting || (resume && !pendingAsk && store.active && store.active.messages?.length ? store.active : null);
+    const last = waiting || (resume && !pendingAsk ? (store.active?.messages?.length ? store.active : store.conversations.filter(c => c.messages?.length).sort((a, b) => b.updatedAt - a.updatedAt)[0]) : null);
     if (last) { conv = last; messages = last.messages.map(m => ({ ...m })); if (waiting) { store.select?.(last.id); if (!inflightChats.has(last.id)) clearUnseen(); } }
     else { conv = { id: newId(), title: 'New chat', createdAt: Date.now(), updatedAt: Date.now(), messages: [] }; store.activeId = conv.id; }
     renderThread();

@@ -59,6 +59,7 @@ test('Automations: steps run in order and pass {{previous}} along', async () => 
   assert.equal(ran[2][1], 'Got: answer to brief me');
   const saved = A.loadAutomations()[0];
   assert.equal(saved.log.length, 1);
+  assert.equal(saved.log[0].output, 'Got: answer to brief me', 'full response remains in the run history');
   assert.ok(saved.lastRun);
 });
 
