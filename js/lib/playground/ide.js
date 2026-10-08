@@ -653,6 +653,9 @@ export class PlaygroundIDE {
   bindChrome() {
     const root = this.root;
     const on = (el, ev, fn, opts) => { if (!el) return; el.addEventListener(ev, fn, opts); this.disposers.push(() => el.removeEventListener(ev, fn, opts)); };
+    on(window, 'toolbox:themechange', ({ detail }) => {
+      if (['light', 'dark'].includes(detail?.theme) && detail.theme !== this.theme) this.setTheme(detail.theme, false);
+    });
 
     on(this.$('#cpg-close-ws-btn'), 'click', () => this.o.onExit?.());
     on(this.$('#cpg-project-name'), 'click', () => this.renameWorkspace());
@@ -890,12 +893,12 @@ export class PlaygroundIDE {
     mark('toggle-preview', !this.$('#cpg-preview-pane').hidden);
   }
 
-  setTheme(mode) {
+  setTheme(mode, notify = true) {
     this.theme = mode;
     this.root.classList.remove('cpg-mode-dark', 'cpg-mode-light');
     this.root.classList.add(`cpg-mode-${mode}`);
     this.editor.setTheme(mode);
-    this.o.onTheme?.(mode);
+    if (notify) this.o.onTheme?.(mode);
   }
 
   /* ---------------- side bar ---------------- */

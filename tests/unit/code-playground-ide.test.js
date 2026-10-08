@@ -15,23 +15,24 @@ import { setupDOMEnvironment } from '../helpers/dom-env.js';
 
 const { document } = setupDOMEnvironment();
 
-test('Code Playground IDE: 2 UI Modes only (Light & Dark) and isolation', async () => {
+test('Code Playground IDE: Light and Dark share the Toolbox theme', async () => {
   const cpgModule = await import('../../js/tools/code-playground.js');
   const { getPlaygroundMode, setPlaygroundMode } = cpgModule;
 
-  // 1. Initial / default mode is dark
-  localStorage.removeItem('toolbox_cpg_theme_mode_v1');
-  assert.equal(getPlaygroundMode(), 'dark', 'Default mode should be dark');
+  const { applyTheme } = await import('../../js/lib/theme.js');
+  applyTheme('light');
+  localStorage.setItem('toolbox_cpg_theme_mode_v1', 'dark');
+  assert.equal(getPlaygroundMode(), 'light', 'Legacy editor mode cannot override Toolbox');
 
   // 2. Set to light mode
   setPlaygroundMode('light');
   assert.equal(getPlaygroundMode(), 'light', 'Mode should be light');
-  assert.equal(localStorage.getItem('toolbox_cpg_theme_mode_v1'), 'light');
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'light');
 
   // 3. Set to dark mode
   setPlaygroundMode('dark');
   assert.equal(getPlaygroundMode(), 'dark', 'Mode should be dark');
-  assert.equal(localStorage.getItem('toolbox_cpg_theme_mode_v1'), 'dark');
+  assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
 
   // 4. Invalid mode defaults safely to dark
   setPlaygroundMode('cyberpunk-neon');

@@ -44,6 +44,22 @@ try {
   await evaluate(`document.querySelector('.custom-dialog-confirm').click()`);
   await wait(visible('.tool-menubar .cpg-menu-trigger'));
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#cpg-root')).borderWidth`),'0px');
+  for(const theme of ['light','dark']) {
+    await evaluate(`import('/js/lib/theme.js').then(m=>m.applyTheme('${theme}'))`);await pause(400);
+    await wait(`getComputedStyle(document.querySelector('#cpg-run')).backgroundColor==='${theme==='light'?'rgb(10, 10, 10)':'rgb(250, 250, 250)'}'`);
+    assert.equal(await evaluate(`document.querySelector('#cpg-root').classList.contains('cpg-mode-${theme}')`),true,'navbar theme updates editor mode');
+    const colors=await evaluate(`(()=>{const r=getComputedStyle(document.documentElement),b=getComputedStyle(document.querySelector('#cpg-run')),e=getComputedStyle(document.querySelector('.CodeMirror')),t=getComputedStyle(document.querySelector('.pgt'));return{button:b.backgroundColor,buttonText:b.color,editor:e.backgroundColor,terminal:t.backgroundColor,ink:r.getPropertyValue('--ink').trim(),inverse:r.getPropertyValue('--text-inverse').trim(),background:r.getPropertyValue('--bg').trim()}})()`);
+    const rgb = hex => 'rgb('+hex.slice(1).match(/../g).map(v=>parseInt(v,16)).join(', ')+')';
+    assert.equal(colors.button,rgb(colors.ink),'Run uses Toolbox ink');
+    assert.equal(colors.buttonText,rgb(colors.inverse),'Run keeps inverse contrast');
+    assert.equal(colors.editor,rgb(colors.background),'editor shares Toolbox background');
+    assert.equal(colors.terminal,rgb(colors.background),'terminal shares Toolbox background');
+    await fs.mkdir('.chrome/tool-shell',{recursive:true});
+    await fs.writeFile('.chrome/tool-shell/playground-'+theme+'.png',Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64'));
+  }
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await pause(400);
+  assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),true,'integrated playground fits mobile');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await pause(400);
   await evaluate(`document.querySelector('.tool-menubar .cpg-menu-trigger').click()`);
   await wait(visible('.tool-menubar .cpg-dropdown-menu:not([hidden])'));
   await evaluate(`[...document.querySelectorAll('.tool-menubar .cpg-menu-trigger')].find(b=>b.textContent.trim()==='View').click()`);

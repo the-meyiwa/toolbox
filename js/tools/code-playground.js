@@ -7,8 +7,7 @@
    (js/lib/playground/ide.js).
 
    Workspaces are stored in IndexedDB (js/lib/playground/store.js) and
-   autosaved as you type. The IDE has its own Light / Dark mode that
-   doesn't follow the Toolbox theme.
+   autosaved as you type. Appearance follows the shared Toolbox theme.
    ============================================================ */
 
 import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
@@ -24,16 +23,15 @@ import { langInfo, languageOf, isBinaryPath } from '../lib/playground/languages.
 import { toBytes } from '../lib/playground/vfs.js';
 import { createZip, extractZip } from '../lib/archive-engine.js';
 import { icon } from '../lib/icons.js';
-
-const MODE_KEY = 'toolbox_cpg_theme_mode_v1';
+import { applyTheme, getResolvedTheme } from '../lib/theme.js';
 
 export function getPlaygroundMode() {
-  try { return localStorage.getItem(MODE_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+  return getResolvedTheme();
 }
 
 export function setPlaygroundMode(mode) {
   const valid = mode === 'light' ? 'light' : 'dark';
-  try { localStorage.setItem(MODE_KEY, valid); } catch { return 'dark'; }
+  applyTheme(valid);
   return valid;
 }
 

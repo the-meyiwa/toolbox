@@ -1584,19 +1584,38 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
 #cpg-root .cpg-ml-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; }
 #cpg-root .cpg-ml-metrics > div { border: 1px solid var(--cpg-border); border-radius: 6px; padding: 10px 12px; }
 
-/* Toolbox owns the workspace chrome. The editor and terminal retain their
-   selected light/dark syntax palettes without enclosing the tool in a card. */
-body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing) {
+/* Workspace, overlays, editor and terminal share Toolbox's monochrome palette. */
+body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing,.cpg-menu) {
   --cpg-bg: var(--bg); --cpg-bg-2: var(--surface); --cpg-bg-3: var(--surface-2);
   --cpg-bg-hover: var(--tint); --cpg-bg-active: var(--surface-2);
   --cpg-border: var(--line); --cpg-border-strong: var(--line-strong);
   --cpg-text: var(--text); --cpg-text-2: var(--text-2); --cpg-muted: var(--text-3);
   --cpg-shadow: var(--shadow-2); --cpg-scroll: var(--line-strong);
+  --cpg-accent: var(--ink); --cpg-accent-2: var(--ink-hover);
+  --cpg-accent-text: var(--text-inverse); --cpg-accent-soft: var(--tint);
+  --cpg-editor-bg: var(--bg); --cpg-editor-fg: var(--text);
+  --pgt-bg: var(--bg); --pgt-fg: var(--text); --pgt-prompt: var(--text-2);
+  color-scheme: inherit;
+}
+body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing) {
   border: 0; border-radius: 0; box-shadow: none; background: transparent;
 }
 body[data-tool-id="code-playground"] #cpg-root :is(.cpg-header,.cpg-activitybar,.cpg-sidebar) { background: transparent; }
 body[data-tool-id="code-playground"] .cpg-landing { padding: 12px 0 28px; }
 body[data-tool-id="code-playground"] .cm-s-toolbox.CodeMirror { color: var(--cpg-editor-fg); }
+body[data-tool-id="code-playground"] :is(.cpg-btn-danger,.cpg-btn-run.is-stop,.cpg-dropdown-item:hover,.cpg-dropdown-item:focus-visible,.cpg-dropdown-item.is-danger:hover,.cpg-activity-badge,.cpg-ast-user) { background: var(--ink) !important; color: var(--text-inverse) !important; border-color: var(--ink) !important; }
+body[data-tool-id="code-playground"] .cpg-btn-run kbd { color: color-mix(in srgb, var(--text-inverse) 75%, transparent) !important; }
+body[data-tool-id="code-playground"] .cpg-ico-file { color: var(--text-2); background: var(--surface-2); }
+body[data-tool-id="code-playground"] .cpg-ico-dir { color: var(--text-2); }
+body[data-tool-id="code-playground"] .cm-s-toolbox :is(.cm-keyword,.cm-atom,.cm-number,.cm-def,.cm-variable,.cm-variable-2,.cm-variable-3,.cm-type,.cm-property,.cm-operator,.cm-string,.cm-string-2,.cm-meta,.cm-qualifier,.cm-builtin,.cm-bracket,.cm-tag,.cm-attribute,.cm-header,.cm-quote,.cm-link) { color: var(--text); }
+body[data-tool-id="code-playground"] .cm-s-toolbox .cm-keyword { font-weight: 600; }
+body[data-tool-id="code-playground"] .cm-s-toolbox .cm-comment { color: var(--text-3); }
+body[data-tool-id="code-playground"] .cm-s-toolbox :is(div.CodeMirror-selected,.CodeMirror-matchingbracket,.cm-searching) { background: var(--tint); }
+body[data-tool-id="code-playground"] .cm-s-toolbox .CodeMirror-matchingbracket { outline-color: var(--line-strong); }
+body[data-tool-id="code-playground"] .cm-s-toolbox .CodeMirror-line ::selection { background: var(--tint); }
+body[data-tool-id="code-playground"] :is(.CodeMirror-hints,.CodeMirror-hints.pge-light,.CodeMirror-lint-tooltip,.pge-hover,.pge-hover.is-light) { background: var(--overlay) !important; color: var(--text) !important; border-color: var(--line-strong) !important; box-shadow: var(--shadow-2) !important; }
+body[data-tool-id="code-playground"] :is(.CodeMirror-hints,.CodeMirror-hints.pge-light) .CodeMirror-hint { color: var(--text) !important; }
+body[data-tool-id="code-playground"] :is(.CodeMirror-hints,.CodeMirror-hints.pge-light) li.CodeMirror-hint-active { background: var(--ink) !important; color: var(--text-inverse) !important; }
 #cpg-root .cpg-ml-metrics span { display:block; font-size:11px; color:var(--cpg-text-2); }
 #cpg-root .cpg-ml-metrics strong { display:block; font-size:20px; margin-top:5px; font-variant-numeric:tabular-nums; }
 #cpg-root .cpg-ml-metrics svg { width:100%; height:24px; margin-top:6px; }
