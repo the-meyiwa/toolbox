@@ -27,7 +27,7 @@ test('Search: parseQuery parses format conversions', () => {
 test('Search: exact tool name yields top score', () => {
   const { results } = search('JSON Formatter', TOOLS, { labels: CATEGORY_LABELS });
   assert.ok(results.length > 0);
-  assert.equal(results[0].tool.id, 'json-formatter');
+  assert.equal(results[0].tool.id, 'json-tools');
 });
 
 test('Search: intent search correctly matches tools', () => {
@@ -46,7 +46,7 @@ test('Search: format conversion query lands on relevant converter', () => {
   assert.equal(r1.results[0].tool.id, 'image-converter');
 
   const r2 = search('csv to json', TOOLS, { labels: CATEGORY_LABELS });
-  assert.equal(r2.results[0].tool.id, 'csv-to-json');
+  assert.equal(r2.results[0].tool.id, 'data-converter');
 });
 
 test('Search: fuzzy matching handles typos', () => {

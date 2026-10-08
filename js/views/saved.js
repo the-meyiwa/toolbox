@@ -25,7 +25,7 @@ import * as store from '../lib/artifacts.js';
 import { kindFromFilename } from '../registry/kinds.js';
 import { hasRichPreview, editorFor, docFamily, mimeFor } from '../lib/docs/formats.js';
 import { askAssistant, ASK_ICON } from '../lib/ask-assistant.js';
-import { BY_ID, toolsAccepting } from '../registry/index.js';
+import { BY_ID, toolsAccepting, resolveId } from '../registry/index.js';
 import { getFileTypeIcon, getFileTypeColor, detectFileCategory } from '../lib/file-icons.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { attachSegmentedSlider } from '../lib/segmented-slider.js';
@@ -836,7 +836,7 @@ export function getToolsForFile(file) {
 
   const add = (toolOrId) => {
     if (!toolOrId) return;
-    const tool = typeof toolOrId === 'string' ? BY_ID.get(toolOrId) : toolOrId;
+    const tool = typeof toolOrId === 'string' ? BY_ID.get(resolveId(toolOrId).id) : toolOrId;
     if (tool && tool.id && !seen.has(tool.id)) {
       if (!user && tool.account) return;
       if (!user && isMobile && tool.id === 'code-playground') return;

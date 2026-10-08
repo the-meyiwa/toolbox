@@ -15,7 +15,8 @@
   --motion-spring: cubic-bezier(.22, 1, .36, 1);
 }
 
-/* Cards stay still under the pointer. Their outline fades without changing layout. */
+/* Shared cards keep background/color motion without hover-only outlines.
+   Tool-directory tiles retain their separate pointer tilt and arrival motion. */
 :where(.tool-card, .home-quick-item, .lp-chip, .au-starter, .au-tpl, .cpg-tpl-card, .ct-resume, .ct-cell, .ct-path-head, .cz-tile, .cz-pcard, .cz-dd-row, .dv-dd-row, .dv-rival, .lab-card, .lab-chip, .mind-object, .mind-map-node, .mind-bubbles button, .mtl-card, .mtl-chip, .stg-me, .avatar-story-card, .theme-option, .ab-friend) {
   outline: 1px solid transparent;
   outline-offset: 0;
@@ -23,7 +24,7 @@
 }
 @media (hover: hover) {
   :where(.tool-card, .home-quick-item, .lp-chip, .au-starter, .au-tpl, .cpg-tpl-card, .ct-resume, .ct-cell, .ct-path-head, .cz-tile, .cz-pcard, .cz-dd-row, .dv-dd-row, .dv-rival, .lab-card, .lab-chip, .mind-object, .mind-map-node, .mind-bubbles button, .mtl-card, .mtl-chip, .stg-me, .avatar-story-card, .theme-option, .ab-friend):hover {
-    outline-color: var(--line-control);
+    outline-color: transparent;
   }
 }
 

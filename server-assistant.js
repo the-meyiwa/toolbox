@@ -236,7 +236,12 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   if(provider.id==='openrouter') body.provider={max_price:{prompt:0,completion:0}};
   if (mode === 'light') {
     // A reply to small talk is short by design; the cap also bounds what a light turn can cost.
-    if(provider.id==='openai') body.max_completion_tokens=LIGHT_MAX_TOKENS;
+    if(provider.id==='openai') {
+      // GPT-5's cap includes hidden reasoning. Medium (the default) can exhaust
+      // a 320-token greeting without producing any visible answer.
+      body.max_completion_tokens=/^gpt-5(?:-|$)/.test(model)?1024:LIGHT_MAX_TOKENS;
+      if(!plain && /^gpt-5(?:-|$)/.test(model)) body.reasoning_effort='minimal';
+    }
     else body.max_tokens = LIGHT_MAX_TOKENS;
     return body;
   }
@@ -251,7 +256,7 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   if (provider.id === 'gemini') {
     // Gemini takes either reasoning_effort or a thinking_config, not both.
     body.reasoning_effort = mode === 'reasoning' ? 'high' : (wantsNone(provider, mode) && !low && model !== 'gemini-3.8-flash' ? 'none' : 'low');
-  } else if (provider.id === 'openai') {
+  } else if (provider.id === 'openai' && /^gpt-5(?:-|$)/.test(model)) {
     body.reasoning_effort = mode === 'reasoning' ? 'high' : (mode === 'fast' || mode === 'quick') ? 'minimal' : 'low';
   } else if (provider.id === 'groq' && /gpt-oss/.test(model)) {
     body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
@@ -269,10 +274,10 @@ async function open(provider, model, payload, signal) {
   for (;;) {
     const serialized=JSON.stringify(providerBody(provider,model,payload,plain,low));
     if(payload.policy && provider.id==='openai' && (!OPENAI_MODELS.includes(model)||Buffer.byteLength(serialized,'utf8')>OPENAI_MAX_BYTES)) {
-      const oversized=new Error('This request uses another provider.');oversized.policy=true;throw oversized;
+      const oversized=new Error('This request uses another provider.');oversized.policy=true;oversized.code='request_size_limit';throw oversized;
     }
     if(payload.reserveCall && !await payload.reserveCall(provider.id)) {
-      const unavailable=new Error('This provider is unavailable for this request.'); unavailable.policy=true; throw unavailable;
+      const unavailable=new Error('This provider is unavailable for this request.'); unavailable.policy=true; unavailable.code='provider_allowance_exhausted'; throw unavailable;
     }
     const res = await fetch(provider.url, {
       method: 'POST',
@@ -286,7 +291,11 @@ async function open(provider, model, payload, signal) {
     }
     const text = await res.text().catch(() => '');
     let message = text.slice(0, 400);
-    try { const j = JSON.parse(text); message = j.error?.message || j[0]?.error?.message || j.message || message; } catch { /* plain text */ }
+    let errorCode;
+    try { const j = JSON.parse(text); message = j.error?.message || j[0]?.error?.message || j.message || message;
+      // Retain only a bounded error identifier, never the upstream text or key.
+      if(typeof j.error?.code==='string' && /^[a-zA-Z0-9_-]{1,80}$/.test(j.error.code)) errorCode=j.error.code;
+    } catch { /* plain text */ }
     // Reasoning options differ between model generations; retry once without them and remember.
     const optionRejected = res.status === 400 && /thinking|reasoning|effort|extra_body|unknown name|unrecognized|unsupported (parameter|value)|invalid.*param/i.test(message);
     if (optionRejected && !plain && !low && wantsNone(provider, payload.mode)) {
@@ -301,6 +310,9 @@ async function open(provider, model, payload, signal) {
     }
     const err = new Error(`${provider.label} (${model}): ${message || res.status}`);
     err.status = res.status;
+    err.code = errorCode;
+    const requestId=res.headers?.get?.('x-request-id');
+    if(typeof requestId==='string' && /^[a-zA-Z0-9_-]{1,120}$/.test(requestId)) err.requestId=requestId;
     throw err;
   }
 }
@@ -361,6 +373,10 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
   if (verdict === 'ok') return { reader, held };
   try { await reader?.cancel(); } catch { /* closed */ }
   const err = verdict instanceof Error ? verdict : new Error('returned an empty answer');
+  err.provider=c.provider.id;
+  err.model=c.model;
+  if(!err.code && /empty answer/.test(err.message)) err.code='empty_answer';
+  if(!err.code && /no answer within/.test(err.message)) err.code='startup_timeout';
   if (!/^\w+ \(/.test(err.message)) err.message = `${c.provider.label} (${c.model}): ${err.message}`;
   throw err;
 }
@@ -631,6 +647,10 @@ export async function handleAssistantGateway(request, response, url) {
   if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.
   payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges) : reserveProviderCall(user,request,id);
+  if(payload.policy.allowedProviders?.includes('openai')) {
+    const reason=privileges.legacyPolicy?'policy_migration_required':!process.env.OPENAI_API_KEY?'api_key_missing':bytes>OPENAI_MAX_BYTES?'request_size_limit':null;
+    if(reason) console.warn('[assistant-provider]',JSON.stringify({provider:'openai',model:'gpt-5-mini',code:reason}));
+  }
   const { list, skipped } = candidatesFor(payload, bytes);
   if (!list.length) return fail(503, 'The Assistant is temporarily busy. Please try again shortly.');
   const controller = new AbortController();
@@ -680,7 +700,10 @@ export async function handleAssistantGateway(request, response, url) {
     hedgeMs: HEDGE_MS[mode],
     timeoutMs: FIRST_TOKEN_TIMEOUT_MS[mode],
     bytes,
-    onError: (err) => { const message = safeProviderError('Assistant provider', err); errors.push(message); console.warn('[assistant]', message); },
+    onError: (err) => {
+      const message = safeProviderError('Assistant provider', err); errors.push(message);
+      console.warn('[assistant-provider]',JSON.stringify({provider:err.provider,model:err.model,status:err.status,code:err.code|| (err.policy?'policy_unavailable':'upstream_error'),requestId:err.requestId}));
+    },
   });
   if (controller.signal.aborted) { winner?.abort(); await refund(); if (!response.destroyed) return fail(504, 'The Assistant reply was stopped or timed out.'); return true; }
   if (!winner) { await refund(); return fail(503, 'The Assistant is temporarily busy. Your message is saved; please try again shortly.'); }

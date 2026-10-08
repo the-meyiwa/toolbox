@@ -63,7 +63,8 @@ test('Registry: resolveId resolves direct IDs and aliases', () => {
   assert.deepEqual(resolveId('non-existent-tool-id-xyz'), { id: null, redirected: false });
 
   // Direct tool
-  assert.deepEqual(resolveId('json-formatter'), { id: 'json-formatter', redirected: false });
+  assert.deepEqual(resolveId('json-tools'), { id: 'json-tools', redirected: false });
+  assert.deepEqual(resolveId('json-formatter'), { id: 'json-tools', redirected: true });
 
   // Aliased tools
   assert.deepEqual(resolveId('loan-calculator'), { id: 'amortization-schedule', redirected: true });

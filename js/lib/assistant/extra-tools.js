@@ -332,7 +332,7 @@ export const EXTRA_TOOL_DECLARATIONS = [
     parameters: {
       type: 'object',
       properties: {
-        tool_id: { type: 'string', description: 'Tool id from find_toolbox_tools, e.g. "json-formatter".' },
+        tool_id: { type: 'string', description: 'Tool id from find_toolbox_tools, e.g. "json-tools".' },
         input: { type: 'string', description: 'The text to process.' },
         options: { type: 'object', description: 'Tool options by field name, plus "mode" for text tools with modes. {"help": true} lists them.' },
       },

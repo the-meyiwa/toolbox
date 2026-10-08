@@ -13,6 +13,7 @@
   --cpg-bg-hover: #2a2f3a;
   --cpg-bg-active: #2f3542;
   --cpg-editor-bg: #16181d;
+  --cpg-editor-fg: #e6e9ef;
   --cpg-border: #2c313c;
   --cpg-border-strong: #3a4150;
   --cpg-text: #e6e9ef;
@@ -41,6 +42,7 @@
   --cpg-bg-hover: #e8ebf0;
   --cpg-bg-active: #dfe4ec;
   --cpg-editor-bg: #ffffff;
+  --cpg-editor-fg: #1d2330;
   --cpg-border: #e0e3e9;
   --cpg-border-strong: #c9ced8;
   --cpg-text: #1d2330;
@@ -81,8 +83,8 @@
   font-family: var(--cpg-font);
   font-size: 13px;
   line-height: 1.4;
-  border: 1px solid var(--cpg-border);
-  border-radius: 10px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
   position: relative;
   isolation: isolate;
@@ -1511,8 +1513,8 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
    ============================================================ */
 .cpg-landing {
   --mk-glide: cubic-bezier(.22, 1, .36, 1);
-  border: 0; border-radius: 22px; padding: clamp(24px, 4vw, 44px) clamp(18px, 4vw, 44px) 28px;
-  background: var(--cpg-bg);
+  border: 0; border-radius: 0; padding: 12px 0 28px;
+  background: transparent;
 }
 .cpg-landing h1 { font-size: clamp(30px, 3.8vw, 44px); line-height: 1.06; font-weight: 650; letter-spacing: -0.035em; margin-bottom: 10px; }
 .cpg-landing-head p { font-size: 15.5px; max-width: 640px; }
@@ -1532,7 +1534,7 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
   padding: 14px !important; border-radius: 18px; border-color: transparent !important; background: transparent !important;
   transition: background-color .35s var(--mk-glide), border-color .35s var(--mk-glide), box-shadow .4s var(--mk-glide), transform .4s var(--mk-glide), outline-color 180ms ease;
 }
-.cpg-tpl-card:hover { background: var(--cpg-bg-2) !important; border-color: var(--cpg-border) !important;   }
+.cpg-tpl-card:hover { background: var(--cpg-bg-2) !important; border-color: transparent !important; }
 .cpg-tpl-card:active { transform: scale(.985); transition-duration: .15s; }
 .cpg-tpl-badge { width: 42px; height: 42px; border-radius: 13px; background: transparent; border: 1px solid var(--cpg-border-strong); color: var(--cpg-text); transition: background-color .35s var(--mk-glide), color .35s var(--mk-glide), border-color .35s var(--mk-glide); }
 .cpg-tpl-card:hover .cpg-tpl-badge, .cpg-ws-card:hover .cpg-tpl-badge { background: var(--cpg-text); border-color: var(--cpg-text); color: var(--cpg-bg); }
@@ -1540,21 +1542,21 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
 .cpg-tpl-text span { font-size: 12.5px; }
 .cpg-ws-list { gap: 6px; }
 .cpg-ws-card { padding: 8px 10px 8px 8px; border-radius: 16px; border-color: transparent; background: transparent; transition: background-color .35s var(--mk-glide), border-color .35s var(--mk-glide); }
-.cpg-ws-card:hover { background: var(--cpg-bg-2); border-color: var(--cpg-border); }
+.cpg-ws-card:hover { background: var(--cpg-bg-2); border-color: transparent; }
 .cpg-ws-actions { opacity: 0; transition: opacity .3s var(--mk-glide); }
 .cpg-ws-card:hover .cpg-ws-actions, .cpg-ws-card:focus-within .cpg-ws-actions { opacity: 1; }
 .cpg-landing .cpg-empty { border-radius: 18px; }
 .cpg-landing .cpg-ws-filter, .cpg-landing input[type="search"], .cpg-landing input[type="text"] { border-radius: 12px !important; }
 @media (hover: none) { .cpg-ws-actions { opacity: 1; } }
 
-/* The workspace: one rounded surface with Toolbox's hairlines. */
-#cpg-root.ide-root { border-radius: 18px; overflow: hidden; }
+/* Editor panels retain their internal dividers without an enclosing card. */
+#cpg-root.ide-root { border: 0; border-radius: 0; overflow: hidden; }
 #cpg-root .cpg-activity { border-radius: 10px; transition: background-color .3s ease, color .3s ease; }
 #cpg-root .cpg-btn, #cpg-root .cpg-icon-btn { border-radius: 9px; transition: background-color .25s ease, color .25s ease, border-color .25s ease; }
 #cpg-root .cpg-dropdown-menu { border-radius: 14px; }
 #cpg-root .cpg-dropdown-item { border-radius: 8px; }
 @media (max-width: 760px) {
-  .cpg-landing { border-radius: 18px; }
+  .cpg-landing { border-radius: 0; }
   .cpg-landing-head { flex-direction: column; }
 }
 /* The landing has its own title; the generic tool heading would repeat it. */
@@ -1581,6 +1583,20 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
 #cpg-root .cpg-ml-stages progress { width: 100%; height: 4px; accent-color: var(--cpg-accent); margin-top: 8px; }
 #cpg-root .cpg-ml-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; }
 #cpg-root .cpg-ml-metrics > div { border: 1px solid var(--cpg-border); border-radius: 6px; padding: 10px 12px; }
+
+/* Toolbox owns the workspace chrome. The editor and terminal retain their
+   selected light/dark syntax palettes without enclosing the tool in a card. */
+body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing) {
+  --cpg-bg: var(--bg); --cpg-bg-2: var(--surface); --cpg-bg-3: var(--surface-2);
+  --cpg-bg-hover: var(--tint); --cpg-bg-active: var(--surface-2);
+  --cpg-border: var(--line); --cpg-border-strong: var(--line-strong);
+  --cpg-text: var(--text); --cpg-text-2: var(--text-2); --cpg-muted: var(--text-3);
+  --cpg-shadow: var(--shadow-2); --cpg-scroll: var(--line-strong);
+  border: 0; border-radius: 0; box-shadow: none; background: transparent;
+}
+body[data-tool-id="code-playground"] #cpg-root :is(.cpg-header,.cpg-activitybar,.cpg-sidebar) { background: transparent; }
+body[data-tool-id="code-playground"] .cpg-landing { padding: 12px 0 28px; }
+body[data-tool-id="code-playground"] .cm-s-toolbox.CodeMirror { color: var(--cpg-editor-fg); }
 #cpg-root .cpg-ml-metrics span { display:block; font-size:11px; color:var(--cpg-text-2); }
 #cpg-root .cpg-ml-metrics strong { display:block; font-size:20px; margin-top:5px; font-variant-numeric:tabular-nums; }
 #cpg-root .cpg-ml-metrics svg { width:100%; height:24px; margin-top:6px; }

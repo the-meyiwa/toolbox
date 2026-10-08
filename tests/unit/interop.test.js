@@ -60,7 +60,7 @@ test('Headless: text tools run any mode with options, and describe themselves', 
   const conv = (await import('../../js/tools/data-converter.js')).default;
   assert.equal((await conv.runHeadless('a,b\n1,2', { to: 'yaml' })).text, '- a: 1\n  b: 2\n');
   const json = (await import('../../js/tools/json-tools.js')).default;
-  assert.deepEqual(json.describe().modes.map((m) => m.id), ['compare', 'sort', 'types', 'flatten', 'string']);
+  assert.deepEqual(json.describe().modes.map((m) => m.id), ['format', 'minify', 'validate', 'compare', 'sort', 'types', 'flatten', 'string']);
   assert.equal((await json.runHeadless('{"b":1,"a":2}', { mode: 'sort' })).text, '{\n  "a": 2,\n  "b": 1\n}');
   await assert.rejects(json.runHeadless('{bad', { mode: 'sort' }), /not valid/);
 });

@@ -12,6 +12,7 @@ import { handleDeviceRequest } from './server-device-specs.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
+import { handlePushRequest } from './server-push.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
 import { handleBrowserRequest } from './server-browser-routes.js';
 import { linkPreview } from './server-link-preview.js';
@@ -137,6 +138,7 @@ export async function handleApiRequest(request, response) {
   }
 
   if (await handleSupporterRequest(request, response, url)) return true;
+  if (await handlePushRequest(request, response, url, authenticatedUser)) return true;
 
   // --- Toolbox IDE Real Code Execution & Workspace API ---
   if (await handleDeviceRequest(request, response, url)) return true;

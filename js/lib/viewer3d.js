@@ -775,7 +775,7 @@ export class Viewer3D {
     }
   }
 
-  dispose() {
+  dispose(releaseExtras) {
     if (this.disposed) return;
     this.disposed = true;
     this.renderer.setAnimationLoop(null);
@@ -795,8 +795,11 @@ export class Viewer3D {
     el.remove();
     // GPU resources go once any shader compile still in flight has finished with them.
     const pending = [...(this._compiles || [])];
-    if (pending.length) Promise.allSettled(pending).then(() => this._releaseGpu());
-    else this._releaseGpu();
+    const release = () => {
+      try { releaseExtras?.(); } finally { this._releaseGpu(); }
+    };
+    if (pending.length) Promise.allSettled(pending).then(release);
+    else release();
   }
 
   _releaseGpu() {

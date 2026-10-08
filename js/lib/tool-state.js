@@ -24,6 +24,7 @@
 
 import { getSetting } from './settings.js';
 import { getCurrentUser } from './supabase.js';
+import { TOOL_MERGES } from '../registry/merges.js';
 
 const DB = 'toolbox_tool_state';
 const STORE = 'tools';
@@ -266,7 +267,7 @@ const kindOf = (f) => (/^image\//.test(f.type) ? 'image' : /^audio\//.test(f.typ
  *   skipRestore   true when the tool was opened with something to work on (a file handed over,
  *                 a link with its own parameters): that wins over yesterday's work.
  */
-export function keepToolWork({ toolId, root, instance, skipRestore = false }) {
+export function keepToolWork({ toolId, root, instance, skipRestore = false, mergedFrom = null }) {
   const off = { restored: Promise.resolve(false), detach() {} };
   if (!toolId || !root || OWN_STATE.has(toolId) || instance?.persist === false || !enabled()) return off;
   const key = keyFor(toolId);
@@ -332,8 +333,16 @@ export function keepToolWork({ toolId, root, instance, skipRestore = false }) {
   const restored = (async () => {
     let ok = false;
     try {
-      if (!skipRestore && !wasFresh) {
-        const state = await get(key);
+      const legacy = TOOL_MERGES[mergedFrom]?.target === toolId;
+      if ((!skipRestore || legacy) && !wasFresh) {
+        let state = await get(legacy ? keyFor(mergedFrom) : key);
+        if (legacy && state) {
+          const input = root.querySelector('textarea,input[type="text"]');
+          const old = (state.fields || []).find(f => ['#sl-input','#rd-input','#jf-input','#csv-input'].includes(f.key));
+          // Keep old drafts untouched. Restore their input into the merged
+          // tool while its URL preset supplies the equivalent operation.
+          state = { ...state, fields: input && old ? [{ ...old, key: fieldKey(input,root) }] : [], tabs: [], outputs: [], custom: null };
+        }
         if (state && alive) {
           files = state.files || [];
           await whenFieldsAppear(root);

@@ -98,9 +98,9 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
   const cases = [
     { file: { name: 'photo.png' }, expectedId: 'image-compressor' },
     { file: { name: 'document.pdf' }, expectedId: 'pdf-editor' },
-    { file: { name: 'sales.csv' }, expectedId: 'csv-to-json' },
+    { file: { name: 'sales.csv' }, expectedId: 'data-converter' },
     { file: { name: 'readme.md' }, expectedId: 'markdown-preview' },
-    { file: { name: 'config.json' }, expectedId: 'json-formatter' },
+    { file: { name: 'config.json' }, expectedId: 'json-tools' },
     { file: { name: 'app.js' }, expectedId: 'code-playground' },
     { file: { name: 'bundle.zip' }, expectedId: 'file-decompressor' },
   ];

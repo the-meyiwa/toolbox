@@ -8,6 +8,8 @@
 import { TOOLS } from './tools.js';
 import { CATEGORIES, ALIASES, validateRegistry } from './schema.js';
 import { TASKS, byTask, taskOf } from './kinds.js';
+import {getCurrentUser} from '../lib/supabase.js';
+import { TOOL_MERGES } from './merges.js';
 
 export { TOOLS, CATEGORIES, ALIASES, TASKS, byTask, taskOf };
 
@@ -20,9 +22,9 @@ export const BY_ID = new Map(TOOLS.map(t => [t.id, t]));
 let gate = () => false;
 export function setToolGate(fn) { gate = typeof fn === 'function' ? fn : () => false; }
 /** True when this tool may be shown and opened by the person signed in now. */
-export const canUseTool = (tool) => !!tool && (!tool.admin || gate(tool.id) === true);
+export const canUseTool = (tool) => !!tool && (!tool.hideSignedOut || !!getCurrentUser()) && (!tool.admin || gate(tool.id) === true);
 for (const t of TOOLS) {
-  if (!t.admin) continue;
+  if (!t.admin && !t.hideSignedOut) continue;
   const base = !!t.hidden;
   Object.defineProperty(t, 'hidden', { get: () => base || !canUseTool(t), enumerable: true, configurable: true });
 }
@@ -76,8 +78,14 @@ export function resolveId(rawId) {
     pairing link is file-drop?room=…), which the tool reads from the hash itself. */
 export function resolveRoute(raw) {
   const at = (raw || '').indexOf('?');
-  const query = at > 0 ? raw.slice(at) : '';
-  return { ...resolveId(at > 0 ? raw.slice(0, at) : raw), query };
+  const slug = at > 0 ? raw.slice(0, at) : raw;
+  const params = new URLSearchParams(at > 0 ? raw.slice(at + 1) : '');
+  const preset = TOOL_MERGES[slug];
+  if (preset) {
+    for (const [key, value] of Object.entries(preset.options)) if (!params.has(key)) params.set(key, String(value));
+    params.set('mergedFrom', slug);
+  }
+  return { ...resolveId(slug), query: params.size ? `?${params}` : '' };
 }
 
 /** Tools that never touch the network — the ones safe to use offline. */
@@ -102,7 +110,7 @@ for (const tool of TOOLS) {
 /** Tools that can be handed an artifact of this kind, heaviest first. */
 export function toolsAccepting(kind, { exclude } = {}) {
   return (ACCEPTS.get(kind) ?? [])
-    .filter(t => t.id !== exclude)
+    .filter(t => !t.hidden && t.id !== exclude)
     .sort((a, b) => (b.weight ?? 50) - (a.weight ?? 50));
 }
 

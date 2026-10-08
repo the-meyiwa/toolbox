@@ -33,6 +33,7 @@
  * @property {number}       [weight]      Search/popularity bias, 0–100. Default 50.
  * @property {boolean}      [offline]     True when it never touches the network. Default true.
  * @property {boolean}      [hidden]      True if reserved or hidden from public browsing.
+ * @property {boolean}      [hideSignedOut] Requires an account to appear in discovery and preferences.
  * @property {boolean}      [admin]       Private: only the owner and the people given it in Toolbox Admin see it.
  * @property {string}       [external]    Lives on another site; opens there in a new tab.
  * @property {string}       icon          Inline SVG markup.
@@ -45,6 +46,7 @@
  */
 
 import { KIND_IDS, TASK_IDS, unmappedCategories } from './kinds.js';
+import { TOOL_MERGES } from './merges.js';
 
 /** Display order is deliberate: everyday utility first, specialist last. */
 export const CATEGORIES = /** @type {Category[]} */ ([
@@ -138,6 +140,7 @@ export function validateRegistry(tools) {
  * @type {Record<string, string>}
  */
 export const ALIASES = {
+  ...Object.fromEntries(Object.entries(TOOL_MERGES).map(([id, value]) => [id, value.target])),
   // Removed: could not work in a browser, or leaked data for a trivial result.
   'net-http-headers': 'net-url-analyzer',
   'net-favicon':      'net-url-analyzer',
@@ -153,7 +156,7 @@ export const ALIASES = {
   'inet-jwt':          'jwt-decoder',
   'inet-base64':       'base64-codec',
   'inet-regex':        'regex-tester',
-  'inet-json-format':  'json-formatter',
+  'inet-json-format':  'json-tools',
   'inet-hash':         'hash-generator',
   'inet-lorem':        'lorem-ipsum',
   'inet-html-encode':  'html-entity-codec',

@@ -130,7 +130,6 @@
 .pdm-stage { width: 100%; max-width: 1000px; outline: none; }
 .pdm-stage .dk-slide { box-shadow: 0 0 0 1px rgba(10, 10, 10, .08), 0 4px 16px rgba(10, 10, 10, .1); border-radius: 2px; }
 .pdm-stage .dk-el { cursor: move; }
-.pdm-stage .dk-el:hover { outline: 1px dashed rgba(37, 99, 235, .55); }
 .pdm-stage .dk-el.is-selected { outline: 2px solid #2563eb; }
 .pdm-stage .dk-text[contenteditable="true"] { cursor: text; outline: none; }
 .pdm-stage .dk-box:has(.dk-text[contenteditable="true"]) { cursor: text; }

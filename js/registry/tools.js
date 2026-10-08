@@ -16,6 +16,7 @@
    ============================================================ */
 
 /** @typedef {import('./schema.js').Tool} Tool */
+import { consolidateTools } from './merges.js';
 
 function svg(paths) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
@@ -1307,6 +1308,8 @@ export const TOOLS = [
   },
   {
     id: 'mail',
+    hideSignedOut: true,
+    account: true,
     name: 'Mail Client',
     description: 'Fully functional email client with inbox, compose, drafts, and archive support',
     category: 'business',
@@ -1840,6 +1843,7 @@ export const TOOLS = [
   },
   {
     id: 'assistant',
+    hideSignedOut: true,
     account: true,      // uses the Assistant or your account: hidden when signed out
     name: 'Assistant',
     badge: 'Beta',
@@ -1903,7 +1907,7 @@ export const TOOLS = [
   {
     id: 'tech-device-comparisons',
     name: 'Tech Device comparisons',
-    description: 'Compare 2,000+ devices: phones, laptops, chips and GPUs back to 2007, earbuds, speakers, chargers, power banks, printers, copiers, coffee makers, inverters, UPS, guitars, keyboards and electric cars, with separate verdicts for the better tech and the better buy',
+    description: 'Compare device specs, performance and launch-price value. Explore phones, laptops, chips, GPUs and more',
     category: 'everyday',
     secondary: ['developer', 'business', 'reference'],
     keywords: ['tech device comparisons', 'device comparison', 'versus', 'vs', 'specs', 'spec sheet', 'compare phones', 'compare laptops', 'smartphones', 'laptops', 'tablets', 'ipad', 'iphone', 'galaxy', 'pixel', 'macbook', 'cpu', 'processor', 'gpu', 'graphics card', 'rtx', 'radeon', 'snapdragon', 'dimensity', 'chipset', 'benchmark', 'geekbench', 'antutu', 'smartwatch', 'apple watch', 'earbuds', 'headphones', 'airpods', 'playstation', 'xbox', 'nintendo switch', 'steam deck', 'rankings', 'voltix', 'monitors', 'chargers', 'magsafe', 'keyboards', 'mice', 'tvs', 'appliances', 'gadgets', 'hardware', 'bluetooth speakers', 'jbl', 'power banks', 'power station', 'usb-c cable', 'printers', 'photocopiers', 'copier', 'coffee maker', 'espresso machine', 'inverter', 'solar inverter', 'ups', 'electric guitar', 'digital piano', 'synthesizer', 'electric cars', 'ev', 'tesla', 'byd', 'intel', 'amd', 'nvidia', 'old gpus'],
@@ -2579,4 +2583,5 @@ export const TOOLS = [
   },
 ];
 
+consolidateTools(TOOLS);
 export default TOOLS;

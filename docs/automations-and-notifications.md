@@ -17,7 +17,18 @@
 
 Sources: new messages, reminders, Spaces, automations, and the Assistant (when a reply that took more than a few seconds finishes while the person is elsewhere).
 
-Everything runs in the browser, so alerts come while Toolbox is open in a tab (it can be in the background). Delivering with the browser fully closed would need Web Push from a server.
+Messages can use server Web Push while Toolbox is closed. Local reminders, automations, Spaces and Assistant completion alerts still require Toolbox to be open; their schedules and execution are browser-local.
+
+### Closed-app message delivery setup
+
+1. Run `supabase/web-push.sql` after the existing messaging migration in the Supabase SQL editor. It creates service-only subscription storage, a durable delivery queue, and a message-insert trigger. Authenticated clients cannot read other devices' subscriptions or claim jobs.
+2. Generate one permanent VAPID key pair with `npx web-push generate-vapid-keys` in a private terminal. Keep the private key out of source control and frontend variables.
+3. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` (an HTTPS contact URL or `mailto:` contact address) in Render. The server also needs its existing `SUPABASE_URL` and server-only `SUPABASE_SERVICE_ROLE_KEY`. Redeploy. The Node dispatcher polls every 15 seconds, retries transient errors with backoff and removes expired subscriptions. Use an always-running Render instance for prompt delivery; a sleeping instance delays delivery until it wakes.
+4. On iPhone/iPad (iOS/iPadOS 16.4+), add Toolbox to the Home Screen, open that installed app, sign in, and enable Settings → Notifications → System alerts. Permission and subscription happen directly from this toggle gesture. **Send test** uses the real server push channel when subscribed. Then close Toolbox and send a message to the account from another account/device.
+
+The toggle stays unavailable with a clear explanation until the server and browser are ready. Notification permission alone no longer claims that closed-app delivery is enabled. Sign-out/account changes clear device consent and unsubscribe; the service worker checks the current device owner before showing or opening account-specific alerts. Message notifications use generic text, so no message body appears on a shared phone's lock screen. The Code Playground service-worker input bridge is preserved.
+
+Apple documentation: https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers
 
 ## Automations
 

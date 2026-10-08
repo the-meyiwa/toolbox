@@ -1,5 +1,6 @@
 import { getCurrentUser } from './supabase.js';
 import { getSettings, updateSettings } from './settings.js';
+import {prepareWebPush,enableWebPush,disableWebPush,webPushEnabled,reconcileWebPush,sendWebPushTest} from './web-push.js';
 
 const memory = new Map();
 const keyForUser = () => `toolbox_notifications_${getCurrentUser()?.id || 'anonymous'}`;
@@ -53,11 +54,15 @@ export function registration() {
       const sw = globalThis.navigator?.serviceWorker;
       if (!sw || !globalThis.isSecureContext) return null;
       const existing = await sw.getRegistration('/');
-      if (existing) return existing;
-      return await sw.register(SW_URL, { scope: '/' });
+      const reg=existing || await sw.register(SW_URL, { scope: '/' });
+      if(reg.active) return reg;
+      // register() can resolve before activation; iOS cannot subscribe or show alerts yet.
+      let activationTimeout;
+      try { return await Promise.race([sw.ready,new Promise(resolve=>{activationTimeout=setTimeout(()=>resolve(null),15000);})]); }
+      finally { clearTimeout(activationTimeout); }
     } catch { return null; }
   })();
-  return swPromise;
+  return swPromise.then(reg=>{if(!reg)swPromise=null;return reg;});
 }
 
 const pageInView = () => typeof document !== 'undefined' && document.visibilityState === 'visible' && (typeof document.hasFocus !== 'function' || document.hasFocus());
@@ -161,7 +166,11 @@ function deliver(notification, markRead) {
     if (notification.type !== 'message' || !String(globalThis.location?.hash || '').startsWith('#messaging')) showNotificationBanner(notification);
     return;
   }
-  if (settings.notificationsPush) void systemAlert(notification, markRead);
+  if (settings.notificationsPush) void (async()=>{
+    // Messages have server delivery when subscribed; avoid a second local system alert.
+    if(notification.type==='message' && await webPushEnabled(registration)) return;
+    await systemAlert(notification,markRead);
+  })();
 }
 
 // Browsers only let sound start after a gesture: unlock the chime on the first tap or key press.
@@ -179,7 +188,8 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
     if (typeof msg.id === 'string') void NotificationEngine.markAsRead(msg.id);
   });
   // Permission already granted on an earlier visit: make sure the worker is there to show alerts.
-  if (globalThis.Notification?.permission === 'granted' && getSettings().notificationsPush) setTimeout(() => { void registration(); }, 3000);
+  if (globalThis.Notification?.permission === 'granted' && getSettings().notificationsPush) setTimeout(() => { void reconcileWebPush(registration).catch(()=>{}); }, 3000);
+  window.addEventListener('toolbox:authchange',()=>{void reconcileWebPush(registration).catch(()=>{});});
 }
 
 export class NotificationEngine {
@@ -199,15 +209,16 @@ export class NotificationEngine {
     return notification;
   }
   static async enableBrowserNotifications() {
-    if (!globalThis.Notification?.requestPermission) return 'unsupported';
+    if(!globalThis.Notification?.requestPermission)return 'unsupported';
     prepareNotificationSound();
-    const permission = await Notification.requestPermission();
-    updateSettings({ notificationsPush: permission === 'granted' });
-    if (permission === 'granted') void registration();
-    return permission;
+    return enableWebPush();
   }
+  static prepareBrowserNotifications(){return prepareWebPush(registration);}
+  static disableBrowserNotifications(){return disableWebPush(registration);}
+  static browserNotificationsEnabled(){return webPushEnabled(registration);}
   /** Sends a sample through every enabled channel, so the person can see their settings work. */
   static async sendTest() {
+    if(await webPushEnabled(registration)) return sendWebPushTest();
     return this.addNotification('Notifications are on', 'This is how Toolbox alerts will look.', 'info', null, `test-${Date.now()}`);
   }
   static async markAsRead(id) {

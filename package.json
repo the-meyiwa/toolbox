@@ -49,6 +49,7 @@
     "sql-formatter": "^15.9.0",
     "tesseract.js": "^7.0.0",
     "three": "^0.185.1",
+    "web-push": "^3.6.7",
     "ws": "^8.21.3",
     "y-webrtc": "^10.3.0",
     "yaml": "^2.9.1",

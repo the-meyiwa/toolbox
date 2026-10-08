@@ -28,9 +28,9 @@ test('Fit Screen Tools: isFitScreenTool accurately classifies tools in app.js', 
 
 test('Fit Screen Tools: Desktop non-scrollable outer container rules defined in CSS', () => {
   const css = readStylesheet();
-  const desktop = css.match(/@media \(min-width: 769px\) \{([\s\S]*?)\n\}/);
-  assert.ok(desktop, 'css/style.css must have a desktop media query');
-  const block = desktop[1];
+  const desktop = [...css.matchAll(/@media \(min-width: 769px\) \{([\s\S]*?)\n\}/g)];
+  assert.ok(desktop.length, 'css/style.css must have a desktop media query');
+  const block = desktop.map(match => match[1]).join('\n');
 
   assert.ok(
     /body\.in-tool\.tool-fit-screen #main\s*\{[^}]*height:\s*calc\(100dvh - var\(--header-h\)\)[^}]*overflow:\s*hidden/.test(block),

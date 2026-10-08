@@ -13,7 +13,7 @@ const artifacts = await import('../../js/lib/artifacts.js');
 
 test('Routing: resolveId handles canonical IDs, aliases, and bad hashes', () => {
   // Direct tool
-  assert.deepEqual(resolveId('json-formatter'), { id: 'json-formatter', redirected: false });
+  assert.deepEqual(resolveId('json-tools'), { id: 'json-tools', redirected: false });
   assert.deepEqual(resolveId('case-digest'), { id: 'case-digest', redirected: false });
 
   // Renamed alias
@@ -27,7 +27,7 @@ test('Routing: resolveId handles canonical IDs, aliases, and bad hashes', () => 
 test('Routing: tool links with options after "?" still open the tool', () => {
   assert.deepEqual(resolveRoute('file-drop?room=AB12CD'), { id: 'file-drop', redirected: false, query: '?room=AB12CD' });
   assert.deepEqual(resolveRoute('loan-calculator?amount=5'), { id: 'amortization-schedule', redirected: true, query: '?amount=5' });
-  assert.deepEqual(resolveRoute('json-formatter'), { id: 'json-formatter', redirected: false, query: '' });
+  assert.deepEqual(resolveRoute('json-formatter'), { id: 'json-tools', redirected: true, query: '?mode=format&mergedFrom=json-formatter' });
   assert.equal(resolveRoute('?room=AB12CD').id, null);
 });
 

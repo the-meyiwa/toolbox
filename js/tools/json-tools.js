@@ -20,6 +20,9 @@ export default makeTextTool({
     ? '{\n  "name": "Toolbox",\n  "version": 1,\n  "tags": ["web", "tools"],\n  "owner": { "team": "core" }\n}\n=====\n{\n  "name": "Toolbox",\n  "version": 2,\n  "tags": ["web"],\n  "owner": { "team": "core", "lead": "Ada" }\n}'
     : '{\n  "id": 7,\n  "title": "Launch plan",\n  "owner": { "name": "Ada", "email": "ada@example.com" },\n  "tasks": [\n    { "id": 1, "done": true, "label": "Draft" },\n    { "id": 2, "done": false, "label": "Review", "due": "2026-10-01" }\n  ]\n}'),
   modes: [
+    { id: 'format', label: 'Format', fields: [{ key: 'indent', label: 'Indent', type: 'select', options: [['2','2 spaces'],['4','4 spaces'],['tab','Tabs']], value: '2' }], run: (i,v) => ({ text: JSON.stringify(parse(i), null, v.indent === 'tab' ? '\t' : Number(v.indent)), kind: 'json' }) },
+    { id: 'minify', label: 'Minify', run: i => ({ text: JSON.stringify(parse(i)), kind: 'json' }) },
+    { id: 'validate', label: 'Validate', run(i) { const value = parse(i); const keys = obj => !obj || typeof obj !== 'object' ? 0 : Array.isArray(obj) ? obj.reduce((n,v) => n + keys(v),0) : Object.values(obj).reduce((n,v) => n + 1 + keys(v),0); return { text: JSON.stringify(value,null,2), kind: 'json', stats: [['status','Valid JSON'],['keys',keys(value)],['characters',JSON.stringify(value).length]] }; } },
     {
       id: 'compare', label: 'Compare',
       fields: [{ key: 'ignoreOrder', label: 'Ignore array order', type: 'checkbox', value: false }],

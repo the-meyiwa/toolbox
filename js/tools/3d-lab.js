@@ -1028,8 +1028,13 @@ function mountLab(container) {
       cancelThumbnails();
       persist();
       disposers.forEach(fn => { try { fn(); } catch { /* ignore */ } });
-      try { tc?.detach(); tc?.dispose?.(); } catch { /* ignore */ }
-      viewer?.dispose();
+      const retiringControls = tc;
+      try { retiringControls?.detach(); } catch { /* ignore */ }
+      // TransformControls owns materials included in the viewer's pending shader compilation.
+      // Keep those materials alive until the same deferred GPU teardown is safe.
+      const releaseControls = () => { try { retiringControls?.dispose?.(); } catch { /* ignore */ } };
+      if (viewer) viewer.dispose(releaseControls);
+      else releaseControls();
       viewer = null;
       container.innerHTML = '';
     },

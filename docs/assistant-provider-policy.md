@@ -20,6 +20,8 @@ Music example requests are rendered locally, without provider availability or us
 Official API controls: https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create
 Model pricing: https://developers.openai.com/api/docs/models/gpt-5-mini
 
+OpenAI troubleshooting: Render logs now contain `[assistant-provider]` records with the provider, model, HTTP status, bounded upstream error code, and request ID when supplied. They never include keys, prompts, or raw upstream error text. `policy_migration_required` means paid calls are disabled until the SQL above is applied; `provider_allowance_exhausted` means the application reservation refused the attempt (monthly or daily cap); `request_size_limit` means the request exceeded 64 KB. `insufficient_quota` and `invalid_api_key`, when reported by OpenAI, identify upstream account failures. A configured key alone does not establish that it is valid or has API credit. GPT-5 mini light replies use minimal reasoning and a 1,024-token cap because the cap includes hidden reasoning. GPT-4.1 does not receive reasoning parameters.
+
 The Main Assistant and Code Playground Assistant offer individual model selectors to owner and trusted accounts across configured providers. Founder context is injected by the API using the verified account role; trusted users do not inherit founder identity. OpenAI choices remain budget-approved.
 
 Re-run assistant-provider-policy.sql to add the session-authorized reservation overload. The server can reserve using the signed-in user JWT and anon key; a service role key remains optional. The overload derives auth.uid() and cannot reserve for another user.

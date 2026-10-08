@@ -1,7 +1,7 @@
 /* Preferences → Tools: renders every tool's settings from its schema. */
 
 import { listToolSettings, getToolSettings, setToolSetting, resetToolSettings } from './tool-settings.js';
-import { TOOLS } from '../registry/tools.js';
+import { TOOLS, canUseTool } from '../registry/index.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -38,8 +38,8 @@ function coerce(field, raw) {
 
 export function renderToolPreferences(container, focusId = null) {
   if (!container) return;
-  const tools = listToolSettings();
   const meta = new Map(TOOLS.map(t => [t.id, t]));
+  const tools = listToolSettings().filter(t => canUseTool(meta.get(t.id)));
   container.innerHTML = `<div class="tp-list">${tools.map(t => {
     const values = getToolSettings(t.id);
     const icon = meta.get(t.id)?.icon || '';

@@ -8,6 +8,7 @@ import * as map from 'lib0/map';
 import crypto from 'crypto';
 import fs from 'fs';
 import { handleApiRequest } from './server-handler.js';
+import { startPushDispatcher } from './server-push.js';
 
 const wsReadyStateConnecting = 0;
 const wsReadyStateOpen = 1;
@@ -33,6 +34,7 @@ try {
   }
 } catch (e) {}
 
+startPushDispatcher();
 const server = http.createServer(async (request, response) => {
   const urlPath = request.url?.split('?')[0] || '';
   if (urlPath === '/health' || urlPath === '/healthz') {

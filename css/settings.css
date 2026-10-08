@@ -65,9 +65,9 @@
 
 .stg-search {
   display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 12px; border-radius: 11px;
-  background: var(--surface); border: 1px solid var(--line); color: var(--text-3); transition: border-color .2s ease, box-shadow .2s ease;
+  background: var(--surface); border: 1px solid transparent; color: var(--text-3); transition: background-color .2s ease;
 }
-.stg-search:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 10%, transparent); }
+.stg-search:focus-within { border-color: transparent; box-shadow: none; outline: none; background: var(--surface-2); }
 .stg .stg-search input { flex: 1; min-width: 0; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--text); font: inherit; font-size: 13.5px; outline: none; }
 .stg-search input::-webkit-search-cancel-button { display: none; }
 .stg-search kbd { display: inline-grid; place-items: center; min-width: 18px; height: 20px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 5px; font: 600 11px/1 var(--font-sans); color: var(--text-3); }

@@ -5,6 +5,7 @@
 
 import { makeTextTool } from '../lib/kit/text-tool.js';
 import { convert, FORMATS } from '../lib/transforms/data-formats.js';
+import { parseCSV, detectDelimiter, coerce } from './csv-to-json.js';
 
 const KIND = { json: 'json', csv: 'csv', tsv: 'csv', yaml: 'yaml', xml: 'text' };
 
@@ -23,8 +24,14 @@ export default makeTextTool({
     { key: 'unflatten', label: 'Rebuild nested objects from dotted columns', type: 'checkbox', value: false, show: (v) => v.from !== 'json' && v.from !== 'yaml' && v.from !== 'xml' },
     { key: 'root', label: 'XML root element', type: 'text', value: 'root', show: (v) => v.to === 'xml' },
   ],
-  run(input, v) {
+  modes: [ { id: 'convert', label: 'Convert', run(input, v) {
     const { text, from } = convert(input, v.from, v.to, { indent: Number(v.indent), types: v.types, unflatten: v.unflatten, root: v.root || 'root' });
     return { text, kind: KIND[v.to], stats: [['read as', from.toUpperCase()], ['characters', text.length.toLocaleString()]] };
-  },
+  } }, { id: 'csv', label: 'CSV → JSON', run(input,v) {
+    const rows = parseCSV(input, detectDelimiter(input));
+    if (!rows.length) return { text: '[]', kind: 'json' };
+    const headers = rows[0].map((h,i) => h.trim() || `column${i+1}`);
+    const values = rows.slice(1).filter(row => row.some(cell => cell.trim())).map(row => Object.fromEntries(headers.map((h,i) => [h, v.types ? coerce(row[i] ?? '') : (row[i] ?? '')])));
+    return { text: JSON.stringify(values,null,Number(v.indent)), kind: 'json', stats: [['rows',values.length],['columns',headers.length]] };
+  } } ],
 });

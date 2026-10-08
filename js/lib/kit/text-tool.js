@@ -47,7 +47,12 @@ export function makeTextTool(def) {
     },
 
     render(container) {
-      let mode = modes[0];
+      const route = new URLSearchParams((window.location.hash.split('?')[1] || ''));
+      let mode = modeOf(route.get('mode'));
+      const initial = {};
+      for (const f of [...(def.fields || []), ...modes.flatMap(m => m.fields || [])]) {
+        if (route.has(f.key)) initial[f.key] = f.type === 'checkbox' ? route.get(f.key) === 'true' : route.get(f.key);
+      }
       let form = null;
       let lastText = '';
       let lastKind = def.outputKind || 'text';
@@ -117,7 +122,7 @@ export function makeTextTool(def) {
 
       const mountFields = () => {
         form?.destroy();
-        const prior = form?.values || {};
+        const prior = form?.values || initial;
         form = mountForm($('form'), [...(def.fields || []), ...(mode.fields || [])], { prefix: `${def.id}-f`, initial: prior, onChange: schedule });
         $('form').hidden = !((def.fields || []).length + (mode.fields || []).length);
         container.querySelector('[data-el="in-pane"]').hidden = !!mode.noInput;

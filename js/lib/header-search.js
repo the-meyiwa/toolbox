@@ -24,6 +24,7 @@ let isOpenNow = false;
 function build() {
   root = document.createElement('div');
   root.className = 'hs';
+  root.id = 'header-tool-search';
   root.hidden = true;
   root.innerHTML = `
     <div class="hs-field">
@@ -48,6 +49,7 @@ function build() {
       run(cursor);
     } else if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       closeHeaderSearch(true);
     }
   });
@@ -115,6 +117,8 @@ export function openHeaderSearch(button) {
   rows = [];
   panel.hidden = true;
   btn.classList.add('is-searching');
+  btn.setAttribute('aria-expanded', 'true');
+  btn.setAttribute('aria-controls', root.id);
   requestAnimationFrame(() => { root.classList.add('is-open'); input.focus(); });
 }
 
@@ -124,6 +128,6 @@ export function closeHeaderSearch(returnFocus = false) {
   collapse(panel);
   root.classList.remove('is-open');
   input.setAttribute('aria-expanded', 'false');
-  setTimeout(() => { if (!isOpenNow) { root.hidden = true; btn?.classList.remove('is-searching'); } }, 260);
-  if (returnFocus) btn?.focus();
+  btn?.setAttribute('aria-expanded', 'false');
+  setTimeout(() => { if (!isOpenNow) { root.hidden = true; btn?.classList.remove('is-searching'); if(returnFocus)btn?.focus(); } }, 260);
 }

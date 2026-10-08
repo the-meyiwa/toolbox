@@ -7,7 +7,9 @@
    ============================================================ */
 
 import './lib/tempo.js';   // one animation speed for the whole app (first, before anything animates)
+import {isUploadOnlyEntry} from './lib/tool-layout.js';
 import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool } from './registry/index.js';
+import { mountToolMenubar } from './lib/tool-menubar.js';
 import { installAdminAccess, refreshAdminAccess } from './lib/admin-access.js';
 import { search, relatedTools } from './lib/search.js';
 import { track, toolSession } from './lib/analytics.js';
@@ -72,6 +74,7 @@ let currentToolId = null;
 let toolNavigationVersion = 0;
 let currentToolInstance = null;
 let toolWork = null;              // keeps what is typed, picked and opened in the open tool (lib/tool-state.js)
+let unmountToolMenubar = null;
 let currentToolObj = null;
 let currentSession = null;
 let currentPage = 'home';
@@ -543,6 +546,8 @@ function tidyOutputs(root) {
 }
 
 function teardownTool() {
+  unmountToolMenubar?.();
+  unmountToolMenubar = null;
   toolNavigationVersion++;
   outputObserver?.disconnect();
   outputObserver = null;
@@ -671,6 +676,8 @@ async function openTool(id, routeState = {}) {
     currentToolInstance = module.default;
     await currentToolInstance.render(viewportContent, { ...routeState, analytics: session, tool, artifact: incoming });
     if (toolNavigationVersion !== navigationVersion) return;
+    document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id) || !isUploadOnlyEntry(viewportContent));
+    unmountToolMenubar = mountToolMenubar(viewportContent, tool);
     animateToolBody(viewportContent);
 
     /* The artifact layer wraps the tool rather than living inside it: a tool
@@ -696,7 +703,7 @@ async function openTool(id, routeState = {}) {
     });
 
     // Work left here last time comes back (unless the tool was opened with something new to work on).
-    toolWork = keepToolWork({ toolId: id, root: viewportContent, instance: currentToolInstance, skipRestore: !!incoming || window.location.hash.includes('?') || Object.keys(routeState).length > 0 });
+    toolWork = keepToolWork({ toolId: id, root: viewportContent, instance: currentToolInstance, mergedFrom: incoming ? null : new URLSearchParams(window.location.hash.split('?')[1] || '').get('mergedFrom'), skipRestore: !!incoming || window.location.hash.includes('?') || Object.keys(routeState).length > 0 });
 
     renderRelated(tool);
     tidyOutputs(viewportContent);
@@ -930,6 +937,7 @@ function runSearch() {
 installPalette();
 
 document.addEventListener('keydown', (e) => {
+  if (e.defaultPrevented) return;
   if (e.key === 'Escape') {
     if (searchInput && document.activeElement === searchInput) {
       searchInput.blur();
@@ -951,6 +959,7 @@ grid.addEventListener('click', (e) => {
 });
 backBtn.addEventListener('click', () => { window.location.hash = '#tools'; });
 $('back-btn-mobile')?.addEventListener('click', () => leaveTool());
+$('header-tool-back')?.addEventListener('click', () => leaveTool());
 $('header-search-btn')?.addEventListener('click', (e) => {
   // Desktop away from Home: search right there in the corner. Home and phones: the usual search.
   const onHome = !$('home-view')?.classList.contains('hidden');

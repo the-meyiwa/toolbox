@@ -61,6 +61,7 @@ try{
    await touch('[data-act="toggle-side"]');assert.equal(await evaluate(`document.querySelector('.lab-side').inert`),false);
    await fits('.lab-side');await shot(`3d-library-${theme}-${width}`);
    await touch('[data-act="close-drawers"]',.98);
+   if(!await evaluate(`!!document.querySelector('.lab-side')`)){await shot('drawer-close-failed');throw Error('Drawer close left the tool: '+await evaluate('location.hash'));}
    assert.equal(await evaluate(`document.querySelector('.lab-side').inert`),true);
    await touch('[data-act="toggle-insp"]');assert.equal(await evaluate(`document.querySelector('.lab-insp').inert`),false);
    await fits('.lab-insp');

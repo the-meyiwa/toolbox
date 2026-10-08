@@ -26,6 +26,7 @@ export default {
               <select id="dns-type-select" class="tool-select" style="width:100%; height:38px; padding:0 10px; font-size:0.84rem; border-radius:8px;">
                 <option value="A" selected>A (IPv4)</option>
                 <option value="AAAA">AAAA (IPv6)</option>
+                <option value="PTR">PTR (Reverse IP lookup)</option>
                 <option value="MX">MX (Mail)</option>
                 <option value="TXT">TXT (Text/SPF)</option>
                 <option value="CNAME">CNAME (Alias)</option>
@@ -62,6 +63,8 @@ export default {
 
     const input = container.querySelector('#dns-input');
     const typeSelect = container.querySelector('#dns-type-select');
+    if (new URLSearchParams(location.hash.split('?')[1] || '').get('type') === 'PTR') { typeSelect.value = 'PTR'; input.value = '8.8.8.8'; }
+    input.placeholder = 'Domain or IP address';
     const btn = container.querySelector('#dns-btn');
     const outputWrap = container.querySelector('#dns-output-wrap');
 

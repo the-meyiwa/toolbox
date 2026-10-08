@@ -81,6 +81,7 @@ const PAGES = [
 ];
 const PAGE_BY_ID = new Map(PAGES.map(p => [p.id, p]));
 const ORDER = PAGES.map(p => p.id);
+const pageAvailable=id=>!!getCurrentUser() || !['assistant','mail'].includes(id);
 
 function escapeHtml(s) {
   return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -135,7 +136,8 @@ function createModal() {
   modalEl.setAttribute('aria-labelledby', 'stg-title');
   modalEl.style.display = 'none';
 
-  const groups = [...new Set(PAGES.map(p => p.group))];
+  const navPages = PAGES.filter(p => p.id !== 'profile');
+  const groups = [...new Set(navPages.map(p => p.group))];
   modalEl.innerHTML = `
     <div class="stg" data-view="home">
       <aside class="stg-nav" aria-label="Settings sections">
@@ -150,7 +152,7 @@ function createModal() {
           <nav class="stg-groups">
             <span class="stg-link-ind" aria-hidden="true"></span>
             ${groups.map(g => `<div class="stg-navgroup"><p class="stg-navgroup-label">${g}</p>
-              ${PAGES.filter(p => p.group === g).map((p, i) => `<button type="button" class="stg-link" data-page="${p.id}" style="--i:${i}">
+              ${navPages.filter(p => p.group === g).map((p, i) => `<button type="button" class="stg-link" data-page="${p.id}" style="--i:${i}">
                 <span class="stg-link-icon stg-ic-${p.id}">${icon(p.id, 17)}</span>
                 <span class="stg-link-copy"><span class="stg-link-title">${p.title}</span><span class="stg-link-hint">${p.hint}</span></span>
                 <span class="stg-link-chev">${icon('chevron', 16)}</span></button>`).join('')}</div>`).join('')}
@@ -271,6 +273,7 @@ function placeIndicator(animate = true) {
 
 /** Opens a page. Pages slide in from the side they sit on in the list (phones: from the right). */
 function showPage(id, { instant = false } = {}) {
+  if(!pageAvailable(id))id='general';
   if (id === 'avatars') { showAvatarView(); return; }
   const page = PAGE_BY_ID.get(id);
   if (!page) return;
@@ -350,9 +353,10 @@ let searchIndex = [];
 function buildIndex() {
   searchIndex = [];
   const add = (page, el, title, sub = '') => { if (title && el) searchIndex.push({ page, el, title: title.trim().replace(/\s+/g, ' '), sub: sub.trim().replace(/\s+/g, ' ') }); };
-  for (const p of PAGES) add(p.id, modalEl.querySelector(`.stg-link[data-page="${p.id}"]`), p.title, p.hint);
+  for (const p of PAGES) if(pageAvailable(p.id)) add(p.id, modalEl.querySelector(`.stg-link[data-page="${p.id}"]`), p.title, p.hint);
   modalEl.querySelectorAll('[data-settings-panel]').forEach(panel => {
     const page = panel.dataset.settingsPanel;
+    if(!pageAvailable(page))return;
     if (page === 'avatars') return;
     panel.querySelectorAll('.stg-row').forEach(r => add(page, r, r.querySelector('.stg-row-title')?.textContent || '', r.querySelector('.stg-row-hint')?.textContent || ''));
     panel.querySelectorAll('.tp-row').forEach(r => add(page, r, r.querySelector('.tp-label')?.textContent || '', `${r.closest('.tp-card')?.querySelector('.tp-card-title strong')?.textContent || ''} · ${r.querySelector('.tp-help')?.textContent || ''}`));
@@ -718,7 +722,8 @@ function renderShortcutEditor(host) {
 function renderAiSettings(refreshQuota = true) {
   const container = modalEl.querySelector('#ai-settings-container');
   if (!container) return;
-  import('./assistant/memory-ui.js').then(m => m.renderAssistantMemory(modalEl.querySelector('#ai-memory-container'))).catch(() => {});
+  if(!getCurrentUser()){container.innerHTML = '';const memory=modalEl.querySelector('#ai-memory-container');if(memory)memory.innerHTML='';return;}
+  import('./assistant/memory-ui.js').then(m => { if(getCurrentUser())m.renderAssistantMemory(modalEl.querySelector('#ai-memory-container')); }).catch(() => {});
   const user = getCurrentUser();
   const quota = user ? QuotaManager.getQuotaSummary() : null;
   const isUnlimited = user ? QuotaManager.isUserUnlimited() : false;
@@ -830,7 +835,9 @@ function updateThemeList() {
 function renderMailSettings() {
   const container = modalEl?.querySelector('#mail-settings-container');
   if (!container) return;
+  if(!getCurrentUser()){container.innerHTML = '';return;}
   import('../views/mail-setup.js').then(({ createMailSetupUI }) => {
+    if(!getCurrentUser()){container.innerHTML = '';return;}
     container.innerHTML = '';
     container.appendChild(createMailSetupUI());
     searchIndex = [];
@@ -841,20 +848,21 @@ function renderNotificationSettings() {
   const container = modalEl?.querySelector('#notifications-settings-container');
   if (!container) return;
   const current = getSettings();
-  const permission = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   container.innerHTML = section('Alerts', '', `<div class="stg-card">
       ${row({ title: 'In-app notifications', hint: 'Badges and alerts for new messages and reminders', forId: 'pref-notif-enabled', control: switchInput('pref-notif-enabled', current.notificationsEnabled !== false) })}
       ${row({ title: 'Sounds', hint: 'Play a sound when an alert arrives', forId: 'pref-notif-sound', control: switchInput('pref-notif-sound', !!current.notificationSound) })}
       ${row({ title: 'Sound', hint: 'Pick one and press Play to hear it', forId: 'pref-notif-sound-name', tag: 'div', cls: 'stg-sound-row', control: `<span class="stg-sound-pick"><select class="stg-select" id="pref-notif-sound-name">${NOTIFICATION_SOUNDS.map(o => `<option value="${o.id}" ${o.id === (current.notificationSoundName || 'chime') ? 'selected' : ''}>${o.label}</option>`).join('')}</select><button type="button" class="btn btn-secondary btn-sm" id="pref-notif-sound-play">Play</button></span>` })}
       ${row({ title: 'Your own sound', hint: `<span id="pref-notif-custom-name">${customSoundName() ? `Using ${customSoundName().replace(/[&<>"']/g, '')}` : 'A short audio file (under 600 KB), kept in this browser'}</span>`, forId: 'pref-notif-custom', tag: 'div', cls: 'stg-sound-custom', control: '<input type="file" id="pref-notif-custom" accept="audio/*" hidden><button type="button" class="btn btn-secondary btn-sm" id="pref-notif-custom-btn">Choose file</button>' })}
       ${row({ title: 'Test', hint: 'Send a sample alert through the channels that are on', forId: 'pref-notif-test', control: '<button type="button" class="btn btn-secondary btn-sm" id="pref-notif-test">Send test</button>' })}
-      ${row({ title: 'System alerts', hint: `Phone and desktop notifications when Toolbox is in the background<span class="stg-row-status" id="pref-notif-status" role="status">${permission === 'denied' ? 'Blocked in your browser’s site settings.' : permission === 'unsupported' ? 'Not supported by this browser.' : ''}</span>`, forId: 'pref-notif-push', control: switchInput('pref-notif-push', !!current.notificationsPush) })}
+      ${row({ title: 'System alerts', hint: `Messages even when Toolbox is closed. On iPhone, open Toolbox from your Home Screen.<span class="stg-row-status" id="pref-notif-status" role="status">Checking notification service…</span>`, forId: 'pref-notif-push', control: switchInput('pref-notif-push', false) })}
     </div>`);
   container.querySelector('#pref-notif-enabled')?.addEventListener('change', (e) => updateSettings({ notificationsEnabled: e.target.checked }));
   container.querySelector('#pref-notif-test')?.addEventListener('click', async () => {
     const status = container.querySelector('#pref-notif-status');
-    const sent = await NotificationEngine.sendTest();
-    if (!sent && status) status.textContent = 'In-app notifications are off.';
+    try {
+      const sent = await NotificationEngine.sendTest();
+      if(status) status.textContent=sent?'Test sent through the enabled notification channels.':'In-app notifications are off.';
+    } catch(error) {if(status)status.textContent=error.message;}
   });
   const customRow = container.querySelector('.stg-sound-custom');
   const syncCustom = () => { if (customRow) customRow.hidden = container.querySelector('#pref-notif-sound-name')?.value !== 'custom'; };
@@ -884,13 +892,24 @@ function renderNotificationSettings() {
   container.querySelector('#pref-notif-push')?.addEventListener('change', async (e) => {
     const status = container.querySelector('#pref-notif-status');
     if (!e.target.checked) {
-      updateSettings({ notificationsPush: false });
+      await NotificationEngine.disableBrowserNotifications().catch(()=>{});
       if (status) status.textContent = '';
       return;
     }
-    const result = await NotificationEngine.enableBrowserNotifications();
+    const enabling=NotificationEngine.enableBrowserNotifications();
+    e.target.disabled=true;
+    const result = await enabling;
+    e.target.disabled=false;
     e.target.checked = result === 'granted';
-    if (status) status.textContent = result === 'granted' ? '' : result === 'unsupported' ? 'Not supported by this browser.' : 'Blocked in your browser’s site settings.';
+    if (status) status.textContent = result === 'granted' ? 'Messages can arrive when Toolbox is closed. Local reminders still need Toolbox open.' : result;
+  });
+  const pushToggle=container.querySelector('#pref-notif-push');
+  pushToggle.disabled=true;
+  void Promise.all([NotificationEngine.prepareBrowserNotifications(),NotificationEngine.browserNotificationsEnabled()]).then(([reason,enabled])=>{
+    if(!pushToggle.isConnected)return;
+    pushToggle.checked=enabled;
+    pushToggle.disabled=Boolean(reason)&&!enabled;
+    container.querySelector('#pref-notif-status').textContent=reason||(enabled?'Messages can arrive when Toolbox is closed. Local reminders still need Toolbox open.':'');
   });
 }
 
@@ -898,6 +917,7 @@ function renderNotificationSettings() {
 
 export function openSettings(targetSection = null) {
   createModal();
+  modalEl.querySelectorAll('.stg-link').forEach(link=>link.classList.toggle('hidden',!pageAvailable(link.dataset.page)));
   renderMe();
   renderProfileSettings();
   updateThemeList();

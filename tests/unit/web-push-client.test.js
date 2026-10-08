@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const store=new Map(),cache=new Map();
+globalThis.localStorage={getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k)};
+globalThis.location={origin:'https://toolbox.example.test'};
+globalThis.isSecureContext=true;
+globalThis.PushManager=class{};
+globalThis.Notification={permission:'default'};
+globalThis.caches={open:async()=>({put:async(k,v)=>cache.set(k,await v.json()),match:async k=>cache.has(k)?Response.json(cache.get(k)):null})};
+const {prepareWebPush,enableWebPush,disableWebPush,webPushEnabled,reconcileWebPush}=await import('../../js/lib/web-push.js');
+const {updateSettings}=await import('../../js/lib/settings.js');
+const user=id=>store.set('toolbox_supabase_session',JSON.stringify({id,token:'offline-token'}));
+let subscribed=false,started=false,setupReady=true,posts=[];
+const subscription={endpoint:'https://web.push.apple.com/offline',toJSON(){return {endpoint:this.endpoint,keys:{}};},async unsubscribe(){subscribed=false;return true;}};
+const reg={active:true,pushManager:{async subscribe(){started=true;subscribed=true;return subscription;},async getSubscription(){return subscribed?subscription:null;}}};
+globalThis.fetch=async(url,options)=>{
+  if(url.endsWith('/config'))return Response.json({ready:setupReady,publicKey:Buffer.alloc(65,1).toString('base64url')});
+  posts.push({url,method:options.method});return Response.json({success:true});
+};
+test('Closed-app consent requires server readiness and subscribes directly in the gesture',async()=>{
+  user('owner');setupReady=false;
+  assert.match(await prepareWebPush(async()=>reg),/server setup/);
+  await enableWebPush();assert.equal(subscribed,false);assert.equal(posts.length,0);
+  setupReady=true;assert.equal(await prepareWebPush(async()=>reg),'');
+  const enabling=enableWebPush();
+  assert.equal(started,true,'subscribe starts synchronously, before awaiting permission/network');
+  assert.equal(await enabling,'granted');
+  assert.equal(await webPushEnabled(async()=>reg),true);
+  assert.equal(posts[0].method,'POST');
+});
+test('Sign-out or account change removes consent and the previous device subscription',async()=>{
+  user('another');
+  assert.equal(await webPushEnabled(async()=>reg),false);
+  await reconcileWebPush(async()=>reg);
+  assert.equal(subscribed,false);assert.equal(await webPushEnabled(async()=>reg),false);
+  assert.equal(cache.get('https://toolbox.example.test/__toolbox_push_owner'),null);
+  updateSettings({notificationsPush:true});
+  assert.equal(await webPushEnabled(async()=>reg),false,'permission/preference alone cannot claim closed-app delivery');
+  await disableWebPush(async()=>reg);
+});

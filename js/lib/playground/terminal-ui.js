@@ -196,9 +196,11 @@ export class TerminalView {
 
   breakLine() {
     // Everything before the input row stays on this line; start a new line holding the input row.
+    const focused = document.activeElement === this.input;
     const next = this.newLine();
     next.appendChild(this.inputRow);
     this.currentLine = next;
+    if (focused) this.focus();
   }
 
   appendText(text) {
@@ -280,11 +282,13 @@ export class TerminalView {
   }
 
   clear() {
+    const focused = document.activeElement === this.input;
     this.pending = '';
     this.screen.innerHTML = '';
     this.lineCount = 0;
     this.currentLine = this.newLine();
     this.currentLine.appendChild(this.inputRow);
+    if (focused) this.focus();
     this.style = {};
   }
 
@@ -303,6 +307,7 @@ export class TerminalView {
   /* ---------------- prompt & input ---------------- */
 
   setPrompt(ansi) {
+    const focused = document.activeElement === this.input;
     this.promptText = ansi;
     this.promptEl.innerHTML = '';
     const save = this.style;
@@ -317,6 +322,7 @@ export class TerminalView {
     this.currentLine = holder;
     holder.appendChild(this.inputRow);
     this.style = save;
+    if (focused) this.focus();
   }
 
   showPrompt(show) {

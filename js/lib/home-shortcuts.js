@@ -7,7 +7,7 @@
    means "automatic" again.
    ============================================================ */
 
-import { BY_ID, popular } from '../registry/index.js';
+import { BY_ID, popular, resolveId } from '../registry/index.js';
 import { getSetting, updateSettings } from './settings.js';
 
 export const MAX_SHORTCUTS = 8;
@@ -18,7 +18,7 @@ export function chosenShortcutIds() {
   const raw = getSetting('homeShortcuts');
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
-  return raw.filter(id => typeof id === 'string' && BY_ID.has(id) && !BY_ID.get(id).hidden && !seen.has(id) && seen.add(id)).slice(0, MAX_SHORTCUTS);
+  return raw.map(id => typeof id === 'string' ? resolveId(id).id : null).filter(id => id && !BY_ID.get(id).hidden && !seen.has(id) && seen.add(id)).slice(0, MAX_SHORTCUTS);
 }
 
 /** True once the person has chosen (including choosing none at all). */

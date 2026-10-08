@@ -40,20 +40,23 @@ test('matchCategories: plain words name a category', () => {
   assert.deepEqual(qs.matchCategories('x'), []);
 });
 
-test('the tool opens on the home-page search bar and nothing else', () => {
+test('the tool opens with shared search and concise real-device suggestions', () => {
   assert.match(tool, /mode: handoff \? 'work' : 'home'/);
   assert.match(tool, /class="home-search-wrap dv-qs/);
   assert.match(tool, /class="home-search-input" data-qs-input/);
   assert.match(tool, /home-search-submit/);
   assert.match(tool, /home-hero-dropdown dv-qs-dd/);
-  assert.match(css, /\.dv\.is-home \.dv-bar, \.dv\.is-home \.dv-body \{ display: none; \}/);
+  assert.match(css, /\.dv\.is-home \.dv-bar \{ display: none; \}/);
+  assert.match(tool, /renderHomeSuggestions/);
+  assert.match(tool, /data-start-compare/);
 });
 
 test('no placeholders: no empty device slots, no "Choose a …" pickers, no loading skeleton', () => {
   for (const gone of ['renderStart', 'dv-slot-empty', 'dv-slot-cta', 'is-empty', 'Choose a ${', 'dv-loading']) {
     assert.ok(!tool.includes(gone), `${gone} is still in the tool`);
   }
-  for (const gone of ['.dv-slot-', '.dv-start', '.dv-picker-btn.is-empty']) assert.ok(!css.includes(gone), `${gone} is still styled`);
+  for (const gone of ['.dv-slot-', '.dv-picker-btn.is-empty']) assert.ok(!css.includes(gone), `${gone} is still styled`);
+  assert.match(tool, /popular\(data,2\)/, 'entry suggestions use actual category devices');
   // one device gets a full profile with real rivals; no device gets a real overview
   assert.match(tool, /renderProfile\(A\)/);
   assert.match(tool, /renderOverview\(\)/);

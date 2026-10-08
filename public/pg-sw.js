@@ -35,16 +35,44 @@ self.addEventListener('message', (event) => {
 
 /* Notifications. This is the only service worker on the origin, so it also shows Toolbox's
    system notifications (mobile browsers require one) and opens Toolbox when one is tapped. */
+async function pushOwner() {
+  try {
+    const cache=await caches.open('toolbox-push-consent');
+    return await (await cache.match(`${self.location.origin}/__toolbox_push_owner`))?.json();
+  } catch {return null;}
+}
+function pushLink(value) {
+  // Push navigation is always internal. Do not accept URLs from a payload.
+  return typeof value==='string' && /^#(?:home|messaging(?:\?conversation=[a-f0-9-]{36})?)$/i.test(value)?value:'#home';
+}
+self.addEventListener('push',(event)=>{
+  event.waitUntil((async()=>{
+    let payload={};
+    try {payload=event.data?.json()||{};} catch {/* still show the required visible alert */}
+    const owner=await pushOwner();
+    const valid=typeof payload.userId==='string' && owner?.userId===payload.userId;
+    // A shared phone must never expose another account's message or navigation.
+    await self.registration.showNotification(valid?String(payload.title||'Toolbox').slice(0,120):'Toolbox',{
+      body:valid?String(payload.body||'Open Toolbox to view your notification.').slice(0,300):'Open Toolbox to view your notification.',
+      icon:'/logo.png',badge:'/logo.png',tag:valid?String(payload.sourceId||payload.id||'toolbox').slice(0,160):'toolbox',
+      data:{link:valid?pushLink(payload.link):'#home',id:valid?payload.id:null,userId:valid?payload.userId:null},
+    });
+  })());
+});
 self.addEventListener('notificationclick', (event) => {
   const link = event.notification.data?.link || '';
   event.notification.close();
   event.waitUntil((async () => {
-    const target = link.startsWith('#') ? `/${link}` : (/^https?:/.test(link) ? link : '/');
+    const owner=event.notification.data?.userId ? await pushOwner() : null;
+    const allowed=!event.notification.data?.userId || owner?.userId===event.notification.data.userId;
+    const hash=allowed && link.startsWith('#')?link:'#home';
+    const target = `${self.location.origin}/${hash}`;
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const own = clients.find(c => new URL(c.url).origin === self.location.origin);
     if (own) {
+      if(own.navigate) await own.navigate(target);
       await own.focus();
-      if (link.startsWith('#')) own.postMessage({ type: 'toolbox-open', link, id: event.notification.data?.id });
+      own.postMessage({ type: 'toolbox-open', link:hash, id: allowed?event.notification.data?.id:null });
       return;
     }
     await self.clients.openWindow(target);

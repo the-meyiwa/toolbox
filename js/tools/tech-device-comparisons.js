@@ -91,6 +91,7 @@ const MOTION = {
     ['.dv-table tr', 'rowl'],
     ['.dv-why-card li, .dv-ov-item', 'li'],
     ['.dv-rival', 'card'],
+    ['.dv-start-pair', 'card'],
     ['.dv-related-item, .dv-keyspec, .dv-inside a, .dv-badge, .dv-ring, .dv-rank-tools > *, .dv-legend, .dv-sec-tools, .dv-why-buy, .dv-sec-head > .btn', 'pop'],
     ['.dv-note, .dv-rank-count, .dv-verdict-sum, .dv-hero-sub, .dv-brand, .dv-ov-head p', 'fade'],
     ['.dv-card, .dv-sheets, .dv-qs', 'panel'],
@@ -232,6 +233,7 @@ export default {
     this.container.innerHTML = `
       <div class="dv${this.state.mode === 'home' ? ' is-home' : ''}">
         <div class="dv-top">
+          <div class="dv-home-intro"><h2>Compare what matters.</h2><p>Find a device, compare two, or explore the rankings.</p></div>
           ${this.qsHtml('global', 'Search phones, laptops, chips, TVs… or compare two with “vs”', 'Search every device, or type two names with vs between them to compare')}
           <div class="dv-bar" data-pane="groups">
             <button type="button" class="dv-cc" aria-expanded="false" aria-controls="dv-nav" aria-label="Comparison category">
@@ -320,17 +322,36 @@ export default {
     } catch { /* keep the generic hint */ }
   },
 
-  /* ---------------- home: the search bar alone ---------------- */
+  /* ---------------- home: search and a few useful starting points ---------------- */
   enterHome() {
     const root = this.el.root;
     root.classList.add('is-home');
     this.state.mode = 'home';
     this.el.body.innerHTML = '';
+    void this.renderHomeSuggestions();
     // Focus the bar without opening its list, so the page shows only the bar.
     if (typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches) {
       this.quietFocus = true;
       requestAnimationFrame(() => { this.el?.qs.querySelector('[data-qs-input]')?.focus({ preventScroll: true }); this.quietFocus = false; });
     }
+  },
+
+  async renderHomeSuggestions() {
+    try {
+      const categories=await Promise.all(IDLE_PAIRS.map(cat=>loadCategory(cat)));
+      if(!this.container || this.state.mode!=='home')return;
+      const pairs=categories.map(data=>({cat:data.cat,devices:popular(data,2)})).filter(p=>p.devices.length===2);
+      this.el.body.innerHTML=`<section class="dv-start" aria-label="Comparison suggestions">
+        <h3>Try a comparison</h3>
+        <div class="dv-start-pairs">${pairs.map(({cat,devices:[a,b]})=>`<button type="button" class="dv-start-pair" data-start-compare="${esc(cat)}|${esc(a.id)}|${esc(b.id)}">
+          <span class="dv-start-category">${glyph(cat,20)}${esc(CATEGORIES[cat].label)}</span>
+          <span class="dv-start-names">${esc(a.name)}<small>vs</small>${esc(b.name)}</span><span class="dv-start-arrow" aria-hidden="true">${ic.arrow}</span>
+        </button>`).join('')}</div>
+        <div class="dv-start-browse"><span>Explore rankings</span>${['phones','laptops','gpus'].map(cat=>`<button type="button" data-start-rank="${cat}">${esc(CATEGORIES[cat].label)}${ic.chevronR}</button>`).join('')}</div>
+        <p class="dv-start-note">Tech scores compare specs. Better buy also considers launch price.</p>
+      </section>`;
+      this.motion?.enter(this.el.body);
+    } catch {/* Search still works if a suggestion category cannot load. */}
   },
 
   /** The bar glides from the middle of the page to the top; the workspace arrives under it. */
@@ -1214,6 +1235,10 @@ export default {
   /* ---------------- events ---------------- */
   onClick(e) {
     const t = e.target;
+    const startPair=t.closest('[data-start-compare]');
+    if(startPair){const [cat,a,b]=startPair.dataset.startCompare.split('|');void this.go({cat,pair:[a,b]});return;}
+    const startRank=t.closest('[data-start-rank]');
+    if(startRank){void this.go({cat:startRank.dataset.startRank,view:'rank',pair:[]});return;}
     const row = t.closest('.dv-dd-row');
     if (row) { e.preventDefault(); this.activate(row); return; }
     const go = t.closest('[data-qs-go]');
