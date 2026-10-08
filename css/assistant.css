@@ -70,7 +70,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 10px;
   height: 38px; padding: 0 var(--space-3);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   font-size: 14px; font-weight: 500; color: var(--text);
@@ -199,7 +199,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-user { display: flex; flex-direction: column; align-items: flex-end; max-width: min(85%, 620px); min-width: 0; }
 .ast-bubble {
   padding: 10px 16px;
-  border-radius: 20px 20px 6px 20px;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-md) var(--radius-lg);
   background: var(--surface-2);
   font-size: 15px; line-height: 24px;
   white-space: pre-wrap; overflow-wrap: anywhere;
@@ -426,7 +426,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-hello { display: flex; flex-direction: column; align-items: center; gap: 28px; }
 .ast-core { position: relative; display: flex; flex-direction: column; align-items: center; max-width: 560px; text-align: center; }
 .ast-empty-mark {
-  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; margin-bottom: 18px;
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md); margin-bottom: 18px;
   background: var(--ink); color: var(--text-inverse);
 }
 .ast-empty-title { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.15; font-weight: 650; letter-spacing: -.035em; text-wrap: balance; }
@@ -547,7 +547,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   background: var(--surface);
 }
 .ast-user-files .ast-file { background: var(--surface); }
-.ast-file-thumb { display: grid; place-items: center; width: 40px; height: 40px; flex: none; overflow: hidden; border-radius: 10px; background: var(--surface-2); }
+.ast-file-thumb { display: grid; place-items: center; width: 40px; height: 40px; flex: none; overflow: hidden; border-radius: var(--radius-md); background: var(--surface-2); }
 [data-theme="dark"] .ast-file-thumb { background: var(--surface-3); }
 .ast-file-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ast-file-ext { font: 700 10.5px/1 var(--font-sans); letter-spacing: .04em; color: var(--text-2); }
@@ -620,7 +620,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-modal-row { display: flex; align-items: center; gap: var(--space-3); width: 100%; padding: var(--space-2); border-radius: var(--radius-sm); text-align: left; }
 .ast-modal-row:hover { background: var(--surface-2); }
 .ast-modal-row.is-loading { opacity: .5; pointer-events: none; }
-.ast-modal-row .ast-file-ext { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--surface-2); }
+.ast-modal-row .ast-file-ext { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: var(--radius-md); background: var(--surface-2); }
 .ast-modal-row-meta { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
 .ast-modal-row-meta strong { font-size: 13.5px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ast-modal-row-meta small { font-size: 12px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1314,7 +1314,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-chat-tool-description { color: var(--text-muted); font-size: .8rem; margin: 6px 0 16px; }
 .ast-chat-tool form { display: grid; gap: 12px; }
 .ast-chat-tool label { display: grid; gap: 6px; font-size: .78rem; font-weight: 500; }
-.ast-chat-tool input, .ast-chat-tool select, .ast-chat-tool textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: var(--surface-secondary, var(--surface)); color: var(--text); border-radius: 9px; padding: 9px 11px; font: inherit; }
+.ast-chat-tool input, .ast-chat-tool select, .ast-chat-tool textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: var(--surface-secondary, var(--surface)); color: var(--text); border-radius: var(--radius-md); padding: 9px 11px; font: inherit; }
 .ast-chat-tool textarea { min-height: 80px; resize: vertical; }
 .ast-chat-tool input:focus-visible, .ast-chat-tool textarea:focus-visible, .ast-chat-tool select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ast-chat-tool .btn { justify-self: start; }
@@ -1326,21 +1326,21 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 /* ---------- KoreLearn banner for study requests ---------- */
 .ast-kl {
   display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 8px 8px 8px 10px;
-  border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: var(--surface);
   box-shadow: 0 10px 26px -20px #00000059; font-size: 13.5px; line-height: 19px;
   animation: ast-card-in .45s var(--ast-glide) both;
 }
-.ast-kl-mark { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--surface-2); color: var(--text); }
+.ast-kl-mark { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: var(--radius-md); background: var(--surface-2); color: var(--text); }
 .ast-kl-text { flex: 1; min-width: 0; color: var(--text-2); }
 .ast-kl-text strong { color: var(--text); font-weight: 600; }
-.ast-kl-link { flex: none; height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: 10px; background: var(--ink); color: var(--text-inverse); font-weight: 500; text-decoration: none; transition: transform .12s ease; }
+.ast-kl-link { flex: none; height: 30px; display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--radius-md); background: var(--ink); color: var(--text-inverse); font-weight: 500; text-decoration: none; transition: transform .12s ease; }
 .ast-kl-link:active { transform: scale(.97); }
-.ast-kl-x { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 9px; color: var(--text-3); }
+.ast-kl-x { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--radius-md); color: var(--text-3); }
 .ast-kl-x:hover { background: var(--tint); color: var(--text); }
 @container astcol (max-width: 520px) { .ast-kl { flex-wrap: wrap; } .ast-kl-text { flex-basis: calc(100% - 80px); } }
 
 /* What the Assistant learned about the person from a turn */
-.ast-learned { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 10px; width: fit-content; max-width: 100%; border-radius: 12px; background: color-mix(in srgb, var(--text-1, currentColor) 5%, transparent); color: var(--text-2); font-size: 12.5px; line-height: 1.35; animation: ast-learned-in 320ms var(--ease-out, ease) both; transition: opacity 200ms ease, transform 200ms ease; }
+.ast-learned { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 10px; width: fit-content; max-width: 100%; border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1, currentColor) 5%, transparent); color: var(--text-2); font-size: 12.5px; line-height: 1.35; animation: ast-learned-in 320ms var(--ease-out, ease) both; transition: opacity 200ms ease, transform 200ms ease; }
 .ast-learned svg { width: 15px; height: 15px; flex: none; opacity: .7; }
 .ast-learned span { min-width: 0; overflow-wrap: anywhere; }
 .ast-learned strong { font-weight: 600; color: var(--text-1); margin-right: 4px; }
@@ -1385,7 +1385,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 @media (prefers-reduced-motion: reduce) { .ast-activity-body, .ast-turn-ai.is-live .ast-activity { animation: none; } }
 
 /* ---------- The live browser (js/lib/assistant/live-browser-card.js) ---------- */
-.lb-card { margin: 10px 0; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-1); max-width: 760px; transition: box-shadow .3s ease, border-color .3s ease; }
+.lb-card { margin: 10px 0; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); overflow: hidden; box-shadow: var(--shadow-1); max-width: 760px; transition: box-shadow .3s ease, border-color .3s ease; }
 .lb-card.is-live { border-color: var(--line-strong); box-shadow: var(--shadow-2); }
 .lb-card.is-control { border-color: #2563eb; box-shadow: 0 0 0 3px color-mix(in srgb, #2563eb 22%, transparent), var(--shadow-2); }
 .lb-chrome { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line); }
@@ -1422,7 +1422,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .lb-card.is-ended .lb-actions [data-lb] { display: none; }
 .lb-card.is-folded .lb-stage, .lb-card.is-folded .lb-actions { display: none; }
 .lb-card.is-folded { box-shadow: none; }
-.lb-line { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 7px 11px; border-radius: 12px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; max-width: 760px; }
+.lb-line { display: flex; align-items: center; gap: 8px; margin: 6px 0; padding: 7px 11px; border-radius: var(--radius-md); background: var(--surface-2); color: var(--text-2); font-size: 12.5px; max-width: 760px; }
 .lb-line > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lb-line small { color: var(--text-3); flex: none; }
 .lb-line.is-error { color: var(--danger); }
@@ -1430,3 +1430,12 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 @media (prefers-reduced-motion: reduce) { .lb-card.is-live .lb-status::before { animation: none; } }
 
 .tb-model-picker[hidden]{display:none!important}.tb-model-picker{min-width:0;max-width:190px}.tb-model-select{height:30px;max-width:100%;border:1px solid var(--line);border-radius:var(--radius-control);background:var(--surface);color:var(--text-2);padding:0 8px;font:inherit;font-size:12px;text-overflow:ellipsis}.cpg-model-picker{max-width:none;padding:8px 12px;border-bottom:1px solid var(--line)}.cpg-model-picker .tb-model-select{width:100%}@media(max-width:480px){.ast-bar .tb-model-picker{max-width:135px}}
+
+/* Match Toolbox's softened controls without changing layout or motion. */
+.ast, .ast-pop, .ast-modal-card, .asp {
+  --radius-control: var(--radius-md);
+  --radius-control-lg: var(--radius-lg);
+  --radius-sm: var(--radius-md);
+  --radius-xs: 8px;
+  --radius-control-sm: 8px;
+}
