@@ -1,22 +1,55 @@
 /* ============================================================
    TOOLBOX — Music
-   Sign in to YouTube Music or Spotify and play your
-   own music: search, your playlists, albums and liked songs. What
-   plays keeps playing in the mini player across Toolbox, and the
-   Assistant can play for you ("play Danse Macabre by Saint-Saëns").
+   Your own music from YouTube Music or Spotify, in Toolbox's app
+   frame: a sidebar (your service, Home, Search, your library and
+   what is playing) beside the music itself, shelves of artwork,
+   track lists you can play from any song, and album and playlist
+   pages. On phones the sections become a segmented control and
+   every page is one column. What plays keeps playing in the mini
+   player across Toolbox, and the Assistant can play for you.
    ============================================================ */
 
 import { music, musicConfig, SERVICES, SERVICE_LABEL } from '../lib/music/service.js';
 import { esc } from '../lib/music/util.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
+import { openSettings } from '../lib/settings-ui.js';
+import { icon } from '../lib/icons.js';
 
-const NOTE = {
-  youtube: 'Your playlists and liked songs. Plays in a small video window.',
-  spotify: 'Your playlists, albums and liked songs. Playing needs Premium.',
+const P = {
+  home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
+  playlist: '<path d="M3 6h12M3 12h12M3 18h7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M20 17.5V8l2-1"/>',
+  album: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
+  heart: '<path d="M12 20s-7-4.4-9.2-8.6A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5.4C19 15.6 12 20 12 20z"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  note: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  shuffle: '<path d="M3 7h3.5c3 0 4.5 10 8 10H21"/><path d="M3 17h3.5c1.4 0 2.4-2.1 3.3-4.3M14 9.6c.8-1.5 1.7-2.6 3-2.6H21"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/>',
+  wave: '<path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4"/>',
+  yt: '<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/>',
+  sp: '<circle cx="12" cy="12" r="9"/><path d="M7.5 9.5c3-1 6.5-.7 9 .8M8 12.5c2.5-.7 5.2-.4 7.3.8M8.6 15.4c2-.5 4-.3 5.6.6"/>',
 };
-const LIBRARY_LABEL = { playlists: 'Playlists', albums: 'Albums', songs: 'Liked songs', recent: 'Recently played' };
+const svg = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name]}</svg>`;
+
+const SECTION = {
+  home: { label: 'Home', icon: 'home' },
+  search: { label: 'Search', icon: null },
+  playlists: { label: 'Playlists', icon: 'playlist' },
+  albums: { label: 'Albums', icon: 'album' },
+  songs: { label: 'Liked songs', icon: 'heart' },
+  recent: { label: 'Recently played', icon: 'clock' },
+};
 const KIND_LABEL = { track: 'Song', album: 'Album', playlist: 'Playlist' };
+const SERVICE_MARK = { youtube: 'yt', spotify: 'sp', preview: 'wave' };
+const SERVICE_PERKS = {
+  youtube: ['Your playlists and liked songs', 'Plays free, with a small video window', 'Works with your Google sign-in'],
+  spotify: ['Your playlists, albums and liked songs', 'Recently played and your top songs', 'Playing needs Spotify Premium'],
+};
+const STARTERS = ['Afrobeats', 'Lo-fi beats', 'Classical piano', 'Jazz standards', 'Worship', 'Amapiano', 'Workout', 'Focus'];
+
+const fmt = (ms) => { if (!ms) return ''; const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const art = (item, cls = '') => `<span class="mu-art ${cls}">${svg(item?.kind === 'album' ? 'album' : item?.kind === 'playlist' ? 'playlist' : 'note', 22)}${item?.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 
 let cleanup = [];
 
@@ -24,165 +57,401 @@ export default {
   async render(container) {
     this.destroy();
     const svc = music();
-    const view = { mode: 'loading', service: null, status: null, statuses: {}, config: {}, tab: 'search', kind: 'any', query: '', items: [], detail: null, message: '', busy: false, libraryKind: null };
-    container.innerHTML = '<div class="mu" aria-busy="true"><div class="mu-shell"></div></div>';
-    const shell = container.querySelector('.mu-shell');
-
-    const say = (message) => { view.message = message; paint(); };
-    const safely = async (fn) => {
-      view.busy = true; view.message = ''; paint();
-      try { await fn(); } catch (error) { view.message = error.message || 'Something went wrong.'; }
-      finally { view.busy = false; paint(); }
+    const view = {
+      mode: 'loading', service: null, status: {}, statuses: {}, config: {},
+      section: 'home', query: '', kind: 'any', results: null, lists: {}, detail: null,
+      busy: false, message: '', searchSeq: 0,
     };
+    container.innerHTML = '<div class="mu" aria-busy="true"></div>';
+    const root = container.querySelector('.mu');
+    const p = () => svc.providers[view.service];
+    const canLibrary = () => view.status.connected && !view.status.preview && (p()?.libraryKinds?.length || 0) > 0;
 
+    /* -------- data -------- */
     async function load() {
       view.config = await musicConfig();
       view.statuses = await svc.statuses();
       const picked = await svc.resolve({ preview: false });
       const chosen = getToolSettings('music').service;
       if (picked && (SERVICES.includes(chosen) || picked.status.connected)) {
-        view.service = picked.id; view.status = picked.status; view.mode = 'player';
-        view.libraryKind ||= svc.providers[picked.id].libraryKinds[0] || null;
-      } else view.mode = view.mode === 'preview' ? 'preview' : 'picker';
+        if (view.service !== picked.id) { view.lists = {}; view.results = null; view.detail = null; view.section = 'home'; }
+        view.service = picked.id; view.status = picked.status; view.mode = 'app';
+      } else if (view.mode !== 'app' || view.service !== 'preview') view.mode = 'picker';
+      paint();
+      if (view.mode === 'app') loadHome();
+    }
+
+    async function list(kind) {
+      if (view.lists[kind]) return view.lists[kind];
+      const items = (await svc.library(kind, { service: view.service })).items;
+      view.lists[kind] = items;
+      return items;
+    }
+
+    async function loadHome() {
+      if (!canLibrary()) return;
+      await Promise.all(p().libraryKinds.map(k => list(k).catch(() => (view.lists[k] = []))));
+      if (view.section === 'home' && !view.detail) paint();
+    }
+
+    async function runSearch(query = view.query) {
+      view.query = String(query).trim();
+      view.section = 'search'; view.detail = null;
+      if (!view.query) { view.results = null; paint(); return; }
+      const seq = ++view.searchSeq;
+      view.busy = true; view.message = ''; paint();
+      try {
+        const { items } = await svc.search(view.query, { kind: view.service === 'preview' ? 'track' : view.kind, limit: view.kind === 'any' ? 10 : 20, service: view.service });
+        if (seq !== view.searchSeq) return;
+        view.results = items;
+      } catch (error) { if (seq === view.searchSeq) { view.results = []; view.message = error.message; } }
+      if (seq === view.searchSeq) { view.busy = false; paint(); }
+    }
+
+    async function openSection(section) {
+      view.section = section; view.detail = null; view.message = '';
+      paint();
+      if (!['home', 'search'].includes(section) && !view.lists[section]) {
+        view.busy = true; paint();
+        try { await list(section); } catch (error) { view.message = error.message; view.lists[section] = []; }
+        view.busy = false; paint();
+      }
+      root.querySelector('.mu-main')?.scrollTo?.({ top: 0 });
+    }
+
+    async function openDetail(item) {
+      view.detail = { item, tracks: null, from: view.section };
+      paint();
+      root.querySelector('.mu-main')?.scrollTo?.({ top: 0 });
+      try { view.detail.tracks = await svc.tracks(item); }
+      catch (error) { if (view.detail) view.detail.tracks = []; view.message = error.message; }
       paint();
     }
 
-    /* -------- picker: the three services -------- */
+    const play = async (target) => {
+      try { view.message = ''; await svc.play(target); }
+      catch (error) { view.message = error.message; paint(); }
+    };
+
+    /* -------- pieces -------- */
+    const playingId = () => { const n = svc.now(); return n.playing ? n.item?.id : null; };
+    const contextId = () => svc.now().context?.id || null;
+
+    function trackRows(tracks, { numbered = true, showAlbum = true } = {}) {
+      if (!tracks?.length) return '';
+      const now = playingId();
+      return `<ol class="mu-tracks${showAlbum ? '' : ' no-album'}" role="list">${tracks.map((t, i) => `
+        <li class="mu-track${t.id === now ? ' is-playing' : ''}">
+          <button type="button" class="mu-track-main" data-play-track="${i}" aria-label="Play ${esc(t.title)}">
+            <span class="mu-track-n"><span class="mu-track-i">${t.id === now ? svg('wave', 15) : numbered ? i + 1 : ''}</span><span class="mu-track-go">${icon('play')}</span></span>
+            ${art(t, 'is-sm')}
+            <span class="mu-track-text"><strong>${esc(t.title)}</strong><small>${esc(t.artist || '')}${t.preview ? ' · preview' : ''}</small></span>
+          </button>
+          ${showAlbum ? `<span class="mu-track-album">${esc(t.album || '')}</span>` : ''}
+          <span class="mu-track-time">${fmt(t.duration)}</span>
+        </li>`).join('')}</ol>`;
+    }
+
+    function cards(items, key) {
+      if (!items?.length) return '';
+      const playing = contextId();
+      return `<ul class="mu-cards" role="list">${items.map((it, i) => `
+        <li class="mu-card${it.id === playing ? ' is-current' : ''}">
+          <div class="mu-card-cover">
+            <button type="button" class="mu-card-art" data-open="${i}" data-list="${esc(key)}" tabindex="-1" aria-hidden="true">${art(it, 'is-square')}</button>
+            <button type="button" class="mu-card-play" data-play-card="${i}" data-list="${esc(key)}" aria-label="Play ${esc(it.title)}">${icon('play')}</button>
+          </div>
+          <button type="button" class="mu-card-open" data-open="${i}" data-list="${esc(key)}">
+            <strong>${esc(it.title)}</strong>
+            <small>${esc([it.kind === 'track' ? it.artist : KIND_LABEL[it.kind], it.kind !== 'track' ? it.artist : '', it.count ? `${it.count} songs` : ''].filter(Boolean).join(' · '))}</small>
+          </button>
+        </li>`).join('')}</ul>`;
+    }
+
+    function shelf(title, kind, items) {
+      if (!items?.length) return '';
+      return `<section class="mu-shelf"><header><h3>${esc(title)}</h3>${items.length > 6 ? `<button type="button" class="mu-link" data-section="${kind}">See all</button>` : ''}</header><div class="mu-shelf-row">${cards(items.slice(0, 12), kind)}</div></section>`;
+    }
+
+    const empty = (title, text) => `<div class="mu-empty"><span class="mu-empty-mark">${svg('note', 22)}</span><strong>${esc(title)}</strong><p>${esc(text)}</p></div>`;
+    const starters = () => `<div class="mu-starters">${STARTERS.map(t => `<button type="button" class="mu-chip" data-query="${esc(t)}">${esc(t)}</button>`).join('')}</div>`;
+    const skeleton = (rows = false) => `<div class="mu-skeleton${rows ? ' is-rows' : ''}" aria-hidden="true">${'<i></i>'.repeat(5)}</div>`;
+
+    /* -------- picker -------- */
     function pickerHtml() {
       const signedIn = !!getCurrentUser();
       const google = view.statuses.youtube?.googleEmail;
-      const cards = SERVICES.map(id => {
+      const ready = { youtube: view.config.youtube?.connect || view.config.youtube?.search, spotify: !!view.config.spotify?.clientId };
+      const card = (id) => {
         const s = view.statuses[id] || {};
-        const ready = id === 'youtube' ? (view.config.youtube?.connect || view.config.youtube?.search) : !!view.config.spotify?.clientId;
-        let action = s.connected ? 'Open' : 'Connect';
-        let hint = NOTE[id];
-        if (id === 'youtube' && !s.connected) {
-          if (google && view.config.youtube?.connect) action = `Continue as ${google}`;
-          else if (!signedIn) { action = view.config.youtube?.search ? 'Use without an account' : 'Sign in to Toolbox first'; hint = 'Sign in to Toolbox to bring your playlists and liked songs.'; }
+        const suggested = s.connected || (id === 'youtube' && google);
+        let action = s.connected ? 'Open' : id === 'youtube' && google && view.config.youtube?.connect ? 'Continue with Google' : 'Connect';
+        let note = '';
+        if (id === 'youtube' && !s.connected && !signedIn) {
+          action = view.config.youtube?.search ? 'Start listening' : 'Sign in to Toolbox first';
+          note = 'Sign in to Toolbox later to bring your playlists.';
         }
-        return `<li class="mu-card${s.connected ? ' is-connected' : ''}" data-service="${id}">
-          <span class="mu-card-mark mu-mark-${id}" aria-hidden="true">${SERVICE_LABEL[id].split(' ').map(w => w[0]).join('')}</span>
-          <span class="mu-card-copy"><strong>${SERVICE_LABEL[id]}</strong><small>${esc(s.connected ? `Connected${s.account ? ` as ${s.account}` : ''}` : hint)}</small></span>
-          <button type="button" class="btn ${s.connected ? 'btn-secondary' : 'btn-primary'} btn-sm" data-connect="${id}" ${ready && (signedIn || id !== 'youtube' || view.config.youtube?.search) ? '' : 'disabled'}>${esc(ready ? action : 'Not set up here yet')}</button>
-        </li>`;
-      }).join('');
-      return `<header class="mu-head"><p class="mu-sub">Choose where your music lives. You can switch any time.</p></header>
-        <ul class="mu-cards" role="list">${cards}</ul>
-        <p class="mu-alt"><button type="button" class="mu-link" data-preview>Or play 30-second previews without an account</button></p>`;
-    }
-
-    /* -------- player: search and library -------- */
-    function rowHtml(item, i) {
-      return `<li class="mu-row" data-index="${i}">
-        <button type="button" class="mu-row-main" data-open="${i}" aria-label="${esc(`${item.kind === 'track' ? 'Play' : 'Open'} ${item.title}`)}">
-          <span class="mu-art">${item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</span>
-          <span class="mu-row-text"><strong>${esc(item.title)}</strong><small>${esc([KIND_LABEL[item.kind], item.artist, item.count ? `${item.count} songs` : ''].filter(Boolean).join(' · '))}</small></span>
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm mu-play" data-play="${i}" aria-label="Play ${esc(item.title)}">Play</button>
-      </li>`;
-    }
-
-    function playerHtml() {
-      const id = view.service;
-      const p = svc.providers[id];
-      const preview = id === 'preview';
-      const s = view.status || {};
-      const switcher = SERVICES.filter(x => view.statuses[x]?.connected || x === id).map(x => `<button type="button" role="tab" aria-selected="${x === id}" data-switch="${x}">${SERVICE_LABEL[x]}</button>`).join('');
-      const banner = preview ? '<p class="mu-banner">Previews play 30 seconds of each song. <button type="button" class="mu-link" data-picker>Connect a service</button> for whole songs and your library.</p>'
-        : id === 'youtube' && !s.connected ? `<p class="mu-banner">${getCurrentUser() ? `Bring your playlists and liked songs. <button type="button" class="mu-link" data-connect="youtube">${view.statuses.youtube?.googleEmail ? `Continue as ${esc(view.statuses.youtube.googleEmail)}` : 'Connect YouTube'}</button>` : 'Sign in to Toolbox to bring your playlists and liked songs.'}</p>`
-          : id === 'spotify' && s.premium === false ? '<p class="mu-banner">Your Spotify account is not Premium, so songs cannot play here. Search and your library still work.</p>' : '';
-      const kinds = (preview ? ['track'] : ['any', 'track', 'album', 'playlist']).map(k => `<button type="button" role="radio" aria-checked="${view.kind === k || preview}" data-kind="${k}">${k === 'any' ? 'All' : `${KIND_LABEL[k]}s`}</button>`).join('');
-      const libraryTabs = !preview && s.connected ? p.libraryKinds.map(k => `<button type="button" role="tab" aria-selected="${view.tab === 'library' && view.libraryKind === k}" data-library="${k}">${LIBRARY_LABEL[k]}</button>`).join('') : '';
-      const detail = view.detail;
-      const list = view.items.length ? `<ul class="mu-list" role="list">${view.items.map(rowHtml).join('')}</ul>`
-        : `<p class="mu-empty">${view.busy ? 'Loading…' : view.tab === 'library' ? 'Nothing here yet.' : 'Search for a song, album or playlist.'}</p>`;
-      return `<header class="mu-head mu-head-row">
-          ${preview ? '' : `<div class="mu-switch" role="tablist" aria-label="Service">${switcher}</div>`}
-          <button type="button" class="mu-link mu-change" data-picker>${preview ? 'Services' : 'Change service'}</button>
+        if (id === 'youtube' && google && !s.connected) note = `Ready for ${google}`;
+        if (s.connected) note = `Connected${s.account ? ` as ${s.account}` : ''}`;
+        const usable = ready[id] && (id !== 'youtube' || signedIn || view.config.youtube?.search);
+        return `<article class="mu-service${suggested ? ' is-suggested' : ''}">
+          <div class="mu-service-top"><span class="mu-service-mark">${svg(SERVICE_MARK[id], 24)}</span>${suggested ? `<span class="mu-badge">${s.connected ? 'Connected' : 'Suggested'}</span>` : ''}</div>
+          <h3>${SERVICE_LABEL[id]}</h3>
+          <p class="mu-service-note">${esc(note || (id === 'youtube' ? 'Sign in with your Google account.' : 'Sign in with your Spotify account.'))}</p>
+          <ul>${SERVICE_PERKS[id].map(t => `<li>${icon('check')}<span>${esc(t)}</span></li>`).join('')}</ul>
+          <button type="button" class="btn ${suggested ? 'btn-primary' : 'btn-secondary'} mu-service-go" data-connect="${id}" ${usable && !view.busy ? '' : 'disabled'}>${esc(usable ? action : 'Not set up here yet')}</button>
+        </article>`;
+      };
+      return `<div class="mu-welcome">
+        <header class="mu-welcome-head">
+          <span class="mu-welcome-mark">${svg('note', 24)}</span>
+          <h2>Your music, in Toolbox</h2>
+          <p>Bring your playlists and liked songs, play anything, and let the Assistant put something on for you.</p>
         </header>
-        ${banner}
-        <nav class="mu-tabs" role="tablist"><button type="button" role="tab" aria-selected="${view.tab === 'search'}" data-tab="search">Search</button>${libraryTabs}</nav>
-        ${view.tab === 'search' && !detail ? `<form class="mu-search" role="search"><input type="search" class="tool-input" name="q" placeholder="${preview ? 'Search songs' : 'Songs, albums, artists, playlists'}" value="${esc(view.query)}" autocomplete="off" enterkeyhint="search"><button class="btn btn-primary" type="submit">Search</button></form>
-        <div class="mu-kinds" role="radiogroup" aria-label="Show">${kinds}</div>` : ''}
-        ${detail ? `<div class="mu-detail"><button type="button" class="mu-link" data-back>← Back</button>
-          <div class="mu-detail-head"><span class="mu-art mu-art-lg">${detail.item.artwork ? `<img src="${esc(detail.item.artwork)}" alt="" referrerpolicy="no-referrer">` : ''}</span>
-          <span><small>${KIND_LABEL[detail.item.kind]}</small><strong>${esc(detail.item.title)}</strong><small>${esc(detail.item.artist || '')}</small>
-          <button type="button" class="btn btn-primary btn-sm" data-play-detail>Play</button></span></div></div>` : ''}
-        <p class="mu-message" role="status">${esc(view.message)}</p>
-        ${list}`;
+        <div class="mu-services">${SERVICES.map(card).join('')}</div>
+        <footer class="mu-welcome-foot">
+          <button type="button" class="mu-link" data-preview>Just browsing? Play 30-second previews without an account</button>
+          <span>Your accounts stay yours: Toolbox only reads your library, and the Assistant asks before it looks.</span>
+        </footer>
+        ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
+      </div>`;
+    }
+
+    /* -------- the app -------- */
+    function sidebarHtml() {
+      const id = view.service, s = view.status;
+      const kinds = canLibrary() ? p().libraryKinds : [];
+      const nav = (key) => `<button type="button" class="mu-nav-item${view.section === key && !view.detail ? ' is-active' : ''}" data-section="${key}">${key === 'search' ? icon('search') : svg(SECTION[key].icon, 17)}<span>${SECTION[key].label}</span>${view.lists[key]?.length ? `<small>${view.lists[key].length}</small>` : ''}</button>`;
+      const now = svc.now();
+      const others = SERVICES.filter(x => x !== id && view.statuses[x]?.connected);
+      return `<aside class="mu-side">
+        <div class="mu-account">
+          <span class="mu-account-mark">${svg(SERVICE_MARK[id] || 'note', 20)}</span>
+          <span class="mu-account-text"><strong>${esc(SERVICE_LABEL[id] || 'Music')}</strong><small>${esc(id === 'preview' ? '30-second previews' : s.connected ? (s.account || 'Connected') : 'Search and play')}</small></span>
+          <button type="button" class="mu-icon-btn" data-picker title="Change service" aria-label="Change service">${icon('swap')}</button>
+        </div>
+        ${others.length ? `<div class="mu-switch">${others.map(x => `<button type="button" class="mu-chip" data-switch="${x}">${svg(SERVICE_MARK[x], 14)}<span>Switch to ${SERVICE_LABEL[x]}</span></button>`).join('')}</div>` : ''}
+        <nav class="mu-nav" aria-label="Music">${nav('home')}${nav('search')}</nav>
+        ${kinds.length ? `<p class="mu-nav-label">Your library</p><nav class="mu-nav" aria-label="Your library">${kinds.map(nav).join('')}</nav>` : ''}
+        ${!s.connected && id === 'youtube' && getCurrentUser() ? `<div class="mu-side-card"><strong>Bring your library</strong><p>Your YouTube playlists and liked songs, here and for the Assistant.</p><button type="button" class="btn btn-primary btn-sm" data-connect="youtube">${view.statuses.youtube?.googleEmail ? 'Continue with Google' : 'Connect YouTube'}</button></div>` : ''}
+        ${id === 'preview' ? '<div class="mu-side-card"><strong>Whole songs</strong><p>Connect YouTube Music or Spotify for full songs and your library.</p><button type="button" class="btn btn-primary btn-sm" data-picker>Connect a service</button></div>' : ''}
+        <div class="mu-side-spacer"></div>
+        ${now.item ? `<div class="mu-now">
+          ${art(now.item, 'is-now')}
+          <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
+          <div class="mu-now-controls">
+            <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
+            <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
+            <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
+          </div>
+        </div>` : ''}
+        <button type="button" class="mu-side-prefs" data-prefs>${icon('more')}<span>Music preferences</span></button>
+      </aside>`;
+    }
+
+    function homeHtml() {
+      const id = view.service;
+      if (!canLibrary()) {
+        return `<header class="mu-hero"><h2>${greeting()}</h2><p>${id === 'preview' ? 'Search for any song and hear 30 seconds of it.' : 'Search for a song, an album or an artist, or start with one of these.'}</p></header>
+          <form class="mu-search is-hero" role="search"><span class="mu-search-ico">${icon('search')}</span><input type="search" name="q" placeholder="What do you want to hear?" autocomplete="off" enterkeyhint="search" aria-label="Search music"></form>
+          ${starters()}
+          <div class="mu-hint">${svg('note', 18)}<span>Or ask the Assistant: “play Danse Macabre by Saint-Saëns”, “play some Afrobeats”, “pause”.</span></div>`;
+      }
+      const L = view.lists;
+      const loading = p().libraryKinds.some(k => !L[k]);
+      const liked = L.songs || [];
+      const nothing = !loading && p().libraryKinds.every(k => !L[k]?.length);
+      return `<header class="mu-hero mu-hero-row"><div><h2>${greeting()}</h2><p>From your ${SERVICE_LABEL[id]} library.</p></div>
+          ${liked.length ? `<div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-shuffle-list="songs">${svg('shuffle', 16)} Shuffle liked songs</button></div>` : ''}</header>
+        ${loading && !Object.keys(L).length ? skeleton() : ''}
+        ${shelf('Recently played', 'recent', L.recent)}
+        ${shelf('Your playlists', 'playlists', L.playlists)}
+        ${shelf('Saved albums', 'albums', L.albums)}
+        ${liked.length ? `<section class="mu-shelf"><header><h3>Liked songs</h3>${liked.length > 6 ? '<button type="button" class="mu-link" data-section="songs">See all</button>' : ''}</header>${trackRows(liked.slice(0, 6), { numbered: false })}</section>` : ''}
+        ${nothing ? empty('Your library is empty', `Nothing saved on ${SERVICE_LABEL[id]} yet. Search for something to play.`) : ''}
+        <section class="mu-shelf"><header><h3>Start something</h3></header>${starters()}</section>`;
+    }
+
+    function searchHtml() {
+      const preview = view.service === 'preview';
+      const kinds = (preview ? ['track'] : ['any', 'track', 'album', 'playlist']).map(k => `<button type="button" role="radio" aria-checked="${view.kind === k || preview}" data-kind="${k}">${k === 'any' ? 'All' : `${KIND_LABEL[k]}s`}</button>`).join('');
+      const r = view.results;
+      let body = '';
+      if (view.busy && !r) body = skeleton(true);
+      else if (!r) body = `<div class="mu-search-start"><h3>Browse</h3>${starters()}</div>`;
+      else if (!r.length) body = empty('No matches', `Nothing matched “${view.query}”. Check the spelling or try fewer words.`);
+      else {
+        const tracks = r.filter(i => i.kind === 'track');
+        const lists = r.filter(i => i.kind !== 'track');
+        const top = view.kind === 'any' ? r[0] : null;
+        body = `${top ? `<div class="mu-top">
+            <section class="mu-top-hit"><h3>Top result</h3>
+              <div class="mu-top-card">
+                <button type="button" class="mu-top-open" data-open-result="0">${art(top, 'is-top')}<strong>${esc(top.title)}</strong><small>${esc([KIND_LABEL[top.kind], top.artist].filter(Boolean).join(' · '))}</small></button>
+                <button type="button" class="mu-play-btn is-lg" data-play-result="0" aria-label="Play ${esc(top.title)}">${icon('play')}</button>
+              </div>
+            </section>
+            ${tracks.length ? `<section class="mu-top-songs"><h3>Songs</h3>${trackRows(tracks.slice(0, 5), { numbered: false, showAlbum: false })}</section>` : ''}
+          </div>` : tracks.length ? `<section class="mu-shelf">${trackRows(tracks)}</section>` : ''}
+          ${lists.length ? `<section class="mu-shelf"><header><h3>${view.kind === 'album' ? 'Albums' : view.kind === 'playlist' ? 'Playlists' : 'Albums and playlists'}</h3></header>${cards(lists, 'results-lists')}</section>` : ''}
+          ${top && tracks.length > 5 ? `<section class="mu-shelf"><header><h3>More songs</h3></header>${trackRows(tracks.slice(5), { numbered: false })}</section>` : ''}`;
+      }
+      return `<form class="mu-search" role="search"><span class="mu-search-ico">${icon('search')}</span><input type="search" name="q" placeholder="${preview ? 'Songs and artists' : 'Songs, albums, artists, playlists'}" value="${esc(view.query)}" autocomplete="off" enterkeyhint="search" aria-label="Search music">${view.query ? `<button type="button" class="mu-icon-btn" data-clear aria-label="Clear search">${icon('x')}</button>` : ''}</form>
+        <div class="mu-kinds" role="radiogroup" aria-label="Show">${kinds}</div>
+        ${body}`;
+    }
+
+    function libraryHtml(kind) {
+      const items = view.lists[kind];
+      const tracks = kind === 'songs' || kind === 'recent';
+      if (!items) return `<header class="mu-hero is-compact"><h2>${SECTION[kind].label}</h2></header>${skeleton(tracks)}`;
+      return `<header class="mu-hero is-compact mu-hero-row"><div><h2>${SECTION[kind].label}</h2><p>${items.length} ${tracks ? (items.length === 1 ? 'song' : 'songs') : kind}</p></div>
+          ${tracks && items.length ? `<div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-play-list="${kind}">${icon('play')} Play</button><button type="button" class="btn btn-secondary" data-shuffle-list="${kind}">${svg('shuffle', 15)} Shuffle</button></div>` : ''}</header>
+        ${!items.length ? empty(`No ${SECTION[kind].label.toLowerCase()} yet`, kind === 'albums' && view.service === 'youtube' ? 'YouTube does not share saved albums with other apps. Your playlists and liked songs are here.' : 'Anything you save on your music service appears here.') : tracks ? trackRows(items) : cards(items, kind)}`;
+    }
+
+    function detailHtml() {
+      const { item, tracks, from } = view.detail;
+      const total = (tracks || []).reduce((n, t) => n + (t.duration || 0), 0);
+      const count = tracks ? tracks.length : item.count;
+      return `<button type="button" class="mu-back" data-back>${icon('chevron-left')}<span>${from === 'search' ? 'Search' : SECTION[from]?.label || 'Back'}</span></button>
+        <header class="mu-detail">
+          ${art(item, 'is-cover')}
+          <div class="mu-detail-text">
+            <small>${KIND_LABEL[item.kind]}</small>
+            <h2>${esc(item.title)}</h2>
+            <p>${esc([item.artist, count ? `${count} songs` : '', total ? `${Math.max(1, Math.round(total / 60000))} min` : ''].filter(Boolean).join(' · '))}</p>
+            <div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-play-detail>${icon('play')} Play</button><button type="button" class="btn btn-secondary" data-shuffle-detail ${tracks?.length > 1 ? '' : 'disabled'}>${svg('shuffle', 15)} Shuffle</button></div>
+          </div>
+        </header>
+        ${tracks ? (tracks.length ? trackRows(tracks, { showAlbum: item.kind !== 'album' }) : empty('Nothing to play', 'This list is empty or private.')) : skeleton(true)}`;
+    }
+
+    function banner() {
+      const id = view.service, s = view.status;
+      if (id === 'spotify' && s.premium === false) return '<p class="mu-banner">Your Spotify account is not Premium, so songs cannot play here. Search and your library still work.</p>';
+      return '';
+    }
+
+    function appHtml() {
+      const kinds = canLibrary() ? p().libraryKinds : [];
+      const inLibrary = kinds.includes(view.section);
+      const seg = (key, label, on) => `<button type="button" role="tab" aria-selected="${on}" data-section="${key}">${label}</button>`;
+      const mobileTabs = `<nav class="mu-segments" role="tablist" aria-label="Music">
+          ${seg('home', 'Home', view.section === 'home' && !view.detail)}${seg('search', 'Search', view.section === 'search' && !view.detail)}${kinds.length ? seg(inLibrary ? view.section : kinds[0], 'Library', inLibrary && !view.detail) : ''}</nav>
+        ${inLibrary && !view.detail ? `<div class="mu-lib-chips">${kinds.map(k => `<button type="button" class="mu-chip${view.section === k ? ' is-on' : ''}" data-section="${k}">${SECTION[k].label}</button>`).join('')}</div>` : ''}`;
+      const main = view.detail ? detailHtml() : view.section === 'search' ? searchHtml() : view.section === 'home' ? homeHtml() : libraryHtml(view.section);
+      return `<div class="mu-frame">
+        ${sidebarHtml()}
+        <main class="mu-main">
+          <div class="mu-mobile-bar">
+            <button type="button" class="mu-account-pill" data-picker>${svg(SERVICE_MARK[view.service] || 'note', 16)}<span>${esc(SERVICE_LABEL[view.service])}</span>${icon('chevron-down')}</button>
+            <button type="button" class="mu-icon-btn" data-prefs aria-label="Music preferences">${icon('more')}</button>
+          </div>
+          ${mobileTabs}
+          ${banner()}
+          ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
+          <div class="mu-page">${main}</div>
+        </main>
+      </div>`;
     }
 
     function paint() {
-      const root = container.querySelector('.mu');
-      if (!root) return;
       root.setAttribute('aria-busy', String(view.busy || view.mode === 'loading'));
-      const focus = document.activeElement?.name === 'q' ? document.activeElement.selectionStart : null;
-      shell.innerHTML = view.mode === 'loading' ? '<p class="mu-empty">Loading Music…</p>' : view.mode === 'picker' ? pickerHtml() : playerHtml();
-      if (view.mode === 'picker') shell.insertAdjacentHTML('beforeend', `<p class="mu-message" role="status">${esc(view.message)}</p>`);
-      if (focus != null) { const q = shell.querySelector('input[name="q"]'); q?.focus(); q?.setSelectionRange(focus, focus); }
+      root.dataset.mode = view.mode;
+      const active = document.activeElement;
+      const typing = active?.name === 'q' && root.contains(active) ? active.selectionStart : null;
+      const scroll = root.querySelector('.mu-main')?.scrollTop || 0;
+      root.innerHTML = view.mode === 'loading' ? `<div class="mu-frame is-loading">${skeleton()}</div>`
+        : view.mode === 'picker' ? pickerHtml() : appHtml();
+      const main = root.querySelector('.mu-main');
+      if (main) main.scrollTop = scroll;
+      if (typing != null) { const q = root.querySelector('input[name="q"]'); q?.focus(); q?.setSelectionRange(typing, typing); }
     }
 
-    async function runSearch() {
-      if (!view.query.trim()) return;
-      view.detail = null;
-      await safely(async () => {
-        const { items } = await svc.search(view.query, { kind: view.service === 'preview' ? 'track' : view.kind, limit: 12, service: view.service });
-        view.items = items;
-        if (!items.length) view.message = `Nothing matched "${view.query}".`;
-      });
-    }
+    /* -------- events -------- */
+    const listFor = (key) => key === 'results-lists' ? (view.results || []).filter(i => i.kind !== 'track') : view.lists[key] || [];
+    const visibleTracks = () => {
+      if (view.detail) return view.detail.tracks || [];
+      if (view.section === 'search') return (view.results || []).filter(i => i.kind === 'track');
+      if (view.section === 'home') return (view.lists.songs || []).slice(0, 6);
+      return view.lists[view.section] || [];
+    };
 
-    async function openLibrary(kind) {
-      view.tab = 'library'; view.libraryKind = kind; view.detail = null; view.items = [];
-      await safely(async () => { view.items = (await svc.library(kind, { service: view.service })).items; });
-    }
-
-    async function play(target) {
-      await safely(async () => { await svc.play(target); });
-    }
-
-    shell.addEventListener('submit', (e) => {
-      e.preventDefault();
-      view.query = new FormData(e.target).get('q') || '';
-      runSearch();
+    let typingTimer = 0;
+    root.addEventListener('input', (e) => {
+      if (e.target.name !== 'q') return;
+      clearTimeout(typingTimer);
+      // Searches cost quota: wait for a pause in typing.
+      const value = e.target.value;
+      typingTimer = setTimeout(() => runSearch(value), 500);
     });
-    shell.addEventListener('click', async (e) => {
+    root.addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(typingTimer); runSearch(new FormData(e.target).get('q') || ''); });
+    root.addEventListener('click', async (e) => {
       const t = e.target.closest('button');
-      if (!t) return;
+      if (!t || t.disabled) return;
       const d = t.dataset;
       if (d.connect) {
         const id = d.connect;
-        const s = view.statuses[id] || {};
-        if (s.connected) { await svc.choose(id); await load(); return; }
+        if (view.statuses[id]?.connected) { await svc.choose(id); await load(); return; }
         if (id === 'youtube' && !getCurrentUser()) { await svc.choose('youtube'); await load(); return; }
-        await safely(async () => { await svc.connect(id); });
+        view.busy = true; view.message = ''; paint();
+        try { await svc.connect(id); } catch (error) { view.message = error.message; }
+        view.busy = false;
         await load();
         return;
       }
-      if (d.preview != null) { view.mode = 'player'; view.service = 'preview'; view.status = { connected: true, preview: true }; view.items = []; view.tab = 'search'; paint(); return; }
+      if (d.preview != null) { view.mode = 'app'; view.service = 'preview'; view.status = { connected: true, preview: true }; view.lists = {}; view.section = 'home'; view.results = null; view.detail = null; paint(); return; }
       if (d.picker != null) { view.mode = 'picker'; view.message = ''; view.statuses = await svc.statuses(); paint(); return; }
-      if (d.switch) { await svc.choose(d.switch); view.items = []; view.detail = null; view.tab = 'search'; view.libraryKind = null; await load(); return; }
-      if (d.tab) { view.tab = 'search'; view.detail = null; view.items = []; paint(); return; }
-      if (d.library) { openLibrary(d.library); return; }
-      if (d.kind) { view.kind = d.kind; paint(); if (view.query) runSearch(); return; }
-      if (d.back != null) { const back = view.detail?.back || []; view.detail = null; view.items = back; paint(); return; }
+      if (d.prefs != null) { openSettings('tool:music'); return; }
+      if (d.switch) { await svc.choose(d.switch); await load(); return; }
+      if (d.section) {
+        if (d.section === 'search') { view.section = 'search'; view.detail = null; paint(); root.querySelector('.mu-page input[name="q"]')?.focus(); }
+        else openSection(d.section);
+        return;
+      }
+      if (d.query) { runSearch(d.query); return; }
+      if (d.clear != null) { view.query = ''; view.results = null; paint(); root.querySelector('input[name="q"]')?.focus(); return; }
+      if (d.kind) { view.kind = d.kind; if (view.query) runSearch(); else paint(); return; }
+      if (d.back != null) { const from = view.detail?.from || 'home'; view.detail = null; view.section = from; view.message = ''; paint(); return; }
+      if (d.control) { try { await svc.control(d.control); } catch (error) { view.message = error.message; paint(); } return; }
       if (d.playDetail != null && view.detail) { play(view.detail.item); return; }
-      const index = d.play ?? d.open;
-      if (index != null) {
-        const item = view.items[Number(index)];
+      if (d.shuffleDetail != null && view.detail?.tracks?.length) { play(shuffle(view.detail.tracks)); return; }
+      if (d.playList) { const l = view.lists[d.playList] || []; if (l.length) play(l); return; }
+      if (d.shuffleList) { const l = view.lists[d.shuffleList] || await list(d.shuffleList).catch(() => []); if (l.length) play(shuffle(l)); return; }
+      if (d.playTrack != null) {
+        // A song plays with what follows it in the list, like any music app.
+        const tracks = visibleTracks();
+        const i = Number(d.playTrack);
+        play(tracks.length > 1 ? tracks.slice(i) : tracks[i]);
+        return;
+      }
+      if (d.openResult != null || d.playResult != null) {
+        const item = view.results?.[Number(d.openResult ?? d.playResult)];
         if (!item) return;
-        if (d.play != null || item.kind === 'track') {
-          // A song from a list plays with what follows it, like any music app.
-          play(item.kind === 'track' && view.detail ? view.items.slice(Number(index)) : item);
-          return;
-        }
-        const back = view.items;
-        await safely(async () => { view.items = await svc.tracks(item); view.detail = { item, back }; });
+        if (d.playResult != null || item.kind === 'track') play(item); else openDetail(item);
+        return;
+      }
+      if (d.open != null || d.playCard != null) {
+        const items = listFor(d.list);
+        const item = items[Number(d.open ?? d.playCard)];
+        if (!item) return;
+        if (item.kind === 'track') { const tracks = items.filter(x => x.kind === 'track'); play(tracks.slice(tracks.indexOf(item))); }
+        else if (d.playCard != null) play(item);
+        else openDetail(item);
       }
     });
 
-    cleanup.push(onToolSettings('music', () => { if (view.mode !== 'loading') load(); }));
-    try { await load(); } catch (error) { view.mode = 'picker'; say(error.message); }
+    // Highlights follow the player: the playing song, its album or playlist, the sidebar card.
+    let last = '';
+    cleanup.push(svc.onChange((now) => {
+      const sig = `${now.provider}|${now.item?.id}|${now.playing}|${now.context?.id}`;
+      if (sig === last || view.mode !== 'app') return;
+      last = sig;
+      if (document.activeElement?.name !== 'q' || !root.contains(document.activeElement)) paint();
+    }));
+    cleanup.push(onToolSettings('music', (_settings, key) => { if (key === 'service' || key === null) load(); }));
+    try { await load(); } catch (error) { view.mode = 'picker'; view.message = error.message; paint(); }
   },
 
   destroy() { cleanup.forEach(fn => { try { fn(); } catch { /* gone */ } }); cleanup = []; },
