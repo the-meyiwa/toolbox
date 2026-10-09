@@ -1,6 +1,6 @@
 /* ============================================================
    TOOLBOX — Music
-   Sign in to YouTube Music, Spotify or Apple Music and play your
+   Sign in to YouTube Music or Spotify and play your
    own music: search, your playlists, albums and liked songs. What
    plays keeps playing in the mini player across Toolbox, and the
    Assistant can play for you ("play Danse Macabre by Saint-Saëns").
@@ -14,7 +14,6 @@ import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 const NOTE = {
   youtube: 'Your playlists and liked songs. Plays in a small video window.',
   spotify: 'Your playlists, albums and liked songs. Playing needs Premium.',
-  apple: 'Your library and Apple\'s picks. Full songs need a subscription.',
 };
 const LIBRARY_LABEL = { playlists: 'Playlists', albums: 'Albums', songs: 'Liked songs', recent: 'Recently played' };
 const KIND_LABEL = { track: 'Song', album: 'Album', playlist: 'Playlist' };
@@ -54,7 +53,7 @@ export default {
       const google = view.statuses.youtube?.googleEmail;
       const cards = SERVICES.map(id => {
         const s = view.statuses[id] || {};
-        const ready = id === 'youtube' ? (view.config.youtube?.connect || view.config.youtube?.search) : id === 'spotify' ? !!view.config.spotify?.clientId : !!view.config.apple?.ready;
+        const ready = id === 'youtube' ? (view.config.youtube?.connect || view.config.youtube?.search) : !!view.config.spotify?.clientId;
         let action = s.connected ? 'Open' : 'Connect';
         let hint = NOTE[id];
         if (id === 'youtube' && !s.connected) {
@@ -141,9 +140,6 @@ export default {
     async function play(target) {
       await safely(async () => { await svc.play(target); });
     }
-
-    const warm = (e) => { if (e.target.closest?.('[data-connect="apple"]')) svc.providers.apple.warm?.(); };
-    for (const type of ['pointerover', 'focusin', 'touchstart']) shell.addEventListener(type, warm, { passive: true });
 
     shell.addEventListener('submit', (e) => {
       e.preventDefault();

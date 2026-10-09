@@ -78,7 +78,7 @@ const PAGES = [
   { id: 'tools', title: 'Tools', hint: 'Chess, Device Comparisons, Notes and more', group: 'Apps' },
   { id: 'assistant', title: 'Assistant', hint: 'Usage, sync and what it remembers', group: 'Apps' },
   { id: 'mail', title: 'Mail', hint: 'Connected Gmail and Microsoft accounts', group: 'Apps' },
-  { id: 'music', title: 'Music', hint: 'YouTube Music, Spotify and Apple Music', group: 'Apps' },
+  { id: 'music', title: 'Music', hint: 'YouTube Music and Spotify', group: 'Apps' },
   { id: 'support', title: 'Support Toolbox', hint: 'Help fund independent development', group: 'Toolbox' },
 ];
 const PAGE_BY_ID = new Map(PAGES.map(p => [p.id, p]));

@@ -1,6 +1,6 @@
 /* ============================================================
    TOOLBOX — Settings → Music
-   Connect or disconnect YouTube Music, Spotify and Apple Music, and
+   Connect or disconnect YouTube Music and Spotify, and
    see what the Assistant may do. Playback preferences live in
    Preferences → Tools → Music.
    ============================================================ */
@@ -21,7 +21,7 @@ export function createMusicSetupUI() {
     const prefs = getToolSettings('music');
     const rows = SERVICES.map(id => {
       const s = statuses[id] || {};
-      const ready = id === 'youtube' ? config.youtube?.connect : id === 'spotify' ? !!config.spotify?.clientId : !!config.apple?.ready;
+      const ready = id === 'youtube' ? config.youtube?.connect : !!config.spotify?.clientId;
       const needsSignIn = id === 'youtube' && !getCurrentUser();
       const detail = s.connected ? `Connected${s.account ? ` as ${s.account}` : ''}${id === 'spotify' && s.premium === false ? ' · playing needs Premium' : ''}`
         : !ready ? 'Not set up on this Toolbox yet'
@@ -51,8 +51,6 @@ export function createMusicSetupUI() {
     busy = '';
     paint();
   });
-  const warm = (e) => { if (e.target.closest?.('[data-connect="apple"]')) music().providers.apple.warm?.(); };
-  for (const type of ['pointerover', 'focusin', 'touchstart']) root.addEventListener(type, warm, { passive: true });
   root.addEventListener('change', (e) => {
     if (e.target.id === 'pref-music-library') setToolSetting('music', 'assistantLibrary', e.target.checked);
   });

@@ -237,7 +237,7 @@ export const TOOL_SETTINGS = {
         hint: 'Connect or disconnect accounts in Settings → Music.',
         fields: [
           { key: 'service', label: 'Play music from', help: 'Automatic uses whichever service you connected; YouTube Music when you signed in with Google.', type: 'segmented', default: 'auto',
-            options: [opt('auto', 'Automatic'), opt('youtube', 'YouTube Music'), opt('spotify', 'Spotify'), opt('apple', 'Apple Music')] },
+            options: [opt('auto', 'Automatic'), opt('youtube', 'YouTube Music'), opt('spotify', 'Spotify')] },
           { key: 'previews', label: '30-second previews', help: 'Play previews when no service is connected.', type: 'toggle', default: true },
         ],
       },

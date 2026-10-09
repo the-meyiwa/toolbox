@@ -2,8 +2,8 @@
    TOOLBOX — Music
 
    One player for the Music tool, the mini player and the Assistant,
-   over three services the person signs in to (YouTube Music, Spotify,
-   Apple Music) and 30-second previews before they do.
+   over the two services the person signs in to (YouTube Music and
+   Spotify) and 30-second previews before they do.
 
    Which service plays: the one chosen in Music (Preferences → Tools →
    Music), if it can play; otherwise any connected one; otherwise
@@ -18,13 +18,12 @@
 import { getCurrentUser, onAuthChange } from '../supabase.js';
 import { getToolSettings, setToolSetting } from '../tool-settings.js';
 import { createSpotify } from './spotify.js';
-import { createApple } from './apple.js';
 import { createYouTube } from './youtube.js';
 import { createPreview } from './preview.js';
 import { MusicError, matchScore } from './util.js';
 
-export const SERVICES = ['youtube', 'spotify', 'apple'];
-export const SERVICE_LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', apple: 'Apple Music', preview: 'Previews' };
+export const SERVICES = ['youtube', 'spotify'];
+export const SERVICE_LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', preview: 'Previews' };
 
 let configJob = null;
 export function musicConfig({ fetcher = (...a) => fetch(...a) } = {}) {
@@ -42,7 +41,6 @@ export function createMusicService({ providers, settings = () => getToolSettings
   providers ||= {
     youtube: createYouTube({ getHost: () => dockHost.then(fn => fn()) }),
     spotify: createSpotify({ getConfig: config }),
-    apple: createApple(),
     preview: createPreview(),
   };
   let currentId = null;
@@ -92,7 +90,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   async function choose(id) {
-    if (!SERVICES.includes(id)) throw new MusicError('Choose YouTube Music, Spotify or Apple Music.');
+    if (!SERVICES.includes(id)) throw new MusicError('Choose YouTube Music or Spotify.');
     setSetting('service', id);
   }
 
@@ -215,9 +213,8 @@ export function music() {
   onAuthChange(() => {
     const id = getCurrentUser()?.id || null;
     if (id === lastUser) return;
-    // Another person's music must not keep playing, and Apple's sign-in is per browser, not per account.
+    // Another person's music must not keep playing.
     shared.reset();
-    if (lastUser) shared.providers.apple.forget?.();
     lastUser = id;
   });
   import('./dock.js').then(m => m.mountMusicDock(shared)).catch(() => {});

@@ -1284,10 +1284,10 @@ export const TOOLS = [
   {
     id: 'music',
     name: 'Music',
-    description: 'Play your own music from YouTube Music, Spotify or Apple Music: search, your playlists, albums and liked songs',
+    description: 'Play your own music from YouTube Music or Spotify: search, your playlists, albums and liked songs',
     category: 'music',
-    keywords: ['music', 'player', 'songs', 'song', 'album', 'albums', 'playlist', 'playlists', 'liked songs', 'listen', 'play', 'track', 'artist', 'youtube music', 'yt music', 'spotify', 'apple music', 'itunes', 'stream', 'streaming'],
-    synonyms: ['music player', 'song search', 'Spotify Player', 'YouTube Music', 'Apple Music'],
+    keywords: ['music', 'player', 'songs', 'song', 'album', 'albums', 'playlist', 'playlists', 'liked songs', 'listen', 'play', 'track', 'artist', 'youtube music', 'yt music', 'spotify', 'stream', 'streaming'],
+    synonyms: ['music player', 'song search', 'Spotify Player', 'YouTube Music'],
     intents: ['play music', 'play a song', 'play an album', 'play my playlist', 'search for a song', 'listen to music'],
     related: ['sound-effects', 'music-theory-library'],
     offline: false,

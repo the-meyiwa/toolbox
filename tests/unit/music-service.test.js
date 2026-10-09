@@ -11,7 +11,6 @@ setupDOMEnvironment();
 const { createMusicService } = await import('../../js/lib/music/service.js');
 const { matchScore } = await import('../../js/lib/music/util.js');
 const { mapSpotify } = await import('../../js/lib/music/spotify.js');
-const { mapApple } = await import('../../js/lib/music/apple.js');
 const { mapPreview } = await import('../../js/lib/music/preview.js');
 
 const track = (provider, title, artist, extra = {}) => ({ provider, kind: 'track', id: `${provider}:${title}`, uri: `${provider}:${title}`, title, artist, ...extra });
@@ -35,10 +34,10 @@ function fakeProvider(id, { connected = false, catalog = [], library = {}, sugge
   return p;
 }
 
-function setup({ youtube = {}, spotify = {}, apple = {}, prefs = {}, config = { youtube: { search: true } }, signedIn = true } = {}) {
+function setup({ youtube = {}, spotify = {}, prefs = {}, config = { youtube: { search: true } }, signedIn = true } = {}) {
   const settings = { service: 'auto', previews: true, assistantPlay: true, assistantLibrary: false, ...prefs };
   const providers = {
-    youtube: fakeProvider('youtube', youtube), spotify: fakeProvider('spotify', spotify), apple: fakeProvider('apple', apple),
+    youtube: fakeProvider('youtube', youtube), spotify: fakeProvider('spotify', spotify),
     preview: fakeProvider('preview', { connected: true, catalog: [track('preview', 'Danse Macabre', 'Saint-Saëns', { preview: true })] }),
   };
   const svc = createMusicService({ providers, settings: () => settings, setSetting: (k, v) => { settings[k] = v; }, config: async () => config, user: () => (signedIn ? { id: 'u1' } : null) });
@@ -54,9 +53,9 @@ test('A Google sign-in starts on YouTube Music without choosing', async () => {
 });
 
 test('The chosen service plays; otherwise a connected one; otherwise previews', async () => {
-  assert.equal((await setup({ spotify: { connected: true }, apple: { connected: true }, prefs: { service: 'apple' } }).svc.resolve()).id, 'apple');
-  const fallback = await setup({ spotify: { connected: true }, prefs: { service: 'apple' } }).svc.resolve();
-  assert.deepEqual([fallback.id, fallback.instead], ['spotify', 'apple']);
+  assert.equal((await setup({ spotify: { connected: true }, prefs: { service: 'spotify' } }).svc.resolve()).id, 'spotify');
+  const fallback = await setup({ spotify: { connected: true }, prefs: { service: 'youtube' }, config: {} }).svc.resolve();
+  assert.deepEqual([fallback.id, fallback.instead], ['spotify', 'youtube']);
   assert.equal((await setup({ config: {} }).svc.resolve()).id, 'preview');
   assert.equal(await setup({ config: {}, prefs: { previews: false } }).svc.resolve(), null);
 });
@@ -97,10 +96,10 @@ test('The best word match wins, accents and catalogue numbers aside', async () =
 });
 
 test('Only one service plays at a time', async () => {
-  const { svc, providers } = setup({ spotify: { connected: true }, apple: { connected: true } });
-  await svc.play(track('apple', 'A', 'x'));
+  const { svc, providers } = setup({ spotify: { connected: true } });
+  await svc.play(track('youtube', 'A', 'x'));
   await svc.play(track('spotify', 'B', 'y'));
-  assert.ok(providers.apple.stopped >= 1);
+  assert.ok(providers.youtube.stopped >= 1);
   assert.equal(svc.now().provider, 'spotify');
   await assert.rejects(setup().svc.control('pause'), e => e.code === 'idle');
 });
@@ -108,8 +107,6 @@ test('Only one service plays at a time', async () => {
 test('Each service maps to the same item shape', () => {
   const s = mapSpotify({ type: 'album', id: 'al1', uri: 'spotify:album:al1', name: 'Carnival of the Animals', artists: [{ name: 'Saint-Saëns' }], images: [{ url: 'big', width: 640 }, { url: 'small', width: 64 }], total_tracks: 14 });
   assert.deepEqual([s.kind, s.title, s.artist, s.artwork, s.count], ['album', 'Carnival of the Animals', 'Saint-Saëns', 'big', 14]);
-  const a = mapApple({ id: 'p.123', type: 'library-playlists', attributes: { name: 'Chill', curatorName: 'Me', artwork: { url: 'https://img/{w}x{h}bb.{f}' } } });
-  assert.deepEqual([a.kind, a.library, a.artwork], ['playlist', true, 'https://img/300x300bb.jpg']);
   const p = mapPreview({ trackId: 7, trackName: 'Danse Macabre', artistName: 'Saint-Saëns', previewUrl: 'https://audio/p.m4a', artworkUrl100: 'https://img/100x100bb.jpg' });
   assert.deepEqual([p.provider, p.preview, p.artwork], ['preview', true, 'https://img/300x300bb.jpg']);
   assert.equal(mapPreview({ trackId: 8 }), null);   // nothing to play

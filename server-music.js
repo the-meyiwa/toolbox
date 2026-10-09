@@ -1,11 +1,9 @@
 /* ============================================================
    Toolbox Music API — /api/music/*
 
-   Spotify and Apple Music sign in inside the browser (PKCE and
-   MusicKit); the server only hands out what they need and keeps
-   no tokens for them:
+   Spotify signs in inside the browser (PKCE); the server keeps no
+   tokens for it and only says whether it is set up:
      GET  config                 which services this deployment offers
-     GET  apple/token            Apple Music developer token (ES256 JWT)
 
    YouTube Music has no public API, so it runs on the YouTube Data
    API: the person's own playlists and liked songs with their consent
@@ -74,17 +72,6 @@ export function rankTracks(items) {
   return items.map((item, i) => ({ item, i })).sort((a, b) => (b.item.topic - a.item.topic) || (a.i - b.i)).map(x => x.item);
 }
 
-/* ---------------- Apple Music developer token ---------------- */
-
-export function signAppleToken({ teamId, keyId, privateKey, origins = [], now = Date.now(), ttlSeconds = 12 * 3600 }) {
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const iat = Math.floor(now / 1000);
-  const body = `${b64({ alg: 'ES256', kid: keyId })}.${b64({ iss: teamId, iat, exp: iat + ttlSeconds, ...(origins.length ? { origin: origins } : {}) })}`;
-  const key = String(privateKey).replace(/\\n/g, '\n');
-  const signature = crypto.sign('sha256', Buffer.from(body), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-  return { token: `${body}.${signature}`, expiresAt: (iat + ttlSeconds) * 1000 };
-}
-
 /* ---------------- account store ---------------- */
 
 const aadFor = (userId) => `music:${userId}:youtube`;
@@ -137,7 +124,6 @@ function makeStore(env, fetcher) {
 export function createMusicService({ env = process.env, fetcher = (...a) => fetch(...a), store, now = Date.now } = {}) {
   store ||= makeStore(env, fetcher);
   const googleReady = () => Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-  const appleReady = () => Boolean(env.APPLE_MUSIC_TEAM_ID && env.APPLE_MUSIC_KEY_ID && env.APPLE_MUSIC_PRIVATE_KEY);
   const stateSecret = () => env.MUSIC_OAUTH_STATE_SECRET || env.MAIL_OAUTH_STATE_SECRET || env.GOOGLE_CLIENT_SECRET || '';
 
   /* Signed-in Toolbox user, with the Google address they signed in with (if any). */
@@ -162,17 +148,6 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
     if (authCache.size > 500) authCache.clear();
     authCache.set(cacheKey, { user, until: now() + 60_000 });
     return user;
-  }
-
-  /* Apple's developer token is the same for everyone, so one is signed and reused. */
-  let apple = null;
-  function appleToken() {
-    if (!appleReady()) throw new MusicError('Apple Music is not set up on this deployment.', 503);
-    if (!apple || apple.expiresAt - now() < 3600_000) {
-      const origins = (env.APPLE_MUSIC_ORIGINS || env.TOOLBOX_ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
-      apple = signAppleToken({ teamId: env.APPLE_MUSIC_TEAM_ID, keyId: env.APPLE_MUSIC_KEY_ID, privateKey: env.APPLE_MUSIC_PRIVATE_KEY, origins, now: now() });
-    }
-    return apple;
   }
 
   /* -------- YouTube tokens -------- */
@@ -340,11 +315,10 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
 
   const config = () => ({
     spotify: { clientId: /^[a-f0-9]{32}$/i.test(env.SPOTIFY_CLIENT_ID || '') ? env.SPOTIFY_CLIENT_ID : null },
-    apple: { ready: appleReady() },
     youtube: { search: Boolean(env.YOUTUBE_API_KEY || googleReady()), connect: googleReady() },
   });
 
-  return { config, userOf, appleToken, search, library, playlist, oauthInit, oauthCallback, disconnect, store };
+  return { config, userOf, search, library, playlist, oauthInit, oauthCallback, disconnect, store };
 }
 
 /* ---------------- HTTP ---------------- */
@@ -361,13 +335,6 @@ export async function handleMusic(request, response, url, service = (shared ||= 
   const method = request.method;
   try {
     if (route === 'config' && method === 'GET') { sendJson(response, 200, { success: true, ...service.config() }); return true; }
-    if (route === 'apple/token' && method === 'GET') {
-      const origin = request.headers.origin || '';
-      if (origin && !isAllowedRequestOrigin(origin, request)) throw new MusicError('Apple Music works from Toolbox itself.', 403);
-      const { token, expiresAt } = service.appleToken();
-      sendJson(response, 200, { success: true, token, expiresAt });
-      return true;
-    }
     if (route === 'youtube/oauth/callback' && method === 'GET') { await service.oauthCallback(request, response, url); return true; }
 
     const user = await service.userOf(request).catch(() => null);

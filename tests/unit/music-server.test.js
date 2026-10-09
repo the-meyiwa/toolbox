@@ -1,12 +1,11 @@
 /* ============================================================
-   Music API: Apple developer tokens, YouTube Music mapping,
+   Music API: YouTube Music mapping,
    quota-saving search, consent and the OAuth handshake.
    ============================================================ */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
-import { signAppleToken, mapVideo, mapPlaylist, rankTracks, isAlbumId, createMusicService, handleMusic } from '../../server-music.js';
+import { mapVideo, mapPlaylist, rankTracks, isAlbumId, createMusicService, handleMusic } from '../../server-music.js';
 
 const ENV = {
   SUPABASE_URL: 'https://db.example.test', SUPABASE_ANON_KEY: 'anon',
@@ -48,19 +47,6 @@ function fakeNet({ identities = [], youtube = () => ({ items: [] }) } = {}) {
   };
   return { fetcher, calls };
 }
-
-test('Apple Music developer tokens are ES256 JWTs Apple can verify', () => {
-  const { privateKey, publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).replace(/\n/g, '\\n');   // as pasted into an env var
-  const { token, expiresAt } = signAppleToken({ teamId: 'TEAM123', keyId: 'KEY456', privateKey: pem, origins: ['https://toolbox.example'], now: 1_700_000_000_000 });
-  const [h, p, s] = token.split('.');
-  assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'ES256', kid: 'KEY456' });
-  const payload = JSON.parse(Buffer.from(p, 'base64url'));
-  assert.equal(payload.iss, 'TEAM123');
-  assert.deepEqual(payload.origin, ['https://toolbox.example']);
-  assert.equal(expiresAt, (payload.exp) * 1000);
-  assert.ok(crypto.verify('sha256', Buffer.from(`${h}.${p}`), { key: publicKey, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')));
-});
 
 test('YouTube results map to songs, albums and playlists; the artist channel wins', () => {
   const topic = mapVideo({ id: { videoId: 'abcDEF12345' }, snippet: { title: 'Danse Macabre, Op. 40', channelTitle: 'Camille Saint-Saëns - Topic', thumbnails: { medium: { url: 'https://i.ytimg.com/a.jpg' } } } });
@@ -175,8 +161,5 @@ test('Config tells the browser which services this deployment offers', async () 
   const svc = createMusicService({ env: { SPOTIFY_CLIENT_ID: 'not-a-client-id' }, fetcher: fakeNet().fetcher, store: memoryStore() });
   const res = fakeResponse();
   await handleMusic(request('/api/music/config'), res, new URL('https://toolbox.example/api/music/config'), svc);
-  assert.deepEqual(res.json(), { success: true, spotify: { clientId: null }, apple: { ready: false }, youtube: { search: false, connect: false } });
-  const apple = fakeResponse();
-  await handleMusic(request('/api/music/apple/token'), apple, new URL('https://toolbox.example/api/music/apple/token'), svc);
-  assert.equal(apple.status, 503);
+  assert.deepEqual(res.json(), { success: true, spotify: { clientId: null }, youtube: { search: false, connect: false } });
 });

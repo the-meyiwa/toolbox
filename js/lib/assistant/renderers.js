@@ -938,7 +938,7 @@ registerResultRenderer('mail-message', renderMailMessage);
 /* Music: what the Assistant played, choices to play, and the two questions it may need to ask
    (connect a service; allow it into the person's library). Cards drive the same player as the
    Music tool and the mini player, so an older card can play its song again. */
-const SERVICE_NAME = { youtube: 'YouTube Music', spotify: 'Spotify', apple: 'Apple Music', preview: 'Preview' };
+const SERVICE_NAME = { youtube: 'YouTube Music', spotify: 'Spotify', preview: 'Preview' };
 const KIND_NAME = { track: 'Song', album: 'Album', playlist: 'Playlist' };
 const musicService = () => import('../music/service.js').then(m => m.music());
 const musicArt = (i, cls = '') => `<span class="astc-music-art ${cls}">${i?.artwork ? `<img src="${esc(i.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : svg(MUSIC_ICON, 18)}</span>`;
@@ -1020,7 +1020,7 @@ export function renderMusicConsent(data, container) {
 }
 
 export function renderMusicConnect(data, container) {
-  const el = card('music', { icon: MUSIC_ICON, title: 'Connect your music', sub: 'YouTube Music, Spotify or Apple Music', actions: btn('Open Music', I.external, 'data-act="open"') });
+  const el = card('music', { icon: MUSIC_ICON, title: 'Connect your music', sub: 'YouTube Music or Spotify', actions: btn('Open Music', I.external, 'data-act="open"') });
   el.querySelector('.astc-body').innerHTML = `<p class="astc-ml-text">${esc(data.message || '')}</p>`;
   el.addEventListener('click', (e) => { if (e.target.closest('[data-act="open"]')) openTool('music'); });
   container.appendChild(el);

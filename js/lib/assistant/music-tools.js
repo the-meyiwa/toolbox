@@ -2,7 +2,7 @@
    TOOLBOX — Assistant tools for Music
 
    The Assistant plays the person's music through the service they
-   chose in Music (YouTube Music, Spotify or Apple Music), or
+   chose in Music (YouTube Music or Spotify), or
    30-second previews before they connect one:
      music_play         a song, album or playlist by name, or
                         "something" from their library
@@ -20,7 +20,7 @@
 import { registerToolPack } from './tool-packs.js';
 
 const service = async () => (await import('../music/service.js')).music();
-const LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', apple: 'Apple Music', preview: 'Previews' };
+const LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', preview: 'Previews' };
 const KIND = { track: 'song', album: 'album', playlist: 'playlist' };
 
 const compact = (i) => i && ({ provider: i.provider, kind: i.kind, id: i.id, uri: i.uri, title: i.title, artist: i.artist, album: i.album || undefined, artwork: i.artwork, count: i.count, library: i.library || undefined, preview: i.preview || undefined });
@@ -29,14 +29,14 @@ const describe = (i) => `${i.title}${i.artist ? ` by ${i.artist}` : ''}`;
 export const MUSIC_DECLARATIONS = [
   {
     name: 'music_play',
-    description: 'Plays music for the person through their connected service (YouTube Music, Spotify or Apple Music), or 30-second previews if none is connected. Give a query for a specific song, album, playlist or artist ("Danse Macabre Saint-Saëns", "Abbey Road", "my workout playlist"). Leave query empty for "play some music": it picks from their library (needs their library permission). Use kind when they name one (song, album, playlist), and source "library" for "my …" requests.',
+    description: 'Plays music for the person through their connected service (YouTube Music or Spotify), or 30-second previews if none is connected. Give a query for a specific song, album, playlist or artist ("Danse Macabre Saint-Saëns", "Abbey Road", "my workout playlist"). Leave query empty for "play some music": it picks from their library (needs their library permission). Use kind when they name one (song, album, playlist), and source "library" for "my …" requests.',
     parameters: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'What to play: title and artist or composer; empty to pick something for them.' },
         kind: { type: 'string', enum: ['any', 'track', 'album', 'playlist'], description: 'track = a song. Default any.' },
         source: { type: 'string', enum: ['auto', 'catalog', 'library'], description: 'library = their own playlists/albums/liked songs ("my playlist …"); catalog = the whole service; auto (default) tries their library first when allowed.' },
-        service: { type: 'string', enum: ['youtube', 'spotify', 'apple'], description: 'Only when they name a service ("on Spotify").' },
+        service: { type: 'string', enum: ['youtube', 'spotify'], description: 'Only when they name a service ("on Spotify").' },
       },
     },
   },
@@ -101,7 +101,7 @@ async function execute(name, args = {}) {
     if (name === 'music_play') {
       const kind = ['track', 'album', 'playlist'].includes(args.kind) ? args.kind : 'any';
       const source = ['catalog', 'library'].includes(args.source) ? args.source : 'auto';
-      const r = await svc.request({ query: args.query || '', kind, source, service: ['youtube', 'spotify', 'apple'].includes(args.service) ? args.service : undefined });
+      const r = await svc.request({ query: args.query || '', kind, source, service: ['youtube', 'spotify'].includes(args.service) ? args.service : undefined });
       const label = LABEL[r.service];
       const what = r.queued ? `${r.queued} songs from their library, starting with ${describe(r.item)}` : `the ${KIND[r.item.kind]} ${describe(r.item)}`;
       return {
@@ -147,9 +147,9 @@ registerToolPack({
   execute,
   groups: {
     listening: {
-      label: 'Listening: play songs, albums and playlists on their YouTube Music, Spotify or Apple Music; pause, skip, what is playing, their playlists',
+      label: 'Listening: play songs, albums and playlists on their YouTube Music or Spotify; pause, skip, what is playing, their playlists',
       tools: MUSIC_DECLARATIONS.map(d => d.name),
-      match: /\b(play|playing|put on|queue|listen(ing)? to|song|songs|track|album|albums|playlists?|music|pause|resume|skip|next (song|track)|previous (song|track)|what'?s playing|now playing|turn (it )?(up|down)|volume|spotify|apple music|youtube music|yt music|liked songs|artist|band|singer|composer|symphony|concerto|sonata)\b/i,
+      match: /\b(play|playing|put on|queue|listen(ing)? to|song|songs|track|album|albums|playlists?|music|pause|resume|skip|next (song|track)|previous (song|track)|what'?s playing|now playing|turn (it )?(up|down)|volume|spotify|youtube music|yt music|liked songs|artist|band|singer|composer|symphony|concerto|sonata)\b/i,
     },
   },
 });
