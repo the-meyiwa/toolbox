@@ -341,7 +341,24 @@ function parseTiff(view, tiffStart, blockSize) {
 
 /* ---------------- output ---------------- */
 
+/* While an image tool runs inside the file viewer, its results go to the
+   viewer's tray (Save to Files, Download) instead of straight to the device.
+   setOutputSink(fn) → release(). */
+let outputSink = null;
+export function setOutputSink(fn) {
+  const prev = outputSink;
+  outputSink = fn;
+  return () => { if (outputSink === fn) outputSink = prev; };
+}
+export const outputSinkActive = () => !!outputSink;
+
 export function downloadBlob(blob, filename) {
+  if (outputSink) { outputSink(blob, filename); return; }
+  saveToDevice(blob, filename);
+}
+
+/** The browser's own download, always. */
+export function saveToDevice(blob, filename) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

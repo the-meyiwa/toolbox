@@ -17,6 +17,7 @@ import {
 } from './core.js';
 import { openPdfJs } from './pdfjs-loader.js';
 import { createZip } from './zip.js';
+import { downloadBlob, outputSinkActive } from '../file-engine.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -86,6 +87,7 @@ export function icon(name, size = 18) {
 
 export function downloadBytes(bytes, name, type = 'application/octet-stream') {
   const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type });
+  if (outputSinkActive()) { downloadBlob(blob, name); return blob.size; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -27,6 +27,7 @@ import { pushBack } from './back-stack.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
+const mimeOf = (name = '') => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif', pdf: 'application/pdf' })[extOf(name)] || 'application/octet-stream';
 const formatSize = (b = 0) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(1)} MB`);
 const EDITORS = {
   scribe: () => import('../tools/scribe.js'),
@@ -86,7 +87,7 @@ export const isViewerOpen = () => !!current;
 
 export function closeFileViewer() { current?.close(); }
 
-export async function openFileViewer(ref, { list = null, index = -1, onClose = null } = {}) {
+export async function openFileViewer(ref, { list = null, index = -1, onClose = null, tool: startTool = null, batch = null } = {}) {
   if (!ref) return null;
   if (current) await current.close({ silent: true });
   const files = Array.isArray(list) && list.length ? list : [ref];
@@ -123,9 +124,17 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     <div class="fv-main">
       <main class="fv-stage" tabindex="-1"></main>
       <aside class="fv-panel" aria-label="Image tool" hidden>
-        <div class="fv-panel-head"><strong data-fv-panel-title></strong>
+        <div class="fv-panel-head"><strong data-fv-panel-title></strong><span class="fv-panel-note" data-fv-panel-note></span>
           <button type="button" class="fv-icon" data-fv="panel-close" title="Close" aria-label="Close tool">${icon('x')}</button></div>
         <div class="fv-panel-body"></div>
+        <section class="fv-results" data-fv-results hidden aria-live="polite">
+          <header class="fv-results-head"><strong data-fv-results-title>Ready</strong>
+            <span class="fv-results-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-fv="save-all">${icon('folder')}<span>Save to…</span></button>
+              <button type="button" class="btn btn-primary btn-sm" data-fv="download-all">${icon('download')}<span>Download</span></button>
+            </span></header>
+          <ul class="fv-results-list"></ul>
+        </section>
       </aside>
     </div>
     <nav class="fv-dock" aria-label="Image tools" hidden>
@@ -483,14 +492,21 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
   /* ---------- the image tools ---------- */
 
+  // The images a tool works on: the one on screen, or a whole selection from a context menu.
+  let batchRefs = null;
+  let outputs = [];          // what the tool produced: { blob, name, url }
+  let releaseSink = null;
+
   async function openTool(id) {
     if (view.kind !== 'image' || !view.blob) return;
     if (tool?.id === id) { closeTool(); return; }
-    closeTool();
+    closeTool({ keepBatch: true });
     const meta = IMAGE_TOOLS.find((t) => t.id === id);
     panel.hidden = false;
     root.classList.add('has-panel');
+    root.classList.toggle('has-wide-panel', ['image-cropper', 'watermark-remover', 'image-to-pdf'].includes(id));
     setText('[data-fv-panel-title]', meta?.label || 'Tool');
+    setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} images` : view.ref.name);
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === id));
     panelBody.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span></div>';
     const mod = await IMAGE_TOOL_MODULES[id]();
@@ -500,25 +516,156 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     const host = document.createElement('div');
     host.className = `fv-tool fv-tool-${id}`;
     panelBody.appendChild(host);
+    // While the tool is open its "download" lands in the tray below, to save or download from there.
+    const engine = await import('./file-engine.js');
+    releaseSink = engine.setOutputSink((blob, name) => addOutput(blob, name));
     const { toolSession } = await import('./analytics.js');
     await instance.render(host, { analytics: toolSession(id, 'images-files') });
     if (tool?.instance !== instance) return;
-    const { giveToTool } = await import('./interop.js');
-    const blob = view.blob;
-    await giveToTool(instance, host, { name: view.ref.name, kind: 'image', blob, type: blob.type, from: 'files' });
+    relabel(host);
+    // Straight in through the tool's own file input: no upload step for the person.
+    const refs = batchRefs || [view.ref];
+    const files = await Promise.all(refs.map(async (r) => {
+      const b = r === view.ref ? view.blob : await surface.blobOf(r);
+      return new File([b], r.name || 'image', { type: b.type || mimeOf(r.name) });
+    }));
+    if (tool?.instance !== instance) return;
+    const input = host.querySelector('input[type="file"]');
+    if (input && typeof DataTransfer === 'function') {
+      const dt = new DataTransfer();
+      files.forEach((f) => dt.items.add(f));
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } else {
+      const { giveToTool } = await import('./interop.js');
+      await giveToTool(instance, host, { name: view.ref.name, kind: 'image', blob: view.blob, type: view.blob.type, from: 'files' });
+    }
     if (window.innerWidth > 768) requestAnimationFrame(applyZoom);
   }
 
-  function closeTool() {
+  // The tools' own words assume a download; here the result goes to the tray.
+  function relabel(host) {
+    const words = [[/^Download all$/, 'Get results'], [/^Crop & download$/, 'Crop'], [/^Download Cleaned Image$/, 'Use cleaned image'], [/^Create PDF$/, 'Make PDF']];
+    const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const t = n.nodeValue.trim();
+      for (const [re, to] of words) if (re.test(t) && n.parentElement?.closest('button')) n.nodeValue = n.nodeValue.replace(t, to);
+    }
+  }
+
+  function closeTool({ keepBatch = false } = {}) {
+    releaseSink?.(); releaseSink = null;
+    clearOutputs();
+    if (!keepBatch) batchRefs = null;
     if (!tool) return;
     try { tool.instance.destroy?.(); } catch { /* gone */ }
     tool = null;
     panel.hidden = true;
     panelBody.innerHTML = '';
-    root.classList.remove('has-panel');
+    root.classList.remove('has-panel', 'has-wide-panel');
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.remove('is-active'));
     if (view.kind === 'image') requestAnimationFrame(applyZoom);
   }
+
+  /* ---------- results: save to Files, or download ---------- */
+
+  const resultsEl = $('[data-fv-results]');
+  function clearOutputs() {
+    outputs.forEach((o) => URL.revokeObjectURL(o.url));
+    outputs = [];
+    paintOutputs();
+  }
+  function addOutput(blob, name) {
+    // The same name again replaces the earlier result (a second try with other settings).
+    const old = outputs.find((o) => o.name === name);
+    if (old) { URL.revokeObjectURL(old.url); outputs = outputs.filter((o) => o !== old); }
+    outputs.push({ blob, name, url: URL.createObjectURL(blob) });
+    paintOutputs();
+    resultsEl.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }
+  function paintOutputs() {
+    resultsEl.hidden = !outputs.length;
+    root.classList.toggle('has-results', outputs.length > 0);
+    if (!outputs.length) { resultsEl.querySelector('ul').innerHTML = ''; return; }
+    const many = outputs.length > 1;
+    setText('[data-fv-results-title]', many ? `${outputs.length} results ready` : 'Result ready');
+    resultsEl.querySelector('[data-fv="save-all"] span').textContent = many ? 'Save all to…' : 'Save to…';
+    resultsEl.querySelector('[data-fv="download-all"] span').textContent = many ? 'Download all' : 'Download';
+    const source = (o) => (batchRefs || [view.ref]).find((r) => stemOf(r.name) && o.name.startsWith(stemOf(r.name)));
+    resultsEl.querySelector('ul').innerHTML = outputs.map((o, i) => {
+      const from = source(o);
+      const before = from === view.ref ? view.blob?.size : from?.size;
+      const delta = before ? Math.round((o.blob.size / before - 1) * 100) : null;
+      const img = /^image\//.test(o.blob.type);
+      return `<li class="fv-result">
+        <span class="fv-result-thumb">${img ? `<img src="${o.url}" alt="">` : icon('file')}</span>
+        <span class="fv-result-text"><strong>${esc(o.name)}</strong><small>${formatSize(o.blob.size)}${delta != null && delta !== 0 ? ` · ${delta > 0 ? '+' : '−'}${Math.abs(delta)}%` : ''}</small></span>
+        <button type="button" class="fv-icon" data-fv-save="${i}" title="Save to…" aria-label="Save ${esc(o.name)} to Files">${icon('folder')}</button>
+        <button type="button" class="fv-icon" data-fv-download="${i}" title="Download to this device" aria-label="Download ${esc(o.name)}">${icon('download')}</button>
+      </li>`;
+    }).join('');
+  }
+
+  const stemOf = (n = '') => n.replace(/\.[^.]+$/, '');
+  const folderOf = (p) => (p ? p.split('/').slice(0, -1).join('/') || '/' : null);
+  const storageOf = () => view.ref.storage || 'offline';
+
+  async function uniquePath(dir, name) {
+    const { fs } = await import('./filesystem.js');
+    const stem = stemOf(name), ext = name.slice(stem.length);
+    let candidate = `${dir}/${name}`;
+    for (let n = 2; n < 500 && await fs.stat(candidate, { storage: storageOf() }).catch(() => null); n++) candidate = `${dir}/${stem} ${n}${ext}`;
+    return candidate;
+  }
+
+  async function saveOutputs(list, dir, { replace = false } = {}) {
+    const { fs } = await import('./filesystem.js');
+    const { showToast } = await import('../utils.js');
+    try {
+      const saved = [];
+      for (const o of list) {
+        const target = replace ? view.ref.path : await uniquePath(dir, o.name);
+        await fs.writeFile(target, o.blob, { mimeType: o.blob.type || mimeOf(o.name), storage: storageOf() });
+        saved.push(target);
+      }
+      showToast(saved.length === 1 ? `Saved to ${saved[0]}` : `Saved ${saved.length} files to ${dir}`, 'success');
+      if (replace) { view.ref = { ...view.ref, blob: null }; files[at] = view.ref; closeTool(); show(at, { force: true }); }
+    } catch (err) {
+      showToast(`Couldn't save: ${err?.message || err}`, 'error');
+    }
+  }
+
+  /** "Save to…": beside the original, one of the usual folders, or over the original. */
+  async function saveMenu(anchor, list) {
+    const { openMenuFromButton } = await import('./context-menu.js');
+    const here = folderOf(view.ref.path);
+    const online = storageOf() === 'online';
+    const folders = online ? [['/Online', 'Online Files']] : [['/Images', 'Images'], ['/Downloads', 'Downloads'], ['/Documents', 'Documents'], ['/Home', 'Home']];
+    const sameKind = list.length === 1 && view.ref.path && extOf(list[0].name) === extOf(view.ref.name) && !batchRefs;
+    const items = [
+      ...(here ? [{ label: `Next to the original (${here.split('/').pop() || 'Files'})`, icon: icon('folder'), action: () => saveOutputs(list, here) }] : []),
+      ...folders.filter(([p]) => p !== here).map(([p, label]) => ({ label, icon: icon('folder'), action: () => saveOutputs(list, p) })),
+      ...(sameKind ? [{ separator: true }, { label: `Replace ${view.ref.name}`, icon: icon('replace'), destructive: true, action: async () => {
+        const { tbConfirm } = await import('./dialog.js');
+        if (await tbConfirm(`Replace ${view.ref.name} with this result? The original can't be brought back.`, { title: 'Replace original', confirmText: 'Replace', destructive: true })) saveOutputs(list, here, { replace: true });
+      } }] : []),
+    ];
+    openMenuFromButton(anchor, { items, label: 'Save to' });
+  }
+
+  async function downloadOutputs(list) {
+    const { saveToDevice } = await import('./file-engine.js');
+    list.forEach((o, i) => setTimeout(() => saveToDevice(o.blob, o.name), i * 250));
+  }
+
+  resultsEl.addEventListener('click', (e) => {
+    const save = e.target.closest('[data-fv-save]');
+    const dl = e.target.closest('[data-fv-download]');
+    if (save) saveMenu(save, [outputs[Number(save.dataset.fvSave)]].filter(Boolean));
+    else if (dl) downloadOutputs([outputs[Number(dl.dataset.fvDownload)]].filter(Boolean));
+    else if (e.target.closest('[data-fv="save-all"]')) saveMenu(e.target.closest('button'), outputs);
+    else if (e.target.closest('[data-fv="download-all"]')) downloadOutputs(outputs);
+  });
 
   /* ---------- small actions ---------- */
 
@@ -639,6 +786,10 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   current = handle;
   stage.focus({ preventScroll: true });
   await show(at, { force: true });
+  if (startTool && view.kind === 'image') {
+    batchRefs = Array.isArray(batch) && batch.length > 1 ? batch : null;
+    await openTool(startTool);
+  }
   return handle;
 }
 

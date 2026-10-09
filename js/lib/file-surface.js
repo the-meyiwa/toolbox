@@ -189,8 +189,8 @@ async function toolsFor(ref) {
 }
 
 /** Full screen, just as it is (js/lib/file-viewer.js). */
-export async function viewFile(ref) {
-  try { (await import('./file-viewer.js')).openFileViewer(ref); } catch (err) { fail(err); }
+export async function viewFile(ref, options = {}) {
+  try { (await import('./file-viewer.js')).openFileViewer(ref, options); } catch (err) { fail(err); }
 }
 
 /* ---------------- Quick Look ---------------- */
@@ -324,8 +324,11 @@ async function infoDialog(ref) {
 /** The file menu, as items for js/lib/context-menu.js; `extra` are the surface's own actions. */
 export async function fileMenuItems(ref, extra = []) {
   const tools = await toolsFor(ref);
+  const { IMAGE_TOOLS, viewKind } = await import('./file-viewer.js');
+  const isImage = viewKind(ref.name || '', ref.type || '') === 'image';
   return [
     { label: 'Open', icon: icon('maximize'), action: () => viewFile(ref) },
+    ...(isImage ? [{ label: 'Image tools', icon: icon('image'), children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
     ...tools.map((t, i) => ({ label: `Open in ${t.name}`, icon: i === 0 ? icon('external') : t.icon, action: () => openFileIn(ref, t.id) })),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },

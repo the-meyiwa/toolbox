@@ -20,6 +20,8 @@ import { morphHtml } from '../lib/dom-morph.js';
 import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
+import { IMAGE_TOOLS } from '../lib/file-viewer.js';
+import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
 import * as store from '../lib/artifacts.js';
@@ -319,6 +321,7 @@ function filesMenus() {
         { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', disabled: !it, action: () => A().open?.() },
         { label: 'Open with', icon: ICONS.external, disabled: !file || !tools.length, children: tools.map((t) => ({ label: t.name, icon: t.icon, action: () => A().openIn?.(t.id) })) },
         { label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', disabled: !file, action: () => A().quickLook?.() },
+        { label: 'Image tools', icon: toolIcon('image'), disabled: !(A().pictures?.() || []).length, children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: toolIcon(t.icon), action: () => A().imageTool?.(t.id) })) },
         { label: 'Ask Assistant', icon: ASK_ICON, disabled: !file, action: () => A().ask?.() },
         { separator: true },
         { label: 'Download', icon: ICONS.download, disabled: !A().hasSelection?.(), action: () => A().download?.() },
@@ -1390,7 +1393,7 @@ function wire(host, ctx, refresh, ui) {
   }
 
   /** Full screen, just as it is; ← and → step through this folder's files. */
-  function openViewer(item) {
+  function openViewer(item, { tool = null, batch = null } = {}) {
     const files = items.filter(i => !i.isDirectory);
     const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files' });
     const list = files.map(refOf);
@@ -1398,6 +1401,8 @@ function wire(host, ctx, refresh, ui) {
     import('../lib/file-viewer.js').then(({ openFileViewer }) => openFileViewer(index >= 0 ? list[index] : refOf(item), {
       list: index >= 0 ? list : null,
       index,
+      tool,
+      batch: batch ? batch.map(f => (index >= 0 && list.find(r => r.path === f.path)) || refOf(f)) : null,
       onClose: (ref) => {
         // Land on the file that was open last, so the keyboard picks up from there.
         if (!host.isConnected || !ref?.path || !lookup(ref.path)) return;
@@ -1892,7 +1897,16 @@ function wire(host, ctx, refresh, ui) {
     const toOnline = currentStorage !== 'online';
     const moveItem = movable.length ? [{ label: toOnline ? 'Move to Online Files' : 'Move to Offline Files', icon: toOnline ? ICONS.upload : ICONS.download, action: () => moveAcross(movable, toOnline ? 'online' : 'offline') }] : [];
 
+    // Compress, convert, resize… straight from the menu, on one picture or every selected one.
+    const pics = paths.map(p => lookup(p)).filter(i => i && !i.isDirectory && isImageName(i.name));
+    const imageTools = pics.length && pics.length === paths.length ? [{
+      label: pics.length > 1 ? `Image tools (${pics.length})` : 'Image tools', icon: toolIcon('image'),
+      children: IMAGE_TOOLS.map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pics[0], { tool: t.id, batch: pics.length > 1 ? pics : null }) })),
+    }] : [];
+
     const menuItems = multi ? [
+      ...imageTools,
+      ...(imageTools.length ? [{ separator: true }] : []),
       { label: `Download ${paths.length} items as ZIP`, icon: ICONS.download, action: () => downloadPaths(paths) },
       { label: 'Get info', icon: ICONS.info, action: () => openProperties(paths) },
       { separator: true },
@@ -1908,6 +1922,7 @@ function wire(host, ctx, refresh, ui) {
         ? { label: 'Open', icon: ICONS.folderOpen, shortcut: 'Enter', action: () => navigate(path) }
         : { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', action: () => openViewer(item) },
       ...(isDir ? [] : [{ label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', action: () => openQuickLook(path) }]),
+      ...imageTools,
       ...(top ? [{ label: `Open in ${top.name}`, icon: ICONS.external, action: () => openFileInTool(item, top.id) }] : []),
       // The next few tools that take this kind of file, so any file reaches any tool.
       ...(isDir ? [] : getToolsForFile(item).filter((t) => t.id !== top?.id).slice(0, 4).map((t) => ({ label: `Open in ${t.name}`, icon: ICONS.external, action: () => openFileInTool(item, t.id) }))),
@@ -2630,6 +2645,8 @@ function wire(host, ctx, refresh, ui) {
     openIn: (id) => { const it = one(); if (it && !it.isDirectory) openFileInTool(it, id); },
     toolsFor: () => { const it = one(); return it && !it.isDirectory ? getToolsForFile(it).slice(0, 6) : []; },
     ask: () => { const it = one(); if (it && !it.isDirectory) askAboutFile(it.path); },
+    pictures: () => { const all = sel().map(p => lookup(p)); return all.length && all.every(i => i && !i.isDirectory && isImageName(i.name)) ? all : []; },
+    imageTool: (id) => { const pics = actions.pictures(); if (pics.length) openViewer(pics[0], { tool: id, batch: pics.length > 1 ? pics : null }); },
     rename: () => { const it = one(); if (it) startRename(it.path); },
     download: () => sel().length && downloadPaths(sel()),
     info: () => openProperties(sel().length ? sel() : [currentPath], sel().length ? {} : { folder: true }),
