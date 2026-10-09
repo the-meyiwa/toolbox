@@ -1762,3 +1762,78 @@ body[data-tool-id="code-playground"] .cpg-tpl-grid { gap: 8px; }
   body[data-tool-id="code-playground"] .cpg-landing { padding: 16px 16px 24px; }
   body[data-tool-id="code-playground"] .cpg-landing h1 { font-size: 24px; }
 }
+
+/* ============================================================
+   Phones: the playground as a Toolbox app, not a squeezed IDE.
+   One view at a time under a Toolbox segmented control (Files,
+   Code, Preview, Terminal, AI); a header with only what a phone
+   needs (back, the menus as a swipeable row, Run); opaque views
+   that never show through each other; roomy touch targets.
+   ============================================================ */
+@media (max-width: 760px) {
+  body[data-tool-id="code-playground"] #cpg-root { background: var(--bg); }
+  /* Header: back, the menus (swipe for more), Run. The project name and the preview toggle are elsewhere on phones. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-header { height: 52px; padding: 0 8px 0 4px; gap: 6px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-header-left { min-width: 0; flex: 1; gap: 2px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-menubar > .cpg-project-name { display: none; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-menubar {
+    max-width: none; flex: 1; min-width: 0; gap: 2px;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+            mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    padding-right: 24px;
+  }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-menubar .cpg-menu-trigger { height: 34px; padding: 0 10px !important; border-radius: var(--radius-pill); font-size: 14px; color: var(--text-2); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-back { width: 40px; height: 40px; justify-content: center; border-radius: var(--radius-pill); }
+  body[data-tool-id="code-playground"] #cpg-root #cpg-top-preview-btn { display: none; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn-run { height: 38px; padding: 0 16px !important; border-radius: var(--radius-pill) !important; font-weight: 600; }
+
+  /* The view switcher: Toolbox's segmented control. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-mobile-nav {
+    margin: 0 8px 8px; padding: 4px; gap: 2px;
+    background: var(--surface-2); border: 0; border-radius: 14px;
+  }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-mob-tab {
+    height: 36px; border: 0 !important; border-radius: 10px; font-size: 13.5px; font-weight: 500; color: var(--text-2) !important;
+    transition: background-color .2s ease, color .2s ease;
+  }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-mob-tab.active { background: var(--surface) !important; color: var(--text) !important; box-shadow: var(--shadow-1) !important; }
+
+  /* Every view is opaque and fills the space under the switcher. */
+  body[data-tool-id="code-playground"] #cpg-root :is(.cpg-editor-col, .cpg-preview-pane, .cpg-panel) { background: var(--surface); }
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="files"] #cpg-sidebar,
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="assistant"] #cpg-assistant-panel { background: var(--bg) !important; padding: 0 4px; }
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="files"] .cpg-panel-head { height: 48px; font-size: 17px; font-weight: 650; padding: 0 6px 0 12px; }
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="files"] .cpg-panel-actions .cpg-icon-btn { width: 40px; height: 40px; border-radius: var(--radius-pill); }
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="files"] .cpg-tree { padding: 4px 4px 16px; }
+  body[data-tool-id="code-playground"] #cpg-root[data-mob-view="files"] .cpg-tree-row { height: 46px; border-radius: 12px; font-size: 15px; }
+
+  /* Code: the tabs carry the file name, so no breadcrumb; keys for symbols the phone keyboard hides. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-breadcrumbs { display: none; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-tabs { height: 48px; padding: 6px 8px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-tab { height: 36px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-symbolbar { gap: 6px; padding: 6px 8px; background: var(--bg); border-top: 1px solid var(--line); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-symbolbar button { min-width: 42px !important; height: 40px; border-radius: 10px; background: var(--surface) !important; border: 1px solid var(--line) !important; font-size: 16px; color: var(--text) !important; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-symbolbar button:active { background: var(--surface-2) !important; }
+
+  /* Preview: the phone is the device, so no device picker. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-preview-bar select { display: none; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-preview-bar { height: 52px; padding: 0 6px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-preview-bar .cpg-icon-btn { width: 40px; height: 40px; border-radius: var(--radius-pill); }
+
+  /* Terminal and its siblings. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-panel-tabs { padding: 4px 8px; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-drawer-tab { height: 34px; padding: 0 14px !important; }
+
+  /* Status line: problems, the Assistant and the language; Terminal is a tab already. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-status { height: 36px; padding: 0 8px calc(env(safe-area-inset-bottom) * .5); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-status-btn { height: 30px; padding: 0 10px !important; }
+  body[data-tool-id="code-playground"] #cpg-root #cpg-status-term-toggle { display: none !important; }
+
+  /* Start page: the shell header already names the tool. */
+  body[data-tool-id="code-playground"] .cpg-landing { padding-top: 8px; }
+  body[data-tool-id="code-playground"] .cpg-landing h1 { display: none; }
+  body[data-tool-id="code-playground"] .cpg-landing-head { margin-bottom: 20px; }
+  body[data-tool-id="code-playground"] .cpg-landing-head p { font-size: 15px; line-height: 1.5; }
+  body[data-tool-id="code-playground"] .cpg-import-row .cpg-btn { height: 42px; border-radius: 12px !important; }
+  body[data-tool-id="code-playground"] .cpg-tpl-card { padding: 14px !important; }
+}
