@@ -26,7 +26,7 @@ Every tool is registered in [`js/registry/tools.js`](js/registry/tools.js), the 
 | Networking | 11 | Subnet Calculator, IP Lookup, DNS Lookup, WHOIS Lookup |
 | 3D & Modeling | 4 | Anatomy Explorer, 3D Lab, Container Builder, Architecture Editor |
 | Reference | 5 | Vehicle Guide, Wiki, Dictionary, Bible, Quran |
-| Music | 8 | Metronome, Instrument Tuner, Chord & Scale Finder, Spotify Player |
+| Music | 8 | Music (YouTube Music, Spotify, Apple Music), Metronome, Instrument Tuner, Chord & Scale Finder |
 | Everyday | 10 | Timer & Stopwatch, Weather Forecast, Interactive Map, Calendar |
 
 Paste a token, some JSON, a certificate or a CSV anywhere outside a tool and **smart paste** offers the tools that can open it.
@@ -61,6 +61,7 @@ The app runs without any keys. Individual features light up as you add them:
 | `GEMINI_API_KEY` | The Assistant and AI-powered tools |
 | `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` | Optional fallback models. The Assistant and the Code Playground agent switch to these when Gemini runs out of quota or stops responding |
 | `GOOGLE_CLIENT_*`, `MICROSOFT_CLIENT_*`, `MAIL_OAUTH_STATE_SECRET` | Mail |
+| `SPOTIFY_CLIENT_ID`, `APPLE_MUSIC_*`, `YOUTUBE_*` (plus `GOOGLE_CLIENT_*`) | Music: sign in to Spotify, Apple Music or YouTube Music ([setup](docs/music-setup.md)) |
 | `TOMTOM_API_KEY`, `FOURSQUARE_API_KEY`, `HERE_API_KEY`, `MAPBOX_ACCESS_TOKEN`, `GOOGLE_PLACES_API_KEY` | Optional extra place data for Maps and the Assistant ([setup](docs/maps-providers.md)) |
 | `ICECAT_USERNAME`, `ICECAT_API_TOKEN` | Device comparisons ([setup](docs/device-comparisons.md)) |
 | `SUPABASE_SERVICE_ROLE_KEY`, `FLUTTERWAVE_*` | Contributions and supporter perks ([setup](docs/supporter-setup.md)) |

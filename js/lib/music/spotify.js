@@ -1,0 +1,247 @@
+/* Spotify: Authorization Code with PKCE in the browser (no secret on the
+   server), the Web API for search and the library, and playback through
+   the Web Playback SDK. Phones cannot run the SDK, so there Toolbox
+   plays on the person's Spotify app instead (Spotify Connect).
+   Playback needs Spotify Premium; search and the library do not. */
+
+import { loadScript, readStored, writeStored, MusicError, openPopup, awaitPopupMessage } from './util.js';
+
+const API = 'https://api.spotify.com/v1';
+const AUTH = 'https://accounts.spotify.com';
+const SCOPES = [
+  'streaming', 'user-read-email', 'user-read-private',
+  'user-library-read', 'playlist-read-private', 'playlist-read-collaborative',
+  'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
+  'user-top-read', 'user-read-recently-played',
+].join(' ');
+const STORE = 'spotify';
+
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomString = (n = 64) => b64url(crypto.getRandomValues(new Uint8Array(n))).slice(0, n);
+const redirectUri = () => `${window.location.origin}/music-callback.html`;
+const big = (images = []) => [...images].sort((a, b) => (b.width || 0) - (a.width || 0)).find(i => (i.width || 300) <= 640)?.url || images[0]?.url || '';
+
+export function mapSpotify(o, library = false) {
+  if (!o?.id) return null;
+  const type = o.type === 'track' ? 'track' : o.type === 'album' ? 'album' : o.type === 'playlist' ? 'playlist' : null;
+  if (!type) return null;
+  return {
+    provider: 'spotify', kind: type, id: o.id, uri: o.uri, library,
+    title: o.name || '', artist: (o.artists || []).map(a => a.name).join(', ') || o.owner?.display_name || '',
+    album: o.album?.name || '', artwork: big(o.images || o.album?.images), duration: o.duration_ms || undefined,
+    count: o.tracks?.total ?? o.items?.total ?? o.total_tracks ?? undefined, explicit: !!o.explicit,
+  };
+}
+
+export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {}) {
+  let me = null, sdk = null, deviceId = null, sdkFailed = false;
+  let state = { playing: false, item: null, position: 0, duration: 0 };
+  const listeners = new Set();
+  const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
+  let poll = 0;
+
+  async function clientId() {
+    const id = (await getConfig())?.spotify?.clientId;
+    if (!id) throw new MusicError('Spotify is not set up on this Toolbox yet.', 'unconfigured');
+    return id;
+  }
+
+  // Spotify rotates refresh tokens: two refreshes at once would sign the person out, so one is shared.
+  let refreshing = null;
+  async function tokens() {
+    const t = readStored(STORE);
+    if (!t?.access_token) return null;
+    if (t.expires_at > Date.now() + 60_000) return t;
+    if (!t.refresh_token) return null;
+    refreshing ||= refresh(t).finally(() => { refreshing = null; });
+    return refreshing;
+  }
+  async function refresh(t) {
+    const res = await fetcher(`${AUTH}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: await clientId() }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) { writeStored(STORE, null); me = null; return null; }
+    const next = { ...t, access_token: data.access_token, refresh_token: data.refresh_token || t.refresh_token, expires_at: Date.now() + data.expires_in * 1000 };
+    writeStored(STORE, next);
+    return next;
+  }
+
+  async function api(path, { method = 'GET', body, query } = {}) {
+    const t = await tokens();
+    if (!t) throw new MusicError('Connect Spotify first.', 'not_connected');
+    const url = new URL(path.startsWith('http') ? path : `${API}${path}`);
+    if (url.origin !== new URL(API).origin) throw new MusicError('Spotify returned an unexpected address.');
+    for (const [k, v] of Object.entries(query || {})) if (v != null) url.searchParams.set(k, v);
+    const res = await fetcher(url.href, { method, headers: { Authorization: `Bearer ${t.access_token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    if (res.status === 204 || res.status === 202) return null;
+    const data = await res.json().catch(() => null);
+    if (res.ok) return data;
+    const msg = data?.error?.message || '';
+    if (res.status === 401) { writeStored(STORE, null); me = null; throw new MusicError('Spotify signed you out. Connect it again.', 'reauth'); }
+    if (res.status === 403 && /premium/i.test(msg)) throw new MusicError('Playing on Spotify needs Spotify Premium.', 'premium');
+    if (res.status === 404 && /device/i.test(msg)) throw new MusicError('Open Spotify on one of your devices, then try again.', 'no_device');
+    if (res.status === 429) throw new MusicError('Spotify is busy. Try again in a moment.', 'rate');
+    throw new MusicError(msg || `Spotify did not answer (${res.status}).`);
+  }
+
+  async function connect() {
+    const popup = openPopup('toolbox-spotify');   // first, while the click still counts
+    try {
+      const id = await clientId();
+      const verifier = randomString(64);
+      const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      const stateToken = randomString(24);
+      const url = `${AUTH}/authorize?${new URLSearchParams({ client_id: id, response_type: 'code', redirect_uri: redirectUri(), scope: SCOPES, code_challenge_method: 'S256', code_challenge: challenge, state: stateToken })}`;
+      if (!popup) throw new MusicError('Allow pop-ups for Toolbox to connect Spotify.', 'popup');
+      popup.location.href = url;
+      const reply = await awaitPopupMessage(popup, 'toolbox:spotify-auth');
+      if (reply.state !== stateToken) throw new MusicError('Spotify sign-in did not match. Try again.');
+      if (reply.error || !reply.code) throw new MusicError(reply.error === 'access_denied' ? 'Spotify access was not allowed.' : 'Spotify sign-in did not finish.', 'cancelled');
+      const res = await fetcher(`${AUTH}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: reply.code, redirect_uri: redirectUri(), client_id: id, code_verifier: verifier }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) throw new MusicError('Spotify did not finish signing you in.');
+      writeStored(STORE, { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000, scope: data.scope });
+      me = null;
+      return status();
+    } catch (error) { try { popup?.close(); } catch { /* gone */ } throw error; }
+  }
+
+  async function disconnect() {
+    try { sdk?.disconnect(); } catch { /* not loaded */ }
+    sdk = null; deviceId = null; me = null;
+    writeStored(STORE, null);
+    stopPolling();
+    state = { playing: false, item: null, position: 0, duration: 0 }; emit();
+  }
+
+  async function status() {
+    if (!readStored(STORE)) return { connected: false };
+    try {
+      me ||= await api('/me');
+      return { connected: true, account: me.display_name || me.email || 'Spotify', premium: me.product === 'premium' };
+    } catch (error) {
+      return { connected: false, error: error.message };
+    }
+  }
+
+  /* -------- playback -------- */
+  const mobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+
+  async function browserDevice() {
+    if (sdkFailed || mobile()) return null;
+    if (deviceId) return deviceId;
+    try {
+      await loadScript('https://sdk.scdn.co/spotify-player.js', { ready: (done) => { window.onSpotifyWebPlaybackSDKReady = () => done(); } });
+      sdk = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, getOAuthToken: (cb) => { tokens().then(t => cb(t?.access_token || '')); } });
+      const ready = new Promise((resolve, reject) => {
+        sdk.addListener('ready', ({ device_id }) => resolve(device_id));
+        for (const e of ['initialization_error', 'authentication_error', 'account_error']) sdk.addListener(e, ({ message }) => reject(new MusicError(message)));
+        setTimeout(() => reject(new MusicError('The Spotify player did not start.')), 15000);
+      });
+      sdk.addListener('player_state_changed', (s) => {
+        if (!s) return;
+        const t = s.track_window?.current_track;
+        state = { playing: !s.paused, item: t ? mapSpotify({ ...t, type: 'track' }) : null, position: s.position, duration: s.duration };
+        emit();
+      });
+      if (!(await sdk.connect())) throw new MusicError('The Spotify player could not connect.');
+      deviceId = await ready;
+      return deviceId;
+    } catch {
+      sdkFailed = true;   // fall back to the person's own Spotify app
+      return null;
+    }
+  }
+
+  async function targetDevice() {
+    const own = await browserDevice();
+    if (own) return own;
+    const { devices = [] } = (await api('/me/player/devices')) || {};
+    const pick = devices.find(d => d.is_active) || devices.find(d => !d.is_restricted);
+    if (!pick) throw new MusicError('Open the Spotify app on your phone or computer, then ask again. Toolbox will play there.', 'no_device');
+    return pick.id;
+  }
+
+  async function refreshState() {
+    const s = await api('/me/player').catch(() => null);
+    if (!s) return;
+    state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name };
+    emit();
+  }
+  function startPolling() { if (!poll && !sdk) poll = setInterval(refreshState, 5000); }
+  function stopPolling() { clearInterval(poll); poll = 0; }
+
+  async function play(item, { offset = 0 } = {}) {
+    sdk?.activateElement?.();   // lets the browser start sound from this click
+    const device = await targetDevice();
+    const body = Array.isArray(item) ? { uris: item.map(t => t.uri).slice(0, 50) }
+      : item.kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri, ...(offset ? { offset: { position: offset } } : {}) };
+    if (Array.isArray(item)) item = item[0];
+    await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body });
+    state = { ...state, playing: true, item: item.kind === 'track' ? item : state.item, context: item };
+    emit();
+    if (!sdk) { startPolling(); setTimeout(refreshState, 800); }
+  }
+
+  async function control(action, value) {
+    if (sdk && deviceId) {
+      if (action === 'pause') return sdk.pause();
+      if (action === 'resume') return sdk.resume();
+      if (action === 'next') return sdk.nextTrack();
+      if (action === 'previous') return sdk.previousTrack();
+      if (action === 'volume') return sdk.setVolume(Math.max(0, Math.min(1, Number(value))));
+      if (action === 'seek') return sdk.seek(Math.max(0, Number(value) * 1000));
+    }
+    const paths = { pause: ['PUT', '/me/player/pause'], resume: ['PUT', '/me/player/play'], next: ['POST', '/me/player/next'], previous: ['POST', '/me/player/previous'] };
+    if (paths[action]) await api(paths[action][1], { method: paths[action][0] });
+    else if (action === 'volume') await api('/me/player/volume', { method: 'PUT', query: { volume_percent: Math.round(Math.max(0, Math.min(1, Number(value))) * 100) } });
+    else if (action === 'seek') await api('/me/player/seek', { method: 'PUT', query: { position_ms: Math.round(Number(value) * 1000) } });
+    setTimeout(refreshState, 500);
+  }
+
+  /* -------- catalogue and library -------- */
+  async function search(query, kind = 'any', limit = 8) {
+    const types = kind === 'any' ? 'track,album,playlist' : kind;
+    const data = await api('/search', { query: { q: query, type: types, limit: Math.min(10, limit) } });
+    const out = [];
+    for (const key of ['tracks', 'albums', 'playlists']) for (const o of data?.[key]?.items || []) { const m = mapSpotify(o); if (m) out.push(m); }
+    return out;
+  }
+
+  async function library(kind = 'playlists') {
+    if (kind === 'playlists') return ((await api('/me/playlists', { query: { limit: 50 } }))?.items || []).map(p => mapSpotify(p, true)).filter(Boolean);
+    if (kind === 'albums') return ((await api('/me/albums', { query: { limit: 50 } }))?.items || []).map(a => mapSpotify(a.album, true)).filter(Boolean);
+    if (kind === 'songs') return ((await api('/me/tracks', { query: { limit: 50 } }))?.items || []).map(t => mapSpotify(t.track, true)).filter(Boolean);
+    if (kind === 'recent') {
+      const seen = new Set();
+      return ((await api('/me/player/recently-played', { query: { limit: 30 } }))?.items || []).map(t => mapSpotify(t.track, true)).filter(t => t && !seen.has(t.id) && seen.add(t.id));
+    }
+    if (kind === 'top') return ((await api('/me/top/tracks', { query: { limit: 30, time_range: 'short_term' } }))?.items || []).map(t => mapSpotify(t, true)).filter(Boolean);
+    return [];
+  }
+
+  async function tracks(item) {
+    if (item.kind === 'album') return ((await api(`/albums/${encodeURIComponent(item.id)}/tracks`, { query: { limit: 50 } }))?.items || []).map(t => mapSpotify({ ...t, album: { name: item.title, images: [{ url: item.artwork }] } })).filter(Boolean);
+    if (item.kind === 'playlist') {
+      // Spotify renamed playlist tracks to items; either answers depending on the app's API version.
+      const data = await api(`/playlists/${encodeURIComponent(item.id)}/items`, { query: { limit: 50 } }).catch(() => api(`/playlists/${encodeURIComponent(item.id)}/tracks`, { query: { limit: 50 } }));
+      return (data?.items || []).map(t => mapSpotify(t.item || t.track)).filter(Boolean);
+    }
+    return [item];
+  }
+
+  /** "Play some music": what the person has been listening to lately. */
+  async function suggestions() {
+    for (const kind of ['top', 'recent', 'songs']) {
+      const items = await library(kind).catch(() => []);
+      if (items.length) return items;
+    }
+    return [];
+  }
+
+  return {
+    id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
+    connect, disconnect, status, search, library, tracks, play, control, suggestions,
+    state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    stop: () => control('pause').catch(() => {}),
+  };
+}

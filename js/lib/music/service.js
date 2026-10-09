@@ -1,0 +1,225 @@
+/* ============================================================
+   TOOLBOX — Music
+
+   One player for the Music tool, the mini player and the Assistant,
+   over three services the person signs in to (YouTube Music, Spotify,
+   Apple Music) and 30-second previews before they do.
+
+   Which service plays: the one chosen in Music (Preferences → Tools →
+   Music), if it can play; otherwise any connected one; otherwise
+   previews. Someone signed in to Toolbox with Google starts on
+   YouTube Music without choosing.
+
+   The Assistant may only look inside the person's library (playlists,
+   saved albums, liked songs, history) after they allow it in
+   Preferences: music.assistantLibrary.
+   ============================================================ */
+
+import { getCurrentUser, onAuthChange } from '../supabase.js';
+import { getToolSettings, setToolSetting } from '../tool-settings.js';
+import { createSpotify } from './spotify.js';
+import { createApple } from './apple.js';
+import { createYouTube } from './youtube.js';
+import { createPreview } from './preview.js';
+import { MusicError, matchScore } from './util.js';
+
+export const SERVICES = ['youtube', 'spotify', 'apple'];
+export const SERVICE_LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', apple: 'Apple Music', preview: 'Previews' };
+
+let configJob = null;
+export function musicConfig({ fetcher = (...a) => fetch(...a) } = {}) {
+  configJob ||= fetcher('/api/music/config').then(r => r.json()).catch(() => ({})).then(c => {
+    if (!c || c.success === false) configJob = null;
+    return c || {};
+  });
+  return configJob;
+}
+
+export function createMusicService({ providers, settings = () => getToolSettings('music'), setSetting = (k, v) => setToolSetting('music', k, v), config = musicConfig, user = getCurrentUser } = {}) {
+  // YouTube's player lives in the mini player, which mounts a moment after the service.
+  let setHost;
+  const dockHost = new Promise(resolve => { setHost = resolve; });
+  providers ||= {
+    youtube: createYouTube({ getHost: () => dockHost.then(fn => fn()) }),
+    spotify: createSpotify({ getConfig: config }),
+    apple: createApple(),
+    preview: createPreview(),
+  };
+  let currentId = null;
+  const listeners = new Set();
+  const snapshot = () => (currentId ? { provider: currentId, label: SERVICE_LABEL[currentId], ...providers[currentId].state() } : { provider: null, playing: false, item: null });
+  const emit = () => {
+    const now = snapshot();
+    listeners.forEach(fn => { try { fn(now); } catch { /* listener */ } });
+    globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:music', { detail: now }));
+  };
+  for (const [id, p] of Object.entries(providers)) p.onChange(() => { if (id === currentId) emit(); });
+
+  async function statuses() {
+    const out = {};
+    await Promise.all(SERVICES.map(async id => { out[id] = await providers[id].status().catch(e => ({ connected: false, error: e.message })); }));
+    return out;
+  }
+
+  /** Can this service play right now? YouTube can search and play before an account is connected. */
+  async function usable(id, cfg) {
+    const status = await providers[id].status().catch(() => ({ connected: false }));
+    if (status.connected) return status;
+    if (id === 'youtube' && cfg?.youtube?.search) return { ...status, searchOnly: true };
+    return null;
+  }
+
+  /** The service to use, and why. */
+  async function resolve({ preview = settings().previews !== false } = {}) {
+    const cfg = await config();
+    let chosen = settings().service;
+    if (!SERVICES.includes(chosen)) {
+      // Signed in to Toolbox with Google: YouTube Music is theirs already.
+      const yt = user() ? await providers.youtube.status().catch(() => null) : null;
+      if (yt?.connected || (yt?.googleEmail && cfg?.youtube?.search)) { chosen = 'youtube'; setSetting('service', 'youtube'); }
+    }
+    if (SERVICES.includes(chosen)) {
+      const status = await usable(chosen, cfg);
+      if (status) return { id: chosen, provider: providers[chosen], status };
+    }
+    for (const id of SERVICES) {
+      if (id === chosen) continue;
+      const status = await providers[id].status().catch(() => ({ connected: false }));
+      if (status.connected) return { id, provider: providers[id], status, instead: SERVICES.includes(chosen) ? chosen : null };
+    }
+    if (preview) return { id: 'preview', provider: providers.preview, status: { connected: true, preview: true }, instead: SERVICES.includes(chosen) ? chosen : null };
+    return null;
+  }
+
+  async function choose(id) {
+    if (!SERVICES.includes(id)) throw new MusicError('Choose YouTube Music, Spotify or Apple Music.');
+    setSetting('service', id);
+  }
+
+  async function connect(id) {
+    const status = await providers[id].connect();
+    setSetting('service', id);
+    return status;
+  }
+
+  async function disconnect(id) {
+    if (currentId === id) { providers[id].stop?.(); currentId = null; emit(); }
+    await providers[id].disconnect();
+    if (settings().service === id) setSetting('service', 'auto');
+  }
+
+  async function provider(id) {
+    if (id) return { id, provider: providers[id] };
+    const picked = await resolve();
+    if (!picked) throw new MusicError('Choose a music service in Music first.', 'no_service');
+    return picked;
+  }
+
+  async function search(query, { kind = 'any', limit = 8, service } = {}) {
+    const { id, provider: p } = await provider(service);
+    return { service: id, items: await p.search(query, kind, limit) };
+  }
+
+  async function library(kind, { service } = {}) {
+    const { id, provider: p, status } = await provider(service);
+    if (!status?.connected && !service) throw new MusicError(`Connect ${SERVICE_LABEL[id]} to see your library.`, 'not_connected');
+    return { service: id, items: await p.library(kind) };
+  }
+
+  async function play(item, options = {}) {
+    const first = Array.isArray(item) ? item[0] : item;
+    if (!first) throw new MusicError('Nothing to play.');
+    const id = first.provider;
+    if (!providers[id]) throw new MusicError('That music service is not available.');
+    // One thing plays at a time, across services and the Assistant's preview cards.
+    for (const [other, p] of Object.entries(providers)) if (other !== id) p.stop?.();
+    globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:music-start'));
+    currentId = id;
+    await providers[id].play(item, options);
+    emit();
+    return snapshot();
+  }
+
+  async function control(action, value) {
+    if (!currentId) throw new MusicError('Nothing is playing.', 'idle');
+    await providers[currentId].control(action, value);
+    emit();
+    return snapshot();
+  }
+
+  /**
+   * Finds and plays what someone asked for: "Danse Macabre by Saint-Saëns",
+   * an album, one of their playlists, or anything when the query is empty.
+   * source: 'catalog' | 'library' | 'auto' (library first when allowed).
+   */
+  async function request({ query = '', kind = 'any', source = 'auto', service } = {}) {
+    const picked = service ? { id: service, provider: providers[service], status: await providers[service].status() } : await resolve();
+    if (!picked) throw new MusicError('Choose a music service in Music first.', 'no_service');
+    const { id, provider: p, status } = picked;
+    const canLibrary = settings().assistantLibrary === true && status.connected && !status.preview && p.libraryKinds.length > 0;
+    const libraryKinds = kind === 'playlist' ? ['playlists'] : kind === 'album' ? ['albums'] : kind === 'track' ? ['songs'] : ['playlists', 'albums', 'songs'];
+    query = String(query || '').trim();
+
+    if (!query) {
+      if (!canLibrary) {
+        if (source === 'library') throw new MusicError('Allow the Assistant to use your music library in Preferences → Tools → Music.', 'library_consent');
+        throw new MusicError('Say what to play, or allow the Assistant to use your library to pick from it.', 'need_query');
+      }
+      const picks = await p.suggestions();
+      if (!picks.length) throw new MusicError(`Nothing in your ${SERVICE_LABEL[id]} library to play yet.`, 'empty');
+      const lists = picks.filter(i => i.kind !== 'track');
+      const chosen = lists.length && !picks.some(i => i.kind === 'track') ? lists[Math.floor(Math.random() * lists.length)] : shuffle(picks.filter(i => i.kind === 'track')).slice(0, 50);
+      const now = await play(chosen);
+      return { service: id, item: Array.isArray(chosen) ? chosen[0] : chosen, queued: Array.isArray(chosen) ? chosen.length : undefined, from: 'library', now };
+    }
+
+    if (source === 'library' && !canLibrary) throw new MusicError(status.connected ? 'Allow the Assistant to use your music library in Preferences → Tools → Music.' : `Connect ${SERVICE_LABEL[id]} in Music to play from your library.`, status.connected ? 'library_consent' : 'not_connected');
+
+    if (canLibrary && source !== 'catalog') {
+      const own = (await Promise.all(libraryKinds.filter(k => p.libraryKinds.includes(k)).map(k => p.library(k).catch(() => [])))).flat();
+      const best = own.map(i => ({ i, s: matchScore(i, query) })).filter(x => x.s >= 0.75).sort((a, b) => b.s - a.s || (a.i.kind === 'track') - (b.i.kind === 'track'))[0];
+      if (best) return { service: id, item: best.i, from: 'library', now: await play(best.i) };
+      if (source === 'library') throw new MusicError(`"${query}" is not in your ${SERVICE_LABEL[id]} library.`, 'not_found');
+    }
+
+    const found = await p.search(query, kind, 8);
+    const wanted = kind === 'any' ? found : found.filter(i => i.kind === kind);
+    // Best word match, keeping the service's own order between equals.
+    const best = wanted.map((i, n) => ({ i, n, s: matchScore(i, query) })).sort((a, b) => b.s - a.s || a.n - b.n)[0]?.i;
+    if (!best) throw new MusicError(`Nothing on ${SERVICE_LABEL[id]} matched "${query}".`, 'not_found');
+    return { service: id, item: best, from: 'catalog', alternatives: wanted.filter(i => i !== best).slice(0, 4), now: await play(best), instead: picked.instead || null };
+  }
+
+  return {
+    providers, statuses, resolve, choose, connect, disconnect, search, library, play, control, request,
+    tracks: (item) => providers[item.provider].tracks(item),
+    now: snapshot,
+    onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    setDockHost(fn) { setHost(fn); },
+    reset() { for (const p of Object.values(providers)) p.stop?.(); currentId = null; providers.youtube.reset?.(); emit(); },
+  };
+}
+
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+let shared = null;
+/** The one Music service of this page. */
+export function music() {
+  if (shared) return shared;
+  shared = createMusicService();
+  let lastUser = getCurrentUser()?.id || null;
+  onAuthChange(() => {
+    const id = getCurrentUser()?.id || null;
+    if (id === lastUser) return;
+    // Another person's music must not keep playing, and Apple's sign-in is per browser, not per account.
+    shared.reset();
+    if (lastUser) shared.providers.apple.forget?.();
+    lastUser = id;
+  });
+  import('./dock.js').then(m => m.mountMusicDock(shared)).catch(() => {});
+  return shared;
+}

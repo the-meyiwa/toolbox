@@ -8,6 +8,7 @@ dist/
 .workspaces/
 .toolbox-mail.json
 .toolbox-mail-accounts.json
+.toolbox-music-accounts.json
 audit-*.log
 
 

@@ -141,6 +141,8 @@ export function validateRegistry(tools) {
  */
 export const ALIASES = {
   ...Object.fromEntries(Object.entries(TOOL_MERGES).map(([id, value]) => [id, value.target])),
+  // The old iTunes-preview "Spotify Player" became Music.
+  'spotify':           'music',
   // Removed: could not work in a browser, or leaked data for a trivial result.
   'net-http-headers': 'net-url-analyzer',
   'net-favicon':      'net-url-analyzer',

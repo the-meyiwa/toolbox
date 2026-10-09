@@ -157,7 +157,7 @@ export const LONG_CONTENT_TOOL_IDS = new Set([
 const BARE_TOOL_IDS = new Set([
   'video-editor',
   'assistant', 'code-playground', 'container-planner', 'mail', 'messaging', 'calendar',
-  'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'spotify', '3d-lab', 'mind', 'study', 'code-tutor',
+  'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'music', '3d-lab', 'mind', 'study', 'code-tutor',
 ]);
 /* Tools that need the whole width of the window. */
 const WIDE_TOOL_IDS = new Set([

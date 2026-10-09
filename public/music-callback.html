@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Connecting music</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 -apple-system, system-ui, sans-serif; margin: 0; display: grid; place-items: center; min-height: 100vh; background: Canvas; color: CanvasText; }
+  p { max-width: 320px; padding: 24px; text-align: center; }
+</style>
+</head>
+<body>
+<p id="msg">Finishing sign-in…</p>
+<script>
+  // Spotify returns here with ?code=&state= (or ?error=). The code goes only to the
+  // Toolbox window that opened this one, on the same origin, which proves it with PKCE.
+  (function () {
+    var q = new URLSearchParams(location.search);
+    var payload = { type: 'toolbox:spotify-auth', code: q.get('code'), state: q.get('state'), error: q.get('error') };
+    history.replaceState(null, '', location.pathname);
+    if (window.opener && !window.opener.closed) {
+      window.opener.postMessage(payload, location.origin);
+      window.close();
+    }
+    document.getElementById('msg').textContent = 'You can close this window and return to Toolbox.';
+  })();
+</script>
+</body>
+</html>

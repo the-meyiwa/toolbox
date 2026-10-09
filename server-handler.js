@@ -12,6 +12,7 @@ import { handleDeviceRequest } from './server-device-specs.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
+import { handleMusic } from './server-music.js';
 import { handlePushRequest } from './server-push.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
 import { handleBrowserRequest } from './server-browser-routes.js';
@@ -79,7 +80,7 @@ function isAllowedOrigin(origin, request) {
 const ANON_PROXY = { perAddress: 30, total: 300, windowMs: 60_000 };
 const anonByAddress = new Map();
 let anonTotal = [];
-const PROXY_ROUTES = new Set(['/api/link-preview', '/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary']);
+const PROXY_ROUTES = new Set(['/api/link-preview', '/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary', '/api/music/youtube/search', '/api/music/youtube/playlist']);
 
 function callerAddress(request) {
   const forwarded = String(request.headers['cf-connecting-ip'] || request.headers['x-real-ip'] || String(request.headers['x-forwarded-for'] || '').split(',')[0] || '').trim();
@@ -590,6 +591,10 @@ export async function handleApiRequest(request, response) {
 
   // --- Toolbox Mail Client API (server-mail.js) ---
   if (url.pathname.startsWith('/api/mail/')) return handleMail(request, response, url);
+  if (url.pathname.startsWith('/api/music/')) {
+    if (PROXY_ROUTES.has(url.pathname) && !(await proxyAllowed(request, response))) return true;
+    return handleMusic(request, response, url);
+  }
   if (url.pathname.startsWith('/api/maps/')) return handleMaps(request, response, url);
 
   // --- Link previews for Messages ---

@@ -935,6 +935,102 @@ export function renderMailMessage(data, container) {
 registerResultRenderer('mail-list', renderMailList);
 registerResultRenderer('mail-message', renderMailMessage);
 
+/* Music: what the Assistant played, choices to play, and the two questions it may need to ask
+   (connect a service; allow it into the person's library). Cards drive the same player as the
+   Music tool and the mini player, so an older card can play its song again. */
+const SERVICE_NAME = { youtube: 'YouTube Music', spotify: 'Spotify', apple: 'Apple Music', preview: 'Preview' };
+const KIND_NAME = { track: 'Song', album: 'Album', playlist: 'Playlist' };
+const musicService = () => import('../music/service.js').then(m => m.music());
+const musicArt = (i, cls = '') => `<span class="astc-music-art ${cls}">${i?.artwork ? `<img src="${esc(i.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : svg(MUSIC_ICON, 18)}</span>`;
+const PLAY_I = '<path d="M8 5.5v13l11-6.5z"/>';
+const PAUSE_I = '<path d="M8 5h3v14H8zM13 5h3v14h-3z"/>';
+const NEXT_I = '<path d="M6 6l9 6-9 6zM17 6v12"/>';
+
+export function renderMusicPlayer(data, container) {
+  const item = data.item || {};
+  const el = card('music', { icon: MUSIC_ICON, title: item.title || 'Music', sub: esc([KIND_NAME[item.kind], item.artist, SERVICE_NAME[data.service]].filter(Boolean).join(' · ')), actions: btn('Open Music', I.external, 'data-act="open"') });
+  const alts = (data.alternatives || []).filter(a => a?.id);
+  el.querySelector('.astc-body').innerHTML = `<div class="astc-music-now">${musicArt(item, 'is-large')}
+      <div class="astc-music-controls">
+        <button type="button" class="astc-btn" data-act="toggle">${svg(PAUSE_I, 14)}<span>Pause</span></button>
+        <button type="button" class="astc-btn" data-act="next">${svg(NEXT_I, 14)}<span>Next</span></button>
+      </div></div>
+    ${alts.length ? `<p class="astc-muted astc-music-alt-h">Not the one?</p><ul class="astc-music-list">${alts.map((a, n) => `<li>${musicArt(a)}<span class="astc-music-text"><strong>${esc(a.title)}</strong><small>${esc([KIND_NAME[a.kind], a.artist].filter(Boolean).join(' · '))}</small></span><button type="button" class="astc-btn" data-alt="${n}">${svg(PLAY_I, 14)}<span>Play</span></button></li>`).join('')}</ul>` : ''}`;
+  const toggle = el.querySelector('[data-act="toggle"]');
+  // The card follows the player: Pause while its song plays, Play otherwise.
+  let off = null;
+  const isMine = (now) => now.item && (now.item.id === item.id || (item.kind !== 'track' && now.context?.id === item.id));
+  const paint = (now) => {
+    if (!el.isConnected && off) { off(); off = null; return; }
+    const playing = now.playing && isMine(now);
+    toggle.innerHTML = `${svg(playing ? PAUSE_I : PLAY_I, 14)}<span>${playing ? 'Pause' : 'Play'}</span>`;
+    toggle.dataset.playing = String(playing);
+  };
+  musicService().then(svc => { paint(svc.now()); off = svc.onChange(paint); }).catch(() => {});
+  el.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    const alt = e.target.closest('[data-alt]')?.dataset.alt;
+    if (act === 'open') { openTool('music'); return; }
+    try {
+      const svc = await musicService();
+      if (alt != null) { await svc.play(alts[Number(alt)]); return; }
+      if (act === 'toggle') {
+        if (toggle.dataset.playing === 'true') await svc.control('pause');
+        else if (isMine(svc.now())) await svc.control('resume');
+        else await svc.play(item);
+      }
+      if (act === 'next') await svc.control('next');
+    } catch (error) { el.querySelector('.astc-music-now')?.insertAdjacentHTML('afterend', `<p class="astc-muted">${esc(error.message)}</p>`); }
+  });
+  container.appendChild(el);
+  return el;
+}
+
+export function renderMusicList(data, container) {
+  const items = (data.items || []).filter(i => i?.id);
+  const el = card('music', { icon: MUSIC_ICON, title: data.title || 'Music', sub: esc(`${items.length} on ${SERVICE_NAME[data.service] || 'Music'}`), actions: btn('Open Music', I.external, 'data-act="open"') });
+  el.querySelector('.astc-body').innerHTML = items.length
+    ? `<ul class="astc-music-list">${items.map((a, n) => `<li>${musicArt(a)}<span class="astc-music-text"><strong>${esc(a.title)}</strong><small>${esc([KIND_NAME[a.kind], a.artist, a.count ? `${a.count} songs` : ''].filter(Boolean).join(' · '))}</small></span><button type="button" class="astc-btn" data-play="${n}">${svg(PLAY_I, 14)}<span>Play</span></button></li>`).join('')}</ul>`
+    : '<p class="astc-muted">Nothing here.</p>';
+  el.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-act="open"]')) { openTool('music'); return; }
+    const n = e.target.closest('[data-play]')?.dataset.play;
+    if (n == null) return;
+    try { await (await musicService()).play(items[Number(n)]); } catch (error) { flash(e.target.closest('button'), error.message.slice(0, 40)); }
+  });
+  container.appendChild(el);
+  return el;
+}
+
+export function renderMusicConsent(data, container) {
+  const el = card('music', { icon: MUSIC_ICON, title: 'Use your music library?', sub: 'Playlists, saved albums, liked songs and history' });
+  el.querySelector('.astc-body').innerHTML = `<p class="astc-ml-text">The Assistant only looks in your library if you allow it. You can turn this off any time in Preferences → Tools → Music.</p>
+    <div class="astc-music-controls"><button type="button" class="astc-btn" data-act="allow">${svg(I.check, 14)}<span>Allow</span></button><button type="button" class="astc-btn" data-act="prefs">${svg(I.external, 14)}<span>Preferences</span></button></div>`;
+  el.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'allow') {
+      const { setToolSetting } = await import('../tool-settings.js');
+      setToolSetting('music', 'assistantLibrary', true);
+      flash(e.target.closest('button'), 'Allowed. Ask again.');
+    }
+    if (act === 'prefs') import('../settings-ui.js').then(m => m.openSettings('tool:music')).catch(() => {});
+  });
+  container.appendChild(el);
+  return el;
+}
+
+export function renderMusicConnect(data, container) {
+  const el = card('music', { icon: MUSIC_ICON, title: 'Connect your music', sub: 'YouTube Music, Spotify or Apple Music', actions: btn('Open Music', I.external, 'data-act="open"') });
+  el.querySelector('.astc-body').innerHTML = `<p class="astc-ml-text">${esc(data.message || '')}</p>`;
+  el.addEventListener('click', (e) => { if (e.target.closest('[data-act="open"]')) openTool('music'); });
+  container.appendChild(el);
+  return el;
+}
+registerResultRenderer('music-player', renderMusicPlayer);
+registerResultRenderer('music-list', renderMusicList);
+registerResultRenderer('music-consent', renderMusicConsent);
+registerResultRenderer('music-connect', renderMusicConnect);
+
 /* A site or app the Assistant built: a live preview in a sandboxed frame (scripts run, but it
    cannot reach Toolbox's storage, cookies or the page around it), with the project's files. */
 const CODE_ICON = '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>';

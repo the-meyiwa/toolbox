@@ -14,7 +14,7 @@ import { tbAlert } from './dialog.js';
 
    Pages: profile (and the avatar gallery), appearance, general
    (preferences, backup), notifications, tools (per-tool settings),
-   assistant, mail, support.
+   assistant, mail, music, support.
    ============================================================ */
 
 import { THEMES, getStoredTheme, applyTheme } from './theme.js';
@@ -55,6 +55,7 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
   assistant: '<path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z"/><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  music: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
   support: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -77,6 +78,7 @@ const PAGES = [
   { id: 'tools', title: 'Tools', hint: 'Chess, Device Comparisons, Notes and more', group: 'Apps' },
   { id: 'assistant', title: 'Assistant', hint: 'Usage, sync and what it remembers', group: 'Apps' },
   { id: 'mail', title: 'Mail', hint: 'Connected Gmail and Microsoft accounts', group: 'Apps' },
+  { id: 'music', title: 'Music', hint: 'YouTube Music, Spotify and Apple Music', group: 'Apps' },
   { id: 'support', title: 'Support Toolbox', hint: 'Help fund independent development', group: 'Toolbox' },
 ];
 const PAGE_BY_ID = new Map(PAGES.map(p => [p.id, p]));
@@ -185,6 +187,7 @@ function createModal() {
           </div>
           <div class="stg-page" data-settings-panel="assistant" hidden><div id="ai-settings-container"></div><div id="ai-memory-container" class="stg-memory"></div></div>
           <div class="stg-page" data-settings-panel="mail" hidden>${section('', '', '<div id="mail-settings-container"></div>')}</div>
+          <div class="stg-page" data-settings-panel="music" hidden>${section('', '', '<div id="music-settings-container"></div>')}</div>
           <div class="stg-page" data-settings-panel="support" hidden><div id="contribution-settings-container" class="stg-support"></div></div>
         </div>
       </section>
@@ -844,6 +847,15 @@ function renderMailSettings() {
   }).catch(() => {});
 }
 
+function renderMusicSettings() {
+  const container = modalEl?.querySelector('#music-settings-container');
+  if (!container) return;
+  import('../views/music-setup.js').then(({ createMusicSetupUI }) => {
+    container.replaceChildren(createMusicSetupUI());
+    searchIndex = [];
+  }).catch(() => {});
+}
+
 function renderNotificationSettings() {
   const container = modalEl?.querySelector('#notifications-settings-container');
   if (!container) return;
@@ -925,6 +937,7 @@ export function openSettings(targetSection = null) {
   renderAiSettings();
   renderStorageSettings();
   renderMailSettings();
+  renderMusicSettings();
   renderNotificationSettings();
   renderContributionSettings(modalEl.querySelector('#contribution-settings-container'), () => { closeSettings(); openAccountModal(); });
   paintSupporterProfile();

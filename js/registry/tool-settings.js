@@ -228,6 +228,29 @@ export const TOOL_SETTINGS = {
     ],
   },
 
+  music: {
+    title: 'Music',
+    hint: 'Your music service and what the Assistant may do with it',
+    groups: [
+      {
+        title: 'Service',
+        hint: 'Connect or disconnect accounts in Settings → Music.',
+        fields: [
+          { key: 'service', label: 'Play music from', help: 'Automatic uses whichever service you connected; YouTube Music when you signed in with Google.', type: 'segmented', default: 'auto',
+            options: [opt('auto', 'Automatic'), opt('youtube', 'YouTube Music'), opt('spotify', 'Spotify'), opt('apple', 'Apple Music')] },
+          { key: 'previews', label: '30-second previews', help: 'Play previews when no service is connected.', type: 'toggle', default: true },
+        ],
+      },
+      {
+        title: 'Assistant',
+        fields: [
+          { key: 'assistantPlay', label: 'Let the Assistant play music', help: '"Play Danse Macabre", "pause", "next song".', type: 'toggle', default: true },
+          { key: 'assistantLibrary', label: 'Let the Assistant use my library', help: 'Your playlists, saved albums, liked songs and listening history, to play them and to pick something when you say "play some music". Off: it only searches the catalogue.', type: 'toggle', default: false },
+        ],
+      },
+    ],
+  },
+
   notes: {
     title: 'Notes',
     hint: 'Typeface, page and note list',
