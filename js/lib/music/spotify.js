@@ -126,7 +126,10 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   /* -------- playback -------- */
   const mobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
 
+  const FAILED_KEY = 'toolbox_spotify_player_failed';
+  const failedBefore = () => { try { return sessionStorage.getItem(FAILED_KEY) || ''; } catch { return ''; } };
   async function browserDevice() {
+    if (!sdkFailed && failedBefore()) { sdkFailed = true; sdkError = failedBefore(); }
     if (sdkFailed || mobile()) return null;
     if (deviceId) return deviceId;
     // One start at a time: a warm-up and a click must not make two players.
@@ -143,7 +146,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       const ready = new Promise((resolve, reject) => {
         sdk.addListener('ready', ({ device_id }) => resolve(device_id));
         for (const e of ['initialization_error', 'authentication_error', 'account_error']) sdk.addListener(e, ({ message }) => reject(new MusicError(message)));
-        setTimeout(() => reject(new MusicError('The Spotify player did not start.')), 15000);
+        setTimeout(() => reject(new MusicError('The Spotify player did not start.')), 8000);
       });
       // A dropped connection gives the player a new device id; Spotify must be pointed at it again.
       sdk.addListener('not_ready', () => { transferred = false; });
@@ -164,6 +167,8 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       sdk = null;
       sdkFailed = true;
       sdkError = error?.message || '';
+      // This browser cannot run it (often missing DRM support): go straight to the Spotify app from now on.
+      try { sessionStorage.setItem(FAILED_KEY, sdkError || 'unavailable'); } catch { /* private window */ }
       return null;
     }
   }
@@ -198,6 +203,15 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   async function play(item, { offset = 0 } = {}) {
     sdk?.activateElement?.();   // lets the browser start sound from this click
+    // Show it as playing at once; Spotify confirms (or this is undone) a moment later.
+    const before = state;
+    const first = Array.isArray(item) ? item[0] : item;
+    state = { ...state, playing: true, item: first?.kind === 'track' ? first : state.item, context: first, position: 0 };
+    emit();
+    try { await startPlayback(item, offset); } catch (error) { state = before; emit(); throw error; }
+  }
+
+  async function startPlayback(item, offset) {
     const device = await targetDevice();
     const body = Array.isArray(item) ? { uris: item.map(t => t.uri).slice(0, 50) }
       : item.kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri, ...(offset ? { offset: { position: offset } } : {}) };
@@ -219,6 +233,8 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   async function control(action, value) {
+    // Pause and play answer at once; Spotify's own state follows.
+    if (action === 'pause' || action === 'resume') { state = { ...state, playing: action === 'resume' }; emit(); }
     if (sdk && deviceId) {
       if (action === 'pause') return sdk.pause();
       if (action === 'resume') return sdk.resume();

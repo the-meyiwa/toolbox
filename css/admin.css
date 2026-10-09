@@ -231,3 +231,34 @@
 }
 
 .adm-grant select { flex:1; min-width:0; padding:10px; border:1px solid var(--border); border-radius:12px; background:var(--surface); color:var(--text); }
+
+/* The page is as wide as the space it is given, whatever a section holds: long
+   labels wrap and wide rows shrink, so nothing pushes it past the screen edge. */
+.adm { width: 100%; min-width: 0; box-sizing: border-box; }
+.adm > *, .adm-panel > * { min-width: 0; max-width: 100%; }
+.adm-field > span { flex-wrap: wrap; }
+.adm-grant select { border-color: var(--line-strong); }
+
+@media (max-width: 640px) {
+  .adm { padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); }
+  /* A quiet line and a small refresh, not a second header. */
+  .adm-head { min-height: 36px; }
+  .adm-title p { font-size: 13px; }
+  .adm-icon-btn { width: 36px; height: 36px; border-radius: 10px; }
+  /* The pill moves with the tab at once on a phone; a lagging highlight reads as a glitch. */
+  .adm-tab-pill { transition: none; }
+  .adm-tab { height: 48px; }
+  .adm-tab-pill { height: 48px; }
+  .adm-search input { font-size: 16px; }   /* 16px: iOS does not zoom the page on focus */
+  .adm-search input::placeholder { color: var(--text-3); }
+  /* People: avatar beside the name, details underneath, all left-aligned. */
+  .adm-person { align-items: start; }
+  .adm-person .adm-av { margin-top: 2px; }
+  .adm-person-side { font-size: 12px; }
+  .adm-field input, .adm-field textarea, .adm-grant input, .adm-grant select { font-size: 16px; }
+  .adm-icon-grid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; }
+  .adm-icon-opt { height: 40px; }
+}
+
+/* The global field style must not box or centre the search text. */
+.adm-search input { padding: 0 !important; margin: 0; text-align: left; border: 0 !important; box-shadow: none !important; background: transparent !important; height: 100%; }
