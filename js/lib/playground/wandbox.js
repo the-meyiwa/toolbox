@@ -29,7 +29,7 @@ export const REMOTE = {
   rust: { language: 'Rust', prefer: [/^rust-1\.\d+/], fallback: 'rust-1.82.0', ext: '.rs', main: 'main.rs' },
   php: { language: 'PHP', prefer: [/^php-8\./], fallback: 'php-8.3.12', ext: '.php', main: 'main.php' },
   ruby: { language: 'Ruby', prefer: [/^ruby-3\.\d/, /^ruby-\d/], fallback: 'ruby-3.4.9', ext: '.rb', main: 'main.rb' },
-  swift: { language: 'Swift', provider: 'Compiler Explorer', ext: '.swift', main: 'main.swift' },
+  swift: { language: 'Swift', provider: 'Swiftling in your browser, or Compiler Explorer when needed', ext: '.swift', main: 'main.swift' },
   scala: { language: 'Scala', prefer: [/^scala-3/], fallback: 'scala-3.5.1', ext: '.scala', main: 'Main.scala' },
   haskell: { language: 'Haskell', prefer: [/^ghc-9/], fallback: 'ghc-9.10.1', ext: '.hs', main: 'Main.hs' },
   perl: { language: 'Perl', prefer: [/^perl-5/], fallback: 'perl-5.42.0', ext: '.pl', main: 'main.pl' },

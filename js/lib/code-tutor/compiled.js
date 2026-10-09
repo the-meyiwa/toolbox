@@ -130,7 +130,7 @@ export async function runCompiled(lang, code, tests, { onStatus } = {}) {
   const fail = (msg) => ({ results: tests.map(() => ({ pass: false, message: msg })), logs: [{ kind: 'error', text: msg }], error: msg });
   // Source-only checks need no compiler.
   if (tests.every(t => typeof t !== 'string' && !t.out)) return readResults(lang, code, tests, { programOutput: '@@OUT_END\n' });
-  onStatus?.(`Compiling ${lang === 'cpp' ? 'C++' : lang === 'java' ? 'Java' : 'Swift'} on ${lang === 'swift' ? 'Compiler Explorer' : 'Wandbox'}…`);
+  onStatus?.(lang === 'swift' ? 'Running Swift in your browser…' : `Compiling ${lang === 'cpp' ? 'C++' : 'Java'} on Wandbox…`);
   try {
     const { compileAndRun } = await import('../playground/wandbox.js');
     const program = buildHarness(lang, code, tests);

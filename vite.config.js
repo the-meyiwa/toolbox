@@ -11,6 +11,8 @@ export default defineConfig(({ mode }) => {
     root: '.',
     // ffmpeg.wasm starts its worker from its own package URL; pre-bundling breaks that.
     optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'] },
+    // Bundled workers are module workers ({ type: 'module' }); Swift's loads its parser on demand.
+    worker: { format: 'es' },
     server: {
       port: 3000,
       open: false,

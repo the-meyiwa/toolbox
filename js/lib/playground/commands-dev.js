@@ -20,6 +20,7 @@ import {
   interpreterBlockers, readsInput, buildTranslationUnit, mapLine, parseCompileArgs, makeExecutable, readExecutable, defaultOutputName, EXE_MAGIC,
 } from './cpp.js';
 import { compileAndRun, pickCompiler, parseCompilerDiagnostics, rewriteProgName, REMOTE } from './wandbox.js';
+import { swiftPlan } from './swift-runtime.js';
 import { createZip, extractZip } from '../archive-engine.js';
 import { TEMPLATES, instantiateTemplate } from './templates.js';
 
@@ -1065,15 +1066,19 @@ export function registerDevCommands(shell, host) {
     let stdin = piped ? await ctx.stdin.readAll() : '';
     const needsInput = /Scanner\s*\(|System\.in|readLine|bufio\.NewReader|fmt\.Scan|stdin|gets|STDIN|Console\.Read|read_line|io::stdin|readln|scanf|input\(/.test(code);
     if (!piped && needsInput) stdin = await collectStdin(ctx);
+    const plan = lang === 'swift' ? swiftPlan(vfs.readFile(path)) : null;
     const provider = lang === 'swift' ? 'Compiler Explorer' : 'Wandbox';
     const domain = lang === 'swift' ? 'godbolt.org' : 'wandbox.org';
-    ctx.stderr.write(color('gray', `Running ${langInfo(lang).name} on ${provider} (your code is sent to ${domain})…\n`));
+    ctx.stderr.write(color('gray', plan?.engine === 'swiftling'
+      ? 'Running Swift in your browser (Swiftling)…\n'
+      : `Running ${langInfo(lang).name} on ${provider}${plan?.reason && plan.reason !== 'Swiftling is not available here' ? ` because it uses ${plan.reason}` : ''} (your code is sent to ${domain})…\n`));
     let r;
     try { r = await compileAndRun(lang, { main, files, stdin, signal: ctx.signal }); } catch (err) {
       if (err.name === 'AbortError') return 130;
       ctx.stderr.write(`${err.message}\n`);
       return 1;
     }
+    if (r.fallback) ctx.stderr.write(color('gray', `Compiled on Compiler Explorer instead: ${r.fallback} (your code was sent to godbolt.org).\n`));
     const compileText = rewriteProgName(`${r.compilerOutput}${r.compilerError}`, main);
     if (compileText.trim()) ctx.stderr.write(colorizeGcc(compileText));
     const diags = parseCompilerDiagnostics(compileText, main).map((d) => ({ ...d, file: dir ? `${dir}/${d.file}` : d.file }));
@@ -1093,7 +1098,7 @@ export function registerDevCommands(shell, host) {
     const p = resolveScript(ctx, file, ['', REMOTE[lang].ext]);
     if (!p) { ctx.err(`${file}: No such file`); return 1; }
     return runRemoteLanguage(ctx, lang, p, ctx.args.slice(ctx.args.indexOf(file) + 1));
-  }, usage, `Run ${langInfo(lang).name} (compiled on ${lang === 'swift' ? 'Compiler Explorer' : 'Wandbox'})`, 'Other languages (server)');
+  }, usage, lang === 'swift' ? 'Run Swift (in your browser with Swiftling; Compiler Explorer when needed)' : `Run ${langInfo(lang).name} (compiled on Wandbox)`, 'Other languages (server)');
   remoteRunner('java', 'java', 'java Main.java');
   shell.aliases.set('javac', 'java');
   remoteRunner('go', 'go', 'go run main.go');

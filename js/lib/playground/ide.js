@@ -1198,6 +1198,7 @@ export class PlaygroundIDE {
     const p = normalize(path);
     if (!this.vfs.isFile(p)) { this.toast(`File not found: ${p}`); return; }
     if (!this.meta.openTabs.includes(p)) this.meta.openTabs.push(p);
+    if (/\.swift$/.test(p)) this.scheduleSwiftCheck();
     this.activePath = p;
     this.meta.activePath = p;
     for (let d = dirname(p); d; d = dirname(d)) this.expanded.add(d);
@@ -1385,6 +1386,7 @@ export class PlaygroundIDE {
     }
     this.preview?.filesChanged(paths);
     if (paths.some((p) => /\.(m?[jt]sx?|json)$/.test(p))) this.scheduleTsCheck();
+    if (paths.some((p) => /\.swift$/.test(p))) this.scheduleSwiftCheck();
     if (this.root.dataset.sidebar === 'scm' && !this.root.classList.contains('cpg-no-sidebar')) { clearTimeout(this.scmTimer); this.scmTimer = setTimeout(() => this.gitPanel.render(), 400); }
     clearTimeout(this.badgeTimer);
     this.badgeTimer = setTimeout(() => this.updateScmBadge(), 600);
@@ -1766,6 +1768,27 @@ export class PlaygroundIDE {
     else this.toast('Syntax and type checking is available for JavaScript, TypeScript and Python.');
   }
 
+  /* ---------------- Swift (Swiftling) ---------------- */
+
+  /** Swift mistakes underlined as you type, in the compiler's own words, without leaving the browser. */
+  scheduleSwiftCheck() {
+    clearTimeout(this.swiftTimer);
+    this.swiftTimer = setTimeout(() => this.runSwiftCheck(), 600);
+  }
+
+  async runSwiftCheck() {
+    const paths = this.meta.openTabs.filter((p) => /\.swift$/.test(p) && this.vfs.isFile(p));
+    if (!paths.length) { if (this.diagnostics.get('swift')?.length) this.setDiagnostics('swift', []); return; }
+    const { checkSwift } = await import('./swift-runtime.js');
+    const list = [];
+    for (const p of paths) {
+      let found;
+      try { found = await checkSwift(this.vfs.readFile(p)); } catch { return; }   // Swiftling unavailable: keep what a run reported
+      for (const d of found) list.push({ file: p, line: d.line, column: d.col, severity: d.severity === 'warning' ? 'warning' : 'error', message: d.message });
+    }
+    if (this.alive) this.setDiagnostics('swift', list);
+  }
+
   /* ---------------- TypeScript service ---------------- */
 
   ensureTs() {
@@ -1902,7 +1925,7 @@ export class PlaygroundIDE {
     const note = this.$('#cpg-note');
     if (note && !this.noteLocked) {
       const info = langInfo(cur);
-      note.textContent = info.runner === 'remote' ? cur === 'swift' ? 'Swift is compiled on Compiler Explorer (code is sent to godbolt.org)' : `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'php' ? 'PHP 8.3 · WebAssembly · runs in your browser' : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
+      note.textContent = info.runner === 'remote' ? cur === 'swift' ? 'Swift runs in your browser (Swiftling); @main, concurrency and a few library calls go to Compiler Explorer' : `${info.name} is compiled on Wandbox (code is sent to wandbox.org)` : cur === 'php' ? 'PHP 8.3 · WebAssembly · runs in your browser' : cur === 'python' ? 'Python 3 (Pyodide) · runs in your browser' : isC ? 'C/C++: in-browser interpreter or g++ (see engine)' : '';
     }
   }
 
