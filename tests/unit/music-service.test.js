@@ -134,3 +134,31 @@ test('Spotify refreshes an expired token once, even for calls at the same time',
   assert.equal(readStored('spotify').refresh_token, 'r2');
   writeStored('spotify', null);
 });
+
+test('Spotify waits for a device Spotify has only just met, and says why when there is none', async () => {
+  const { createSpotify } = await import('../../js/lib/music/spotify.js');
+  const { writeStored } = await import('../../js/lib/music/util.js');
+  writeStored('spotify', { access_token: 'tok', refresh_token: 'r', expires_at: Date.now() + 3_600_000 });
+  let plays = 0;
+  let devices = [{ id: 'phone', is_active: true }];
+  const fetcher = async (url, opts = {}) => {
+    const u = new URL(url);
+    if (u.pathname === '/v1/me/player/devices') return Response.json({ devices });
+    if (u.pathname === '/v1/me/player/play') {
+      plays++;
+      if (plays < 3) return Response.json({ error: { status: 404, message: 'Device not found' } }, { status: 404 });
+      assert.equal(u.searchParams.get('device_id'), 'phone');
+      assert.deepEqual(JSON.parse(opts.body), { uris: ['spotify:track:1'] });
+      return new Response(null, { status: 204 });
+    }
+    if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null });
+    return Response.json({});
+  };
+  const spotify = createSpotify({ getConfig: async () => ({ spotify: { clientId: 'c'.repeat(32) } }), fetcher });
+  await spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1', title: 'Danse Macabre' });
+  assert.equal(plays, 3, 'two "device not found" answers, then it plays');
+  assert.equal(spotify.state().playing, true);
+  devices = [];
+  await assert.rejects(spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1' }), /Open the Spotify app/);
+  await spotify.disconnect();
+});

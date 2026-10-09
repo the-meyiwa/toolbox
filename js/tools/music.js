@@ -9,6 +9,7 @@
    player across Toolbox, and the Assistant can play for you.
    ============================================================ */
 
+import { morphHtml } from '../lib/dom-morph.js';
 import { music, musicConfig, SERVICES, SERVICE_LABEL } from '../lib/music/service.js';
 import { esc } from '../lib/music/util.js';
 import { getCurrentUser } from '../lib/supabase.js';
@@ -79,6 +80,8 @@ export default {
       } else if (view.mode !== 'app' || view.service !== 'preview') view.mode = 'picker';
       paint();
       if (view.mode === 'app') loadHome();
+      // Spotify's in-browser player starts now, so the first click on a song can make sound.
+      if (view.mode === 'app' && view.service === 'spotify') svc.providers?.spotify?.prepare?.().catch(() => {});
     }
 
     async function list(kind) {
@@ -381,8 +384,12 @@ export default {
       const active = document.activeElement;
       const typing = active?.name === 'q' && root.contains(active) ? active.selectionStart : null;
       const scroll = root.querySelector('.mu-main')?.scrollTop || 0;
-      root.innerHTML = view.mode === 'loading' ? `<div class="mu-frame is-loading">${skeleton()}</div>`
+      const html = view.mode === 'loading' ? `<div class="mu-frame is-loading">${skeleton()}</div>`
         : view.mode === 'picker' ? pickerHtml() : appHtml();
+      // Change only what changed: artwork, scroll and focus stay put while the player updates.
+      if (root.firstElementChild && root.dataset.painted === view.mode) morphHtml(root, html);
+      else root.innerHTML = html;
+      root.dataset.painted = view.mode;
       const main = root.querySelector('.mu-main');
       if (main) main.scrollTop = scroll;
       if (typing != null) { const q = root.querySelector('input[name="q"]'); q?.focus(); q?.setSelectionRange(typing, typing); }
@@ -470,7 +477,15 @@ export default {
       last = sig;
       if (document.activeElement?.name !== 'q' || !root.contains(document.activeElement)) paint();
     }));
-    cleanup.push(onToolSettings('music', (_settings, key) => { if (key === 'service' || key === null) load(); }));
+    // Reload only when the chosen service really changes; other settings (and other tools'
+    // settings syncing in the background) must not rebuild the page under the person.
+    let lastService = getToolSettings('music').service;
+    cleanup.push(onToolSettings('music', (settings) => {
+      const next = settings?.service ?? getToolSettings('music').service;
+      if (next === lastService) return;
+      lastService = next;
+      load();
+    }));
     try { await load(); } catch (error) { view.mode = 'picker'; view.message = error.message; paint(); }
   },
 

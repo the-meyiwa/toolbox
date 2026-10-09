@@ -34,7 +34,7 @@ export function mapSpotify(o, library = false) {
 }
 
 export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {}) {
-  let me = null, sdk = null, deviceId = null, sdkFailed = false;
+  let me = null, sdk = null, deviceId = null, sdkFailed = false, sdkError = '', transferred = false, starting = null;
   let state = { playing: false, item: null, position: 0, duration: 0 };
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
@@ -107,7 +107,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   async function disconnect() {
     try { sdk?.disconnect(); } catch { /* not loaded */ }
-    sdk = null; deviceId = null; me = null;
+    sdk = null; deviceId = null; me = null; transferred = false; sdkFailed = false; sdkError = '';
     writeStored(STORE, null);
     stopPolling();
     state = { playing: false, item: null, position: 0, duration: 0 }; emit();
@@ -129,27 +129,50 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   async function browserDevice() {
     if (sdkFailed || mobile()) return null;
     if (deviceId) return deviceId;
+    // One start at a time: a warm-up and a click must not make two players.
+    starting ||= startPlayer().finally(() => { starting = null; });
+    return starting;
+  }
+  async function startPlayer() {
     try {
-      await loadScript('https://sdk.scdn.co/spotify-player.js', { ready: (done) => { window.onSpotifyWebPlaybackSDKReady = () => done(); } });
+      await loadScript('https://sdk.scdn.co/spotify-player.js', { ready: (done) => {
+        if (window.Spotify?.Player) { done(); return; }
+        window.onSpotifyWebPlaybackSDKReady = () => done();
+      } });
       sdk = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, getOAuthToken: (cb) => { tokens().then(t => cb(t?.access_token || '')); } });
       const ready = new Promise((resolve, reject) => {
         sdk.addListener('ready', ({ device_id }) => resolve(device_id));
         for (const e of ['initialization_error', 'authentication_error', 'account_error']) sdk.addListener(e, ({ message }) => reject(new MusicError(message)));
         setTimeout(() => reject(new MusicError('The Spotify player did not start.')), 15000);
       });
+      // A dropped connection gives the player a new device id; Spotify must be pointed at it again.
+      sdk.addListener('not_ready', () => { transferred = false; });
+      sdk.addListener('ready', ({ device_id }) => { if (deviceId && device_id !== deviceId) { deviceId = device_id; transferred = false; } });
       sdk.addListener('player_state_changed', (s) => {
         if (!s) return;
         const t = s.track_window?.current_track;
-        state = { playing: !s.paused, item: t ? mapSpotify({ ...t, type: 'track' }) : null, position: s.position, duration: s.duration };
+        const item = t ? mapSpotify({ ...t, type: 'track' }) : null;
+        state = { playing: !s.paused, item, position: s.position, duration: s.duration, context: state.context };
         emit();
       });
       if (!(await sdk.connect())) throw new MusicError('The Spotify player could not connect.');
       deviceId = await ready;
       return deviceId;
-    } catch {
-      sdkFailed = true;   // fall back to the person's own Spotify app
+    } catch (error) {
+      // Fall back to the person's own Spotify app, and remember why for the message.
+      try { sdk?.disconnect(); } catch { /* not started */ }
+      sdk = null;
+      sdkFailed = true;
+      sdkError = error?.message || '';
       return null;
     }
+  }
+
+  /** Starts the in-browser player ahead of the first click, so that click can start sound. */
+  async function prepare() {
+    if (!readStored(STORE) || mobile()) return;
+    const st = await status();
+    if (st.connected && st.premium !== false) await browserDevice();
   }
 
   async function targetDevice() {
@@ -157,14 +180,17 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     if (own) return own;
     const { devices = [] } = (await api('/me/player/devices')) || {};
     const pick = devices.find(d => d.is_active) || devices.find(d => !d.is_restricted);
-    if (!pick) throw new MusicError('Open the Spotify app on your phone or computer, then ask again. Toolbox will play there.', 'no_device');
+    if (!pick) {
+      const why = sdkError ? `Spotify could not play in this browser (${sdkError}). ` : '';
+      throw new MusicError(`${why}Open the Spotify app on your phone or computer, then try again. Toolbox will play there.`, 'no_device');
+    }
     return pick.id;
   }
 
   async function refreshState() {
     const s = await api('/me/player').catch(() => null);
     if (!s) return;
-    state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name };
+    state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name, context: state.context };
     emit();
   }
   function startPolling() { if (!poll && !sdk) poll = setInterval(refreshState, 5000); }
@@ -176,7 +202,17 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     const body = Array.isArray(item) ? { uris: item.map(t => t.uri).slice(0, 50) }
       : item.kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri, ...(offset ? { offset: { position: offset } } : {}) };
     if (Array.isArray(item)) item = item[0];
-    await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body });
+    // Point Spotify at the browser player first; a brand-new player is not always known yet.
+    if (device === deviceId && !transferred) {
+      await api('/me/player', { method: 'PUT', body: { device_ids: [device], play: false } }).catch(() => {});
+      transferred = true;
+    }
+    for (let attempt = 0; ; attempt++) {
+      try { await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body }); break; } catch (error) {
+        if (error.code === 'no_device' && attempt < 3) { await new Promise(r => setTimeout(r, 700 * (attempt + 1))); continue; }
+        throw error;
+      }
+    }
     state = { ...state, playing: true, item: item.kind === 'track' ? item : state.item, context: item };
     emit();
     if (!sdk) { startPolling(); setTimeout(refreshState, 800); }
@@ -240,7 +276,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   return {
     id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
-    connect, disconnect, status, search, library, tracks, play, control, suggestions,
+    connect, disconnect, status, search, library, tracks, play, control, suggestions, prepare,
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => control('pause').catch(() => {}),
   };
