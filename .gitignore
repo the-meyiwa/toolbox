@@ -1,5 +1,7 @@
 node_modules/ 
 dist/
+# Vendored Swiftling ships its parser in a dist/ folder of its own: keep it.
+!js/lib/swiftling/dist/
 
 .anatomy-src/
 .env
