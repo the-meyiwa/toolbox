@@ -1647,3 +1647,118 @@ body[data-tool-id="code-playground"] :is(.CodeMirror-hints,.CodeMirror-hints.pge
   #cpg-root .cpg-panel-tabs { flex-wrap: wrap; height: auto; min-height: 33px; }
   #cpg-root .cpg-panel-tools { flex-basis: 100%; justify-content: flex-end; padding: 2px 0; }
 }
+
+/* ============================================================
+   Toolbox, not an IDE window.
+   The workspace is a set of rounded panels resting on the page, with
+   gutters between them, like Files and Mind: no edge-to-edge hairline
+   grid, no uppercase panel labels, no coloured status strip. Labels are
+   sentence case in the Toolbox sans; tabs and panel switches are pills;
+   the status line is quiet text under the panels. Code stays monospace.
+   ============================================================ */
+body[data-tool-id="code-playground"] :is(#cpg-root, .cpg-menu) {
+  --cpg-editor-bg: var(--surface);
+  --pgt-bg: var(--surface);
+  --cpg-gutter: 8px;
+  --cpg-radius: var(--radius-md, 14px);
+}
+
+/* Labels: sentence case, Toolbox type. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-panel-head {
+  height: 40px; padding: 0 8px 0 14px;
+  font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text);
+}
+body[data-tool-id="code-playground"] #cpg-root .cpg-ws-title {
+  padding: 0 14px 8px; font-family: var(--cpg-font); font-size: 12px; color: var(--text-3);
+}
+body[data-tool-id="code-playground"] #cpg-root :is(.cpg-search-summary, .cpg-scm-head, .cpg-ast-plan-head) { text-transform: none; letter-spacing: 0; }
+
+/* Files list: rounded rows inside the panel. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-tree { padding: 0 6px 8px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tree-row { border-radius: 8px; height: 28px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tree-row:hover { background: var(--tint); }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tree-row.active { background: var(--surface-2); color: var(--text); box-shadow: none; }
+
+/* Panel switches (terminal, problems, console…) and the side rail: pills. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-panel-tabs { height: 44px; padding: 0 8px; gap: 4px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-drawer-tab {
+  height: 30px; padding: 0 12px !important; border-radius: var(--radius-pill);
+  font-size: 12.5px; font-weight: 500; letter-spacing: 0; text-transform: none !important;
+  color: var(--text-2) !important; box-shadow: none !important;
+  transition: background-color .25s ease, color .25s ease;
+}
+body[data-tool-id="code-playground"] #cpg-root .cpg-drawer-tab:hover { background: var(--tint) !important; color: var(--text) !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-drawer-tab.active { background: var(--surface-2) !important; color: var(--text) !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-term-tab { border-radius: var(--radius-pill); font-family: var(--cpg-font); }
+body[data-tool-id="code-playground"] #cpg-root .cpg-proc-status { border-radius: var(--radius-pill); letter-spacing: .02em; font-weight: 600; text-transform: none; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-activity { width: 40px; height: 40px; border-radius: 12px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-activity.active { background: var(--surface) !important; box-shadow: 0 0 0 1px var(--line) !important; color: var(--text) !important; }
+
+/* Editor tabs and breadcrumbs. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-tabs { height: 46px; padding: 8px 8px 6px; background: transparent; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tab { border-radius: var(--radius-pill); border-color: transparent; background: transparent; color: var(--text-2); padding: 0 6px 0 12px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tab:hover { background: var(--tint); color: var(--text); }
+body[data-tool-id="code-playground"] #cpg-root .cpg-tab.active { background: var(--surface-2); border-color: transparent; color: var(--text); box-shadow: none; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-breadcrumbs { padding: 0 16px; height: 22px; font-size: 12px; color: var(--text-3); }
+
+/* Header buttons: secondary outline and the black primary Run. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn { height: 32px; padding: 0 14px; border-radius: var(--radius-control) !important; font-weight: 500; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn-ghost { border: 1px solid var(--line-strong) !important; background: transparent !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn-ghost.active { background: var(--surface-2) !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn-run { background: var(--ink) !important; color: var(--text-inverse) !important; border: 0 !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-header .cpg-btn-run:hover { background: var(--ink-hover) !important; }
+
+/* Preview: its own bar, then the page. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-preview-bar { height: 44px; padding: 0 8px; gap: 4px; background: transparent; border-bottom: 1px solid var(--line); }
+body[data-tool-id="code-playground"] #cpg-root .cpg-preview-url { height: 30px; border-radius: var(--radius-pill); border-color: var(--line); background: var(--surface-2); font-family: var(--cpg-font); font-size: 12.5px; padding: 0 12px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-preview-stage { background: var(--surface-2); }
+
+/* Status line: quiet text beneath the panels, not a toolbar strip. */
+body[data-tool-id="code-playground"] #cpg-root .cpg-status { height: 30px; padding: 0 6px; background: transparent; border-top: 0; color: var(--text-3); font-size: 12px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-status-btn { border-radius: var(--radius-pill); color: var(--text-2) !important; height: 24px; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-status-btn:hover { background: var(--tint) !important; color: var(--text) !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-ai-btn { color: var(--text) !important; }
+body[data-tool-id="code-playground"] #cpg-root .cpg-status-select { border-radius: var(--radius-pill); }
+
+/* Menus and the command palette share Toolbox's overlay look. */
+body[data-tool-id="code-playground"] :is(#cpg-root, .cpg-menu) :is(.cpg-dropdown-menu, .cpg-palette, .cpg-modal) { border-radius: var(--radius-lg, 18px); border-color: var(--line-strong); box-shadow: var(--shadow-3); background: var(--overlay); }
+
+@media (min-width: 769px) {
+  /* Panels with gutters. */
+  body[data-tool-id="code-playground"] #cpg-root { padding: 0 var(--cpg-gutter) var(--cpg-gutter); background: transparent; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-header { padding: 0 4px; height: 52px; border-bottom: 0; background: transparent; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-activitybar { width: 52px; padding: 4px 6px 0 0; gap: 4px; border-right: 0; background: transparent; }
+  body[data-tool-id="code-playground"] #cpg-root :is(.cpg-sidebar, .cpg-editor-col, .cpg-preview-pane, .cpg-panel, .cpg-assistant) {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--cpg-radius);
+    overflow: hidden;
+  }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-panel { border-top: 1px solid var(--line); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-preview-pane { border-left: 1px solid var(--line); }
+  /* Splitters become the gutters; a short handle appears on hover. */
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter-v { width: var(--cpg-gutter); margin: 0; background: transparent !important; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter-h { height: var(--cpg-gutter); margin: 0; background: transparent !important; }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter::after {
+    content: ''; position: absolute; border-radius: 2px; background: var(--line-strong); opacity: 0; transition: opacity .2s ease;
+  }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter-v::after { width: 3px; height: 36px; top: 50%; left: 50%; transform: translate(-50%, -50%); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter-h::after { height: 3px; width: 36px; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+  body[data-tool-id="code-playground"] #cpg-root .cpg-splitter:hover::after,
+  body[data-tool-id="code-playground"] #cpg-root.is-resizing .cpg-splitter.active::after { opacity: 1; }
+}
+
+/* Start page: the same page frame, title and buttons as Files. */
+body[data-tool-id="code-playground"] .cpg-landing { padding: 24px 24px 32px; }
+body[data-tool-id="code-playground"] .cpg-landing h1 { font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -0.02em; margin-bottom: 6px; }
+body[data-tool-id="code-playground"] .cpg-landing-head { margin-bottom: 28px; }
+body[data-tool-id="code-playground"] .cpg-landing-head p { font-size: 14px; color: var(--text-2); }
+body[data-tool-id="code-playground"] .cpg-landing h2 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
+body[data-tool-id="code-playground"] .cpg-tpl-card, body[data-tool-id="code-playground"] .cpg-ws-card { border: 1px solid var(--line) !important; background: var(--surface) !important; border-radius: var(--radius-md, 14px); }
+body[data-tool-id="code-playground"] .cpg-tpl-card:hover, body[data-tool-id="code-playground"] .cpg-ws-card:hover { border-color: var(--line-strong) !important; background: var(--surface) !important; box-shadow: var(--shadow-1); }
+body[data-tool-id="code-playground"] .cpg-tpl-badge { width: 40px; height: 40px; border-radius: 12px; border: 0; background: var(--surface-2); color: var(--text); font-size: 10.5px; }
+body[data-tool-id="code-playground"] .cpg-tpl-grid { gap: 8px; }
+@media (max-width: 768px) {
+  body[data-tool-id="code-playground"] .cpg-landing { padding: 16px 16px 24px; }
+  body[data-tool-id="code-playground"] .cpg-landing h1 { font-size: 24px; }
+}

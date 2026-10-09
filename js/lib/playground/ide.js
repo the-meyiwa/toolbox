@@ -413,7 +413,7 @@ export class PlaygroundIDE {
 
   <div class="cpg-body">
     <nav class="cpg-activitybar" aria-label="Side bar views">
-      <button type="button" class="cpg-activity active" data-side="explorer" title="Explorer (${MOD}+Shift+E)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>
+      <button type="button" class="cpg-activity active" data-side="explorer" title="Files (${MOD}+Shift+E)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>
       <button type="button" class="cpg-activity" data-side="search" title="Search (${MOD}+Shift+F)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></button>
       <button type="button" class="cpg-activity" data-side="scm" title="Source control (${MOD}+Shift+G)"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 3-3 4-7 4.5"/></svg><span class="cpg-activity-badge" id="cpg-scm-badge" hidden></span></button>
     </nav>
@@ -421,7 +421,7 @@ export class PlaygroundIDE {
     <aside id="cpg-sidebar" class="cpg-sidebar ide-sidebar">
       <section class="cpg-side-panel" id="cpg-panel-explorer" data-panel="explorer">
         <div class="cpg-panel-head">
-          <span>Explorer</span>
+          <span>Files</span>
           <span class="cpg-panel-actions">
             <div class="cpg-plus-wrap">
               <button type="button" id="cpg-plus-btn" class="cpg-icon-btn" title="New…" aria-label="Add Item" aria-haspopup="true">+</button>
@@ -521,8 +521,6 @@ export class PlaygroundIDE {
       <button type="button" class="cpg-status-btn" id="cpg-status-problems" title="Problems"><span class="cpg-err">${uiIcon('x-circle')} 0</span> <span class="cpg-warn">${uiIcon('alert')} 0</span></button>
       <button type="button" class="cpg-status-btn" id="cpg-status-term-toggle" title="Toggle terminal">Terminal</button>
       <span id="cpg-status-pos" class="cpg-hide-sm">Ln 1, Col 1</span>
-      <span id="cpg-status-spaces" class="cpg-hide-sm">Spaces: 2</span>
-      <span id="cpg-status-encoding" class="cpg-hide-sm">UTF-8</span>
       <span id="cpg-note" class="cpg-note"></span>
     </div>
     <div id="cpg-status-langs-wrap" class="cpg-status-right">

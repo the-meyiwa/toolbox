@@ -136,9 +136,6 @@ export default {
       <h1>Code Playground</h1>
       <p>A complete development environment in your browser: editor with IntelliSense, a real terminal (npm, git, node, python, g++, sqlite3…), live preview, tests, GitHub, and an AI coding agent. Your work saves automatically.</p>
     </div>
-    <div class="cpg-landing-actions">
-      <button type="button" class="cpg-btn" data-land="theme" title="Switch between light and dark">${mode === 'dark' ? `${icon('sun')}<span>Light</span>` : `${icon('moon')}<span>Dark</span>`}</button>
-    </div>
   </header>
 
   <section class="cpg-landing-section">
@@ -209,7 +206,6 @@ export default {
     const tpl = e.target.closest('[data-template]');
     if (tpl) { await this.createFromTemplate(tpl.dataset.template); return; }
     const land = e.target.closest('[data-land]')?.dataset.land;
-    if (land === 'theme') { setPlaygroundMode(getPlaygroundMode() === 'dark' ? 'light' : 'dark'); this.renderLanding(); return; }
     if (land === 'import-zip') { this.container.querySelector('#cpg-land-zip').click(); return; }
     if (land === 'import-folder') { this.container.querySelector('#cpg-land-folder').click(); return; }
     if (land === 'clone') { await this.cloneRepo(); return; }
