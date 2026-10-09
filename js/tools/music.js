@@ -52,11 +52,11 @@ const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Up lat
 const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const art = (item, cls = '') => `<span class="mu-art ${cls}">${svg(item?.kind === 'album' ? 'album' : item?.kind === 'playlist' ? 'playlist' : 'note', 22)}${item?.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 
-let cleanup = [];
-
 export default {
   async render(container) {
     this.destroy();
+    // Per instance: Music can be open as a page and as the desktop pop-up.
+    const cleanup = this._cleanup = [];
     const svc = music();
     const view = {
       mode: 'loading', service: null, status: {}, statuses: {}, config: {},
@@ -489,5 +489,5 @@ export default {
     try { await load(); } catch (error) { view.mode = 'picker'; view.message = error.message; paint(); }
   },
 
-  destroy() { cleanup.forEach(fn => { try { fn(); } catch { /* gone */ } }); cleanup = []; },
+  destroy() { (this._cleanup || []).forEach(fn => { try { fn(); } catch { /* gone */ } }); this._cleanup = []; },
 };

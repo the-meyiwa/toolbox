@@ -18,7 +18,7 @@ const POS_KEY = 'toolbox_music_dock_pos';
 const readPos = () => { try { const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null; } catch { return null; } };
 const writePos = (p) => { try { p ? localStorage.setItem(POS_KEY, JSON.stringify(p)) : localStorage.removeItem(POS_KEY); } catch { /* private window */ } };
 const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 769px)').matches;
-const inMusic = () => document.body.dataset.toolId === 'music';
+const inMusic = () => document.body.dataset.toolId === 'music' || document.body.classList.contains('has-music-pop');
 const icon = (n) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
 let mounted = false;
@@ -38,7 +38,7 @@ export function mountMusicDock(service) {
       </div>
     </div>
     <div class="music-dock-bar" title="Drag to move">
-      <a class="music-dock-info" href="#music" title="Open Music" draggable="false">
+      <a class="music-dock-info" href="#music" title="Open Music (Ctrl+M)" draggable="false">
         <span class="music-dock-art" data-art></span>
         <span class="music-dock-text"><strong data-title></strong><small data-sub></small></span>
       </a>
@@ -94,7 +94,11 @@ export function mountMusicDock(service) {
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
   // A drag that started on the title must not also open Music.
-  dock.querySelector('.music-dock-info').addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } });
+  dock.querySelector('.music-dock-info').addEventListener('click', (e) => {
+    if (moved) { e.preventDefault(); moved = false; return; }
+    // Desktop: Music opens over the page, in a pop-up, rather than leaving it.
+    if (wide()) { e.preventDefault(); import('./popup.js').then((m) => m.openMusic()).catch(() => { location.hash = '#music'; }); }
+  });
   dock.querySelector('.music-dock-bar').addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
 
@@ -114,7 +118,7 @@ export function mountMusicDock(service) {
       const r = slot.getBoundingClientRect();
       const scroller = slot.closest('.mu-side, .mu-main');
       const sr = scroller && getComputedStyle(scroller).overflowY !== 'visible' ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-      const header = document.getElementById('app-header')?.getBoundingClientRect().bottom || 0;
+      const header = slot.closest('.mu-pop') ? 0 : document.getElementById('app-header')?.getBoundingClientRect().bottom || 0;
       const top = Math.max(sr.top, header), bottom = Math.min(sr.bottom, innerHeight);
       const key = `${r.left}|${r.top}|${r.width}|${r.height}|${top}|${bottom}`;
       if (key !== lastRect) {
@@ -133,6 +137,7 @@ export function mountMusicDock(service) {
   const watch = () => { if (!raf) raf = requestAnimationFrame(follow); };
   new MutationObserver(watch).observe(document.body, { attributes: true, attributeFilter: ['data-tool-id'] });
   window.addEventListener('hashchange', watch);
+  window.addEventListener('toolbox:music-popup', watch);
 
   /* ---- full screen ---- */
   const fsTarget = () => stage;

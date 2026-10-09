@@ -935,6 +935,7 @@ function runSearch() {
 /* `/` opens the palette, the one way in from anywhere. Ctrl/Cmd+K opens the
    Assistant over whatever is open (js/lib/assistant-shortcut.js). */
 installPalette();
+import('./lib/music/popup.js').then(m => m.installMusicShortcut()).catch(() => {});
 
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;

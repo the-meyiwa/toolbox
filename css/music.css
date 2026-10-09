@@ -333,3 +333,24 @@
 .astc-music-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .astc-music-text strong, .astc-music-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .astc-music-text small { color: var(--text-2); }
+
+/* ---- Music as a pop-up (desktop, js/lib/music/popup.js) ---- */
+.mu-pop { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; animation: mu-pop-in 90ms linear both; }
+.mu-pop.is-leaving { animation: mu-pop-out 90ms linear both; pointer-events: none; }
+@keyframes mu-pop-in { from { opacity: 0; } }
+@keyframes mu-pop-out { to { opacity: 0; } }
+.mu-pop-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--scrim) 70%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.mu-pop-win { position: relative; display: flex; flex-direction: column; width: min(1120px, calc(100vw - 64px)); height: min(780px, calc(100dvh - 64px)); border: 1px solid var(--line); border-radius: var(--radius-lg, 18px); background: var(--surface); box-shadow: var(--shadow-3); overflow: hidden; outline: none; }
+.mu-pop-bar { flex: none; display: flex; align-items: center; gap: var(--space-2); height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.mu-pop-bar strong { font-size: 14px; font-weight: 600; }
+.mu-pop-hint { flex: 1; display: flex; gap: 3px; color: var(--text-3); font-size: 11px; }
+.mu-pop-hint kbd { padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 5px; font: 500 10.5px var(--font-sans); }
+.mu-pop-btn { height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); font: 500 12.5px var(--font-sans); cursor: pointer; }
+.mu-pop-btn:hover, .mu-pop-x:hover { background: var(--tint); color: var(--text); }
+.mu-pop-x { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); cursor: pointer; }
+.mu-pop-body { flex: 1; min-height: 0; display: flex; }
+.mu-pop-body > .mu { flex: 1; min-width: 0; padding: 0; display: flex; }
+.mu-pop .mu-frame { flex: 1; height: auto; min-height: 0; border: 0; border-radius: 0; }
+/* The music video sits in the pop-up's own frame, above the pop-up. */
+body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
+@media (prefers-reduced-motion: reduce) { .mu-pop, .mu-pop.is-leaving { animation: none; } }
