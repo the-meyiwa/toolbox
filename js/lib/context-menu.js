@@ -308,7 +308,7 @@ export function closeContextMenu({ instant = false } = {}) {
     if (instant || reduce || typeof existing.animate !== 'function') existing.remove();
     else {
       const gone = () => existing.remove();
-      existing.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-2px) scale(.98)' }], { duration: 130, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }).finished.then(gone, gone);
+      existing.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, easing: 'linear', fill: 'forwards' }).finished.then(gone, gone);
     }
   }
   const legacy = document.getElementById('sv-finder-menu');
