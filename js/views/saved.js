@@ -1395,7 +1395,7 @@ function wire(host, ctx, refresh, ui) {
   /** Full screen, just as it is; ← and → step through this folder's files. */
   function openViewer(item, { tool = null, batch = null } = {}) {
     const files = items.filter(i => !i.isDirectory);
-    const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files' });
+    const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files', updatedAt: f.updatedAt || f.modifiedAt || null, createdAt: f.createdAt || null });
     const list = files.map(refOf);
     const index = files.findIndex(f => f.path === item.path);
     import('../lib/file-viewer.js').then(({ openFileViewer }) => openFileViewer(index >= 0 ? list[index] : refOf(item), {

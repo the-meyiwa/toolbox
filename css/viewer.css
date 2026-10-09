@@ -154,17 +154,41 @@ html.fv-open, html.fv-open body { overflow: hidden; }
 .fv-dock-btn.is-active { background: var(--ink); color: var(--text-inverse); }
 .fv.has-panel .fv-dock { left: calc((100% - var(--fv-panel-w)) / 2); }
 
-.fv { --fv-panel-w: min(440px, 42vw); }
-.fv-panel {
-  flex: none; width: var(--fv-panel-w); min-height: 0; display: flex; flex-direction: column;
-  background: var(--surface); border-left: 1px solid var(--line);
-  animation: fv-panel-in 200ms cubic-bezier(.22, 1, .36, 1) both;
+.fv { --fv-side-w: 300px; --fv-panel-w: min(420px, 40vw); }
+/* The right-hand side: the open tool (when there is one) above the file's details. */
+.fv-side {
+  flex: none; width: var(--fv-side-w); min-height: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain;
 }
+.fv.has-panel .fv-side { width: var(--fv-panel-w); }
+.fv.no-details:not(.has-panel) .fv-side { display: none; }
+.fv.no-details .fv-details { display: none; }
+.fv-panel { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
 .fv-panel[hidden] { display: none; }
+.fv-details { flex: none; display: flex; flex-direction: column; }
+.fv-details-head { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 var(--space-2) 0 var(--space-4); }
+.fv-details-head strong { font-size: 13px; font-weight: 600; color: var(--text-2); letter-spacing: .01em; }
+.fv-details-x { display: none; }
+.fv-specs { margin: 0; padding: 0 var(--space-4) var(--space-5); display: flex; flex-direction: column; }
+.fv-specs > div { display: grid; grid-template-columns: minmax(84px, 40%) 1fr; gap: var(--space-3); padding: 7px 0; border-bottom: 1px solid var(--line); }
+.fv-specs > div:last-child { border-bottom: 0; }
+.fv-specs dt { font-size: 12px; color: var(--text-3); }
+.fv-specs dd { margin: 0; font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fv-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+
+/* Desktop: the menus carry every command, so the floating tools, zoom buttons and the
+   editors' formatting toolbar step aside; only the file and its details remain. */
+@media (min-width: 769px) {
+  .fv-dock, .fv-zoom, .fv [data-fv="edit"] { display: none !important; }
+  .fv-doc .dx-toolbar, .fv-doc .dx-foot { display: none !important; }
+  /* With its bars put away, the document fills the whole height. */
+  .fv-doc > .dx { display: flex !important; flex-direction: column; }
+  .fv-doc .dx-body { flex: 1; min-height: 0; }
+}
 @keyframes fv-panel-in { from { opacity: 0; transform: translateX(16px); } }
 .fv-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line); }
 .fv-panel-head strong { font-size: 14px; font-weight: 600; }
-.fv-panel-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.fv-panel-body { flex: none; }
 .fv-tool { padding: var(--space-4); }
 /* A tool in the panel is a column, not a page: its own headings, wide grids and
    drop zone (the picture is already in it) step aside. */
@@ -189,16 +213,23 @@ html.fv-open, html.fv-open body { overflow: hidden; }
   .fv-dock { left: 12px; right: 12px; transform: none; max-width: none; bottom: calc(12px + env(safe-area-inset-bottom)); }
   .fv.has-panel .fv-dock { display: none; }
   .fv-dock-btn { flex-direction: column; gap: 3px; height: 52px; padding: 0 10px; font-size: 11px; }
-  /* The tool rises as a sheet over the picture. */
-  .fv-panel {
-    position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 82%; height: 82%;
+  /* The tool, or the details, rise as a sheet over the file. */
+  .fv-side { display: none; }
+  .fv.has-panel .fv-side, .fv.show-details .fv-side { display: flex; }
+  .fv.has-panel .fv-details { display: none; }
+  .fv.has-panel.no-details .fv-side { display: flex; }
+  .fv.show-details:not(.has-panel) .fv-details { display: flex; }
+  .fv-details-x { display: grid; }
+  .fv-side {
+    position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; max-height: 82%; height: auto;
     border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18);
     padding-bottom: env(safe-area-inset-bottom); z-index: 3;
     animation-name: fv-sheet-in;
   }
   @keyframes fv-sheet-in { from { transform: translateY(24px); opacity: 0; } }
-  .fv-panel-head { position: relative; height: 52px; }
-  .fv-panel-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong); }
+  .fv.has-panel .fv-side { height: 82%; }
+  .fv-panel-head, .fv-details-head { position: relative; height: 52px; }
+  .fv-panel-head::before, .fv-details-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong); }
   .fv-tool { padding: var(--space-3); }
   .fv-dock { align-items: center; }
   .fv-dock-btn { min-height: 0; }
@@ -212,19 +243,19 @@ html.fv-open, html.fv-open body { overflow: hidden; }
 .fv-tool [id$="-clear"],
 .fv-tool #ip-add,
 .fv-tool #wm-clear-all { display: none !important; }
-.fv.has-wide-panel { --fv-panel-w: min(760px, 58vw); }
+.fv.has-wide-panel { --fv-panel-w: min(640px, 50vw); }
 .fv-panel-head { gap: var(--space-2); }
 .fv-panel-head strong { flex: none; }
 .fv-panel-note { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The tray: what the tool made, ready to keep. */
-.fv-results { flex: none; max-height: 44%; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); animation: fv-panel-in 180ms cubic-bezier(.22, 1, .36, 1) both; }
+.fv-results { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); animation: fv-panel-in 180ms cubic-bezier(.22, 1, .36, 1) both; }
 .fv-results[hidden] { display: none; }
 .fv-results-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); }
 .fv-results-head strong { font-size: 13.5px; font-weight: 600; }
 .fv-results-actions { display: flex; gap: var(--space-2); }
 .fv-results-actions .btn svg { width: 15px; height: 15px; }
-.fv-results-list { list-style: none; margin: 0; padding: 0 var(--space-2) var(--space-3); overflow-y: auto; }
+.fv-results-list { list-style: none; margin: 0; padding: 0 var(--space-2) var(--space-3); }
 .fv-result { display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-2); border-radius: var(--radius-control); }
 .fv-result:hover { background: var(--tint); }
 .fv-result-thumb { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-xs); background: var(--surface-2); overflow: hidden; color: var(--text-3); }
@@ -238,3 +269,119 @@ html.fv-open, html.fv-open body { overflow: hidden; }
   .fv-results { max-height: 50%; padding-bottom: env(safe-area-inset-bottom); }
   .fv-results-actions .btn span { display: inline; }
 }
+
+/* The editors fill the viewer, as they do in a full-screen tool: the page scrolls inside. */
+.fv-doc > .dx { height: 100%; }
+.fv-doc .dx > .dx-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fv-doc .dx-canvas { flex: 1 1 auto; max-height: none; min-height: 0; }
+
+/* ---------- One look for the side panel ----------
+   A tool inside the viewer speaks the Details list's language: small grey labels on
+   the left, values and controls on the right, hairlines between rows, one header
+   style, flat sections (no cards, tiles or bands). */
+.fv-panel-head, .fv-details-head { height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 0; }
+.fv-panel-head strong, .fv-details-head strong, .fv-results-head strong { font-size: 13px; font-weight: 600; color: var(--text-2); letter-spacing: .01em; }
+.fv-panel-note { font-size: 12px; color: var(--text-3); }
+.fv-tool { padding: 0 var(--space-4) var(--space-3); font-size: 12.5px; }
+.fv-tool :is(h2, h3, h4) { font-size: 12px; font-weight: 600; color: var(--text-2); margin: var(--space-3) 0 var(--space-1); }
+.fv-tool p, .fv-tool .biz-explain { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.fv-tool .biz-explain { padding: 0; margin: 0 0 var(--space-2); background: none; border: 0; }
+.fv-tool .biz-explain svg { display: none; }
+
+/* Settings: label | control | value */
+.fv-tool .fz-controls, .fv-tool .tool-controls.fz-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: 0; }
+.fv-tool .fz-ctl { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--line); flex: none; }
+.fv-tool .fz-ctl > span { grid-column: 1; grid-row: 1; font-size: 12px; font-weight: 400; color: var(--text-3); line-height: 1.3; }
+.fv-tool .fz-ctl > :is(.tool-select, select, .tool-input, input:not([type="range"]):not([type="checkbox"])) { grid-column: 2 / -1; grid-row: 1; height: 30px; min-height: 0; padding: 0 28px 0 10px; font-size: 12.5px; border-radius: var(--radius-control); }
+.fv-tool .fz-ctl > :is(.tool-range, input[type="range"]) { grid-column: 2; grid-row: 1; height: 30px; margin: 0; }
+.fv-tool .fz-ctl > output { grid-column: 3; grid-row: 1; min-width: 34px; text-align: right; font-family: var(--font-sans); font-size: 12.5px; color: var(--text); }
+
+/* Figures (before, after, saved…): rows, not tiles */
+.fv-tool .fz-summary { display: flex; flex-direction: column; gap: 0; margin: var(--space-2) 0 0; }
+.fv-tool .fz-summary:empty { display: none; }
+.fv-tool .fz-stat { display: grid; grid-template-columns: minmax(84px, 40%) 1fr; gap: var(--space-3); padding: 7px 0; min-width: 0; background: none; border-radius: 0; border-bottom: 1px solid var(--line); }
+.fv-tool .fz-stat-l { grid-column: 1; grid-row: 1; font-size: 12px; line-height: 1.3; color: var(--text-3); }
+.fv-tool .fz-stat-v { grid-column: 2; grid-row: 1; font-size: 12.5px; line-height: 1.3; font-weight: 500; letter-spacing: 0; }
+
+/* The files the tool is working on: the same rows as the results tray */
+.fv-tool .fz-list { margin: var(--space-2) 0 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+.fv-tool .fz-row { gap: var(--space-3); padding: 6px 0; background: none; border-radius: 0 !important; }
+.fv-tool .fz-row + .fz-row { border-top: 1px solid var(--line); }
+.fv-tool .fz-thumb { width: 40px; height: 40px; }
+.fv-tool .fz-name strong { font-size: 13px; line-height: 1.3; }
+.fv-tool .fz-meta { font-family: var(--font-sans); font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.fv-tool .fz-good, .fv-tool .fz-bad { font-weight: 500; }
+.fv-tool .fz-row :is(button, .btn) { height: 28px; padding: 0 10px; font-size: 12px; border-radius: var(--radius-control); }
+
+/* The action: one full-width button, no band behind it */
+.fv-tool .tool-controls:not(.fz-controls) { position: static; display: flex; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; background: none; }
+.fv-tool .tool-controls:not(.fz-controls) .btn-primary, .fv-tool :is(.pw-go, #wm-download-btn, #cr-save) { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+
+/* Bigger tools (crop, watermark, PDF) flattened to the same sections */
+.fv-tool :is(.pw-panel, .pw-head, .pw-toolbar, .fz-row-block) { padding-left: 0; padding-right: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+.fv-tool .pw-panel + .pw-panel { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.fv-tool .pw-panel-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.fv-tool .pw-field { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fv-tool .pw-field > span { font-size: 12px; color: var(--text-3); font-weight: 400; }
+.fv-tool .pw-field :is(select, input) { height: 30px; font-size: 12.5px; }
+.fv-tool .pw-body { display: flex !important; flex-direction: column; gap: var(--space-3); }
+.fv-tool .pw-file { display: none; }
+
+/* Results tray: same header and rows */
+.fv-results-head { padding: var(--space-3) var(--space-4) var(--space-2); }
+.fv-results-list { padding: 0 var(--space-4) var(--space-3); }
+.fv-result { padding: 6px 0; border-radius: 0; }
+.fv-result + .fv-result { border-top: 1px solid var(--line); }
+.fv-result:hover { background: none; }
+
+/* Crop: the dimming around the selection stays on the picture. */
+.fv-tool .cr-stage { overflow: hidden; border-radius: var(--radius-sm); margin: var(--space-2) 0 0; }
+.fv-tool #cr-reset { height: 28px; padding: 0 10px; font-size: 12px; justify-self: end; }
+.fv-tool #cr-work > .fz-controls { flex-direction: column; }
+
+/* Remove watermark: the same rows, buttons side by side at full width. */
+.fv-tool-watermark-remover .fz-controls { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 0 !important; }
+.fv-tool-watermark-remover .fz-controls > div:first-child { display: grid !important; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: var(--space-3) !important; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fv-tool-watermark-remover .tool-label { font-size: 12px !important; font-weight: 400 !important; color: var(--text-3); }
+.fv-tool-watermark-remover #wm-mode-grp { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--surface-2); }
+.fv-tool-watermark-remover #wm-mode-grp .btn { flex: 1; height: 26px; font-size: 12px; border: 0; box-shadow: none; background: transparent; color: var(--text-2); }
+.fv-tool-watermark-remover #wm-mode-grp .btn.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.fv-tool-watermark-remover #wm-brush-opts { grid-column: 1 / -1; display: grid !important; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3) !important; padding-top: 6px; border-top: 1px solid var(--line); }
+.fv-tool-watermark-remover #wm-brush-opts[style*="none"] { display: none !important; }
+.fv-tool-watermark-remover #wm-brush-size { width: 100% !important; }
+.fv-tool-watermark-remover #wm-brush-out { font-family: var(--font-sans) !important; font-size: 12.5px !important; text-align: right; }
+.fv-tool-watermark-remover .fz-controls > div:last-child { display: flex !important; gap: var(--space-2) !important; padding-top: var(--space-3); }
+.fv-tool-watermark-remover .fz-controls > div:last-child .btn { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+.fv-tool-watermark-remover .wm-stage { margin-top: var(--space-3) !important; min-height: 0 !important; border: 0 !important; border-radius: var(--radius-sm) !important; background: var(--surface-2) !important; }
+.fv-tool-watermark-remover #wm-bottom-bar { flex-direction: column; align-items: stretch !important; gap: var(--space-2) !important; margin-top: var(--space-3) !important; }
+.fv-tool-watermark-remover #wm-meta-info { font-family: var(--font-sans) !important; font-size: 12px !important; color: var(--text-3) !important; }
+.fv-tool-watermark-remover #wm-bottom-bar > div:last-child { display: flex; gap: var(--space-2); }
+.fv-tool-watermark-remover #wm-bottom-bar .btn { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+
+/* Make PDF: one column at the panel's width, flat sections. */
+.fv-tool-image-to-pdf :is(.pw, .pw-work, .pw-body, .pw-main, .pw-side) { width: 100% !important; max-width: none !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; position: static !important; }
+.fv-tool-image-to-pdf :is(.pw-main, .pw-side, #ip-grid) { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+.fv-tool-image-to-pdf .pw-head { display: none; }
+.fv-tool-image-to-pdf .pw-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 6px 0 !important; border-bottom: 1px solid var(--line) !important; }
+.fv-tool-image-to-pdf .pw-tstatus { font-size: 12px; color: var(--text-3); }
+.fv-tool-image-to-pdf .pw-layout { border-radius: var(--radius-sm); background: var(--surface-2); padding: var(--space-3); }
+.fv-tool-image-to-pdf .pw-field > :is(.pw-seg, [role="radiogroup"], .seg) { width: 100%; }
+.fv-tool-image-to-pdf .pw-note { font-size: 12px; color: var(--text-3); }
+.fv-tool .cr-stage { height: auto !important; max-height: none !important; margin: var(--space-2) 0 0 !important; }
+
+/* Phones: the details sit behind a floating, icon-only button; on desktop the sidebar is always there. */
+.fv-info-fab { display: none; }
+@media (max-width: 768px) {
+  .fv-info-fab {
+    position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2;
+    display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: var(--menu-glass, var(--overlay)); color: var(--text);
+    box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), var(--shadow-2);
+    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  }
+  .fv-info-fab svg { width: 20px; height: 20px; }
+  /* Above the image tools' dock, and out of the way while a sheet is up. */
+  .fv[data-kind="image"] .fv-info-fab { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .fv.has-panel .fv-info-fab, .fv.show-details .fv-info-fab, .fv.is-editing .fv-info-fab { display: none; }
+}
+@media (max-width: 768px) { .fv-dock { height: 64px; align-items: center; } .fv-dock-btn { height: 54px !important; min-height: 0 !important; } }

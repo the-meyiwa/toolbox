@@ -123,17 +123,25 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     </header>
     <div class="fv-main">
       <main class="fv-stage" tabindex="-1"></main>
-      <aside class="fv-panel" aria-label="Image tool" hidden>
-        <div class="fv-panel-head"><strong data-fv-panel-title></strong><span class="fv-panel-note" data-fv-panel-note></span>
-          <button type="button" class="fv-icon" data-fv="panel-close" title="Close" aria-label="Close tool">${icon('x')}</button></div>
-        <div class="fv-panel-body"></div>
-        <section class="fv-results" data-fv-results hidden aria-live="polite">
-          <header class="fv-results-head"><strong data-fv-results-title>Ready</strong>
-            <span class="fv-results-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-fv="save-all">${icon('folder')}<span>Save to…</span></button>
-              <button type="button" class="btn btn-primary btn-sm" data-fv="download-all">${icon('download')}<span>Download</span></button>
-            </span></header>
-          <ul class="fv-results-list"></ul>
+      <button type="button" class="fv-info-fab" data-fv="details" title="Details" aria-label="File details">${icon('info')}</button>
+      <aside class="fv-side" aria-label="Details">
+        <section class="fv-panel" aria-label="Image tool" hidden>
+          <div class="fv-panel-head"><strong data-fv-panel-title></strong><span class="fv-panel-note" data-fv-panel-note></span>
+            <button type="button" class="fv-icon" data-fv="panel-close" title="Close" aria-label="Close tool">${icon('x')}</button></div>
+          <div class="fv-panel-body"></div>
+          <section class="fv-results" data-fv-results hidden aria-live="polite">
+            <header class="fv-results-head"><strong data-fv-results-title>Ready</strong>
+              <span class="fv-results-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-fv="save-all">${icon('folder')}<span>Save to…</span></button>
+                <button type="button" class="btn btn-primary btn-sm" data-fv="download-all">${icon('download')}<span>Download</span></button>
+              </span></header>
+            <ul class="fv-results-list"></ul>
+          </section>
+        </section>
+        <section class="fv-details" aria-label="Details">
+          <header class="fv-details-head"><strong>Details</strong>
+            <button type="button" class="fv-icon fv-details-x" data-fv="details-close" title="Close" aria-label="Close details">${icon('x')}</button></header>
+          <dl class="fv-specs"></dl>
         </section>
       </aside>
     </div>
@@ -175,18 +183,19 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
     ] },
-    { label: 'Edit', hidden: () => !['office', 'image', 'text', 'json', 'markdown', 'csv', 'html'].includes(view.kind), items: () => view.kind === 'office' ? [
+    { label: 'Edit', hidden: () => !['office', 'image', 'text', 'json', 'markdown', 'csv', 'html', 'pdf'].includes(view.kind), items: () => view.kind === 'office' ? [
       { label: view.editing ? 'Editing' : 'Edit document', icon: icon('pencil'), shortcut: 'E', disabled: view.editing, action: () => startEditing({ focus: true }) },
-      { label: 'Undo', icon: icon('undo'), shortcut: 'Ctrl+Z', disabled: !view.editing, action: () => document.execCommand?.('undo') },
+      ...(docMenus().Edit || []),
       { separator: true },
       { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => show(at, { force: true }) },
     ] : view.kind === 'image' ? [
       { label: 'Copy image', icon: icon('copy'), action: () => copyImage() },
       { separator: true },
-      ...IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => openTool(t.id) })),
+      ...IMAGE_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
     ] : [
-      { label: 'Copy all text', icon: icon('copy'), action: () => copyText() },
+      { label: 'Copy all text', icon: icon('copy'), disabled: view.kind === 'pdf', action: () => copyText() },
     ] },
+    ...['Insert', 'Format', 'Data', 'Arrange'].map((name) => ({ label: name, hidden: () => view.kind !== 'office' || !(docMenus()[name] || []).length, items: () => docMenus()[name] || [] })),
     { label: 'View', items: () => [
       ...(['image', 'pdf'].includes(view.kind) ? [
         { label: 'Zoom in', icon: icon('plus'), shortcut: '+', action: () => zoomBy(1.25) },
@@ -195,6 +204,9 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         { label: 'Actual size', icon: icon('maximize'), shortcut: '1', action: () => setZoom(1) },
         { separator: true },
       ] : []),
+      ...(docMenus().View || []),
+      { label: detailsShown() ? 'Hide details' : 'Show details', icon: icon('info'), shortcut: 'I', action: () => toggleDetails() },
+      { separator: true },
       { label: 'Previous file', icon: icon('chevron-left'), shortcut: '←', disabled: at <= 0, action: () => step(-1) },
       { label: 'Next file', icon: icon('chevron-right'), shortcut: '→', disabled: at >= files.length - 1, action: () => step(1) },
       { separator: true },
@@ -206,10 +218,139 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
   // Phones and narrow windows get every menu under one button.
   $('[data-fv="more"]').addEventListener('click', async (e) => {
+    const button = e.currentTarget;   // read before the await: the event forgets it after dispatch
     const { openMenuFromButton } = await import('./context-menu.js');
-    const items = menus.filter((m) => !m.hidden?.()).map((m) => ({ label: m.label, children: m.items().filter((i) => !i.separator) }));
-    openMenuFromButton(e.currentTarget, { items, label: 'File viewer actions' });
+    const items = menus.filter((m) => !m.hidden?.()).map((m) => ({ label: m.label, children: m.items().filter((i) => !i.separator) })).filter((m) => m.children.length);
+    openMenuFromButton(button, { items, label: 'File viewer actions' });
   });
+
+  /* ---------- the editors' toolbars, as menus ----------
+     Word, Excel and PowerPoint keep their formatting toolbar for phones; on a desktop
+     every one of its buttons, lists and colour pickers is a menu item instead. */
+  const MENU_OF = {
+    undo: 'Edit', redo: 'Edit', delete: 'Edit',
+    bold: 'Format', italic: 'Format', underline: 'Format', strikeThrough: 'Format', removeFormat: 'Format', bigger: 'Format', smaller: 'Format',
+    insertUnorderedList: 'Format', insertOrderedList: 'Format', bullets: 'Format', outdent: 'Format', indent: 'Format',
+    justifyLeft: 'Format', justifyCenter: 'Format', justifyRight: 'Format', justifyFull: 'Format', alignLeft: 'Format', alignCenter: 'Format', alignRight: 'Format',
+    link: 'Insert', table: 'Insert', rule: 'Insert', pagebreak: 'Insert', text: 'Insert', rect: 'Insert', ellipse: 'Insert',
+    sum: 'Data', sortAsc: 'Data', sortDesc: 'Data', rowAdd: 'Data', rowDel: 'Data', colAdd: 'Data', colDel: 'Data',
+    front: 'Arrange', back: 'Arrange', present: 'View',
+  };
+  let savedRange = null;
+  const editable = () => view.editor?.host.querySelector('[contenteditable="true"]');
+  // Remember where the text cursor was, so a menu command lands there.
+  root.querySelector('.fv-menus').addEventListener('mousedown', () => {
+    const sel = window.getSelection?.();
+    const page = editable();
+    savedRange = sel?.rangeCount && page?.contains(sel.anchorNode) ? sel.getRangeAt(0).cloneRange() : null;
+  }, true);
+  const runInDoc = (fn) => () => {
+    startEditing();
+    const page = editable();
+    if (page && savedRange) {
+      page.focus({ preventScroll: true });
+      const sel = window.getSelection();
+      sel.removeAllRanges(); sel.addRange(savedRange);
+    }
+    fn();
+  };
+  const cleanLabel = (t = '') => t.replace(/\s*\((?:Ctrl|⌘|F\d)[^)]*\)\s*$/, '').trim();
+  const shortcutOf = (t = '') => /\(((?:Ctrl|⌘|F\d)[^)]*)\)\s*$/.exec(t)?.[1] || '';
+  const check = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
+  function docMenus() {
+    const bar = view.kind === 'office' ? view.editor?.host.querySelector('.dx-toolbar') : null;
+    if (!bar) return {};
+    const out = {};
+    const add = (menu, item) => (out[menu] ||= []).push(item);
+    const off = (el) => !!(el.disabled || el.closest('[hidden], .is-off, [aria-disabled="true"]'));
+    bar.querySelectorAll('[data-cmd], select, input[type="color"], input[type="file"]').forEach((el) => {
+      if (el.matches('[data-cmd]')) {
+        const title = el.getAttribute('title') || el.getAttribute('aria-label') || el.dataset.cmd;
+        const on = el.getAttribute('aria-pressed') === 'true' || el.classList.contains('is-active');
+        add(MENU_OF[el.dataset.cmd] || 'Edit', { label: cleanLabel(title), icon: on ? check : (el.querySelector('svg')?.outerHTML || ''), shortcut: shortcutOf(title), disabled: off(el), action: runInDoc(() => el.click()) });
+      } else if (el.tagName === 'SELECT') {
+        const name = el.getAttribute('aria-label') || 'Style';
+        const menu = el.matches('[data-new-slide]') ? 'Insert' : 'Format';
+        const opts = [...el.options].filter((o) => !o.disabled);
+        add(menu, { label: name, disabled: off(el), children: opts.map((o) => ({ label: o.textContent, icon: el.value === o.value && !el.matches('[data-new-slide]') ? check : '', action: runInDoc(() => { el.value = o.value; el.dispatchEvent(new Event('change', { bubbles: true })); }) })) });
+      } else if (el.type === 'color') {
+        const name = el.getAttribute('aria-label') || el.closest('label')?.getAttribute('title') || 'Colour';
+        add('Format', { label: `${name}…`, icon: `<span class="fv-swatch" style="background:${esc(el.value)}"></span>`, disabled: off(el), action: runInDoc(() => el.click()) });
+      } else if (el.type === 'file') {
+        add('Insert', { label: `${el.closest('label')?.getAttribute('title') || 'Picture'}…`, icon: icon('image'), disabled: off(el), action: runInDoc(() => el.click()) });
+      }
+    });
+    // A separator between kinds of commands in the longer menus.
+    for (const name of Object.keys(out)) {
+      const list = out[name];
+      for (let i = list.length - 1; i > 0; i--) if (!list[i].children && list[i - 1].children) list.splice(i, 0, { separator: true });
+    }
+    return out;
+  }
+
+  /* ---------- details: what the file is ---------- */
+
+  const DETAILS_KEY = 'toolbox_viewer_details';
+  let detailsPref = (() => { try { return localStorage.getItem(DETAILS_KEY) !== 'off'; } catch { return true; } })();
+  const wideScreen = () => typeof matchMedia === 'function' && matchMedia('(min-width: 769px)').matches;
+  const detailsShown = () => (wideScreen() ? detailsPref : root.classList.contains('show-details'));
+  function toggleDetails(force) {
+    if (wideScreen()) {
+      detailsPref = force ?? !detailsPref;
+      try { localStorage.setItem(DETAILS_KEY, detailsPref ? 'on' : 'off'); } catch { /* private */ }
+      root.classList.toggle('no-details', !detailsPref);
+      requestAnimationFrame(() => { if (zoom === 'fit') applyZoom(); });
+    } else root.classList.toggle('show-details', force ?? !root.classList.contains('show-details'));
+    menubar.refresh();
+  }
+  root.classList.toggle('no-details', !detailsPref);
+
+  let specs = {};            // kind-specific rows, filled in as the file is read
+  const fmtDate = (d) => { const t = d ? new Date(d) : null; return t && !Number.isNaN(t.getTime()) ? t.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''; };
+  const num = (n) => Number(n).toLocaleString();
+  function paintSpecs() {
+    const r = view.ref, b = view.blob;
+    const bytes = b?.size ?? r.size ?? 0;
+    const rows = [
+      ['Name', r.name],
+      ['Kind', kindLabel(r.name, view.kind)],
+      ['Format', extOf(r.name) ? `.${extOf(r.name)}` : ''],
+      ['Type', (() => { const t = b?.type || r.type || mimeOf(r.name); return t.length <= 32 ? t : ''; })()],
+      ['Size', bytes ? `${formatSize(bytes)}${bytes >= 1024 ? ` (${num(bytes)} bytes)` : ''}` : ''],
+      ...Object.entries(specs),
+      ['Where', r.path ? (r.path.split('/').slice(0, -1).join('/') || '/') : (r.fromLabel || '')],
+      ['Modified', fmtDate(r.updatedAt || r.modified)],
+      ['Created', fmtDate(r.createdAt)],
+    ].filter(([, v]) => v !== '' && v != null);
+    $('.fv-specs').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+  }
+  const setSpecs = (next) => { specs = { ...specs, ...next }; paintSpecs(); };
+  const textStats = (text) => {
+    const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) || []).length;
+    return { Words: num(words), Characters: num([...text].length), 'Characters (no spaces)': num([...text.replace(/\s/g, '')].length), Lines: num(text ? text.split(/\r\n|\r|\n/).length : 0) };
+  };
+  function officeSpecs() {
+    const inst = view.editor?.instance, host = view.editor?.host;
+    if (!inst || !host) return;
+    if (view.editor.id === 'scribe') {
+      const page = host.querySelector('.dx-page');
+      const text = page?.innerText || '';
+      const { Lines, ...rest } = textStats(text);
+      setSpecs({ ...rest, Paragraphs: num(page ? page.querySelectorAll('p, h1, h2, h3, h4, li, blockquote, pre').length : 0), Pages: num(Math.max(1, Math.ceil((page?.scrollHeight || 0) / 1123))), Images: num(page?.querySelectorAll('img').length || 0), Tables: num(page?.querySelectorAll('table').length || 0) });
+    } else if (view.editor.id === 'ledger') {
+      const book = inst._book?.();
+      if (!book) return;
+      const sheet = book.sheets[0];
+      let filled = 0, formulas = 0;
+      for (const s of book.sheets) for (const c of s.cells.values()) { if (c.v !== '' && c.v != null) filled++; if (c.f) formulas++; }
+      setSpecs({ Sheets: `${num(book.sheets.length)}${book.sheets.length > 1 ? ` (${book.sheets.map((s) => s.name).join(', ')})` : ''}`, 'Rows × columns': `${num(sheet.rows)} × ${num(sheet.cols)}`, 'Cells with data': num(filled), Formulas: num(formulas) });
+    } else if (view.editor.id === 'podium') {
+      const deck = inst._deck?.();
+      if (!deck) return;
+      const words = deck.slides.reduce((n, sl) => n + sl.elements.reduce((m, el) => m + (el.paragraphs || []).reduce((k, p) => k + (p.runs || []).reduce((w, run) => w + ((run.text || '').match(/\S+/g) || []).length, 0), 0), 0), 0);
+      setSpecs({ Slides: num(deck.slides.length), 'Slide size': `${Math.round(deck.width)} × ${Math.round(deck.height)} (${deck.width / deck.height > 1.5 ? '16:9' : '4:3'})`, Words: num(words), Notes: num(deck.slides.filter((sl) => (sl.notes || '').trim()).length) + ' slides' });
+    }
+  }
 
   /* ---------- painting a file ---------- */
 
@@ -249,6 +390,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     view = { ref: files[at], kind: viewKind(files[at].name, files[at].type), blob: null, editor: null, editing: false, dirty: false, cleanup: [] };
     const token = ++loadToken;
     zoom = 'fit';
+    specs = {};
+    paintSpecs();
     setText('[data-fv-meta]', meta(null));
     paintChrome();
     stage.className = `fv-stage fv-stage-${view.kind}`;
@@ -259,6 +402,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       if (token !== loadToken) return false;
       view.blob = blob;
       setText('[data-fv-meta]', meta(blob));
+      paintSpecs();
       await RENDER[view.kind](blob, token);
     } catch (err) {
       if (token !== loadToken) return false;
@@ -317,6 +461,21 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       natural = { w: img.naturalWidth || 800, h: img.naturalHeight || 600 };
       if (!img.naturalWidth && extOf(view.ref.name) === 'svg') natural = { w: 800, h: 800 };
       setText('[data-fv-meta]', `${meta(blob)}${img.naturalWidth ? ` · ${img.naturalWidth} × ${img.naturalHeight}` : ''}`);
+      if (img.naturalWidth) {
+        const g = (a, b) => (b ? g(b, a % b) : a);
+        const d = g(img.naturalWidth, img.naturalHeight);
+        const ratio = `${img.naturalWidth / d}:${img.naturalHeight / d}`;
+        setSpecs({ Dimensions: `${num(img.naturalWidth)} × ${num(img.naturalHeight)} px`, Megapixels: (img.naturalWidth * img.naturalHeight / 1e6).toFixed(2), 'Aspect ratio': ratio.length <= 7 ? ratio : (img.naturalWidth / img.naturalHeight).toFixed(2) + ':1' });
+      }
+      if (/jpe?g$/i.test(extOf(view.ref.name)) || blob.type === 'image/jpeg') {
+        import('./file-engine.js').then(({ readExif }) => readExif(blob)).then((exif) => {
+          if (!exif?.present || view.blob !== blob) return;
+          const extra = {};
+          for (const t of exif.tags.slice(0, 10)) extra[t.name] = String(t.value);
+          extra['Location data'] = exif.gps ? 'Yes (GPS in the file)' : 'None';
+          setSpecs(extra);
+        }).catch(() => {});
+      }
       applyZoom();
       // Drag to pan a zoomed picture; double click to switch between fit and actual size.
       let drag = null;
@@ -362,6 +521,16 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       natural = { w: base.width, h: base.height };
       stage.innerHTML = `<div class="fv-pages">${Array.from({ length: doc.numPages }, (_, i) => `<div class="fv-page" data-page="${i + 1}"><canvas></canvas><span class="fv-page-no">${i + 1}</span></div>`).join('')}</div>`;
       setText('[data-fv-meta]', `${meta(blob)} · ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`);
+      {
+        const mm = (pt) => Math.round(pt / 72 * 25.4);
+        const named = [['A4', 210, 297], ['Letter', 216, 279], ['Legal', 216, 356], ['A3', 297, 420], ['A5', 148, 210]].find(([, w, h]) => Math.abs(Math.min(mm(base.width), mm(base.height)) - w) <= 2 && Math.abs(Math.max(mm(base.width), mm(base.height)) - h) <= 2)?.[0];
+        setSpecs({ Pages: num(doc.numPages), 'Page size': `${named ? `${named}, ` : ''}${mm(base.width)} × ${mm(base.height)} mm${base.width > base.height ? ', landscape' : ''}` });
+        doc.getMetadata?.().then(({ info = {} } = {}) => {
+          if (token !== loadToken) return;
+          const pdfDate = (d) => { const m = /D:(\d{4})(\d{2})?(\d{2})?(\d{2})?(\d{2})?/.exec(d || ''); return m ? fmtDate(new Date(+m[1], (+m[2] || 1) - 1, +m[3] || 1, +m[4] || 0, +m[5] || 0)) : ''; };
+          setSpecs({ Title: info.Title || '', Author: info.Author || '', 'Made with': [...new Set([info.Creator, info.Producer].filter(Boolean))].join(' · '), 'PDF version': info.PDFFormatVersion || '', 'Created on': pdfDate(info.CreationDate), Encrypted: info.IsEncrypted ? 'Yes' : '' });
+        }).catch(() => {});
+      }
       const drawn = new Map();   // page → scale it was drawn at
       const pdfScale = () => (zoom === 'fit' ? Math.min(stage.clientWidth - (window.innerWidth <= 768 ? 16 : 64), 920) / natural.w : zoom);
       const draw = async (box) => {
@@ -405,6 +574,12 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       await instance.setArtifact({ name: view.ref.name, path: view.ref.path || null, storage: view.ref.storage || 'offline', blob, content: blob });
       if (token !== loadToken) return;
       const dx = host.querySelector('.dx');
+      officeSpecs();
+      let specTimer = 0;
+      const refreshSpecs = () => { clearTimeout(specTimer); specTimer = setTimeout(officeSpecs, 300); };
+      host.addEventListener('input', refreshSpecs);
+      host.addEventListener('click', refreshSpecs);
+      view.cleanup.push(() => { clearTimeout(specTimer); host.removeEventListener('input', refreshSpecs); host.removeEventListener('click', refreshSpecs); });
       // The shell marks the document dirty on any change; follow it.
       const watch = new MutationObserver(() => {
         const dirty = dx.classList.contains('is-dirty');
@@ -425,30 +600,46 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
     async markdown(blob) {
       const { renderMarkdown } = await import('../views/saved.js');
-      stage.innerHTML = `<article class="fv-sheet sv-md">${renderMarkdown(await textOf(blob))}</article>`;
+      const text = await textOf(blob);
+      stage.innerHTML = `<article class="fv-sheet sv-md">${renderMarkdown(text)}</article>`;
+      setSpecs({ ...textStats(text), Headings: num((text.match(/^#{1,6}\s/gm) || []).length), Links: num((text.match(/\]\(/g) || []).length) });
     },
     async csv(blob) {
       const { renderCsvTable } = await import('../views/saved.js');
-      stage.innerHTML = `<div class="fv-sheet fv-table">${renderCsvTable(await textOf(blob), extOf(view.ref.name) === 'tsv' ? '\t' : ',')}</div>`;
+      const text = await textOf(blob);
+      stage.innerHTML = `<div class="fv-sheet fv-table">${renderCsvTable(text, extOf(view.ref.name) === 'tsv' ? '\t' : ',')}</div>`;
+      const rowsN = stage.querySelectorAll('tbody tr').length, colsN = stage.querySelector('tr')?.children.length || 0;
+      setSpecs({ Rows: num(rowsN), Columns: num(colsN), Characters: num([...text].length) });
     },
     async json(blob) {
       let text = await textOf(blob);
-      try { text = JSON.stringify(JSON.parse(text), null, 2); } catch { /* as is */ }
+      const raw = text;
+      try {
+        const data = JSON.parse(text);
+        text = JSON.stringify(data, null, 2);
+        setSpecs({ Valid: 'Yes', Contains: Array.isArray(data) ? `A list of ${num(data.length)}` : data && typeof data === 'object' ? `An object with ${num(Object.keys(data).length)} keys` : typeof data, Characters: num([...raw].length), Lines: num(raw.split(/\n/).length) });
+      } catch (err) { setSpecs({ Valid: `No: ${String(err.message || '').slice(0, 80)}`, Characters: num([...raw].length) }); }
       stage.innerHTML = `<pre class="fv-sheet fv-code">${esc(text)}</pre>`;
     },
     async html(blob) {
       // Scripts may run, but never with this page's origin.
-      stage.innerHTML = `<iframe class="fv-frame fv-frame-page" sandbox="allow-scripts" srcdoc="${esc(await textOf(blob))}" title="${esc(view.ref.name)}"></iframe>`;
+      const text = await textOf(blob);
+      stage.innerHTML = `<iframe class="fv-frame fv-frame-page" sandbox="allow-scripts" srcdoc="${esc(text)}" title="${esc(view.ref.name)}"></iframe>`;
+      const title = /<title[^>]*>([^<]*)<\/title>/i.exec(text)?.[1]?.trim();
+      setSpecs({ 'Page title': title || '', Lines: num(text.split(/\n/).length), Characters: num([...text].length), Scripts: num((text.match(/<script\b/gi) || []).length), Images: num((text.match(/<img\b/gi) || []).length) });
     },
     async text(blob) {
       const text = await textOf(blob);
+      setSpecs({ ...textStats(text), Encoding: 'UTF-8', 'Line endings': /\r\n/.test(text) ? 'Windows (CRLF)' : 'Unix (LF)' });
       stage.innerHTML = text.length ? `<pre class="fv-sheet fv-code">${esc(text)}</pre>` : `<div class="fv-empty">${icon('file')}<p>This file is empty.</p></div>`;
     },
     async audio(blob) {
       stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('play')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay src="${objectUrl(blob)}"></audio></div>`;
+      mediaSpecs(stage.querySelector('audio'));
     },
     async video(blob) {
       stage.innerHTML = `<div class="fv-media"><video controls autoplay playsinline src="${objectUrl(blob)}"></video></div>`;
+      mediaSpecs(stage.querySelector('video'));
     },
     async binary() {
       const { getFileTypeIcon } = await import('./file-icons.js');
@@ -459,6 +650,14 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         </span></div>`;
     },
   };
+
+  function mediaSpecs(el) {
+    el?.addEventListener('loadedmetadata', () => {
+      const d = el.duration;
+      const len = Number.isFinite(d) ? `${Math.floor(d / 3600) ? `${Math.floor(d / 3600)}:` : ''}${String(Math.floor(d / 60) % 60).padStart(Math.floor(d / 3600) ? 2 : 1, '0')}:${String(Math.floor(d % 60)).padStart(2, '0')}` : '';
+      setSpecs({ Length: len, ...(el.videoWidth ? { Dimensions: `${num(el.videoWidth)} × ${num(el.videoHeight)} px` } : {}), ...(view.blob?.size && Number.isFinite(d) && d > 0 ? { 'Average bitrate': `${Math.round(view.blob.size * 8 / d / 1000)} kbps` } : {}) });
+    }, { once: true });
+  }
 
   const textOf = async (blob) => (blob.size > 4_000_000 ? `${await blob.slice(0, 4_000_000).text()}\n…` : blob.text());
 
@@ -723,6 +922,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (act === 'edit') startEditing({ focus: true });
     else if (act === 'save') save();
     else if (act === 'panel-close') closeTool();
+    else if (act === 'details-close') toggleDetails(false);
+    else if (act === 'details') toggleDetails();
     else if (act === 'download') surface.openDownloadMenu(view.ref, e.target.closest('button'));
     else if (act === 'open-top' && openWith[0]) openElsewhere(openWith[0].id);
   });
@@ -747,6 +948,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (['image', 'pdf'].includes(view.kind) && k === '1') { e.preventDefault(); e.stopPropagation(); setZoom(1); }
     else if (k.toLowerCase() === 'e' && view.kind === 'office') { e.preventDefault(); e.stopPropagation(); startEditing({ focus: true }); }
     else if (k.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFullscreen(); }
+    else if (k.toLowerCase() === 'i') { e.preventDefault(); e.stopPropagation(); toggleDetails(); }
   };
   document.addEventListener('keydown', keys, true);
   const onResize = () => { if (zoom === 'fit') applyZoom(); };

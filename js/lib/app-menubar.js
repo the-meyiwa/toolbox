@@ -28,8 +28,11 @@ export function createMenubar(menus, { className = '', label = 'Menu' } = {}) {
   nav.setAttribute('aria-label', label);
   let current = null;   // the title whose menu is open
 
+  // Pressing a title must not take focus (and the text selection) away from an editor.
+  nav.addEventListener('mousedown', (e) => { if (e.target.closest('.tb-menubar-item')) e.preventDefault(); });
   const paint = () => {
-    nav.innerHTML = menus.filter((m) => !m.hidden?.()).map((m, i) => `<button type="button" class="tb-menubar-item" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="${i}">${esc(m.label)}</button>`).join('');
+    // data-menu is the index in the full list, so a hidden menu never shifts the ones after it.
+    nav.innerHTML = menus.map((m, i) => (m.hidden?.() ? '' : `<button type="button" class="tb-menubar-item" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu="${i}">${esc(m.label)}</button>`)).join('');
   };
 
   const open = (button) => {
