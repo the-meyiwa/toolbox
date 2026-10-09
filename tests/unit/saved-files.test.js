@@ -114,7 +114,8 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
   const { getToolsForFile } = await import('../../js/views/saved.js');
 
   const cases = [
-    { file: { name: 'document.pdf' }, expectedId: 'pdf-editor' },
+    // The PDF tools live in the PDF viewer now; what remains for a PDF is the other tools that take one.
+    { file: { name: 'document.pdf' }, expectedId: 'legal-pdf' },
     { file: { name: 'sales.csv' }, expectedId: 'data-converter' },
     { file: { name: 'readme.md' }, expectedId: 'markdown-preview' },
     { file: { name: 'config.json' }, expectedId: 'json-tools' },
@@ -139,7 +140,7 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
   }
 });
 
-test('Files View: Open in… popup menu toggles, renders rich items, and avoids [object Object]', () => {
+test('Files View: "Do more" menu toggles, renders rich items, and avoids [object Object]', () => {
   for (const item of artifacts.list()) artifacts.remove(item.id);
 
   const doc = artifacts.save({
@@ -157,22 +158,22 @@ test('Files View: Open in… popup menu toggles, renders rich items, and avoids 
 
   // Verify dropdown toggle exists with proper attributes
   const toggleBtn = host.querySelector('#sv-open-dropdown-toggle');
-  assert.ok(toggleBtn, 'Open in… toggle button must exist in detail pane');
+  assert.ok(toggleBtn, '"Do more" toggle button must exist in detail pane');
   assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false');
   assert.ok(
-    (toggleBtn.getAttribute('title') || '').includes('Open') ||
-    (toggleBtn.getAttribute('aria-label') || '').includes('Open'),
-    'Open in… button must have descriptive title or aria-label'
+    (toggleBtn.getAttribute('title') || '').includes('Do more') ||
+    (toggleBtn.getAttribute('aria-label') || '').includes('Do more'),
+    '"Do more" button must have descriptive title or aria-label'
   );
 
   // Verify dropdown menu starts hidden
   const menu = host.querySelector('#sv-open-dropdown-menu');
-  assert.ok(menu, 'Open in… dropdown menu must exist');
-  assert.ok(menu.hidden, 'Open in… dropdown menu must be hidden by default');
+  assert.ok(menu, '"Do more" menu must exist');
+  assert.ok(menu.hidden, '"Do more" menu must be hidden by default');
 
   // Verify menu items are present with icons and descriptions
   const menuItems = host.querySelectorAll('.sv-open-menu-item');
-  assert.ok(menuItems.length > 0, 'Open in… menu must have at least one tool option for markdown');
+  assert.ok(menuItems.length > 0, '"Do more" menu must have at least one tool option for markdown');
   const firstItem = menuItems[0];
   assert.ok(firstItem.classList.contains('sv-open-btn'), 'Menu item must have .sv-open-btn class for routing integration');
   assert.ok(firstItem.dataset.open, 'Menu item must have data-open attribute');
@@ -274,7 +275,8 @@ test('Files View: documents open in their editor first, and preview as documents
   assert.equal(first('sales.csv'), 'ledger');
   assert.equal(first('pitch.pptx'), 'podium');
   assert.equal(first('talk.odp'), 'podium');
-  assert.equal(first('scan.pdf'), 'pdf-editor');
+  // PDFs are edited in the viewer (Edit PDF); the catalogue no longer lists the PDF tools.
+  assert.ok(!getToolsForFile({ name: 'scan.pdf' }).some(t => t.id.startsWith('pdf-')));
   // Markdown and plain text keep their text tools first, with Scribe on offer.
   assert.equal(first('readme.md'), 'markdown-preview');
   assert.ok(getToolsForFile({ name: 'readme.md' }).some(t => t.id === 'scribe'));

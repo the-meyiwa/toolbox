@@ -17,6 +17,7 @@ import { BY_ID, toolsAccepting } from '../registry/index.js';
 import { kindFromFilename, kindExt, kindMime } from '../registry/kinds.js';
 import { handOff } from './artifacts.js';
 import { remember } from './recent.js';
+import { actionLabel } from './file-viewer.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -124,14 +125,14 @@ export function publish(item) { if (item) remember(item); return item; }
 
 /**
  * Context-menu items (js/lib/context-menu.js) for a work item:
- * Open in <each tool that takes it>, Save to Files, Download, Ask Assistant.
+ * what each other tool can do with it, Save to Files, Download, Ask Assistant.
  */
 export function actionsFor(item, { exclude = null, download = null, notify = () => {} } = {}) {
   const out = [];
   const targets = targetsFor(item.kind, { exclude }).slice(0, 8);
   if (targets.length) {
-    out.push({ heading: 'Open in' });
-    for (const t of targets) out.push({ label: t.name, icon: t.icon, action: () => openIn(t.id, item) });
+    out.push({ heading: 'Do more' });
+    for (const t of targets) out.push({ label: actionLabel(t), icon: t.icon, action: () => openIn(t.id, item) });
     out.push({ separator: true });
   }
   // The workspace: the tool beside this one, or open one there.

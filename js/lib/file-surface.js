@@ -9,7 +9,7 @@
                  files, or out to the desktop (where the browser
                  allows)
      Space       previews it (Quick Look); Space or Esc closes
-     right-click Quick Look, Open in <tools>, Ask Assistant,
+     right-click Quick Look, what other tools can do with it, Ask Assistant,
                  Save to Files, Download, Get info
 
    A surface marks an element with fileAttrs(ref):
@@ -256,7 +256,6 @@ export async function quickLook(ref) {
           <button type="button" class="btn btn-secondary btn-sm" data-needs-account data-ql="ask">${icon('sparkle')}<span>Ask Assistant</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="save">${icon('save')}<span>Save to Files</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="download">${icon('download')}<span>Download</span></button>
-          ${top ? `<button type="button" class="btn btn-secondary btn-sm" data-ql="open">${icon('external')}<span>Open in ${esc(top.name)}</span></button>` : ''}
           <button type="button" class="btn btn-primary btn-sm" data-ql="view">${icon('maximize')}<span>Open</span></button>
         </span>
       </div>
@@ -324,13 +323,16 @@ async function infoDialog(ref) {
 /** The file menu, as items for js/lib/context-menu.js; `extra` are the surface's own actions. */
 export async function fileMenuItems(ref, extra = []) {
   const tools = await toolsFor(ref);
-  const { IMAGE_TOOLS, viewKind } = await import('./file-viewer.js');
-  const isImage = viewKind(ref.name || '', ref.type || '') === 'image';
+  const { IMAGE_TOOLS, PDF_TOOLS, viewKind, actionLabel, isWorkspaceTool } = await import('./file-viewer.js');
+  const kind = viewKind(ref.name || '', ref.type || '');
+  const isImage = kind === 'image';
   return [
     { label: 'Open', icon: icon('maximize'), action: () => viewFile(ref) },
     ...(isImage ? [{ label: 'Image tools', icon: icon('image'), children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
+    ...(kind === 'pdf' ? [{ label: 'PDF tools', icon: icon('file'), children: PDF_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
-    ...tools.map((t, i) => ({ label: `Open in ${t.name}`, icon: i === 0 ? icon('external') : t.icon, action: () => openFileIn(ref, t.id) })),
+    // Each other tool as the action it performs; most run in the viewer's side panel.
+    ...tools.map((t) => ({ label: actionLabel(t), icon: t.icon || icon('sparkle'), action: () => (isWorkspaceTool(t.id) ? openFileIn(ref, t.id) : viewFile(ref, { tool: t.id })) })),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
     { separator: true },
     ...(ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => saveFileToFiles(ref) }]),

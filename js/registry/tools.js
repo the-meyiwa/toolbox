@@ -489,6 +489,7 @@ export const TOOLS = [
     related: ['pdf-split', 'image-to-pdf'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 90,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15h6"/>'),
   },
@@ -504,6 +505,7 @@ export const TOOLS = [
     related: ['pdf-merge', 'image-to-pdf'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 88,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 15h8"/>'),
   },
@@ -563,6 +565,7 @@ export const TOOLS = [
     related: ['pdf-merge', 'pdf-split', 'image-to-pdf'],
     accepts: ['pdf', 'markdown', 'text'],
     produces: ['pdf', 'markdown', 'text'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 92,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>'),
   },
@@ -2214,6 +2217,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'image-to-pdf', 'pdf-split'],
     accepts: ['pdf'],
     produces: ['image'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 80,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="10" cy="14" r="1.5"/><path d="M18 19l-3-3-5 3"/>'),
   },
@@ -2229,6 +2233,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-tables', 'pdf-colour'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 78,
     offline: false,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>'),
@@ -2244,6 +2249,7 @@ export const TOOLS = [
     intents: ['compare two pdfs', 'what changed in this contract', 'find differences between pdfs'],
     related: ['text-diff', 'pdf-editor', 'case-comparator'],
     accepts: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 70,
     icon: svg('<path d="M9 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M15 4h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M12 2v20"/>'),
   },
@@ -2258,6 +2264,7 @@ export const TOOLS = [
     related: ['pdf-merge', 'pdf-page-tools', 'pdf-workflow'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 62,
     icon: svg('<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>'),
   },
@@ -2272,6 +2279,7 @@ export const TOOLS = [
     related: ['pdf-split', 'pdf-merge', 'pdf-workflow'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 64,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 14h6M12 11v6"/>'),
   },
@@ -2286,6 +2294,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-ocr', 'color-blindness-simulator'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 56,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="12" cy="15" r="3"/><path d="M12 12v6" />'),
   },
@@ -2300,6 +2309,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-nup', 'image-cropper'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 58,
     icon: svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><rect x="8.5" y="11" width="7" height="6" rx=".6" stroke-dasharray="2 1.7"/>'),
   },
@@ -2314,6 +2324,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-merge', 'file-compressor'],
     accepts: ['pdf'],
     produces: ['binary'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 40,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M15 12l-4 4a2 2 0 0 1-3-3l4-4"/>'),
   },
@@ -2329,6 +2340,7 @@ export const TOOLS = [
     related: ['ledger', 'pdf-ocr', 'csv-tools'],
     accepts: ['pdf'],
     produces: ['csv'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 72,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 12h8v6H8zM8 15h8M12 12v6"/>'),
   },
@@ -2344,6 +2356,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-repair', 'password-generator'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 80,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><rect x="8" y="13" width="8" height="6" rx="1"/><path d="M10 13v-2a2 2 0 0 1 4 0v2"/>'),
   },
@@ -2358,6 +2371,7 @@ export const TOOLS = [
     related: ['pdf-protect', 'pdf-editor', 'lossless-archiver'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 54,
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M14.5 12.5l-4 4-1.5-1.5"/>'),
   },
@@ -2373,6 +2387,7 @@ export const TOOLS = [
     related: ['pdf-editor', 'pdf-ocr', 'legal-pdf'],
     accepts: ['pdf'],
     produces: ['pdf'],
+    hidden: true,       // lives in the PDF viewer's tools (js/lib/file-viewer.js)
     weight: 66,
     offline: false,
     icon: svg('<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/>'),

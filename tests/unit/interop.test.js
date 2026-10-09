@@ -33,8 +33,10 @@ test('Routing: every file kind reaches specialist tools before generic ones', ()
     assert.ok(firstGeneric === -1 || firstGeneric > lastSpecial, `${kind}: specialists first`);
   }
   assert.ok(targetsFor('video').some((t) => t.id === 'video-compressor'));
-  assert.ok(targetsFor('pdf').some((t) => t.id === 'pdf-ocr'));
-  assert.ok(!targetsFor('pdf', { exclude: 'pdf-ocr' }).some((t) => t.id === 'pdf-ocr'));
+  // The PDF tools live in the PDF viewer: not offered as places to send a PDF.
+  assert.ok(!targetsFor('pdf').some((t) => t.id === 'pdf-ocr'));
+  assert.ok(targetsFor('pdf').some((t) => t.id === 'legal-pdf'));
+  assert.ok(!targetsFor('pdf', { exclude: 'legal-pdf' }).some((t) => t.id === 'legal-pdf'));
 });
 
 test('Registry: every file tool declares what it takes', () => {

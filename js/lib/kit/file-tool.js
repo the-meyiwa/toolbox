@@ -19,7 +19,7 @@
              html?, text?, preview?: 'images'|'video'|'audio', note? }
    ============================================================ */
 
-import { attachFileInput, dropZone } from '../file-engine.js';
+import { attachFileInput, dropZone, downloadBlob, outputSinkActive } from '../file-engine.js';
 import { mountForm, esc, saveBlob, humanBytes, defaults, describeFields } from './form.js';
 import { createZip } from '../pdf/zip.js';
 import { copyText } from '../../utils.js';
@@ -210,7 +210,11 @@ export function makeFileTool(def) {
         };
         try {
           const res = await def.run(files, { ...form.values }, { signal: ctrl.signal, progress });
-          if (!ctrl.signal.aborted) showResult(res);
+          if (!ctrl.signal.aborted) {
+            showResult(res);
+            // In the file viewer, every result goes straight to its tray.
+            if (outputSinkActive()) for (const f of res?.files || []) downloadBlob(toBlob(f), f.name);
+          }
         } catch (err) {
           if (!(err?.cancelled || ctrl.signal.aborted)) {
             console.error(err);

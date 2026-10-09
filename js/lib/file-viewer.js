@@ -44,6 +44,51 @@ const IMAGE_TOOL_MODULES = {
   'image-to-pdf': () => import('../tools/image-to-pdf.js'),
 };
 
+const PDF_TOOL_MODULES = {
+  'pdf-editor': () => import('../tools/pdf-editor.js'),
+  'pdf-merge': () => import('../tools/pdf-merge.js'),
+  'pdf-split': () => import('../tools/pdf-split.js'),
+  'pdf-page-tools': () => import('../tools/pdf-page-tools.js'),
+  'pdf-crop': () => import('../tools/pdf-crop.js'),
+  'pdf-repair': () => import('../tools/pdf-repair.js'),
+  'pdf-protect': () => import('../tools/pdf-protect.js'),
+  'pdf-to-image': () => import('../tools/pdf-to-image.js'),
+  'pdf-tables': () => import('../tools/pdf-tables.js'),
+  'pdf-ocr': () => import('../tools/pdf-ocr.js'),
+  'pdf-compare': () => import('../tools/pdf-compare.js'),
+  'pdf-nup': () => import('../tools/pdf-nup.js'),
+  'pdf-colour': () => import('../tools/pdf-colour.js'),
+  'pdf-attachments': () => import('../tools/pdf-attachments.js'),
+  'pdf-workflow': () => import('../tools/pdf-workflow.js'),
+};
+const TOOL_MODULES = { ...IMAGE_TOOL_MODULES, ...PDF_TOOL_MODULES };
+const loadTool = (id) => (TOOL_MODULES[id] ? TOOL_MODULES[id]() : import(`../tools/${id}.js`));
+
+/* ---- Doing more with a file: actions, not "Open in…" ----
+   Every other tool that takes this file is offered as what it does. Most run right
+   here, in the viewer's side panel; the big workspaces take the file to their page. */
+const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'audio-editor', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview']);
+const ACTION_LABELS = {
+  'video-editor': 'Add to Video Editor workspace', 'code-playground': 'Run it in Code Playground', 'study': 'Study it with quizzes',
+  'scribe': 'Edit as a document', 'ledger': 'Edit as a spreadsheet', 'podium': 'Edit as slides', 'markdown-preview': 'Preview as a page',
+  'file-hash': 'Check its checksum', 'file-compressor': 'Compress into a ZIP', 'lossless-archiver': 'Archive it losslessly', 'file-decompressor': 'Extract its files',
+  'legal-pdf': 'Bundle & stamp for court', 'color-blindness-simulator': 'See it with colour blindness',
+  'word-counter': 'Count words', 'find-replace': 'Find and replace', 'text-diff': 'Compare with another text', 'text-cleaner': 'Clean up the text',
+  'case-digest': 'Digest this case', 'data-converter': 'Convert its data format', 'json-tools': 'Format and check JSON', 'csv-tools': 'Sort and filter the table',
+  'video-compressor': 'Compress the video', 'video-trimmer': 'Trim the video', 'video-to-gif': 'Make a GIF', 'video-speed': 'Change its speed',
+  'video-merger': 'Add to Video Merger workspace', 'add-audio-to-video': 'Add music to the video', 'audio-converter': 'Convert the audio',
+  'audio-editor': 'Add to Audio Editor workspace', 'audio-merger': 'Add to Audio Merger workspace', 'audio-tag-editor': 'Edit its tags',
+  'video-player': 'Play in Video Player', 'invoice-generator': 'Make an invoice from it', 'uml-diagram': 'Open as a diagram',
+};
+export const isWorkspaceTool = (id) => WORKSPACES.has(id);
+export function actionLabel(tool) {
+  if (!tool) return '';
+  if (ACTION_LABELS[tool.id]) return ACTION_LABELS[tool.id];
+  if (WORKSPACES.has(tool.id)) return `Add to ${tool.name} workspace`;
+  const intent = (tool.intents || [])[0];
+  return intent ? intent[0].toUpperCase() + intent.slice(1) : `Use ${tool.name}`;
+}
+
 /** The image tools, in the order the viewer offers them. Their pages are gone from the catalogue; they live here. */
 export const IMAGE_TOOLS = [
   { id: 'image-compressor', label: 'Compress', icon: 'collapse' },
@@ -54,6 +99,27 @@ export const IMAGE_TOOLS = [
   { id: 'watermark-remover', label: 'Remove watermark', icon: 'sparkle' },
   { id: 'image-to-pdf', label: 'Make PDF', icon: 'file' },
 ];
+
+/** The PDF tools: their pages left the catalogue too; they live in the PDF viewer. */
+export const PDF_TOOLS = [
+  { id: 'pdf-merge', label: 'Merge', icon: 'plus', wide: true },
+  { id: 'pdf-split', label: 'Split', icon: 'swap', wide: true },
+  { id: 'pdf-page-tools', label: 'Pages', icon: 'grid', wide: true },
+  { id: 'pdf-crop', label: 'Crop', icon: 'maximize' },
+  { id: 'pdf-repair', label: 'Repair & shrink', icon: 'refresh' },
+  { id: 'pdf-protect', label: 'Password', icon: 'check-circle' },
+  { id: 'pdf-to-image', label: 'To images', icon: 'image', wide: true },
+  { id: 'pdf-tables', label: 'Tables to Excel', icon: 'chart' },
+  { id: 'pdf-ocr', label: 'Make searchable', icon: 'search' },
+  { id: 'pdf-compare', label: 'Compare', icon: 'eye', wide: true },
+  { id: 'pdf-nup', label: 'N-up & booklet', icon: 'collapse' },
+  { id: 'pdf-colour', label: 'Colour filters', icon: 'sun' },
+  { id: 'pdf-attachments', label: 'Attachments', icon: 'paperclip' },
+  { id: 'pdf-workflow', label: 'Workflow', icon: 'sparkle', wide: true },
+];
+const TOOLSETS = { image: IMAGE_TOOLS, pdf: PDF_TOOLS };
+const toolsFor_ = (kind) => TOOLSETS[kind] || [];
+const WIDE_TOOLS = new Set(['image-cropper', 'watermark-remover', 'image-to-pdf', ...PDF_TOOLS.filter((t) => t.wide).map((t) => t.id)]);
 
 /** How the viewer shows a file: image, pdf, office, markdown, csv, json, html, audio, video, binary or text. */
 export function viewKind(name = '', type = '') {
@@ -145,9 +211,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         </section>
       </aside>
     </div>
-    <nav class="fv-dock" aria-label="Image tools" hidden>
-      ${IMAGE_TOOLS.map((t) => `<button type="button" class="fv-dock-btn" data-fv-tool="${t.id}" title="${esc(t.label)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join('')}
-    </nav>`;
+    <nav class="fv-dock" aria-label="Tools" hidden></nav>`;
   document.body.appendChild(root);
   document.documentElement.classList.add('fv-open');
 
@@ -167,19 +231,18 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
   const toolsFor = async () => {
     const [{ getToolsForFile }] = await Promise.all([import('../views/saved.js')]);
-    return getToolsForFile({ name: view.ref.name || '' }).filter((t) => t?.id).slice(0, 6);
+    return getToolsForFile({ name: view.ref.name || '' }).filter((t) => t?.id && !toolsFor_(view.kind).some((k) => k.id === t.id)).slice(0, 10);
   };
   let openWith = [];
   const menus = [
     { label: 'File', items: () => [
-      ...(openWith.length ? [{ label: 'Open with', icon: icon('external'), children: openWith.map((t) => ({ label: t.name, icon: t.icon, action: () => openElsewhere(t.id) })) }] : []),
       ...(view.kind === 'office' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.editing, action: () => save() }] : []),
       ...(view.ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => surface.saveFileToFiles(view.ref) }]),
       { label: 'Download', icon: icon('download'), children: [
         { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
         { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => surface.downloadToOffline(view.ref) },
       ] },
-      { label: 'Ask Assistant', icon: icon('sparkle'), action: () => { close(); surface.askAboutFile(view.ref); } },
+      { label: 'Ask Assistant', icon: icon('sparkle'), shortcut: 'A', action: () => askHere() },
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
     ] },
@@ -192,9 +255,14 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { label: 'Copy image', icon: icon('copy'), action: () => copyImage() },
       { separator: true },
       ...IMAGE_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
+    ] : view.kind === 'pdf' ? [
+      { label: 'Edit PDF', icon: icon('pencil'), shortcut: 'E', action: () => openPdfEditor() },
+      { separator: true },
+      ...PDF_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
     ] : [
-      { label: 'Copy all text', icon: icon('copy'), disabled: view.kind === 'pdf', action: () => copyText() },
+      { label: 'Copy all text', icon: icon('copy'), action: () => copyText() },
     ] },
+    { label: 'Tools', hidden: () => !moreActions().length, items: () => moreActions().map((t) => ({ label: `${actionLabel(t)}${isWorkspaceTool(t.id) ? '' : '…'}`, icon: t.icon || icon('sparkle'), action: () => runAction(t) })) },
     ...['Insert', 'Format', 'Data', 'Arrange'].map((name) => ({ label: name, hidden: () => view.kind !== 'office' || !(docMenus()[name] || []).length, items: () => docMenus()[name] || [] })),
     { label: 'View', items: () => [
       ...(['image', 'pdf'].includes(view.kind) ? [
@@ -352,6 +420,13 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     }
   }
 
+  /** Other tools that take this file, minus the ones the viewer already is. */
+  function moreActions() { return openWith.filter((t) => !(view.kind === 'office' && ['scribe', 'ledger', 'podium'].includes(t.id))); }
+  function runAction(t) {
+    if (isWorkspaceTool(t.id)) openElsewhere(t.id);
+    else openTool(t.id);
+  }
+
   /* ---------- painting a file ---------- */
 
   const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
@@ -373,7 +448,16 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     $('[data-fv="prev"]').disabled = at <= 0;
     $('[data-fv="next"]').disabled = at >= files.length - 1;
     $('[data-fv-zoom]').hidden = !['image', 'pdf'].includes(view.kind);
-    $('.fv-dock').hidden = view.kind !== 'image';
+    const dock = $('.fv-dock');
+    const set = toolsFor_(view.kind);
+    if (dock.dataset.kind !== view.kind) {
+      dock.dataset.kind = view.kind;
+      dock.innerHTML = [
+        ...(view.kind === 'pdf' ? ['<button type="button" class="fv-dock-btn" data-fv="edit-pdf" title="Edit PDF">' + icon('pencil') + '<span>Edit</span></button>'] : []),
+        ...set.map((t) => `<button type="button" class="fv-dock-btn" data-fv-tool="${t.id}" title="${esc(t.label)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`),
+      ].join('');
+    }
+    dock.hidden = !set.length;
     $('[data-fv="edit"]').hidden = view.kind !== 'office' || view.editing;
     $('[data-fv="save"]').hidden = view.kind !== 'office' || !view.editing;
     const pill = $('[data-fv-pill]');
@@ -396,7 +480,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     paintChrome();
     stage.className = `fv-stage fv-stage-${view.kind}`;
     stage.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span>Opening…</div>';
-    toolsFor().then((t) => { if (token === loadToken) openWith = t; }).catch(() => {});
+    toolsFor().then((t) => { if (token === loadToken) { openWith = t; menubar.refresh(); } }).catch(() => {});
     try {
       const blob = await surface.blobOf(view.ref);
       if (token !== loadToken) return false;
@@ -413,6 +497,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   }
 
   function teardownView() {
+    view.pdfEditing = false;   // leaving the file: nothing to reload
     view.cleanup.forEach((fn) => { try { fn(); } catch { /* gone */ } });
     view.cleanup = [];
     try { view.editor?.instance?.destroy?.(); } catch { /* gone */ }
@@ -646,7 +731,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       stage.innerHTML = `<div class="fv-empty">${getFileTypeIcon(view.ref.name, '', 48)}<p>There's no preview for this kind of file.</p>
         <span class="fv-empty-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-fv="download">${icon('download')}<span>Download</span></button>
-          ${openWith[0] ? `<button type="button" class="btn btn-primary btn-sm" data-fv="open-top">${icon('external')}<span>Open in ${esc(openWith[0].name)}</span></button>` : ''}
+          ${openWith[0] ? `<button type="button" class="btn btn-primary btn-sm" data-fv="open-top">${openWith[0].icon || icon('sparkle')}<span>${esc(actionLabel(openWith[0]))}</span></button>` : ''}
         </span></div>`;
     },
   };
@@ -697,18 +782,19 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   let releaseSink = null;
 
   async function openTool(id) {
-    if (view.kind !== 'image' || !view.blob) return;
+    const reg = openWith.find((t) => t.id === id);
+    const meta = toolsFor_(view.kind).find((t) => t.id === id) || (reg && { id, label: actionLabel(reg), wide: true });
+    if (!meta || !view.blob) return;
     if (tool?.id === id) { closeTool(); return; }
-    closeTool({ keepBatch: true });
-    const meta = IMAGE_TOOLS.find((t) => t.id === id);
+    await closeTool({ keepBatch: true });
     panel.hidden = false;
     root.classList.add('has-panel');
-    root.classList.toggle('has-wide-panel', ['image-cropper', 'watermark-remover', 'image-to-pdf'].includes(id));
+    root.classList.toggle('has-wide-panel', WIDE_TOOLS.has(id) || !!meta.wide);
     setText('[data-fv-panel-title]', meta?.label || 'Tool');
-    setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} images` : view.ref.name);
+    setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} ${view.kind === 'pdf' ? 'PDFs' : 'images'}` : view.ref.name);
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === id));
     panelBody.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span></div>';
-    const mod = await IMAGE_TOOL_MODULES[id]();
+    const mod = await loadTool(id);
     const instance = Object.create(mod.default);
     tool = { id, instance };
     panelBody.innerHTML = '';
@@ -719,14 +805,14 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     const engine = await import('./file-engine.js');
     releaseSink = engine.setOutputSink((blob, name) => addOutput(blob, name));
     const { toolSession } = await import('./analytics.js');
-    await instance.render(host, { analytics: toolSession(id, 'images-files') });
+    await instance.render(host, { analytics: toolSession(id, view.kind === 'pdf' ? 'pdf' : 'images-files') });
     if (tool?.instance !== instance) return;
     relabel(host);
     // Straight in through the tool's own file input: no upload step for the person.
     const refs = batchRefs || [view.ref];
     const files = await Promise.all(refs.map(async (r) => {
       const b = r === view.ref ? view.blob : await surface.blobOf(r);
-      return new File([b], r.name || 'image', { type: b.type || mimeOf(r.name) });
+      return new File([b], r.name || 'file', { type: b.type || mimeOf(r.name) });
     }));
     if (tool?.instance !== instance) return;
     const input = host.querySelector('input[type="file"]');
@@ -764,6 +850,38 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     root.classList.remove('has-panel', 'has-wide-panel');
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.remove('is-active'));
     if (view.kind === 'image') requestAnimationFrame(applyZoom);
+    if (view.pdfEditing) { view.pdfEditing = false; return show(at, { force: true }); }
+    return null;
+  }
+
+  /* ---------- Edit PDF: the full editor in the main area ---------- */
+
+  async function openPdfEditor() {
+    if (view.kind !== 'pdf' || !view.blob || view.pdfEditing) return;
+    closeTool({ keepBatch: false });
+    const blob = view.blob;
+    view.cleanup.forEach((fn) => { try { fn(); } catch { /* gone */ } });
+    view.cleanup = [];
+    view.pdfEditing = true;
+    stage.className = 'fv-stage fv-stage-pdfedit';
+    stage.innerHTML = '<div class="fv-pdfedit"></div>';
+    // The side panel names what is happening and collects what the editor exports.
+    panel.hidden = false;
+    root.classList.add('has-panel');
+    setText('[data-fv-panel-title]', 'Edit PDF');
+    setText('[data-fv-panel-note]', view.ref.name);
+    panelBody.innerHTML = '<p class="fv-panel-hint">Edit in the main area. What you save or export appears here, ready to keep in Files or download. Close this panel to go back to viewing.</p>';
+    const engine = await import('./file-engine.js');
+    releaseSink = engine.setOutputSink((b, name) => addOutput(b, name));
+    const mod = await PDF_TOOL_MODULES['pdf-editor']();
+    const instance = Object.create(mod.default);
+    tool = { id: 'pdf-editor', instance };
+    const host = stage.firstElementChild;
+    const { toolSession } = await import('./analytics.js');
+    await instance.render(host, { analytics: toolSession('pdf-editor', 'pdf') });
+    if (tool?.instance !== instance) return;
+    await instance.setArtifact?.({ name: view.ref.name, path: view.ref.path || null, storage: view.ref.storage || 'offline', blob, content: blob, kind: 'pdf' });
+    paintChrome();
   }
 
   /* ---------- results: save to Files, or download ---------- */
@@ -866,6 +984,29 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (e.target.closest('[data-fv="download-all"]')) downloadOutputs(outputs);
   });
 
+  /* ---------- Ask Assistant: beside the document, with the file attached ---------- */
+
+  async function askHere() {
+    if (!view.blob) return;
+    const { openAssistant, closeAssistant } = await import('./assistant-popup.js');
+    root.classList.add('has-assistant');
+    document.documentElement.classList.add('fv-assistant');
+    const file = new File([view.blob], view.ref.name || 'file', { type: view.blob.type || mimeOf(view.ref.name) });
+    await openAssistant({ artifact: { from: 'ask-assistant', name: file.name, file, prompt: '' }, forcePopup: true });
+    requestAnimationFrame(() => { if (zoom === 'fit') applyZoom(); });
+    // Follow the pop-up: when it closes, the document takes the room back.
+    const watch = new MutationObserver(() => {
+      if (document.body.classList.contains('has-assistant-popup')) return;
+      watch.disconnect();
+      root.classList.remove('has-assistant');
+      document.documentElement.classList.remove('fv-assistant');
+      requestAnimationFrame(() => { if (zoom === 'fit') applyZoom(); });
+    });
+    watch.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    closeAssistantWithViewer = () => { watch.disconnect(); document.documentElement.classList.remove('fv-assistant'); closeAssistant({ restoreFocus: false }); };
+  }
+  let closeAssistantWithViewer = null;
+
   /* ---------- small actions ---------- */
 
   async function copyImage() {
@@ -924,13 +1065,15 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (act === 'panel-close') closeTool();
     else if (act === 'details-close') toggleDetails(false);
     else if (act === 'details') toggleDetails();
+    else if (act === 'edit-pdf') openPdfEditor();
     else if (act === 'download') surface.openDownloadMenu(view.ref, e.target.closest('button'));
-    else if (act === 'open-top' && openWith[0]) openElsewhere(openWith[0].id);
+    else if (act === 'open-top' && openWith[0]) runAction(openWith[0]);
   });
 
   const typingIn = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .fv-panel, .fv-doc');
   const keys = (e) => {
     if (!root.isConnected || document.querySelector('.custom-dialog-backdrop')) return;
+    if (e.target?.closest?.('.asp')) return;   // the Assistant beside the document has its own keys
     if (document.getElementById('toolbox-context-menu')) return;
     if (e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation();
@@ -946,9 +1089,11 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (['image', 'pdf'].includes(view.kind) && (k === '-' || k === '_')) { e.preventDefault(); e.stopPropagation(); zoomBy(0.8); }
     else if (['image', 'pdf'].includes(view.kind) && k === '0') { e.preventDefault(); e.stopPropagation(); setZoom('fit'); }
     else if (['image', 'pdf'].includes(view.kind) && k === '1') { e.preventDefault(); e.stopPropagation(); setZoom(1); }
+    else if (k.toLowerCase() === 'e' && view.kind === 'pdf') { e.preventDefault(); e.stopPropagation(); openPdfEditor(); }
     else if (k.toLowerCase() === 'e' && view.kind === 'office') { e.preventDefault(); e.stopPropagation(); startEditing({ focus: true }); }
     else if (k.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFullscreen(); }
     else if (k.toLowerCase() === 'i') { e.preventDefault(); e.stopPropagation(); toggleDetails(); }
+    else if (k.toLowerCase() === 'a') { e.preventDefault(); e.stopPropagation(); askHere(); }
   };
   document.addEventListener('keydown', keys, true);
   const onResize = () => { if (zoom === 'fit') applyZoom(); };
@@ -967,6 +1112,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     }
     closing = true;
     loadToken++;
+    closeAssistantWithViewer?.();
     teardownView();
     document.removeEventListener('keydown', keys, true);
     window.removeEventListener('resize', onResize);
@@ -988,9 +1134,11 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   current = handle;
   stage.focus({ preventScroll: true });
   await show(at, { force: true });
-  if (startTool && view.kind === 'image') {
+  if (startTool) {
+    if (!toolsFor_(view.kind).some((t) => t.id === startTool)) openWith = await toolsFor().catch(() => openWith);
     batchRefs = Array.isArray(batch) && batch.length > 1 ? batch : null;
-    await openTool(startTool);
+    if (isWorkspaceTool(startTool)) openElsewhere(startTool);
+    else await openTool(startTool);
   }
   return handle;
 }

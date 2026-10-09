@@ -1,3 +1,4 @@
+import { downloadBlob, outputSinkActive } from '../file-engine.js';
 /* ============================================================
    Option forms from a schema.
 
@@ -131,6 +132,8 @@ export function modeSwitch(host, modes, value, onPick) {
 
 /** Save a Blob under a filename. */
 export function saveBlob(blob, name) {
+  // Inside the file viewer the result goes to its tray (Save to Files, Download) instead.
+  if (outputSinkActive()) { downloadBlob(blob, name); return; }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name;

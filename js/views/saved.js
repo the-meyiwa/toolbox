@@ -20,7 +20,7 @@ import { morphHtml } from '../lib/dom-morph.js';
 import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
-import { IMAGE_TOOLS } from '../lib/file-viewer.js';
+import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool } from '../lib/file-viewer.js';
 import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
@@ -319,7 +319,7 @@ function filesMenus() {
         { label: 'Upload…', icon: ICONS.upload, action: () => A().upload?.() },
         { separator: true },
         { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', disabled: !it, action: () => A().open?.() },
-        { label: 'Open with', icon: ICONS.external, disabled: !file || !tools.length, children: tools.map((t) => ({ label: t.name, icon: t.icon, action: () => A().openIn?.(t.id) })) },
+        { label: 'Do more', icon: ICONS.external, disabled: !file || !tools.length, children: tools.map((t) => ({ label: actionLabel(t), icon: t.icon, action: () => A().openIn?.(t.id) })) },
         { label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', disabled: !file, action: () => A().quickLook?.() },
         { label: 'Image tools', icon: toolIcon('image'), disabled: !(A().pictures?.() || []).length, children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: toolIcon(t.icon), action: () => A().imageTool?.(t.id) })) },
         { label: 'Ask Assistant', icon: ASK_ICON, disabled: !file, action: () => A().ask?.() },
@@ -1035,15 +1035,15 @@ function renderDetailPane(selected) {
           <div class="sv-open-split">
               <button type="button" class="sv-open-primary sv-open-btn" data-open="viewer" title="Open full screen (Enter)">${ICONS.expand}<span>Open</span></button>
               ${top ? `<div class="sv-open-dropdown-wrap">
-                <button type="button" class="sv-open-dropdown-toggle" id="sv-open-dropdown-toggle" aria-haspopup="true" aria-expanded="false" title="Open with another tool" aria-label="Open with another tool">${ICONS.chevronDown}</button>
+                <button type="button" class="sv-open-dropdown-toggle" id="sv-open-dropdown-toggle" aria-haspopup="true" aria-expanded="false" title="Do more with this file" aria-label="Do more with this file">${ICONS.chevronDown}</button>
                 <div id="sv-open-dropdown-menu" class="sv-open-dropdown-menu" role="menu" hidden>
-                  <div class="sv-open-menu-title">Open with</div>
+                  <div class="sv-open-menu-title">Do more</div>
                   <div class="sv-open-menu-list">
                     ${tools.map(t => `
                       <button type="button" class="sv-open-btn sv-open-menu-item" role="menuitem" data-open="${escapeHtml(t.id)}" title="${escapeHtml(t.description || t.name)}">
                         <span class="sv-open-menu-icon">${t.icon || ICONS.file}</span>
                         <span class="sv-open-menu-text">
-                          <strong>${escapeHtml(t.name)}</strong>
+                          <strong>${escapeHtml(actionLabel(t))}</strong>
                           <span>${escapeHtml(t.description || '')}</span>
                         </span>
                       </button>
@@ -1390,6 +1390,12 @@ function wire(host, ctx, refresh, ui) {
     if (!item) return;
     if (item.isDirectory) return navigate(item.path);
     openViewer(item);
+  }
+
+  /** A tool's action on a file: in the viewer's side panel, or (for a workspace) on its page. */
+  function runFileAction(item, toolId) {
+    if (isWorkspaceTool(toolId)) openFileInTool(item, toolId);
+    else openViewer(item, { tool: toolId });
   }
 
   /** Full screen, just as it is; ← and → step through this folder's files. */
@@ -1823,7 +1829,6 @@ function wire(host, ctx, refresh, ui) {
         <div class="sv-ql-body sv-preview" data-preview-type="${type}">${body()}</div>
         <div class="sv-modal-foot">
           <span class="sv-kbd-hint"><kbd>Space</kbd> or <kbd>Esc</kbd> to close</span>
-          ${top ? `<button type="button" class="btn btn-secondary btn-sm" id="sv-ql-open-tool">${ICONS.external}<span>Open in ${escapeHtml(top.name)}</span></button>` : ''}
           <button type="button" class="btn btn-primary btn-sm" id="sv-ql-open">${ICONS.expand}<span>Open</span></button>
         </div>
       </div>
@@ -1899,9 +1904,13 @@ function wire(host, ctx, refresh, ui) {
 
     // Compress, convert, resize… straight from the menu, on one picture or every selected one.
     const pics = paths.map(p => lookup(p)).filter(i => i && !i.isDirectory && isImageName(i.name));
+    const pdfs = paths.map(p => lookup(p)).filter(i => i && !i.isDirectory && /\.pdf$/i.test(i.name));
     const imageTools = pics.length && pics.length === paths.length ? [{
       label: pics.length > 1 ? `Image tools (${pics.length})` : 'Image tools', icon: toolIcon('image'),
       children: IMAGE_TOOLS.map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pics[0], { tool: t.id, batch: pics.length > 1 ? pics : null }) })),
+    }] : pdfs.length && pdfs.length === paths.length ? [{
+      label: pdfs.length > 1 ? `PDF tools (${pdfs.length})` : 'PDF tools', icon: toolIcon('file'),
+      children: (pdfs.length > 1 ? PDF_TOOLS.filter(t => ['pdf-merge', 'pdf-compare', 'pdf-workflow'].includes(t.id)) : PDF_TOOLS).map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pdfs[0], { tool: t.id, batch: pdfs.length > 1 ? pdfs : null }) })),
     }] : [];
 
     const menuItems = multi ? [
@@ -1923,9 +1932,8 @@ function wire(host, ctx, refresh, ui) {
         : { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', action: () => openViewer(item) },
       ...(isDir ? [] : [{ label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', action: () => openQuickLook(path) }]),
       ...imageTools,
-      ...(top ? [{ label: `Open in ${top.name}`, icon: ICONS.external, action: () => openFileInTool(item, top.id) }] : []),
-      // The next few tools that take this kind of file, so any file reaches any tool.
-      ...(isDir ? [] : getToolsForFile(item).filter((t) => t.id !== top?.id).slice(0, 4).map((t) => ({ label: `Open in ${t.name}`, icon: ICONS.external, action: () => openFileInTool(item, t.id) }))),
+      // What else can be done with it: each tool as the action it performs, run in the viewer.
+      ...(isDir ? [] : getToolsForFile(item).slice(0, 6).map((t) => ({ label: actionLabel(t), icon: t.icon || ICONS.external, action: () => runFileAction(item, t.id) }))),
       ...(isDir ? [] : [{ label: 'Ask Assistant', icon: ASK_ICON, action: () => askAboutFile(path) }]),
       { separator: true },
       { label: 'Rename', icon: ICONS.pencil, shortcut: 'F2', action: () => startRename(path) },
@@ -2338,7 +2346,7 @@ function wire(host, ctx, refresh, ui) {
       setOpenMenu(false);
       const target = current || lookup(selection()[0]);
       if (target && openIn.dataset.open === 'viewer') openItem(target.path);
-      else if (target && openIn.dataset.open) openFileInTool(target, openIn.dataset.open);
+      else if (target && openIn.dataset.open) runFileAction(target, openIn.dataset.open);
       return;
     }
 
@@ -2642,7 +2650,7 @@ function wire(host, ctx, refresh, ui) {
     newFolder: () => createFolder(), newFile: () => createFile(), upload: () => uploader.click(),
     open: () => { const it = one(); if (it) openItem(it.path); },
     quickLook: () => { const it = one(); if (it && !it.isDirectory) openQuickLook(it.path); },
-    openIn: (id) => { const it = one(); if (it && !it.isDirectory) openFileInTool(it, id); },
+    openIn: (id) => { const it = one(); if (it && !it.isDirectory) runFileAction(it, id); },
     toolsFor: () => { const it = one(); return it && !it.isDirectory ? getToolsForFile(it).slice(0, 6) : []; },
     ask: () => { const it = one(); if (it && !it.isDirectory) askAboutFile(it.path); },
     pictures: () => { const all = sel().map(p => lookup(p)); return all.length && all.every(i => i && !i.isDirectory && isImageName(i.name)) ? all : []; },
