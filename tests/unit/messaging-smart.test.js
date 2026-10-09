@@ -93,3 +93,63 @@ test('link preview: reads Open Graph, falls back to title and description', () =
   assert.equal(plain.title, 'Just a page');
   assert.equal(plain.image, '', 'only http(s) images');
 });
+
+/* ---------------- code in messages ---------------- */
+import { looksLikeCode, splitCode, guessLanguage, highlightCode } from '../../js/lib/messaging/smart-text.js';
+
+test('Code: ordinary chat is never mistaken for code', () => {
+  for (const text of [
+    'hey, are you coming tonight?',
+    'Call me on 0803 123 4567 when you land; I will be at the gate.',
+    'I paid ₦25,000 (for the two of us) yesterday.',
+    'Meeting moved to 3pm.\nBring the laptop; the projector is broken.\nThanks!',
+    'Let me know what you think :)',
+    'for real? that is crazy',
+    'import the photos from your phone first',
+    'if you can, come early',
+  ]) assert.equal(looksLikeCode(text), false, text);
+});
+
+test('Code: pasted code without backticks is recognised and labelled', () => {
+  const js = 'function greet(name) {\n  const msg = `Hi ${name}`;\n  console.log(msg);\n}';
+  assert.ok(looksLikeCode(js));
+  assert.equal(guessLanguage(js), 'javascript');
+  const py = 'def total(xs):\n    s = 0\n    for x in xs:\n        s += x\n    return s';
+  assert.ok(looksLikeCode(py));
+  assert.equal(guessLanguage(py), 'python');
+  assert.ok(looksLikeCode('npm install --save express'));
+  assert.equal(guessLanguage('npm install --save express'), 'shell');
+  assert.ok(looksLikeCode('SELECT name, email FROM users WHERE active = 1;'));
+  assert.equal(guessLanguage('SELECT name FROM users;'), 'sql');
+  assert.deepEqual(splitCode(js).map(p => p.type), ['code']);
+});
+
+test('Code: fenced blocks and inline code are split from the prose around them', () => {
+  const parts = splitCode('Try this:\n```py\nprint("hi")\n```\nthen run `python3 main.py` and call 0803 123 4567');
+  assert.deepEqual(parts.map(p => p.type), ['prose', 'code', 'prose', 'inline-code', 'prose']);
+  assert.equal(parts[1].lang, 'python');
+  assert.equal(parts[1].value, 'print("hi")');
+  // Numbers inside code are code, not phone numbers to call; links in code get no preview card.
+  const html = smartHtml('```\nconst phone = "08031234567"; // see https://example.com\n```');
+  assert.doesNotMatch(html, /msx-entity/);
+  assert.equal(firstLink('```\nfetch("https://example.com")\n```'), null);
+  assert.equal(firstLink('docs at https://example.com\n```\nx = 1\n```'), 'https://example.com');
+  assert.match(smartHtml('0803 123 4567 then `ls -la`'), /is-phone[\s\S]*msx-inline-code/);
+});
+
+test('Code: highlighting escapes everything and marks keywords, strings, numbers and comments', () => {
+  const html = highlightCode('const x = "<b>" + 42; // done', 'javascript');
+  assert.match(html, /<span class="tok-k">const<\/span>/);
+  assert.match(html, /<span class="tok-s">&quot;&lt;b&gt;&quot;<\/span>/);
+  assert.match(html, /<span class="tok-n">42<\/span>/);
+  assert.match(html, /<span class="tok-c">\/\/ done<\/span>/);
+  assert.doesNotMatch(html, /<b>/);
+  // # is a comment in Python but a colour in CSS; -- is a comment in SQL but a decrement in C.
+  assert.match(highlightCode('x = 1  # note', 'python'), /tok-c">#/);
+  assert.doesNotMatch(highlightCode('a { color: #fff; }', 'css'), /tok-c/);
+  assert.match(highlightCode('SELECT 1 -- why', 'sql'), /tok-c">-- why/);
+  assert.doesNotMatch(highlightCode('i--;', 'cpp'), /tok-c/);
+  // The block has a Copy button and its language.
+  assert.match(smartHtml('```js\nlet a = 1;\n```'), /data-copy-code[\s\S]*<code>/);
+  assert.match(smartHtml('```js\nlet a = 1;\n```'), /JavaScript/);
+});

@@ -308,3 +308,17 @@
 @media (prefers-reduced-motion: reduce) {
   .msx *, .msx { animation: none !important; transition: none !important; }
 }
+
+/* Code in messages: a block with its language and Copy, or inline code. Colours follow the bubble's
+   own text colour, so code reads the same on your dark bubbles and on theirs. */
+.msx-code { margin: 4px 0; min-width: min(280px, 60vw); border-radius: 12px; overflow: hidden; background: color-mix(in srgb, currentColor 7%, transparent); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); white-space: normal; }
+.msx-code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; font-size: 11.5px; font-weight: 500; opacity: .8; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.msx-code-copy { border: 0; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.msx-code-copy:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+.msx-code-copy.is-done { background: color-mix(in srgb, currentColor 22%, transparent); }
+.msx-code pre { margin: 0; padding: 10px 12px 12px; overflow-x: auto; font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: 12.5px; line-height: 1.5; white-space: pre; tab-size: 2; }
+.msx-code code { font: inherit; background: none; padding: 0; }
+.msx-code .tok-k { font-weight: 650; }
+.msx-code .tok-s { opacity: .78; }
+.msx-code .tok-c { opacity: .55; font-style: italic; }
+.msx-inline-code { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: .9em; padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, currentColor 10%, transparent); }

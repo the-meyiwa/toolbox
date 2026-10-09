@@ -324,6 +324,16 @@ export default {
       try { await navigator.clipboard.writeText(text); showToast(what, 'success', 1800); } catch { showToast('Could not copy here: select and copy it instead.', 'warning'); }
     };
     stream.addEventListener('click', async (e) => {
+      const copyCode = e.target.closest('[data-copy-code]');
+      if (copyCode) {
+        const code = copyCode.closest('.msx-code')?.querySelector('code')?.textContent || '';
+        try {
+          await navigator.clipboard.writeText(code);
+          copyCode.textContent = 'Copied'; copyCode.classList.add('is-done');
+          setTimeout(() => { copyCode.textContent = 'Copy'; copyCode.classList.remove('is-done'); }, 1600);
+        } catch { showToast('Could not copy here: select and copy it instead.', 'warning'); }
+        return;
+      }
       const ent = e.target.closest('.msx-entity');
       if (ent) {
         e.preventDefault();
@@ -362,9 +372,11 @@ export default {
       const m = merged().find(x => x.id === row.dataset.msg);
       if (!m) return;
       const sel = String(window.getSelection?.() || '').trim();
+      const code = e.target.closest('.msx-code')?.querySelector('code')?.textContent;
       e.preventDefault();
       openContextMenu({ x: e.clientX, y: e.clientY, title: 'Message', label: 'Message actions', items: [
         ...(sel ? [{ label: 'Copy selection', icon: icon('copy'), action: () => copy(sel) }] : []),
+        ...(code && !sel ? [{ label: 'Copy code', icon: icon('copy'), action: () => copy(code, 'Code copied') }] : []),
         { label: 'Copy message', icon: icon('copy'), action: () => copy(m.payload?.question || m.payload?.name || m.body) },
         { label: 'Ask the Assistant about this', icon: sparkle, action: () => { input.value = `@assistant about "${String(m.body || '').slice(0, 120)}": `; grow(); input.focus(); } },
       ] });
