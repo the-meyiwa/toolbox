@@ -381,6 +381,7 @@ export const TOOLS = [
     related: ['image-converter', 'image-resizer', 'image-metadata'],
     accepts: ['image'],
     produces: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 96,
     icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12h8"/><path d="M12 8l-4 4 4 4"/><path d="M12 8l4 4-4 4"/>'),
   },
@@ -395,6 +396,7 @@ export const TOOLS = [
     related: ['image-compressor', 'image-resizer', 'image-to-pdf'],
     accepts: ['image'],
     produces: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 94,
     icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>'),
   },
@@ -410,6 +412,7 @@ export const TOOLS = [
     related: ['image-cropper', 'image-compressor', 'aspect-ratio'],
     accepts: ['image'],
     produces: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 88,
     icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 9h-6v6"/><path d="M9 9l6 6"/>'),
   },
@@ -425,6 +428,7 @@ export const TOOLS = [
     related: ['image-resizer', 'aspect-ratio', 'image-compressor'],
     accepts: ['image'],
     produces: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 80,
     icon: svg('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
   },
@@ -439,6 +443,7 @@ export const TOOLS = [
     intents: ['remove metadata from image', 'strip exif', 'does my photo have gps', 'view exif data', 'remove location from photo'],
     related: ['image-compressor', 'image-converter'],
     accepts: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 82,
     icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="10" r="2.5"/><path d="M12 14v4"/><path d="M9 18h6"/>'),
   },
@@ -453,6 +458,7 @@ export const TOOLS = [
     intents: ['remove watermark', 'erase text from image', 'remove stamp from photo', 'clean text off image', 'retouch watermark'],
     related: ['image-compressor', 'image-cropper', 'image-resizer'],
     accepts: ['image'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 85,
     icon: svg('<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/>'),
   },
@@ -467,6 +473,7 @@ export const TOOLS = [
     related: ['pdf-merge', 'image-converter', 'pdf-split'],
     accepts: ['image'],
     produces: ['pdf'],
+    hidden: true,       // lives in the file viewer's image tools (js/lib/file-viewer.js)
     weight: 86,
     icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/><path d="M14 21h7v-7"/>'),
   },

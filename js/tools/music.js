@@ -237,6 +237,7 @@ export default {
         ${id === 'preview' ? '<div class="mu-side-card"><strong>Whole songs</strong><p>Connect YouTube Music or Spotify for full songs and your library.</p><button type="button" class="btn btn-primary btn-sm" data-picker>Connect a service</button></div>' : ''}
         <div class="mu-side-spacer"></div>
         ${now.item ? `<div class="mu-now">
+          ${now.provider === 'youtube' ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : ''}
           ${art(now.item, 'is-now')}
           <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
           <div class="mu-now-controls">
@@ -247,6 +248,23 @@ export default {
         </div>` : ''}
         <button type="button" class="mu-side-prefs" data-prefs>${icon('more')}<span>Music preferences</span></button>
       </aside>`;
+    }
+
+    /* On phones the sidebar is gone; what is playing sits at the top instead of a floating player. */
+    function mobileNowHtml() {
+      const now = svc.now();
+      if (!now.item) return '';
+      const yt = now.provider === 'youtube';
+      return `<div class="mu-now mu-now-mobile${yt ? ' has-video' : ''}">
+        ${yt ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : art(now.item, 'is-now')}
+        <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
+        <div class="mu-now-controls">
+          <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
+          <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
+          <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
+          <button type="button" class="mu-icon-btn" data-control="stop" aria-label="Stop">${icon('x')}</button>
+        </div>
+      </div>`;
     }
 
     function homeHtml() {
@@ -348,6 +366,7 @@ export default {
             <button type="button" class="mu-account-pill" data-picker>${svg(SERVICE_MARK[view.service] || 'note', 16)}<span>${esc(SERVICE_LABEL[view.service])}</span>${icon('chevron-down')}</button>
             <button type="button" class="mu-icon-btn" data-prefs aria-label="Music preferences">${icon('more')}</button>
           </div>
+          ${mobileNowHtml()}
           ${mobileTabs}
           ${banner()}
           ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
@@ -414,6 +433,7 @@ export default {
       if (d.clear != null) { view.query = ''; view.results = null; paint(); root.querySelector('input[name="q"]')?.focus(); return; }
       if (d.kind) { view.kind = d.kind; if (view.query) runSearch(); else paint(); return; }
       if (d.back != null) { const from = view.detail?.from || 'home'; view.detail = null; view.section = from; view.message = ''; paint(); return; }
+      if (d.control === 'stop') { await svc.control('pause').catch(() => {}); svc.reset(); return; }
       if (d.control) { try { await svc.control(d.control); } catch (error) { view.message = error.message; paint(); } return; }
       if (d.playDetail != null && view.detail) { play(view.detail.item); return; }
       if (d.shuffleDetail != null && view.detail?.tracks?.length) { play(shuffle(view.detail.tracks)); return; }

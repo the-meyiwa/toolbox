@@ -114,7 +114,6 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
   const { getToolsForFile } = await import('../../js/views/saved.js');
 
   const cases = [
-    { file: { name: 'photo.png' }, expectedId: 'image-compressor' },
     { file: { name: 'document.pdf' }, expectedId: 'pdf-editor' },
     { file: { name: 'sales.csv' }, expectedId: 'data-converter' },
     { file: { name: 'readme.md' }, expectedId: 'markdown-preview' },

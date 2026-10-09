@@ -1,0 +1,208 @@
+/* ==========================================================================
+   TOOLBOX — File viewer (js/lib/file-viewer.js) and menubars
+   (js/lib/app-menubar.js)
+   ========================================================================== */
+
+/* ---------- Menubar: File  Edit  View ---------- */
+.tb-menubar { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tb-menubar[hidden] { display: none !important; }
+.tb-menubar-item {
+  height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-control);
+  background: transparent; color: var(--text-2); font: 500 13px var(--font-sans);
+  white-space: nowrap; cursor: default; transition: background var(--dur-1, 120ms) ease, color var(--dur-1, 120ms) ease;
+}
+.tb-menubar-item:hover, .tb-menubar-item.is-open { background: var(--tint); color: var(--text); }
+.tb-menubar-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tb-menubar-menu { min-width: 220px; }
+
+/* In the app header, after Home / Tools / Files. */
+#app-header .tb-header-menubar { flex: none; padding-left: var(--space-2); margin-left: var(--space-1); border-left: 1px solid var(--line); }
+#app-header.has-tool-menu .tb-header-menubar { border-left: 0; padding-left: 0; margin-left: 0; }
+@media (max-width: 768px) { #app-header .tb-header-menubar { display: none !important; } }
+
+/* ---------- The viewer ---------- */
+html.fv-open, html.fv-open body { overflow: hidden; }
+
+.fv {
+  position: fixed; inset: 0; z-index: 1900;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  animation: fv-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.fv.is-leaving { animation: fv-out 140ms ease both; pointer-events: none; }
+@keyframes fv-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes fv-out { to { opacity: 0; transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .fv, .fv.is-leaving { animation: none; } }
+
+.fv-bar {
+  flex: none; display: flex; align-items: center; gap: var(--space-2);
+  height: 56px; padding: 0 var(--space-3);
+  padding-top: env(safe-area-inset-top);
+  box-sizing: content-box;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.fv-icon {
+  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); cursor: pointer;
+}
+.fv-icon:hover:not(:disabled) { background: var(--tint); color: var(--text); }
+.fv-icon:disabled { opacity: .35; cursor: default; }
+.fv-icon svg { width: 18px; height: 18px; }
+.fv-title { display: flex; flex-direction: column; min-width: 0; max-width: 34vw; line-height: 1.2; }
+.fv-title strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-title span { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-menus { min-width: 0; margin-left: var(--space-2); padding-left: var(--space-2); border-left: 1px solid var(--line); }
+.fv-pill {
+  flex: none; height: 24px; padding: 0 9px; display: inline-flex; align-items: center;
+  border-radius: var(--radius-control-sm); background: var(--surface-2); color: var(--text-2);
+  font: 600 11.5px var(--font-sans); letter-spacing: .01em;
+}
+.fv.is-editing .fv-pill { background: var(--ink); color: var(--text-inverse); }
+.fv-pill.is-dirty::before { content: ""; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.fv-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
+.fv-steps, .fv-zoom { display: inline-flex; align-items: center; gap: 2px; }
+.fv-steps[hidden], .fv-zoom[hidden] { display: none; }
+.fv-steps { padding-right: var(--space-1); }
+.fv-pos { min-width: 56px; text-align: center; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fv-zoom-level {
+  min-width: 52px; height: 30px; border: 0; border-radius: var(--radius-control); background: transparent;
+  color: var(--text-2); font: 500 12px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.fv-zoom-level:hover { background: var(--tint); color: var(--text); }
+.fv-zoom { padding-right: var(--space-2); margin-right: var(--space-1); border-right: 1px solid var(--line); }
+.fv-actions .btn svg { width: 15px; height: 15px; }
+/* Every menu is in the bar on wide screens; the "more" button carries them on phones. */
+@media (min-width: 769px) { .fv [data-fv="more"] { display: none; } }
+
+.fv-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.fv-stage { flex: 1; min-width: 0; overflow: auto; outline: none; position: relative; overscroll-behavior: contain; }
+
+.fv-loading, .fv-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-3); padding: var(--space-6); color: var(--text-3); font-size: 13.5px; text-align: center;
+}
+.fv-loading { flex-direction: row; gap: var(--space-2); }
+.fv-empty p { margin: 0; color: var(--text-2); font-size: 14px; }
+.fv-empty > svg { width: 40px; height: 40px; color: var(--text-3); }
+.fv-empty-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.fv-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: fv-spin .8s linear infinite; }
+@keyframes fv-spin { to { transform: rotate(360deg); } }
+
+/* Images sit on a quiet checkerboard so transparency reads. */
+.fv-stage-image {
+  background-color: var(--surface-2);
+  background-image: linear-gradient(45deg, var(--tint) 25%, transparent 25%, transparent 75%, var(--tint) 75%), linear-gradient(45deg, var(--tint) 25%, transparent 25%, transparent 75%, var(--tint) 75%);
+  background-size: 24px 24px; background-position: 0 0, 12px 12px;
+}
+.fv-canvas { min-width: 100%; min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; width: max-content; height: max-content; }
+.fv-image { display: block; max-width: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; box-shadow: var(--shadow-2); border-radius: 2px; cursor: zoom-in; }
+.fv-stage.is-zoomed .fv-image { cursor: grab; }
+.fv-stage.is-panning .fv-image { cursor: grabbing; }
+.fv-stage-image.is-zoomed { touch-action: none; }
+
+/* PDF pages */
+.fv-stage-pdf { background: var(--surface-2); }
+.fv-pages { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-4) 96px; width: max-content; min-width: 100%; box-sizing: border-box; }
+.fv-page { position: relative; background: #fff; box-shadow: var(--shadow-2); border-radius: 2px; }
+.fv-page canvas { display: block; width: 100%; height: 100%; }
+.fv-page-no { position: absolute; right: -36px; bottom: 0; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fv-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+
+/* Text, Markdown, CSV, JSON: a sheet of paper in the middle. */
+.fv-sheet { max-width: 880px; margin: var(--space-6) auto 96px; padding: var(--space-8) var(--space-10); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); box-sizing: border-box; }
+.fv-code { font: 13px/1.6 var(--font-mono); white-space: pre-wrap; word-break: break-word; tab-size: 4; color: var(--text); }
+.fv-table { max-width: none; width: max-content; min-width: min(880px, calc(100% - 32px)); padding: 0; overflow: hidden; }
+.fv-table table { border-collapse: collapse; font-size: 13px; }
+.fv-table :is(th, td) { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.fv-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; }
+.fv-frame-page { background: #fff; }
+
+/* Audio and video */
+.fv-media { min-height: 100%; display: grid; place-items: center; padding: var(--space-6); box-sizing: border-box; }
+.fv-stage-video { background: #000; }
+.fv-media video { max-width: 100%; max-height: calc(100dvh - 120px); border-radius: var(--radius-sm); }
+.fv-audio { align-content: center; gap: var(--space-4); }
+.fv-audio strong { font-size: 15px; font-weight: 600; text-align: center; }
+.fv-audio audio { width: min(480px, 90vw); }
+.fv-audio-art { width: 160px; height: 160px; display: grid; place-items: center; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); color: var(--text-3); }
+.fv-audio-art svg { width: 48px; height: 48px; }
+
+/* Word, Excel and PowerPoint: the real editor. In view mode its own
+   chrome is put away; typing brings the formatting toolbar back. */
+.fv-stage-office { overflow: hidden; display: flex; }
+.fv-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fv-doc > .dx { flex: 1; min-height: 0; height: 100%; border-radius: 0; border: 0; box-shadow: none; }
+.fv-doc .dx-head { display: none !important; }
+.fv-doc.is-viewing .dx-toolbar { display: none !important; }
+
+/* ---------- Image tools: a dock under the picture, a panel beside it ---------- */
+.fv-dock {
+  position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 5px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
+  background: var(--overlay); border-radius: var(--radius-control-lg); box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  z-index: 2;
+}
+.fv-dock[hidden] { display: none; }
+.fv-dock::-webkit-scrollbar { display: none; }
+.fv-dock-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2);
+  font: 500 12.5px var(--font-sans); white-space: nowrap; cursor: pointer;
+}
+.fv-dock-btn svg { width: 16px; height: 16px; }
+.fv-dock-btn:hover { background: var(--tint); color: var(--text); }
+.fv-dock-btn.is-active { background: var(--ink); color: var(--text-inverse); }
+.fv.has-panel .fv-dock { left: calc((100% - var(--fv-panel-w)) / 2); }
+
+.fv { --fv-panel-w: min(440px, 42vw); }
+.fv-panel {
+  flex: none; width: var(--fv-panel-w); min-height: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--line);
+  animation: fv-panel-in 200ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.fv-panel[hidden] { display: none; }
+@keyframes fv-panel-in { from { opacity: 0; transform: translateX(16px); } }
+.fv-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.fv-panel-head strong { font-size: 14px; font-weight: 600; }
+.fv-panel-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.fv-tool { padding: var(--space-4); }
+/* A tool in the panel is a column, not a page: its own headings, wide grids and
+   drop zone (the picture is already in it) step aside. */
+.fv-tool :is(.tool-header, .tool-hero, .tool-title, .tool-intro) { display: none; }
+.fv-tool > * { max-width: 100% !important; }
+.fv-tool :is([class*="-grid"], [class*="-layout"], [class*="-split"]) { grid-template-columns: 1fr !important; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  .fv-bar { height: 52px; padding: env(safe-area-inset-top) var(--space-2) 0; gap: var(--space-1); }
+  .fv-title { max-width: none; flex: 1; }
+  .fv-menus, .fv-pos, .fv-zoom { display: none !important; }
+  .fv-steps { padding-right: 0; }
+  .fv-pill { display: none; }
+  .fv-actions .btn span { display: none; }
+  .fv-actions .btn { width: 36px; padding: 0; justify-content: center; }
+  .fv-canvas { padding: 8px; }
+  .fv-sheet { margin: 0; border: 0; border-radius: 0; padding: var(--space-5) var(--space-4) 120px; min-height: 100%; }
+  .fv-table { padding: 0; }
+  .fv-pages { padding: var(--space-2) var(--space-2) 120px; gap: var(--space-2); }
+  .fv-page-no { display: none; }
+  .fv-dock { left: 12px; right: 12px; transform: none; max-width: none; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .fv.has-panel .fv-dock { display: none; }
+  .fv-dock-btn { flex-direction: column; gap: 3px; height: 52px; padding: 0 10px; font-size: 11px; }
+  /* The tool rises as a sheet over the picture. */
+  .fv-panel {
+    position: absolute; left: 0; right: 0; bottom: 0; width: auto; max-height: 82%; height: 82%;
+    border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18);
+    padding-bottom: env(safe-area-inset-bottom); z-index: 3;
+    animation-name: fv-sheet-in;
+  }
+  @keyframes fv-sheet-in { from { transform: translateY(24px); opacity: 0; } }
+  .fv-panel-head { position: relative; height: 52px; }
+  .fv-panel-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong); }
+  .fv-tool { padding: var(--space-3); }
+  .fv-dock { align-items: center; }
+  .fv-dock-btn { min-height: 0; }
+  /* One row of formatting that scrolls sideways, so the page keeps the screen. */
+  .fv-doc .dx-toolbar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+  .fv-doc .dx-toolbar > * { flex: none; }
+}

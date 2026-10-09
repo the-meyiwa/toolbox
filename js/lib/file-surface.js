@@ -188,6 +188,11 @@ async function toolsFor(ref) {
   return [...own, ...more].filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, 4);
 }
 
+/** Full screen, just as it is (js/lib/file-viewer.js). */
+export async function viewFile(ref) {
+  try { (await import('./file-viewer.js')).openFileViewer(ref); } catch (err) { fail(err); }
+}
+
 /* ---------------- Quick Look ---------------- */
 
 let openLook = null;
@@ -251,7 +256,8 @@ export async function quickLook(ref) {
           <button type="button" class="btn btn-secondary btn-sm" data-needs-account data-ql="ask">${icon('sparkle')}<span>Ask Assistant</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="save">${icon('save')}<span>Save to Files</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="download">${icon('download')}<span>Download</span></button>
-          ${top ? `<button type="button" class="btn btn-primary btn-sm" data-ql="open">${icon('external')}<span>Open in ${esc(top.name)}</span></button>` : ''}
+          ${top ? `<button type="button" class="btn btn-secondary btn-sm" data-ql="open">${icon('external')}<span>Open in ${esc(top.name)}</span></button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm" data-ql="view">${icon('maximize')}<span>Open</span></button>
         </span>
       </div>
     </div>`, (e, close) => {
@@ -264,6 +270,7 @@ export async function quickLook(ref) {
     if (act === 'save') saveFileToFiles(ref);
     if (act === 'download') openDownloadMenu(ref, e.target.closest('button'));
     if (act === 'open' && top) { look.close(); openFileIn(ref, top.id); }
+    if (act === 'view') { look.close(); viewFile(ref); }
   });
   const body = look.el.querySelector('.sv-ql-body');
   const put = (html) => { if (look.el.isConnected) body.innerHTML = html; };
@@ -318,6 +325,7 @@ async function infoDialog(ref) {
 export async function fileMenuItems(ref, extra = []) {
   const tools = await toolsFor(ref);
   return [
+    { label: 'Open', icon: icon('maximize'), action: () => viewFile(ref) },
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
     ...tools.map((t, i) => ({ label: `Open in ${t.name}`, icon: i === 0 ? icon('external') : t.icon, action: () => openFileIn(ref, t.id) })),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
@@ -425,6 +433,16 @@ export function installFileSurface(root = document) {
     select(el);
     openFileMenu(ref, e.clientX, e.clientY, ref.menu || []);
   }, true);
+
+  // Double click opens the file full screen, unless the place it sits in has its own idea.
+  root.addEventListener('dblclick', (e) => {
+    if (e.defaultPrevented || editable(e.target)) return;
+    const el = e.target.closest?.('[data-tb-file]');
+    const ref = el && REG.get(el.dataset.tbFile);
+    if (!ref || el.closest('.fv, .sv-modal')) return;
+    e.preventDefault();
+    viewFile(ref);
+  });
 
   root.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;

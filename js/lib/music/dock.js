@@ -11,7 +11,14 @@ const ICON = {
   prev: '<path d="M18 6l-9 6 9 6zM7 6v12"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   video: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  exitFull: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
 };
+const POS_KEY = 'toolbox_music_dock_pos';
+const readPos = () => { try { const p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null; } catch { return null; } };
+const writePos = (p) => { try { p ? localStorage.setItem(POS_KEY, JSON.stringify(p)) : localStorage.removeItem(POS_KEY); } catch { /* private window */ } };
+const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 769px)').matches;
+const inMusic = () => document.body.dataset.toolId === 'music';
 const icon = (n) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n]}</svg>`;
 
 let mounted = false;
@@ -23,9 +30,15 @@ export function mountMusicDock(service) {
   dock.hidden = true;
   dock.setAttribute('aria-label', 'Now playing');
   dock.innerHTML = `
-    <div class="music-dock-video" data-video hidden></div>
-    <div class="music-dock-bar">
-      <a class="music-dock-info" href="#music" title="Open Music">
+    <div class="music-dock-stage" data-stage>
+      <div class="music-dock-video" data-video hidden></div>
+      <div class="music-dock-over">
+        <button type="button" class="music-dock-chip" data-act="fullscreen" aria-label="Full screen" title="Full screen">${icon('full')}</button>
+        <button type="button" class="music-dock-chip music-dock-x" data-act="close" aria-label="Stop and close" title="Close">${icon('close')}</button>
+      </div>
+    </div>
+    <div class="music-dock-bar" title="Drag to move">
+      <a class="music-dock-info" href="#music" title="Open Music" draggable="false">
         <span class="music-dock-art" data-art></span>
         <span class="music-dock-text"><strong data-title></strong><small data-sub></small></span>
       </a>
@@ -39,7 +52,119 @@ export function mountMusicDock(service) {
     </div>`;
   document.body.appendChild(dock);
   const video = dock.querySelector('[data-video]');
+  const stage = dock.querySelector('[data-stage]');
   service.setDockHost(() => { video.hidden = false; dock.hidden = false; return video; });
+
+  /* ---- where it sits: a corner, where it was dragged, or inside Music ---- */
+  let pos = readPos();
+  const clamp = (p) => {
+    const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
+    return { x: Math.min(Math.max(m, p.x), innerWidth - w - m), y: Math.min(Math.max(m, p.y), innerHeight - h - m) };
+  };
+  const applyPos = () => {
+    if (dock.classList.contains('is-slotted') || !pos || !wide()) { dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
+    const p = clamp(pos);
+    Object.assign(dock.style, { left: `${p.x}px`, top: `${p.y}px`, right: 'auto', bottom: 'auto' });
+  };
+
+  // Drag by the bar, on wide screens. The video's own frame would swallow the pointer, so it is shielded while dragging.
+  let drag = null, moved = false;
+  dock.querySelector('.music-dock-bar').addEventListener('pointerdown', (e) => {
+    if (!wide() || e.button || e.target.closest('button') || dock.classList.contains('is-slotted')) return;
+    const r = dock.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, id: e.pointerId };
+    moved = false;
+    e.preventDefault();   // no text selection, no native drag of the title link
+  });
+  dock.addEventListener('dragstart', (e) => e.preventDefault());
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
+    if (!moved) { moved = true; dock.classList.add('is-dragging'); }
+    e.preventDefault();
+    pos = clamp({ x: e.clientX - drag.dx, y: e.clientY - drag.dy });
+    applyPos();
+  });
+  const endDrag = () => {
+    if (!drag) return;
+    drag = null;
+    dock.classList.remove('is-dragging');
+    if (moved) writePos(pos);
+  };
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  // A drag that started on the title must not also open Music.
+  dock.querySelector('.music-dock-info').addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } });
+  dock.querySelector('.music-dock-bar').addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
+  window.addEventListener('resize', applyPos);
+
+  // Inside Music the floating player steps aside: Music shows what is playing itself, and
+  // YouTube's video sits in Music's own frame for it ([data-music-video-slot]), laid over it
+  // here so the player is never reloaded.
+  let raf = 0, lastRect = '';
+  const findSlot = () => [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
+  const follow = () => {
+    raf = 0;
+    const slot = !dock.hidden && dock.dataset.provider === 'youtube' && inMusic() ? findSlot() : null;
+    const slotted = !!slot && !document.fullscreenElement && !dock.classList.contains('is-expanded');
+    dock.classList.toggle('is-slotted', slotted);
+    // Not slotted inside Music: only YouTube stays (its video must remain visible), and only until Music offers a place.
+    dock.classList.toggle('is-away', inMusic() && !slotted && dock.dataset.provider !== 'youtube');
+    if (slotted) {
+      const r = slot.getBoundingClientRect();
+      const scroller = slot.closest('.mu-side, .mu-main');
+      const sr = scroller && getComputedStyle(scroller).overflowY !== 'visible' ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+      const header = document.getElementById('app-header')?.getBoundingClientRect().bottom || 0;
+      const top = Math.max(sr.top, header), bottom = Math.min(sr.bottom, innerHeight);
+      const key = `${r.left}|${r.top}|${r.width}|${r.height}|${top}|${bottom}`;
+      if (key !== lastRect) {
+        lastRect = key;
+        Object.assign(dock.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, right: 'auto', bottom: 'auto' });
+        const clipTop = Math.max(0, top - r.top), clipBottom = Math.max(0, r.bottom - bottom);
+        dock.style.clipPath = clipTop || clipBottom ? `inset(${clipTop}px 0 ${clipBottom}px 0 round 12px)` : '';
+      }
+      raf = requestAnimationFrame(follow);
+      return;
+    }
+    if (lastRect) { lastRect = ''; dock.style.width = dock.style.height = dock.style.clipPath = ''; applyPos(); }
+    // Keep watching while in Music, in case it draws its frame a moment later.
+    if (inMusic() && !dock.hidden && dock.dataset.provider === 'youtube') raf = requestAnimationFrame(follow);
+  };
+  const watch = () => { if (!raf) raf = requestAnimationFrame(follow); };
+  new MutationObserver(watch).observe(document.body, { attributes: true, attributeFilter: ['data-tool-id'] });
+  window.addEventListener('hashchange', watch);
+
+  /* ---- full screen ---- */
+  const fsTarget = () => stage;
+  const isFull = () => document.fullscreenElement === fsTarget() || document.webkitFullscreenElement === fsTarget() || dock.classList.contains('is-expanded');
+  const paintFull = () => {
+    const b = dock.querySelector('[data-act="fullscreen"]');
+    b.innerHTML = icon(isFull() ? 'exitFull' : 'full');
+    b.setAttribute('aria-label', isFull() ? 'Exit full screen' : 'Full screen');
+    b.title = b.getAttribute('aria-label');
+    watch();
+  };
+  const toggleFull = async () => {
+    if (isFull()) {
+      if (dock.classList.contains('is-expanded')) dock.classList.remove('is-expanded');
+      else await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
+      paintFull();
+      return;
+    }
+    const el = fsTarget();
+    try {
+      if (el.requestFullscreen) await el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+      else throw new Error('no fullscreen');
+    } catch {
+      // iPhone Safari has no element full screen: fill the window instead.
+      dock.classList.add('is-expanded');
+    }
+    paintFull();
+  };
+  document.addEventListener('fullscreenchange', paintFull);
+  document.addEventListener('webkitfullscreenchange', paintFull);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dock.classList.contains('is-expanded')) { dock.classList.remove('is-expanded'); paintFull(); } });
 
   let last = null;
   const paint = (now) => {
@@ -50,7 +175,9 @@ export function mountMusicDock(service) {
     // YouTube's player must be visible while it plays (its terms); other services play audio only.
     video.hidden = now.provider !== 'youtube';
     dock.dataset.provider = now.provider || '';
-    if (!has) return;
+    watch();
+    if (!has) { dock.classList.remove('is-expanded'); return; }
+    applyPos();
     const item = now.item || {};
     dock.querySelector('[data-title]').textContent = item.title || now.context?.title || 'Loading…';
     dock.querySelector('[data-sub]').textContent = [item.artist, now.preview || item.preview ? 'Preview' : now.label, now.device ? `on ${now.device}` : ''].filter(Boolean).join(' · ');
@@ -78,7 +205,11 @@ export function mountMusicDock(service) {
     if (!btn) return;
     const act = btn.dataset.act;
     try {
-      if (act === 'close') { await service.control('pause').catch(() => {}); service.reset(); return; }
+      if (act === 'fullscreen') { await toggleFull(); return; }
+      if (act === 'close') {
+        if (isFull()) await toggleFull();
+        await service.control('pause').catch(() => {}); service.reset(); return;
+      }
       await service.control(act === 'toggle' ? (last?.playing ? 'pause' : 'resume') : act);
     } catch (error) {
       const sub = dock.querySelector('[data-sub]');

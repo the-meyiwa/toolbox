@@ -65,8 +65,10 @@ test('Saved View: renders full list and detail view when artifacts exist', () =>
   const openInBtns = host.querySelectorAll('.sv-open-btn');
   assert.ok(openInBtns.length > 0);
 
-  // Test Hand-off on clicking Open In
-  const firstOpenIn = openInBtns[0];
+  // The main button opens the viewer; the tools are under "Open with".
+  assert.equal(openInBtns[0].dataset.open, 'viewer');
+  const firstOpenIn = [...openInBtns].find(b => b.dataset.open !== 'viewer');
+  assert.ok(firstOpenIn);
   firstOpenIn.click();
 
   const taken = artifacts.takeHandoff();

@@ -62,6 +62,8 @@
 .mu-now-text strong, .mu-now-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mu-now-text strong { font-size: 0.875rem; }
 .mu-now-text small { font-size: 0.75rem; color: var(--text-3); }
+.mu-video-slot { grid-column: 1 / -1; aspect-ratio: 16 / 9; border-radius: 12px; background: #000; }
+.mu-now-mobile { display: none; }
 .mu-now-controls { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 14px; }
 .mu-play-btn { width: 40px; height: 40px; display: inline-grid; place-items: center; border: 0; border-radius: 50%; background: var(--ink); color: var(--text-inverse) !important; cursor: pointer; transition: transform .2s ease, background-color .2s ease; }
 .mu-play-btn:hover { background: var(--ink-hover); transform: scale(1.05); }
@@ -204,6 +206,8 @@
   .mu { padding: 0 0 calc(110px + env(safe-area-inset-bottom)); }
   .mu-frame { display: block; height: auto; min-height: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
   .mu-side { display: none; }
+  .mu-now-mobile { display: grid; margin-bottom: var(--space-4); }
+  .mu-now-mobile.has-video { grid-template-columns: minmax(0, 1fr); }
   .mu-main { overflow: visible; padding: var(--space-3) var(--space-4) 0; }
   .mu-mobile-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
   .mu-account-pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
@@ -250,8 +254,40 @@
 .music-dock { position: fixed; right: var(--space-4); bottom: var(--space-4); z-index: 120; width: min(360px, calc(100vw - 2 * var(--space-4))); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--overlay) 92%, transparent); backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px); box-shadow: var(--shadow-3); overflow: hidden; }
 .music-dock[hidden], .music-dock-video[hidden] { display: none !important; }
 /* YouTube requires its player to be at least 200×200 while it plays. */
-.music-dock-video { display: flex; justify-content: center; background: #000; min-height: 200px; }
-.music-dock-video iframe { width: 200px; height: 200px; border: 0; display: block; }
+.music-dock-stage { position: relative; background: #000; }
+.music-dock[data-provider]:not([data-provider="youtube"]) .music-dock-stage { display: none; }
+.music-dock-video { display: block; aspect-ratio: 16 / 9; background: #000; }
+.music-dock-video > *, .music-dock-video iframe { width: 100% !important; height: 100% !important; border: 0; display: block; }
+/* Full screen and close sit on the video; they show on hover, and always on touch screens. */
+.music-dock-over { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; opacity: 0; transition: opacity 160ms ease; }
+.music-dock-stage:hover .music-dock-over, .music-dock-over:focus-within { opacity: 1; }
+@media (hover: none) { .music-dock-over { opacity: 1; } }
+.music-dock-chip { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: var(--radius-control); background: rgba(10, 10, 10, .62); color: #fff; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.music-dock-chip:hover { background: rgba(10, 10, 10, .85); }
+.music-dock-chip svg { width: 16px; height: 16px; }
+/* Desktop: the bar is the handle. */
+@media (min-width: 769px) {
+  .music-dock-bar { cursor: grab; }
+  .music-dock-bar :is(button, a) { cursor: pointer; }
+  .music-dock.is-dragging { transition: none; box-shadow: 0 24px 60px rgba(0,0,0,.28); }
+  .music-dock.is-dragging, .music-dock.is-dragging .music-dock-bar { cursor: grabbing; user-select: none; }
+  .music-dock.is-dragging iframe { pointer-events: none; }
+  .music-dock-x { display: none; }
+}
+.music-dock-stage:fullscreen, .music-dock-stage:-webkit-full-screen { width: 100vw; height: 100vh; display: grid; place-items: center; }
+.music-dock-stage:fullscreen .music-dock-video { width: 100%; height: 100%; aspect-ratio: auto; }
+.music-dock-stage:-webkit-full-screen .music-dock-video { width: 100%; height: 100%; aspect-ratio: auto; }
+.music-dock-stage:fullscreen .music-dock-x { display: none; }
+/* Where element full screen does not exist (iPhone), the player fills the window. */
+.music-dock.is-expanded { inset: 0 !important; width: auto !important; height: auto !important; border: 0; border-radius: 0; z-index: 3000; display: flex; flex-direction: column; background: #000; clip-path: none !important; }
+.music-dock.is-expanded .music-dock-stage { flex: 1; display: grid; align-items: center; padding-top: env(safe-area-inset-top); }
+.music-dock.is-expanded .music-dock-video { width: 100%; height: auto; max-height: 100%; }
+.music-dock.is-expanded .music-dock-bar { display: none; }
+/* Inside Music: the video is laid over Music's own frame for it, and nothing floats. */
+.music-dock.is-slotted { border: 0; border-radius: 12px; box-shadow: none; background: #000; z-index: 30; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.music-dock.is-slotted .music-dock-bar, .music-dock.is-slotted .music-dock-x { display: none; }
+.music-dock.is-slotted .music-dock-stage, .music-dock.is-slotted .music-dock-video { height: 100%; aspect-ratio: auto; }
+.music-dock.is-away { display: none !important; }
 .music-dock-bar { position: relative; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) calc(var(--space-2) + 2px); }
 .music-dock-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); color: inherit; text-decoration: none; }
 .music-dock-art { flex: none; width: 40px; height: 40px; border-radius: var(--radius-xs); background: var(--surface-2); overflow: hidden; }
@@ -272,6 +308,9 @@
 @media (max-width: 768px) {
   .music-dock { left: var(--space-3); right: var(--space-3); width: auto; bottom: calc(var(--space-3) + 68px + env(safe-area-inset-bottom)); }
   body.in-tool .music-dock { bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); }
+  .music-dock-stage { display: none; }
+  .music-dock[data-provider="youtube"] .music-dock-stage { display: block; }
+  .music-dock[data-provider="youtube"] .music-dock-bar [data-act="close"] { display: none; }
   body.has-music-dock #tips-fab { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .music-dock-progress i { transition: none; } }

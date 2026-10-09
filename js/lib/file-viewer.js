@@ -1,0 +1,652 @@
+/* ============================================================
+   TOOLBOX — File viewer
+
+   Any file, full screen, just as it is. Opened from Files (double
+   click, Enter, "Open") and from any file chip in the app.
+
+     openFileViewer(ref, { list, index, onClose })
+
+   `ref` is a file the way js/lib/file-surface.js knows one:
+   { name, path?, storage?, blob?, load?, url?, text?, type?, size? }.
+   `list` (with `index`) lets ← and → step through a folder.
+
+   - Images: fit, zoom and pan, with the image tools (compress,
+     convert, resize, crop, metadata, watermark, to PDF) one click
+     away in a panel beside the picture.
+   - PDFs: every page, drawn by pdf.js; view only.
+   - Word, Excel and PowerPoint files: the real editor, with its
+     chrome put away. Start typing and it becomes an edit session:
+     the toolbar comes back, and Save (or Ctrl+S) writes the file
+     back where it came from.
+   - Text, Markdown, CSV, JSON, HTML, audio and video as themselves.
+   ============================================================ */
+
+import { icon } from './icons.js';
+import { createMenubar } from './app-menubar.js';
+import { pushBack } from './back-stack.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
+const formatSize = (b = 0) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+const EDITORS = {
+  scribe: () => import('../tools/scribe.js'),
+  ledger: () => import('../tools/ledger.js'),
+  podium: () => import('../tools/podium.js'),
+};
+const IMAGE_TOOL_MODULES = {
+  'image-compressor': () => import('../tools/image-compressor.js'),
+  'image-converter': () => import('../tools/image-converter.js'),
+  'image-resizer': () => import('../tools/image-resizer.js'),
+  'image-cropper': () => import('../tools/image-cropper.js'),
+  'image-metadata': () => import('../tools/image-metadata.js'),
+  'watermark-remover': () => import('../tools/watermark-remover.js'),
+  'image-to-pdf': () => import('../tools/image-to-pdf.js'),
+};
+
+/** The image tools, in the order the viewer offers them. Their pages are gone from the catalogue; they live here. */
+export const IMAGE_TOOLS = [
+  { id: 'image-compressor', label: 'Compress', icon: 'collapse' },
+  { id: 'image-converter', label: 'Convert', icon: 'swap' },
+  { id: 'image-resizer', label: 'Resize', icon: 'maximize' },
+  { id: 'image-cropper', label: 'Crop', icon: 'grid' },
+  { id: 'image-metadata', label: 'Metadata', icon: 'info' },
+  { id: 'watermark-remover', label: 'Remove watermark', icon: 'sparkle' },
+  { id: 'image-to-pdf', label: 'Make PDF', icon: 'file' },
+];
+
+/** How the viewer shows a file: image, pdf, office, markdown, csv, json, html, audio, video, binary or text. */
+export function viewKind(name = '', type = '') {
+  const ext = extOf(name);
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif', 'ico'].includes(ext) || /^image\//.test(type)) return 'image';
+  if (ext === 'pdf' || type === 'application/pdf') return 'pdf';
+  if (['docx', 'doc', 'odt', 'rtf', 'xlsx', 'xls', 'ods', 'pptx', 'ppt', 'odp'].includes(ext)) return 'office';
+  if (ext === 'md' || ext === 'markdown') return 'markdown';
+  if (ext === 'csv' || ext === 'tsv') return 'csv';
+  if (ext === 'json') return 'json';
+  if (ext === 'html' || ext === 'htm') return 'html';
+  if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus'].includes(ext) || /^audio\//.test(type)) return 'audio';
+  if (['mp4', 'webm', 'mov', 'm4v'].includes(ext) || /^video\//.test(type)) return 'video';
+  if (['zip', 'gz', 'tar', 'bz2', '7z', 'rar', 'woff', 'woff2', 'ttf', 'otf', 'exe', 'bin', 'dmg', 'iso'].includes(ext)) return 'binary';
+  if (/^text\//.test(type) || !ext || ['txt', 'log', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'py', 'c', 'h', 'cpp', 'cs', 'java', 'go', 'rs', 'php', 'rb', 'swift', 'kt', 'css', 'scss', 'sql', 'sh', 'bash', 'yml', 'yaml', 'toml', 'ini', 'xml', 'svg', 'env', 'gitignore'].includes(ext)) return 'text';
+  return 'binary';
+}
+
+/** Which editor opens an office file. */
+function editorIdFor(name) {
+  const ext = extOf(name);
+  if (['xlsx', 'xls', 'ods'].includes(ext)) return 'ledger';
+  if (['pptx', 'ppt', 'odp'].includes(ext)) return 'podium';
+  return 'scribe';
+}
+
+let current = null;
+
+/** True while the viewer is open. */
+export const isViewerOpen = () => !!current;
+
+export function closeFileViewer() { current?.close(); }
+
+export async function openFileViewer(ref, { list = null, index = -1, onClose = null } = {}) {
+  if (!ref) return null;
+  if (current) await current.close({ silent: true });
+  const files = Array.isArray(list) && list.length ? list : [ref];
+  let at = index >= 0 && index < files.length ? index : Math.max(0, files.indexOf(ref));
+  const returnFocus = document.activeElement;
+  const surface = await import('./file-surface.js');
+
+  const root = document.createElement('div');
+  root.className = 'fv';
+  root.setAttribute('role', 'dialog');
+  root.setAttribute('aria-modal', 'true');
+  root.innerHTML = `
+    <header class="fv-bar">
+      <button type="button" class="fv-icon fv-back" data-fv="close" title="Back (Esc)" aria-label="Back">${icon('arrow-left')}</button>
+      <div class="fv-title"><strong data-fv-name></strong><span data-fv-meta></span></div>
+      <div class="fv-menus"></div>
+      <span class="fv-pill" data-fv-pill hidden></span>
+      <div class="fv-actions">
+        <span class="fv-zoom" data-fv-zoom hidden>
+          <button type="button" class="fv-icon" data-fv="zoom-out" title="Zoom out (−)" aria-label="Zoom out">${icon('minus')}</button>
+          <button type="button" class="fv-zoom-level" data-fv="fit" title="Fit to screen (0)"></button>
+          <button type="button" class="fv-icon" data-fv="zoom-in" title="Zoom in (+)" aria-label="Zoom in">${icon('plus')}</button>
+        </span>
+        <span class="fv-steps" data-fv-steps hidden>
+          <button type="button" class="fv-icon" data-fv="prev" title="Previous file (←)" aria-label="Previous file">${icon('chevron-left')}</button>
+          <span class="fv-pos" data-fv-pos></span>
+          <button type="button" class="fv-icon" data-fv="next" title="Next file (→)" aria-label="Next file">${icon('chevron-right')}</button>
+        </span>
+        <button type="button" class="btn btn-secondary btn-sm fv-edit" data-fv="edit" hidden>${icon('pencil')}<span>Edit</span></button>
+        <button type="button" class="btn btn-primary btn-sm fv-save" data-fv="save" hidden>${icon('save')}<span>Save</span></button>
+        <button type="button" class="fv-icon" data-fv="more" title="More" aria-label="More actions">${icon('more')}</button>
+      </div>
+    </header>
+    <div class="fv-main">
+      <main class="fv-stage" tabindex="-1"></main>
+      <aside class="fv-panel" aria-label="Image tool" hidden>
+        <div class="fv-panel-head"><strong data-fv-panel-title></strong>
+          <button type="button" class="fv-icon" data-fv="panel-close" title="Close" aria-label="Close tool">${icon('x')}</button></div>
+        <div class="fv-panel-body"></div>
+      </aside>
+    </div>
+    <nav class="fv-dock" aria-label="Image tools" hidden>
+      ${IMAGE_TOOLS.map((t) => `<button type="button" class="fv-dock-btn" data-fv-tool="${t.id}" title="${esc(t.label)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`).join('')}
+    </nav>`;
+  document.body.appendChild(root);
+  document.documentElement.classList.add('fv-open');
+
+  const $ = (sel) => root.querySelector(sel);
+  const stage = $('.fv-stage');
+  const panel = $('.fv-panel');
+  const panelBody = $('.fv-panel-body');
+  const urls = [];
+  const objectUrl = (blob) => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
+
+  // What is on screen now; replaced on every step.
+  let view = { ref, kind: 'binary', blob: null, editor: null, editing: false, dirty: false, cleanup: [] };
+  let tool = null;           // the image tool in the panel: { id, instance }
+  let loadToken = 0;
+
+  /* ---------- the menubar ---------- */
+
+  const toolsFor = async () => {
+    const [{ getToolsForFile }] = await Promise.all([import('../views/saved.js')]);
+    return getToolsForFile({ name: view.ref.name || '' }).filter((t) => t?.id).slice(0, 6);
+  };
+  let openWith = [];
+  const menus = [
+    { label: 'File', items: () => [
+      ...(openWith.length ? [{ label: 'Open with', icon: icon('external'), children: openWith.map((t) => ({ label: t.name, icon: t.icon, action: () => openElsewhere(t.id) })) }] : []),
+      ...(view.kind === 'office' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.editing, action: () => save() }] : []),
+      ...(view.ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => surface.saveFileToFiles(view.ref) }]),
+      { label: 'Download', icon: icon('download'), children: [
+        { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
+        { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => surface.downloadToOffline(view.ref) },
+      ] },
+      { label: 'Ask Assistant', icon: icon('sparkle'), action: () => { close(); surface.askAboutFile(view.ref); } },
+      { separator: true },
+      { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
+    ] },
+    { label: 'Edit', hidden: () => !['office', 'image', 'text', 'json', 'markdown', 'csv', 'html'].includes(view.kind), items: () => view.kind === 'office' ? [
+      { label: view.editing ? 'Editing' : 'Edit document', icon: icon('pencil'), shortcut: 'E', disabled: view.editing, action: () => startEditing({ focus: true }) },
+      { label: 'Undo', icon: icon('undo'), shortcut: 'Ctrl+Z', disabled: !view.editing, action: () => document.execCommand?.('undo') },
+      { separator: true },
+      { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => show(at, { force: true }) },
+    ] : view.kind === 'image' ? [
+      { label: 'Copy image', icon: icon('copy'), action: () => copyImage() },
+      { separator: true },
+      ...IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => openTool(t.id) })),
+    ] : [
+      { label: 'Copy all text', icon: icon('copy'), action: () => copyText() },
+    ] },
+    { label: 'View', items: () => [
+      ...(['image', 'pdf'].includes(view.kind) ? [
+        { label: 'Zoom in', icon: icon('plus'), shortcut: '+', action: () => zoomBy(1.25) },
+        { label: 'Zoom out', icon: icon('minus'), shortcut: '−', action: () => zoomBy(0.8) },
+        { label: 'Fit to screen', icon: icon('collapse'), shortcut: '0', action: () => setZoom('fit') },
+        { label: 'Actual size', icon: icon('maximize'), shortcut: '1', action: () => setZoom(1) },
+        { separator: true },
+      ] : []),
+      { label: 'Previous file', icon: icon('chevron-left'), shortcut: '←', disabled: at <= 0, action: () => step(-1) },
+      { label: 'Next file', icon: icon('chevron-right'), shortcut: '→', disabled: at >= files.length - 1, action: () => step(1) },
+      { separator: true },
+      { label: document.fullscreenElement ? 'Exit full screen' : 'Full screen', icon: icon('maximize'), shortcut: 'F', action: () => toggleFullscreen() },
+    ] },
+  ];
+  const menubar = createMenubar(menus, { className: 'fv-menubar', label: 'File viewer' });
+  $('.fv-menus').appendChild(menubar);
+
+  // Phones and narrow windows get every menu under one button.
+  $('[data-fv="more"]').addEventListener('click', async (e) => {
+    const { openMenuFromButton } = await import('./context-menu.js');
+    const items = menus.filter((m) => !m.hidden?.()).map((m) => ({ label: m.label, children: m.items().filter((i) => !i.separator) }));
+    openMenuFromButton(e.currentTarget, { items, label: 'File viewer actions' });
+  });
+
+  /* ---------- painting a file ---------- */
+
+  const setText = (sel, text) => { const el = $(sel); if (el) el.textContent = text; };
+  const meta = (blob) => {
+    const r = view.ref;
+    const parts = [kindLabel(r.name, view.kind), formatSize(blob?.size ?? r.size ?? 0)];
+    if (r.path) parts.push(r.path.split('/').slice(0, -1).join('/') || '/');
+    else if (r.fromLabel) parts.push(r.fromLabel);
+    return parts.filter(Boolean).join(' · ');
+  };
+
+  const paintChrome = () => {
+    root.dataset.kind = view.kind;
+    root.classList.toggle('is-editing', view.editing);
+    setText('[data-fv-name]', view.ref.name || 'File');
+    root.setAttribute('aria-label', view.ref.name || 'File');
+    $('[data-fv-steps]').hidden = files.length < 2;
+    setText('[data-fv-pos]', `${at + 1} of ${files.length}`);
+    $('[data-fv="prev"]').disabled = at <= 0;
+    $('[data-fv="next"]').disabled = at >= files.length - 1;
+    $('[data-fv-zoom]').hidden = !['image', 'pdf'].includes(view.kind);
+    $('.fv-dock').hidden = view.kind !== 'image';
+    $('[data-fv="edit"]').hidden = view.kind !== 'office' || view.editing;
+    $('[data-fv="save"]').hidden = view.kind !== 'office' || !view.editing;
+    const pill = $('[data-fv-pill]');
+    pill.hidden = view.kind !== 'office';
+    pill.textContent = view.editing ? (view.dirty ? 'Edited' : 'Editing') : 'View only';
+    pill.classList.toggle('is-dirty', view.dirty);
+    menubar.refresh();
+  };
+
+  async function show(i, { force = false } = {}) {
+    if (!force && view.dirty && !(await confirmDiscard())) return false;
+    teardownView();
+    at = i;
+    view = { ref: files[at], kind: viewKind(files[at].name, files[at].type), blob: null, editor: null, editing: false, dirty: false, cleanup: [] };
+    const token = ++loadToken;
+    zoom = 'fit';
+    setText('[data-fv-meta]', meta(null));
+    paintChrome();
+    stage.className = `fv-stage fv-stage-${view.kind}`;
+    stage.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span>Opening…</div>';
+    toolsFor().then((t) => { if (token === loadToken) openWith = t; }).catch(() => {});
+    try {
+      const blob = await surface.blobOf(view.ref);
+      if (token !== loadToken) return false;
+      view.blob = blob;
+      setText('[data-fv-meta]', meta(blob));
+      await RENDER[view.kind](blob, token);
+    } catch (err) {
+      if (token !== loadToken) return false;
+      stage.innerHTML = `<div class="fv-empty">${icon('alert')}<p>${esc(err?.message || 'This file could not be opened.')}</p></div>`;
+    }
+    if (token === loadToken) paintChrome();
+    return true;
+  }
+
+  function teardownView() {
+    view.cleanup.forEach((fn) => { try { fn(); } catch { /* gone */ } });
+    view.cleanup = [];
+    try { view.editor?.instance?.destroy?.(); } catch { /* gone */ }
+    closeTool();
+    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
+  }
+
+  /* ---------- images ---------- */
+
+  let zoom = 'fit';
+  let natural = { w: 0, h: 0 };
+
+  const fitScale = () => {
+    const box = stage.getBoundingClientRect();
+    const pad = window.innerWidth <= 768 ? 16 : 48;
+    if (!natural.w || !natural.h) return 1;
+    return Math.min(1, (box.width - pad) / natural.w, (box.height - pad) / natural.h);
+  };
+  const scaleNow = () => (zoom === 'fit' ? fitScale() : zoom);
+
+  function applyZoom() {
+    const s = scaleNow();
+    setText('.fv-zoom-level', `${Math.round(s * 100)}%`);
+    if (view.kind === 'image') {
+      const img = stage.querySelector('.fv-image');
+      if (!img) return;
+      img.style.width = `${Math.max(1, natural.w * s)}px`;
+      img.style.height = `${Math.max(1, natural.h * s)}px`;
+      stage.classList.toggle('is-zoomed', zoom !== 'fit' && (natural.w * s > stage.clientWidth || natural.h * s > stage.clientHeight));
+    } else if (view.kind === 'pdf') view.repaintPdf?.();
+  }
+  function setZoom(z) {
+    zoom = z === 'fit' ? 'fit' : Math.min(8, Math.max(0.1, z));
+    applyZoom();
+  }
+  const zoomBy = (f) => setZoom(scaleNow() * f);
+
+  /* ---------- the renderers ---------- */
+
+  const RENDER = {
+    async image(blob) {
+      const src = objectUrl(blob);
+      stage.innerHTML = `<div class="fv-canvas"><img class="fv-image" alt="${esc(view.ref.name)}" draggable="false"></div>`;
+      const img = stage.querySelector('img');
+      await new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; img.src = src; });
+      natural = { w: img.naturalWidth || 800, h: img.naturalHeight || 600 };
+      if (!img.naturalWidth && extOf(view.ref.name) === 'svg') natural = { w: 800, h: 800 };
+      setText('[data-fv-meta]', `${meta(blob)}${img.naturalWidth ? ` · ${img.naturalWidth} × ${img.naturalHeight}` : ''}`);
+      applyZoom();
+      // Drag to pan a zoomed picture; double click to switch between fit and actual size.
+      let drag = null;
+      const down = (e) => { if (!stage.classList.contains('is-zoomed') || e.button) return; drag = { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop }; stage.setPointerCapture?.(e.pointerId); stage.classList.add('is-panning'); };
+      const move = (e) => { if (!drag) return; stage.scrollLeft = drag.l - (e.clientX - drag.x); stage.scrollTop = drag.t - (e.clientY - drag.y); };
+      const up = () => { drag = null; stage.classList.remove('is-panning'); };
+      const dbl = () => setZoom(zoom === 'fit' ? 1 : 'fit');
+      const wheel = (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.1 : 0.9); };
+      stage.addEventListener('pointerdown', down);
+      stage.addEventListener('pointermove', move);
+      stage.addEventListener('pointerup', up);
+      stage.addEventListener('pointercancel', up);
+      img.addEventListener('dblclick', dbl);
+      stage.addEventListener('wheel', wheel, { passive: false });
+      view.cleanup.push(() => {
+        stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move);
+        stage.removeEventListener('pointerup', up); stage.removeEventListener('pointercancel', up);
+        stage.removeEventListener('wheel', wheel); stage.classList.remove('is-zoomed', 'is-panning');
+      });
+    },
+
+    async pdf(blob, token) {
+      const { openPdfJs } = await import('./pdf/pdfjs-loader.js');
+      let doc;
+      try {
+        ({ doc } = await openPdfJs(new Uint8Array(await blob.arrayBuffer()), {
+          onPassword: async (why) => {
+            const { tbPrompt } = await import('./dialog.js');
+            return tbPrompt(why === 'incorrect' ? 'That password is not right. Try again:' : 'This PDF is protected. Enter its password:', '', { title: view.ref.name });
+          },
+        }));
+      } catch (err) {
+        if (token !== loadToken) return;
+        if (err?.name === 'PasswordCancelled' || /password/i.test(err?.message || '')) { stage.innerHTML = `<div class="fv-empty">${icon('alert')}<p>This PDF is password protected.</p></div>`; return; }
+        // pdf.js could not read it; the browser's own viewer may.
+        stage.innerHTML = `<iframe class="fv-frame" src="${objectUrl(blob)}" title="${esc(view.ref.name)}"></iframe>`;
+        return;
+      }
+      if (token !== loadToken) { doc.destroy?.(); return; }
+      view.cleanup.push(() => doc.destroy?.());
+      const first = await doc.getPage(1);
+      const base = first.getViewport({ scale: 1 });
+      natural = { w: base.width, h: base.height };
+      stage.innerHTML = `<div class="fv-pages">${Array.from({ length: doc.numPages }, (_, i) => `<div class="fv-page" data-page="${i + 1}"><canvas></canvas><span class="fv-page-no">${i + 1}</span></div>`).join('')}</div>`;
+      setText('[data-fv-meta]', `${meta(blob)} · ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`);
+      const drawn = new Map();   // page → scale it was drawn at
+      const pdfScale = () => (zoom === 'fit' ? Math.min(stage.clientWidth - (window.innerWidth <= 768 ? 16 : 64), 920) / natural.w : zoom);
+      const draw = async (box) => {
+        const n = Number(box.dataset.page);
+        const s = pdfScale();
+        if (drawn.get(n) === s) return;
+        drawn.set(n, s);
+        const page = n === 1 ? first : await doc.getPage(n);
+        const vp = page.getViewport({ scale: s });
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const canvas = box.querySelector('canvas');
+        canvas.width = Math.floor(vp.width * dpr);
+        canvas.height = Math.floor(vp.height * dpr);
+        try { await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise; } catch { drawn.delete(n); }
+      };
+      const sizeBoxes = () => {
+        const s = pdfScale();
+        stage.querySelectorAll('.fv-page').forEach((box) => {
+          box.style.width = `${natural.w * s}px`;
+          box.style.height = `${natural.h * s}px`;
+        });
+        setText('.fv-zoom-level', `${Math.round(s * 100)}%`);
+      };
+      const seen = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && draw(e.target)), { root: stage, rootMargin: '600px 0px' });
+      stage.querySelectorAll('.fv-page').forEach((box) => seen.observe(box));
+      view.repaintPdf = () => { sizeBoxes(); stage.querySelectorAll('.fv-page').forEach((box) => { const r = box.getBoundingClientRect(); if (r.bottom > -600 && r.top < innerHeight + 600) draw(box); }); };
+      view.cleanup.push(() => seen.disconnect());
+      sizeBoxes();
+    },
+
+    async office(blob, token) {
+      const id = editorIdFor(view.ref.name);
+      const mod = await EDITORS[id]();
+      if (token !== loadToken) return;
+      // An instance of its own, so a Scribe open elsewhere keeps its document.
+      const instance = Object.create(mod.default);
+      stage.innerHTML = '<div class="fv-doc is-viewing"></div>';
+      const host = stage.firstElementChild;
+      await instance.render(host, {});
+      view.editor = { id, instance, host };
+      await instance.setArtifact({ name: view.ref.name, path: view.ref.path || null, storage: view.ref.storage || 'offline', blob, content: blob });
+      if (token !== loadToken) return;
+      const dx = host.querySelector('.dx');
+      // The shell marks the document dirty on any change; follow it.
+      const watch = new MutationObserver(() => {
+        const dirty = dx.classList.contains('is-dirty');
+        if (dirty && !view.editing) startEditing();
+        if (dirty !== view.dirty) { view.dirty = dirty; paintChrome(); }
+      });
+      watch.observe(dx, { attributes: true, attributeFilter: ['class'] });
+      // Typing anywhere in the document starts an edit session.
+      const typing = (e) => {
+        if (view.editing || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key.length === 1 || ['Backspace', 'Delete', 'Enter'].includes(e.key)) startEditing();
+      };
+      host.addEventListener('keydown', typing, true);
+      host.addEventListener('beforeinput', () => startEditing(), true);
+      host.addEventListener('paste', () => startEditing(), true);
+      view.cleanup.push(() => { watch.disconnect(); host.removeEventListener('keydown', typing, true); });
+    },
+
+    async markdown(blob) {
+      const { renderMarkdown } = await import('../views/saved.js');
+      stage.innerHTML = `<article class="fv-sheet sv-md">${renderMarkdown(await textOf(blob))}</article>`;
+    },
+    async csv(blob) {
+      const { renderCsvTable } = await import('../views/saved.js');
+      stage.innerHTML = `<div class="fv-sheet fv-table">${renderCsvTable(await textOf(blob), extOf(view.ref.name) === 'tsv' ? '\t' : ',')}</div>`;
+    },
+    async json(blob) {
+      let text = await textOf(blob);
+      try { text = JSON.stringify(JSON.parse(text), null, 2); } catch { /* as is */ }
+      stage.innerHTML = `<pre class="fv-sheet fv-code">${esc(text)}</pre>`;
+    },
+    async html(blob) {
+      // Scripts may run, but never with this page's origin.
+      stage.innerHTML = `<iframe class="fv-frame fv-frame-page" sandbox="allow-scripts" srcdoc="${esc(await textOf(blob))}" title="${esc(view.ref.name)}"></iframe>`;
+    },
+    async text(blob) {
+      const text = await textOf(blob);
+      stage.innerHTML = text.length ? `<pre class="fv-sheet fv-code">${esc(text)}</pre>` : `<div class="fv-empty">${icon('file')}<p>This file is empty.</p></div>`;
+    },
+    async audio(blob) {
+      stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('play')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay src="${objectUrl(blob)}"></audio></div>`;
+    },
+    async video(blob) {
+      stage.innerHTML = `<div class="fv-media"><video controls autoplay playsinline src="${objectUrl(blob)}"></video></div>`;
+    },
+    async binary() {
+      const { getFileTypeIcon } = await import('./file-icons.js');
+      stage.innerHTML = `<div class="fv-empty">${getFileTypeIcon(view.ref.name, '', 48)}<p>There's no preview for this kind of file.</p>
+        <span class="fv-empty-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-fv="download">${icon('download')}<span>Download</span></button>
+          ${openWith[0] ? `<button type="button" class="btn btn-primary btn-sm" data-fv="open-top">${icon('external')}<span>Open in ${esc(openWith[0].name)}</span></button>` : ''}
+        </span></div>`;
+    },
+  };
+
+  const textOf = async (blob) => (blob.size > 4_000_000 ? `${await blob.slice(0, 4_000_000).text()}\n…` : blob.text());
+
+  /* ---------- editing office files ---------- */
+
+  function startEditing({ focus = false } = {}) {
+    if (view.kind !== 'office' || view.editing) return;
+    view.editing = true;
+    view.editor?.host.querySelector('.fv-doc, .dx')?.closest('.fv-doc')?.classList.remove('is-viewing');
+    stage.querySelector('.fv-doc')?.classList.remove('is-viewing');
+    paintChrome();
+    if (focus) stage.querySelector('[contenteditable="true"], .dx-body [tabindex]')?.focus?.();
+  }
+
+  async function save() {
+    const shell = view.editor?.instance?._shell;
+    if (!shell) return;
+    await shell.save();
+    view.dirty = shell.state.dirty;
+    // A legacy format is saved beside the original as its modern sibling.
+    if (shell.state.path && shell.state.path !== view.ref.path) view.ref = { ...view.ref, path: shell.state.path, name: shell.state.name, blob: null };
+    else if (!view.dirty) view.ref.blob = null;
+    setText('[data-fv-meta]', meta(null));
+    paintChrome();
+  }
+
+  async function confirmDiscard() {
+    const { tbConfirm } = await import('./dialog.js');
+    return tbConfirm(`${view.ref.name} has changes that are not saved. Close it anyway?`, { title: 'Unsaved changes', confirmText: 'Discard changes', destructive: true });
+  }
+
+  /* ---------- the image tools ---------- */
+
+  async function openTool(id) {
+    if (view.kind !== 'image' || !view.blob) return;
+    if (tool?.id === id) { closeTool(); return; }
+    closeTool();
+    const meta = IMAGE_TOOLS.find((t) => t.id === id);
+    panel.hidden = false;
+    root.classList.add('has-panel');
+    setText('[data-fv-panel-title]', meta?.label || 'Tool');
+    root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === id));
+    panelBody.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span></div>';
+    const mod = await IMAGE_TOOL_MODULES[id]();
+    const instance = Object.create(mod.default);
+    tool = { id, instance };
+    panelBody.innerHTML = '';
+    const host = document.createElement('div');
+    host.className = `fv-tool fv-tool-${id}`;
+    panelBody.appendChild(host);
+    const { toolSession } = await import('./analytics.js');
+    await instance.render(host, { analytics: toolSession(id, 'images-files') });
+    if (tool?.instance !== instance) return;
+    const { giveToTool } = await import('./interop.js');
+    const blob = view.blob;
+    await giveToTool(instance, host, { name: view.ref.name, kind: 'image', blob, type: blob.type, from: 'files' });
+    if (window.innerWidth > 768) requestAnimationFrame(applyZoom);
+  }
+
+  function closeTool() {
+    if (!tool) return;
+    try { tool.instance.destroy?.(); } catch { /* gone */ }
+    tool = null;
+    panel.hidden = true;
+    panelBody.innerHTML = '';
+    root.classList.remove('has-panel');
+    root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.remove('is-active'));
+    if (view.kind === 'image') requestAnimationFrame(applyZoom);
+  }
+
+  /* ---------- small actions ---------- */
+
+  async function copyImage() {
+    const { showToast } = await import('../utils.js');
+    try {
+      let blob = view.blob;
+      if (blob.type !== 'image/png') {
+        const bmp = await createImageBitmap(blob);
+        const c = document.createElement('canvas');
+        c.width = bmp.width; c.height = bmp.height;
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      }
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      showToast('Image copied', 'success');
+    } catch { showToast('This browser could not copy the image.', 'error'); }
+  }
+  async function copyText() {
+    const { showToast } = await import('../utils.js');
+    try { await navigator.clipboard.writeText(await view.blob.text()); showToast('Copied', 'success'); } catch { showToast('Could not copy.', 'error'); }
+  }
+  function toggleFullscreen() {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else root.requestFullscreen?.().catch(() => {});
+  }
+  async function openElsewhere(toolId) {
+    if (view.dirty && !(await confirmDiscard())) return;
+    const ref = view.ref;
+    await close({ force: true });
+    if (ref.path) {
+      const { toItem, openIn } = await import('./interop.js');
+      const blob = await surface.blobOf(ref);
+      openIn(toolId, { ...toItem({ name: ref.name, type: ref.type || blob.type, blob, from: 'files' }), path: ref.path, storage: ref.storage || 'offline' });
+    } else {
+      const { toItem, openIn } = await import('./interop.js');
+      const blob = await surface.blobOf(ref);
+      openIn(toolId, toItem({ name: ref.name, type: ref.type || blob.type, blob, from: ref.from || null }));
+    }
+  }
+  const step = (d) => { const n = at + d; if (n >= 0 && n < files.length) show(n); };
+
+  /* ---------- wiring ---------- */
+
+  root.addEventListener('click', (e) => {
+    const toolBtn = e.target.closest('[data-fv-tool]');
+    if (toolBtn) { openTool(toolBtn.dataset.fvTool); return; }
+    const act = e.target.closest('[data-fv]')?.dataset.fv;
+    if (act === 'close') close();
+    else if (act === 'prev') step(-1);
+    else if (act === 'next') step(1);
+    else if (act === 'zoom-in') zoomBy(1.25);
+    else if (act === 'zoom-out') zoomBy(0.8);
+    else if (act === 'fit') setZoom(zoom === 'fit' ? 1 : 'fit');
+    else if (act === 'edit') startEditing({ focus: true });
+    else if (act === 'save') save();
+    else if (act === 'panel-close') closeTool();
+    else if (act === 'download') surface.openDownloadMenu(view.ref, e.target.closest('button'));
+    else if (act === 'open-top' && openWith[0]) openElsewhere(openWith[0].id);
+  });
+
+  const typingIn = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .fv-panel, .fv-doc');
+  const keys = (e) => {
+    if (!root.isConnected || document.querySelector('.custom-dialog-backdrop')) return;
+    if (document.getElementById('toolbox-context-menu')) return;
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopPropagation();
+      if (tool) closeTool();
+      else close();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && view.kind !== 'office') { e.preventDefault(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target)) return;
+    const k = e.key;
+    if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(k === 'ArrowRight' ? 1 : -1); }
+    else if (['image', 'pdf'].includes(view.kind) && (k === '+' || k === '=')) { e.preventDefault(); e.stopPropagation(); zoomBy(1.25); }
+    else if (['image', 'pdf'].includes(view.kind) && (k === '-' || k === '_')) { e.preventDefault(); e.stopPropagation(); zoomBy(0.8); }
+    else if (['image', 'pdf'].includes(view.kind) && k === '0') { e.preventDefault(); e.stopPropagation(); setZoom('fit'); }
+    else if (['image', 'pdf'].includes(view.kind) && k === '1') { e.preventDefault(); e.stopPropagation(); setZoom(1); }
+    else if (k.toLowerCase() === 'e' && view.kind === 'office') { e.preventDefault(); e.stopPropagation(); startEditing({ focus: true }); }
+    else if (k.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFullscreen(); }
+  };
+  document.addEventListener('keydown', keys, true);
+  const onResize = () => { if (zoom === 'fit') applyZoom(); };
+  window.addEventListener('resize', onResize);
+
+  // The system Back button (and Android's back gesture) closes the viewer.
+  let dropBack = pushBack(() => { dropBack = null; close({ fromBack: true }); });
+
+  let closing = false;
+  async function close({ silent = false, force = false, fromBack = false } = {}) {
+    if (closing || !root.isConnected) return true;
+    if (!force && !silent && view.dirty && !(await confirmDiscard())) {
+      // Back already left the history entry; register again so the next Back still closes.
+      if (fromBack) dropBack = pushBack(() => { dropBack = null; close({ fromBack: true }); });
+      return false;
+    }
+    closing = true;
+    loadToken++;
+    teardownView();
+    document.removeEventListener('keydown', keys, true);
+    window.removeEventListener('resize', onResize);
+    if (document.fullscreenElement === root) document.exitFullscreen?.().catch(() => {});
+    root.classList.add('is-leaving');
+    const finish = () => {
+      root.remove();
+      document.documentElement.classList.remove('fv-open');
+      if (current === handle) current = null;
+      if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });
+    };
+    if (matchMedia?.('(prefers-reduced-motion: reduce)').matches) finish(); else setTimeout(finish, 140);
+    if (dropBack) { const d = dropBack; dropBack = null; d(); }
+    onClose?.(view.ref);
+    return true;
+  }
+
+  const handle = { close, root, get file() { return view.ref; }, show: (i) => show(i), openTool, startEditing, save };
+  current = handle;
+  stage.focus({ preventScroll: true });
+  await show(at, { force: true });
+  return handle;
+}
+
+function kindLabel(name, kind) {
+  const ext = extOf(name).toUpperCase();
+  return ({
+    image: `${ext} image`, pdf: 'PDF document', markdown: 'Markdown', csv: ext === 'TSV' ? 'TSV table' : 'CSV table', json: 'JSON', html: 'Web page',
+    audio: `${ext} audio`, video: `${ext} video`, text: ext ? `${ext} file` : 'Text',
+    office: ['XLSX', 'XLS', 'ODS'].includes(ext) ? 'Spreadsheet' : ['PPTX', 'PPT', 'ODP'].includes(ext) ? 'Presentation' : 'Document',
+  })[kind] || (ext ? `${ext} file` : 'File');
+}

@@ -19,6 +19,7 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
 import { morphHtml } from '../lib/dom-morph.js';
 import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
+import { mountHeaderMenubar } from '../lib/app-menubar.js';
 import { fs, normalizePath, getParentPath, getBaseName } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
 import * as store from '../lib/artifacts.js';
@@ -122,6 +123,7 @@ let cursorPath = null; // Item the keyboard is on
 let autoSelectedFor = null; // Folder whose first file was selected for the preview
 let lastClick = { path: null, at: 0 }; // Double-click detection across re-renders
 let fileClipboard = { op: null, paths: [] }; // { op: 'copy'|'cut'|null, paths: string[] }
+let filesActions = null; // the current render's actions, for the header menus
 
 // Bodies and object URLs, keyed by path and invalidated when the file changes.
 const textCache = new Map();
@@ -297,6 +299,61 @@ function folderLabel(path) {
  * @param {string|null} selectedId  a path or artifact id to reveal and select
  * @returns {() => void} teardown
  */
+/* The desktop header's menus while Files is open. Each is built when it opens, from the
+   current selection, so what it offers always matches the moment. */
+function filesMenus() {
+  const A = () => filesActions || {};
+  const mod = modKey();
+  const tick = (on) => (on ? '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>' : '');
+  const roots = () => (currentStorage === 'online' ? [['/Online', 'Online Files']] : [['/Home', 'Home'], ['/Projects', 'Projects'], ['/Documents', 'Documents'], ['/Images', 'Images'], ['/Downloads', 'Downloads']]);
+  return [
+    { label: 'File', items: () => {
+      const it = A().single?.();
+      const file = it && !it.isDirectory;
+      const tools = A().toolsFor?.() || [];
+      return [
+        { label: 'New folder', icon: ICONS.folderPlus, action: () => A().newFolder?.() },
+        { label: 'New text file', icon: ICONS.file, action: () => A().newFile?.() },
+        { label: 'Upload…', icon: ICONS.upload, action: () => A().upload?.() },
+        { separator: true },
+        { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', disabled: !it, action: () => A().open?.() },
+        { label: 'Open with', icon: ICONS.external, disabled: !file || !tools.length, children: tools.map((t) => ({ label: t.name, icon: t.icon, action: () => A().openIn?.(t.id) })) },
+        { label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', disabled: !file, action: () => A().quickLook?.() },
+        { label: 'Ask Assistant', icon: ASK_ICON, disabled: !file, action: () => A().ask?.() },
+        { separator: true },
+        { label: 'Download', icon: ICONS.download, disabled: !A().hasSelection?.(), action: () => A().download?.() },
+        { label: 'Get info', icon: ICONS.info, action: () => A().info?.() },
+      ];
+    } },
+    { label: 'Edit', items: () => {
+      const any = !!A().hasSelection?.();
+      const clip = fileClipboard.paths.length;
+      return [
+        { label: 'Cut', icon: ICONS.scissors, shortcut: `${mod}X`, disabled: !any, action: () => A().cut?.() },
+        { label: 'Copy', icon: ICONS.copy, shortcut: `${mod}C`, disabled: !any, action: () => A().copy?.() },
+        { label: clip ? `Paste ${plural(clip, 'item')}` : 'Paste', icon: ICONS.paste, shortcut: `${mod}V`, disabled: !clip, action: () => A().paste?.() },
+        { separator: true },
+        { label: 'Rename', icon: ICONS.pencil, shortcut: 'F2', disabled: !A().single?.(), action: () => A().rename?.() },
+        { label: 'Delete', icon: ICONS.delete, shortcut: 'Del', disabled: !any, destructive: true, action: () => A().remove?.() },
+        { separator: true },
+        { label: 'Select all', icon: ICONS.checkAll, shortcut: `${mod}A`, action: () => A().selectAll?.() },
+        { label: 'Clear selection', disabled: !any, action: () => A().clearSelection?.() },
+        { label: 'Find', icon: ICONS.search, shortcut: `${mod}F`, action: () => A().search?.() },
+      ];
+    } },
+    { label: 'View', items: () => [
+      ...[['split', 'As preview'], ['grid', 'As icons'], ['list', 'As list']].map(([key, label]) => ({ label, icon: tick(currentLayout === key), action: () => A().layout?.(key) })),
+      { separator: true },
+      { label: 'Sort by', children: SORTS.map((o) => ({ label: o.label, icon: tick(currentSort === o.value), action: () => A().sort?.(o.value) })) },
+    ] },
+    { label: 'Go', items: () => [
+      { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: 'Backspace', disabled: currentPath === '/', action: () => A().goUp?.() },
+      { separator: true },
+      ...roots().map(([path, label]) => ({ label, icon: tick(currentPath === path) || ICONS.folder, action: () => A().go?.(path) })),
+    ] },
+  ];
+}
+
 export function renderSaved(host, selectedId = null) {
   let teardown = () => {};
   let unmounted = false;
@@ -377,8 +434,11 @@ export function renderSaved(host, selectedId = null) {
 
   fs.init().then(() => { if (!unmounted) refresh(); }).catch(() => {});
 
+  const unmountMenus = mountHeaderMenubar(filesMenus(), { label: 'Files' });
+
   return () => {
     unmounted = true;
+    unmountMenus();
     teardown();
     host.innerHTML = '';
     unFs();
@@ -848,6 +908,7 @@ export function getToolsForFile(file) {
     if (!toolOrId) return;
     const tool = typeof toolOrId === 'string' ? BY_ID.get(resolveId(toolOrId).id) : toolOrId;
     if (tool && tool.id && !seen.has(tool.id)) {
+      if (tool.hidden) return;
       if (!user && tool.account) return;
       if (!user && isMobile && tool.id === 'code-playground') return;
       if (user && tool.id === 'file-drop') return;
@@ -863,7 +924,7 @@ export function getToolsForFile(file) {
 
   // 1. Domain-specific prioritization based on file extension and detected kind
   if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif'].includes(ext) || kind === 'image') {
-    ['image-compressor', 'image-converter', 'image-resizer', 'image-cropper', 'image-metadata', 'image-to-pdf'].forEach(add);
+    // The image tools live in the file viewer, beside the picture.
   } else if (ext === 'pdf' || kind === 'pdf') {
     ['pdf-editor', 'pdf-merge', 'pdf-split', 'legal-pdf'].forEach(add);
   } else if (ext === 'csv' || ext === 'tsv' || kind === 'csv') {
@@ -965,13 +1026,12 @@ function renderDetailPane(selected) {
           </div>
         ` : '<span></span>'}
         <div class="sv-detail-actions">
-          <button type="button" class="sv-icon-btn" data-act="quicklook" title="Quick Look (Space)" aria-label="Quick Look preview">${ICONS.expand}</button>
+          <button type="button" class="sv-icon-btn" data-act="quicklook" title="Quick Look (Space)" aria-label="Quick Look preview">${ICONS.eye}</button>
           <button type="button" class="sv-icon-btn" data-needs-account data-act="ask-assistant" data-file-path="${escapeHtml(selected.path || '')}" title="Ask Assistant about this file" aria-label="Ask Assistant about this file">${ASK_ICON}</button>
           ${isZip ? `<button type="button" class="sv-icon-btn" data-act="extract-archive" data-file-path="${escapeHtml(selected.path)}" title="Extract here" aria-label="Extract archive">${ICONS.zip}</button>` : ''}
-          ${top ? `
-            <div class="sv-open-split">
-              <button type="button" class="sv-open-primary sv-open-btn" data-open="${escapeHtml(top.id)}" title="Open in ${escapeHtml(top.name)} (Enter)">${ICONS.external}<span>Open in ${escapeHtml(top.name)}</span></button>
-              <div class="sv-open-dropdown-wrap">
+          <div class="sv-open-split">
+              <button type="button" class="sv-open-primary sv-open-btn" data-open="viewer" title="Open full screen (Enter)">${ICONS.expand}<span>Open</span></button>
+              ${top ? `<div class="sv-open-dropdown-wrap">
                 <button type="button" class="sv-open-dropdown-toggle" id="sv-open-dropdown-toggle" aria-haspopup="true" aria-expanded="false" title="Open with another tool" aria-label="Open with another tool">${ICONS.chevronDown}</button>
                 <div id="sv-open-dropdown-menu" class="sv-open-dropdown-menu" role="menu" hidden>
                   <div class="sv-open-menu-title">Open with</div>
@@ -987,9 +1047,8 @@ function renderDetailPane(selected) {
                     `).join('')}
                   </div>
                 </div>
-              </div>
-            </div>
-          ` : ''}
+              </div>` : ''}
+          </div>
         </div>
       </div>
 
@@ -1327,9 +1386,26 @@ function wire(host, ctx, refresh, ui) {
     const item = lookup(path);
     if (!item) return;
     if (item.isDirectory) return navigate(item.path);
-    const top = getToolsForFile(item)[0];
-    if (top) openFileInTool(item, top.id);
-    else openQuickLook(item.path);
+    openViewer(item);
+  }
+
+  /** Full screen, just as it is; ← and → step through this folder's files. */
+  function openViewer(item) {
+    const files = items.filter(i => !i.isDirectory);
+    const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files' });
+    const list = files.map(refOf);
+    const index = files.findIndex(f => f.path === item.path);
+    import('../lib/file-viewer.js').then(({ openFileViewer }) => openFileViewer(index >= 0 ? list[index] : refOf(item), {
+      list: index >= 0 ? list : null,
+      index,
+      onClose: (ref) => {
+        // Land on the file that was open last, so the keyboard picks up from there.
+        if (!host.isConnected || !ref?.path || !lookup(ref.path)) return;
+        selectedPaths = new Set([ref.path]);
+        selectionAnchor = cursorPath = ref.path;
+        refresh();
+      },
+    })).catch((err) => tbAlert(err?.message || 'That file could not be opened.', 'Files'));
   }
 
   function navigate(path) {
@@ -1742,7 +1818,8 @@ function wire(host, ctx, refresh, ui) {
         <div class="sv-ql-body sv-preview" data-preview-type="${type}">${body()}</div>
         <div class="sv-modal-foot">
           <span class="sv-kbd-hint"><kbd>Space</kbd> or <kbd>Esc</kbd> to close</span>
-          ${top ? `<button type="button" class="btn btn-primary btn-sm" id="sv-ql-open-tool">${ICONS.external}<span>Open in ${escapeHtml(top.name)}</span></button>` : ''}
+          ${top ? `<button type="button" class="btn btn-secondary btn-sm" id="sv-ql-open-tool">${ICONS.external}<span>Open in ${escapeHtml(top.name)}</span></button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm" id="sv-ql-open">${ICONS.expand}<span>Open</span></button>
         </div>
       </div>
     `, {
@@ -1764,6 +1841,7 @@ function wire(host, ctx, refresh, ui) {
     };
     modal.querySelectorAll('[data-ql-step]').forEach(btn => btn.addEventListener('click', () => step(Number(btn.dataset.qlStep))));
     modal.querySelector('#sv-ql-open-tool')?.addEventListener('click', () => { close(); openFileInTool(item, top.id); });
+    modal.querySelector('#sv-ql-open')?.addEventListener('click', () => { close(); openViewer(item); });
 
     const update = (html) => { const el = modal.querySelector('.sv-ql-body'); if (el && modal.isConnected) el.innerHTML = html; };
     if (['image', 'pdf', 'audio', 'video'].includes(type) && !blobUrlCache.get(item.path)) {
@@ -1828,8 +1906,9 @@ function wire(host, ctx, refresh, ui) {
     ] : [
       isDir
         ? { label: 'Open', icon: ICONS.folderOpen, shortcut: 'Enter', action: () => navigate(path) }
-        : { label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', action: () => openQuickLook(path) },
-      ...(top ? [{ label: `Open in ${top.name}`, icon: ICONS.external, shortcut: 'Enter', action: () => openFileInTool(item, top.id) }] : []),
+        : { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', action: () => openViewer(item) },
+      ...(isDir ? [] : [{ label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', action: () => openQuickLook(path) }]),
+      ...(top ? [{ label: `Open in ${top.name}`, icon: ICONS.external, action: () => openFileInTool(item, top.id) }] : []),
       // The next few tools that take this kind of file, so any file reaches any tool.
       ...(isDir ? [] : getToolsForFile(item).filter((t) => t.id !== top?.id).slice(0, 4).map((t) => ({ label: `Open in ${t.name}`, icon: ICONS.external, action: () => openFileInTool(item, t.id) }))),
       ...(isDir ? [] : [{ label: 'Ask Assistant', icon: ASK_ICON, action: () => askAboutFile(path) }]),
@@ -2243,7 +2322,8 @@ function wire(host, ctx, refresh, ui) {
     if (openIn) {
       setOpenMenu(false);
       const target = current || lookup(selection()[0]);
-      if (target && openIn.dataset.open) openFileInTool(target, openIn.dataset.open);
+      if (target && openIn.dataset.open === 'viewer') openItem(target.path);
+      else if (target && openIn.dataset.open) openFileInTool(target, openIn.dataset.open);
       return;
     }
 
@@ -2443,7 +2523,7 @@ function wire(host, ctx, refresh, ui) {
   on(window, 'keydown', (e) => {
     const t = e.target;
     if (t?.tagName === 'INPUT' || t?.tagName === 'TEXTAREA' || t?.tagName === 'SELECT' || t?.isContentEditable) return;
-    if (document.querySelector('.custom-dialog-backdrop, #sv-quicklook-modal, #sv-properties-modal, #toolbox-context-menu')) return;
+    if (document.querySelector('.custom-dialog-backdrop, #sv-quicklook-modal, #sv-properties-modal, #toolbox-context-menu, .fv')) return;
     if (openMenu && !openMenu.hidden) return;
 
     const mod = isMac() ? e.metaKey : e.ctrlKey;
@@ -2540,7 +2620,33 @@ function wire(host, ctx, refresh, ui) {
   const fadeTimer = setTimeout(updateAllFades, 80);
   on(window, 'resize', updateAllFades, { passive: true });
 
+  // What the header's File / Edit / View / Go menus act on: this render's wiring.
+  const sel = () => selection().filter(p => lookup(p));
+  const one = () => { const p = sel(); return p.length === 1 ? lookup(p[0]) : null; };
+  const actions = {
+    newFolder: () => createFolder(), newFile: () => createFile(), upload: () => uploader.click(),
+    open: () => { const it = one(); if (it) openItem(it.path); },
+    quickLook: () => { const it = one(); if (it && !it.isDirectory) openQuickLook(it.path); },
+    openIn: (id) => { const it = one(); if (it && !it.isDirectory) openFileInTool(it, id); },
+    toolsFor: () => { const it = one(); return it && !it.isDirectory ? getToolsForFile(it).slice(0, 6) : []; },
+    ask: () => { const it = one(); if (it && !it.isDirectory) askAboutFile(it.path); },
+    rename: () => { const it = one(); if (it) startRename(it.path); },
+    download: () => sel().length && downloadPaths(sel()),
+    info: () => openProperties(sel().length ? sel() : [currentPath], sel().length ? {} : { folder: true }),
+    remove: () => sel().length && executeDelete(sel()),
+    cut: () => sel().length && setClipboard('cut'), copy: () => sel().length && setClipboard('copy'),
+    paste: () => executePaste(currentPath), selectAll: () => selectAll(),
+    clearSelection: () => { selectedPaths.clear(); refresh(); },
+    goUp: () => goUp(), go: (path) => navigate(path),
+    layout: (key) => { currentLayout = key; writePref(STORAGE_FILES_VIEW_MODE, key); ui.animateNext = true; refresh(); },
+    sort: (value) => { currentSort = value; writePref(STORAGE_FILES_SORT, value); refresh(); },
+    search: () => host.querySelector('#sv-search-box')?.focus(),
+    hasSelection: () => sel().length > 0, single: () => one(),
+  };
+  filesActions = actions;
+
   return () => {
+    if (filesActions === actions) filesActions = null;
     clearTimeout(fadeTimer);
     clearTimeout(touchTimer);
     closeDragDesk();

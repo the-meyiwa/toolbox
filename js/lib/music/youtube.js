@@ -72,7 +72,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
       await new Promise((resolve, reject) => {
         player = new window.YT.Player(mount, {
           width: 200, height: 200,
-          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: window.location.origin },
+          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 1, origin: window.location.origin },
           events: {
             onReady: () => resolve(),
             onStateChange: sync,
