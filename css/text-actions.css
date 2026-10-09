@@ -66,3 +66,12 @@ html.tb-touch :is(input, textarea, [contenteditable]:not([contenteditable="false
 }
 html.tb-touch { -webkit-tap-highlight-color: transparent; }
 html.tb-touch img, html.tb-touch a { -webkit-user-drag: none; }
+
+/* Touch screens: holding a file or a menu brings up its menu, never a text
+   selection (and the text bar) or the system callout. */
+@media (hover: none), (pointer: coarse) {
+  :is([data-context-target], [data-tb-file], .finder-context-menu, .fv-dock, .sv-grid-item, .sv-list-row, .sv-split-item),
+  :is([data-context-target], [data-tb-file], .finder-context-menu) * {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+}

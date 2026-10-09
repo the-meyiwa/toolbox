@@ -23,6 +23,10 @@ import { closeContextMenu } from './context-menu.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor, [data-native-selection]';
 const MENUS = '.finder-context-menu, .tb-text-popup, .sq-sel';
+/* Things whose long press opens their own menu (files, list items): holding them must open
+   that menu, not select a word of their name. */
+const OWN_LONG_PRESS = '[data-context-target], [data-tb-file], [data-long-press], .finder-context-menu, .fv-dock, .music-dock';
+const unselectable = (el) => !!el && (el.closest?.(OWN_LONG_PRESS) || getComputedStyle(el).userSelect === 'none');
 const HOLD_MS = 420;
 const SLOP = 10;
 
@@ -80,7 +84,7 @@ export function installTouchSelection() {
   const select = (x, y) => {
     const caret = caretAt(x, y);
     const node = caret?.startContainer;
-    if (!node || node.nodeType !== 3 || editable(node.parentElement) || node.parentElement?.closest(MENUS)) return false;
+    if (!node || node.nodeType !== 3 || editable(node.parentElement) || node.parentElement?.closest(MENUS) || unselectable(node.parentElement)) return false;
     const word = wordAt(node, caret.startOffset);
     if (!word) return false;
     anchor = [node, word[0], word[1]];
@@ -122,7 +126,7 @@ export function installTouchSelection() {
     const el = e.target;
     // A tap outside the bar clears Toolbox's selection.
     if (range && !el.closest?.(MENUS)) { clear(); closeContextMenu(); }
-    if (editable(el) || el.closest?.(MENUS)) return;
+    if (editable(el) || el.closest?.(MENUS) || el.closest?.(OWN_LONG_PRESS)) return;
     start = { x: t.clientX, y: t.clientY };
     extending = false;
     clearTimeout(timer);

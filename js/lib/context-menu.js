@@ -43,6 +43,24 @@ function justOpenedMenu() {
   return performance.now() - lastMenuOpenedAt < SAME_GESTURE_MS && document.querySelector(TOOLBOX_MENU_SELECTOR);
 }
 
+/* ---- Long-press safety --------------------------------------------------
+   A menu opened by holding a finger down appears under that finger. Lifting
+   it must not choose whatever item is there, so such a menu ignores taps
+   until the finger has come up and a moment has passed. */
+let fingerDown = false;
+let lastTouchAt = -Infinity;
+let liftedAt = -Infinity;
+const ARM_DELAY_MS = 260;
+if (typeof window !== 'undefined' && !window.__toolboxTouchTracker) {
+  window.__toolboxTouchTracker = true;
+  window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { fingerDown = true; lastTouchAt = performance.now(); } }, true);
+  const lift = (e) => { if (!e.pointerType || e.pointerType === 'touch') { fingerDown = false; liftedAt = performance.now(); } };
+  window.addEventListener('pointerup', lift, true);
+  window.addEventListener('pointercancel', lift, true);
+  window.addEventListener('touchend', () => { fingerDown = false; liftedAt = performance.now(); }, true);
+  window.addEventListener('touchcancel', () => { fingerDown = false; liftedAt = performance.now(); }, true);
+}
+
 if (typeof window !== 'undefined' && !window.__toolboxNativeMenuGuard) {
   window.__toolboxNativeMenuGuard = true;
   window.addEventListener('contextmenu', (e) => {
@@ -93,6 +111,29 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   if (activeMenu && lastOpenPoint && now - lastOpenPoint.at < 700 && Math.hypot(x - lastOpenPoint.x, y - lastOpenPoint.y) < 24) return;
   lastOpenPoint = { x, y, at: now };
   closeContextMenu();
+  // Opened by a held finger: start below it, and stay inert until it lifts.
+  const byTouch = fingerDown || now - lastTouchAt < 900;
+  const openedAt = now;
+  // The grace runs from the first lift after opening; later taps are deliberate.
+  let releasedAt = byTouch && fingerDown ? null : openedAt;
+  const onRelease = () => { if (releasedAt == null) releasedAt = performance.now(); };
+  if (releasedAt == null) {
+    window.addEventListener('touchend', onRelease, { capture: true, once: true });
+    window.addEventListener('pointerup', onRelease, { capture: true, once: true });
+  }
+  const armed = () => {
+    if (!byTouch) return true;
+    const t = performance.now();
+    return releasedAt != null && t - releasedAt > 250 && t - openedAt > ARM_DELAY_MS;
+  };
+  if (byTouch && presentation !== 'horizontal') y += 28;
+  // While the finger that opened it is still down, sliding it must not scroll the page away
+  // (which would close the menu) - it is the same press, not a new gesture.
+  let holdGuard = null;
+  if (byTouch && fingerDown) {
+    holdGuard = (e) => { if (fingerDown && e.cancelable) e.preventDefault(); };
+    window.addEventListener('touchmove', holdGuard, { passive: false, capture: true });
+  }
   items = withoutAssistantWhenSignedOut(items);
 
   // A menu tree shares a lifetime, focus handling and outside-click boundary.
@@ -194,6 +235,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   // Event handlers
   const onMenuClick = (e) => {
     const itemEl = e.target.closest('[data-item-index]');
+    if (itemEl && !armed()) { e.preventDefault(); e.stopPropagation(); return; }
     if (itemEl) {
       const idx = parseInt(itemEl.dataset.itemIndex, 10);
       const item = entries[idx];
@@ -210,6 +252,8 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   menu.addEventListener('click', onMenuClick);
   menu.addEventListener('pointerdown', (e) => { if (e.target.closest('[role="menuitem"]')) e.preventDefault(); });
   menu.addEventListener('pointerover', (e) => {
+    // A finger sliding off after the long press is not someone browsing the menu.
+    if (e.pointerType === 'touch' && !armed()) return;
     clearTimeout(hoverTimer);
     const entry = e.target.closest('[data-item-index]');
     if (!entry) return;
@@ -277,11 +321,14 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('keydown', onKeyDown, true);
   }, 10);
-  function onScroll(e) { if (!contains(e.target)) closeContextMenu(); }
+  function onScroll(e) { if (byTouch && fingerDown) return; if (!contains(e.target)) closeContextMenu(); }
 
   activeMenu = {
     element: menu,
     cleanup: () => {
+      if (holdGuard) window.removeEventListener('touchmove', holdGuard, true);
+      window.removeEventListener('touchend', onRelease, true);
+      window.removeEventListener('pointerup', onRelease, true);
       clearTimeout(listenerTimer);
       clearTimeout(hoverTimer);
       window.removeEventListener('pointerdown', onGlobalPointerDown, true);
