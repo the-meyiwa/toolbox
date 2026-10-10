@@ -354,3 +354,11 @@
 /* The music video sits in the pop-up's own frame, above the pop-up. */
 body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
 @media (prefers-reduced-motion: reduce) { .mu-pop, .mu-pop.is-leaving { animation: none; } }
+
+/* Video off (YouTube): only the bar shows; the player stays loaded off to the side so the song plays on. */
+.music-dock-video-btn { display: none; }
+.music-dock[data-provider="youtube"] .music-dock-video-btn { display: grid; }
+.music-dock.is-audio-only .music-dock-video { position: fixed !important; left: -10000px; top: 0; width: 320px; height: 180px; visibility: hidden; pointer-events: none; }
+.music-dock.is-audio-only .music-dock-over { display: none; }
+.music-dock.is-away.is-audio-only { display: block !important; position: fixed !important; left: -10000px !important; top: 0 !important; visibility: hidden; pointer-events: none; }
+.mu-video-toggle.is-on { color: var(--text); }

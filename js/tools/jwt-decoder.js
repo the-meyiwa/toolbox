@@ -64,8 +64,8 @@ export default {
     }
 
     input.addEventListener('input', decode);
-    container.querySelector('#jwt-ch').addEventListener('click', () => copyText(headerEl.textContent));
-    container.querySelector('#jwt-cp').addEventListener('click', () => copyText(payloadEl.textContent));
+    container.querySelector('#jwt-ch').addEventListener('click', (e) => copyText(headerEl.textContent, e.currentTarget));
+    container.querySelector('#jwt-cp').addEventListener('click', (e) => copyText(payloadEl.textContent, e.currentTarget));
     input.focus();
 
     this._read = () => {

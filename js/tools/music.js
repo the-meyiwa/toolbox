@@ -11,7 +11,7 @@
 
 import { morphHtml } from '../lib/dom-morph.js';
 import { music, musicConfig, SERVICES, SERVICE_LABEL } from '../lib/music/service.js';
-import { esc } from '../lib/music/util.js';
+import { esc, videoOn, setVideoOn } from '../lib/music/util.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
@@ -50,6 +50,11 @@ const STARTERS = ['Afrobeats', 'Lo-fi beats', 'Classical piano', 'Jazz standards
 const fmt = (ms) => { if (!ms) return ''; const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+/* Video on or off (YouTube only): off, the song plays on and the artwork shows instead. */
+const VIDEO_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
+const VIDEO_OFF_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 6H14a2 2 0 0 1 2 2v3.3l1 1 4-3v10"/><path d="M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"/><path d="m2 2 20 20"/></svg>';
+const videoToggle = (now) => now.provider === 'youtube'
+  ? `<button type="button" class="mu-icon-btn mu-video-toggle${videoOn() ? ' is-on' : ''}" data-control="video" aria-pressed="${videoOn()}" aria-label="${videoOn() ? 'Turn video off' : 'Turn video on'}" title="${videoOn() ? 'Video off: keep the music, hide the video' : 'Video on'}">${videoOn() ? VIDEO_ICON : VIDEO_OFF_ICON}</button>` : '';
 const art = (item, cls = '') => `<span class="mu-art ${cls}">${svg(item?.kind === 'album' ? 'album' : item?.kind === 'playlist' ? 'playlist' : 'note', 22)}${item?.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 
 export default {
@@ -240,13 +245,14 @@ export default {
         ${id === 'preview' ? '<div class="mu-side-card"><strong>Whole songs</strong><p>Connect YouTube Music or Spotify for full songs and your library.</p><button type="button" class="btn btn-primary btn-sm" data-picker>Connect a service</button></div>' : ''}
         <div class="mu-side-spacer"></div>
         ${now.item ? `<div class="mu-now">
-          ${now.provider === 'youtube' ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : ''}
+          ${now.provider === 'youtube' && videoOn() ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : ''}
           ${art(now.item, 'is-now')}
           <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
           <div class="mu-now-controls">
             <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
             <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
             <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
+            ${videoToggle(now)}
           </div>
         </div>` : ''}
         <button type="button" class="mu-side-prefs" data-prefs>${icon('more')}<span>Music preferences</span></button>
@@ -257,7 +263,7 @@ export default {
     function mobileNowHtml() {
       const now = svc.now();
       if (!now.item) return '';
-      const yt = now.provider === 'youtube';
+      const yt = now.provider === 'youtube' && videoOn();
       return `<div class="mu-now mu-now-mobile${yt ? ' has-video' : ''}">
         ${yt ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : art(now.item, 'is-now')}
         <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
@@ -265,6 +271,7 @@ export default {
           <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
           <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
           <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
+          ${videoToggle(now)}
           <button type="button" class="mu-icon-btn" data-control="stop" aria-label="Stop">${icon('x')}</button>
         </div>
       </div>`;
@@ -440,6 +447,7 @@ export default {
       if (d.clear != null) { view.query = ''; view.results = null; paint(); root.querySelector('input[name="q"]')?.focus(); return; }
       if (d.kind) { view.kind = d.kind; if (view.query) runSearch(); else paint(); return; }
       if (d.back != null) { const from = view.detail?.from || 'home'; view.detail = null; view.section = from; view.message = ''; paint(); return; }
+      if (d.control === 'video') { setVideoOn(!videoOn()); return; }
       if (d.control === 'stop') { await svc.control('pause').catch(() => {}); svc.reset(); return; }
       if (d.control) { try { await svc.control(d.control); } catch (error) { view.message = error.message; paint(); } return; }
       if (d.playDetail != null && view.detail) { play(view.detail.item); return; }
@@ -468,6 +476,11 @@ export default {
         else openDetail(item);
       }
     });
+
+    // Video on/off repaints the now-playing card, here and wherever else it is open.
+    const onVideo = () => { if (view.mode === 'app') paint(); };
+    window.addEventListener('toolbox:music-video', onVideo);
+    cleanup.push(() => window.removeEventListener('toolbox:music-video', onVideo));
 
     // Highlights follow the player: the playing song, its album or playlist, the sidebar card.
     let last = '';

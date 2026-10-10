@@ -2,7 +2,7 @@
    It also holds YouTube's embedded player, which must stay visible while
    it plays, so it lives here rather than inside the Music tool. */
 
-import { esc } from './util.js';
+import { esc, videoOn, setVideoOn } from './util.js';
 
 const ICON = {
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
@@ -10,6 +10,7 @@ const ICON = {
   next: '<path d="M6 6l9 6-9 6zM17 6v12"/>',
   prev: '<path d="M18 6l-9 6 9 6zM7 6v12"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  videoOff: '<path d="M10.7 6H14a2 2 0 0 1 2 2v3.3l1 1 4-3v10"/><path d="M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"/><path d="m2 2 20 20"/>',
   video: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   exitFull: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
@@ -46,6 +47,7 @@ export function mountMusicDock(service) {
         <button type="button" class="music-dock-btn" data-act="previous" aria-label="Previous">${icon('prev')}</button>
         <button type="button" class="music-dock-btn music-dock-main" data-act="toggle" aria-label="Play">${icon('play')}</button>
         <button type="button" class="music-dock-btn" data-act="next" aria-label="Next">${icon('next')}</button>
+        <button type="button" class="music-dock-btn music-dock-video-btn" data-act="video" aria-label="Turn video off" title="Video off: keep the music, hide the video">${icon('video')}</button>
         <button type="button" class="music-dock-btn" data-act="close" aria-label="Stop and close">${icon('close')}</button>
       </div>
       <span class="music-dock-progress" aria-hidden="true"><i data-progress></i></span>
@@ -109,11 +111,11 @@ export function mountMusicDock(service) {
   const findSlot = () => [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
   const follow = () => {
     raf = 0;
-    const slot = !dock.hidden && dock.dataset.provider === 'youtube' && inMusic() ? findSlot() : null;
+    const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() && inMusic() ? findSlot() : null;
     const slotted = !!slot && !document.fullscreenElement && !dock.classList.contains('is-expanded');
     dock.classList.toggle('is-slotted', slotted);
     // Not slotted inside Music: only YouTube stays (its video must remain visible), and only until Music offers a place.
-    dock.classList.toggle('is-away', inMusic() && !slotted && dock.dataset.provider !== 'youtube');
+    dock.classList.toggle('is-away', inMusic() && !slotted && (dock.dataset.provider !== 'youtube' || !videoOn()));
     if (slotted) {
       const r = slot.getBoundingClientRect();
       const scroller = slot.closest('.mu-side, .mu-main');
@@ -171,15 +173,27 @@ export function mountMusicDock(service) {
   document.addEventListener('webkitfullscreenchange', paintFull);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dock.classList.contains('is-expanded')) { dock.classList.remove('is-expanded'); paintFull(); } });
 
+  // Video off: the song plays on and the bar is all that shows (the player stays loaded, out of sight).
+  const paintVideo = () => {
+    const off = dock.dataset.provider === 'youtube' && !videoOn();
+    dock.classList.toggle('is-audio-only', off);
+    const b = dock.querySelector('[data-act="video"]');
+    b.innerHTML = icon(off ? 'videoOff' : 'video');
+    b.setAttribute('aria-pressed', String(!off));
+    b.setAttribute('aria-label', off ? 'Turn video on' : 'Turn video off');
+    b.title = off ? 'Video on' : 'Video off: keep the music, hide the video';
+  };
+  window.addEventListener('toolbox:music-video', () => { paintVideo(); watch(); });
+
   let last = null;
   const paint = (now) => {
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
     dock.hidden = !has;
     document.body.classList.toggle('has-music-dock', has);
-    // YouTube's player must be visible while it plays (its terms); other services play audio only.
     video.hidden = now.provider !== 'youtube';
     dock.dataset.provider = now.provider || '';
+    paintVideo();
     watch();
     if (!has) { dock.classList.remove('is-expanded'); return; }
     applyPos();
@@ -211,6 +225,7 @@ export function mountMusicDock(service) {
     const act = btn.dataset.act;
     try {
       if (act === 'fullscreen') { await toggleFull(); return; }
+      if (act === 'video') { if (isFull()) await toggleFull(); setVideoOn(!videoOn()); return; }
       if (act === 'close') {
         if (isFull()) await toggleFull();
         await service.control('pause').catch(() => {}); service.reset(); return;

@@ -72,3 +72,11 @@ export function matchScore(item, query) {
   for (const w of words) if (hay.includes(w)) score += title.includes(w) ? 2 : 1;
   return score / (words.length * 2);
 }
+
+/* YouTube Music's video can be switched off: the song keeps playing, Toolbox shows the artwork. */
+const VIDEO_KEY = 'toolbox_music_video';
+export function videoOn() { try { return localStorage.getItem(VIDEO_KEY) !== 'off'; } catch { return true; } }
+export function setVideoOn(on) {
+  try { localStorage.setItem(VIDEO_KEY, on ? 'on' : 'off'); } catch { /* private mode: this visit only */ }
+  window.dispatchEvent(new CustomEvent('toolbox:music-video', { detail: { on: !!on } }));
+}

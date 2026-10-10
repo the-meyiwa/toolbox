@@ -147,9 +147,13 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
         <button type="button" class="btn btn-primary btn-sm" data-qs="next">Next</button>
       </span>
     </footer>`;
-  document.body.appendChild(root);
+  // On desktop the guide is a window over the page; the page behind dims and a click on it closes the guide.
+  const scrim = document.createElement('div');
+  scrim.className = 'qs-scrim';
+  scrim.addEventListener('click', () => close());
+  document.body.append(scrim, root);
   document.documentElement.classList.add('qs-open');
-  requestAnimationFrame(() => root.classList.add('is-open'));
+  requestAnimationFrame(() => { root.classList.add('is-open'); scrim.classList.add('is-open'); });
 
   const $ = (s) => root.querySelector(s);
   const rail = $('[data-rail]'), main = $('[data-main]'), dots = $('[data-dots]');
@@ -281,8 +285,9 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
     document.removeEventListener('keydown', keys, true);
     root.classList.remove('is-open');
     root.classList.add('is-leaving');
+    scrim.classList.remove('is-open');
     document.documentElement.classList.remove('qs-open');
-    setTimeout(() => root.remove(), 160);
+    setTimeout(() => { root.remove(); scrim.remove(); }, 160);
     if (dropBack) { const d = dropBack; dropBack = null; d(); }
     current = null;
   }

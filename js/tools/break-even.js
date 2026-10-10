@@ -66,6 +66,9 @@ export default {
       /* --- chart --- */
       const maxUnits = Math.max(Math.ceil(beUnits * 2), expected * 1.2, 10);
       const maxMoney = Math.max(price * maxUnits, fixed + varCost * maxUnits);
+      // Numbers too large to draw (or a zero range) get the figures without a chart.
+      if (![maxUnits, maxMoney, beUnits, beRevenue, fixed, varCost, price].every(Number.isFinite) || maxMoney <= 0) { chartEl.innerHTML = ''; }
+      else {
       const W = 520, H = 240, PAD = 40;
       const sx = (u) => PAD + (u / maxUnits) * (W - PAD - 12);
       const sy = (m) => H - PAD - (m / maxMoney) * (H - PAD - 14);
@@ -93,6 +96,7 @@ export default {
           <span><i class="sw-rev"></i> Revenue</span>
           <span><i class="sw-cost"></i> Total cost</span>
         </div>`;
+      }
 
       /* --- sensitivity table --- */
       const steps = [0.5, 0.75, 1, 1.25, 1.5].map(f => Math.round(expected * f));

@@ -507,7 +507,7 @@ html.fv-assistant .asp.is-open { transform: none; }
   background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316);
   filter: blur(6px); transition: opacity 200ms linear;
 }
-.mini-ast:has(.mini-ast-dots) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
+.mini-ast:has(.mini-ast-thinking) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
 @property --mini-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes mini-spin { to { --mini-angle: 360deg; } }
 .mini-ast-dots { display: inline-flex; gap: 4px; padding: 6px 0; }
@@ -565,3 +565,4 @@ html.fv-assistant .asp.is-open { transform: none; }
 .fv-archive-row > svg:last-child { width: 16px; height: 16px; color: var(--text-3); opacity: 0; }
 .fv-archive-row:hover > svg:last-child, .fv-archive-row:focus-visible > svg:last-child { opacity: 1; }
 @media (hover: none) { .fv-archive-row > svg:last-child { opacity: 1; } }
+.mini-ast-thinking { display: inline-flex; align-items: center; gap: 10px; height: 28px; font-size: 14px; font-weight: 500; }

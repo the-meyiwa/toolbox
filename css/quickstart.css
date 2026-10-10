@@ -331,3 +331,16 @@ html.qs-open, html.qs-open body { overflow: hidden; }
 .qs-cta { margin-top: var(--space-5); }
 .qs-stage:has(.qs-sc-learn) { aspect-ratio: auto; }
 .qs-stage .qs-sc-learn { position: relative; }
+
+/* Desktop: a window over the page, not the whole screen. Phones keep the full screen. */
+.qs-scrim { position: fixed; inset: 0; z-index: 1799; background: rgba(0, 0, 0, .38); opacity: 0; transition: opacity 160ms linear; }
+.qs-scrim.is-open { opacity: 1; }
+@media (min-width: 769px) {
+  .qs { inset: auto; left: 50%; top: 50%; width: min(1120px, calc(100vw - 64px)); height: min(780px, calc(100vh - 64px)); transform: translate(-50%, -50%) scale(.985); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: var(--shadow-3), 0 24px 80px rgba(0, 0, 0, .25); transition: opacity 160ms linear, transform 200ms cubic-bezier(.22, 1, .36, 1); }
+  .qs.is-open { transform: translate(-50%, -50%); }
+  .qs-top { padding-top: 0; }
+  .qs-foot { padding-bottom: 0; }
+  .qs-chapter { padding: var(--space-6) var(--space-6) var(--space-8); gap: var(--space-6); }
+  .qs-rail { width: 270px; }
+}
+@media (max-width: 768px) { .qs-scrim { display: none; } }

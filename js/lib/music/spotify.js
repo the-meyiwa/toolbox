@@ -173,9 +173,45 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     }
   }
 
+  /* Phones cannot run Spotify's in-browser player, so Toolbox plays on the Spotify app (Spotify
+     Connect). The app is only reachable while it is awake: when it is not, a tap on a song opens
+     it (still inside the tap, which the browser requires), and the song starts on the phone as
+     soon as the person comes back to Toolbox. */
+  let known = [];             // Spotify devices last seen, so a tap can decide without waiting
+  let pending = null;         // { item, offset } waiting for the app to wake
+  const usable = (list) => list.filter(d => !d.is_restricted);
+  const pickDevice = (list) => { const ok = usable(list); return ok.find(d => d.is_active) || ok.find(d => d.type === 'Smartphone') || ok[0] || null; };
+  async function refreshDevices() {
+    if (!readStored(STORE)) return known = [];
+    try { known = ((await api('/me/player/devices')) || {}).devices || []; } catch { /* keep what we had */ }
+    return known;
+  }
+  const appUri = (item) => { const first = Array.isArray(item) ? item[0] : item; return /^spotify:/.test(first?.uri || '') ? first.uri : 'spotify:'; };
+  function wakeApp(item, offset) {
+    pending = { item, offset, at: Date.now() };
+    try { window.location.href = appUri(item); } catch { /* no app */ }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', async () => {
+      if (document.visibilityState !== 'visible' || !mobile() || !readStored(STORE)) return;
+      await refreshDevices();
+      if (!pending) return;
+      const job = pending;
+      if (Date.now() - job.at > 10 * 60 * 1000) { pending = null; return; }
+      // The app may take a moment to register with Spotify after it wakes.
+      for (let i = 0; i < 6 && pending === job; i++) {
+        if (!pickDevice(known)) { await new Promise(r => setTimeout(r, 1000)); await refreshDevices(); continue; }
+        pending = null;
+        try { await startPlayback(job.item, job.offset); } catch (error) { state = { ...state, playing: false, error: error.message }; emit(); }
+        return;
+      }
+    });
+  }
+
   /** Starts the in-browser player ahead of the first click, so that click can start sound. */
   async function prepare() {
-    if (!readStored(STORE) || mobile()) return;
+    if (!readStored(STORE)) return;
+    if (mobile()) { await refreshDevices(); return; }
     const st = await status();
     if (st.connected && st.premium !== false) await browserDevice();
   }
@@ -183,8 +219,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   async function targetDevice() {
     const own = await browserDevice();
     if (own) return own;
-    const { devices = [] } = (await api('/me/player/devices')) || {};
-    const pick = devices.find(d => d.is_active) || devices.find(d => !d.is_restricted);
+    const pick = pickDevice(await refreshDevices());
     if (!pick) {
       const why = sdkError ? `Spotify could not play in this browser (${sdkError}). ` : '';
       throw new MusicError(`${why}Open the Spotify app on your phone or computer, then try again. Toolbox will play there.`, 'no_device');
@@ -203,6 +238,14 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   async function play(item, { offset = 0 } = {}) {
     sdk?.activateElement?.();   // lets the browser start sound from this click
+    // On a phone with no Spotify app awake: open it now, while the tap still counts.
+    if (mobile() && !pickDevice(known)) {
+      const first = Array.isArray(item) ? item[0] : item;
+      state = { ...state, playing: false, item: first?.kind === 'track' ? first : state.item, context: first, device: 'Spotify app', error: '' };
+      emit();
+      wakeApp(item, offset);
+      return;
+    }
     // Show it as playing at once; Spotify confirms (or this is undone) a moment later.
     const before = state;
     const first = Array.isArray(item) ? item[0] : item;
@@ -224,6 +267,8 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     for (let attempt = 0; ; attempt++) {
       try { await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body }); break; } catch (error) {
         if (error.code === 'no_device' && attempt < 3) { await new Promise(r => setTimeout(r, 700 * (attempt + 1))); continue; }
+        // The app went to sleep since it was last seen: wake it and play when the person is back.
+        if (error.code === 'no_device' && mobile()) { known = []; wakeApp(item, offset); return; }
         throw error;
       }
     }

@@ -162,3 +162,48 @@ test('Spotify waits for a device Spotify has only just met, and says why when th
   await assert.rejects(spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1' }), /Open the Spotify app/);
   await spotify.disconnect();
 });
+
+test('On a phone, Spotify opens the app when it is asleep and plays there once the person is back', async () => {
+  const saved = { navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), window: globalThis.window, document: globalThis.document };
+  const handlers = [];
+  const doc = { visibilityState: 'hidden', addEventListener: (type, fn) => { if (type === 'visibilitychange') handlers.push(fn); } };
+  const win = { location: { href: 'http://localhost/#music' } };
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 }, configurable: true });
+  globalThis.window = win; globalThis.document = doc;
+  try {
+    const { createSpotify } = await import('../../js/lib/music/spotify.js');
+    const { writeStored } = await import('../../js/lib/music/util.js');
+    writeStored('spotify', { access_token: 'tok', refresh_token: 'r', expires_at: Date.now() + 3_600_000 });
+    let devices = [];
+    const played = [];
+    const fetcher = async (url) => {
+      const u = new URL(url);
+      if (u.pathname === '/v1/me/player/devices') return Response.json({ devices });
+      if (u.pathname === '/v1/me/player/play') { played.push(u.searchParams.get('device_id')); return new Response(null, { status: 204 }); }
+      if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null });
+      return Response.json({});
+    };
+    const spotify = createSpotify({ getConfig: async () => ({ spotify: { clientId: 'c'.repeat(32) } }), fetcher });
+    await spotify.prepare();
+    // Nothing awake: the tap opens the Spotify app on the song, and nothing is sent yet.
+    await spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1', title: 'Song' });
+    assert.equal(win.location.href, 'spotify:track:1');
+    assert.equal(played.length, 0);
+    // Back in Toolbox with the app awake: the song starts on the phone.
+    devices = [{ id: 'my-phone', type: 'Smartphone', is_active: false }];
+    doc.visibilityState = 'visible';
+    handlers.forEach((fn) => fn());
+    for (let i = 0; i < 50 && !played.length; i++) await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(played, ['my-phone']);
+    assert.equal(spotify.state().playing, true);
+    // Awake from now on: the next tap plays straight away.
+    await spotify.play({ provider: 'spotify', kind: 'track', id: '2', uri: 'spotify:track:2' });
+    assert.deepEqual(played, ['my-phone', 'my-phone']);
+    await spotify.disconnect();
+  } finally {
+    if (saved.navigator) Object.defineProperty(globalThis, 'navigator', saved.navigator); else delete globalThis.navigator;
+    globalThis.window = saved.window; globalThis.document = saved.document;
+    if (saved.window === undefined) delete globalThis.window;
+    if (saved.document === undefined) delete globalThis.document;
+  }
+});

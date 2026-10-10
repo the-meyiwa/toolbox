@@ -1,7 +1,9 @@
 import { renderMath } from './lib/math-renderer.js';
 
 export function copyText(text, btn) {
-  navigator.clipboard.writeText(text).then(() => {
+  // The button is optional: menus and shortcuts copy without one (and say so themselves).
+  const done = () => {
+    if (!btn?.classList) return;
     const prev = btn.textContent;
     btn.textContent = 'Copied';
     btn.classList.add('copied');
@@ -9,24 +11,22 @@ export function copyText(text, btn) {
       btn.textContent = prev;
       btn.classList.remove('copied');
     }, 1200);
-  }).catch(() => {
-    // Fallback for older browsers
+  };
+  const value = String(text ?? '');
+  const fallback = () => {
+    // Older browsers, or a page without clipboard permission
     const ta = document.createElement('textarea');
-    ta.value = text;
+    ta.value = value;
     ta.style.position = 'fixed';
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand('copy');
+    try { document.execCommand('copy'); } catch { /* nothing more to try */ }
     document.body.removeChild(ta);
-    const prev = btn.textContent;
-    btn.textContent = 'Copied';
-    btn.classList.add('copied');
-    setTimeout(() => {
-      btn.textContent = prev;
-      btn.classList.remove('copied');
-    }, 1200);
-  });
+    done();
+  };
+  if (!navigator.clipboard?.writeText) { fallback(); return Promise.resolve(); }
+  return navigator.clipboard.writeText(value).then(done, fallback);
 }
 
 const ENTITY_MAP = {
