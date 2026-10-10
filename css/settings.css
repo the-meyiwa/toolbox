@@ -365,3 +365,11 @@ label.stg-row:hover, .stg-row-link:hover { background: color-mix(in srgb, var(--
 .stg-sound-pick { display: inline-flex; align-items: center; gap: 8px; }
 .stg-sound-pick .stg-select { min-width: 150px; }
 .stg-sound-custom[hidden] { display: none; }
+
+/* Passkeys page */
+.stg-passkey-note { margin: 10px 4px 0; font-size: 13px; line-height: 1.45; }
+.stg-passkey-note.is-good { color: var(--text-2); }
+.stg-passkey-note.is-bad { color: #b42318; }
+[data-theme="dark"] .stg-passkey-note.is-bad { color: #ff8a80; }
+.stg-hero-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--surface-2); color: var(--text); }
+#btn-create-passkey[disabled] { opacity: .55; cursor: not-allowed; }

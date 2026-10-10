@@ -19,7 +19,7 @@ import { tbAlert } from './dialog.js';
 
 import { THEMES, getStoredTheme, applyTheme } from './theme.js';
 import { QuotaManager } from './quota-manager.js';
-import { getCurrentUser, updateUserProfile, persistUserProfile, claimUsername, getUsernameChangeStatus, signOut, MADSELKIE_EMAILS } from './supabase.js';
+import { getCurrentUser, updateUserProfile, persistUserProfile, claimUsername, getUsernameChangeStatus, signOut, MADSELKIE_EMAILS, isPasskeySupported, getRegisteredPasskeys, registerPasskey, removeRegisteredPasskey } from './supabase.js';
 import { getSettings, updateSettings, exportSettings, importSettings } from './settings.js';
 import { PROFILE_PICTURES, getProfilePictureSrc, getUserAvatarHtml, warmProfilePictures } from './profile-pictures.js';
 import { personaChoices as PERSONA_CHOICES } from './assistant/personas.js';
@@ -55,6 +55,8 @@ const ICONS = {
   tools: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
   assistant: '<path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z"/><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+  passkeys: '<circle cx="8" cy="8" r="4"/><path d="M2.5 20a5.5 5.5 0 0 1 9-4.2"/><path d="M15.5 13.5a2.5 2.5 0 1 1 3.5 2.3V18l1 1-1 1v1.5l-1.5 1-1-1v-4.7a2.5 2.5 0 0 1-1-2.3z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   music: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
   support: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
@@ -72,6 +74,7 @@ const icon = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" heig
 
 const PAGES = [
   { id: 'profile', title: 'Profile', hint: 'Your name, @username and avatar', group: 'Account' },
+  { id: 'passkeys', title: 'Passkeys', hint: 'Sign in with your face, fingerprint or device PIN', group: 'Account' },
   { id: 'appearance', title: 'Appearance', hint: 'Light, dark or match your device', group: 'Personalise' },
   { id: 'general', title: 'General', hint: 'Units, editor, feedback and backups', group: 'Personalise' },
   { id: 'notifications', title: 'Notifications', hint: 'Alerts, sounds and badges', group: 'Personalise' },
@@ -188,6 +191,7 @@ function createModal() {
             <div id="tool-settings-container"></div>
           </div>
           <div class="stg-page" data-settings-panel="assistant" hidden><div id="ai-settings-container"></div><div id="ai-memory-container" class="stg-memory"></div></div>
+          <div class="stg-page" data-settings-panel="passkeys" hidden><div id="passkeys-settings-container"></div></div>
           <div class="stg-page" data-settings-panel="mail" hidden>${section('', '', '<div id="mail-settings-container"></div>')}</div>
           <div class="stg-page" data-settings-panel="music" hidden>${section('', '', '<div id="music-settings-container"></div>')}</div>
           <div class="stg-page" data-settings-panel="support" hidden><div id="contribution-settings-container" class="stg-support"></div></div>
@@ -845,6 +849,58 @@ function updateThemeList() {
   });
 }
 
+/* ---------------- passkeys ---------------- */
+
+const deviceLabel = () => {
+  const ua = navigator.userAgent || '';
+  const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'This device';
+  const app = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return app ? `${os} · ${app}` : os;
+};
+const when = (t) => (t ? new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+
+function renderPasskeySettings(message = '', tone = '') {
+  const container = modalEl?.querySelector('#passkeys-settings-container');
+  if (!container) return;
+  const user = getCurrentUser();
+  if (!user) {
+    container.innerHTML = `<div class="stg-hero"><span class="stg-hero-avatar stg-hero-icon">${icon('passkeys', 30)}</span><h3>Passkeys</h3>
+      <p>Sign in once with your password, then create a passkey: after that your face, fingerprint or device PIN signs you in.</p>
+      <button type="button" class="btn btn-primary" id="btn-passkey-signin">Sign in</button></div>`;
+    container.querySelector('#btn-passkey-signin')?.addEventListener('click', () => { closeSettings(); openAccountModal(); });
+    return;
+  }
+  const supported = isPasskeySupported();
+  const keys = getRegisteredPasskeys(user).sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  container.innerHTML = `
+    <p class="stg-lede">A passkey signs you in with your face, fingerprint or device PIN instead of a password. It stays on this device, protected by its lock; nothing secret is sent to Toolbox. Create one on each device you use.</p>
+    ${section('', '', `<div class="stg-card">
+      <button type="button" class="stg-row stg-row-link" id="btn-create-passkey" ${supported ? '' : 'disabled aria-disabled="true"'}>
+        <span class="stg-row-copy"><span class="stg-row-title">Create a passkey</span><span class="stg-row-hint">${supported ? `For ${escapeHtml(user.email || 'this account')} on ${escapeHtml(deviceLabel())}` : 'This browser cannot create passkeys. Try Safari, Chrome or Edge on a device with a screen lock.'}</span></span>
+        <span class="stg-row-control">${icon('plus', 17)}</span></button>
+    </div>`)}
+    ${message ? `<p class="stg-passkey-note ${tone === 'bad' ? 'is-bad' : 'is-good'}" role="status">${escapeHtml(message)}</p>` : '<p class="stg-passkey-note" role="status" hidden></p>'}
+    ${section('On this device', '', keys.length ? `<div class="stg-card">${keys.map((k) => `
+      <div class="stg-row">
+        <span class="stg-row-copy"><span class="stg-row-title">${escapeHtml(k.name || k.deviceName || 'Passkey')}</span><span class="stg-row-hint">Added ${escapeHtml(when(k.createdAt))}${k.lastUsedAt ? ` · last used ${escapeHtml(when(k.lastUsedAt))}` : ''}</span></span>
+        <span class="stg-row-control"><button type="button" class="stg-icon-btn" data-remove-passkey="${escapeHtml(k.id)}" aria-label="Remove passkey ${escapeHtml(k.name || '')}" title="Remove">${icon('trash', 17)}</button></span>
+      </div>`).join('')}</div>` : '<div class="stg-card"><div class="stg-row"><span class="stg-row-copy"><span class="stg-row-title">No passkeys yet</span><span class="stg-row-hint">Create one above, then choose Continue with Passkey when you sign in.</span></span></div></div>')}`;
+  container.querySelector('#btn-create-passkey')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    btn.querySelector('.stg-row-title').textContent = 'Follow your device\'s prompt…';
+    const result = await registerPasskey(user, deviceLabel());
+    if (result.success) { flashSaved(); renderPasskeySettings('Passkey created. Next time, choose Continue with Passkey to sign in.', 'good'); }
+    else renderPasskeySettings(result.error || 'The passkey was not created.', 'bad');
+  });
+  container.querySelectorAll('[data-remove-passkey]').forEach((b) => b.addEventListener('click', async () => {
+    const { tbConfirm } = await import('./dialog.js');
+    if (!(await tbConfirm('Remove this passkey? You can still sign in with your password, and create a new passkey any time.', { title: 'Remove passkey', confirmText: 'Remove', destructive: true }))) return;
+    const result = await removeRegisteredPasskey(user, b.dataset.removePasskey);
+    renderPasskeySettings(result?.success === false ? (result.error || 'Could not remove the passkey.') : 'Passkey removed.', result?.success === false ? 'bad' : 'good');
+  }));
+}
+
 function renderMailSettings() {
   const container = modalEl?.querySelector('#mail-settings-container');
   if (!container) return;
@@ -948,6 +1004,7 @@ export function openSettings(targetSection = null) {
   renderStorageSettings();
   renderMailSettings();
   renderMusicSettings();
+  renderPasskeySettings();
   renderNotificationSettings();
   renderContributionSettings(modalEl.querySelector('#contribution-settings-container'), () => { closeSettings(); openAccountModal(); });
   paintSupporterProfile();
