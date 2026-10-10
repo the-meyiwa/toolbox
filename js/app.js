@@ -939,6 +939,7 @@ function runSearch() {
 installPalette();
 import('./lib/music/popup.js').then(m => m.installMusicShortcut()).catch(() => {});
 import('./lib/glass-contrast.js').then(m => m.installGlassContrast()).catch(() => {});
+import('./lib/app-update.js').then(m => m.installAppUpdate()).catch(() => {});
 import('./lib/quickstart/guide.js').then(m => { m.installQuickStart(); m.showQuickStartAtLaunch(); }).catch(() => {});
 
 document.addEventListener('keydown', (e) => {

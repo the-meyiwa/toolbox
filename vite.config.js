@@ -1,14 +1,18 @@
 import { defineConfig, loadEnv } from 'vite';
 import { handleApiRequest } from './server-handler.js';
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   for (const [k, v] of Object.entries(env)) {
     if (!process.env[k]) process.env[k] = v;
   }
 
+  // Each build's id: baked into the app and published at /version.json, so an open app can tell a new deploy is live.
+  const build = command === 'build' ? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}` : '';
+
   return {
     root: '.',
+    define: { __TOOLBOX_BUILD__: JSON.stringify(build) },
     // ffmpeg.wasm starts its worker from its own package URL; pre-bundling breaks that.
     optimizeDeps: { exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'] },
     // Bundled workers are module workers ({ type: 'module' }); Swift's loads its parser on demand.
@@ -19,6 +23,13 @@ export default defineConfig(({ mode }) => {
       fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.toolbox-mail*.json', '**/.workspaces/**'] },
     },
     plugins: [
+      {
+        name: 'toolbox-version',
+        apply: 'build',
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) });
+        }
+      },
       {
         name: 'toolbox-api-middleware',
         configureServer(server) {

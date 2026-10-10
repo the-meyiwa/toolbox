@@ -1,0 +1,37 @@
+/* "Update Toolbox": a card that waits until it is answered (js/lib/app-update.js). */
+.tb-update {
+  position: fixed; z-index: 100000;
+  left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex; align-items: center; gap: 12px;
+  width: max-content; max-width: calc(100vw - 32px);
+  padding: 10px 10px 10px 16px;
+  background: var(--ink); color: var(--text-inverse);
+  border-radius: 18px; box-shadow: var(--shadow-3);
+  animation: tb-update-in 420ms cubic-bezier(.32, .72, 0, 1) both;
+}
+.tb-update.is-leaving { animation: tb-update-out 220ms cubic-bezier(.32, .72, 0, 1) forwards; }
+.tb-update-icon { width: 20px; height: 20px; flex-shrink: 0; }
+.tb-update-text { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
+.tb-update-text strong { font-size: 14px; font-weight: 600; }
+.tb-update-text span { font-size: 13px; opacity: .72; }
+.tb-update-go {
+  margin-left: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 12px;
+  background: var(--text-inverse); color: var(--ink);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.tb-update-go:disabled { opacity: .7; cursor: default; }
+.tb-update-later {
+  display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 12px;
+  background: transparent; color: inherit; opacity: .7; cursor: pointer;
+}
+.tb-update-later svg { width: 18px; height: 18px; }
+.tb-update-later:hover, .tb-update-later:focus-visible { opacity: 1; background: color-mix(in srgb, var(--text-inverse) 12%, transparent); }
+@keyframes tb-update-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes tb-update-out { to { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 768px) {
+  /* Above the phone tab bar. */
+  .tb-update { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
+  .tb-update-text { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .tb-update, .tb-update.is-leaving { animation-duration: 1ms; } }

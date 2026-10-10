@@ -55,6 +55,7 @@
 @import url("./video-editor.css");
 @import url("./quickstart.css");
 @import url("./glass-contrast.css");
+@import url("./app-update.css");
 
 .messages-typing { display: flex; align-items: center; gap: 8px; padding: 4px 16px 12px; color: var(--text-secondary); font-size: 0.8rem; }
 .messages-typing[hidden] { display: none !important; }
