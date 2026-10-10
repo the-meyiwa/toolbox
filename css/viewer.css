@@ -686,16 +686,16 @@ html.fv-assistant .asp.is-open { transform: none; }
   background: var(--menu-glass, var(--overlay));
   -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 10px 28px rgba(0, 0, 0, .18);
-  animation: mini-fab-in 220ms cubic-bezier(.34, 1.56, .64, 1) both;
+  animation: mini-fab-in 260ms cubic-bezier(.32, .72, 0, 1) both;
 }
 .mini-ast-fab svg { width: 20px; height: 20px; }
 .mini-ast-fab::before { content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316); filter: blur(5px); opacity: .45; }
 .mini-ast.is-busy .mini-ast-fab::before { opacity: .8; animation: mini-spin 2s linear infinite; }
-.mini-ast-fab:hover { transform: scale(1.05); }
-.mini-ast-fab:active { transform: scale(.94); }
-.mini-ast-fab-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px var(--surface); opacity: 0; transform: scale(.4); transition: opacity 160ms ease, transform 200ms cubic-bezier(.34, 1.56, .64, 1); }
+.mini-ast-fab { transition: opacity 160ms ease; }
+.mini-ast-fab:active { opacity: .8; }
+.mini-ast-fab-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px var(--surface); opacity: 0; transform: scale(.6); transition: opacity 180ms ease, transform 240ms cubic-bezier(.32, .72, 0, 1); }
 .mini-ast.has-unread .mini-ast-fab-dot { opacity: 1; transform: none; }
-@keyframes mini-fab-in { from { opacity: 0; transform: scale(.6); } }
+@keyframes mini-fab-in { from { opacity: 0; transform: translateY(8px); } }
 @media (max-width: 768px) {
   .mini-ast.is-collapsed { left: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); }
   .fv:not([data-kind="image"]):not([data-kind="pdf"]) .mini-ast.is-collapsed { bottom: calc(16px + env(safe-area-inset-bottom)); }
@@ -716,22 +716,42 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast.is-open:not(.is-collapsed) .mini-ast-bar::before { animation: mini-spin 1.6s linear, mini-glow-in 1.6s ease-out; }
 .mini-ast:has(.mini-ast-thinking) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
 /* Earlier answers settle back as a new one arrives. */
-.mini-ast-turn { transform-origin: 50% 100%; transition: opacity 320ms ease, background-color 320ms ease, box-shadow 320ms ease, transform 420ms cubic-bezier(.22, 1, .36, 1); }
-.mini-ast-turn.is-past { transform: scale(.975); }
-.mini-ast-card.is-browsing .mini-ast-turn.is-past { transform: none; }
+.mini-ast-turn { transition: opacity 360ms cubic-bezier(.32, .72, 0, 1), background-color 360ms ease, box-shadow 360ms ease; }
 /* Small things answer the hand. */
 .mini-ast-send { transition: transform 140ms ease, background-color 140ms ease; }
-.mini-ast-send:hover { transform: scale(1.06); }
-.mini-ast-send:active { transform: scale(.9); }
+.mini-ast-send:active { opacity: .82; }
 .mini-ast-more { transition: background-color 160ms ease, color 160ms ease, transform 140ms ease; }
-.mini-ast-more:active { transform: scale(.96); }
-.mini-ast-more.is-suggested { animation: mini-nudge 2.6s ease-in-out 600ms 2; }
-@keyframes mini-nudge { 0%, 70%, 100% { transform: none; } 78% { transform: translateX(3px); } 86% { transform: translateX(-2px); } 92% { transform: translateX(1px); } }
+.mini-ast-more:active { opacity: .8; }
 .mini-ast.has-unread .mini-ast-fab-dot { animation: mini-dot-pulse 1.8s ease-out infinite; }
 @keyframes mini-dot-pulse { 0% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px rgba(37, 99, 235, .55); } 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 10px rgba(37, 99, 235, 0); } }
 .mini-ast-thinking .ast-shimmer { animation-duration: 1.8s; }
 @media (prefers-reduced-motion: reduce) {
-  .mini-ast.is-open .mini-ast-bar::before, .mini-ast-more.is-suggested, .mini-ast.has-unread .mini-ast-fab-dot { animation: none; }
+  .mini-ast.is-open .mini-ast-bar::before, .mini-ast.has-unread .mini-ast-fab-dot { animation: none; }
   .mini-ast-turn, .mini-ast-send, .mini-ast-more { transition: none; }
-  .mini-ast-turn.is-past { transform: none; }
 }
+
+/* ---------- 120 fps: everything that moves here is transform or opacity ----------
+   The ribbon of colour is a conic gradient that turns (transform: rotate), inside a blurred,
+   rounded window that only fades; nothing is repainted per frame. The list does not animate
+   its height (that is layout every frame): the cards slide instead. */
+.mini-ast-bar::before, .mini-ast-fab::before { content: none !important; animation: none !important; }
+.mini-ast-log, .mini-ast-log.has-past { transition: none !important; }
+.mini-ast-glow {
+  position: absolute; inset: -2px; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none;
+  opacity: 0; filter: blur(6px); transition: opacity 280ms cubic-bezier(.32, .72, 0, 1);
+}
+.mini-ast-glow > i {
+  position: absolute; left: 50%; top: 50%; width: 140%; aspect-ratio: 1;
+  background: conic-gradient(#f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316);
+  transform: translate(-50%, -50%); will-change: transform;
+  animation: mini-turn 2.4s linear infinite paused;
+}
+@keyframes mini-turn { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+.mini-ast.is-thinking .mini-ast-bar .mini-ast-glow { opacity: .55; }
+.mini-ast.is-greeting:not(.is-collapsed) .mini-ast-bar .mini-ast-glow { animation: mini-glow-in 1.4s cubic-bezier(.32, .72, 0, 1); }
+.mini-ast.is-thinking .mini-ast-bar .mini-ast-glow > i, .mini-ast.is-greeting .mini-ast-bar .mini-ast-glow > i { animation-play-state: running; }
+.mini-ast-fab .mini-ast-glow { inset: -2px; border-radius: 50%; opacity: .45; filter: blur(5px); }
+.mini-ast-fab .mini-ast-glow > i { width: 160%; }
+.mini-ast.is-busy .mini-ast-fab .mini-ast-glow { opacity: .8; }
+.mini-ast.is-busy .mini-ast-fab .mini-ast-glow > i { animation-play-state: running; animation-duration: 2s; }
+@media (prefers-reduced-motion: reduce) { .mini-ast-glow > i { animation: none !important; } .mini-ast.is-greeting .mini-ast-bar .mini-ast-glow { animation: none; } }

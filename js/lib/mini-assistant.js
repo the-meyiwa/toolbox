@@ -38,24 +38,21 @@ export function wantsFullChat(question = '', answer = '', turns = 1) {
 // The full Assistant's thinking mark and line, so both read as the same Assistant.
 const THINKING = '<span class="mini-ast-thinking" role="status" aria-label="Thinking"><span class="ast-glyph" aria-hidden="true"><i class="ast-glyph-core"></i><i class="ast-glyph-ring r1"><b></b><b></b><b></b></i><i class="ast-glyph-ring r2"><b></b></i></span><span class="ast-shimmer">Thinking</span></span>';
 
-/* Motion: springs for arriving, quick eases for leaving; nothing moves for reduced motion. */
+/* Motion: smooth slides in and out (no bounce, no overshoot); nothing moves for reduced motion. */
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SPRING = 'cubic-bezier(.34, 1.36, .64, 1)';
+// Apple's own ease-out: quick to start, a long, smooth settle, never past the mark.
+const SPRING = 'cubic-bezier(.32, .72, 0, 1)';
 const EASE_OUT = 'cubic-bezier(.22, 1, .36, 1)';
 function play(node, frames, options) {
   if (!node?.animate || calm()) return null;
   try { return node.animate(frames, { fill: 'none', ...options }); } catch { return null; }
 }
-/* The bar closing into a circle where the corner button sits (and opening back out of it):
-   a clip-path closes it to a round button-sized hole while it travels, so nothing stretches. */
-function circleFrames(bar, fab) {
-  const b = bar.getBoundingClientRect(), f = fab;
-  const size = f.width, x = (b.width - size) / 2, y = (b.height - size) / 2;
-  const dx = (f.left + f.width / 2) - (b.left + b.width / 2), dy = (f.top + f.height / 2) - (b.top + b.height / 2);
-  return [
-    { clipPath: `inset(0px 0px 0px 0px round ${b.height / 2}px)`, transform: 'none' },
-    { clipPath: `inset(${y}px ${x}px ${y}px ${x}px round ${size / 2}px)`, transform: `translate(${dx}px, ${dy}px)` },
-  ];
+/* The bar gathers into the corner button (and comes back out of it) with transform and opacity
+   only, so the move stays on the compositor: it glides toward the button while it shrinks. */
+function towardFab(bar, fab) {
+  const b = bar.getBoundingClientRect();
+  const dx = (fab.left + fab.width / 2) - (b.left + b.width / 2), dy = (fab.top + fab.height / 2) - (b.top + b.height / 2);
+  return [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.3)`, opacity: 0 }];
 }
 /** Where the corner button will sit, measured without showing it. */
 function fabRect(el) {
@@ -89,18 +86,20 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       </div>
     </div>
     <form class="mini-ast-bar">
+      <span class="mini-ast-glow" aria-hidden="true"><i></i></span>
       <span class="mini-ast-mark" aria-hidden="true">${icon('sparkle')}</span>
       <input type="text" name="q" autocomplete="off" spellcheck="true" enterkeyhint="send" aria-label="Ask about this file" placeholder="${esc(placeholder)}">
       <button type="submit" class="mini-ast-send" aria-label="Ask" title="Ask (Enter)">${icon('arrow-up')}</button>
       <button type="button" class="mini-ast-x" data-close aria-label="Close" title="Close (Esc)">${icon('x')}</button>
     </form>
-    <button type="button" class="mini-ast-fab" data-expand aria-label="Ask Assistant" title="Ask Assistant (Ctrl+K)">${icon('sparkle')}<i class="mini-ast-fab-dot" aria-hidden="true"></i></button>`;
+    <button type="button" class="mini-ast-fab" data-expand aria-label="Ask Assistant" title="Ask Assistant (Ctrl+K)"><span class="mini-ast-glow" aria-hidden="true"><i></i></span>${icon('sparkle')}<i class="mini-ast-fab-dot" aria-hidden="true"></i></button>`;
   host.appendChild(el);
   requestAnimationFrame(() => {
     el.classList.add('is-open');
-    play(el.querySelector('.mini-ast-bar'), [{ opacity: 0, transform: 'translateY(22px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 460, easing: SPRING });
+    if (!calm()) { el.classList.add('is-greeting'); setTimeout(() => el.classList.remove('is-greeting'), 1500); }
+    play(el.querySelector('.mini-ast-bar'), [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: SPRING });
     // The talk kept from before comes up behind it, a beat later.
-    log.querySelectorAll('.mini-ast-turn').forEach((t, i, all) => play(t, [{ opacity: 0, transform: 'translateY(16px) scale(.97)' }, { opacity: getComputedStyle(t).opacity, transform: 'none' }], { duration: 420, delay: 80 + (all.length - 1 - i) * 40, easing: SPRING, fill: 'backwards' }));
+    log.querySelectorAll('.mini-ast-turn').forEach((t, i, all) => play(t, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: getComputedStyle(t).opacity, transform: 'none' }], { duration: 420, delay: 60 + (all.length - 1 - i) * 40, easing: SPRING, fill: 'backwards' }));
   });
 
   const input = el.querySelector('input');
@@ -166,11 +165,12 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     const turn = { q: question, a: '' };
     turns.push(turn);
     log.insertAdjacentHTML('beforeend', turnHtml(turn));
-    play(log.lastElementChild, [{ opacity: 0, transform: 'translateY(26px) scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 480, easing: SPRING });
+    play(log.lastElementChild, [{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 440, easing: SPRING });
     const sendBtn = el.querySelector('.mini-ast-send svg');
-    play(sendBtn, [{ transform: 'none' }, { transform: 'translateY(-9px)', opacity: 0, offset: 0.45 }, { transform: 'translateY(9px)', opacity: 0, offset: 0.46 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: EASE_OUT });
+    play(sendBtn, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-6px)', opacity: 0, offset: 0.5 }, { transform: 'translateY(6px)', opacity: 0, offset: 0.501 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.32, .72, 0, 1)' });
     const aEl = log.lastElementChild.querySelector('.mini-ast-a');
     aEl.innerHTML = THINKING;
+    el.classList.add('is-thinking');
     markPast();
     toBottom();
     hint.hidden = true;
@@ -189,7 +189,7 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       let text = '';
       // The thinking line stays until the first words arrive (the model may think a while first).
       let started = false;
-      await readTurn(res, { signal, onText: (t) => { if (!started) { started = true; resetStreaming(aEl); aEl.innerHTML = ''; play(aEl, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE_OUT }); } text += t; renderStreamingInto(aEl, text.replace(MORE, '')); if (!card.classList.contains('is-browsing')) toBottom(); }, onThinking: () => {}, onProvider: () => {} });
+      await readTurn(res, { signal, onText: (t) => { if (!started) { started = true; el.classList.remove('is-thinking'); resetStreaming(aEl); aEl.innerHTML = ''; play(aEl, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: EASE_OUT }); } text += t; renderStreamingInto(aEl, text.replace(MORE, '')); if (!card.classList.contains('is-browsing')) toBottom(); }, onThinking: () => {}, onProvider: () => {} });
       if (signal.aborted) { dropUnanswered(turn); return; }
       if (!started) aEl.innerHTML = '';
       lastA = cleanReplyText ? cleanReplyText(text.replace(MORE, '')).trim() : text.replace(MORE, '').trim();
@@ -211,7 +211,7 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       moreBtn.classList.add('is-suggested');
     } finally {
       if (ctrl?.signal === signal) ctrl = null;
-      el.classList.remove('is-busy');
+      el.classList.remove('is-busy', 'is-thinking');
       if (!collapsed) input.focus({ preventScroll: true });
     }
   }
@@ -233,11 +233,11 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     const done = () => {
       if (!collapsed) return;
       el.classList.add('is-collapsed');
-      play(el.querySelector('.mini-ast-fab'), [{ transform: 'scale(.86)' }, { transform: 'none' }], { duration: 320, easing: SPRING });
+      play(el.querySelector('.mini-ast-fab'), [{ opacity: 0.6 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
     };
     // The box closes into a circle and travels to its corner; the cards above fade as it goes.
-    const run = play(bar, circleFrames(bar, fabRect(el)), { duration: 340, easing: EASE_OUT, fill: 'forwards' });
-    log.querySelectorAll('.mini-ast-turn').forEach((t) => play(t, [{ opacity: getComputedStyle(t).opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(12px) scale(.96)' }], { duration: 220, easing: 'ease-in', fill: 'forwards' }));
+    const run = play(bar, towardFab(bar, fabRect(el)), { duration: 360, easing: SPRING, fill: 'forwards' });
+    log.querySelectorAll('.mini-ast-turn').forEach((t) => play(t, [{ opacity: getComputedStyle(t).opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }));
     if (run) run.finished.then(() => { done(); el.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }).catch(done);
     else done();
     el.classList.toggle('is-busy', !!ctrl);
@@ -252,9 +252,9 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     el.classList.remove('is-collapsed', 'is-busy', 'has-unread');
     // And opens back out of it.
     const bar = el.querySelector('.mini-ast-bar');
-    play(bar, circleFrames(bar, from).reverse(), { duration: 420, easing: SPRING });
+    play(bar, towardFab(bar, from).reverse(), { duration: 420, easing: SPRING });
     const turnsNow = [...log.querySelectorAll('.mini-ast-turn')];
-    turnsNow.forEach((t, i) => play(t, [{ opacity: 0, transform: 'translateY(18px) scale(.96)' }, { opacity: getComputedStyle(t).opacity, transform: 'none' }], { duration: 420, delay: 70 + (turnsNow.length - 1 - i) * 45, easing: SPRING, fill: 'backwards' }));
+    turnsNow.forEach((t, i) => play(t, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: getComputedStyle(t).opacity, transform: 'none' }], { duration: 420, delay: 60 + (turnsNow.length - 1 - i) * 40, easing: SPRING, fill: 'backwards' }));
     handle.onCollapse?.(false);
     requestAnimationFrame(() => { if (!card.hidden) toBottom(); input.focus({ preventScroll: true }); });
   }
@@ -276,8 +276,8 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     el.classList.remove('is-open');
     el.classList.add('is-leaving');
     const away = calm() ? 0 : 200;
-    play(el.querySelector('.mini-ast-bar'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px) scale(.96)' }], { duration: away, easing: 'ease-in', fill: 'forwards' });
-    log.querySelectorAll('.mini-ast-turn').forEach((t) => play(t, [{ opacity: getComputedStyle(t).opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(10px) scale(.98)' }], { duration: away * 0.8, easing: 'ease-in', fill: 'forwards' }));
+    play(el.querySelector('.mini-ast-bar'), [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px)' }], { duration: away, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+    log.querySelectorAll('.mini-ast-turn').forEach((t) => play(t, [{ opacity: getComputedStyle(t).opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(12px)' }], { duration: away * 0.8, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }));
     setTimeout(() => el.remove(), away + 20);
     handle.onClose?.();
   }
