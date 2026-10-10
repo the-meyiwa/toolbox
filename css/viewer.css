@@ -461,11 +461,11 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast {
   position: absolute; left: 50%; bottom: 24px; z-index: 4; transform: translateX(-50%);
   width: min(600px, calc(100% - 48px)); display: flex; flex-direction: column; gap: 10px;
-  opacity: 0; transition: opacity 120ms linear;
+  opacity: 0;
 }
 .fv.has-panel .mini-ast, .fv:not(.no-details) .mini-ast { /* centred on the document, not the window */ }
 .mini-ast.is-open { opacity: 1; }
-.mini-ast.is-leaving { opacity: 0; pointer-events: none; }
+.mini-ast.is-leaving { pointer-events: none; }
 .mini-ast :is(.mini-ast-card, .mini-ast-bar) {
   background: var(--menu-glass, var(--overlay)); color: var(--text);
   -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
@@ -659,24 +659,21 @@ html.fv-assistant .asp.is-open { transform: none; }
    toward the top (an eased gradient, never a hard edge), and comes back
    in full when you scroll up to it.
    ========================================================================== */
-@property --mini-fade { syntax: '<length>'; inherits: false; initial-value: 0px; }
-.mini-ast-log, .mini-ast-log.has-past {
-  --mini-fade: 0px;
-  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.04) calc(var(--mini-fade) * .18), rgba(0,0,0,.16) calc(var(--mini-fade) * .36), rgba(0,0,0,.36) calc(var(--mini-fade) * .54), rgba(0,0,0,.62) calc(var(--mini-fade) * .72), rgba(0,0,0,.86) calc(var(--mini-fade) * .88), #000 var(--mini-fade));
-          mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,.04) calc(var(--mini-fade) * .18), rgba(0,0,0,.16) calc(var(--mini-fade) * .36), rgba(0,0,0,.36) calc(var(--mini-fade) * .54), rgba(0,0,0,.62) calc(var(--mini-fade) * .72), rgba(0,0,0,.86) calc(var(--mini-fade) * .88), #000 var(--mini-fade));
-  transition: height 240ms cubic-bezier(.22, 1, .36, 1), --mini-fade 320ms ease;
-}
-.mini-ast-log.has-past { --mini-fade: 64px; }
-.mini-ast-card.is-browsing .mini-ast-log { --mini-fade: 18px; }
-/* A past card is plain (no frosted glass, which cannot fade cleanly) and simply quieter. */
+/* No mask on the list itself: a mask on a parent stops the cards' frosted glass from seeing
+   what is behind them. The answer before the current one fades on its own card instead: an eased
+   gradient over the part of it that peeks out, so it melts away rather than being cut off. */
+.mini-ast-log, .mini-ast-log.has-past { -webkit-mask-image: none; mask-image: none; transition: height 240ms cubic-bezier(.22, 1, .36, 1); }
 .mini-ast-turn { transition: opacity 320ms ease, background-color 320ms ease, box-shadow 320ms ease; }
 .mini-ast-turn.is-past {
-  opacity: .62; filter: none;
+  opacity: .7; filter: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   box-shadow: 0 0 0 1px var(--menu-glass-line, var(--line));
+  --peek: 64px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) calc(100% - var(--peek)), rgba(0,0,0,.05) calc(100% - var(--peek) * .82), rgba(0,0,0,.18) calc(100% - var(--peek) * .64), rgba(0,0,0,.4) calc(100% - var(--peek) * .46), rgba(0,0,0,.66) calc(100% - var(--peek) * .28), rgba(0,0,0,.88) calc(100% - var(--peek) * .12), #000 100%);
+          mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) calc(100% - var(--peek)), rgba(0,0,0,.05) calc(100% - var(--peek) * .82), rgba(0,0,0,.18) calc(100% - var(--peek) * .64), rgba(0,0,0,.4) calc(100% - var(--peek) * .46), rgba(0,0,0,.66) calc(100% - var(--peek) * .28), rgba(0,0,0,.88) calc(100% - var(--peek) * .12), #000 100%);
 }
-.mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; background: var(--menu-glass, var(--overlay)); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; -webkit-mask-image: none; mask-image: none; background: color-mix(in srgb, var(--surface) 94%, transparent); }
 @media (prefers-reduced-motion: reduce) { .mini-ast-log, .mini-ast-turn { transition: none; } }
 
 /* Folded: a small glowing button in the bottom-left corner of the file. */
@@ -704,3 +701,37 @@ html.fv-assistant .asp.is-open { transform: none; }
   .fv:not([data-kind="image"]):not([data-kind="pdf"]) .mini-ast.is-collapsed { bottom: calc(16px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .mini-ast.is-collapsed .mini-ast-fab { animation: none; } .mini-ast.is-busy .mini-ast-fab::before { animation: none; } }
+
+/* The mini Assistant over any page (Ctrl/Cmd+K): fixed to the window, above the page and its bars. */
+.mini-ast.is-global { position: fixed; z-index: 1500; bottom: calc(24px + env(safe-area-inset-bottom)); }
+.mini-ast.is-global.is-collapsed { bottom: calc(24px + env(safe-area-inset-bottom)); }
+@media (max-width: 768px) {
+  /* Above the bottom navigation. */
+  .mini-ast.is-global, .mini-ast.is-global.is-collapsed { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- Mini Assistant motion (js/lib/mini-assistant.js drives the springs) ---------- */
+/* On opening, a ribbon of colour runs once round the box. */
+@keyframes mini-glow-in { 0% { opacity: 0; } 30% { opacity: .38; } 100% { opacity: 0; } }
+.mini-ast.is-open:not(.is-collapsed) .mini-ast-bar::before { animation: mini-spin 1.6s linear, mini-glow-in 1.6s ease-out; }
+.mini-ast:has(.mini-ast-thinking) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
+/* Earlier answers settle back as a new one arrives. */
+.mini-ast-turn { transform-origin: 50% 100%; transition: opacity 320ms ease, background-color 320ms ease, box-shadow 320ms ease, transform 420ms cubic-bezier(.22, 1, .36, 1); }
+.mini-ast-turn.is-past { transform: scale(.975); }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { transform: none; }
+/* Small things answer the hand. */
+.mini-ast-send { transition: transform 140ms ease, background-color 140ms ease; }
+.mini-ast-send:hover { transform: scale(1.06); }
+.mini-ast-send:active { transform: scale(.9); }
+.mini-ast-more { transition: background-color 160ms ease, color 160ms ease, transform 140ms ease; }
+.mini-ast-more:active { transform: scale(.96); }
+.mini-ast-more.is-suggested { animation: mini-nudge 2.6s ease-in-out 600ms 2; }
+@keyframes mini-nudge { 0%, 70%, 100% { transform: none; } 78% { transform: translateX(3px); } 86% { transform: translateX(-2px); } 92% { transform: translateX(1px); } }
+.mini-ast.has-unread .mini-ast-fab-dot { animation: mini-dot-pulse 1.8s ease-out infinite; }
+@keyframes mini-dot-pulse { 0% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px rgba(37, 99, 235, .55); } 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 10px rgba(37, 99, 235, 0); } }
+.mini-ast-thinking .ast-shimmer { animation-duration: 1.8s; }
+@media (prefers-reduced-motion: reduce) {
+  .mini-ast.is-open .mini-ast-bar::before, .mini-ast-more.is-suggested, .mini-ast.has-unread .mini-ast-fab-dot { animation: none; }
+  .mini-ast-turn, .mini-ast-send, .mini-ast-more { transition: none; }
+  .mini-ast-turn.is-past { transform: none; }
+}

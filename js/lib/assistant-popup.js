@@ -148,7 +148,17 @@ export function claimHandoff() {
   });
 }
 
-export async function openAssistant({ prompt = '', artifact = null, send = true, context = null, forcePopup = false, resumeLast = false } = {}) {
+/* Every "Ask Assistant" opens the small floating box (js/lib/assistant-mini.js); the full
+   Assistant pop-up below is for continuing in chat (full: true) and for resuming a chat. On the
+   Assistant's own page the question goes to the page. */
+export async function openAssistant(options = {}) {
+  const { full = false, resumeLast = false, artifact = null } = options;
+  if (full || resumeLast || onAssistantPage() || artifact?.from === 'chat-handoff') return openFullAssistant(options);
+  const { openMini } = await import('./assistant-mini.js');
+  return openMini({ prompt: options.prompt || '', send: options.send !== false, artifact, context: options.context ?? undefined });
+}
+
+export async function openFullAssistant({ prompt = '', artifact = null, send = true, context = null, forcePopup = false, resumeLast = false } = {}) {
   // Already on the Assistant page: hand the question to it.
   if (onAssistantPage()) {
     if (resumeLast) window.dispatchEvent(new CustomEvent('toolbox:assistant-resume-last'));
@@ -211,6 +221,8 @@ export function closeAssistant({ restoreFocus = true } = {}) {
   if (restoreFocus && lastFocus?.isConnected) lastFocus.focus?.({ preventScroll: true });
 }
 
-export function toggleAssistant() {
-  if (isAssistantOpen()) closeAssistant(); else openAssistant();
+export async function toggleAssistant() {
+  if (isAssistantOpen()) { closeAssistant(); return; }
+  const { toggleMini } = await import('./assistant-mini.js');
+  toggleMini();
 }

@@ -144,11 +144,21 @@ export function openRewrite(snapshot, action, tone = '') {
  * What you can do with selected text depends on where it is: editing actions only where the
  * text can be replaced, and inside the Assistant a quote into the reply instead of asking it.
  */
+function releaseSelection() {
+  try { window.getSelection()?.removeAllRanges(); } catch { /* none */ }
+  const active = document.activeElement;
+  if (active && active !== document.body && active.closest?.('[contenteditable="true"], textarea, input')) active.blur?.();
+  closeContextMenu({ instant: true });
+}
+
 export function textSelectionItems(snapshot) {
   const word = singleWord(snapshot.text);
   const assistantRoot = snapshot.target?.closest?.('.ast');
   const quoteIn = assistantRoot?.querySelector('.ast-input');
-  const ask = () => import('./assistant-popup.js').then(m => m.openAssistant({ prompt: `Help me with this selected text:\n\n${snapshot.text.slice(0, 20000)}`, send: false }));
+  // The small Assistant, with the selection as what it knows about.
+  // The selection is let go first: its bar must not come back over the Assistant, and on a phone
+  // the editor would otherwise keep the keyboard and the selection handles up underneath.
+  const ask = () => { releaseSelection(); return import('./assistant-mini.js').then(m => m.openMini({ context: { label: 'the selected text', summary: 'The text the person selected:', text: snapshot.text.slice(0, 20000) }, placeholder: 'Ask about the selection…' })); };
   const quote = () => {
     const lines = snapshot.text.trim().split('\n').slice(0, 20).map(l => `> ${l}`).join('\n');
     quoteIn.value = `${lines}\n\n${quoteIn.value}`.trimStart();
@@ -253,6 +263,10 @@ export function installTextActions() {
     }
     if (bar) lastBar = { rect: bar.getBoundingClientRect(), at: Date.now() };
   };
+  // Back, or any change of page, takes the selection bar with it.
+  const dropBar = () => { clearTimeout(timer); if (document.getElementById('toolbox-context-menu')?.classList.contains('tb-selection-menu')) closeContextMenu({ instant: true }); };
+  window.addEventListener('popstate', dropBar);
+  window.addEventListener('hashchange', dropBar);
   document.addEventListener('pointerdown', e => { pointerSelecting = !e.target.closest(MENUS); clearTimeout(timer); }, true);
   document.addEventListener('pointerup', e => { pointerSelecting = false; if (e.button !== 0 || e.target.closest(MENUS)) return; clearTimeout(timer); timer = setTimeout(() => openForSelection(e.target), 60); });
   document.addEventListener('keyup', e => {

@@ -35,9 +35,13 @@ function drop(entry) {
 export function pushBack(close) {
   const entry = { close, id: ++seq, inHistory: false };
   stack.push(entry);
-  if (canPush()) {
+  const push = () => {
+    if (!canPush() || !stack.includes(entry) || entry.inHistory) return;
     try { history.pushState({ ...(history.state || {}), tbOverlay: entry.id }, ''); entry.inHistory = true; } catch { /* sandboxed frame */ }
-  }
+  };
+  // Opened while another sheet's quiet Back is still in flight (one closed, the next opened from
+  // it): that Back would take this entry instead. Push once it has landed.
+  if (skipPops > 0) waiting.push(push); else push();
   return () => drop(entry);
 }
 

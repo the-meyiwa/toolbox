@@ -648,6 +648,8 @@ async function openTool(id, routeState = {}) {
   requestAnimationFrame(updateMobileNavIndicator);
 
   currentPage = 'tool';
+  document.body.classList.remove('on-home');
+  document.documentElement.classList.remove('page-snap-active');
   document.body.classList.add('in-tool');
   document.body.classList.remove('in-files');
   document.body.setAttribute('data-tool-id', id);
@@ -936,6 +938,7 @@ function runSearch() {
    Assistant over whatever is open (js/lib/assistant-shortcut.js). */
 installPalette();
 import('./lib/music/popup.js').then(m => m.installMusicShortcut()).catch(() => {});
+import('./lib/glass-contrast.js').then(m => m.installGlassContrast()).catch(() => {});
 import('./lib/quickstart/guide.js').then(m => { m.installQuickStart(); m.showQuickStartAtLaunch(); }).catch(() => {});
 
 document.addEventListener('keydown', (e) => {

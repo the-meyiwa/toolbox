@@ -85,7 +85,7 @@ function scene(id, ctx) {
         ${cursor('qs-cursor-learn')}
       </div>`;
     case 'keys':
-      return `<div class="qs-sc qs-sc-keys">${['/', 'Ctrl', 'K', '?', 'Space', 'A', 'E', 'I', '←', '→'].map((k, i) => `<kbd class="qs-key" style="--i:${i}">${esc(k)}</kbd>`).join('')}</div>`;
+      return `<div class="qs-sc qs-sc-keys">${['/', 'Ctrl', 'K', '?', 'Space', 'E', 'I', 'F', '←', '→'].map((k, i) => `<kbd class="qs-key" style="--i:${i}">${esc(k)}</kbd>`).join('')}</div>`;
     case 'ready':
       return `<div class="qs-sc qs-sc-ready"><svg class="qs-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>${Array.from({ length: 14 }, (_, i) => `<i class="qs-spark" style="--i:${i}"></i>`).join('')}</div>`;
     case 'examples':

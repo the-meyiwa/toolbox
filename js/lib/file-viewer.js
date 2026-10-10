@@ -150,8 +150,25 @@ export function viewKind(name = '', type = '') {
   if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus'].includes(ext) || /^audio\//.test(type)) return 'audio';
   if (['mp4', 'webm', 'mov', 'm4v'].includes(ext) || /^video\//.test(type)) return 'video';
   if (['zip', 'gz', 'tar', 'bz2', '7z', 'rar', 'woff', 'woff2', 'ttf', 'otf', 'exe', 'bin', 'dmg', 'iso'].includes(ext)) return 'binary';
-  if (/^text\//.test(type) || !ext || ['txt', 'log', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'py', 'c', 'h', 'cpp', 'cs', 'java', 'go', 'rs', 'php', 'rb', 'swift', 'kt', 'css', 'scss', 'sql', 'sh', 'bash', 'yml', 'yaml', 'toml', 'ini', 'xml', 'svg', 'env', 'gitignore'].includes(ext)) return 'text';
+  if (/^text\//.test(type) || !ext || ['txt', 'log', 'js', 'mjs', 'ts', 'tsx', 'jsx', 'py', 'c', 'h', 'cpp', 'cs', 'java', 'go', 'rs', 'php', 'rb', 'swift', 'kt', 'css', 'scss', 'sql', 'sh', 'bash', 'yml', 'yaml', 'toml', 'ini', 'xml', 'svg', 'env', 'gitignore',
+    'cjs', 'mts', 'cts', 'less', 'sass', 'vue', 'svelte', 'astro', 'lua', 'r', 'pl', 'pm', 'dart', 'scala', 'groovy', 'gradle', 'ps1', 'psm1', 'bat', 'cmd', 'zsh', 'fish',
+    'hpp', 'cc', 'cxx', 'm', 'mm', 'ex', 'exs', 'erl', 'hs', 'clj', 'elm', 'fs', 'jl', 'nim', 'zig', 'sol', 'graphql', 'gql', 'proto', 'tf', 'hcl', 'conf', 'cfg', 'properties',
+    'lock', 'editorconfig', 'npmrc', 'dockerignore', 'dockerfile', 'makefile', 'cmake', 'rst', 'tex', 'bib', 'srt', 'vtt', 'diff', 'patch', 'csv', 'tsv', 'jsonc', 'json5', 'ndjson', 'webmanifest'].includes(ext)) return 'text';
   return 'binary';
+}
+
+/* Files that are never text, whatever their bytes say first. */
+const KNOWN_BINARY = /\.(zip|gz|tgz|tar|bz2|xz|7z|rar|woff2?|ttf|otf|eot|exe|dll|so|dylib|bin|dmg|iso|img|apk|ipa|jar|class|wasm|o|a|db|sqlite|mp[34]|m4[av]|wav|flac|ogg|webm|mov|avi|mkv|png|jpe?g|gif|webp|bmp|ico|heic|avif|tiff?|psd|pdf|docx?|xlsx?|pptx?|od[tsp])$/i;
+
+/** True when the start of a file reads as UTF-8 text: no NUL bytes, valid UTF-8, almost no control characters. */
+async function looksLikeText(blob) {
+  const bytes = new Uint8Array(await blob.slice(0, 65536).arrayBuffer());
+  if (!bytes.length) return true;
+  let controls = 0;
+  for (const b of bytes) { if (b === 0) return false; if (b < 32 && b !== 9 && b !== 10 && b !== 13 && b !== 12) controls++; }
+  if (controls / bytes.length > 0.01) return false;
+  // stream: a character cut in two at the end of the sample is not an error.
+  try { new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: bytes.length === 65536 }); return true; } catch { return false; }
 }
 
 /** Which editor opens an office file. */
@@ -168,6 +185,8 @@ let current = null;
 export const isViewerOpen = () => !!current;
 
 export function closeFileViewer() { current?.close(); }
+/** Ctrl/Cmd+K while a file is open: the viewer's own small Assistant, which knows the file. */
+export function askInViewer() { current?.ask(); }
 
 export async function openFileViewer(ref, { list = null, index = -1, onClose = null, tool: startTool = null, batch = null } = {}) {
   if (!ref) return null;
@@ -259,7 +278,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
         { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => surface.downloadToOffline(view.ref) },
       ] },
-      { label: 'Ask Assistant', icon: icon('sparkle'), shortcut: 'A', action: () => askHere() },
+      { label: 'Ask Assistant', icon: icon('sparkle'), shortcut: 'Ctrl+K', action: () => askHere() },
       { label: 'Chat about it', icon: icon('message'), action: () => continueInChat() },
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
@@ -764,6 +783,14 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     },
     async binary(blob) {
       const { getFileTypeIcon } = await import('./file-icons.js');
+      // Plenty of files with unknown endings are just text (configs, scripts, logs): show them as text.
+      if (blob && !KNOWN_BINARY.test(view.ref.name || '') && await looksLikeText(blob)) {
+        view.kind = 'text';
+        root.dataset.kind = 'text';
+        await RENDER.text(blob);
+        paintChrome();
+        return;
+      }
       // An archive shows what is inside; any entry goes to the results to save or download.
       if (/\.(zip|tar|tgz|gz)$/i.test(view.ref.name || '') && blob) {
         try {
@@ -1259,7 +1286,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     root.classList.add('has-assistant');
     document.documentElement.classList.add('fv-assistant');
     const file = new File([view.blob], view.ref.name || 'file', { type: view.blob.type || mimeOf(view.ref.name) });
-    await openAssistant({ artifact: { from: 'ask-assistant', name: file.name, file, prompt: question }, send: !!question, forcePopup: true });
+    await openAssistant({ full: true, artifact: { from: 'ask-assistant', name: file.name, file, prompt: question }, send: !!question, forcePopup: true });
     requestAnimationFrame(() => { if (zoom === 'fit') applyZoom(); });
     // Follow the pop-up: when it closes, the document takes the room back.
     const watch = new MutationObserver(() => {
@@ -1362,7 +1389,6 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (k.toLowerCase() === 'e' && view.kind === 'office') { e.preventDefault(); e.stopPropagation(); startEditing({ focus: true }); }
     else if (k.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFullscreen(); }
     else if (k.toLowerCase() === 'i') { e.preventDefault(); e.stopPropagation(); toggleDetails(); }
-    else if (k.toLowerCase() === 'a') { e.preventDefault(); e.stopPropagation(); askHere(); }
   };
   document.addEventListener('keydown', keys, true);
   const onResize = () => { if (zoom === 'fit') applyZoom(); };
@@ -1401,7 +1427,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     return true;
   }
 
-  const handle = { close, root, get file() { return view.ref; }, show: (i) => show(i), openTool, startEditing, save };
+  const handle = { close, root, get file() { return view.ref; }, show: (i) => show(i), openTool, startEditing, save, ask: () => askHere() };
   current = handle;
   stage.focus({ preventScroll: true });
   await show(at, { force: true });

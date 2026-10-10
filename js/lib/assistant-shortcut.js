@@ -2,9 +2,10 @@ import { shouldInvokeAssistant } from './text-action-policy.js';
 import { installMobileShortcutHints } from './mobile-shortcut-hints.js';
 
 /* Assistant and Preferences keyboard shortcuts:
-   Ctrl/Cmd+K  everywhere, always a pop-up over the page, bringing what is open as context
-               (js/lib/assistant-context.js); pressed again, it closes. Not in Messages, which
-               has the Assistant in the chat: there it starts an @assistant question.
+   Ctrl/Cmd+K  everywhere, the small Assistant box over the page, knowing what is open
+               (js/lib/assistant-mini.js); pressed again, it closes. Its "Continue in chat"
+               opens the full Assistant. Not in Messages, which has the Assistant in the chat:
+               there it starts an @assistant question.
    Ctrl/Cmd+Shift+K resumes the last chat with current context; Playground opens Chat mode.
    Ctrl/Cmd+/ opens Preferences. Playground Ctrl/Cmd+K opens its Agent panel.
    Alt+X       the older shortcut, where no editor or dialog wants the key. */
@@ -64,14 +65,24 @@ async function toggleWithContext(resumeLast = false) {
   if (opening) return;
   opening = true;
   try {
+    // In the file viewer: its own small box, which knows the open file.
+    const viewer = await import('./file-viewer.js');
+    if (!resumeLast && viewer.isViewerOpen()) { viewer.askInViewer(); return; }
     const popup = await import('./assistant-popup.js');
-    if (popup.isAssistantOpen() && !resumeLast) { popup.closeAssistant(); return; }
-    // The module, the gateway and the context are fetched together, not one after another.
-    import('../tools/assistant.js').catch(() => {});
+    if (resumeLast) {
+      // Ctrl/Cmd+Shift+K: back into the last chat, in the full Assistant.
+      import('../tools/assistant.js').catch(() => {});
+      import('./model-gateway.js').then(m => m.warmGateway()).catch(() => {});
+      const { collectContext } = await import('./assistant-context.js');
+      const context = await collectContext().catch(() => null);
+      await popup.openFullAssistant({ context, send: false, forcePopup: true, resumeLast: true });
+      return;
+    }
+    // Everywhere else: the small box over the page (the full chat is one "Continue in chat" away).
+    if (popup.isAssistantOpen()) { popup.closeAssistant(); return; }
     import('./model-gateway.js').then(m => m.warmGateway()).catch(() => {});
-    const { collectContext } = await import('./assistant-context.js');
-    const context = await collectContext().catch(() => null);
-    await popup.openAssistant({ context, send: false, forcePopup: true, resumeLast });
+    const { toggleMini } = await import('./assistant-mini.js');
+    await toggleMini();
   } finally {
     opening = false;
   }
