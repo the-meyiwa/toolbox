@@ -1,3 +1,4 @@
+import { pushBack } from './back-stack.js';
 /* ============================================================
    TOOLBOX — Accessible Custom Dialog System
    Replaces browser-native alert(), confirm(), and prompt()
@@ -82,7 +83,12 @@ export function showDialog(options = {}) {
       backdrop.classList.add('is-open');
     });
 
+    let offBack = null;
+    let settled = false;
     const close = (result) => {
+      if (settled) return;
+      settled = true;
+      offBack?.(); offBack = null;
       window.removeEventListener('keydown', onKeyDown, true);
       backdrop.classList.remove('is-open');
       backdrop.classList.add('is-closing');
@@ -99,6 +105,8 @@ export function showDialog(options = {}) {
     };
 
     activeDialog = { backdrop, close };
+    // Back (the phone's button or gesture) answers the dialog the way Escape does: Cancel.
+    offBack = pushBack(() => { offBack = null; close(type === 'prompt' ? null : type === 'alert' ? true : false); });
 
     // Focus management
     if (type === 'prompt' && inputEl) {

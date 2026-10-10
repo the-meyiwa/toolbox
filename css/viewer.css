@@ -755,3 +755,7 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast.is-busy .mini-ast-fab .mini-ast-glow { opacity: .8; }
 .mini-ast.is-busy .mini-ast-fab .mini-ast-glow > i { animation-play-state: running; animation-duration: 2s; }
 @media (prefers-reduced-motion: reduce) { .mini-ast-glow > i { animation: none !important; } .mini-ast.is-greeting .mini-ast-bar .mini-ast-glow { animation: none; } }
+/* Inside a tool the bottom navigation is hidden, so the box sits at the bottom edge. */
+@media (max-width: 768px) {
+  body.in-tool .mini-ast.is-global, body.in-tool .mini-ast.is-global.is-collapsed { bottom: calc(12px + env(safe-area-inset-bottom)); }
+}

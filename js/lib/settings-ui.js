@@ -979,7 +979,15 @@ export function openSettings(targetSection = null) {
     if (!isNarrow() && !target) input.focus({ preventScroll: true });
   });
   isOpen = true;
-  if (!offBack) offBack = pushBack(() => { if (isNarrow() && modalEl.querySelector('.stg')?.dataset.view === 'page') goBack(); else closeSettings(); });
+  if (!offBack) offBack = pushBack(onBack);
+}
+
+/* Back on a phone: from a section to the list, then from the list out. Going back to the list uses
+   up the history entry, so Settings takes a new one: the next Back still closes it, not the page. */
+function onBack() {
+  offBack = null;
+  if (isNarrow() && modalEl?.querySelector('.stg')?.dataset.view === 'page') { goBack(); offBack = pushBack(onBack); }
+  else closeSettings();
 }
 
 export function closeSettings() {

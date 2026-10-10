@@ -273,8 +273,15 @@ export function installTextActions() {
     if (e.shiftKey && /Arrow|Home|End/.test(e.key)) { clearTimeout(timer); timer = setTimeout(() => openForSelection(document.activeElement), 140); }
   });
   // Touch selection handles do not consistently emit pointerup on the document.
+  // A selection a page makes by itself (a tool selecting its input's value as it loads) is not
+  // the person selecting text: only selections that follow a touch bring the bar up.
+  let touchedAt = -Infinity;
+  const touched = () => { touchedAt = performance.now(); };
+  document.addEventListener('touchstart', touched, { capture: true, passive: true });
+  document.addEventListener('pointerdown', touched, { capture: true, passive: true });
   document.addEventListener('selectionchange', () => {
     if (pointerSelecting || document.activeElement?.closest(MENUS)) return;
+    if (performance.now() - touchedAt > 4000) return;
     // Only touch selection is driven from here. With a mouse, pointerup already scheduled the bar,
     // and the selectionchange a double-click queues after it must not cancel that.
     if (navigator.maxTouchPoints > 0) { clearTimeout(timer); timer = setTimeout(() => openForSelection(document.activeElement), 350); }

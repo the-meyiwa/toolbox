@@ -29,6 +29,7 @@ import { openSettings } from '../lib/settings-ui.js';
 import { PROFILE_PICTURES, getUserAvatarHtml } from '../lib/profile-pictures.js';
 import { updateSettings } from '../lib/settings.js';
 import { showToast } from '../utils.js';
+import { pushBack } from '../lib/back-stack.js';
 import { isAssistantOpen } from '../lib/assistant-popup.js';
 import { needsUsernameChoice, openUsernameOnboarding } from './username-onboarding.js';
 
@@ -100,11 +101,19 @@ export async function openAccountModal(modeOrSignUp = false, context = null) {
         closeAccountModal();
       }
     });
+    // Going somewhere else leaves a plain sign-in behind (it must not follow the person around).
+    // Recovery and confirmation flows stay: they arrive through the address itself.
+    window.addEventListener('hashchange', () => {
+      if (modalEl.style.display === 'flex' && (authMode === 'signin' || authMode === 'signup') && location.hash !== openedOn) closeAccountModal({ restoreFocus: false });
+    });
   }
 
   renderModalContent();
+  openedOn = location.hash;   // the page it belongs to (a tool that needs an account opens it as it loads)
   modalEl.style.display = 'flex';
   modalEl.classList.add('is-open');
+  // Back (the phone's button or gesture) closes the sheet first.
+  if (!offAccountBack) offAccountBack = pushBack(() => { offAccountBack = null; closeAccountModal(); });
 
   if (authMode === 'set-new-password' && recoveryContext?.accessToken && !recoveryContext.email) {
     try {
@@ -120,10 +129,14 @@ export async function openAccountModal(modeOrSignUp = false, context = null) {
   }
 }
 
-export function closeAccountModal() {
+let offAccountBack = null;
+let openedOn = '';
+export function closeAccountModal({ restoreFocus = true } = {}) {
   if (modalEl) {
+    if (offAccountBack) { const d = offAccountBack; offAccountBack = null; d(); }
     modalEl.style.display = 'none';
     modalEl.classList.remove('is-open');
+    if (!restoreFocus) previousFocus = null;
     if (previousFocus) {
       previousFocus.focus();
       previousFocus = null;

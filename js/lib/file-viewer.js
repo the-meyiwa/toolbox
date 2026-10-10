@@ -886,6 +886,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     }
     panel.hidden = false;
     root.classList.add('has-panel', 'has-compact-panel');
+    holdPanelBack();
     root.classList.remove('has-wide-panel');
     setText('[data-fv-panel-title]', 'Colour filters');
     setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} images` : view.ref.name);
@@ -1010,6 +1011,10 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   let batchRefs = null;
   let outputs = [];          // what the tool produced: { blob, name, url }
   let releaseSink = null;
+  // Back closes an open tool sheet (filters, a tool, Edit PDF) before it closes the viewer.
+  let panelBack = null;
+  const holdPanelBack = () => { if (!panelBack) panelBack = pushBack(() => { panelBack = null; closeTool(); }); };
+  const dropPanelBack = () => { if (panelBack) { const d = panelBack; panelBack = null; d(); } };
 
   async function openTool(id) {
     if (id === 'colour-filters' || id === 'pdf-colour') return openFilters();
@@ -1020,6 +1025,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     await closeTool({ keepBatch: true });
     panel.hidden = false;
     root.classList.add('has-panel');
+    holdPanelBack();
     root.classList.toggle('has-wide-panel', WIDE_TOOLS.has(id) || !!meta.wide);
     setText('[data-fv-panel-title]', meta?.label || 'Tool');
     setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} ${view.kind === 'pdf' ? 'PDFs' : 'images'}` : view.ref.name);
@@ -1070,6 +1076,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   }
 
   function closeTool({ keepBatch = false } = {}) {
+    if (!keepBatch) dropPanelBack();
     releaseSink?.(); releaseSink = null;
     clearOutputs();
     if (!keepBatch) batchRefs = null;
@@ -1098,6 +1105,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     stage.innerHTML = '<div class="fv-pdfedit"></div>';
     // The side panel names what is happening and collects what the editor exports.
     panel.hidden = false;
+    holdPanelBack();
     root.classList.add('has-panel');
     setText('[data-fv-panel-title]', 'Edit PDF');
     setText('[data-fv-panel-note]', view.ref.name);
@@ -1408,6 +1416,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     closing = true;
     loadToken++;
     closeAssistantWithViewer?.();
+    dropPanelBack();
     mini?.close();
     miniSessions.clear();
     teardownView();

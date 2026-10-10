@@ -1,3 +1,4 @@
+import { pushBack } from './back-stack.js';
 /* ============================================================
    TOOLBOX — Unified Context Menu Engine
    Shared between Files, Notes, and other Toolbox modules.
@@ -323,9 +324,13 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   }, 10);
   function onScroll(e) { if (byTouch && fingerDown) return; if (!contains(e.target)) closeContextMenu(); }
 
+  // Back (the phone's button or gesture, the browser's) closes the menu first, not the page under it.
+  // The selection bar is the exception: it comes and goes as text is selected, and closes on Back itself.
+  const offBack = String(className).includes('tb-selection-menu') ? null : pushBack(() => closeContextMenu({ instant: true }));
   activeMenu = {
     element: menu,
     cleanup: () => {
+      offBack?.();
       if (holdGuard) window.removeEventListener('touchmove', holdGuard, true);
       window.removeEventListener('touchend', onRelease, true);
       window.removeEventListener('pointerup', onRelease, true);
