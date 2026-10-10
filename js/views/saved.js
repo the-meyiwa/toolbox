@@ -22,7 +22,7 @@ import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
 import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool } from '../lib/file-viewer.js';
 import { icon as toolIcon } from '../lib/icons.js';
-import { fs, normalizePath, getParentPath, getBaseName } from '../lib/filesystem.js';
+import { fs, normalizePath, getParentPath, getBaseName, getMimeType } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
 import * as store from '../lib/artifacts.js';
 import { kindFromFilename } from '../registry/kinds.js';
@@ -324,6 +324,9 @@ function filesMenus() {
         { label: 'Image tools', icon: toolIcon('image'), disabled: !(A().pictures?.() || []).length, children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: toolIcon(t.icon), action: () => A().imageTool?.(t.id) })) },
         { label: 'Ask Assistant', icon: ASK_ICON, disabled: !file, action: () => A().ask?.() },
         { separator: true },
+        A().archive?.()
+          ? { label: 'Extract here', icon: ICONS.zip, action: () => A().extract?.() }
+          : { label: 'Compress', icon: ICONS.zip, disabled: !A().hasSelection?.(), action: () => A().compress?.() },
         { label: 'Download', icon: ICONS.download, disabled: !A().hasSelection?.(), action: () => A().download?.() },
         { label: 'Get info', icon: ICONS.info, action: () => A().info?.() },
       ];
@@ -940,7 +943,7 @@ export function getToolsForFile(file) {
     ['code-playground', 'find-replace', 'case-converter', 'text-diff', 'word-counter'].forEach(add);
     if (ext === 'html') add('html-entity-codec');
   } else if (['zip', 'tar', 'gz', 'bz2'].includes(ext) || kind === 'archive') {
-    ['file-decompressor', 'file-compressor'].forEach(add);
+    // Compress and Extract here are in the Files menus themselves.
   } else if (['txt', 'rtf', 'log'].includes(ext) || kind === 'text') {
     ['find-replace', 'text-cleaner', 'word-counter', 'document-analyzer'].forEach(add);
   }
@@ -1009,7 +1012,7 @@ function renderDetailPane(selected) {
   const view = effectiveView(type);
   const tools = getToolsForFile(selected);
   const top = tools[0];
-  const isZip = extOf(selected.name) === 'zip' || selected.kind === 'archive';
+  const isZip = /\.(zip|tar|tgz|gz)$/i.test(selected.name || '');
   const meta = [kindOf(selected), size(selected.size ?? selected.bytes ?? 0), selected.updatedAt ? `Modified ${when(selected.updatedAt, { long: true })}` : ''].filter(Boolean);
 
   return `
@@ -1865,6 +1868,85 @@ function wire(host, ctx, refresh, ui) {
 
   on(host, 'sv-quicklook', (e) => openQuickLook(e.detail));
 
+  /* ---------- Compress and extract, right here (no tool to open) ---------- */
+
+  const ARCHIVE_RE = /\.(zip|tar|tgz|gz)$/i;
+  const isArchiveItem = (i) => !!i && !i.isDirectory && ARCHIVE_RE.test(i.name || '');
+
+  /** Zips the items into one .zip beside them, with a ring on the new file while it is made. */
+  async function compressPaths(paths) {
+    paths = (paths || []).filter(Boolean);
+    if (!paths.length) return;
+    const storage = currentStorage, dir = currentPath;
+    const first = lookup(paths[0]);
+    const base = paths.length === 1 ? (first?.isDirectory ? first.name : (first?.name || 'Archive').replace(/\.[^.]+$/, '')) : 'Archive';
+    const dest = uniquePath(dir, `${sanitizeName(base) || 'Archive'}.zip`);
+    const progress = beginTransfer({ path: dest, pending: true, tone: 'local', label: 'Compressing', file: { name: getBaseName(dest), path: dest, parentPath: dir, storage, size: 0, mimeType: 'application/zip', isDirectory: false, kind: 'file' } });
+    try {
+      const entries = [];
+      const read = (p) => fs.readFile(p, { encoding: 'binary', storage });
+      const addDir = async (d, prefix) => {
+        for (const c of listDir(d)) {
+          if (c.isDirectory) await addDir(c.path, `${prefix}${c.name}/`);
+          else entries.push({ path: `${prefix}${c.name}`, data: await read(c.path) });
+        }
+      };
+      let done = 0;
+      for (const p of paths) {
+        const item = lookup(p);
+        if (item?.isDirectory) await addDir(p, `${item.name}/`);
+        else entries.push({ path: getBaseName(p), data: await read(p) });
+        progress.update(++done, paths.length + 1);
+      }
+      if (!entries.length) { progress.fail(); flash('There\'s nothing inside to compress.', 'bad'); return; }
+      progress.processing('Compressing');
+      const zip = await createZip(entries);
+      await fs.writeFile(dest, zip, { mimeType: 'application/zip', storage });
+      progress.complete();
+      selectedPaths.clear(); selectedPaths.add(dest);
+      refresh();
+      const before = paths.reduce((n, p) => n + (lookup(p)?.size || 0), 0);
+      flash(`Compressed into "${getBaseName(dest)}"${before && zip.size ? ` (${size(zip.size)}, was ${size(before)})` : ''}.`);
+    } catch (err) {
+      progress.fail();
+      flash(`Could not compress: ${err.message}`, 'bad');
+    }
+  }
+
+  /** Unpacks a ZIP, TAR, GZ or TGZ into a new folder named after it, beside it. */
+  async function extractHere(path) {
+    const item = lookup(path);
+    if (!isArchiveItem(item)) return;
+    const storage = currentStorage, dir = getParentPath(path) || currentPath;
+    const folder = uniquePath(dir, item.name.replace(/\.(tar\.gz|tgz|zip|tar|gz)$/i, '') || 'Extracted');
+    const progress = beginTransfer({ path, tone: 'local', label: 'Extracting' });
+    try {
+      const raw = await fs.readFile(path, { encoding: 'binary', storage });
+      const { unpackArchive } = await import('../tools/file-decompressor.js');
+      const entries = await unpackArchive(item.name, await new Blob([raw]).arrayBuffer());
+      if (!entries.length) { progress.fail(); flash('That archive is empty.', 'bad'); return; }
+      await fs.mkdir(folder, { storage });
+      const made = new Set([folder]);
+      let n = 0;
+      for (const e of entries) {
+        const clean = e.name.split('/').filter(s => s && s !== '.' && s !== '..').map(sanitizeName);
+        if (!clean.length) continue;
+        let d = folder;
+        for (const part of clean.slice(0, -1)) { d = normalizePath(`${d}/${part}`); if (!made.has(d)) { await fs.mkdir(d, { storage }); made.add(d); } }
+        const name = clean.at(-1);
+        await fs.writeFile(normalizePath(`${d}/${name}`), new Blob([e.data], { type: getMimeType(name) }), { mimeType: getMimeType(name), storage });
+        progress.update(++n, entries.length);
+      }
+      progress.complete();
+      selectedPaths.clear(); selectedPaths.add(folder);
+      refresh();
+      flash(`Extracted ${plural(n, 'file')} into "${getBaseName(folder)}".`);
+    } catch (err) {
+      progress.fail();
+      flash(`Could not extract: ${err.message}`, 'bad');
+    }
+  }
+
   /* ---------- Context menus (shared engine) ---------- */
 
   const tagRow = (tags = [], label = 'Tags') => ({
@@ -1916,6 +1998,7 @@ function wire(host, ctx, refresh, ui) {
     const menuItems = multi ? [
       ...imageTools,
       ...(imageTools.length ? [{ separator: true }] : []),
+      { label: `Compress ${paths.length} items`, icon: ICONS.zip, action: () => compressPaths(paths) },
       { label: `Download ${paths.length} items as ZIP`, icon: ICONS.download, action: () => downloadPaths(paths) },
       { label: 'Get info', icon: ICONS.info, action: () => openProperties(paths) },
       { separator: true },
@@ -1941,6 +2024,8 @@ function wire(host, ctx, refresh, ui) {
       { label: 'Copy', icon: ICONS.copy, shortcut: `${modKey()}C`, action: () => setClipboard('copy') },
       ...(isDir && clip ? [{ label: `Paste ${plural(clip, 'item')} into folder`, icon: ICONS.paste, action: () => executePaste(path) }] : []),
       ...moveItem,
+      ...(isArchiveItem(item) ? [{ label: 'Extract here', icon: ICONS.zip, action: () => extractHere(path) }] : []),
+      ...(isArchiveItem(item) ? [] : [{ label: 'Compress', icon: ICONS.zip, action: () => compressPaths([path]) }]),
       { label: isDir ? 'Download as ZIP' : 'Download', icon: ICONS.download, action: () => downloadPaths([path]) },
       { label: 'Get info', icon: ICONS.info, action: () => openProperties([path]) },
       { separator: true },
@@ -2447,13 +2532,7 @@ function wire(host, ctx, refresh, ui) {
       case 'extract-archive': {
         const filePath = actBtn.dataset.filePath || current?.path;
         if (!filePath) return;
-        try {
-          const extracted = await fs.extractArchive(filePath, currentPath);
-          flash(`Extracted ${plural(extracted.length, 'file')} into ${folderLabel(currentPath)}.`);
-          refresh();
-        } catch (err) {
-          flash(err.message, 'bad');
-        }
+        await extractHere(filePath);
         return;
       }
       default:
@@ -2657,6 +2736,9 @@ function wire(host, ctx, refresh, ui) {
     imageTool: (id) => { const pics = actions.pictures(); if (pics.length) openViewer(pics[0], { tool: id, batch: pics.length > 1 ? pics : null }); },
     rename: () => { const it = one(); if (it) startRename(it.path); },
     download: () => sel().length && downloadPaths(sel()),
+    compress: () => sel().length && compressPaths(sel()),
+    extract: () => one() && extractHere(one().path),
+    archive: () => isArchiveItem(one()),
     info: () => openProperties(sel().length ? sel() : [currentPath], sel().length ? {} : { folder: true }),
     remove: () => sel().length && executeDelete(sel()),
     cut: () => sel().length && setClipboard('cut'), copy: () => sel().length && setClipboard('copy'),

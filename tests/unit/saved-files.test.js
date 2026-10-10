@@ -120,7 +120,8 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
     { file: { name: 'readme.md' }, expectedId: 'markdown-preview' },
     { file: { name: 'config.json' }, expectedId: 'json-tools' },
     { file: { name: 'app.js' }, expectedId: 'code-playground' },
-    { file: { name: 'bundle.zip' }, expectedId: 'file-decompressor' },
+    // Archives are compressed and extracted in Files itself (Compress, Extract here).
+    { file: { name: 'bundle.zip' }, expectedId: 'lossless-archiver' },
   ];
 
   for (const tc of cases) {

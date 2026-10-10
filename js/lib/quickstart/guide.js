@@ -45,7 +45,7 @@ function scene(id, ctx) {
     case 'find':
       return `<div class="qs-sc qs-sc-find">
         <div class="qs-search"><span class="qs-search-ico">${icon('search')}</span><span class="qs-type" data-text="shrink a pdf"></span><kbd>/</kbd></div>
-        <div class="qs-results">${[['Repair & shrink', 'In the PDF viewer · makes PDFs smaller'], ['File Compressor', 'Compress files into a ZIP'], ['Image Compressor', 'In the picture viewer']].map(([a, b], i) => `<div class="qs-result" style="--i:${i}"><span class="qs-result-ico">${icon(i === 1 ? 'folder' : 'file')}</span><span><strong>${a}</strong><small>${b}</small></span></div>`).join('')}</div>
+        <div class="qs-results">${[['Repair & shrink', 'In the PDF viewer · makes PDFs smaller'], ['Compress', 'In Files · right-click any file or folder'], ['Image Compressor', 'In the picture viewer']].map(([a, b], i) => `<div class="qs-result" style="--i:${i}"><span class="qs-result-ico">${icon(i === 1 ? 'folder' : 'file')}</span><span><strong>${a}</strong><small>${b}</small></span></div>`).join('')}</div>
         ${cursor('qs-cursor-find')}
       </div>`;
     case 'files':

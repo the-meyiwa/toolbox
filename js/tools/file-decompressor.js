@@ -332,3 +332,18 @@ function parseTar(buffer) {
 
   return entries;
 }
+
+/** Everything inside a ZIP, TAR, GZ or TGZ, as { name, data } (Files › Extract here uses this). */
+export async function unpackArchive(name = '', buffer) {
+  const lower = name.toLowerCase();
+  let entries;
+  if (lower.endsWith('.zip') || isZip(buffer)) entries = await parseZip(buffer);
+  else if (lower.endsWith('.tar') || isTar(buffer)) entries = parseTar(buffer);
+  else if (lower.endsWith('.gz') || lower.endsWith('.tgz')) {
+    const plain = await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+    entries = lower.endsWith('.tgz') || lower.endsWith('.tar.gz') || isTar(plain)
+      ? parseTar(plain)
+      : [{ name: name.replace(/\.gz$/i, '') || 'extracted', data: new Uint8Array(plain) }];
+  } else entries = await parseZip(buffer);
+  return entries.filter((e) => e?.name && !e.name.endsWith('/') && e.data);
+}

@@ -609,22 +609,29 @@ kbd {
 :where(.page-title, .home-title, .home-assistant-title, .home-section-title, #viewport-title, .tp-card-title, .tp-group-title, .finder-menu-label) { -webkit-user-select: none; user-select: none; }
 
 
+/* Transfers: a plain coloured ring in place of the file's icon while it moves. */
 .tb-transfer-host{position:relative!important;overflow:visible!important}
-.tb-transfer-ring{--transfer-color:var(--text);position:absolute;right:-5px;bottom:-5px;width:22px;height:22px;display:block;border-radius:50%;background:var(--surface);color:var(--transfer-color);box-shadow:0 0 0 2px var(--surface);pointer-events:auto;z-index:2;cursor:default}
-.tb-transfer-ring[data-tone="upload"]{--transfer-color:#2583eb}
-.tb-transfer-ring[data-tone="download"]{--transfer-color:#24a568}
-.tb-transfer-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:3}
-.tb-transfer-track{stroke:var(--line)}.tb-transfer-value{stroke:currentColor;stroke-linecap:round;transition:stroke-dasharray .15s linear}
-.tb-transfer-ring[data-indeterminate="true"] svg{animation:tb-transfer-spin 1.2s linear infinite}
-.tb-transfer-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:700}
-.tb-transfer-ring[data-state="error"]{--transfer-color:var(--text)}
+.tb-transfer-ring{--transfer-color:#7c3aed;position:absolute;left:50%;top:50%;width:20px;height:20px;margin:-10px 0 0 -10px;display:block;color:var(--transfer-color);pointer-events:auto;z-index:2;cursor:default}
+.tb-transfer-ring[data-tone="upload"]{--transfer-color:#2563eb}
+.tb-transfer-ring[data-tone="download"]{--transfer-color:#16a34a}
+.tb-transfer-ring[data-state="error"]{--transfer-color:#dc2626}
+.tb-transfer-ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg);fill:none;stroke-width:3.5}
+.tb-transfer-track{stroke:color-mix(in srgb,var(--transfer-color) 22%,transparent)}.tb-transfer-value{stroke:currentColor;stroke-linecap:round;transition:stroke-dasharray .15s linear}
+.tb-transfer-ring[data-indeterminate="true"] svg{animation:tb-transfer-spin 1s linear infinite}
+.tb-transfer-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:700;line-height:1}
+.tb-transfer-ring[data-state="done"]{animation:tb-transfer-done 1.2s ease forwards}
+@keyframes tb-transfer-done{0%,60%{opacity:1}100%{opacity:0}}
+/* The icon steps aside for the ring, and comes back when it is done. */
+:is(.sv-item-icon,.msx-file-icon,.ml-att-icon,.ast-file-icon):has(>.tb-transfer-ring:not([data-state="done"]))>:not(.tb-transfer-ring){opacity:0}
+:is(.sv-item-icon,.msx-file-icon,.ml-att-icon,.ast-file-icon)>:not(.tb-transfer-ring){transition:opacity .2s ease}
+/* Anywhere else (a whole card or row), the ring sits at the end instead of over it. */
+.tb-transfer-host:not(:is(.sv-item-icon,.msx-file-icon,.ml-att-icon,.ast-file-icon,.ast-file-thumb,.sv-grid-transfer,.sv-grid-glyph))>.tb-transfer-ring{left:auto;top:50%;right:10px;margin:-10px 0 0}
+.sv-grid-glyph.tb-transfer-host{justify-self:center;align-self:center;width:max-content}
+.sv-grid-thumb.has-thumb:has(.tb-transfer-ring) .sv-grid-glyph{display:grid;position:absolute!important;inset:0;width:auto;place-items:center;background:color-mix(in srgb,var(--surface) 70%,transparent)}
+.sv-grid-thumb .tb-transfer-ring{width:28px;height:28px;margin:-14px 0 0 -14px}
 .tb-transfer-files{display:flex;flex-wrap:wrap;gap:8px;min-width:0;padding:6px 0}
 .tb-transfer-file{display:inline-flex;align-items:center;gap:9px;max-width:100%;padding:7px 10px;border:1px solid var(--line);border-radius:var(--radius-md);color:var(--text);font-size:12px}
 .tb-transfer-file>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
 .tb-transfer-file .ast-file-icon{display:inline-flex;flex:none}
-.sv-item-icon .tb-transfer-ring,.ml-att-icon .tb-transfer-ring,.msx-file-icon .tb-transfer-ring,.ast-file-icon .tb-transfer-ring{width:14px;height:14px;right:-4px;bottom:-4px}
-.sv-grid-glyph.tb-transfer-host{justify-self:center;align-self:center;width:max-content}
-.sv-grid-thumb.has-thumb:has(.tb-transfer-ring) .sv-grid-glyph{display:grid;position:absolute!important;right:10px;bottom:10px}
-.sv-grid-thumb.has-thumb:has(.tb-transfer-ring) .sv-grid-glyph>svg{visibility:hidden;width:20px;height:20px}
 @keyframes tb-transfer-spin{to{transform:rotate(270deg)}}
-@media(prefers-reduced-motion:reduce){.tb-transfer-ring[data-indeterminate="true"] svg{animation:none}.tb-transfer-value{transition:none}}
+@media(prefers-reduced-motion:reduce){.tb-transfer-ring[data-indeterminate="true"] svg{animation:none}.tb-transfer-ring[data-state="done"]{animation:none}.tb-transfer-value{transition:none}}

@@ -555,3 +555,13 @@ html.fv-assistant .asp.is-open { transform: none; }
 /* Earlier exchanges fade rather than blur; the cards stay separate. */
 .mini-ast-turn.is-past { filter: none; opacity: .3; }
 .mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; }
+
+/* An archive's contents: one row per file; a row goes to the results to save or download. */
+.fv-archive { display: flex; flex-direction: column; padding: 8px; gap: 2px; max-width: 760px; width: 100%; box-sizing: border-box; align-self: flex-start; margin: 24px auto; }
+.fv-archive-row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: 13.5px var(--font-sans); text-align: left; cursor: pointer; }
+.fv-archive-row:hover { background: var(--tint); }
+.fv-archive-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-archive-row small { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fv-archive-row > svg:last-child { width: 16px; height: 16px; color: var(--text-3); opacity: 0; }
+.fv-archive-row:hover > svg:last-child, .fv-archive-row:focus-visible > svg:last-child { opacity: 1; }
+@media (hover: none) { .fv-archive-row > svg:last-child { opacity: 1; } }

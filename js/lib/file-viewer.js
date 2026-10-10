@@ -728,8 +728,25 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       stage.innerHTML = `<div class="fv-media"><video controls autoplay playsinline src="${objectUrl(blob)}"></video></div>`;
       mediaSpecs(stage.querySelector('video'));
     },
-    async binary() {
+    async binary(blob) {
       const { getFileTypeIcon } = await import('./file-icons.js');
+      // An archive shows what is inside; any entry goes to the results to save or download.
+      if (/\.(zip|tar|tgz|gz)$/i.test(view.ref.name || '') && blob) {
+        try {
+          const { unpackArchive } = await import('../tools/file-decompressor.js');
+          const entries = await unpackArchive(view.ref.name, await blob.arrayBuffer());
+          const total = entries.reduce((n, e) => n + (e.data?.byteLength || 0), 0);
+          setSpecs({ Files: num(entries.length), 'Unpacked size': formatSize(total), ...(total ? { 'Space saved': `${Math.max(0, Math.round((1 - blob.size / total) * 100))}%` } : {}) });
+          stage.innerHTML = entries.length ? `<div class="fv-sheet fv-archive" role="list">${entries.map((e, i) => `<button type="button" class="fv-archive-row" role="listitem" data-entry="${i}" title="Take ${esc(e.name)} out">${getFileTypeIcon(e.name, '', 20)}<span>${esc(e.name)}</span><small>${formatSize(e.data?.byteLength || 0)}</small>${icon('download')}</button>`).join('')}</div>`
+            : `<div class="fv-empty">${icon('file')}<p>This archive is empty.</p></div>`;
+          stage.querySelector('.fv-archive')?.addEventListener('click', (ev) => {
+            const row = ev.target.closest('[data-entry]');
+            const e = row && entries[Number(row.dataset.entry)];
+            if (e) addOutput(new Blob([e.data]), e.name.split('/').pop());
+          });
+          return;
+        } catch { /* not readable: fall through to the plain card */ }
+      }
       stage.innerHTML = `<div class="fv-empty">${getFileTypeIcon(view.ref.name, '', 48)}<p>There's no preview for this kind of file.</p>
         <span class="fv-empty-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-fv="download">${icon('download')}<span>Download</span></button>
@@ -844,7 +861,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     releaseSink?.(); releaseSink = null;
     clearOutputs();
     if (!keepBatch) batchRefs = null;
-    if (!tool) return;
+    if (!tool) { panel.hidden = true; root.classList.remove('has-panel'); return; }
     try { tool.instance.destroy?.(); } catch { /* gone */ }
     tool = null;
     panel.hidden = true;
@@ -904,6 +921,12 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   }
   function paintOutputs() {
     resultsEl.hidden = !outputs.length;
+    // Results without a tool (files taken out of an archive) still get the panel to sit in.
+    if (!tool) {
+      panel.hidden = !outputs.length;
+      root.classList.toggle('has-panel', outputs.length > 0);
+      if (outputs.length) { setText('[data-fv-panel-title]', 'Taken out'); setText('[data-fv-panel-note]', view.ref.name); }
+    }
     root.classList.toggle('has-results', outputs.length > 0);
     if (!outputs.length) { resultsEl.querySelector('ul').innerHTML = ''; return; }
     const many = outputs.length > 1;

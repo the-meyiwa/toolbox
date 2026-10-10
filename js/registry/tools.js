@@ -1704,6 +1704,7 @@ export const TOOLS = [
     intents: ['compress files', 'create a zip', 'make zip archive', 'zip multiple files', 'tar files'],
     related: ['file-decompressor', 'image-compressor', 'pdf-merge'],
     accepts: ['pdf',  'image',  'video',  'audio',  'archive',  'docx',  'binary'],
+    hidden: true,       // lives in Files: right-click › Compress, or File › Compress (js/views/saved.js)
     weight: 90,
     offline: true,
     icon: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>'),
@@ -1719,6 +1720,7 @@ export const TOOLS = [
     intents: ['unzip files', 'open a zip', 'extract archive', 'read zip without extracting', 'untar file'],
     related: ['file-compressor', 'pdf-editor', 'text-cleaner'],
     accepts: ['archive'],
+    hidden: true,       // lives in Files: right-click an archive › Extract here (js/views/saved.js)
     weight: 89,
     offline: true,
     icon: svg('<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>'),
