@@ -515,6 +515,18 @@ kbd {
 .custom-dialog-title { font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.015em; color: var(--text); }
 .custom-dialog-body { margin-top: var(--space-2); }
 .custom-dialog-message { font-size: 15px; line-height: 24px; color: var(--text-2); white-space: pre-line; }
+.custom-dialog-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.custom-dialog-choice {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.custom-dialog-choice:hover, .custom-dialog-choice:focus-visible { background: var(--surface-2); border-color: var(--line-strong); outline: none; }
+.custom-dialog-choice:focus-visible { box-shadow: 0 0 0 2px var(--ink); }
+.custom-dialog-choice svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-2); }
+.custom-dialog-choice span { display: flex; flex-direction: column; min-width: 0; }
+.custom-dialog-choice strong { font-size: 14px; font-weight: 600; }
+.custom-dialog-choice small { font-size: 12.5px; color: var(--text-3); }
 .custom-dialog-input-wrap { margin-top: var(--space-4); }
 .custom-dialog-footer { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-6); }
 

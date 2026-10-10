@@ -17,10 +17,11 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
    ============================================================ */
 
 import { morphHtml } from '../lib/dom-morph.js';
-import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
+import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
-import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool } from '../lib/file-viewer.js';
+import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-viewer.js';
+import { openGoToFolder } from '../lib/files-go.js';
 import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName, getMimeType } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
@@ -119,6 +120,16 @@ let currentContentView = 'formatted'; // 'formatted' | 'table' | 'raw'
 let currentSearch = '';
 let currentPath = '/Home';
 let currentStorage = 'offline'; // 'offline' | 'online'
+
+/* Go: the folders visited (Back / Forward) and the recent folders and files, like a Mac's Go menu. */
+const visited = { back: [], forward: [] };
+const RECENT_FOLDERS = 'toolbox_files_recent_folders';
+const RECENT_FILES = 'toolbox_files_recent_files';
+const readRecent = (key) => { try { const v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+function remember(key, entry) {
+  const next = [entry, ...readRecent(key).filter(e => !(e.path === entry.path && e.storage === entry.storage))].slice(0, 10);
+  try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+}
 let currentTagFilter = null;
 let selectedPaths = new Set();
 let selectionAnchor = null; // Shift-click / Shift-arrow range origin
@@ -167,6 +178,10 @@ const extOf = (name = '') => {
 const stampOf = (item) => `${item?.updatedAt || 0}:${item?.size ?? item?.bytes ?? 0}`;
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/i.test(navigator.platform || '');
 const modKey = () => (isMac() ? '⌘' : 'Ctrl+');
+/** A shortcut as each system writes it: ⌥⇧⌘G on a Mac, Ctrl+Shift+Alt+G elsewhere. */
+const combo = (key, { shift = false, alt = false } = {}) => (isMac()
+  ? `${alt ? '⌥' : ''}${shift ? '⇧' : ''}⌘${key}`
+  : `Ctrl+${shift ? 'Shift+' : ''}${alt ? 'Alt+' : ''}${key}`);
 const matches = (query) => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
 const isNarrow = () => matches('(max-width: 720px)');
 const isTouchOnly = () => matches('(hover: none) and (pointer: coarse)');
@@ -353,11 +368,25 @@ function filesMenus() {
       { separator: true },
       { label: 'Sort by', children: SORTS.map((o) => ({ label: o.label, icon: tick(currentSort === o.value), action: () => A().sort?.(o.value) })) },
     ] },
-    { label: 'Go', items: () => [
-      { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: 'Backspace', disabled: isStorageRoot(), action: () => A().goUp?.() },
-      { separator: true },
-      ...roots().map(([path, label]) => ({ label, icon: tick(currentPath === path) || ICONS.folder, action: () => A().go?.(path) })),
-    ] },
+    { label: 'Go', items: () => {
+      const signedIn = !!getCurrentUser();
+      const places = [['/Home', 'Home', combo('H', { shift: true })], ['/Documents', 'Documents', combo('O', { shift: true })], ['/Downloads', 'Downloads', combo('L', { alt: true })], ['/Images', 'Images'], ['/Projects', 'Projects']];
+      const recentFolders = readRecent(RECENT_FOLDERS).filter(e => e.storage === 'offline' || signedIn);
+      const recentFiles = readRecent(RECENT_FILES).filter(e => e.storage === 'offline' || signedIn);
+      const here = (path, storage) => currentPath === path && currentStorage === storage;
+      return [
+        { label: 'Back', shortcut: combo('['), disabled: !visited.back.length, action: () => A().back?.() },
+        { label: 'Forward', shortcut: combo(']'), disabled: !visited.forward.length, action: () => A().forward?.() },
+        { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: combo('↑'), disabled: isStorageRoot(), action: () => A().goUp?.() },
+        { separator: true },
+        { label: 'Recent files', disabled: !recentFiles.length, children: recentFiles.length ? recentFiles.map(e => ({ label: getBaseName(e.path), icon: ICONS.file, action: () => A().goTo?.(e.path, e.storage) })) : undefined },
+        ...places.map(([path, label, shortcut]) => ({ label, shortcut, icon: tick(here(path, 'offline')) || ICONS.folder, action: () => A().goTo?.(path, 'offline') })),
+        ...(signedIn ? [{ label: 'Online Files', icon: tick(here('/Online', 'online')) || ICONS.folder, action: () => A().goTo?.('/Online', 'online') }] : []),
+        { separator: true },
+        { label: 'Go to Folder…', shortcut: combo('G', { shift: true }), action: () => A().goToFolder?.() },
+        { label: 'Recent folders', disabled: !recentFolders.length, children: recentFolders.length ? recentFolders.map(e => ({ label: e.path.replace(/^\//, '').split('/').join(' › ') || 'Files', icon: ICONS.folder, action: () => A().goTo?.(e.path, e.storage) })) : undefined },
+      ];
+    } },
   ];
 }
 
@@ -627,7 +656,7 @@ function renderToolbar() {
         <nav class="sv-breadcrumbs" aria-label="Folder path">
           ${crumbs.map((c, i) => {
             const last = i === crumbs.length - 1;
-            return `${i ? `<span class="sv-crumb-sep" aria-hidden="true">${ICONS.chevronRight}</span>` : ''}<button type="button" class="sv-crumb-btn ${last ? 'is-current' : ''}" data-nav-path="${escapeHtml(c.path)}" ${last ? 'aria-current="page"' : ''}>${escapeHtml(c.label)}</button>`;
+            return `${i ? `<span class="sv-crumb-sep" aria-hidden="true">${ICONS.chevronRight}</span>` : ''}<button type="button" class="sv-crumb-btn ${last ? 'is-current' : ''}" data-nav-path="${escapeHtml(c.path)}" ${last ? `aria-current="page" title="Go to Folder… (${combo('G', { shift: true })})"` : ''}>${escapeHtml(c.label)}</button>`;
           }).join('')}
         </nav>
       </div>
@@ -1415,6 +1444,7 @@ function wire(host, ctx, refresh, ui) {
 
   /** Full screen, just as it is; ← and → step through this folder's files. */
   function openViewer(item, { tool = null, batch = null } = {}) {
+    if (item?.path && !item.isDirectory) remember(RECENT_FILES, { path: item.path, storage: currentStorage });
     const files = items.filter(i => !i.isDirectory);
     const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files', updatedAt: f.updatedAt || f.modifiedAt || null, createdAt: f.createdAt || null });
     const list = files.map(refOf);
@@ -1443,7 +1473,19 @@ function wire(host, ctx, refresh, ui) {
   }
   cleanups.push(() => { if (folderBack) { const d = folderBack; folderBack = null; d(); } });
 
-  function navigate(path) {
+  /** Notes the folder being left, for Go > Back, unless Back or Forward is doing the moving. */
+  function leaving(storage = currentStorage, path = currentPath, { keepForward = false } = {}) {
+    const last = visited.back[visited.back.length - 1];
+    if (!last || last.path !== path || last.storage !== storage) visited.back.push({ path, storage });
+    if (visited.back.length > 50) visited.back.shift();
+    if (!keepForward) visited.forward.length = 0;
+  }
+  function arrived() {
+    if (!isStorageRoot() && currentPath !== '/') remember(RECENT_FOLDERS, { path: currentPath, storage: currentStorage });
+  }
+
+  function navigate(path, { history: record = true } = {}) {
+    if (record && (path || '/Home') !== currentPath) leaving();
     currentPath = path || '/Home';
     currentSearch = '';
     selectedPaths.clear();
@@ -1453,6 +1495,65 @@ function wire(host, ctx, refresh, ui) {
     ui.animateNext = true;
     refresh();
     syncFolderBack();
+    arrived();
+  }
+
+  /** Go > Back / Forward: between folders visited, across Offline and Online. */
+  function stepVisited(dir) {
+    const [from, to] = dir < 0 ? [visited.back, visited.forward] : [visited.forward, visited.back];
+    let next = from.pop();
+    while (next && next.storage === 'online' && !getCurrentUser()) next = from.pop();
+    if (!next) return;
+    to.push({ path: currentPath, storage: currentStorage });
+    currentStorage = next.storage;
+    navigate(next.path, { history: false });
+  }
+
+  /** Go to a folder or file anywhere: switches to Online or Offline as the path needs. */
+  function goTo(path, storage = path === '/Online' || path.startsWith('/Online/') ? 'online' : 'offline') {
+    if (storage === 'online' && !getCurrentUser()) {
+      flash('Sign in to open Online Files.');
+      try { openAccountModal(false); } catch {}
+      return;
+    }
+    const place = isTopLevel(path) && path !== '/';
+    const item = place ? { path, name: getBaseName(path), isDirectory: true } : fs.statSync(path);
+    if (!item) { flash(`“${getBaseName(path) || path}” is no longer there.`, 'bad'); return; }
+    const switching = storage !== currentStorage;
+    if (switching) { leaving(); currentStorage = storage; }
+    const folder = item.isDirectory ? item.path : (item.parentPath || getParentPath(item.path));
+    navigate(folder, { history: !switching });
+    if (item.isDirectory) return;
+    selectedPaths = new Set([item.path]);
+    selectionAnchor = cursorPath = item.path;
+    ui.focusItem = true;
+    refresh();
+    openFound(item);
+  }
+
+  /**
+   * Opens a file reached with Go. Files with a viewer open in it; anything else (an app, a font,
+   * a disk image...) asks what to do with it rather than guessing.
+   */
+  async function openFound(item) {
+    const kind = viewKind(item.name, mimeFor(item.name));
+    if (kind !== 'binary' || isArchiveItem(item)) { openViewer(item); return; }
+    const choice = await tbChoose(`Toolbox has no viewer for this kind of file. It’s selected in ${folderLabel(item.parentPath || getParentPath(item.path))}.`, {
+      title: `What would you like to do with “${item.name}”?`,
+      choices: [
+        { id: 'stay', label: 'Leave it selected', hint: 'Stay in the folder with the file selected', icon: ICONS.folder },
+        { id: 'text', label: 'Look inside it', hint: 'Show its contents as text, if it has any', icon: ICONS.file },
+        { id: 'info', label: 'Get info', hint: 'Size, type and dates', icon: ICONS.info },
+        { id: 'download', label: 'Download a copy', hint: 'Save it to this device', icon: ICONS.download },
+        { id: 'compress', label: 'Compress it', hint: 'Make a .zip beside it', icon: ICONS.zip },
+        ...(getCurrentUser() ? [{ id: 'ask', label: 'Ask the Assistant about it', hint: 'What it is and what can open it', icon: ASK_ICON }] : []),
+      ],
+    });
+    if (choice === 'text') openViewer(item);
+    else if (choice === 'info') openProperties([item.path]);
+    else if (choice === 'download') downloadPaths([item.path]);
+    else if (choice === 'compress') compressPaths([item.path]);
+    else if (choice === 'ask') askAboutFile(item.path);
   }
 
   function setClipboard(op) {
@@ -1721,6 +1822,7 @@ function wire(host, ctx, refresh, ui) {
   // Going up lands on the folder you came out of, like desktop file managers.
   function goUp() {
     if (isStorageRoot()) return;
+    leaving();
     const from = currentPath;
     currentPath = getParentPath(from);
     currentSearch = '';
@@ -2102,6 +2204,8 @@ function wire(host, ctx, refresh, ui) {
         { separator: true },
         { label: 'Select all', icon: ICONS.checkAll, shortcut: `${modKey()}A`, action: selectAll },
         { label: 'Folder info', icon: ICONS.info, action: () => openProperties([currentPath], { folder: true }) },
+        { separator: true },
+        { label: 'Go to Folder…', icon: ICONS.folder, shortcut: combo('G', { shift: true }), action: () => actions.goToFolder() },
       ]
     });
   }
@@ -2412,6 +2516,8 @@ function wire(host, ctx, refresh, ui) {
 
     const crumb = e.target.closest('[data-nav-path]');
     if (crumb && !crumb.closest('[data-context-target]')) {
+      // The folder you are in: type where to go instead, like clicking a Mac's path bar.
+      if (crumb.classList.contains('is-current')) { actions.goToFolder(); return; }
       navigate(crumb.dataset.navPath || '/Home');
       return;
     }
@@ -2706,6 +2812,18 @@ function wire(host, ctx, refresh, ui) {
       return;
     }
 
+    // Go menu shortcuts, as on a Mac.
+    if (mod && !e.altKey && !e.shiftKey && (e.key === '[' || e.key === ']')) { e.preventDefault(); stepVisited(e.key === '[' ? -1 : 1); return; }
+    if (mod && !e.altKey && !e.shiftKey && e.key === 'ArrowUp') { e.preventDefault(); goUp(); return; }
+    if (mod && e.shiftKey && !e.altKey && /^[gho]$/i.test(e.key)) {
+      e.preventDefault();
+      const k = e.key.toLowerCase();
+      if (k === 'g') actions.goToFolder();
+      else goTo(k === 'h' ? '/Home' : '/Documents', 'offline');
+      return;
+    }
+    if (mod && e.altKey && !e.shiftKey && e.code === 'KeyL') { e.preventDefault(); goTo('/Downloads', 'offline'); return; }
+
     if (e.key === 'F2' && paths.length === 1) {
       e.preventDefault();
       startRename(paths[0]);
@@ -2776,6 +2894,16 @@ function wire(host, ctx, refresh, ui) {
     paste: () => executePaste(currentPath), selectAll: () => selectAll(),
     clearSelection: () => { selectedPaths.clear(); refresh(); },
     goUp: () => goUp(), go: (path) => navigate(path),
+    back: () => stepVisited(-1), forward: () => stepVisited(1),
+    goTo: (path, storage) => goTo(path, storage),
+    goToFolder: () => openGoToFolder({
+      cwd: currentPath,
+      // The top level lists the places; Online appears there once signed in.
+      listDir: (path) => (path === '/'
+        ? [['/Home', 'Home'], ['/Projects', 'Projects'], ['/Documents', 'Documents'], ['/Images', 'Images'], ['/Downloads', 'Downloads'], ...(getCurrentUser() ? [['/Online', 'Online']] : [])].map(([p, name]) => ({ path: p, name, isDirectory: true }))
+        : listDir(path)),
+      go: (item) => goTo(item.path),
+    }),
     layout: (key) => { currentLayout = key; writePref(STORAGE_FILES_VIEW_MODE, key); ui.animateNext = true; refresh(); },
     sort: (value) => { currentSort = value; writePref(STORAGE_FILES_SORT, value); refresh(); },
     search: () => host.querySelector('#sv-search-box')?.focus(),
