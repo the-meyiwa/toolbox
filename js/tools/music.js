@@ -58,7 +58,7 @@ const videoToggle = (now) => now.provider === 'youtube'
 const art = (item, cls = '') => `<span class="mu-art ${cls}">${svg(item?.kind === 'album' ? 'album' : item?.kind === 'playlist' ? 'playlist' : 'note', 22)}${item?.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
 
 export default {
-  async render(container) {
+  async render(container, { item: initialItem = null } = {}) {
     this.destroy();
     // Per instance: Music can be open as a page and as the desktop pop-up.
     const cleanup = this._cleanup = [];
@@ -109,9 +109,16 @@ export default {
       const seq = ++view.searchSeq;
       view.busy = true; view.message = ''; paint();
       try {
-        const { items } = await svc.search(view.query, { kind: view.service === 'preview' ? 'track' : view.kind, limit: view.kind === 'any' ? 10 : 20, service: view.service });
+        const [catalogue, library] = await Promise.allSettled([
+          svc.search(view.query, { kind: view.service === 'preview' ? 'track' : view.kind, limit: view.kind === 'any' ? 10 : 20, service: view.service }),
+          svc.searchLibraries(view.query, { service: view.service, limit: 20 }),
+        ]);
         if (seq !== view.searchSeq) return;
-        view.results = items;
+        const seen = new Set();
+        view.results = [...(library.status === 'fulfilled' ? library.value : []), ...(catalogue.status === 'fulfilled' ? catalogue.value.items : [])]
+          .filter(item => view.kind === 'any' || item.kind === view.kind)
+          .filter(item => { const key = `${item.provider}:${item.kind}:${item.id}`; if (seen.has(key)) return false; seen.add(key); return true; });
+        if (!view.results.length && catalogue.status === 'rejected') view.message = catalogue.reason.message;
       } catch (error) { if (seq === view.searchSeq) { view.results = []; view.message = error.message; } }
       if (seq === view.searchSeq) { view.busy = false; paint(); }
     }
@@ -135,6 +142,21 @@ export default {
       catch (error) { if (view.detail) view.detail.tracks = []; view.message = error.message; }
       paint();
     }
+
+    // A Toolbox search result opens its exact item without starting playback.
+    this.openItem = async item => {
+      if (!svc.providers[item?.provider]) return;
+      const status = await svc.providers[item.provider].status();
+      if (!root.isConnected) return;
+      if (view.service !== item.provider) { view.lists = {}; view.results = null; }
+      view.service = item.provider; view.status = status; view.mode = 'app';
+      view.section = item.section || (item.kind === 'album' ? 'albums' : item.kind === 'playlist' ? 'playlists' : 'songs');
+      view.message = '';
+      await openDetail(item);
+    };
+    const onOpenItem = e => this.openItem?.(e.detail?.item);
+    window.addEventListener('toolbox:music-open', onOpenItem);
+    cleanup.push(() => window.removeEventListener('toolbox:music-open', onOpenItem));
 
     const play = async (target) => {
       try { view.message = ''; await svc.play(target); }
@@ -499,8 +521,8 @@ export default {
       lastService = next;
       load();
     }));
-    try { await load(); } catch (error) { view.mode = 'picker'; view.message = error.message; paint(); }
+    try { await load(); if (initialItem) await this.openItem?.(initialItem); } catch (error) { view.mode = 'picker'; view.message = error.message; paint(); }
   },
 
-  destroy() { (this._cleanup || []).forEach(fn => { try { fn(); } catch { /* gone */ } }); this._cleanup = []; },
+  destroy() { (this._cleanup || []).forEach(fn => { try { fn(); } catch { /* gone */ } }); this._cleanup = []; this.openItem = null; },
 };

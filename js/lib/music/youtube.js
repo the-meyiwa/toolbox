@@ -134,10 +134,17 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
     return [...tracks, ...albums];
   }
 
-  async function library(kind = 'playlists') {
+  async function library(kind = 'playlists', { all = false } = {}) {
     if (kind === 'albums' || kind === 'recent') return [];   // not exposed by YouTube
-    const data = await api('library', { kind: kind === 'songs' ? 'liked' : 'playlists' });
-    return (data.items || []).map(i => ({ ...i, library: true }));
+    const items = [], seenPages = new Set();
+    let pageToken = '';
+    do {
+      seenPages.add(pageToken);
+      const data = await api('library', { kind: kind === 'songs' ? 'liked' : 'playlists', pageToken });
+      items.push(...(data.items || []).map(i => ({ ...i, library: true })));
+      pageToken = all ? data.nextPageToken : null;
+    } while (pageToken && !seenPages.has(pageToken));
+    return items;
   }
 
   async function tracks(item) {

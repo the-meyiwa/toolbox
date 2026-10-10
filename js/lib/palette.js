@@ -235,6 +235,15 @@ function render() {
         cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
         paint();
       }).catch(() => {});
+      if (q.length >= 2) import('./music/search.js').then(m => m.searchMusicLibraryRows(q)).then(hits => {
+        if (gen !== searchGen || !open || !hits.length) return;
+        const selected = rows[cursor]?.key;
+        const words = q.toLowerCase().split(/\s+/);
+        const direct = row => words.every(word => row.title.toLowerCase().includes(word));
+        rows = [...rows.filter(direct), ...hits, ...rows.filter(row => !direct(row))];
+        cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
+        paint();
+      }).catch(() => {});
       if (q.length >= 3) quickDeviceLookup(q).then(hit => {
         if (gen !== searchGen || !open || !hit) return;
         const selected = rows[cursor]?.key;

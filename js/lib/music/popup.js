@@ -27,9 +27,13 @@ export function isMiniPlayerOpen() {
   return !!dock && !dock.hidden;
 }
 
-export async function openMusicPopup() {
-  if (pop || typeof document === 'undefined') return;
-  if (document.body.dataset.toolId === 'music') return;   // already there
+export async function openMusicPopup({ item = null } = {}) {
+  if (typeof document === 'undefined') return;
+  if (pop) { if (item) await pop.instance.openItem?.(item); return; }
+  if (document.body.dataset.toolId === 'music') {
+    if (item) window.dispatchEvent(new CustomEvent('toolbox:music-open', { detail: { item } }));
+    return;
+  }
   const returnFocus = document.activeElement;
   const el = document.createElement('div');
   el.className = 'mu-pop';
@@ -61,7 +65,7 @@ export async function openMusicPopup() {
     else if (e.target.closest('a[href^="#"]:not([href="#music"])')) closeMusicPopup();
   });
   el.querySelector('.mu-pop-win').focus?.();
-  try { await instance.render(body); } catch (err) { console.warn('Music could not open', err); }
+  try { await instance.render(body, { item }); } catch (err) { console.warn('Music could not open', err); }
 }
 
 export function closeMusicPopup() {

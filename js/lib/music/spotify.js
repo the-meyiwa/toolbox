@@ -304,10 +304,19 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     return out;
   }
 
-  async function library(kind = 'playlists') {
-    if (kind === 'playlists') return ((await api('/me/playlists', { query: { limit: 50 } }))?.items || []).map(p => mapSpotify(p, true)).filter(Boolean);
-    if (kind === 'albums') return ((await api('/me/albums', { query: { limit: 50 } }))?.items || []).map(a => mapSpotify(a.album, true)).filter(Boolean);
-    if (kind === 'songs') return ((await api('/me/tracks', { query: { limit: 50 } }))?.items || []).map(t => mapSpotify(t.track, true)).filter(Boolean);
+  async function library(kind = 'playlists', { all = false } = {}) {
+    const paths = { playlists: '/me/playlists', albums: '/me/albums', songs: '/me/tracks' };
+    if (paths[kind]) {
+      const items = [], seenPages = new Set();
+      let url = paths[kind];
+      while (url && !seenPages.has(url)) {
+        seenPages.add(url);
+        const data = await api(url, { query: { limit: 50 } });
+        items.push(...(data?.items || []).map(item => mapSpotify(kind === 'albums' ? item.album : kind === 'songs' ? item.track : item, true)).filter(Boolean));
+        url = all ? data?.next : null;
+      }
+      return items;
+    }
     if (kind === 'recent') {
       const seen = new Set();
       return ((await api('/me/player/recently-played', { query: { limit: 30 } }))?.items || []).map(t => mapSpotify(t.track, true)).filter(t => t && !seen.has(t.id) && seen.add(t.id));

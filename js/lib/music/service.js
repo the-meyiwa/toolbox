@@ -44,6 +44,9 @@ export function createMusicService({ providers, settings = () => getToolSettings
     preview: createPreview(),
   };
   let currentId = null;
+  const libraryCache = new Map();
+  let libraryGeneration = 0;
+  const clearLibraryCache = () => { libraryGeneration++; libraryCache.clear(); };
   const listeners = new Set();
   const snapshot = () => (currentId ? { provider: currentId, label: SERVICE_LABEL[currentId], ...providers[currentId].state() } : { provider: null, playing: false, item: null });
   const emit = () => {
@@ -95,12 +98,14 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   async function connect(id) {
+    clearLibraryCache();
     const status = await providers[id].connect();
     setSetting('service', id);
     return status;
   }
 
   async function disconnect(id) {
+    clearLibraryCache();
     if (currentId === id) { providers[id].stop?.(); currentId = null; emit(); }
     await providers[id].disconnect();
     if (settings().service === id) setSetting('service', 'auto');
@@ -122,6 +127,41 @@ export function createMusicService({ providers, settings = () => getToolSettings
     const { id, provider: p, status } = await provider(service);
     if (!status?.connected && !service) throw new MusicError(`Connect ${SERVICE_LABEL[id]} to see your library.`, 'not_connected');
     return { service: id, items: await p.library(kind) };
+  }
+
+  /** Direct Toolbox search over every connected library; separate from Assistant consent. */
+  async function searchLibraries(query, { limit = 8, service } = {}) {
+    const norm = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const words = norm(query).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const account = user()?.id || 'guest', generation = libraryGeneration;
+    const status = await statuses();
+    if (generation !== libraryGeneration || (user()?.id || 'guest') !== account) return [];
+    const jobs = [];
+    for (const id of SERVICES) if ((!service || service === id) && status[id]?.connected) {
+      for (const kind of providers[id].libraryKinds || []) {
+        const key = `${account}:${id}:${status[id].account || ''}:${kind}`;
+        let entry = libraryCache.get(key);
+        if (!entry || entry.expires < Date.now()) {
+          entry = { expires: Infinity, job: null };
+          const pending = entry;
+          entry.job = Promise.resolve().then(() => providers[id].library(kind, { all: true })).then(items => {
+            pending.expires = Date.now() + 60_000;
+            return items;
+          }).catch(error => { if (libraryCache.get(key) === pending) libraryCache.delete(key); throw error; });
+          libraryCache.set(key, entry);
+        }
+        jobs.push(entry.job.then(items => items.map(item => ({ ...item, library: true, section: kind }))));
+      }
+    }
+    const batches = await Promise.allSettled(jobs);
+    if (generation !== libraryGeneration || (user()?.id || 'guest') !== account) return [];
+    const seen = new Set();
+    return batches.flatMap(batch => batch.status === 'fulfilled' ? batch.value : [])
+      .filter(item => words.every(word => norm(`${item.title} ${item.artist || ''} ${item.album || ''}`).includes(word)))
+      .sort((a, b) => Number(norm(b.title) === norm(query).trim()) - Number(norm(a.title) === norm(query).trim()) || matchScore(b, query) - matchScore(a, query))
+      .filter(item => { const key = `${item.provider}:${item.kind}:${item.id}`; if (seen.has(key)) return false; seen.add(key); return true; })
+      .slice(0, limit);
   }
 
   async function play(item, options = {}) {
@@ -189,12 +229,12 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   return {
-    providers, statuses, resolve, choose, connect, disconnect, search, library, play, control, request,
+    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, play, control, request,
     tracks: (item) => providers[item.provider].tracks(item),
     now: snapshot,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     setDockHost(fn) { setHost(fn); },
-    reset() { for (const p of Object.values(providers)) p.stop?.(); currentId = null; providers.youtube.reset?.(); emit(); },
+    reset() { clearLibraryCache(); for (const p of Object.values(providers)) p.stop?.(); currentId = null; providers.youtube.reset?.(); emit(); },
   };
 }
 
