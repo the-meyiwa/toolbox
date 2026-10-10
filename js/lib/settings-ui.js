@@ -99,6 +99,8 @@ function row({ title, hint = '', control = '', forId = '', tag = 'label', cls = 
     ${control ? `<span class="stg-row-control">${control}</span>` : ''}
   </${tag}>`;
 }
+/* Mirrors js/lib/quickstart/guide.js showsAtStartup(), without loading the guide. */
+const guideAtStartup = () => { try { return localStorage.getItem('toolbox_quickstart_startup') !== 'off'; } catch { return true; } };
 const switchInput = (id, on) => `<input type="checkbox" class="switch stg-switch" id="${id}" ${on ? 'checked' : ''}>`;
 const section = (title, hint, body, extra = '') => `<section class="stg-section"${extra}>${title ? `<header class="stg-section-head"><h3 class="stg-section-title">${title}</h3>${hint ? `<p class="stg-section-hint">${hint}</p>` : ''}</header>` : ''}${body}</section>`;
 
@@ -627,6 +629,12 @@ function renderPreferencesSettings() {
     ${section('Gestures', '', `<div class="stg-card">
       ${row({ title: 'Swipe gestures', hint: 'On phones: swipe in from the left edge to go back or leave a tool, and swipe sideways to move between Home, Tools and Files', forId: 'pref-opt-swipe', control: switchInput('pref-opt-swipe', s.swipeGestures !== false) })}
     </div>`)}
+    ${section('Guide', '', `<div class="stg-card">
+      <button type="button" class="stg-row stg-row-link" id="btn-open-guide">
+        <span class="stg-row-copy"><span class="stg-row-title">Quick start</span><span class="stg-row-hint">The animated tour of Toolbox, ideas to try, and a guide for every tool you can use</span></span>
+        <span class="stg-row-control">${icon('chevron', 17)}</span></button>
+      ${row({ title: 'Show when Toolbox opens', hint: 'Open the quick start once each time you start Toolbox', forId: 'pref-opt-guide', control: switchInput('pref-opt-guide', guideAtStartup()) })}
+    </div>`)}
     ${installRow()}`;
   renderShortcutEditor(container.querySelector('#stg-home-shortcuts'));
 
@@ -649,6 +657,8 @@ function renderPreferencesSettings() {
     if (msg) msg.textContent = 'Cleared. Every tool starts fresh next time.';
     flashSaved();
   });
+  container.querySelector('#pref-opt-guide')?.addEventListener('change', (e) => { import('./quickstart/guide.js').then(m => m.setShowAtStartup(e.target.checked)); flashSaved(); });
+  container.querySelector('#btn-open-guide')?.addEventListener('click', () => { closeSettings(); import('./quickstart/guide.js').then(m => m.openQuickStart()); });
   container.querySelector('#btn-install-app')?.addEventListener('click', () => { import('./install-app.js').then(m => m.openInstallGuide()); });
 }
 

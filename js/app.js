@@ -936,6 +936,7 @@ function runSearch() {
    Assistant over whatever is open (js/lib/assistant-shortcut.js). */
 installPalette();
 import('./lib/music/popup.js').then(m => m.installMusicShortcut()).catch(() => {});
+import('./lib/quickstart/guide.js').then(m => { m.installQuickStart(); m.showQuickStartAtLaunch(); }).catch(() => {});
 
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented) return;

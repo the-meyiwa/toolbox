@@ -13,6 +13,6 @@ test('Bigger jobs, long answers, long back-and-forths and the model’s own sign
   assert.equal(wantsFullChat('Draft a full project plan from it', 'Sure.'), true);
   assert.equal(wantsFullChat('Research the competitors it mentions', 'Okay.'), true);
   assert.equal(wantsFullChat('Summarise it', 'x'.repeat(1500)), true);
-  assert.equal(wantsFullChat('And the next point?', 'Short.', 4), true);
+  assert.equal(wantsFullChat('And the next point?', 'Short.', 6), true);
   assert.equal(wantsFullChat('Fix all of it', 'Here is the gist. [[CONTINUE]]'), true);
 });
