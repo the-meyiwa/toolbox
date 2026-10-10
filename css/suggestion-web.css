@@ -32,9 +32,11 @@
 [data-theme="dark"] .sw-ico { background: var(--surface-3); }
 .sw-ico svg { width: 14px; height: 14px; }
 .sw-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sw-ai { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
-.sw-ai .sw-ico { background: color-mix(in srgb, var(--text-inverse) 16%, transparent); color: var(--text-inverse); }
-.sw-ai:hover, .sw-ai.is-cursor { border-color: var(--ink); }
+/* The most relevant suggestion is drawn in ink; the rest stay light (the Assistant included,
+   unless asking it is the best answer). */
+.sw-b.is-best { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
+.sw-b.is-best .sw-ico { background: color-mix(in srgb, var(--text-inverse) 16%, transparent); color: var(--text-inverse); }
+.sw-b.is-best:hover, .sw-b.is-best.is-cursor { border-color: var(--ink); }
 .sw-b.is-measuring { visibility: hidden; left: 0; top: 0; }
 .sw-b.is-leaving { pointer-events: none; }
 

@@ -112,7 +112,7 @@
 .lp .hero-dd-row { position: relative; z-index: 1; gap: 12px; padding: 8px 10px; border-radius: var(--radius-control); }
 .lp .hero-dd-row.is-ghost { position: absolute; left: 0; right: 0; z-index: 0; pointer-events: none; }
 .lp .hero-dd-icon { position: relative; z-index: 1; width: 34px; height: 34px; border-radius: var(--radius-control); background: var(--surface); border: 1px solid var(--line-strong); }
-.lp .hero-dd-ai .hero-dd-icon { background: var(--ink); border-color: var(--ink); }
+.lp .hero-dd-row.is-best .hero-dd-icon { background: var(--ink); border-color: var(--ink); }
 .lp .hero-dd-device .hero-dd-icon { background: var(--surface); color: var(--text); }
 .lp .home-search-wrap:has(.home-hero-dropdown:not([hidden])) .home-search-keys { display: none; }
 .lp .home-search-wrap:has(.home-hero-dropdown:not([hidden])) ~ .lp-below { display: none; }

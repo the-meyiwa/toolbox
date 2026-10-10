@@ -229,7 +229,7 @@ body.on-home:not(.in-tool) .header-search-btn { display: none; }
 .hero-dd-row:hover, .hero-dd-row:focus-visible { background: var(--surface-2); outline: none; }
 .hero-dd-icon { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: var(--radius-xs); background: var(--surface-2); color: var(--text); }
 .hero-dd-icon svg { width: 16px; height: 16px; }
-.hero-dd-ai .hero-dd-icon { background: var(--ink); color: var(--text-inverse); }
+.hero-dd-row.is-best .hero-dd-icon { background: var(--ink); color: var(--text-inverse); }
 .hero-dd-device .hero-dd-icon { background: var(--focus); color: var(--text-inverse); }
 .hero-dd-text { flex: 1; min-width: 0; }
 .hero-dd-name { display: block; font-size: 14px; line-height: 20px; font-weight: 500; }

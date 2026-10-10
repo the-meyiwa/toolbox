@@ -295,6 +295,8 @@ export function createSuggestionWeb({ host, field, input, avoid = () => [], abov
   /* ---------------- cursor ---------------- */
 
   function paintCursor() {
+    // The best match (first in rank) is the one drawn in ink, whatever kind it is.
+    order.forEach((key, i) => live.get(key)?.el?.classList.toggle('is-best', i === 0));
     order.forEach((key, i) => {
       const el = live.get(key)?.el;
       if (!el) return;

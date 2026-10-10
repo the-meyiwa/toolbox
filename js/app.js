@@ -1136,27 +1136,34 @@ if (homeHeroInput && homeHeroDropdown) {
       </div>`;
   }
 
-  /** Phones: rows on a thread under the field. */
+  /** Phones: rows on a thread under the field, in the same order as the web (best first, in ink). */
   function paintThread(q) {
     const isMobile = window.innerWidth <= 768;
-    let html = heroDevice ? deviceRowHtml(heroDevice) : '';
-    html += heroTools.map((t, i) => `
-        <a href="#${t.id}" class="hero-dd-row" role="option" data-key="tool:${t.id}">
-          <span class="hero-dd-icon">${t.icon}</span>
-          <span class="hero-dd-text">
-            <span class="hero-dd-name">${escapeHtml(t.name)}</span>
-            <span class="hero-dd-desc">${escapeHtml(t.description)}</span>
-          </span>
-          ${i === 0 && !isMobile ? `<kbd>${firstKey}</kbd>` : ''}
-        </a>`).join('');
-    html += `
-      <div class="hero-dd-row hero-dd-ai" role="option" tabindex="-1" data-key="ask" data-ai-prompt="${escapeHtml(q)}">
+    const items = suggestionItems(q);
+    if (!getCurrentUser() && !items.some(it => it.kind === 'ai')) items.push({ key: 'ask', kind: 'ai' });
+    const firstTool = items.find(it => it.tool)?.key;
+    const html = items.map((it, i) => {
+      const best = i === 0 ? ' is-best' : '';
+      if (it.kind === 'device') return deviceRowHtml(heroDevice).replace('class="hero-dd-row hero-dd-device', `class="hero-dd-row hero-dd-device${best}`);
+      if (it.kind === 'ai') return `
+      <div class="hero-dd-row hero-dd-ai${best}" role="option" tabindex="-1" data-key="ask" data-ai-prompt="${escapeHtml(q)}">
         <span class="hero-dd-icon">${ASK_ICON}</span>
         <span class="hero-dd-text">
           <span class="hero-dd-name">Ask Assistant</span>
           <span class="hero-dd-desc">“${escapeHtml(q)}”</span>
         </span>
       </div>`;
+      const t = it.tool;
+      return `
+        <a href="#${t.id}" class="hero-dd-row${best}" role="option" data-key="tool:${t.id}">
+          <span class="hero-dd-icon">${t.icon}</span>
+          <span class="hero-dd-text">
+            <span class="hero-dd-name">${escapeHtml(t.name)}</span>
+            <span class="hero-dd-desc">${escapeHtml(t.description)}</span>
+          </span>
+          ${it.key === firstTool && !isMobile ? `<kbd>${firstKey}</kbd>` : ''}
+        </a>`;
+    }).join('');
     thread.paint(html);
     homeHeroInput.setAttribute('aria-expanded', 'true');
   }
