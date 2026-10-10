@@ -91,6 +91,7 @@ export function actionLabel(tool) {
 
 /** The image tools, in the order the viewer offers them. Their pages are gone from the catalogue; they live here. */
 export const IMAGE_TOOLS = [
+  { id: 'colour-filters', label: 'Filters', icon: 'sun' },
   { id: 'image-compressor', label: 'Compress', icon: 'collapse' },
   { id: 'image-converter', label: 'Convert', icon: 'swap' },
   { id: 'image-resizer', label: 'Resize', icon: 'maximize' },
@@ -118,6 +119,21 @@ export const PDF_TOOLS = [
   { id: 'pdf-workflow', label: 'Workflow', icon: 'sparkle', wide: true },
 ];
 const TOOLSETS = { image: IMAGE_TOOLS, pdf: PDF_TOOLS };
+
+/* The phone dock: the few things people do most with each kind of file; the rest sit under More.
+   '@name' entries are viewer actions rather than tools. */
+const DOCK_PRIMARY = {
+  image: [['colour-filters', 'Filters', 'filters'], ['image-cropper', 'Crop', 'crop'], ['image-resizer', 'Resize', 'maximize'], ['image-compressor', 'Compress', 'collapse']],
+  pdf: [['@edit-text', 'Edit', 'type'], ['colour-filters', 'Filters', 'filters'], ['@edit-pdf', 'Sign', 'sign'], ['pdf-page-tools', 'Pages', 'pages']],
+};
+const dockSvg = (d) => `<svg class="tb-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const DOCK_ICON = {
+  filters: dockSvg('<circle cx="9" cy="9" r="5.5"/><circle cx="15" cy="9" r="5.5"/><circle cx="12" cy="14.5" r="5.5"/>'),
+  crop: dockSvg('<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>'),
+  type: dockSvg('<path d="M5 6V4.5h14V6"/><path d="M12 4.5v15"/><path d="M9 19.5h6"/>'),
+  sign: dockSvg('<path d="M3 17c2.5 0 3.5-6 5.5-6s1.2 5 3 5 2-3 3.5-3 1.5 2 2.5 2"/><path d="M3 21h18"/><path d="m16.5 3.5 3 3L12 14l-3.5.5.5-3.5z"/>'),
+  pages: dockSvg('<rect x="7" y="3" width="13" height="16" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/>'),
+};
 const toolsFor_ = (kind) => TOOLSETS[kind] || [];
 const WIDE_TOOLS = new Set(['image-cropper', 'watermark-remover', 'image-to-pdf', ...PDF_TOOLS.filter((t) => t.wide).map((t) => t.id)]);
 
@@ -237,6 +253,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   const menus = [
     { label: 'File', items: () => [
       ...(view.kind === 'office' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.editing, action: () => save() }] : []),
+      ...(view.kind === 'pdf' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.dirty, action: () => save() }] : []),
       ...(view.ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => surface.saveFileToFiles(view.ref) }]),
       { label: 'Download', icon: icon('download'), children: [
         { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
@@ -257,7 +274,9 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { separator: true },
       ...IMAGE_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
     ] : view.kind === 'pdf' ? [
-      { label: 'Edit PDF', icon: icon('pencil'), shortcut: 'E', action: () => openPdfEditor() },
+      { label: 'Edit text', icon: icon('pencil'), shortcut: 'E', action: () => editPdfText() },
+      { label: 'Annotate, sign & fill forms…', icon: icon('sparkle'), action: () => openPdfEditor() },
+      { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => view.textLayer?.reset() },
       { separator: true },
       ...PDF_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
     ] : [
@@ -452,17 +471,22 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     const dock = $('.fv-dock');
     const set = toolsFor_(view.kind);
     if (dock.dataset.kind !== view.kind) {
+      root.classList.remove('is-pdf-text');
       dock.dataset.kind = view.kind;
+      // Phones: the few things people do most, then More (every other tool) and Details.
+      const primary = DOCK_PRIMARY[view.kind] || [];
+      const btn = (attrs, ico, label) => `<button type="button" class="fv-dock-btn" ${attrs} title="${esc(label)}"><span class="fv-dock-ico">${ico}</span><span class="fv-dock-label">${esc(label)}</span></button>`;
       dock.innerHTML = [
-        ...(view.kind === 'pdf' ? ['<button type="button" class="fv-dock-btn" data-fv="edit-pdf" title="Edit PDF">' + icon('pencil') + '<span>Edit</span></button>'] : []),
-        ...set.map((t) => `<button type="button" class="fv-dock-btn" data-fv-tool="${t.id}" title="${esc(t.label)}">${icon(t.icon)}<span>${esc(t.label)}</span></button>`),
+        ...primary.map(([id, label, ico]) => (id.startsWith('@') ? btn(`data-fv="${id.slice(1)}"`, DOCK_ICON[ico] || icon(ico), label) : btn(`data-fv-tool="${id}"`, DOCK_ICON[ico] || icon(ico), label))),
+        set.some((t) => !primary.some(([id]) => id === t.id)) ? btn('data-fv="dock-more"', icon('more'), 'More') : '',
+        btn('data-fv="details"', icon('info'), 'Details'),
       ].join('');
     }
     dock.hidden = !set.length;
     $('[data-fv="edit"]').hidden = view.kind !== 'office' || view.editing;
-    $('[data-fv="save"]').hidden = view.kind !== 'office' || !view.editing;
+    $('[data-fv="save"]').hidden = !((view.kind === 'office' && view.editing) || (view.kind === 'pdf' && view.dirty));
     const pill = $('[data-fv-pill]');
-    pill.hidden = view.kind !== 'office';
+    pill.hidden = !(view.kind === 'office' || (view.kind === 'pdf' && view.dirty));
     pill.textContent = view.editing ? (view.dirty ? 'Edited' : 'Editing') : 'View only';
     pill.classList.toggle('is-dirty', view.dirty);
     menubar.refresh();
@@ -603,6 +627,13 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       }
       if (token !== loadToken) { doc.destroy?.(); return; }
       view.cleanup.push(() => doc.destroy?.());
+      view.pdfDoc = doc;
+      // The text is editable where it sits, like a Word document's: click a line and type.
+      const { createPdfTextLayer } = await import('./pdf/live-edit.js');
+      if (token !== loadToken) return;
+      const textLayer = createPdfTextLayer({ doc, onChange: (n) => { view.dirty = n > 0; view.editing = n > 0; paintChrome(); } });
+      view.textLayer = textLayer;
+      view.cleanup.push(() => { textLayer.destroy(); if (view.textLayer === textLayer) view.textLayer = null; });
       const first = await doc.getPage(1);
       const base = first.getViewport({ scale: 1 });
       natural = { w: base.width, h: base.height };
@@ -631,7 +662,10 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         const canvas = box.querySelector('canvas');
         canvas.width = Math.floor(vp.width * dpr);
         canvas.height = Math.floor(vp.height * dpr);
-        try { await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise; } catch { drawn.delete(n); }
+        try {
+          await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+          if (drawn.get(n) === s) textLayer.attach(box, n, s).catch(() => {});
+        } catch { drawn.delete(n); }
       };
       const sizeBoxes = () => {
         const s = pdfScale();
@@ -643,7 +677,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       };
       const seen = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && draw(e.target)), { root: stage, rootMargin: '600px 0px' });
       stage.querySelectorAll('.fv-page').forEach((box) => seen.observe(box));
-      view.repaintPdf = () => { sizeBoxes(); stage.querySelectorAll('.fv-page').forEach((box) => { const r = box.getBoundingClientRect(); if (r.bottom > -600 && r.top < innerHeight + 600) draw(box); }); };
+      view.repaintPdf = () => { sizeBoxes(); textLayer.layout(pdfScale()); stage.querySelectorAll('.fv-page').forEach((box) => { const r = box.getBoundingClientRect(); if (r.bottom > -600 && r.top < innerHeight + 600) draw(box); }); };
       view.cleanup.push(() => seen.disconnect());
       sizeBoxes();
     },
@@ -777,15 +811,165 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   }
 
   async function save() {
+    if (view.kind === 'pdf') return savePdfText();
     const shell = view.editor?.instance?._shell;
     if (!shell) return;
     await shell.save();
     view.dirty = shell.state.dirty;
     // A legacy format is saved beside the original as its modern sibling.
-    if (shell.state.path && shell.state.path !== view.ref.path) view.ref = { ...view.ref, path: shell.state.path, name: shell.state.name, blob: null };
+    if (shell.state.path && shell.state.path !== view.ref.path) files[at] = view.ref = { ...view.ref, path: shell.state.path, name: shell.state.name, blob: null };
     else if (!view.dirty) view.ref.blob = null;
     setText('[data-fv-meta]', meta(null));
     paintChrome();
+  }
+
+  /* ---------- the phone dock's More ---------- */
+
+  async function dockMore(button) {
+    const primary = (DOCK_PRIMARY[view.kind] || []).map(([id]) => id);
+    const rest = toolsFor_(view.kind).filter((t) => !primary.includes(t.id) && !(t.id === 'pdf-colour' && primary.includes('colour-filters')));
+    const extra = view.kind === 'pdf' ? [{ label: 'Annotate & fill forms', icon: icon('pencil'), action: () => openPdfEditor() }] : [];
+    const { openMenuFromButton } = await import('./context-menu.js');
+    openMenuFromButton(button, { label: 'More tools', items: [...extra, ...rest.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => openTool(t.id) }))] });
+  }
+
+  /* ---------- colour filters, live ----------
+     The filter shows on the picture or the pages as it is chosen; Save writes it into the file
+     (Save as copy keeps the original). Nothing is downloaded. */
+
+  async function openFilters() {
+    if (!['image', 'pdf'].includes(view.kind) || !view.blob) return;
+    if (tool?.id === 'colour-filters') { closeTool(); return; }
+    await closeTool({ keepBatch: true });
+    const F = await import('./viewer-filters.js');
+    const state = { ...F.DEFAULT_STATE };
+    const apply = () => {
+      stage.style.setProperty('--fv-filter', F.cssFilter(state));
+      host.querySelectorAll('[data-preset]').forEach((b) => { const on = b.dataset.preset === state.preset; b.classList.toggle('is-on', on); b.setAttribute('aria-checked', String(on)); });
+      host.querySelectorAll('[data-adjust]').forEach((r) => { r.value = state[r.dataset.adjust]; r.nextElementSibling.textContent = `${state[r.dataset.adjust]}%`; });
+      const same = F.isIdentity(state);
+      host.querySelectorAll('[data-filter-save]').forEach((b) => { b.disabled = same; });
+    };
+    // A small picture of the file for each preset's swatch.
+    let thumb = '';
+    if (view.kind === 'image') thumb = objectUrl(view.blob);
+    else {
+      const c = stage.querySelector('.fv-page canvas');
+      if (c?.width) { const t = document.createElement('canvas'); t.width = 120; t.height = Math.round(120 * c.height / c.width); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); thumb = t.toDataURL('image/jpeg', 0.8); }
+    }
+    panel.hidden = false;
+    root.classList.add('has-panel', 'has-compact-panel');
+    root.classList.remove('has-wide-panel');
+    setText('[data-fv-panel-title]', 'Colour filters');
+    setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} images` : view.ref.name);
+    root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === 'colour-filters'));
+    const many = (batchRefs || []).length > 1;
+    const sliders = [['brightness', 'Brightness', 50, 150], ['contrast', 'Contrast', 50, 200], ['saturation', 'Saturation', 0, 200]];
+    panelBody.innerHTML = `<div class="fv-tool fv-filters">
+      <div class="fv-filter-set" role="radiogroup" aria-label="Filter">${F.PRESETS.map((p) => `<button type="button" class="fv-filter" data-preset="${p.id}" role="radio" aria-checked="false"><span class="fv-filter-thumb"${thumb ? ` style="background-image:url('${thumb}');filter:${F.cssFilter({ ...F.DEFAULT_STATE, preset: p.id })}"` : ''}></span><span class="fv-filter-name">${esc(p.label)}</span></button>`).join('')}</div>
+      <div class="fv-filter-sliders">${sliders.map(([k, label, min, max]) => `<label class="fv-filter-slider"><span>${label}</span><input type="range" min="${min}" max="${max}" step="1" data-adjust="${k}" aria-label="${label}"><output></output></label>`).join('')}</div>
+      ${view.kind === 'pdf' ? '<p class="fv-filter-note">Saving draws each page as a picture with the filter, so its text can no longer be selected or edited. Save as copy keeps the original.</p>' : ''}
+      <div class="fv-filter-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-filter-reset>Reset</button>
+        <span></span>
+        <button type="button" class="btn btn-secondary btn-sm" data-filter-save="copy">Save as copy</button>
+        <button type="button" class="btn btn-primary btn-sm" data-filter-save="replace">${many ? `Save ${batchRefs.length}` : 'Save'}</button>
+      </div>
+    </div>`;
+    const host = panelBody.firstElementChild;
+    tool = { id: 'colour-filters', instance: { destroy: () => stage.style.removeProperty('--fv-filter') } };
+    host.addEventListener('click', async (e) => {
+      const preset = e.target.closest('[data-preset]')?.dataset.preset;
+      if (preset) { state.preset = preset; apply(); return; }
+      if (e.target.closest('[data-filter-reset]')) { Object.assign(state, F.DEFAULT_STATE); apply(); return; }
+      const mode = e.target.closest('[data-filter-save]')?.dataset.filterSave;
+      if (mode) await saveFiltered(F, state, mode === 'copy', host);
+    });
+    host.addEventListener('input', (e) => { const k = e.target.dataset?.adjust; if (k) { state[k] = Number(e.target.value); apply(); } });
+    apply();
+    if (window.innerWidth > 768 && view.kind === 'image') requestAnimationFrame(applyZoom);
+  }
+
+  async function saveFiltered(F, state, copy, host) {
+    const { fs } = await import('./filesystem.js');
+    const buttons = host.querySelectorAll('button');
+    buttons.forEach((b) => { b.disabled = true; });
+    const busy = host.querySelector(copy ? '[data-filter-save="copy"]' : '[data-filter-save="replace"]');
+    const label = busy.textContent;
+    busy.textContent = 'Saving…';
+    try {
+      const refs = batchRefs || [view.ref];
+      let wrote = 0;
+      for (const r of refs) {
+        const blob = r === view.ref ? view.blob : await surface.blobOf(r);
+        const out = view.kind === 'pdf'
+          ? await F.filterPdfBlob(view.pdfDoc, state, { onProgress: (f) => { busy.textContent = `Saving… ${Math.round(f * 100)}%`; } })
+          : await F.filterImageBlob(blob, state);
+        const sameType = out.type === (blob.type || mimeOf(r.name));
+        const preset = F.PRESETS.find((p) => p.id === state.preset);
+        const name = `${stemOf(r.name || 'file')}${copy || !sameType ? ` (${(preset?.id === 'none' ? 'adjusted' : preset.label).toLowerCase()})` : ''}.${out.type === 'application/pdf' ? 'pdf' : out.type.split('/')[1].replace('jpeg', 'jpg')}`;
+        if (!r.path) { addOutput(out, name); continue; }
+        const target = copy || !sameType ? await uniquePath(folderOf(r.path), name) : r.path;
+        await fs.writeFile(target, out, { mimeType: out.type, storage: r.storage || 'offline' });
+        wrote++;
+      }
+      if (wrote) {
+        flash(copy ? `Saved a copy beside ${refs.length > 1 ? 'each picture' : view.ref.name}.` : `Saved ${refs.length > 1 ? `${refs.length} pictures` : view.ref.name}.`, 'success');
+        files[at] = view.ref = { ...view.ref, blob: null };
+        closeTool();
+        await show(at, { force: true });
+      } else {
+        buttons.forEach((b) => { b.disabled = false; });
+        busy.textContent = label;
+      }
+    } catch (err) {
+      buttons.forEach((b) => { b.disabled = false; });
+      busy.textContent = label;
+      flash(err?.message || 'Could not save the filter.', 'error');
+    }
+  }
+
+  /* ---------- PDF text, edited in place ---------- */
+
+  // Shows which lines can be edited and puts the caret in the first one.
+  function editPdfText() {
+    if (view.kind !== 'pdf') return;
+    root.classList.add('is-pdf-text');
+    const first = stage.querySelector('.fv-tl');
+    if (first) { first.focus(); const r = document.createRange(); r.selectNodeContents(first); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); }
+    root.querySelector('.fv-dock [data-fv="edit-text"]')?.classList.add('is-active');
+    const touch = matchMedia('(hover: none)').matches;
+    flash(first ? (touch ? 'Tap any text to change it. Double-tap empty space to add a line.' : 'Click any text to change it. Double-click empty space to add a line.') : 'This PDF has no text to edit (it may be a scan: Make searchable first).');
+  }
+
+  async function savePdfText() {
+    const changes = view.textLayer?.changes() || [];
+    if (!changes.length || !view.blob) return;
+    setText('[data-fv-meta]', 'Saving…');
+    try {
+      const { bakeTextEdits } = await import('./pdf/live-edit.js');
+      const bytes = await bakeTextEdits(new Uint8Array(await view.blob.arrayBuffer()), changes);
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      view.dirty = false;
+      if (view.ref.path) {
+        const { fs } = await import('./filesystem.js');
+        await fs.writeFile(view.ref.path, blob, { mimeType: 'application/pdf', storage: storageOf() });
+        files[at] = view.ref = { ...view.ref, blob: null, size: blob.size };
+        flash(`Saved ${view.ref.name}.`);
+        await show(at, { force: true });
+      } else {
+        addOutput(blob, view.ref.name || 'edited.pdf');
+        paintChrome();
+      }
+    } catch (err) {
+      setText('[data-fv-meta]', meta(view.blob));
+      flash(err?.message || 'Could not save the PDF.');
+    }
+  }
+
+  async function flash(text, type = 'info') {
+    const { showToast } = await import('../utils.js');
+    showToast(text, type);
   }
 
   async function confirmDiscard() {
@@ -801,6 +985,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   let releaseSink = null;
 
   async function openTool(id) {
+    if (id === 'colour-filters' || id === 'pdf-colour') return openFilters();
     const reg = openWith.find((t) => t.id === id);
     const meta = toolsFor_(view.kind).find((t) => t.id === id) || (reg && { id, label: actionLabel(reg), wide: true });
     if (!meta || !view.blob) return;
@@ -866,7 +1051,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     tool = null;
     panel.hidden = true;
     panelBody.innerHTML = '';
-    root.classList.remove('has-panel', 'has-wide-panel');
+    root.classList.remove('has-panel', 'has-wide-panel', 'has-compact-panel');
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.remove('is-active'));
     if (view.kind === 'image') requestAnimationFrame(applyZoom);
     if (view.pdfEditing) { view.pdfEditing = false; return show(at, { force: true }); }
@@ -971,7 +1156,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         saved.push(target);
       }
       showToast(saved.length === 1 ? `Saved to ${saved[0]}` : `Saved ${saved.length} files to ${dir}`, 'success');
-      if (replace) { view.ref = { ...view.ref, blob: null }; files[at] = view.ref; closeTool(); show(at, { force: true }); }
+      if (replace) { files[at] = view.ref = { ...view.ref, blob: null }; files[at] = view.ref; closeTool(); show(at, { force: true }); }
     } catch (err) {
       showToast(`Couldn't save: ${err?.message || err}`, 'error');
     }
@@ -1016,7 +1201,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   // One talk per file, for as long as the viewer is open; gone when it closes.
   const miniSessions = new Map();
   async function askHere() {
-    if (mini?.open) { mini.close(); return; }
+    if (mini?.open) { if (mini.collapsed) mini.expand(); else mini.close(); return; }
     if (!view.blob) return;
     const { openMiniAssistant } = await import('./mini-assistant.js');
     const ref = view.ref, blob = view.blob, kind = view.kind, editor = view.editor;
@@ -1028,6 +1213,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       session: (() => { const key = ref.path || ref.name; if (!miniSessions.has(key)) miniSessions.set(key, { turns: [], history: [] }); return miniSessions.get(key); })(),
     });
     root.classList.add('has-mini');
+    // Folded into its corner button, the box gives the dock and the details button back.
+    mini.onCollapse = (folded) => root.classList.toggle('has-mini', !folded);
     mini.onClose = () => { root.classList.remove('has-mini'); mini = null; stage.focus({ preventScroll: true }); };
   }
 
@@ -1146,6 +1333,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (act === 'details-close') toggleDetails(false);
     else if (act === 'details') toggleDetails();
     else if (act === 'edit-pdf') openPdfEditor();
+    else if (act === 'edit-text') editPdfText();
+    else if (act === 'dock-more') dockMore(e.target.closest('button'));
     else if (act === 'download') surface.openDownloadMenu(view.ref, e.target.closest('button'));
     else if (act === 'open-top' && openWith[0]) runAction(openWith[0]);
   });
@@ -1161,7 +1350,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       else close();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && view.kind !== 'office') { e.preventDefault(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && view.kind !== 'office') { e.preventDefault(); if (view.kind === 'pdf') save(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target)) return;
     const k = e.key;
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(k === 'ArrowRight' ? 1 : -1); }
@@ -1169,7 +1358,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     else if (['image', 'pdf'].includes(view.kind) && (k === '-' || k === '_')) { e.preventDefault(); e.stopPropagation(); zoomBy(0.8); }
     else if (['image', 'pdf'].includes(view.kind) && k === '0') { e.preventDefault(); e.stopPropagation(); setZoom('fit'); }
     else if (['image', 'pdf'].includes(view.kind) && k === '1') { e.preventDefault(); e.stopPropagation(); setZoom(1); }
-    else if (k.toLowerCase() === 'e' && view.kind === 'pdf') { e.preventDefault(); e.stopPropagation(); openPdfEditor(); }
+    else if (k.toLowerCase() === 'e' && view.kind === 'pdf') { e.preventDefault(); e.stopPropagation(); editPdfText(); }
     else if (k.toLowerCase() === 'e' && view.kind === 'office') { e.preventDefault(); e.stopPropagation(); startEditing({ focus: true }); }
     else if (k.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); toggleFullscreen(); }
     else if (k.toLowerCase() === 'i') { e.preventDefault(); e.stopPropagation(); toggleDetails(); }

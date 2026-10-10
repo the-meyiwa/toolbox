@@ -63,7 +63,8 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       <input type="text" name="q" autocomplete="off" spellcheck="true" enterkeyhint="send" aria-label="Ask about this file" placeholder="${esc(placeholder)}">
       <button type="submit" class="mini-ast-send" aria-label="Ask" title="Ask (Enter)">${icon('arrow-up')}</button>
       <button type="button" class="mini-ast-x" data-close aria-label="Close" title="Close (Esc)">${icon('x')}</button>
-    </form>`;
+    </form>
+    <button type="button" class="mini-ast-fab" data-expand aria-label="Ask Assistant" title="Ask Assistant (A)">${icon('sparkle')}<i class="mini-ast-fab-dot" aria-hidden="true"></i></button>`;
   host.appendChild(el);
   requestAnimationFrame(() => el.classList.add('is-open'));
 
@@ -92,13 +93,14 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
   };
   log.addEventListener('scroll', () => card.classList.toggle('is-browsing', !atBottom()), { passive: true });
   // The window shows the latest answer and a sliver of the one before; the rest is a scroll away.
+  const PEEK = 64;   // how much of the answer before shows, fading out toward the top
   const fitLog = () => {
     const last = log.lastElementChild;
     if (!last) return;
     const past = log.children.length > 1;
     log.classList.toggle('has-past', past);
     const max = Math.min(window.innerHeight * 0.46, 420);
-    log.style.height = `${Math.min(last.offsetHeight + (past ? 40 : 0), max)}px`;
+    log.style.height = `${Math.min(last.offsetHeight + (past ? PEEK : 0), max)}px`;
   };
   const toBottom = () => { fitLog(); log.scrollTop = log.scrollHeight; card.classList.remove('is-browsing'); };
   async function paintTurns() {
@@ -160,6 +162,7 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       // The model sees the start (with the file) and the latest turns; the person sees everything.
       if (history.length > MODEL_TURNS * 2) history.splice(2, history.length - MODEL_TURNS * 2);
       session.history = history;
+      if (collapsed) el.classList.add('has-unread');
       turn.suggested = wantsFullChat(question, text, turns.length);
       if (turn.suggested) { hint.hidden = false; moreBtn.classList.add('is-suggested'); }
     } catch (err) {
@@ -169,7 +172,8 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
       moreBtn.classList.add('is-suggested');
     } finally {
       if (ctrl?.signal === signal) ctrl = null;
-      input.focus({ preventScroll: true });
+      el.classList.remove('is-busy');
+      if (!collapsed) input.focus({ preventScroll: true });
     }
   }
 
@@ -180,16 +184,44 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   });
 
+  /* Not in use (a click anywhere else): the box folds into a small floating button in the corner.
+     The talk is kept, an answer still arriving keeps arriving, and a tap brings it all back. */
+  let collapsed = false;
+  function collapse() {
+    if (collapsed || closed) return;
+    collapsed = true;
+    el.classList.add('is-collapsed');
+    el.classList.toggle('is-busy', !!ctrl);
+    if (el.contains(document.activeElement)) document.activeElement.blur();
+    handle.onCollapse?.(true);
+  }
+  function expand() {
+    if (!collapsed || closed) return;
+    collapsed = false;
+    el.classList.remove('is-collapsed', 'is-busy', 'has-unread');
+    handle.onCollapse?.(false);
+    requestAnimationFrame(() => { if (!card.hidden) toBottom(); input.focus({ preventScroll: true }); });
+  }
+  el.querySelector('[data-expand]').addEventListener('click', (e) => { e.stopPropagation(); expand(); });
+  const outside = (e) => {
+    if (closed || collapsed || el.contains(e.target)) return;
+    // Menus, dialogs and the toast layer are not "elsewhere": they belong to what the person is doing.
+    if (e.target.closest?.('#toolbox-context-menu, .finder-context-menu, .custom-dialog-backdrop, .tb-toast, .toast-container')) return;
+    collapse();
+  };
+  document.addEventListener('pointerdown', outside, true);
+
   let closed = false;
   function close() {
     if (closed) return;
     closed = true;
+    document.removeEventListener('pointerdown', outside, true);
     ctrl?.abort();
     el.classList.remove('is-open');
     el.classList.add('is-leaving');
     setTimeout(() => el.remove(), 90);
     handle.onClose?.();
   }
-  const handle = { el, close, ask, get open() { return !closed; }, onClose: null };
+  const handle = { el, close, ask, collapse, expand, get open() { return !closed; }, get collapsed() { return collapsed; }, onClose: null, onCollapse: null };
   return handle;
 }
