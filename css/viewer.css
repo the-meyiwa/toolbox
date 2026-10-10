@@ -460,3 +460,98 @@ html.fv-assistant .asp.is-open { transform: none; }
   html.fv-assistant .asp { top: auto; left: 0; width: auto; height: 72dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18); }
   .fv.has-assistant .fv-main { margin-right: 0; }
 }
+
+/* ---------- The mini Assistant (js/lib/mini-assistant.js) ---------- */
+.mini-ast {
+  position: absolute; left: 50%; bottom: 24px; z-index: 4; transform: translateX(-50%);
+  width: min(600px, calc(100% - 48px)); display: flex; flex-direction: column; gap: 10px;
+  opacity: 0; transition: opacity 120ms linear;
+}
+.fv.has-panel .mini-ast, .fv:not(.no-details) .mini-ast { /* centred on the document, not the window */ }
+.mini-ast.is-open { opacity: 1; }
+.mini-ast.is-leaving { opacity: 0; pointer-events: none; }
+.mini-ast :is(.mini-ast-card, .mini-ast-bar) {
+  background: var(--menu-glass, var(--overlay)); color: var(--text);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), var(--menu-glass-shadow, var(--shadow-3));
+}
+.mini-ast-card { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 10px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; }
+.mini-ast-card[hidden] { display: none; }
+.mini-ast-q { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-ast-a { font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.mini-ast-a > :first-child { margin-top: 0; }
+.mini-ast-a > :last-child { margin-bottom: 0; }
+.mini-ast-a :is(p, ul, ol) { margin: 0 0 8px; }
+.mini-ast-a :is(ul, ol) { padding-left: 20px; }
+.mini-ast-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.mini-ast-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.mini-ast-hint[hidden] { display: none; }
+.mini-ast-hint svg { width: 14px; height: 14px; flex: none; }
+.mini-ast-more { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.mini-ast-more svg { width: 14px; height: 14px; }
+.mini-ast-more:hover { background: var(--tint); color: var(--text); }
+.mini-ast-more.is-suggested { background: var(--ink); color: var(--text-inverse); }
+.mini-ast-bar { position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 14px; border-radius: 24px; }
+.mini-ast-mark { display: grid; place-items: center; color: var(--text-2); }
+.mini-ast-mark svg { width: 18px; height: 18px; }
+.mini-ast-bar input { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0; background: transparent !important; box-shadow: none !important; padding: 0 4px !important; color: var(--text); font: 15px var(--font-sans); }
+.mini-ast-bar input::placeholder { color: var(--text-3); }
+.mini-ast-send, .mini-ast-x { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; }
+.mini-ast-send { background: var(--ink); color: var(--text-inverse); }
+.mini-ast-send svg, .mini-ast-x svg { width: 16px; height: 16px; }
+.mini-ast-x { background: transparent; color: var(--text-3); }
+.mini-ast-x:hover { background: var(--tint); color: var(--text); }
+/* While it thinks, a soft glow runs around the box. */
+.mini-ast-bar::before {
+  content: ""; position: absolute; inset: -1.5px; z-index: -1; border-radius: inherit; opacity: 0;
+  background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316);
+  filter: blur(6px); transition: opacity 200ms linear;
+}
+.mini-ast:has(.mini-ast-dots) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
+@property --mini-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes mini-spin { to { --mini-angle: 360deg; } }
+.mini-ast-dots { display: inline-flex; gap: 4px; padding: 6px 0; }
+.mini-ast-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: mini-dot 1s ease-in-out infinite; }
+.mini-ast-dots i:nth-child(2) { animation-delay: .15s; }
+.mini-ast-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes mini-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .mini-ast-bar::before, .mini-ast-dots i { animation: none; } }
+/* Out of the image tools' way, and the details button steps aside. */
+.fv[data-kind="image"] .mini-ast { bottom: 88px; }
+.fv.has-mini .fv-info-fab, .fv.has-mini .fv-dock { display: none; }
+.fv.has-mini[data-kind="image"] .mini-ast { bottom: 24px; }
+@media (max-width: 768px) {
+  .mini-ast { width: calc(100% - 24px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .fv.has-mini[data-kind="image"] .mini-ast { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .mini-ast-bar input { font-size: 16px; }
+  .mini-ast-card { max-height: 50dvh; }
+}
+
+/* The talk: one answer in focus, the ones before it blurred until you scroll up to them. */
+.mini-ast-card { overflow: hidden; padding: 0; gap: 0; }
+.mini-ast-log { flex: none; min-height: 0; transition: height 160ms ease; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 6px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.mini-ast-turn { display: flex; flex-direction: column; gap: 6px; transition: filter 220ms ease, opacity 220ms ease; }
+.mini-ast-turn.is-past { filter: blur(6px); opacity: .32; pointer-events: none; user-select: none; }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { filter: none; opacity: 1; pointer-events: auto; user-select: text; }
+.mini-ast-foot { flex: none; padding: 6px 16px 10px; }
+@media (prefers-reduced-motion: reduce) { .mini-ast-turn { transition: none; } }
+
+/* Each exchange is its own glass card, spaced from the next as the latest is from the box. */
+.mini-ast-card { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 0; overflow: visible; max-height: none; }
+.mini-ast-log { padding: 24px 0 0; gap: 10px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px); mask-image: linear-gradient(to bottom, transparent 0, #000 26px); }
+.mini-ast-turn {
+  flex: none; padding: 14px 16px 12px; border-radius: 18px;
+  background: var(--menu-glass, var(--overlay));
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line));
+}
+.mini-ast-turn .mini-ast-foot { padding: 6px 0 0; }
+.mini-ast-turn:last-child { box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 10px 30px -12px rgba(0,0,0,.22); }
+
+.mini-ast-log { padding: 0; -webkit-mask-image: none; mask-image: none; }
+.mini-ast-log.has-past { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30px); mask-image: linear-gradient(to bottom, transparent 0, #000 30px); }
+
+/* Earlier exchanges fade rather than blur; the cards stay separate. */
+.mini-ast-turn.is-past { filter: none; opacity: .3; }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; }

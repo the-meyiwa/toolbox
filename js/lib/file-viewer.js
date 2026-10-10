@@ -243,6 +243,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => surface.downloadToOffline(view.ref) },
       ] },
       { label: 'Ask Assistant', icon: icon('sparkle'), shortcut: 'A', action: () => askHere() },
+      { label: 'Chat about it', icon: icon('message'), action: () => continueInChat() },
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
     ] },
@@ -498,6 +499,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
   function teardownView() {
     view.pdfEditing = false;   // leaving the file: nothing to reload
+    mini?.close();             // its talk is kept for when this file comes back
     view.cleanup.forEach((fn) => { try { fn(); } catch { /* gone */ } });
     view.cleanup = [];
     try { view.editor?.instance?.destroy?.(); } catch { /* gone */ }
@@ -986,13 +988,68 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
 
   /* ---------- Ask Assistant: beside the document, with the file attached ---------- */
 
+  /* The mini Assistant: a small floating box over the file; the file is simply known. */
+  let mini = null;
+  // One talk per file, for as long as the viewer is open; gone when it closes.
+  const miniSessions = new Map();
   async function askHere() {
+    if (mini?.open) { mini.close(); return; }
+    if (!view.blob) return;
+    const { openMiniAssistant } = await import('./mini-assistant.js');
+    const ref = view.ref, blob = view.blob, kind = view.kind, editor = view.editor;
+    mini = openMiniAssistant({
+      host: root.querySelector('.fv-main'),
+      placeholder: kind === 'image' ? 'Ask about this picture…' : kind === 'pdf' || kind === 'office' ? 'Ask about this document…' : 'Ask about this file…',
+      context: () => fileContext({ ref, blob, kind, editor }),
+      onContinue: ({ question }) => continueInChat(question),
+      session: (() => { const key = ref.path || ref.name; if (!miniSessions.has(key)) miniSessions.set(key, { turns: [], history: [] }); return miniSessions.get(key); })(),
+    });
+    root.classList.add('has-mini');
+    mini.onClose = () => { root.classList.remove('has-mini'); mini = null; stage.focus({ preventScroll: true }); };
+  }
+
+  /** What the Assistant should know about the open file, as text (and a picture for images). */
+  async function fileContext({ ref, blob, kind, editor }) {
+    const base = { name: ref.name || 'file', kind: kindLabel(ref.name || '', kind) };
+    try {
+      if (kind === 'office' && editor) {
+        const host = editor.host;
+        if (editor.id === 'scribe') return { ...base, text: host.querySelector('.dx-page')?.innerText || '' };
+        if (editor.id === 'ledger') return { ...base, text: editor.instance.getArtifact?.()?.text || '' };
+        if (editor.id === 'podium') {
+          const deck = editor.instance._deck?.();
+          const text = (deck?.slides || []).map((sl, i) => `Slide ${i + 1}:\n${sl.elements.map((el) => (el.paragraphs || []).map((p) => (p.runs || []).map((r) => r.text || '').join('')).join('\n')).filter(Boolean).join('\n')}${sl.notes ? `\nNotes: ${sl.notes}` : ''}`).join('\n\n');
+          return { ...base, text };
+        }
+      }
+      if (kind === 'pdf') {
+        const [{ openPdfJs }, { extractText, pagesToText }] = await Promise.all([import('./pdf/pdfjs-loader.js'), import('./pdf/text.js')]);
+        const { doc } = await openPdfJs(new Uint8Array(await blob.arrayBuffer()));
+        const pages = await extractText(doc, { pages: Array.from({ length: Math.min(doc.numPages, 40) }, (_, i) => i) });
+        doc.destroy?.();
+        return { ...base, text: `(${doc.numPages} pages)\n${pagesToText(pages)}` };
+      }
+      if (kind === 'image') {
+        const bmp = await createImageBitmap(blob);
+        const s = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        return { ...base, text: `A picture, ${bmp.width} × ${bmp.height} pixels.`, image: c.toDataURL('image/jpeg', 0.85) };
+      }
+      if (['text', 'markdown', 'csv', 'json', 'html'].includes(kind)) return { ...base, text: await blob.text() };
+    } catch (err) { console.warn('Could not read the file for the Assistant', err); }
+    return { ...base, text: `A ${base.kind.toLowerCase()} of ${formatSize(blob.size)}.` };
+  }
+
+  /** The full Assistant, beside the document, with the file and the question. */
+  async function continueInChat(question = '') {
     if (!view.blob) return;
     const { openAssistant, closeAssistant } = await import('./assistant-popup.js');
     root.classList.add('has-assistant');
     document.documentElement.classList.add('fv-assistant');
     const file = new File([view.blob], view.ref.name || 'file', { type: view.blob.type || mimeOf(view.ref.name) });
-    await openAssistant({ artifact: { from: 'ask-assistant', name: file.name, file, prompt: '' }, forcePopup: true });
+    await openAssistant({ artifact: { from: 'ask-assistant', name: file.name, file, prompt: question }, send: !!question, forcePopup: true });
     requestAnimationFrame(() => { if (zoom === 'fit') applyZoom(); });
     // Follow the pop-up: when it closes, the document takes the room back.
     const watch = new MutationObserver(() => {
@@ -1073,7 +1130,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   const typingIn = (el) => !!el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"], .fv-panel, .fv-doc');
   const keys = (e) => {
     if (!root.isConnected || document.querySelector('.custom-dialog-backdrop')) return;
-    if (e.target?.closest?.('.asp')) return;   // the Assistant beside the document has its own keys
+    if (e.target?.closest?.('.asp, .mini-ast')) return;   // the Assistant (full or mini) has its own keys
     if (document.getElementById('toolbox-context-menu')) return;
     if (e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation();
@@ -1113,6 +1170,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     closing = true;
     loadToken++;
     closeAssistantWithViewer?.();
+    mini?.close();
+    miniSessions.clear();
     teardownView();
     document.removeEventListener('keydown', keys, true);
     window.removeEventListener('resize', onResize);
