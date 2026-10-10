@@ -354,7 +354,7 @@ function filesMenus() {
       { label: 'Sort by', children: SORTS.map((o) => ({ label: o.label, icon: tick(currentSort === o.value), action: () => A().sort?.(o.value) })) },
     ] },
     { label: 'Go', items: () => [
-      { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: 'Backspace', disabled: currentPath === '/', action: () => A().goUp?.() },
+      { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: 'Backspace', disabled: isStorageRoot(), action: () => A().goUp?.() },
       { separator: true },
       ...roots().map(([path, label]) => ({ label, icon: tick(currentPath === path) || ICONS.folder, action: () => A().go?.(path) })),
     ] },
@@ -515,6 +515,7 @@ function playFilesMotion(host, before, from) {
 function paint(host, state, refresh, ui) {
   const user = getCurrentUser();
   if (currentStorage === 'online' && !user) currentStorage = 'offline';
+  if (currentStorage === 'online' && currentPath !== '/Online' && !currentPath.startsWith('/Online/')) currentPath = '/Online';
 
   // A deep link (#files/<path or id>) opens the item's folder and selects it.
   const reveal = state.reveal;
@@ -607,12 +608,16 @@ function renderStorageSwitch(user) {
   `;
 }
 
+// Online Files are all under /Online: that is the top, not the offline folders above it.
+const storageRoot = () => (currentStorage === 'online' ? '/Online' : '/');
+const isStorageRoot = (path = currentPath) => path === storageRoot();
+
 function renderToolbar() {
   const segments = currentPath.split('/').filter(Boolean);
-  const atRoot = currentPath === '/';
-  const crumbs = [{ path: '/', label: 'Files' }].concat(
-    segments.map((seg, i) => ({ path: '/' + segments.slice(0, i + 1).join('/'), label: seg }))
-  );
+  const atRoot = isStorageRoot();
+  const crumbs = currentStorage === 'online'
+    ? segments.map((seg, i) => ({ path: '/' + segments.slice(0, i + 1).join('/'), label: seg }))
+    : [{ path: '/', label: 'Files' }].concat(segments.map((seg, i) => ({ path: '/' + segments.slice(0, i + 1).join('/'), label: seg })));
 
   return `
     <div class="sv-head">
@@ -1715,7 +1720,7 @@ function wire(host, ctx, refresh, ui) {
 
   // Going up lands on the folder you came out of, like desktop file managers.
   function goUp() {
-    if (currentPath === '/') return;
+    if (isStorageRoot()) return;
     const from = currentPath;
     currentPath = getParentPath(from);
     currentSearch = '';
