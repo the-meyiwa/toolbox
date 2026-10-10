@@ -15,7 +15,7 @@ import { search, relatedTools } from './lib/search.js';
 import { track, toolSession } from './lib/analytics.js';
 import * as artifacts from './lib/artifacts.js';
 import { mountArtifactStrip, incomingBanner } from './lib/artifact-ui.js';
-import { installPalette, openPalette, openSearch, detectAiIntent } from './lib/palette.js';
+import { installPalette, openPalette, openSearch, searchRows, detectAiIntent } from './lib/palette.js';
 import { openAssistant, openAssistantTab } from './lib/assistant-popup.js';
 import { getSetting, onSettingsChange } from './lib/settings.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
@@ -23,7 +23,6 @@ import { renderSaved } from './views/saved.js';
 import { homeShortcutTools } from './lib/home-shortcuts.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
-import { openHeaderSearch } from './lib/header-search.js';
 import { installSquircleSelection } from './lib/squircle-selection.js';
 import { installTouchSelection } from './lib/touch-selection.js';
 import { animateToolGrid, installChipIndicator, installToolCardLight } from './tools-motion.js';
@@ -967,10 +966,7 @@ backBtn.addEventListener('click', () => { window.location.hash = '#tools'; });
 $('back-btn-mobile')?.addEventListener('click', () => leaveTool());
 $('header-tool-back')?.addEventListener('click', () => leaveTool());
 $('header-search-btn')?.addEventListener('click', (e) => {
-  // Desktop away from Home: search right there in the corner. Home and phones: the usual search.
-  const onHome = !$('home-view')?.classList.contains('hidden');
-  if (window.innerWidth > 768 && !onHome) openHeaderSearch(e.currentTarget);
-  else openSearch();
+  openSearch();
 });
 $('viewport-category')?.addEventListener('click', (e) => {
   const cat = e.currentTarget.dataset.cat;
@@ -1242,8 +1238,12 @@ if (homeHeroInput && homeHeroDropdown) {
     askFromHome(homeHeroInput.value.trim());
   }
 
-  homeHeroInput.addEventListener('input', renderHomeHeroResults);
-  homeHeroInput.addEventListener('focus', () => { if (homeHeroInput.value.trim()) renderHomeHeroResults(); });
+  homeHeroInput.addEventListener('input', () => {
+    const query = homeHeroInput.value;
+    closeSuggestions();
+    if (query.trim()) openPalette(query);
+  });
+  homeHeroInput.addEventListener('focus', () => closeSuggestions());
   homeHeroInput.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (web.isOpen() || !homeHeroDropdown.hidden) { e.preventDefault(); closeSuggestions({ retract: true }); }
@@ -1257,8 +1257,8 @@ if (homeHeroInput && homeHeroDropdown) {
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) { if (!openFirstSuggestion()) submitHomeHero(); }
-      else submitHomeHero();
+      if (e.ctrlKey) askFromHome(homeHeroInput.value.trim());
+      else { const first = searchRows(homeHeroInput.value.trim())[0]; if (first) first.go(); else openPalette(homeHeroInput.value.trim()); }
     }
   });
   // Leaving the field (tabbing away, clicking elsewhere) folds the web back in.
@@ -1270,7 +1270,7 @@ if (homeHeroInput && homeHeroDropdown) {
     }, 120);
   });
 
-  homeHeroSubmitBtn?.addEventListener('click', submitHomeHero);
+  homeHeroSubmitBtn?.addEventListener('click', () => openPalette(homeHeroInput.value.trim()));
   homeHeroDropdown.addEventListener('keydown', (e) => {
     const rows = [...homeHeroDropdown.querySelectorAll('.hero-dd-row')];
     const i = rows.indexOf(document.activeElement);

@@ -337,6 +337,11 @@ function readRaw() {
     return Array.isArray(arr) ? arr.filter((n) => n && typeof n === 'object' && n.id != null) : [];
   } catch { return []; }
 }
+
+export function searchNotes(query) {
+  const words = query.toLowerCase().trim().split(/\s+/);
+  return (readRaw() || []).filter(n => !n.trashed && words.every(w => `${n.title || ''} ${n.body || ''} ${(n.tags || []).join(' ')}`.toLowerCase().includes(w)));
+}
 function writeRaw(arr) {
   try { localStorage.setItem(KEY, JSON.stringify(arr)); return true; } catch { return false; }
 }

@@ -359,6 +359,41 @@ function flashSaved() {
 
 let searchIndex = [];
 
+/** Use the Settings controls themselves as the global search catalogue. */
+export function searchSettingsRows(raw) {
+  const q = raw.trim().toLowerCase();
+  if (!q) return [];
+  createModal();
+  if (!searchIndex.length) {
+    renderProfileSettings();
+    updateThemeList();
+    renderPreferencesSettings();
+    renderAiSettings(false);
+    renderStorageSettings();
+    renderMailSettings();
+    renderMusicSettings();
+    renderPasskeySettings();
+    renderNotificationSettings();
+    renderToolPreferences(modalEl.querySelector('#tool-settings-container'));
+    buildIndex();
+  }
+  const words = q.split(/\s+/);
+  const seen = new Set();
+  return searchIndex.filter(e => pageAvailable(e.page) && words.every(w => `${e.title} ${e.sub} ${PAGE_BY_ID.get(e.page)?.title || ''} settings`.toLowerCase().includes(w)))
+    .sort((a, b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)))
+    .filter(e => { const key = `${e.page}:${e.title}`; if (seen.has(key)) return false; seen.add(key); return true; })
+    .slice(0, 8).map(e => ({
+      key: `setting:${e.page}:${e.title}`, group: 'Settings', title: e.title,
+      hint: `${PAGE_BY_ID.get(e.page)?.title || 'Settings'} · ${e.sub || 'Settings'}`, icon: icon('gear', 18),
+      go: () => {
+        openSettings(e.page);
+        buildIndex();
+        const index = searchIndex.findIndex(hit => hit.page === e.page && hit.title === e.title);
+        if (index >= 0) openHit(index);
+      },
+    }));
+}
+
 function buildIndex() {
   searchIndex = [];
   const add = (page, el, title, sub = '') => { if (title && el) searchIndex.push({ page, el, title: title.trim().replace(/\s+/g, ' '), sub: sub.trim().replace(/\s+/g, ' ') }); };
@@ -1066,6 +1101,7 @@ export function installSettingsUI() {
     const now = getCurrentUser()?.id || null;
     if (now === shownFor) { if (isOpen) renderMe(); return; }
     shownFor = now;
+    searchIndex = [];
     if (isOpen) openSettings(currentPage);
   });
   document.getElementById('settings-btn')?.addEventListener('click', () => openSettings());

@@ -18,7 +18,8 @@ import { kindLabel } from '../registry/kinds.js';
 import { getCurrentUser } from './supabase.js';
 import { openAssistant } from './assistant-popup.js';
 import { detect, looksLikeData } from './smart-detect.js';
-import { createSuggestionWeb, webSuits } from './suggestion-web.js';
+import { searchSettingsRows } from './settings-ui.js';
+import { searchWorkspaceRows } from './workspace-search.js';
 import { morph } from './morph.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
@@ -27,6 +28,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
 const COMMANDS = [
   { id: 'cmd-tools', label: 'Browse all tools', hint: 'Every tool, by category', go: () => { window.location.hash = '#tools'; } },
   { id: 'cmd-saved', label: 'Saved work', hint: 'What you have kept in this browser', go: () => { window.location.hash = '#saved'; } },
+  { id: 'cmd-settings', label: 'Settings', hint: 'Preferences, appearance and every tool setting', go: () => import('./settings-ui.js').then(m => m.openSettings()) },
   { id: 'cmd-home', label: 'Home', hint: 'Start again', go: () => { window.location.hash = '#home'; } },
   { id: 'cmd-support', label: 'Support and privacy', hint: 'How Toolbox works, and how to reach a person', go: () => { window.location.hash = '#support'; } },
 ];
@@ -36,13 +38,14 @@ let input = null;
 let listEl = null;
 let rows = [];
 let cursor = 0;
+let userNavigated = false;
 let open = false;
+let returnFocus = null;
 /* The palette field is one line, so a paste loses its line breaks. The full
    clipboard text is kept here for detection until the query is edited. */
 let pasted = null;
 let pastedShown = null;   // what the field showed for it
 let pasteNext = false;
-let web = null;          // the suggestion web, on desktop
 
 function build() {
   root = document.createElement('div');
@@ -55,25 +58,16 @@ function build() {
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/>
         </svg>
-        <input type="text" id="pal-input" placeholder="What do you need to do?" autocomplete="off" spellcheck="false" aria-label="Search tools and saved work">
-        <kbd>Esc</kbd>
+        <input type="text" id="pal-input" placeholder="Search Toolbox" autocomplete="off" spellcheck="false" aria-label="Search Toolbox" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list">
+        <button type="button" class="pal-close" data-close aria-label="Close search">Esc</button>
       </div>
-      <p class="pal-hint">Type to find tools, saved work and places in Toolbox. <kbd>↑</kbd><kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open.</p>
+      <p class="pal-hint"><span><kbd>↑</kbd><kbd>↓</kbd> Navigate · <kbd>Enter</kbd> Open</span><button type="button" class="pal-ask">Ask Assistant <kbd>Ctrl ↵</kbd></button></p>
       <div class="pal-list" id="pal-list" role="listbox"></div>
     </div>`;
   document.body.appendChild(root);
 
   input = root.querySelector('#pal-input');
   listEl = root.querySelector('#pal-list');
-  // On desktop, results grow out of the field as a web; phones keep a list.
-  web = createSuggestionWeb({
-    host: root,
-    field: root.querySelector('.pal-field'),
-    input,
-    above: true,
-    onPick: (item) => run(rows.indexOf(item.row)),
-  });
-
   input.addEventListener('input', () => {
     if (pasteNext) { pastedShown = input.value; pasteNext = false; }
     else if (pasted != null && input.value !== pastedShown) pasted = null;
@@ -84,6 +78,7 @@ function build() {
     if (t && looksLikeData(t)) { pasted = t; pasteNext = true; }
   });
   input.addEventListener('keydown', onKeys);
+  root.querySelector('.pal-ask').addEventListener('click', askAssistant);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) return close();
     const row = e.target.closest('[data-idx]');
@@ -92,6 +87,7 @@ function build() {
   root.addEventListener('mousemove', (e) => {
     const row = e.target.closest('[data-idx]');
     if (row && Number(row.dataset.idx) !== cursor) {
+      userNavigated = true;
       cursor = Number(row.dataset.idx);
       paintCursor();
     }
@@ -149,7 +145,7 @@ function collect(query) {
 
   const saved = store.list();
   const savedRows = (q
-    ? saved.filter(m => m.name.toLowerCase().includes(q.toLowerCase()))
+    ? saved.filter(m => `${m.name} ${m.kind} ${m.from || ''} ${store.get(m.id)?.text || ''}`.toLowerCase().includes(q.toLowerCase()))
     : saved.slice(0, 3)
   ).slice(0, 6).map(m => ({
     key: `saved:${m.id}`,
@@ -193,24 +189,13 @@ function collect(query) {
     .filter(c => !q || c.label.toLowerCase().includes(q.toLowerCase()))
     .map(c => ({ key: c.id, group: 'Go to', title: c.label, hint: c.hint, icon: '', go: c.go }));
 
-  const isAi = user ? detectAiIntent(q) : false;
-  const aiRow = (user && q) ? {
-    key: 'ai',
-    kind: 'ai',
-    group: isAi ? 'Assistant (Recommended)' : 'Assistant',
-    title: `Ask Assistant: “${q}”`,
-    hint: 'Let Assistant process files, generate code, or execute tools for you',
-    icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>',
-    go: () => { openAssistant({ prompt: query.trim() }); },
-  } : null;
-
   const dataRows = q ? detectedRows(pasted ?? q) : [];
-  if (dataRows.length) return [...dataRows, ...toolRows.slice(0, 3), ...(aiRow ? [aiRow] : [])];
-
-  if (isAi && aiRow) {
-    return [aiRow, ...toolRows, ...savedRows, ...cmdRows];
-  }
-  return [...savedRows, ...toolRows, ...(aiRow ? [aiRow] : []), ...cmdRows];
+  const settings = searchSettingsRows(q);
+  // Exact setting and saved-item titles should precede loosely related tools.
+  const words = q.toLowerCase().split(/\s+/);
+  const direct = row => q && words.every(w => row.title.toLowerCase().includes(w));
+  const extra = [...settings, ...savedRows, ...cmdRows];
+  return [...dataRows, ...extra.filter(direct), ...toolRows, ...extra.filter(row => !direct(row))];
 }
 
 /** The same results Spotlight shows, for other search surfaces (the header search). */
@@ -236,37 +221,34 @@ function render() {
   const gen = ++searchGen;
   rows = collect(input.value);
   cursor = 0;
+  userNavigated = false;
   paint();
 
   const q = input.value.trim();
-  if (q.length >= 3) {
+  if (q.length) {
     setTimeout(() => {
       if (gen !== searchGen) return;
-      quickDeviceLookup(q).then(hit => {
-        if (gen !== searchGen || !hit) return;
+      searchWorkspaceRows(q).then(hits => {
+        if (gen !== searchGen || !open || !hits.length) return;
+        const selected = rows[cursor]?.key;
+        rows = [...rows, ...hits];
+        cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
+        paint();
+      }).catch(() => {});
+      if (q.length >= 3) quickDeviceLookup(q).then(hit => {
+        if (gen !== searchGen || !open || !hit) return;
+        const selected = rows[cursor]?.key;
         rows = [deviceRow(hit), ...rows];
-        if (cursor > 0) cursor += 1;
+        cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
         paint();
       }).catch(() => {});
     }, 150);
   }
 }
 
-/** Desktop: the web shows the best few, nearest first; the field stays the focus. */
-function paintWeb() {
-  const q = input.value.trim();
-  root.classList.toggle('has-query', !!q);
-  if (!q) { web.clear(); return; }
-  web.update(rows.slice(0, 9).map(row => ({ key: row.key || row.title, title: row.title, hint: row.hint, icon: row.icon, kind: row.kind, row })));
-}
-
 function paint() {
-  const useWeb = webSuits();
-  root.classList.toggle('pal-web', useWeb);
-  if (useWeb) { listEl.innerHTML = ''; paintWeb(); return; }
-  web?.clear();
-  // Phones: the list changes size and shape with its results instead of jumping.
-  morph(listEl, paintList, { rows: '.pal-row, .pal-empty', shape: false });
+  morph(listEl, paintList, { shape: false });
+  root.querySelector('.pal-ask').disabled = !input.value.trim();
 }
 
 function paintList() {
@@ -283,7 +265,7 @@ function paintList() {
       html += `<p class="pal-group">${escapeHtml(group)}</p>`;
     }
     html += `
-      <button class="pal-row" data-idx="${i}" role="option">
+      <button class="pal-row" id="pal-option-${i}" data-idx="${i}" role="option" tabindex="-1">
         <span class="pal-icon">${row.icon}</span>
         <span class="pal-text"><strong>${escapeHtml(row.title)}${row.badge === 'Beta' ? ' <span class="beta-badge">Beta</span>' : ''}</strong><em>${escapeHtml(row.hint)}</em></span>
       </button>`;
@@ -293,7 +275,7 @@ function paintList() {
 }
 
 function paintCursor() {
-  if (webSuits()) return;
+  input.setAttribute('aria-activedescendant', rows.length ? `pal-option-${cursor}` : '');
   for (const el of listEl.querySelectorAll('.pal-row')) {
     const on = Number(el.dataset.idx) === cursor;
     el.classList.toggle('is-cursor', on);
@@ -309,21 +291,16 @@ function run(index) {
   afterBack(() => row.go());
 }
 
+function askAssistant() {
+  const prompt = input.value.trim();
+  if (!prompt) return;
+  close();
+  afterBack(() => openAssistant({ prompt }));
+}
+
 function onKeys(e) {
-  if (webSuits()) {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); web.move(e.key === 'ArrowDown' ? 1 : -1); return; }
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      const chosen = web.active();
-      // Nothing chosen with the arrows: the closest suggestion is the answer.
-      if (chosen) run(rows.indexOf(chosen.row));
-      else if (input.value.trim()) run(0);
-      return;
-    }
-    // Escape clears what was typed first (the web folds away), then closes.
-    if (e.key === 'Escape') { e.preventDefault(); if (input.value) { input.value = ''; pasted = null; render(); } else close(); return; }
-    return;
-  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') userNavigated = true;
+  if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); askAssistant(); return; }
   if (e.key === 'ArrowDown') { e.preventDefault(); cursor = Math.min(cursor + 1, rows.length - 1); paintCursor(); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); cursor = Math.max(cursor - 1, 0); paintCursor(); }
   else if (e.key === 'Enter') { e.preventDefault(); run(cursor); }
@@ -335,7 +312,7 @@ function onKeys(e) {
 let offBack = null;
 export function openPalette(prefill = '', { data = null } = {}) {
   if (!root) build();
-  if (!open) { offBack?.(); offBack = pushBack(() => close()); }
+  if (!open) { returnFocus = document.activeElement; offBack?.(); offBack = pushBack(() => close()); }
   open = true;
   clearTimeout(root._closeTimer);
   root.classList.remove('is-closing');
@@ -350,8 +327,12 @@ export function openPalette(prefill = '', { data = null } = {}) {
 export function close() {
   if (!root || !open) return;
   open = false;
+  searchGen++;
+  if (root.contains(document.activeElement)) {
+    document.activeElement.blur();
+    if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });
+  }
   offBack?.(); offBack = null;
-  web?.clear();
   // Fade out, then hide; reopening during the fade cancels it.
   root.classList.add('is-closing');
   clearTimeout(root._closeTimer);
@@ -359,13 +340,6 @@ export function close() {
 }
 
 export const isOpen = () => open;
-
-/* The home page has its own search box in plain sight, so Spotlight is not
-   used there: the shortcuts go to that box instead. */
-const onHome = () => {
-  const h = (window.location.hash || '').replace(/^#/, '');
-  return (h === '' || h === 'home' || h.startsWith('home-')) && !!document.getElementById('home-hero-input')?.offsetParent;
-};
 
 export function focusHomeSearch() {
   const input = document.getElementById('home-hero-input');
@@ -376,14 +350,14 @@ export function focusHomeSearch() {
   return true;
 }
 
-/** Opens Spotlight, or focuses the home search when on the home page. */
+/** The same Spotlight panel on every route and screen size. */
 export function openSearch(prefill = '') {
-  if (onHome() && focusHomeSearch()) return;
   openPalette(prefill);
 }
 
 /** Bind the global shortcut once. */
 export function installPalette() {
+  window.addEventListener('toolbox:authchange', () => close());
   document.addEventListener('keydown', (e) => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)
       || document.activeElement?.isContentEditable;

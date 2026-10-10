@@ -6,6 +6,7 @@
    page instead of leaving the page. Phones, and desktop with nothing
    playing, open the Music page as usual.
 
+   Ctrl+M always opens the pop-up, including before anything is playing.
    Ctrl+M is taken only where it is safe: never while typing (fields,
    editors), never in tools whose editors use it, never over a dialog.
    Ctrl only, not ⌘: on a Mac ⌘M minimises the window.
@@ -97,7 +98,7 @@ export function installMusicShortcut() {
     if (document.querySelector('.custom-dialog-backdrop, .settings-modal-backdrop.is-open, .fv.is-editing, .ast-modal')) return;
     e.preventDefault();
     if (pop) closeMusicPopup();
-    else if (document.body.dataset.toolId !== 'music') openMusic();
+    else if (document.body.dataset.toolId !== 'music') openMusicPopup();
   }, true);
   // Going anywhere else closes the pop-up; arriving at Music itself replaces it.
   window.addEventListener('hashchange', () => closeMusicPopup());
