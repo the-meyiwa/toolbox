@@ -299,7 +299,7 @@ const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|py|html|css|
 const isTextFile = (file) => /^text\//.test(file.type) || /json|xml|javascript|yaml|csv|sql/.test(file.type) || TEXT_EXT.test(file.name);
 const MAX_ATTACH = 20 * 1024 * 1024;
 const MAX_BINARY_FILES = 4;        // images and documents per message; text files are inlined
-const MAX_IMAGE_SIDE = 2048;       // models read detail well at this size; bigger only slows the request
+const MAX_IMAGE_SIDE = 1536;       // text in a screenshot still reads at this size; bigger only slows the upload and the model
 
 /** Large photos are scaled down before sending: a 12 MB phone photo would exceed the request limit. */
 function shrinkImage(dataUrl, type) {
@@ -315,7 +315,7 @@ function shrinkImage(dataUrl, type) {
       if (type !== 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
       ctx.drawImage(img, 0, 0, c.width, c.height);
       try {
-        const out = type === 'image/png' && k === 1 ? null : c.toDataURL(type === 'image/png' ? 'image/png' : 'image/jpeg', 0.86);
+        const out = type === 'image/png' && k === 1 ? null : c.toDataURL(type === 'image/png' ? 'image/png' : 'image/jpeg', 0.84);
         resolve(out && out.length < dataUrl.length ? out : null);
       } catch { resolve(null); }
     };

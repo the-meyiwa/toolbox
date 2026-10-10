@@ -50,8 +50,10 @@ test('Gateway quick: no tools, a capped reply, the quick models, no deep reasoni
 test('Gateway quick: heavy or tool-shaped requests are demoted to the normal lane', async () => {
   // Images: not a plain chat.
   sent.length = 0;
-  await chat({ mode: 'quick', messages: [{ role: 'user', content: [{ type: 'text', text: 'what is this' }, { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }] }], tools: TOOL });
-  assert.ok(sent[0].tools, 'an image request keeps its tools: it was not treated as quick');
+  // Too many pictures for a quick look: the normal lane.
+  const pic = { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } };
+  await chat({ mode: 'quick', messages: [{ role: 'user', content: [{ type: 'text', text: 'compare these' }, pic, pic, pic, pic, pic] }], tools: TOOL });
+  assert.ok(sent[0].tools, 'five pictures are real work: not treated as quick');
   assert.equal(sent[0].max_tokens, undefined);
   // A long conversation.
   sent.length = 0;
@@ -66,6 +68,16 @@ test('Gateway quick: heavy or tool-shaped requests are demoted to the normal lan
   sent.length = 0;
   await chat({ mode: 'quick', messages: [user('x'.repeat(60_000))], tools: TOOL });
   assert.equal(sent[0].max_tokens, undefined);
+});
+
+test('Gateway quick: a question about a picture stays quick, on a model that can see', async () => {
+  const big = 'A'.repeat(120_000);   // a real photo is far bigger than the quick size limit
+  const out = await chat({ mode: 'quick', messages: [{ role: 'user', content: [{ type: 'text', text: 'what is in this picture?' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${big}` } }] }], tools: TOOL });
+  const body = sent.at(-1);
+  assert.equal(body.tools, undefined, 'no tools: a quick answer');
+  assert.equal(body.model, 'gemini-flash-lite-latest', 'the quick vision model leads');
+  assert.equal(body.reasoning_effort, 'none', 'no thinking for a quick look');
+  assert.ok(out.ok !== false);
 });
 
 test('Gateway quick: normal modes are unchanged', async () => {

@@ -185,7 +185,7 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
         : [{ type: 'text', text: `${fileText}\n\n${question}`.trim() }, { type: 'image_url', image_url: { url: ctx.image } }];
       const messages = [{ role: 'system', content: SYSTEM(ctx) }, ...history, { role: 'user', content: userContent }];
       const [{ openGateway, readTurn }, { renderStreamingInto, resetStreaming, cleanReplyText }] = await Promise.all([import('./model-gateway.js'), import('./assistant/markdown.js')]);
-      const res = await openGateway({ mode: 'low', messages }, signal);
+      const res = await openGateway({ mode: 'quick', messages }, signal);
       let text = '';
       // The thinking line stays until the first words arrive (the model may think a while first).
       let started = false;

@@ -223,6 +223,11 @@ export async function authenticatedUser(request) {
 export async function authorised(request) { return Boolean(await authenticatedUser(request)); }
 
 const hasImages = (messages) => messages.some(m => Array.isArray(m.content) && m.content.some(c => c?.type === 'image_url'));
+const imageCount = (messages) => messages.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter(c => c?.type === 'image_url').length : 0), 0);
+/** The size of a chat without its pictures. */
+const textBytes = (messages) => Buffer.byteLength(JSON.stringify(messages.map(m => Array.isArray(m.content) ? { ...m, content: m.content.filter(c => c?.type !== 'image_url') } : m)), 'utf8');
+// A quick answer may look at a few pictures at once, no more.
+const QUICK_MAX_IMAGES = 4;
 
 // "fast" asks Gemini not to think at all, which gets the first token out sooner. Models that
 // reject "none" step down to "low" (remembered per model), never straight to no options.
@@ -691,7 +696,9 @@ export async function handleAssistantGateway(request, response, url) {
   // The quick lane has no tools and a capped reply. It is honoured only for a short plain chat, so
   // it can never be a cheap way to run real work: anything else takes the normal lane.
   if (payload.mode === 'quick') {
-    const plainChat = payload.messages.length <= QUICK_MAX_MESSAGES && raw.length <= QUICK_MAX_BYTES && !hasImages(payload.messages)
+    // A question about a picture is still a quick answer: the picture's bytes do not count toward
+    // the size of the chat, and only providers that can see take it (candidatesFor).
+    const plainChat = payload.messages.length <= QUICK_MAX_MESSAGES && textBytes(payload.messages) <= QUICK_MAX_BYTES && imageCount(payload.messages) <= QUICK_MAX_IMAGES
       && payload.messages.every(message => message.role !== 'tool' && !message.tool_calls);
     if (plainChat) payload.tools = undefined;
     else payload.mode = 'auto';

@@ -277,3 +277,12 @@ test('engine: music examples emit a playable card without provider requests',asy
   assert.equal(r.length,0);assert.equal(result.lane,'instant');assert.equal(cards[0].name,'music_theory');assert.equal(cards[0].data.renderer,'music-theory');assert.equal(result.toolResults[0].renderer,'music-theory');
   assert.ok(cards[0].data.events.at(-1).velocity>cards[0].data.events[0].velocity);
 });
+
+test('A question about a picture is a quick look; doing something with it is not', async () => {
+  const { routeTurn } = await import('../../js/lib/assistant/lanes.js');
+  assert.equal(routeTurn({ text: 'what is in this picture?', hasFile: true, fileType: 'image/jpeg' }).lane, 'quick');
+  assert.equal(routeTurn({ text: '', hasFile: true, fileType: 'image/png' }).lane, 'quick');
+  assert.equal(routeTurn({ text: 'read the text in this screenshot', hasFile: true, fileType: 'image/png' }).lane, 'quick');
+  assert.notEqual(routeTurn({ text: 'save this to my files', hasFile: true, fileType: 'image/png' }).lane, 'quick');
+  assert.notEqual(routeTurn({ text: 'summarise this', hasFile: true, fileType: 'application/pdf' }).lane, 'quick');
+});

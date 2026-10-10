@@ -153,6 +153,9 @@ export function routeTurn({ text = '', history = [], hasFile = false, fileType =
   let why;
   if ((DEEP_CUES.test(t) && score >= 3) || t.length > 900 || score >= 7) { lane = 'deep'; why = `hard or multi-part (${score})`; }
   else if (asking) { lane = 'quick'; why = 'a question or writing task'; }
+  // A question about a picture ("what is this?", "read this", or the picture alone) is a quick look
+  // by a model that can see: no tools, no steps. Doing something with it still takes the agent.
+  else if (hasFile && /^image\//i.test(fileType) && !followUp && !ACTION.test(bare) && !MAKE.test(t) && !LIVE.test(bare) && t.length <= 600) { lane = 'quick'; why = 'a question about a picture'; }
   else if (hasFile) { lane = 'agent'; why = 'works on an attachment'; }
   else if (MAKE.test(t) && [...picked].some(g => AGENT_FLOOR.has(g))) { lane = 'agent'; why = 'builds or designs something'; }
   else if (picked.size >= 3 || score >= 3) { lane = 'agent'; why = `several parts (${score})`; }
