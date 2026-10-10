@@ -179,6 +179,40 @@ class IndexedDBDriver {
     });
   }
 
+  /** Deletes many records in one transaction (one index rewrite for the fallback). */
+  async deleteMany(paths) {
+    if (!paths.length) return true;
+    const db = await this.getDB();
+    const fallback = () => this.deleteManyFallback(paths);
+    if (!db) return fallback();
+    return new Promise((resolve, reject) => {
+      try {
+        const tx = db.transaction([STORE_FILES, STORE_META], 'readwrite');
+        const files = tx.objectStore(STORE_FILES), meta = tx.objectStore(STORE_META);
+        for (const p of paths) { files.delete(p); meta.delete(p); }
+        tx.oncomplete = () => { fallback(); resolve(true); };
+        tx.onerror = () => reject(tx.error || new Error('File deletion failed.'));
+        tx.onabort = () => reject(tx.error || new Error('File deletion was cancelled.'));
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  deleteManyFallback(paths) {
+    try {
+      const gone = new Set(paths);
+      gone.forEach((p) => inMemoryStore.delete(p));
+      if (typeof localStorage === 'undefined') return true;
+      gone.forEach((p) => localStorage.removeItem(LOCAL_FALLBACK_PREFIX + p));
+      const index = this.listAllMetaFallback();
+      if (index.some((m) => gone.has(m.path))) localStorage.setItem(LOCAL_FALLBACK_INDEX, JSON.stringify(index.filter((m) => !gone.has(m.path))));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async listAllMeta() {
     const db = await this.getDB();
     if (!db) return this.listAllMetaFallback();
@@ -922,6 +956,54 @@ export class ToolboxFilesystem {
   }
 
   /**
+   * Deletes many files and folders at once: one listing, the online copies removed together,
+   * one local transaction, one change notification. Folders take everything inside them.
+   * @param {string[]} targetPaths
+   * @returns {Promise<{ deleted: string[], missing: string[], failed: Array<{ path: string, error: string }> }>}
+   */
+  async deleteMany(targetPaths = []) {
+    await this.init();
+    const wanted = [...new Set(targetPaths.map(normalizePath))];
+    const failed = [], missing = [];
+    const all = await dbDriver.listAllMeta();
+    const byPath = new Map(all.map((m) => [m.path, m]));
+    const roots = [];
+    for (const p of wanted) {
+      if (p === '/' || DEFAULT_FOLDERS.some((f) => f.path === p)) { failed.push({ path: p, error: 'This folder cannot be deleted.' }); continue; }
+      if (!byPath.has(p)) { missing.push(p); continue; }
+      roots.push(p);
+    }
+    // Everything inside the folders being deleted goes too.
+    const inside = (p) => roots.some((r) => p === r || p.startsWith(r + '/'));
+    const targets = all.filter((m) => inside(m.path));
+    // Online copies first, a hundred to a request, all requests at once. A root whose online
+    // copies could not be removed is kept, so nothing is lost locally that still exists online.
+    const online = targets.filter((t) => !t.isDirectory && t.storage === 'online' && t.id);
+    const blocked = new Set();
+    if (online.length) {
+      const chunks = [];
+      for (let i = 0; i < online.length; i += 100) chunks.push(online.slice(i, i + 100));
+      const results = await Promise.allSettled(chunks.map((c) => this._deleteOnlineMany(c.map((t) => t.id))));
+      results.forEach((r, i) => {
+        if (r.status === 'fulfilled') return;
+        for (const t of chunks[i]) {
+          const root = roots.find((x) => t.path === x || t.path.startsWith(x + '/'));
+          if (root) blocked.add(root);
+        }
+      });
+      for (const root of blocked) failed.push({ path: root, error: 'Could not remove the online copy. Check the connection and try again.' });
+    }
+    const done = roots.filter((r) => !blocked.has(r));
+    const doomed = targets.filter((t) => done.some((r) => t.path === r || t.path.startsWith(r + '/')));
+    if (doomed.length) {
+      await dbDriver.deleteMany(doomed.map((t) => t.path));
+      try { legacyArtifacts.removeMany?.(doomed.filter((t) => !t.isDirectory && t.id).map((t) => t.id)); } catch { /* mirror only */ }
+      this._notify();
+    }
+    return { deleted: done, missing, failed };
+  }
+
+  /**
    * Returns all file and directory metadata records across the filesystem
    * @returns {Promise<Array<Object>>}
    */
@@ -1168,6 +1250,19 @@ export class ToolboxFilesystem {
       headers: { apikey: config.anonKey, Authorization: `Bearer ${user.token}` },
     });
     if (!res.ok && res.status !== 404) throw new Error(`Could not remove the online copy (${res.status}).`);
+  }
+
+  /** Removes many online copies in one request. */
+  async _deleteOnlineMany(ids) {
+    const user = getCurrentUser();
+    const config = getSupabaseConfig();
+    if (!user || !config.url || !config.anonKey) throw new Error('Sign in to remove the online copies.');
+    const list = ids.map((id) => `"${String(id).replace(/"/g, '')}"`).join(',');
+    const res = await fetch(`${config.url}/rest/v1/saved_artifacts?id=in.(${encodeURIComponent(list)})&user_id=eq.${encodeURIComponent(user.id)}`, {
+      method: 'DELETE',
+      headers: { apikey: config.anonKey, Authorization: `Bearer ${user.token}` },
+    });
+    if (!res.ok && res.status !== 404) throw new Error(`Could not remove the online copies (${res.status}).`);
   }
 
   /* ---------------- Supabase Online Support ---------------- */

@@ -1490,19 +1490,27 @@ function wire(host, ctx, refresh, ui) {
       ? `Delete ${paths.length} items? This can't be undone.`
       : (first?.isDirectory ? `Delete the folder ${name} and everything in it? This can't be undone.` : `Delete ${name}? This can't be undone.`);
     if (!(await tbConfirm(msg, { title: paths.length === 1 ? 'Delete item' : 'Delete items', destructive: true, confirmText: 'Delete' }))) return;
-    let deleted = 0;
+    // They leave the view at once; the work (one transaction, the online copies in a few requests) follows.
+    const rows = paths.flatMap(p => [...host.querySelectorAll(`[data-path="${CSS.escape(p)}"]`)]);
+    rows.forEach(r => r.classList.add('is-deleting'));
+    if (paths.length > 20) flash(`Deleting ${plural(paths.length, 'item')}…`);
     const failures = [];
-    for (const p of paths) {
-      try {
-        if (!(await removePath(p))) { failures.push(`${getBaseName(p)}: not found`); continue; }
-        deleted++;
-        selectedPaths.delete(p);
-        textCache.delete(p);
-      } catch (err) {
-        failures.push(`${getBaseName(p)}: ${err.message}`);
-      }
+    let deleted = 0;
+    try {
+      const result = await fs.deleteMany(paths);
+      deleted = result.deleted.length;
+      // Items that live only in the older artifact store (not in the file system) are removed there.
+      const leftovers = result.missing.map(p => lookup(p)).filter(i => i?.id && store.get(i.id));
+      if (leftovers.length) { (store.removeMany ? store.removeMany(leftovers.map(i => i.id)) : leftovers.forEach(i => store.remove(i.id))); deleted += leftovers.length; }
+      const gone = new Set([...result.deleted, ...leftovers.map(i => i.path)]);
+      for (const p of gone) { selectedPaths.delete(p); textCache.delete(p); }
+      for (const p of result.missing) if (!gone.has(p)) failures.push(`${getBaseName(p)}: not found`);
+      for (const f of result.failed) failures.push(`${getBaseName(f.path)}: ${f.error}`);
+    } catch (err) {
+      failures.push(err.message || 'Could not delete.');
     }
-    if (failures.length) flash(`${deleted ? `Deleted ${plural(deleted, 'item')}. ` : ''}Could not delete ${failures.join('; ')}`, 'bad');
+    rows.forEach(r => r.classList.remove('is-deleting'));
+    if (failures.length) flash(`${deleted ? `Deleted ${plural(deleted, 'item')}. ` : ''}Could not delete ${failures.slice(0, 3).join('; ')}${failures.length > 3 ? '…' : ''}`, 'bad');
     else if (deleted) flash(`Deleted ${plural(deleted, 'item')}.`);
     if (/^#(files|saved)\//.test(window.location.hash || '')) history.replaceState(null, '', '#files');
     refresh();

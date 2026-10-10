@@ -1183,3 +1183,6 @@
 }
 .is-marquee, .is-marquee * { user-select: none !important; -webkit-user-select: none !important; }
 .is-marquee .sv-item { transition: none !important; }
+
+/* Deleting: the items step out of the way at once while the work finishes. */
+.sv-item.is-deleting, .sv-grid-icon.is-deleting, .sv-list-row.is-deleting, [data-path].is-deleting { opacity: .3; pointer-events: none; transition: opacity 120ms ease; }

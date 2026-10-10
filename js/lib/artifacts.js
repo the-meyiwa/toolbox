@@ -217,6 +217,16 @@ export function remove(id) {
   announce();
 }
 
+/** Delete several at once: one index write and one announcement, however many there are. */
+export function removeMany(ids = []) {
+  const gone = new Set(ids.filter(Boolean));
+  if (!gone.size) return;
+  if (!persistent) { gone.forEach((id) => memory.delete(id)); announce(); return; }
+  gone.forEach((id) => localStorage.removeItem(BODY_PREFIX + id));
+  writeIndex(readIndex().filter(m => !gone.has(m.id)));
+  announce();
+}
+
 /* Passing work between tools carries its name along, so saving the result
    of a chain would otherwise leave two files called the same thing and no
    way to tell them apart in the list. */
