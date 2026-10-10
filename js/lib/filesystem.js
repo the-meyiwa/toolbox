@@ -18,6 +18,7 @@ const STORE_FILES = 'files';
 const STORE_META = 'metadata';
 
 const LOCAL_FALLBACK_INDEX = 'toolbox.fs.index.v1';
+const MIRROR_TEXT_LIMIT = 64 * 1024;   // text kept in memory for quick synchronous reads
 const LOCAL_FALLBACK_PREFIX = 'toolbox.fs.file.v1.';
 
 /**
@@ -92,6 +93,8 @@ export function getMimeType(filename = '') {
  */
 class IndexedDBDriver {
   constructor() {
+    this._pendingIndex = new Map();
+    this._indexTimer = 0;
     this.dbPromise = null;
     this.isSupported = typeof indexedDB !== 'undefined';
   }
@@ -152,7 +155,7 @@ class IndexedDBDriver {
         const { content, binaryData, ...meta } = fileRecord;
         tx.objectStore(STORE_FILES).put(fileRecord);
         tx.objectStore(STORE_META).put(meta);
-        tx.oncomplete = () => { this.putFallback(fileRecord); resolve(true); };
+        tx.oncomplete = () => { this.mirrorMeta(fileRecord); resolve(true); };
         tx.onerror = () => reject(tx.error || new Error('File write failed.'));
         tx.onabort = () => reject(tx.error || new Error('File write was cancelled.'));
       } catch (err) {
@@ -265,9 +268,40 @@ class IndexedDBDriver {
     }
   }
 
+  /**
+   * Keeps the quick, synchronous view of a file that IndexedDB already holds: its details and,
+   * for small text, the text. Never the bytes: copying every upload's bytes into memory and
+   * localStorage (as JSON, many times their size) made a phone tab run out of memory after a
+   * few dozen pictures. The localStorage index is written once per burst of writes.
+   */
+  mirrorMeta(record) {
+    const { content, binaryData, ...meta } = record;
+    if (typeof content === 'string' && content.length <= MIRROR_TEXT_LIMIT) meta.content = content;
+    inMemoryStore.set(record.path, meta);
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem(LOCAL_FALLBACK_PREFIX + record.path); } catch {}
+    this._pendingIndex.set(record.path, (({ content: _c, ...m }) => m)(meta));
+    if (!this._indexTimer) this._indexTimer = setTimeout(() => this._flushIndex(), 250);
+    return true;
+  }
+
+  _flushIndex() {
+    this._indexTimer = 0;
+    if (!this._pendingIndex.size) return;
+    const pending = this._pendingIndex;
+    this._pendingIndex = new Map();
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(LOCAL_FALLBACK_INDEX);
+      const index = raw ? JSON.parse(raw) : [];
+      const next = (Array.isArray(index) ? index : []).filter(m => !pending.has(m.path)).concat([...pending.values()]);
+      localStorage.setItem(LOCAL_FALLBACK_INDEX, JSON.stringify(next));
+    } catch {}
+  }
+
   deleteFallback(path) {
     try {
       inMemoryStore.delete(path);
+      this._pendingIndex.delete(path);
       if (typeof localStorage === 'undefined') {
         return true;
       }
@@ -368,8 +402,15 @@ export class ToolboxFilesystem {
       if (db) {
         const allMeta = await dbDriver.listAllMeta();
         for (const m of allMeta) {
-          dbDriver.putFallback(m);
+          dbDriver.mirrorMeta(m);
         }
+        // Earlier versions also kept every file's bytes in localStorage; IndexedDB has them.
+        try {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const key = localStorage.key(i);
+            if (key?.startsWith(LOCAL_FALLBACK_PREFIX)) localStorage.removeItem(key);
+          }
+        } catch {}
       }
     } catch (err) {
       console.warn('[ToolboxFilesystem] Hydration warning:', err);

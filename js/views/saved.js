@@ -433,8 +433,14 @@ export function renderSaved(host, selectedId = null) {
   };
   window.addEventListener('toolbox:authchange', authHandler);
 
-  const unFs = fs.onChange(() => { if (!unmounted) refresh(); });
-  const transferHandler = () => { if (!unmounted) refresh(); };
+  // A batch of uploads changes the files and their transfers many times a second: redraw once per burst.
+  let refreshTimer = 0;
+  const scheduleRefresh = () => {
+    if (unmounted || refreshTimer) return;
+    refreshTimer = setTimeout(() => { refreshTimer = 0; refresh(); }, 80);
+  };
+  const unFs = fs.onChange(scheduleRefresh);
+  const transferHandler = scheduleRefresh;
   window.addEventListener('toolbox:filetransfers', transferHandler);
 
   refresh();
@@ -448,7 +454,7 @@ export function renderSaved(host, selectedId = null) {
     unmountMenus();
     teardown();
     host.innerHTML = '';
-    unFs();
+    unFs(); clearTimeout(refreshTimer);
     window.removeEventListener('toolbox:filetransfers', transferHandler);
     window.removeEventListener('toolbox:authchange', authHandler);
     selectedPaths.clear();
