@@ -677,12 +677,16 @@
   min-height: 260px;
   display: grid;
   place-items: center;
+  /* One cell exactly the box's size, so a picture is fitted inside the frame instead of
+     overflowing it when the pane is shorter than the old 60vh cap. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
   padding: 20px;
   border-radius: var(--radius-md);
   background:
     repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px;
 }
-.sv-media img, .sv-media video { display: block; min-width: 0; max-width: 100%; max-height: 60vh; object-fit: contain; justify-self: center; border-radius: var(--radius-xs); box-shadow: var(--shadow-2); }
+.sv-media img, .sv-media video { display: block; min-width: 0; max-width: 100%; max-height: min(100%, 60vh); object-fit: contain; justify-self: center; border-radius: var(--radius-xs); box-shadow: var(--shadow-2); }
 .sv-media audio { width: min(100%, 420px); }
 .sv-loading { font-size: 13px; color: var(--text-3); }
 .sv-frame {
