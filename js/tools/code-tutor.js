@@ -65,6 +65,37 @@ const GLYPH = {
   java: '<path d="M5 10h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M9 3.5c-1 1 1 2 0 3.5M12.5 3.5c-1 1 1 2 0 3.5"/><path d="M4 21h14"/>',
   cpp: '<path d="M11.5 7.5A5 5 0 1 0 11.5 16.5"/><path d="M15 12h4M17 10v4"/><path d="M15 6.5h3M16.5 5v3" opacity=".6"/>',
   swift: '<path d="M20 15c1.3 2.6.7 4.6-.2 5.3-.9-.8-2.6-1.4-4.6-.9-4.6 1.1-9.4-.9-12.2-5.4 2.8 2.2 6.4 3.4 9.6 2.4-3.4-2.3-6.4-5.6-8-8.6 2.6 2.6 6 5 8.8 6.4-1.9-2-3.6-4.6-4.6-7 3.6 3.3 7.4 6 9 7 .6-2.6-.5-6-2.8-8.4 4 2 6.3 6 5 10.2z"/>',
+  // The workspace courses: a mark of their own each, in the language's own colour.
+  'stack-vite-react': '<ellipse cx="12" cy="12" rx="9.5" ry="3.8"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(120 12 12)"/><circle cx="12" cy="12" r="1.3"/>',
+  'stack-vite-react-ts': '<ellipse cx="10" cy="11" rx="7.5" ry="3"/><ellipse cx="10" cy="11" rx="7.5" ry="3" transform="rotate(60 10 11)"/><ellipse cx="10" cy="11" rx="7.5" ry="3" transform="rotate(120 10 11)"/><rect x="14" y="14" width="8" height="8" rx="1.5"/><path d="M16 17h4M18 17v3.5"/>',
+  'stack-vite-vanilla': '<path d="M3 4l9 16 9-16"/><path d="M13.5 3 9 11.5h4l-1.5 6.5 5-9h-4L14 3z"/>',
+  'stack-vite-vue': '<path d="M2.5 4h4.2L12 13.2 17.3 4h4.2L12 20.5z"/><path d="M6.7 4 12 13.2 17.3 4h-3.4L12 7.4 10.1 4z"/>',
+  'stack-game': '<path d="M6.5 8h11a4 4 0 0 1 3.9 4.9l-1 4.4a2.3 2.3 0 0 1-4 .9L14.6 16H9.4l-1.8 2.2a2.3 2.3 0 0 1-4-.9l-1-4.4A4 4 0 0 1 6.5 8z"/><path d="M7.5 11v3M6 12.5h3"/><path d="M15.5 12h.01M17.5 13.5h.01"/>',
+  'stack-express': '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/><path d="M12 10v4"/><path d="M14 7h4M14 17h4"/>',
+  'stack-node-cli': '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="m8 10 3 2-3 2M12.5 15H16"/>',
+  'stack-python-data': '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 8.5h18M9 3v18"/><path d="M12.5 17v-3M15.5 17v-5.5M18.5 17v-2"/>',
+  'stack-php': '<ellipse cx="12" cy="12" rx="10" ry="6.5"/><path d="M6.2 14.5 7.3 9.5h1.9a1.4 1.4 0 0 1 0 2.8H7.8"/><path d="M11 8.5 10 14.5M10.6 11.2h2.2l-.6 3.3"/><path d="M14.8 14.5l1.1-5h1.9a1.4 1.4 0 0 1 0 2.8h-1.4"/>',
+  'stack-ml-classification': '<path d="M4 20 20 4" stroke-dasharray="2.5 2.5"/><circle cx="7" cy="8" r="1.4"/><circle cx="10" cy="5.5" r="1.4"/><circle cx="5" cy="12" r="1.4"/><path d="M14 16.5h3M15.5 15v3"/><path d="M17.5 12.5h3M19 11v3"/><path d="M12.5 19.5h3M14 18v3"/>',
+  'stack-ml-regression': '<path d="M3 3v18h18"/><path d="M6 17 19 7"/><circle cx="7.5" cy="13.5" r="1.2"/><circle cx="10.5" cy="14.5" r="1.2"/><circle cx="12" cy="10" r="1.2"/><circle cx="15.5" cy="10.5" r="1.2"/><circle cx="17.5" cy="6.5" r="1.2"/>',
+  'stack-cpp-project': '<path d="M8 3h9l4 4v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M3 7v12a2 2 0 0 0 2 2h10"/><path d="M14 9.5a3 3 0 1 0 0 5"/><path d="M16.5 12h3M18 10.5v3" opacity=".7"/>',
+  'stack-c': '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M14.8 9.4a4 4 0 1 0 0 5.2"/>',
+  'stack-sql': '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13"/><path d="M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+  'stack-typescript': '<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M6.5 11h6M9.5 11v7"/><path d="M18 11.6a2 2 0 0 0-3.6.6c0 2.2 3.8 1.5 3.8 3.7a2 2 0 0 1-3.8.7"/>',
+  'stack-lua': '<circle cx="11" cy="13" r="7.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="13.5" cy="10.5" r="2" fill="currentColor"/>',
+  'stack-blank': '<rect x="4" y="4" width="16" height="16" rx="2.5" stroke-dasharray="3 2.5"/><path d="M12 9v6M9 12h6"/>',
+  'stack-csharp': '<path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M11.5 9.6a3.2 3.2 0 1 0 0 4.8"/><path d="M14.5 10.5h4M14.5 13.5h4M15.7 9v6M17.3 9v6"/>',
+  'stack-go': '<path d="M2 9.5h4M1 12.5h4M3 15.5h3"/><path d="M17.5 8.6a5 5 0 1 0 .9 5.4H14"/><circle cx="20.5" cy="12" r="1.5"/>',
+  'stack-rust': '<circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/><path d="M9.5 15V9h2.8a1.6 1.6 0 0 1 0 3.2H9.5M12 12.2l2.5 2.8"/>',
+  'stack-ruby': '<path d="M7 3.5h10l4.5 5.5L12 21 2.5 9z"/><path d="M2.5 9h19M7 3.5 9.5 9 12 21l2.5-12L17 3.5"/>',
+  'stack-scala': '<path d="M6 4.5c0 1.6 12 2.4 12 4V5.3c0-1.6-12-2.4-12-4z"/><path d="M6 10.5c0 1.6 12 2.4 12 4v-3.2c0-1.6-12-2.4-12-4z"/><path d="M6 16.5c0 1.6 12 2.4 12 4v-3.2c0-1.6-12-2.4-12-4z"/>',
+  'stack-haskell': '<path d="M3 4l5 8-5 8"/><path d="M8 4l10 16"/><path d="M8 20l4-6.4"/><path d="M15 10h6M16.5 14H21"/>',
+  'stack-perl': '<circle cx="12" cy="13" r="7.5"/><path d="M9 10.5a3.5 3.5 0 0 1 3-1.8"/><path d="M12 2.5v3M10 4h4"/>',
+  'stack-bash': '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8h19"/><path d="M8 11v6.5M6.3 12.5a1.7 1.7 0 0 1 3.4 0c0 2-3.4 1.5-3.4 3.3a1.7 1.7 0 0 0 3.4 0"/><path d="M12.5 17H17"/>',
+  'stack-pascal': '<circle cx="12" cy="4.5" r="1.4"/><circle cx="9" cy="10" r="1.4"/><circle cx="15" cy="10" r="1.4"/><circle cx="6" cy="15.5" r="1.4"/><circle cx="12" cy="15.5" r="1.4"/><circle cx="18" cy="15.5" r="1.4"/><path d="M3 20.5h18"/>',
+  'stack-r': '<ellipse cx="12" cy="10" rx="10" ry="6.5"/><path d="M9.5 20.5V8.5h5a2.6 2.6 0 0 1 0 5.2h-5M13.5 13.7l3.5 6.8"/>',
+  'stack-ocaml': '<path d="M2.5 18c1.5 0 2-2 2.5-4 .6-2.3 1.6-6 4-6 2 0 2.2 2.6 3 2.6S13.4 6.5 16 6.5c2.3 0 3 2.7 3 5.5V18"/><path d="M19 12c1.5 0 2.5-1 2.5-2.5"/><path d="M6.5 14v6M15 14v6"/>',
+  'stack-elixir': '<path d="M12 2.5c3.5 4.2 6 8 6 11.3a6 6 0 0 1-12 0C6 10.5 8.5 6.7 12 2.5z"/><path d="M10 16.5a2.5 2.5 0 0 1-1-2.5"/>',
+  'stack-zig': '<path d="M3 5h11L4 19h17"/><path d="M14 5l3-2M7 19l-3 2"/><path d="M17 5h4M3 19h1"/>',
 };
 const OUT_LABEL = { web: 'Preview', js: 'Console', python: 'Console', java: 'Console', cpp: 'Console', swift: 'Console' };
 const MODE = { web: 'htmlmixed', js: 'javascript', python: 'python', java: 'text/x-java', cpp: 'text/x-c++src', swift: 'swift' };
@@ -263,7 +294,7 @@ export default {
 
   popCell(c, i) {
     if (reduced()) return;
-    c.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 120 + Math.min(i, 40) * 14, easing: 'cubic-bezier(.34, 1.4, .64, 1)', fill: 'backwards' });
+    c.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, delay: 120 + Math.min(i, 40) * 14, easing: 'cubic-bezier(.32, .72, 0, 1)', fill: 'backwards' });
   },
 
   animateRings(scope) {
@@ -553,7 +584,7 @@ export default {
           said.add(plain);
           msg.insertAdjacentHTML('afterend', `<span class="ct-test-plain">${ico(I.bulb, 13)} ${esc(plain)}</span>`);
         }
-        if (!reduced()) li.querySelector('.ct-test-icon').animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'scale(1.18)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.34, 1.4, .64, 1)' });
+        if (!reduced()) li.querySelector('.ct-test-icon').animate([{ transform: 'translateY(4px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'cubic-bezier(.32, .72, 0, 1)' });
         if (i === items.length - 1) setTimeout(resolve, 160);
       }, i * gap));
       if (!items.length) resolve();

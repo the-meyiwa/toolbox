@@ -15,6 +15,8 @@ import { CPP } from './course-cpp.js';
 import { SWIFT } from './course-swift.js';
 
 const ACCENT = { web: 'var(--ct-web)', javascript: 'var(--ct-js)', python: 'var(--ct-py)', java: 'var(--ct-java)', cpp: 'var(--ct-cpp)', swift: 'var(--ct-swift)' };
+// Every workspace course has its own colour token (css/code-tutor.css): --ct-<id without "stack-">.
+const accentOf = (id) => ACCENT[id] || (id.startsWith('stack-') ? `var(--ct-${id.slice(6)}, var(--ct-js))` : 'var(--ct-js)');
 
 export const PATHS = [{...WEB,template:"web"},JS,{...PYTHON,template:"python"},{...JAVA,template:"java"},{...CPP,template:"cpp"},SWIFT,...WORKSPACE_COURSES].map((path) => {
   const sections = path.sections.map((sec) => {
@@ -30,7 +32,7 @@ export const PATHS = [{...WEB,template:"web"},JS,{...PYTHON,template:"python"},{
     });
     return { ...sec, path: path.id, steps };
   });
-  return { ...path, accent: ACCENT[path.id]||"var(--ct-js)", sections, steps: sections.flatMap(s => s.steps) };
+  return { ...path, accent: accentOf(path.id), sections, steps: sections.flatMap(s => s.steps) };
 });
 
 export const PATH_BY_ID = new Map(PATHS.map(p => [p.id, p]));
