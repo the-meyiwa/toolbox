@@ -25,6 +25,7 @@ import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName, getMimeType } from '../lib/filesystem.js';
 import { createZip } from '../lib/archive-engine.js';
 import * as store from '../lib/artifacts.js';
+import { pushBack } from '../lib/back-stack.js';
 import { kindFromFilename } from '../registry/kinds.js';
 import { hasRichPreview, editorFor, docFamily, mimeFor } from '../lib/docs/formats.js';
 import { askAssistant, ASK_ICON } from '../lib/ask-assistant.js';
@@ -1422,6 +1423,15 @@ function wire(host, ctx, refresh, ui) {
     })).catch((err) => tbAlert(err?.message || 'That file could not be opened.', 'Files'));
   }
 
+  /* Inside a folder, Back goes up a level (as in any files app) before it leaves Files. */
+  let folderBack = null;
+  const isTopLevel = (p) => !p || p === '/' || p.split('/').filter(Boolean).length <= 1;
+  function syncFolderBack() {
+    if (!isTopLevel(currentPath) && !folderBack) folderBack = pushBack(() => { folderBack = null; goUp(); });
+    else if (isTopLevel(currentPath) && folderBack) { const d = folderBack; folderBack = null; d(); }
+  }
+  cleanups.push(() => { if (folderBack) { const d = folderBack; folderBack = null; d(); } });
+
   function navigate(path) {
     currentPath = path || '/Home';
     currentSearch = '';
@@ -1431,6 +1441,7 @@ function wire(host, ctx, refresh, ui) {
     if (/^#(files|saved)\//.test(window.location.hash || '')) history.replaceState(null, '', '#files');
     ui.animateNext = true;
     refresh();
+    syncFolderBack();
   }
 
   function setClipboard(op) {
@@ -1708,6 +1719,7 @@ function wire(host, ctx, refresh, ui) {
     ui.focusItem = true;
     if (/^#(files|saved)\//.test(window.location.hash || '')) history.replaceState(null, '', '#files');
     refresh();
+    syncFolderBack();
   }
 
   /* ---------- Modals ---------- */

@@ -256,8 +256,8 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
     else if (b.dataset.tab || b.dataset.tabGo) { state.tab = b.dataset.tab || b.dataset.tabGo; state.listOnly = state.tab === 'tools' && matchMedia('(max-width: 768px)').matches && !state.tool; paint(); }
     else if (b.dataset.chapter != null) { state.chapter = Number(b.dataset.chapter); state.example = null; paint(); }
     else if (b.dataset.example != null) { state.example = b.dataset.example || null; paintChapter(); }
-    else if (b.dataset.tool) { state.tool = b.dataset.tool; state.listOnly = false; root.classList.remove('is-list'); paintToolGuide(); }
-    else if (b.hasAttribute('data-list')) { state.listOnly = true; root.classList.add('is-list'); }
+    else if (b.dataset.tool) { state.tool = b.dataset.tool; state.listOnly = false; root.classList.remove('is-list'); paintToolGuide(); holdListBack(); }
+    else if (b.hasAttribute('data-list')) { state.listOnly = true; root.classList.add('is-list'); dropListBack(); }
     else if (b.dataset.try) {
       const id = b.dataset.try, t = R.BY_ID.get(id);
       // An outside service (KoreLearn) opens in its own tab and the guide stays put.
@@ -279,9 +279,15 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
   };
   document.addEventListener('keydown', keys, true);
   let dropBack = pushBack(() => { dropBack = null; close(); });
+  // On a phone a tool's guide sits over the list of tools: Back returns to the list first.
+  let listBack = null;
+  const narrow = () => matchMedia('(max-width: 768px)').matches;
+  function holdListBack() { if (narrow() && !listBack) listBack = pushBack(() => { listBack = null; state.listOnly = true; root.classList.add('is-list'); }); }
+  function dropListBack() { if (listBack) { const d = listBack; listBack = null; d(); } }
 
   function close() {
     if (!root.isConnected) return;
+    dropListBack();
     document.removeEventListener('keydown', keys, true);
     root.classList.remove('is-open');
     root.classList.add('is-leaving');

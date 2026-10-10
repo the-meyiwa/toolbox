@@ -22,6 +22,7 @@ import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { tbConfirm, tbPrompt } from '../lib/dialog.js';
 import { getToolSettings, onToolSettings, setToolSetting } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
+import { pushBack } from '../lib/back-stack.js';
 
 const KEY = 'toolbox_notes_v1';
 const FOLDERS_KEY = 'toolbox_notes_folders_v1';
@@ -679,7 +680,20 @@ export default {
         if (layout !== 1 && !st.activeId) selectFirst();
       }
     }
-    function setPane(p) { st.pane = p; root.dataset.pane = p; if (p === 'editor') el.scroll.scrollTop = 0; }
+    // On a phone the panes are levels: folders ← notes ← a note. Back goes up a level
+    // (a note back to the list, the folders back to the list) before it leaves Notes.
+    let paneBack = null;
+    const upFromPane = () => {
+      paneBack = null;
+      if (st.pane === 'editor') { saveNow(); discardFresh(); setPane('list'); renderSidebar(); renderList(); }
+      else if (st.pane !== 'list') setPane('list');
+    };
+    function setPane(p) {
+      st.pane = p; root.dataset.pane = p; if (p === 'editor') el.scroll.scrollTop = 0;
+      if (st.layout === 1 && p !== 'list' && !paneBack) paneBack = pushBack(upFromPane);
+      else if (p === 'list' && paneBack) { const d = paneBack; paneBack = null; d(); }
+    }
+    cleanups.push(() => { if (paneBack) { const d = paneBack; paneBack = null; d(); } });
     function setSide(open) { st.sideOpen = open; root.classList.toggle('is-side-open', open); }
 
     /* ---------- preferences ---------- */
