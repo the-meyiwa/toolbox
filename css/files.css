@@ -1191,3 +1191,22 @@
 
 /* Deleting: the items step out of the way at once while the work finishes. */
 .sv-item.is-deleting, .sv-grid-icon.is-deleting, .sv-list-row.is-deleting, [data-path].is-deleting { opacity: .3; pointer-events: none; transition: opacity 120ms ease; }
+
+/* Go to Folder (js/lib/files-go.js): a path field with what matches listed under it. */
+.tb-goto-window { width: min(520px, calc(100vw - 32px)); }
+.tb-goto-input { width: 100%; font-family: var(--font-mono); font-size: 15px; }
+.tb-goto-error { margin: 8px 2px 0; font-size: 13px; color: var(--danger, #dc2626); }
+.tb-goto-list { list-style: none; margin: 8px 0 0; padding: 0; max-height: min(280px, 40vh); overflow-y: auto; }
+.tb-goto-list:empty { display: none; }
+.tb-goto-opt {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 10px;
+  border-radius: 10px; font: 14px/20px var(--font-mono); color: var(--text); cursor: pointer;
+}
+.tb-goto-opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-goto-opt svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-3); }
+.tb-goto-opt:hover { background: var(--surface-2); }
+.tb-goto-opt.is-active { background: var(--ink); color: var(--text-inverse); }
+.tb-goto-opt.is-active svg { color: inherit; }
+.tb-goto-hint { margin: 10px 2px 0; font-size: 12.5px; line-height: 18px; color: var(--text-3); }
+.tb-goto-hint code { font-family: var(--font-mono); font-size: 12px; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
+@media (max-width: 768px) { .tb-goto-opt { min-height: 44px; } }

@@ -57,6 +57,11 @@ export function showDialog(options = {}) {
         </div>
         <div id="${descId}" class="custom-dialog-body">
           <p class="custom-dialog-message">${escapeHtml(message)}</p>
+          ${type === 'choose' ? `
+            <div class="custom-dialog-choices" role="group">
+              ${choices.map((c) => `<button type="button" class="custom-dialog-choice" data-choice="${escapeHtml(c.id)}">${c.icon || ''}<span><strong>${escapeHtml(c.label)}</strong>${c.hint ? `<small>${escapeHtml(c.hint)}</small>` : ''}</span></button>`).join('')}
+            </div>
+          ` : ''}
           ${type === 'prompt' ? `
             <div class="custom-dialog-input-wrap">
               ${choices ? `<select class="custom-dialog-input tool-input" aria-label="${escapeHtml(title)}">${choices.map(choice => `<option value="${escapeHtml(choice.value)}" ${choice.value === defaultValue ? 'selected' : ''}>${escapeHtml(choice.label)}</option>`).join('')}</select>` : multiline ? `<textarea class="custom-dialog-input tool-input" rows="8" placeholder="${escapeHtml(placeholder)}">${escapeHtml(defaultValue)}</textarea>` : `<input type="text" class="custom-dialog-input tool-input" value="${escapeHtml(defaultValue)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false">`}
@@ -67,7 +72,7 @@ export function showDialog(options = {}) {
           ${type !== 'alert' ? `
             <button type="button" class="btn btn-secondary custom-dialog-btn custom-dialog-cancel">${escapeHtml(cancelText)}</button>
           ` : ''}
-          <button type="button" class="btn ${destructive ? 'btn-danger' : 'btn-primary'} custom-dialog-btn custom-dialog-confirm">${escapeHtml(confirmText)}</button>
+          ${type === 'choose' ? '' : `<button type="button" class="btn ${destructive ? 'btn-danger' : 'btn-primary'} custom-dialog-btn custom-dialog-confirm">${escapeHtml(confirmText)}</button>`}
         </div>
       </div>
     `;
@@ -107,12 +112,14 @@ export function showDialog(options = {}) {
 
     activeDialog = { backdrop, close };
     // Back (the phone's button or gesture) answers the dialog the way Escape does: Cancel.
-    offBack = pushBack(() => { offBack = null; close(type === 'prompt' ? null : type === 'alert' ? true : false); });
+    offBack = pushBack(() => { offBack = null; close(type === 'prompt' || type === 'choose' ? null : type === 'alert' ? true : false); });
 
     // Focus management
     if (type === 'prompt' && inputEl) {
       inputEl.focus();
       inputEl.select?.();
+    } else if (type === 'choose') {
+      backdrop.querySelector('.custom-dialog-choice')?.focus();
     } else if (destructive && cancelBtn) {
       cancelBtn.focus(); // Default to cancel for destructive actions
     } else if (confirmBtn) {
@@ -124,12 +131,22 @@ export function showDialog(options = {}) {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        close(type === 'prompt' ? null : false);
+        close(type === 'prompt' || type === 'choose' ? null : false);
+        return;
+      }
+
+      if (type === 'choose' && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const list = [...backdrop.querySelectorAll('.custom-dialog-choice')];
+        const at = list.indexOf(document.activeElement);
+        e.preventDefault();
+        list[(at + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus();
         return;
       }
 
       if (e.key === 'Enter') {
         if (e.target && e.target.tagName === 'TEXTAREA') return;
+        // A choice answers with itself; Enter elsewhere (Cancel) is left to the button.
+        if (type === 'choose') return;
         e.preventDefault();
         e.stopPropagation();
         if (type === 'prompt') {
@@ -167,17 +184,24 @@ export function showDialog(options = {}) {
       }
     });
 
+    backdrop.querySelectorAll('.custom-dialog-choice').forEach((btn) => btn.addEventListener('click', () => close(btn.dataset.choice)));
+
     cancelBtn?.addEventListener('click', () => {
-      close(type === 'prompt' ? null : false);
+      close(type === 'prompt' || type === 'choose' ? null : false);
     });
 
     // Backdrop click dismisses non-destructive
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
-        close(type === 'prompt' ? null : false);
+        close(type === 'prompt' || type === 'choose' ? null : false);
       }
     });
   });
+}
+
+/** Asks which of several things to do; resolves with the chosen id, or null for Cancel. */
+export function tbChoose(message, { title = 'Toolbox', choices = [], cancelText = 'Cancel' } = {}) {
+  return showDialog({ title, message, type: 'choose', choices, cancelText });
 }
 
 export function tbAlert(message, title = 'Toolbox') {
