@@ -51,7 +51,8 @@ try {
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#cpg-root')).borderWidth`),'0px');
   for(const theme of ['light','dark']) {
     await evaluate(`import('/js/lib/theme.js').then(m=>m.applyTheme('${theme}'))`);await pause(400);
-    await wait(`getComputedStyle(document.querySelector('#cpg-run')).backgroundColor==='${theme==='light'?'rgb(10, 10, 10)':'rgb(250, 250, 250)'}'`);
+    // Theme changes animate both properties; the background can settle before the text.
+    await wait(`(()=>{const b=getComputedStyle(document.querySelector('#cpg-run'));return b.backgroundColor==='${theme==='light'?'rgb(10, 10, 10)':'rgb(250, 250, 250)'}'&&b.color==='${theme==='light'?'rgb(250, 250, 250)':'rgb(10, 10, 10)'}'})()`);
     assert.equal(await evaluate(`document.querySelector('#cpg-root').classList.contains('cpg-mode-${theme}')`),true,'navbar theme updates editor mode');
     const colors=await evaluate(`(()=>{const r=getComputedStyle(document.documentElement),b=getComputedStyle(document.querySelector('#cpg-run')),e=getComputedStyle(document.querySelector('.CodeMirror')),t=getComputedStyle(document.querySelector('.pgt'));return{button:b.backgroundColor,buttonText:b.color,editor:e.backgroundColor,terminal:t.backgroundColor,ink:r.getPropertyValue('--ink').trim(),inverse:r.getPropertyValue('--text-inverse').trim(),surface:r.getPropertyValue('--surface').trim()}})()`);
     const rgb = hex => 'rgb('+hex.slice(1).match(/../g).map(v=>parseInt(v,16)).join(', ')+')';
