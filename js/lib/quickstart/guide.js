@@ -17,6 +17,7 @@
 import { CHAPTERS as ALL_CHAPTERS, EXAMPLES as ALL_EXAMPLES, SHORTCUTS, toolGuide } from './content.js';
 import { icon } from '../icons.js';
 import { pushBack } from '../back-stack.js';
+import { sceneHtml as scene, demoHtml as demoScene, playScene } from './scenes.js';
 
 const STARTUP_KEY = 'toolbox_quickstart_startup';     // 'off' to stop showing at launch
 const SEEN_KEY = 'toolbox_quickstart_seen';           // this session already saw it
@@ -32,79 +33,6 @@ let current = null;
 
 /* ---------------- scenes: the interface, animated ---------------- */
 
-const cursor = (cls = '') => `<span class="qs-cursor ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 3l14 8-6.2 1.6L10 19z" fill="currentColor" stroke="var(--surface)" stroke-width="1.4" stroke-linejoin="round"/></svg></span>`;
-
-function scene(id, ctx) {
-  const tiles = ctx.tools.slice(0, 12);
-  switch (id) {
-    case 'welcome':
-      return `<div class="qs-sc qs-sc-welcome">
-        <div class="qs-tiles">${tiles.map((t, i) => `<span class="qs-tile" style="--i:${i}"><span class="qs-tile-ico">${t.icon || ''}</span><small>${esc(t.name)}</small></span>`).join('')}</div>
-        <span class="qs-mark">${icon('grid')}</span>
-      </div>`;
-    case 'find':
-      return `<div class="qs-sc qs-sc-find">
-        <div class="qs-search"><span class="qs-search-ico">${icon('search')}</span><span class="qs-type" data-text="shrink a pdf"></span><kbd>/</kbd></div>
-        <div class="qs-results">${[['Repair & shrink', 'In the PDF viewer · makes PDFs smaller'], ['Compress', 'In Files · right-click any file or folder'], ['Image Compressor', 'In the picture viewer']].map(([a, b], i) => `<div class="qs-result" style="--i:${i}"><span class="qs-result-ico">${icon(i === 1 ? 'folder' : 'file')}</span><span><strong>${a}</strong><small>${b}</small></span></div>`).join('')}</div>
-        ${cursor('qs-cursor-find')}
-      </div>`;
-    case 'files':
-      return `<div class="qs-sc qs-sc-files">
-        <div class="qs-win"><div class="qs-win-bar"><i></i><i></i><i></i><span>Files</span></div>
-          <div class="qs-files">${['Report.pdf', 'Budget.xlsx', 'Brief.docx', 'Holiday.jpg', 'Notes.md', 'Song.mp3'].map((n, i) => `<span class="qs-file" style="--i:${i}"><span class="qs-file-ico k-${n.split('.').pop()}">${n.split('.').pop().toUpperCase()}</span><small>${n}</small></span>`).join('')}
-            <span class="qs-file qs-file-drop"><span class="qs-file-ico k-png">PNG</span><small>Sunset.png</small></span></div></div>
-        <div class="qs-zoom"><div class="qs-zoom-pic"></div><span>Sunset.png</span></div>
-        ${cursor('qs-cursor-files')}
-      </div>`;
-    case 'viewer':
-      return `<div class="qs-sc qs-sc-viewer">
-        <div class="qs-win"><div class="qs-win-bar qs-menus"><span>File</span><span class="is-on">Edit</span><span>Tools</span><span>View</span></div>
-          <div class="qs-vbody"><div class="qs-vpic"></div>
-            <div class="qs-vside"><strong>Details</strong>${[['Size', '2.4 MB'], ['Dimensions', '4000 × 3000'], ['Type', 'image/jpeg']].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}
-              <div class="qs-vtray"><strong>Result ready</strong><div><span>Sunset-compressed.webp</span><b>−91%</b></div></div></div></div></div>
-        <div class="qs-dropmenu">${['Copy image', 'Compress…', 'Convert…', 'Resize…', 'Crop…'].map((n, i) => `<span class="${i === 1 ? 'is-hit' : ''}">${n}</span>`).join('')}</div>
-        ${cursor('qs-cursor-viewer')}
-      </div>`;
-    case 'assistant':
-      return `<div class="qs-sc qs-sc-assistant">
-        <div class="qs-doc"><b></b><i></i><i></i><i></i><i class="short"></i><b></b><i></i><i></i></div>
-        <div class="qs-ans"><small>When is it due?</small><span>The report is due on <b>14 March</b>, with a draft by the 1st.</span></div>
-        <div class="qs-mini"><span class="qs-mini-ico">${icon('sparkle')}</span><span class="qs-type" data-text="When is it due?"></span><span class="qs-mini-send">${icon('arrow-up')}</span></div>
-      </div>`;
-    case 'together':
-      return `<div class="qs-sc qs-sc-together">
-        ${[['image', 'Picture'], ['collapse', 'Compress'], ['file', 'Make PDF'], ['folder', 'Files']].map(([ic, n], i) => `<span class="qs-node" style="--i:${i}"><span>${icon(ic)}</span><small>${n}</small></span>`).join('<span class="qs-link"></span>')}
-        <span class="qs-traveller">${icon('file')}</span>
-      </div>`;
-    case 'learn':
-      return `<div class="qs-sc qs-sc-learn">
-        <div class="qs-course"><span class="qs-course-ico">${ctx.learnIcon || icon('bookmark')}</span><span><strong>Biology · Cell structure</strong><small>Lesson 3 of 8</small></span><span class="qs-course-bar"><i></i></span></div>
-        <div class="qs-quiz"><small>Practice question</small><strong>Which part of the cell makes energy?</strong>
-          ${['Nucleus', 'Mitochondrion', 'Ribosome'].map((o, i) => `<span class="qs-opt${i === 1 ? ' is-right' : ''}" style="--i:${i}"><i>${'ABC'[i]}</i>${o}${i === 1 ? `<b>${icon('check')}</b>` : ''}</span>`).join('')}</div>
-        <div class="qs-streak">${icon('sparkle')}<span>Study plan: 20 min a day · exam in 6 weeks</span></div>
-        ${cursor('qs-cursor-learn')}
-      </div>`;
-    case 'keys':
-      return `<div class="qs-sc qs-sc-keys">${['/', 'Ctrl', 'K', '?', 'Space', 'E', 'I', 'F', '←', '→'].map((k, i) => `<kbd class="qs-key" style="--i:${i}">${esc(k)}</kbd>`).join('')}</div>`;
-    case 'ready':
-      return `<div class="qs-sc qs-sc-ready"><svg class="qs-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg>${Array.from({ length: 14 }, (_, i) => `<i class="qs-spark" style="--i:${i}"></i>`).join('')}</div>`;
-    case 'examples':
-    default:
-      return '';
-  }
-}
-
-/** A tool's own demo: what goes in, the tool at work, what comes out. */
-const demoScene = (tool, g) => `<div class="qs-sc qs-sc-demo">
-  <span class="qs-chip qs-in">${icon('file')}<span>${esc(g.demo.input)}</span></span>
-  <span class="qs-flow"><i></i><i></i><i></i></span>
-  <span class="qs-tool"><span class="qs-tool-ring"></span><span class="qs-tool-ico">${tool.icon || icon('grid')}</span><small>${esc(tool.name)}</small></span>
-  <span class="qs-flow"><i></i><i></i><i></i></span>
-  <span class="qs-chip qs-out">${icon('check')}<span>${esc(g.demo.output)}</span></span>
-</div>`;
-
-/* ---------------- the window ---------------- */
-
 export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = false } = {}) {
   if (typeof document === 'undefined') return null;
   if (current) { current.go({ tool, chapter }); return current; }
@@ -114,7 +42,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
   const usable = (t) => !!t && !t.hidden && R.canUseTool(t);
   const visible = R.TOOLS.filter(usable);
   const usableId = (id) => id === 'files' || usable(R.BY_ID.get(id));
-  const CHAPTERS = ALL_CHAPTERS.filter((c) => !c.tool || usableId(c.tool));
+  const CHAPTERS = ALL_CHAPTERS.filter((c) => (!c.tool || usableId(c.tool)) && !(innerWidth <= 768 && c.id === 'keys'));
   const EXAMPLES = ALL_EXAMPLES.filter((e) => usableId(e.tool));
   const popular = (R.popular ? R.popular(24) : visible).filter(usable).slice(0, 12);
   const categoryLabel = (c) => R.CATEGORY_LABELS[c] || c;
@@ -159,11 +87,26 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
   const rail = $('[data-rail]'), main = $('[data-main]'), dots = $('[data-dots]');
   const state = { tab: 'start', chapter: 0, tool: null, query: '', example: null, listOnly: false };
 
+  let playingScene = null, sceneObserver = null, sceneVisible = true;
+  const stopScene = () => { sceneObserver?.disconnect(); sceneObserver = null; playingScene?.stop(); playingScene = null; };
+  const startScene = (id) => {
+    const stage = main.querySelector('.qs-stage'); if (!stage) return;
+    stage.dataset.scene = id;
+    sceneVisible = true;
+    playingScene = playScene(stage, id);
+    if (typeof IntersectionObserver === 'function') {
+      sceneObserver = new IntersectionObserver(([entry]) => { sceneVisible = entry.isIntersecting; if (sceneVisible && !document.hidden) playingScene?.play(); else playingScene?.pause(); }, { root: main });
+      sceneObserver.observe(stage);
+    }
+  };
+  const sceneVisibility = () => document.hidden || !sceneVisible ? playingScene?.pause() : playingScene?.play();
+  document.addEventListener('visibilitychange', sceneVisibility);
   /* ----- quick start ----- */
   const paintStartRail = () => {
     rail.innerHTML = `<ol class="qs-chapters">${CHAPTERS.map((c, i) => `<li><button type="button" data-chapter="${i}" class="${i === state.chapter ? 'is-on' : ''} ${i < state.chapter ? 'is-done' : ''}"><span class="qs-num">${i < state.chapter ? icon('check') : i + 1}</span><span><small>${esc(c.kicker)}</small>${esc(c.title)}</span></button></li>`).join('')}</ol>`;
   };
   const paintChapter = () => {
+    stopScene();
     const c = CHAPTERS[state.chapter];
     let body = '';
     if (c.id === 'examples') {
@@ -189,7 +132,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
       ${sc ? `<div class="qs-stage">${sc}</div>` : ''}
       <div class="qs-copy"><small class="qs-kicker">${esc(c.kicker)}</small><h2>${esc(c.title)}</h2><p class="qs-lead">${esc(c.lead)}</p>${body}</div>
     </article>`;
-    typeIn(main);
+    startScene(c.scene);
     dots.innerHTML = CHAPTERS.map((_, i) => `<i class="${i === state.chapter ? 'is-on' : ''}"></i>`).join('');
     $('[data-qs="prev"]').disabled = state.chapter === 0;
     $('[data-qs="next"]').textContent = state.chapter === CHAPTERS.length - 1 ? 'Done' : 'Next';
@@ -213,6 +156,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
     if (keepFocus) { const i = rail.querySelector('.qs-find input'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
   };
   const paintToolGuide = () => {
+    stopScene();
     const tool = R.BY_ID.get(state.tool) || visible[0];
     state.tool = tool.id;
     const related = (tool.related || []).map((id) => R.BY_ID.get(id)).filter((t) => t && !t.hidden);
@@ -231,6 +175,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
       <section><h3>Tips</h3><ul class="qs-tips">${g.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
     </article>`;
     main.scrollTop = 0;
+    startScene('demo');
     rail.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('is-on', b.dataset.tool === tool.id));
   };
 
@@ -287,6 +232,8 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
 
   function close() {
     if (!root.isConnected) return;
+    stopScene();
+    document.removeEventListener('visibilitychange', sceneVisibility);
     dropListBack();
     document.removeEventListener('keydown', keys, true);
     root.classList.remove('is-open');
@@ -303,17 +250,6 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
   go({ tool, chapter });
   main.focus({ preventScroll: true });
   return current;
-}
-
-/** Typewriter text for the scenes (the CSS cursor blinks after it). */
-function typeIn(scope) {
-  scope.querySelectorAll('.qs-type[data-text]').forEach((el) => {
-    const text = el.dataset.text;
-    if (matchMedia?.('(prefers-reduced-motion: reduce)').matches) { el.textContent = text; return; }
-    let i = 0;
-    const tick = () => { if (!el.isConnected) return; el.textContent = text.slice(0, ++i); if (i < text.length) setTimeout(tick, 70 + Math.random() * 60); };
-    setTimeout(tick, 600);
-  });
 }
 
 /** At launch: shown once a session, unless turned off (and never to automated browsers). */

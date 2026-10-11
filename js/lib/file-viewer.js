@@ -13,7 +13,10 @@
    - Images: fit, zoom and pan, with the image tools (compress,
      convert, resize, crop, metadata, watermark, to PDF) one click
      away in a panel beside the picture.
-   - PDFs: every page, drawn by pdf.js; view only.
+   - PDFs: every page, drawn by pdf.js, with the PDF tools.
+- Audio and video: played as they are, with the media tools (trim,
+volume and fades, speed, compress, GIF, extract audio, convert)
+heard and seen live on the file before Save writes them.
    - Word, Excel and PowerPoint files: the real editor, with its
      chrome put away. Start typing and it becomes an edit session:
      the toolbar comes back, and Save (or Ctrl+S) writes the file
@@ -67,7 +70,7 @@ const loadTool = (id) => (TOOL_MODULES[id] ? TOOL_MODULES[id]() : import(`../too
 /* ---- Doing more with a file: actions, not "Open in…" ----
    Every other tool that takes this file is offered as what it does. Most run right
    here, in the viewer's side panel; the big workspaces take the file to their page. */
-const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'audio-editor', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview']);
+const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview']);
 const ACTION_LABELS = {
   'video-editor': 'Add to Video Editor workspace', 'code-playground': 'Run it in Code Playground', 'study': 'Study it with quizzes',
   'scribe': 'Edit as a document', 'ledger': 'Edit as a spreadsheet', 'podium': 'Edit as slides', 'markdown-preview': 'Preview as a page',
@@ -118,13 +121,35 @@ export const PDF_TOOLS = [
   { id: 'pdf-attachments', label: 'Attachments', icon: 'paperclip' },
   { id: 'pdf-workflow', label: 'Workflow', icon: 'sparkle', wide: true },
 ];
-const TOOLSETS = { image: IMAGE_TOOLS, pdf: PDF_TOOLS };
+/** The audio and video tools: their pages left the catalogue as well; they work on the file playing in the viewer.
+`batch`: offered on several files at once from Files. */
+export const AUDIO_TOOLS = [
+{ id: 'media-trim', label: 'Trim', icon: 'scissors' },
+{ id: 'media-sound', label: 'Volume & fades', icon: 'volume', batch: true },
+{ id: 'media-speed', label: 'Speed', icon: 'gauge' },
+{ id: 'media-convert', label: 'Convert', icon: 'swap', batch: true },
+];
+export const VIDEO_TOOLS = [
+{ id: 'media-trim', label: 'Trim', icon: 'scissors' },
+{ id: 'media-size', label: 'Compress', icon: 'collapse', batch: true },
+{ id: 'media-speed', label: 'Speed', icon: 'gauge' },
+{ id: 'media-sound', label: 'Sound', icon: 'volume', batch: true },
+{ id: 'media-gif', label: 'Make GIF', icon: 'gif' },
+{ id: 'media-extract', label: 'Extract audio', icon: 'music', batch: true },
+];
+const TOOLSETS = { image: IMAGE_TOOLS, pdf: PDF_TOOLS, audio: AUDIO_TOOLS, video: VIDEO_TOOLS };
+// Links and actions that still name the old tool pages open the same thing here.
+const MEDIA_ALIAS = { 'video-trimmer': 'media-trim', 'video-compressor': 'media-size', 'video-speed': 'media-speed', 'video-to-gif': 'media-gif', 'audio-editor': 'media-trim' };
+const mediaToolId = (id, kind) => (id === 'audio-converter' ? (kind === 'video' ? 'media-extract' : 'media-convert') : MEDIA_ALIAS[id] || id);
+const isMediaKind = (kind) => kind === 'audio' || kind === 'video';
 
 /* The phone dock: the few things people do most with each kind of file; the rest sit under More.
    '@name' entries are viewer actions rather than tools. */
 const DOCK_PRIMARY = {
   image: [['colour-filters', 'Filters', 'filters'], ['image-cropper', 'Crop', 'crop'], ['image-resizer', 'Resize', 'maximize'], ['image-compressor', 'Compress', 'collapse']],
-  pdf: [['@edit-text', 'Edit', 'type'], ['colour-filters', 'Filters', 'filters'], ['@edit-pdf', 'Sign', 'sign'], ['pdf-page-tools', 'Pages', 'pages']],
+    pdf: [['@edit-text', 'Edit', 'type'], ['colour-filters', 'Filters', 'filters'], ['@edit-pdf', 'Sign', 'sign'], ['pdf-page-tools', 'Pages', 'pages']],
+audio: [['media-trim', 'Trim', 'scissors'], ['media-sound', 'Volume', 'volume'], ['media-speed', 'Speed', 'gauge'], ['media-convert', 'Convert', 'swap']],
+video: [['media-trim', 'Trim', 'scissors'], ['media-size', 'Compress', 'collapse'], ['media-speed', 'Speed', 'gauge'], ['media-gif', 'GIF', 'gif']],
 };
 const dockSvg = (d) => `<svg class="tb-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const DOCK_ICON = {
@@ -272,7 +297,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   const menus = [
     { label: 'File', items: () => [
       ...(view.kind === 'office' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.editing, action: () => save() }] : []),
-      ...(view.kind === 'pdf' ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.dirty, action: () => save() }] : []),
+      ...(['pdf', 'audio', 'video'].includes(view.kind) ? [{ label: 'Save', icon: icon('save'), shortcut: 'Ctrl+S', disabled: !view.dirty, action: () => save() }] : []),
+...(isMediaKind(view.kind) ? [{ label: 'Save as copy', icon: icon('copy'), disabled: !view.dirty, action: () => save({ copy: true }) }] : []),
       ...(view.ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => surface.saveFileToFiles(view.ref) }]),
       { label: 'Download', icon: icon('download'), children: [
         { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
@@ -283,7 +309,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
     ] },
-    { label: 'Edit', hidden: () => !['office', 'image', 'text', 'json', 'markdown', 'csv', 'html', 'pdf'].includes(view.kind), items: () => view.kind === 'office' ? [
+    { label: 'Edit', hidden: () => !['office', 'image', 'text', 'json', 'markdown', 'csv', 'html', 'pdf', 'audio', 'video'].includes(view.kind), items: () => view.kind === 'office' ? [
       { label: view.editing ? 'Editing' : 'Edit document', icon: icon('pencil'), shortcut: 'E', disabled: view.editing, action: () => startEditing({ focus: true }) },
       ...(docMenus().Edit || []),
       { separator: true },
@@ -297,8 +323,12 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { label: 'Annotate, sign & fill forms…', icon: icon('sparkle'), action: () => openPdfEditor() },
       { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => view.textLayer?.reset() },
       { separator: true },
-      ...PDF_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
-    ] : [
+            ...PDF_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
+] : isMediaKind(view.kind) ? [
+...toolsFor_(view.kind).map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
+{ separator: true },
+{ label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => view.media?.reset() },
+] : [
       { label: 'Copy all text', icon: icon('copy'), action: () => copyText() },
     ] },
     { label: 'Tools', hidden: () => !moreActions().length, items: () => moreActions().map((t) => ({ label: `${actionLabel(t)}${isWorkspaceTool(t.id) ? '' : '…'}`, icon: t.icon || icon('sparkle'), action: () => runAction(t) })) },
@@ -503,9 +533,9 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     }
     dock.hidden = !set.length;
     $('[data-fv="edit"]').hidden = view.kind !== 'office' || view.editing;
-    $('[data-fv="save"]').hidden = !((view.kind === 'office' && view.editing) || (view.kind === 'pdf' && view.dirty));
-    const pill = $('[data-fv-pill]');
-    pill.hidden = !(view.kind === 'office' || (view.kind === 'pdf' && view.dirty));
+        $('[data-fv="save"]').hidden = !((view.kind === 'office' && view.editing) || (['pdf', 'audio', 'video'].includes(view.kind) && view.dirty));
+const pill = $('[data-fv-pill]');
+pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(view.kind) && view.dirty));
     pill.textContent = view.editing ? (view.dirty ? 'Edited' : 'Editing') : 'View only';
     pill.classList.toggle('is-dirty', view.dirty);
     menubar.refresh();
@@ -773,14 +803,15 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       setSpecs({ ...textStats(text), Encoding: 'UTF-8', 'Line endings': /\r\n/.test(text) ? 'Windows (CRLF)' : 'Unix (LF)' });
       stage.innerHTML = text.length ? `<pre class="fv-sheet fv-code">${esc(text)}</pre>` : `<div class="fv-empty">${icon('file')}<p>This file is empty.</p></div>`;
     },
-    async audio(blob) {
-      stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('play')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay src="${objectUrl(blob)}"></audio></div>`;
-      mediaSpecs(stage.querySelector('audio'));
-    },
-    async video(blob) {
-      stage.innerHTML = `<div class="fv-media"><video controls autoplay playsinline src="${objectUrl(blob)}"></video></div>`;
-      mediaSpecs(stage.querySelector('video'));
-    },
+        async audio(blob) {
+// The bar under the player shows the part kept by Trim (with the waveform) while there is an edit.
+stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('music')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay src="${objectUrl(blob)}"></audio><div class="fv-media-bar" hidden></div></div>`;
+mediaSpecs(stage.querySelector('audio'));
+},
+async video(blob) {
+stage.innerHTML = `<div class="fv-media fv-video"><video controls autoplay playsinline src="${objectUrl(blob)}"></video><div class="fv-media-bar" hidden></div></div>`;
+mediaSpecs(stage.querySelector('video'));
+},
     async binary(blob) {
       const { getFileTypeIcon } = await import('./file-icons.js');
       // Plenty of files with unknown endings are just text (configs, scripts, logs): show them as text.
@@ -837,8 +868,9 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     if (focus) stage.querySelector('[contenteditable="true"], .dx-body [tabindex]')?.focus?.();
   }
 
-  async function save() {
-    if (view.kind === 'pdf') return savePdfText();
+    async function save({ copy = false } = {}) {
+if (view.kind === 'pdf') return savePdfText();
+if (isMediaKind(view.kind)) return saveMediaFromBar(copy);
     const shell = view.editor?.instance?._shell;
     if (!shell) return;
     await shell.save();
@@ -857,7 +889,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     const rest = toolsFor_(view.kind).filter((t) => !primary.includes(t.id) && !(t.id === 'pdf-colour' && primary.includes('colour-filters')));
     const extra = view.kind === 'pdf' ? [{ label: 'Annotate & fill forms', icon: icon('pencil'), action: () => openPdfEditor() }] : [];
     const { openMenuFromButton } = await import('./context-menu.js');
-    openMenuFromButton(button, { label: 'More tools', items: [...extra, ...rest.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => openTool(t.id) }))] });
+    openMenuFromButton(button, { label: 'More tools', items: [...extra, ...rest.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => openTool(t.id) })), ...(isMediaKind(view.kind) && view.dirty ? [{ label: 'Discard changes', icon: icon('refresh'), destructive: true, action: () => view.media?.reset() }] : [])] });
   }
 
   /* ---------- colour filters, live ----------
@@ -957,6 +989,249 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     }
   }
 
+  /* ---------- audio and video, edited live ----------
+
+One edit per file: trim, sound, speed and size play on the file as they are chosen
+
+(js/lib/media/viewer-media.js). Save runs it once in ffmpeg.wasm and writes the file back;
+
+Save as copy keeps the original. A GIF, the extracted audio or a converted file go to the
+
+tray to save or download. */
+
+
+async function mediaEditor() {
+
+if (view.media) return view.media;
+
+const el = stage.querySelector('.fv-media audio, .fv-media video');
+
+const bar = stage.querySelector('.fv-media-bar');
+
+if (!el || !bar || !view.blob) return null;
+
+const M = await import('./media/viewer-media.js');
+
+if (!el.isConnected || !bar.isConnected || stage.querySelector('.fv-media audio, .fv-media video') !== el) return null;
+
+if (view.media) return view.media;
+
+const ed = M.createMediaEditor({
+
+media: el, bar, kind: view.kind, name: view.ref.name, size: view.blob.size,
+
+onChange: (dirty) => { if (view.media !== ed) return; view.dirty = dirty; view.editing = dirty; paintChrome(); },
+
+});
+
+view.media = ed;
+
+view.cleanup.push(() => { ed.destroy(); if (view.media === ed) view.media = null; });
+
+ed.loadWave(view.blob);
+
+return ed;
+
+}
+
+
+async function openMediaTool(id) {
+
+if (!isMediaKind(view.kind) || !view.blob) return;
+
+if (tool?.id === id) { closeTool(); return; }
+
+await closeTool({ keepBatch: true });
+
+const ed = await mediaEditor();
+
+if (!ed) return;
+
+const section = id.replace(/^media-/, '');
+
+const exporting = ['gif', 'extract', 'convert'].includes(section);
+
+const label = toolsFor_(view.kind).find((t) => t.id === id)?.label || 'Edit';
+
+panel.hidden = false;
+
+root.classList.add('has-panel', 'has-compact-panel');
+
+root.classList.remove('has-wide-panel');
+
+holdPanelBack();
+
+const many = (batchRefs || []).length > 1;
+
+setText('[data-fv-panel-title]', exporting || many ? label : view.kind === 'video' ? 'Edit video' : 'Edit audio');
+
+setText('[data-fv-panel-note]', many ? `${batchRefs.length} ${view.kind === 'video' ? 'videos' : 'audio files'}` : view.ref.name);
+
+const mark = (tid) => root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === tid));
+
+mark(id);
+
+tool = { id, instance: { destroy: () => ed.closePanel() } };
+
+ed.renderPanel(panelBody, section, {
+
+batch: batchRefs,
+
+onSave: (o) => saveMedia(o),
+
+onExport: (o) => exportMedia(o),
+
+onSection: (s) => { if (tool) tool.id = `media-${s}`; mark(`media-${s}`); },
+
+});
+
+}
+
+
+// Save from the header or Ctrl+S with the panel closed: the panel opens to show the progress.
+
+async function saveMediaFromBar(copy) {
+
+if (!view.media?.dirty) return;
+
+if (!tool?.id?.startsWith('media-') || ['media-gif', 'media-extract', 'media-convert'].includes(tool.id)) await openMediaTool('media-trim');
+
+panelBody.querySelector(`[data-save="${copy ? 'copy' : 'replace'}"]`)?.click();
+
+}
+
+
+const mediaWord = () => (view.kind === 'video' ? 'video' : 'audio file');
+
+async function mediaInputs() {
+
+const M = await import('./media/viewer-media.js');
+
+const refs = batchRefs || [view.ref];
+
+return { M, refs, read: async (r) => {
+
+const blob = r === view.ref ? view.blob : await surface.blobOf(r);
+
+const duration = r === view.ref && view.media?.duration ? view.media.duration : await M.durationOf(blob, r.name);
+
+return { blob, duration };
+
+} };
+
+}
+
+const stepLabel = (i, n, label) => `${n > 1 ? `${i + 1} of ${n} · ` : ''}${label === 'Processing' ? 'Working' : label}`;
+
+
+async function saveMedia({ copy, signal, progress }) {
+
+const ed = view.media;
+
+if (!ed) return;
+
+const [P, { fs }, { M, refs, read }] = await Promise.all([import('./media/edit-plan.js'), import('./filesystem.js'), mediaInputs()]);
+
+let wrote = 0;
+
+try {
+
+for (const [i, r] of refs.entries()) {
+
+const { blob, duration } = await read(r);
+
+const kept = duration ? (P.outputLength(ed.state, duration) || duration) / duration : 1;
+
+const problem = M.sizeProblem(blob.size, kept);
+
+if (problem) throw new Error(problem);
+
+const plan = { ...P.planEdit(view.kind, r.name, ed.state, { duration, size: blob.size }), length: P.outputLength(ed.state, duration) };
+
+const out = await M.runPlan(blob, plan, { signal, onProgress: (f, label) => progress(f, stepLabel(i, refs.length, label)) });
+
+if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+
+const sameType = plan.format === extOf(r.name);
+
+const name = copy || !sameType ? P.outputName(r.name, { format: plan.format, suffix: copy ? 'edited' : '' }) : r.name;
+
+if (!r.path) { addOutput(out, name); continue; }
+
+const target = copy || !sameType ? await uniquePath(folderOf(r.path), name) : r.path;
+
+await fs.writeFile(target, out, { mimeType: out.type, storage: r.storage || 'offline' });
+
+wrote++;
+
+}
+
+if (wrote) {
+
+const before = view.blob?.size;
+
+flash(copy ? `Saved a copy beside ${refs.length > 1 ? `each ${mediaWord()}` : view.ref.name}.` : `Saved ${refs.length > 1 ? `${refs.length} files` : view.ref.name}.`, 'success');
+
+view.dirty = false;
+
+files[at] = view.ref = { ...view.ref, blob: null };
+
+closeTool();
+
+await show(at, { force: true });
+
+if (!copy && before && view.blob && refs.length === 1) setSpecs({ 'Before saving': formatSize(before) });
+
+}
+
+} catch (err) {
+
+const partial = wrote ? `${wrote} ${wrote === 1 ? 'file was' : 'files were'} saved before stopping.` : 'Nothing was changed.';
+flash(err?.cancelled ? `Stopped. ${partial}` : `${err?.message || 'Could not save.'}${wrote ? ` ${partial}` : ''}`, err?.cancelled ? 'info' : 'error');
+
+}
+
+}
+
+
+async function exportMedia({ tool: kind, opts, signal, progress }) {
+
+const ed = view.media;
+
+if (!ed) return;
+
+const [P, { M, refs, read }] = await Promise.all([import('./media/edit-plan.js'), mediaInputs()]);
+
+try {
+
+for (const [i, r] of refs.entries()) {
+
+const { blob, duration } = await read(r);
+
+// Several files: each is taken as it is; one: with this file's trim (and, to convert, its edits).
+
+const state = refs.length > 1 ? P.defaultState(view.kind) : ed.state;
+
+const plan = P.planExport(kind, view.kind, r.name, state, opts, { duration, size: blob.size });
+
+const problem = M.sizeProblem(blob.size, duration && plan.length ? plan.length / duration : 1);
+
+if (problem) throw new Error(problem);
+
+const out = await M.runPlan(blob, plan, { signal, onProgress: (f, label) => progress(f, stepLabel(i, refs.length, label)) });
+
+addOutput(out, plan.name);
+
+}
+
+} catch (err) {
+
+flash(err?.cancelled ? 'Stopped.' : err?.message || 'Could not make it.', err?.cancelled ? 'info' : 'error');
+
+}
+
+}
+
   /* ---------- PDF text, edited in place ---------- */
 
   // Shows which lines can be edited and puts the caret in the first one.
@@ -1016,8 +1291,9 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   const holdPanelBack = () => { if (!panelBack) panelBack = pushBack(() => { panelBack = null; closeTool(); }); };
   const dropPanelBack = () => { if (panelBack) { const d = panelBack; panelBack = null; d(); } };
 
-  async function openTool(id) {
-    if (id === 'colour-filters' || id === 'pdf-colour') return openFilters();
+    async function openTool(id) {
+if (id === 'colour-filters' || id === 'pdf-colour') return openFilters();
+if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToolId(id, view.kind))) return openMediaTool(mediaToolId(id, view.kind));
     const reg = openWith.find((t) => t.id === id);
     const meta = toolsFor_(view.kind).find((t) => t.id === id) || (reg && { id, label: actionLabel(reg), wide: true });
     if (!meta || !view.blob) return;
@@ -1385,7 +1661,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       else close();
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && view.kind !== 'office') { e.preventDefault(); if (view.kind === 'pdf') save(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && view.kind !== 'office') { e.preventDefault(); if (['pdf', 'audio', 'video'].includes(view.kind) && view.dirty) save(); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target)) return;
     const k = e.key;
     if (k === 'ArrowLeft' || k === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); step(k === 'ArrowRight' ? 1 : -1); }
@@ -1441,7 +1717,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   stage.focus({ preventScroll: true });
   await show(at, { force: true });
   if (startTool) {
-    if (!toolsFor_(view.kind).some((t) => t.id === startTool)) openWith = await toolsFor().catch(() => openWith);
+    if (!toolsFor_(view.kind).some((t) => t.id === mediaToolId(startTool, view.kind))) openWith = await toolsFor().catch(() => openWith);
     batchRefs = Array.isArray(batch) && batch.length > 1 ? batch : null;
     if (isWorkspaceTool(startTool)) openElsewhere(startTool);
     else await openTool(startTool);

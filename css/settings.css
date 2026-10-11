@@ -373,3 +373,22 @@ label.stg-row:hover, .stg-row-link:hover { background: color-mix(in srgb, var(--
 [data-theme="dark"] .stg-passkey-note.is-bad { color: #ff8a80; }
 .stg-hero-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--surface-2); color: var(--text); }
 #btn-create-passkey[disabled] { opacity: .55; cursor: not-allowed; }
+
+/* The shortcut layout choices stack below their description on narrow screens. */
+.stg-sc-style .stg-row-copy { flex: 1 1 220px; }
+
+/* Tool picker (js/lib/tool-picker.js): Home → right-click a shortcut → Edit…. The dialog's frame and
+   glass, with the shortcut editor's search and rows. */
+.tpk { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding: 20px; }
+.tpk .tpk-msg { margin-top: 4px; font-size: 14px; line-height: 20px; }
+.tpk .tpk-input { flex: none; margin-top: 14px; height: 44px; }
+.tpk .tpk-list { min-height: 0; overflow-y: auto; margin-top: 8px; overscroll-behavior: contain; }
+.tpk .stg-sc-result { min-height: 44px; }
+.tpk .tpk-empty { margin: 8px 4px; }
+.tpk .tpk-foot { flex: none; margin-top: 12px; }
+@media (max-width: 760px) {
+  /* Near the top, so the keyboard does not cover the list. */
+  .tpk-backdrop { place-items: start center; padding-top: max(16px, env(safe-area-inset-top)); }
+}
+
+.tpk-backdrop .tpk { max-height: calc(100% - 32px); }

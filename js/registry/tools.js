@@ -2420,6 +2420,7 @@ export const TOOLS = [
     related: ['video-trimmer', 'video-editor', 'image-compressor'],
     accepts: ['video'],
     produces: ['video'],
+    hidden: true,       // lives in the file viewer’s video tools
     weight: 82,
     offline: false,
     icon: svg('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/><path d="M7 12h5"/>'),
@@ -2435,6 +2436,7 @@ export const TOOLS = [
     related: ['video-compressor', 'video-merger', 'video-to-gif'],
     accepts: ['video'],
     produces: ['video'],
+    hidden: true,       // lives in the file viewer’s video tools
     weight: 80,
     offline: false,
     icon: svg('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/><circle cx="6" cy="20" r="1"/>'),
@@ -2451,6 +2453,7 @@ export const TOOLS = [
     related: ['video-trimmer', 'image-converter', 'video-speed'],
     accepts: ['video'],
     produces: ['image'],
+    hidden: true,       // lives in the file viewer’s video tools
     weight: 74,
     offline: false,
     icon: svg('<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M9 10H7v4h2v-2M12 10v4M17 10h-2v4M15 12h1.5"/>'),
@@ -2481,6 +2484,7 @@ export const TOOLS = [
     related: ['video-trimmer', 'video-to-gif', 'audio-editor'],
     accepts: ['video'],
     produces: ['video'],
+    hidden: true,       // lives in the file viewer’s video tools
     weight: 60,
     offline: false,
     icon: svg('<rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/><path d="M6 9l3 3-3 3M10 9l3 3-3 3"/>'),
@@ -2528,6 +2532,7 @@ export const TOOLS = [
     related: ['audio-editor', 'audio-tag-editor', 'audio-merger'],
     accepts: ['audio',  'video'],
     produces: ['audio'],
+    hidden: true,       // lives in the file viewer’s audio and video tools
     weight: 78,
     offline: false,
     icon: svg('<path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 7v10M22 12h-2"/>'),
@@ -2544,6 +2549,7 @@ export const TOOLS = [
     related: ['audio-converter', 'audio-merger', 'audio-tag-editor'],
     accepts: ['audio'],
     produces: ['audio'],
+    hidden: true,       // lives in the file viewer’s audio tools
     weight: 70,
     offline: false,
     icon: svg('<path d="M2 12h2M6 8v8M10 5v14M14 9v6M18 7v10M22 12h-2"/><path d="M4 20l16-16" opacity=".4"/>'),

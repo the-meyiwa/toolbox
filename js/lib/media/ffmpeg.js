@@ -63,13 +63,17 @@ export function fmtTime(sec) {
 }
 
 /**
- * Run one ffmpeg command.
- * @param {{name: string, data: Uint8Array}[]} inputs written to the virtual disk under their names
- * @param {string[]} args ffmpeg arguments, naming the inputs and `output`
- * @param {string} output file name to read back
- */
+* Run one ffmpeg command.
+* @param {{name: string, data?: Uint8Array, file?: Blob}[]} inputs put on the virtual disk under their names.
+*   A `file` is mounted, not copied: the engine reads it from the Blob as it goes, so a large
+*   video never has to fit in memory twice. `data` is written in (and handed over, not copied).
+* @param {string[]} args ffmpeg arguments, naming the inputs and `output`
+* @param {string} output file name to read back
+*/
 export async function runFFmpeg(inputs, args, output, { signal, onProgress, duration } = {}) {
-  const ff = await getFFmpeg(onProgress);
+const ff = await getFFmpeg(onProgress);
+if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+let mounted = null;
   const log = [];
   const onLog = ({ message }) => {
     log.push(message); if (log.length > 200) log.shift();
@@ -83,8 +87,16 @@ export async function runFFmpeg(inputs, args, output, { signal, onProgress, dura
   signal?.addEventListener('abort', abort, { once: true });
   const written = [];
   try {
-    for (const f of inputs) { await ff.writeFile(f.name, f.data); written.push(f.name); }
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+    mounted = inputs.some((f) => f.file) ? await mountInputs(ff, inputs) : null;
+    if (mounted) args = args.map((a) => (mounted.paths.has(a) ? mounted.paths.get(a) : a));
+    for (const f of inputs) {
+if (mounted?.paths.has(f.name)) continue;
+await ff.writeFile(f.name, f.data ?? new Uint8Array(await f.file.arrayBuffer()));
+written.push(f.name);
+}
     onProgress?.(0, 'Processing');
+    if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
     const code = await ff.exec(args);
     if (signal?.aborted) throw Object.assign(new Error('Cancelled'), { cancelled: true });
     if (code !== 0) throw new Error(explain(log));
@@ -99,9 +111,28 @@ export async function runFFmpeg(inputs, args, output, { signal, onProgress, dura
     signal?.removeEventListener('abort', abort);
     if (instance === ff) {
       ff.off('log', onLog); ff.off('progress', onProg);
-      for (const n of written) await ff.deleteFile(n).catch(() => {});
-    }
-  }
+            for (const n of written) await ff.deleteFile(n).catch(() => {});
+if (mounted) await mounted.release();
+}
+}
+}
+let mounts = 0;
+/** Mounts Blob inputs read-only (WORKERFS). Null when this engine cannot, so they are written in instead. */
+async function mountInputs(ff, inputs) {
+const dir = `/in${++mounts}`;
+const files = inputs.filter((f) => f.file);
+try {
+await ff.createDir(dir);
+const ok = await ff.mount('WORKERFS', { files: files.map((f) => (f.file instanceof File && f.file.name === f.name ? f.file : new File([f.file], f.name, { type: f.file.type }))) }, dir);
+if (ok === false) throw new Error('WORKERFS is not available');
+} catch {
+await ff.deleteDir(dir).catch(() => {});
+return null;
+}
+return {
+paths: new Map(files.map((f) => [f.name, `${dir}/${f.name}`])),
+release: async () => { await ff.unmount(dir).catch(() => {}); await ff.deleteDir(dir).catch(() => {}); },
+};
 }
 
 function explain(log, err) {

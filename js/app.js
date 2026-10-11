@@ -21,7 +21,7 @@ import { getSetting, onSettingsChange } from './lib/settings.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
 import { renderSaved } from './views/saved.js';
 import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
-import { openContextMenu } from './lib/context-menu.js';
+import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
 import { showDialog } from './lib/dialog.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
@@ -1351,7 +1351,13 @@ function renderQuickRow() {
       </a>`).join('');
 }
 renderQuickRow();
-$('home-quick')?.addEventListener('contextmenu', (event) => {
+// Lifting the finger after opening a long-press menu is not a shortcut tap.
+$('home-quick')?.addEventListener('click', (event) => {
+  if (event.target.closest('[data-shortcut]') && menuOpenedRecently()) {
+    event.preventDefault(); event.stopPropagation();
+  }
+}, true);
+const shortcutMenu = (event) => {
   const tile = event.target.closest('[data-shortcut]');
   if (!tile) return;
   event.preventDefault(); event.stopPropagation();
@@ -1360,14 +1366,22 @@ $('home-quick')?.addEventListener('contextmenu', (event) => {
   openContextMenu({ x: event.clientX, y: event.clientY, title: tool.name, items: [
     { label: 'Edit', action: async () => {
       const ids = editableShortcutIds(visible);
-      const choice = await showDialog({ type: 'prompt', title: 'Edit shortcut', message: 'Choose the tool for this shortcut.', confirmText: 'Save', defaultValue: id,
-        choices: visible.filter(t => !t.hidden && t.id !== 'assistant' && (t.id === id || !ids.includes(t.id))).sort((a, b) => a.name.localeCompare(b.name)).map(t => ({ value: t.id, label: t.name })) });
-      if (choice && ids.includes(id)) setShortcutIds(ids.map(value => value === id ? choice : value));
+      const { pickTool } = await import('./lib/tool-picker.js');
+      const choice = await pickTool({ title: 'Edit shortcut', message: 'Choose the tool for this shortcut.',
+        tools: visible.filter(t => !t.hidden && t.id !== 'assistant' && (t.id === id || !ids.includes(t.id))) });
+      if (choice && ids.includes(id)) { setShortcutIds(ids.map(value => value === id ? choice : value)); $('home-quick')?.querySelector(`[data-shortcut="${choice}"]`)?.focus({ preventScroll: true }); }
     } },
     { label: 'Remove', danger: true, action: async () => {
       if (await showDialog({ type: 'confirm', title: 'Remove shortcut?', message: `Remove ${tool.name} from Home? You can add it again in Settings.`, confirmText: 'Remove', destructive: true })) setShortcutIds(editableShortcutIds(visible).filter(value => value !== id));
     } },
   ] });
+};
+$('home-quick')?.addEventListener('contextmenu', shortcutMenu);
+$('home-quick')?.addEventListener('keydown', (event) => {
+  if (!(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return;
+  const tile = event.target.closest('[data-shortcut]'); if (!tile) return;
+  event.preventDefault(); event.stopPropagation(); const rect = tile.getBoundingClientRect();
+  shortcutMenu({ target: tile, clientX: rect.left + rect.width / 2, clientY: rect.bottom, preventDefault() {}, stopPropagation() {} });
 });
 onSettingsChange((next, prev) => { if (next.homeShortcuts !== prev?.homeShortcuts || next.homeShortcutStyle !== prev?.homeShortcutStyle) renderQuickRow(); });
 // Private tools given or taken away: the grid and shortcuts follow, and an open one that is no

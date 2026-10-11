@@ -473,3 +473,6 @@ display: flex; gap: 4px; padding: 5px; border-radius: 16px; white-space: nowrap;
   .ab-typing { display: none; }
   .ab-new-hero, .ab-new-card { opacity: 1; transform: none; }
 }
+
+.ab-touch-copy { display: none; }
+@media (max-width: 768px) { .ab-keyboard-copy { display: none; } .ab-touch-copy { display: inline; } }

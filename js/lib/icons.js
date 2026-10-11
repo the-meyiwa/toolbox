@@ -69,6 +69,11 @@ const P = {
   more: '<circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   dot: '<circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/>',
   circle: '<circle cx="12" cy="12" r="7"/>',
+scissors: '<circle cx="6" cy="6.5" r="2.5"/><circle cx="6" cy="17.5" r="2.5"/><path d="M8.2 7.8 20 17M8.2 16.2 20 7M12.8 12h.01"/>',
+volume: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.2 6.5a7.5 7.5 0 0 1 0 11"/>',
+gauge: '<path d="M4.2 17.5a9 9 0 1 1 15.6 0"/><path d="m12 13.5 4-5"/><circle cx="12" cy="13.5" r="1.3"/>',
+music: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+gif: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10 10H8v4h2v-1.6M13 10v4M18 10h-2.2v4M15.8 12h1.6"/>',
 };
 
 export const ICON_NAMES = Object.keys(P);

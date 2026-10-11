@@ -20,7 +20,7 @@ import { morphHtml } from '../lib/dom-morph.js';
 import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
-import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-viewer.js';
+import { IMAGE_TOOLS, PDF_TOOLS, AUDIO_TOOLS, VIDEO_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-viewer.js';
 import { openGoToFolder } from '../lib/files-go.js';
 import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName, getMimeType } from '../lib/filesystem.js';
@@ -2123,10 +2123,20 @@ function wire(host, ctx, refresh, ui) {
     const imageTools = pics.length && pics.length === paths.length ? [{
       label: pics.length > 1 ? `Image tools (${pics.length})` : 'Image tools', icon: toolIcon('image'),
       children: IMAGE_TOOLS.map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pics[0], { tool: t.id, batch: pics.length > 1 ? pics : null }) })),
-    }] : pdfs.length && pdfs.length === paths.length ? [{
-      label: pdfs.length > 1 ? `PDF tools (${pdfs.length})` : 'PDF tools', icon: toolIcon('file'),
-      children: (pdfs.length > 1 ? PDF_TOOLS.filter(t => ['pdf-merge', 'pdf-compare', 'pdf-workflow'].includes(t.id)) : PDF_TOOLS).map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pdfs[0], { tool: t.id, batch: pdfs.length > 1 ? pdfs : null }) })),
-    }] : [];
+        }] : pdfs.length && pdfs.length === paths.length ? [{
+label: pdfs.length > 1 ? `PDF tools (${pdfs.length})` : 'PDF tools', icon: toolIcon('file'),
+children: (pdfs.length > 1 ? PDF_TOOLS.filter(t => ['pdf-merge', 'pdf-compare', 'pdf-workflow'].includes(t.id)) : PDF_TOOLS).map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(pdfs[0], { tool: t.id, batch: pdfs.length > 1 ? pdfs : null }) })),
+}] : [];
+// Audio and video: trim, compress, convert… in the viewer; on several files, the ones that make sense for all.
+const media = ['audio', 'video'].map(kind => {
+const list = paths.map(p => lookup(p)).filter(i => i && !i.isDirectory && (kind === 'audio' ? /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i : /\.(mp4|webm|mov|m4v|mkv)$/i).test(i.name));
+const tools = (kind === 'audio' ? AUDIO_TOOLS : VIDEO_TOOLS).filter(t => list.length === 1 || t.batch);
+return list.length && list.length === paths.length && !imageTools.length ? [{
+label: `${kind === 'audio' ? 'Audio' : 'Video'} tools${list.length > 1 ? ` (${list.length})` : ''}`, icon: toolIcon(kind === 'audio' ? 'music' : 'play'),
+children: tools.map(t => ({ label: t.label, icon: toolIcon(t.icon), action: () => openViewer(list[0], { tool: t.id, batch: list.length > 1 ? list : null }) })),
+}] : [];
+}).flat();
+imageTools.push(...media);
 
     const menuItems = multi ? [
       ...imageTools,

@@ -32,7 +32,8 @@ test('Routing: every file kind reaches specialist tools before generic ones', ()
     const lastSpecial = t.map((x) => (x.accepts || []).length < 5).lastIndexOf(true);
     assert.ok(firstGeneric === -1 || firstGeneric > lastSpecial, `${kind}: specialists first`);
   }
-  assert.ok(targetsFor('video').some((t) => t.id === 'video-compressor'));
+  assert.ok(!targetsFor('video').some((t) => t.id === 'video-compressor'), 'video edits live in the viewer');
+  assert.ok(targetsFor('video').some((t) => t.id === 'video-editor'), 'the full timeline editor stays reachable');
   // The PDF tools live in the PDF viewer: not offered as places to send a PDF.
   assert.ok(!targetsFor('pdf').some((t) => t.id === 'pdf-ocr'));
   assert.ok(targetsFor('pdf').some((t) => t.id === 'legal-pdf'));

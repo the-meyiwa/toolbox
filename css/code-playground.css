@@ -1593,7 +1593,7 @@ li.CodeMirror-hint-active { background: #2f5ea8 !important; color: #fff !importa
 #cpg-root .cpg-ml-metrics > div { border: 1px solid var(--cpg-border); border-radius: 6px; padding: 10px 12px; }
 
 /* Workspace, overlays, editor and terminal share Toolbox's monochrome palette. */
-body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing,.cpg-menu) {
+body[data-tool-id="code-playground"] :is(#cpg-root,.cpg-landing,.cpg-menu,.tool-menubar) {
   --cpg-bg: var(--bg); --cpg-bg-2: var(--surface); --cpg-bg-3: var(--surface-2);
   --cpg-bg-hover: var(--tint); --cpg-bg-active: var(--surface-2);
   --cpg-border: var(--line); --cpg-border-strong: var(--line-strong);

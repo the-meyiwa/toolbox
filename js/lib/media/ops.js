@@ -122,7 +122,7 @@ export function convertAudio([input], { format = 'mp3', bitrate = '192', sampleR
   };
 }
 
-export function editAudio([input], { start, end, fadeIn = 0, fadeOut = 0, volume = 100, speed = 1, normalize = false, format = 'mp3', loops = 1, duration }) {
+export function editAudio([input], { start, end, fadeIn = 0, fadeOut = 0, volume = 100, speed = 1, normalize = false, format = 'mp3', loops = 1, duration, bitrate = '192' }) {
   const af = [];
   const s = parseTime(start) || 0; const e = parseTime(end);
   const len = (e != null && e > s ? e : duration || 0) - s;
@@ -134,11 +134,43 @@ export function editAudio([input], { start, end, fadeIn = 0, fadeOut = 0, volume
   const loop = Math.max(1, Math.min(50, Number(loops) || 1));
   const output = `out.${format}`;
   return {
-    args: [...(loop > 1 ? ['-stream_loop', String(loop - 1)] : []), ...trimArgs({ start, end }), '-i', input, '-vn', ...(af.length ? ['-af', af.join(',')] : []), ...AUDIO_OUT[format], ...(format === 'wav' || format === 'flac' ? [] : ['-b:a', '192k']), output],
+    args: [...(loop > 1 ? ['-stream_loop', String(loop - 1)] : []), ...trimArgs({ start, end }), '-i', input, '-vn', ...(af.length ? ['-af', af.join(',')] : []), ...AUDIO_OUT[format], ...(format === 'wav' || format === 'flac' ? [] : ['-b:a', `${bitrate}k`]), output],
     output,
   };
 }
 
+/**
+* Every change the file viewer can make to a video, in one pass: trim, speed, sound
+* (mute, volume, fades) and size. Trimming or muting alone copies the streams, so it
+* is instant and lossless (the cut lands on the nearest keyframe unless `exact`).
+*/
+export function editVideo([input], { start, end, exact = false, speed = 1, mute = false, volume = 100, fadeIn = 0, fadeOut = 0, quality = '', maxHeight = 0, format = '', duration }) {
+const fmt = format || (VIDEO_OUT[ext(input)] ? ext(input) : 'mp4');
+const output = `out.${fmt}`;
+const sp = Number(speed) || 1;
+const sound = !mute && (Number(volume) !== 100 || Number(fadeIn) > 0 || Number(fadeOut) > 0);
+const height = Number(maxHeight) || 0;
+const encode = exact || sp !== 1 || sound || !!quality || height > 0;
+const range = trimArgs({ start, end });
+if (!encode) {
+// Stream copy: seek on the input, so the clip starts at the keyframe before `start`.
+return { args: [...range, '-i', input, '-map', '0:v:0?', ...(mute ? ['-an'] : ['-map', '0:a:0?']), '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...(fmt === 'mp4' || fmt === 'mov' ? ['-movflags', '+faststart'] : []), output], output };
+}
+const s = parseTime(start) || 0; const e = parseTime(end);
+const len = (e != null && e > s ? e : duration || 0) - s;
+const vf = [];
+if (height) vf.push(scaleTo(height));
+if (sp !== 1) vf.push(`setpts=PTS/${sp}`);
+const af = [];
+if (Number(fadeIn) > 0) af.push(`afade=t=in:st=0:d=${fadeIn}`);
+if (Number(fadeOut) > 0 && len > 0) af.push(`afade=t=out:st=${Math.max(0, len - fadeOut)}:d=${fadeOut}`);
+if (Number(volume) !== 100) af.push(`volume=${Number(volume) / 100}`);
+if (sp !== 1) af.push(atempoChain(sp));
+const crf = { small: 32, balanced: 27, high: 22 }[quality] ?? 20;
+const video = fmt === 'webm' ? ['-c:v', 'libvpx-vp9', '-crf', String(crf + 6), '-b:v', '0', '-row-mt', '1'] : ['-c:v', 'libx264', '-crf', String(crf), ...PRESET, '-pix_fmt', 'yuv420p'];
+const audio = mute ? ['-an'] : [...(af.length ? ['-af', af.join(',')] : []), ...(fmt === 'webm' ? ['-c:a', 'libopus', '-b:a', '128k'] : ['-c:a', 'aac', '-b:a', '160k'])];
+return { args: [...range, '-i', input, ...(vf.length ? ['-vf', vf.join(',')] : []), ...video, ...audio, ...(fmt === 'mp4' || fmt === 'mov' ? ['-movflags', '+faststart'] : []), output], output };
+}
 export function mergeAudio(inputs, { format = 'mp3', crossfade = 0 }) {
   const output = `out.${format}`;
   const cf = Number(crossfade) || 0;

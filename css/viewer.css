@@ -760,3 +760,70 @@ html.fv-assistant .asp.is-open { transform: none; }
 @media (max-width: 768px) {
   body.in-tool .mini-ast.is-global, body.in-tool .mini-ast.is-global.is-collapsed { bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
+
+/* ==========================================================================
+Audio and video, edited live: the part kept is a bar under the player with
+a handle at each end (and the waveform, for audio); the edit's controls sit
+in the panel; Save runs it with a progress bar and Cancel.
+========================================================================== */
+.fv-media-bar { width: min(720px, 100%); justify-self: center; display: flex; flex-direction: column; gap: 6px; --trim-bg: var(--surface-2); --trim-fg: var(--ink); --trim-shade: color-mix(in srgb, var(--surface) 72%, transparent); --trim-wave: var(--text-3); --trim-text: var(--text-3); }
+.fv-media-bar[hidden] { display: none; }
+.fv-video .fv-media-bar { --trim-bg: rgba(255, 255, 255, .1); --trim-fg: #fff; --trim-shade: rgba(0, 0, 0, .55); --trim-text: rgba(255, 255, 255, .7); }
+.fv-video { gap: var(--space-3); align-content: center; }
+.fv-trim { position: relative; height: 44px; border-radius: 12px; background: var(--trim-bg); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; --a: 0%; --b: 100%; }
+.fv-audio .fv-trim { height: 64px; }
+.fv-trim-wave { position: absolute; inset: 6px 0; width: 100%; height: calc(100% - 12px); color: var(--trim-wave); pointer-events: none; }
+.fv-trim-shade { position: absolute; top: 0; bottom: 0; background: var(--trim-shade); pointer-events: none; }
+.fv-trim-shade.is-start { left: 0; width: var(--a); border-radius: 12px 0 0 12px; }
+.fv-trim-shade.is-end { left: var(--b); right: 0; border-radius: 0 12px 12px 0; }
+.fv-trim-sel { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border: 2px solid var(--trim-fg); border-radius: 10px; box-sizing: border-box; pointer-events: none; }
+.fv-trim-head { position: absolute; top: -3px; bottom: -3px; left: -1px; width: 2px; border-radius: 1px; background: var(--trim-fg); opacity: .85; pointer-events: none; will-change: transform; }
+.fv-trim-h { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 1; }
+.fv-trim-h.is-start { left: var(--a); }
+.fv-trim-h.is-end { left: var(--b); }
+.fv-trim-h::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--trim-fg); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.fv-trim-h:focus-visible { outline: none; }
+.fv-trim-h:focus-visible::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--trim-fg) 35%, transparent); }
+.fv-trim.is-dragging .fv-trim-head { opacity: 0; }
+.fv-trim-times { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--trim-text); font-variant-numeric: tabular-nums; }
+.fv-trim-times [data-t="len"] { color: var(--trim-fg); font-weight: 500; }
+/* The panel: sections as tabs, then their controls. */
+.fv-mt { gap: var(--space-3); }
+.fv-mt-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
+.fv-mt-tabs button { height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 500 12.5px var(--font-sans); cursor: pointer; }
+.fv-mt-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 1px var(--line); }
+.fv-mt-sec { display: flex; flex-direction: column; gap: 10px; }
+.fv-mt-sec[hidden] { display: none; }
+.fv-mt-label { font-size: 12px; color: var(--text-3); }
+.fv-mt-label[hidden], [data-lossy][hidden] { display: none; }
+.fv-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.fv-seg button { flex: 1 0 auto; min-width: 52px; height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font: 500 12.5px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fv-seg button:hover { color: var(--text); }
+.fv-seg button[aria-checked="true"] { background: var(--ink); color: var(--text-inverse); }
+.fv-mt-ends { display: flex; flex-direction: column; gap: 8px; }
+.fv-mt-end { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.fv-mt-end input { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 500 13px var(--font-sans); font-variant-numeric: tabular-nums; }
+.fv-mt-end input:focus { outline: none; border-color: var(--ink); }
+.fv-mt-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text-2); line-height: 1.4; cursor: pointer; }
+.fv-mt-check input { margin: 2px 0 0; accent-color: var(--ink); }
+.fv-mt-sum { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.fv-mt-sum[hidden], .fv-mt-progress[hidden], .fv-mt [data-actions][hidden] { display: none; }
+.fv-mt-progress { display: flex; flex-direction: column; gap: 8px; }
+.fv-mt-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.fv-mt-bar i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform 240ms cubic-bezier(.32, .72, 0, 1); will-change: transform; }
+.fv-mt-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .fv-mt-bar i { transition: none; } }
+@media (max-width: 768px) {
+/* The file stays in view above the sheet: it moves to the top, a little smaller. */
+.fv.has-panel .fv-media { align-content: start; padding: var(--space-3) var(--space-3) 0; }
+.fv.has-panel .fv-media video { max-height: 34dvh; }
+.fv.has-panel .fv-audio { gap: var(--space-2); }
+.fv.has-panel .fv-audio-art { width: 72px; height: 72px; }
+.fv.has-panel .fv-audio-art svg { width: 28px; height: 28px; }
+.fv-media { padding: var(--space-4) var(--space-3) 96px; }
+.fv-audio audio { width: 100%; }
+.fv-trim { height: 48px; }
+.fv-audio .fv-trim { height: 60px; }
+.fv-seg button { height: 38px; }
+.fv-mt-tabs button { height: 36px; }
+}
