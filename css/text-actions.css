@@ -75,3 +75,8 @@ html.tb-touch img, html.tb-touch a { -webkit-user-drag: none; }
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
 }
+.tb-code-string { font-family: var(--font-mono); font-size: .9em; background: var(--surface-2); color: inherit; border: 1px solid var(--line); border-radius: var(--radius-xs); padding: .08em .3em; overflow-wrap: anywhere; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.tb-code-field { position: relative; width: 100%; min-width: 0; }
+.tb-code-field textarea { position: relative; z-index: 1; color: transparent !important; caret-color: var(--text); background: transparent !important; width: 100%; display: block; }
+.tb-code-mirror { position: absolute; inset: 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text); background: var(--surface); border-color: transparent; border-radius: var(--radius-control); pointer-events: none; }
+:is(.tb-code-mirror,.msx-mirror) .tb-code-string { font: inherit; border: 0; padding: 0; box-shadow: 0 0 0 2px var(--surface-2); }

@@ -1,3 +1,4 @@
+import { codeStrings } from './code-strings.js';
 import { openContextMenu, closeContextMenu } from './context-menu.js';
 import { EDITABLE_SELECTOR, isPrivateTextTarget, singleWord, TEXT_TONES, rewriteInstruction } from './text-action-policy.js';
 import { openTextPopup } from './text-popup.js';
@@ -168,7 +169,7 @@ export function textSelectionItems(snapshot, { contextMenu = false } = {}) {
   // The small Assistant, with the selection as what it knows about.
   // The selection is let go first: its bar must not come back over the Assistant, and on a phone
   // the editor would otherwise keep the keyboard and the selection handles up underneath.
-  const ask = () => { releaseSelection(); return import('./assistant-mini.js').then(m => m.openMini({ context: { label: 'the selected text', summary: 'The text the person selected:', text: snapshot.text.slice(0, 20000) }, placeholder: 'Ask about the selection…' })); };
+  const ask = () => { if (snapshot.target?.closest('.nt-body')) { window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant', { detail: {text:snapshot.text} })); return; } releaseSelection(); return import('./assistant-mini.js').then(m => m.openMini({ context: { label: 'the selected text', summary: 'The text the person selected:', text: snapshot.text.slice(0, 20000) }, placeholder: 'Ask about the selection…' })); };
   const quote = () => {
     const lines = snapshot.text.trim().split('\n').slice(0, 20).map(l => `> ${l}`).join('\n');
     quoteIn.value = `${lines}\n\n${quoteIn.value}`.trimStart();
@@ -178,7 +179,7 @@ export function textSelectionItems(snapshot, { contextMenu = false } = {}) {
   };
   const askItem = quoteIn && !snapshot.writable
     ? { label: 'Quote in reply', icon: TEXT_ICONS.assistant, action: quote }
-    : { label: 'Ask assistant', icon: TEXT_ICONS.assistant, action: ask };
+    : { label: snapshot.target?.closest('.nt-body') ? '@assistant' : 'Ask assistant', icon: TEXT_ICONS.assistant, action: ask };
   const editing = snapshot.writable;
   return [
     ...(contextMenu ? calendarTextItems(snapshot.text) : []),
@@ -298,6 +299,8 @@ export function installTextActions() {
     if (navigator.maxTouchPoints > 0) { clearTimeout(timer); timer = setTimeout(() => openForSelection(document.activeElement), 350); }
   });
   document.addEventListener('contextmenu', e => {
+    const code = e.target.closest?.('code.tb-code-string');
+    if (code) { e.preventDefault(); e.stopPropagation(); openContextMenu({x:e.clientX,y:e.clientY,label:'Code actions',items:[{label:'Copy code',icon:TEXT_ICONS.copy,action:()=>copy(code.textContent)}]}); return; }
     if (e.defaultPrevented || !e.target.closest || e.target.closest(`${MENUS}, [data-tb-file], .sv-window`) || isPrivateTextTarget(e.target)) return;
     if (e.target.closest('.msx-row[data-msg]')) return;
     let snapshot = captureTextSelection(e.target);
@@ -314,7 +317,7 @@ export function installTextActions() {
       // Messages owns its row menu, so preserve its actions and add dates there.
       if (!field && !paragraph) return;
       const text = field ? (field.value ?? field.textContent) : paragraph.textContent;
-      const items = calendarTextItems(text);
+      const items = [...codeStrings(text).slice(0,6).map(code => ({label:'Copy code · '+code.text,icon:TEXT_ICONS.copy,action:()=>copy(code.text)})), ...calendarTextItems(text)];
       if (items.length) {
         clearTimeout(timer); e.preventDefault(); e.stopPropagation();
         const editing = field && !field.readOnly && !field.disabled;

@@ -1,3 +1,4 @@
+import { codeStringHtml, mirrorCodeField } from '../lib/code-strings.js';
 /* ============================================================
    TOOLBOX — Mind
 
@@ -248,6 +249,7 @@ export default {
       if (top < 0) this.container.querySelector('.mind').scrollIntoView({ block: 'start', behavior: 'auto' });
     }
     const target = this.motion.enter(scene, kind, { morph, from, back, before });
+    scene.querySelectorAll('textarea[name="content"]').forEach(mirrorCodeField);
 
     if (focusKey && kind === 'update') scene.querySelector(`[data-focus-key="${focusKey}"]`)?.focus({ preventScroll: true });
     // Keep keyboard focus in Mind, so Escape keeps working: on the new page, or the card we came out of.
@@ -389,8 +391,8 @@ export default {
     const snippet = String(e.content || '').replace(/\s+/g, ' ').trim();
     return `<button class="mind-object mind-entity${row ? ' mind-row' : ''}" style="--order:${i};--hue:${m.hue}" data-open-entity="${e.id}" data-key="${group}${e.id}">
       <span class="mind-obj-top"><span class="mind-type-ico">${icon(m.icon, 16, 1.9)}</span><small>${esc(e.type)}</small>${links ? `<span class="mind-links" title="${plural(links, 'connection')}">${icon('connect', 13, 2)}${count(links)}</span>` : ''}</span>
-      <strong>${esc(e.name)}</strong>
-      <span class="mind-snippet">${snippet ? esc(snippet.slice(0, 110)) : (e.type === 'Desk' ? 'Open the desk' : 'Open to add what you know')}</span>
+      <strong>${codeStringHtml(e.name)}</strong>
+      <span class="mind-snippet">${snippet ? codeStringHtml(snippet.slice(0, 110)) : (e.type === 'Desk' ? 'Open the desk' : 'Open to add what you know')}</span>
     </button>`;
   },
 

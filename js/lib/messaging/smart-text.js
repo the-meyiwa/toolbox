@@ -1,3 +1,4 @@
+import { codeStringHtml } from '../code-strings.js';
 /* ============================================================
    Messages — smart text
 
@@ -200,7 +201,7 @@ export function firstLink(text) {
 export const mentionsAssistant = (text) => { MENTION_RE.lastIndex = 0; return MENTION_RE.test(String(text || '')); };
 
 const proseHtml = (text) => tokenize(text).map((t) => {
-  if (t.type === 'text') return esc(t.value).replace(/\n/g, '<br>');
+  if (t.type === 'text') return codeStringHtml(t.value).replace(/\n/g, '<br>');
   if (t.type === 'mention') return `<span class="msx-mention">${esc(t.value)}</span>`;
   return `<button type="button" class="msx-entity is-${t.type}" data-entity="${t.type}" data-value="${esc(t.value)}" data-href="${esc(t.href)}">${esc(t.value)}</button>`;
 }).join('');

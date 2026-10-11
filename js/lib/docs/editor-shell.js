@@ -1,3 +1,4 @@
+import { styleCodeStrings } from '../code-strings.js';
 /* ============================================================
    The frame Scribe, Ledger and Podium share: file name, New, Open,
    Save (back to the same file in Files), Save as another format,
@@ -86,6 +87,10 @@ export function mountShell(container, opts) {
   const nameInput = root.querySelector('.dx-name');
   const formatSel = root.querySelector('.dx-format');
   const statusEl = root.querySelector('.dx-status');
+  root.addEventListener('input', event => {
+    if (event.isComposing || (!/\s|[.,;!?]/.test(event.data || '') && event.inputType !== 'insertFromPaste')) return;
+    const editable = event.target.closest('[contenteditable="true"]'); if (editable) styleCodeStrings(editable);
+  });
   const fileInput = root.querySelector('.dx-open input');
 
   const paint = () => {

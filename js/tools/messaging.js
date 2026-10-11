@@ -1,3 +1,4 @@
+import { codeStringHtml } from '../lib/code-strings.js';
 /* ============================================================
    Messages — private chats between Toolbox users
 
@@ -456,7 +457,7 @@ export default {
     // @assistant highlighted (the box's own text is transparent; its caret is not).
     const mirror = $('#msx-mirror');
     const paintMirror = () => {
-      mirror.innerHTML = `${esc(input.value).replace(/(^|\s)(@(?:assistant|ai))\b/gi, '$1<span class="msx-mention-live">$2</span>')}\n`;
+      mirror.innerHTML = `${codeStringHtml(input.value).replace(/(^|\s)(@(?:assistant|ai))\b/gi, '$1<span class="msx-mention-live">$2</span>')}\n`;
       mirror.scrollTop = input.scrollTop;
       form.classList.toggle('is-asking', mentionsAssistant(input.value));
     };

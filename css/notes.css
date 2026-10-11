@@ -54,6 +54,18 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
   body.in-tool.tool-bare #viewport-content:has(> .nt) { min-height: 440px; }
 }
 .nt svg { width: 18px; height: 18px; flex: none; display: block; }
+@media (min-width: 769px) {
+  body.in-tool[data-tool-id="notes"] #tool-viewport { max-width: none; padding: 0; }
+  body[data-tool-id="notes"] :is(.viewport-header,.viewport-crumbs,#tool-related) { display: none; }
+  body.in-tool[data-tool-id="notes"] #viewport-content { padding: 0; min-height: 0; }
+  body[data-tool-id="notes"] .nt { border: 0; border-radius: 0; box-shadow: none; }
+}
+.nt-assistant-tag { display: inline-block; border-radius: var(--radius-xs); padding: 1px 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-size: .9em; font-weight: 600; user-select: all; }
+.nt-assistant-query { display: inline; min-width: 1ch; outline: none; }
+.nt-assistant-query:empty::before { content: attr(data-placeholder); color: var(--text-3); pointer-events: none; }
+.nt-body details { margin: .75em 0; padding-left: 1em; border-left: 1px solid var(--line); }
+.nt-body summary { cursor: pointer; font-weight: 600; }
+.nt-body details > :not(summary) { margin-left: .4em; }
 :where(.nt) button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; margin: 0; }
 :where(.nt) input { margin: 0; }
 .nt [hidden] { display: none !important; }

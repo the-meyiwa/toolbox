@@ -1,3 +1,4 @@
+import { readArtworkColors, paletteText } from './artwork-colors.js';
 /* The mini player: what is playing, wherever the person is in Toolbox.
    It also holds YouTube's embedded player, which must stay visible while
    it plays, so it lives here rather than inside the Music tool. */
@@ -69,9 +70,10 @@ export function mountMusicDock(service) {
     dock.style.setProperty('--music-header-bottom', `${header?.getBoundingClientRect().bottom || 64}px`);
     // Move only the controls: moving an iframe restarts YouTube playback.
     bar.classList.toggle('is-header-player', inHeader);
-    const parent = inHeader ? header : dock;
+    const actions = document.getElementById('header-actions');
+    const parent = inHeader ? (actions || header) : dock;
     if (bar.parentElement !== parent) {
-      if (inHeader) header.insertBefore(bar, document.getElementById('header-actions'));
+      if (inHeader) parent.insertBefore(bar, document.getElementById('header-search-btn') || parent.firstChild);
       else parent.appendChild(bar);
     }
     bar.title = inHeader ? 'Now playing' : 'Drag to a corner';
@@ -217,7 +219,16 @@ export function mountMusicDock(service) {
   };
   window.addEventListener('toolbox:music-video', () => { paintVideo(); watch(); });
 
-  let last = null;
+  window.addEventListener('toolbox:themechange', () => { const url = artwork; artwork = null; void paintArtwork(url); });
+  let last = null, artwork = null, artworkRevision = 0;
+  const paintArtwork = async url => {
+    if (url === artwork) return; artwork = url; const revision = ++artworkRevision;
+    const colors = await readArtworkColors(url); if (revision !== artworkRevision) return;
+    const text = paletteText(colors); colors.forEach((color,i) => bar.style.setProperty('--music-art-' + i, 'rgb(' + color.join(',') + ')'));
+    for (let i = colors.length; i < 3; i++) bar.style.setProperty('--music-art-' + i, 'rgb(' + colors[0].join(',') + ')');
+    bar.style.setProperty('--music-progress-text', text.color); bar.classList.toggle('needs-text-glass', text.glass || (document.documentElement.dataset.theme === 'dark' ? text.color !== '#fff' : text.color !== '#111'));
+    bar.style.color = text.color;
+  };
   const paint = (now) => {
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
@@ -231,14 +242,17 @@ export function mountMusicDock(service) {
     if (!has) { dock.classList.remove('is-expanded'); return; }
     applyPos();
     const item = now.item || {};
+    void paintArtwork(item.artwork || '');
+    bar.classList.toggle('is-playing', !!now.playing);
     bar.querySelector('[data-title]').textContent = item.title || now.context?.title || 'Loading…';
     bar.querySelector('[data-sub]').textContent = [item.artist, now.preview || item.preview ? 'Preview' : now.label, now.device ? `on ${now.device}` : ''].filter(Boolean).join(' · ');
-    bar.querySelector('[data-art]').innerHTML = item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+    if (bar.querySelector('[data-art]').dataset.url !== (item.artwork || '')) { bar.querySelector('[data-art]').dataset.url = item.artwork || ''; bar.querySelector('[data-art]').innerHTML = item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''; }
     const main = bar.querySelector('[data-act="toggle"]');
     main.innerHTML = icon(now.playing ? 'pause' : 'play');
     main.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
     const pct = now.duration ? Math.min(100, (now.position / now.duration) * 100) : 0;
     bar.querySelector('[data-progress]').style.width = `${pct}%`;
+    bar.style.setProperty('--music-progress', `${pct}%`);
   };
   // Positions advance between the services' own events, only while something plays.
   let ticker = 0;
@@ -271,7 +285,7 @@ export function mountMusicDock(service) {
     }
   };
   dock.addEventListener('click', onControl);
-  bar.addEventListener('click', (e) => { if (bar.parentElement === header) onControl(e); });
+  bar.addEventListener('click', (e) => { if (header?.contains(bar)) onControl(e); });
 
   // The Assistant's sound cards and Toolbox Music never play over each other.
   window.addEventListener('toolbox:assistant-audio', (e) => { if (e.detail?.event === 'play' && last?.playing) service.control('pause').catch(() => {}); });

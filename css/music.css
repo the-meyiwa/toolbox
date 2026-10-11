@@ -302,8 +302,16 @@
 .music-dock-btn:hover { background: var(--surface-2); }
 .music-dock-main { background: var(--text); color: var(--text-inverse); }
 .music-dock-main:hover { background: var(--text-2); }
-.music-dock-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--line); }
-.music-dock-progress i { display: block; height: 100%; width: 0; background: var(--text); transition: width 1s linear; }
+.music-dock-bar { isolation: isolate; overflow: hidden; }
+.music-dock-bar > :not(.music-dock-progress) { position: relative; z-index: 1; }
+.music-dock-progress { position: absolute; inset: 0; pointer-events: none; z-index: 0; border-radius: inherit; overflow: hidden; }
+.music-dock-progress i { display: block; height: 100%; width: 0; background: linear-gradient(115deg,var(--music-art-0,var(--surface-2)),var(--music-art-1,var(--surface-2)),var(--music-art-2,var(--surface-2)),var(--music-art-0,var(--surface-2))); background-size: 300% 300%; animation: music-art-drift 22s ease-in-out infinite alternate; animation-play-state: paused; transition: width 1s linear; }
+.is-playing .music-dock-progress i { animation-play-state: running; }
+@keyframes music-art-drift { from { background-position: 0% 20%; } to { background-position: 100% 80%; } }
+.music-dock-bar.needs-text-glass .music-dock-text { background: rgb(235 235 235 / .88); color: #171717; backdrop-filter: blur(8px); border-radius: var(--radius-xs); padding: 2px 5px; }
+.music-dock-bar.needs-text-glass .music-dock-text small { color: #444; }
+.music-dock-bar.needs-text-glass .music-dock-controls { background: rgb(235 235 235 / .88); border-radius: var(--radius-control); }
+.music-dock-bar.needs-text-glass .music-dock-btn:not(.music-dock-main) { color: #171717; }
 
 @media (max-width: 768px) {
   .music-dock { left: var(--space-3); right: var(--space-3); width: auto; bottom: calc(var(--space-3) + 68px + env(safe-area-inset-bottom)); }
@@ -313,7 +321,7 @@
   .music-dock[data-provider="youtube"] .music-dock-bar [data-act="close"] { display: none; }
   body.has-music-dock #tips-fab { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .music-dock-progress i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .music-dock-progress i { transition: none; animation: none; } }
 
 /* Inside Music on wide screens the sidebar shows what is playing; the floating player
    stays only for YouTube, whose video must remain visible. */

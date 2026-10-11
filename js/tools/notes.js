@@ -1,3 +1,5 @@
+import { codeStringHtml } from '../lib/code-strings.js';
+import { installNoteBlocks } from '../lib/notes-blocks.js';
 /* ============================================================
    TOOLBOX — Notes
 
@@ -100,13 +102,14 @@ function inlineHtml(text) {
   const slots = [];
   const put = (html) => `\u0000${slots.push(html) - 1}\u0000`;
   let s = String(text);
-  s = s.replace(/`([^`\n]+)`/g, (_, c) => put(`<code>${esc(c)}</code>`));
+  s = s.replace(/`([^`\n]+)`/g, (_, c) => put(`<code class="tb-code-string" title="Copy code">${esc(c)}</code>`));
   s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, t, u) => {
     const url = safeUrl(u);
     return url ? put(`<a href="${esc(url)}">${inlineHtml(t)}</a>`) : m;
   });
   s = s.replace(/\bhttps?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/g, (u) => put(`<a href="${esc(u)}">${esc(u)}</a>`));
-  s = esc(s);
+  s = s.replace(/(^|\s)@assistant(?:[ \t]+([^\n]*))?/gi, (_,before,query) => before + put('<span data-note-assistant><span class="nt-assistant-tag" contenteditable="false">@assistant</span> <span class="nt-assistant-query" contenteditable="true" role="textbox" aria-label="Ask Assistant in this note" data-placeholder="What can I do for you?">' + esc(query || '') + '</span></span>'));
+  s = codeStringHtml(s);
   s = s.replace(/&lt;u&gt;([\s\S]+?)&lt;\/u&gt;/g, '<u>$1</u>');
   s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/~~(?=\S)([\s\S]*?\S)~~/g, '<s>$1</s>');
@@ -129,6 +132,13 @@ function mdToHtml(md) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const toggle = line.match(/^:::toggle\s*(.*)$/);
+    if (toggle) {
+      const contents = []; while (++i < lines.length && lines[i] !== ':::') contents.push(lines[i]);
+      const details = document.createElement('details'); details.open = true;
+      details.innerHTML = '<summary>' + inlineHtml(toggle[1] || 'Toggle section') + '</summary>' + mdToHtml(contents.join('\n'));
+      root.append(details); stack = []; quote = null; continue;
+    }
     const fence = line.match(/^\s*```\s*([\w+#.-]*)\s*$/);
     if (fence) {
       stack = []; quote = null;
@@ -192,7 +202,7 @@ function mdToHtml(md) {
   return root.innerHTML;
 }
 
-const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|LI|PRE|BLOCKQUOTE|HR|TABLE|THEAD|TBODY|TR|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|DL|DT|DD|ADDRESS|MAIN|NAV|ASIDE)$/;
+const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|LI|PRE|BLOCKQUOTE|HR|TABLE|THEAD|TBODY|TR|SECTION|ARTICLE|HEADER|FOOTER|FIGURE|DETAILS|SUMMARY|DL|DT|DD|ADDRESS|MAIN|NAV|ASIDE)$/;
 
 function wrapMark(inner, mark) {
   if (!inner.trim()) return inner;
@@ -213,6 +223,7 @@ function inlineMd(nodes, opt) {
     const t = c.tagName;
     if (t === 'BR') { s += '\n'; continue; }
     if (t === 'SCRIPT' || t === 'STYLE' || t === 'INPUT' || t === 'BUTTON') continue;
+    if (c.hasAttribute('data-note-assistant')) { s += '@assistant ' + (c.querySelector('.nt-assistant-query')?.textContent || ''); continue; }
     if (t === 'CODE') { s += '`' + c.textContent.replace(/`/g, '') + '`'; continue; }
     if (t === 'IMG') { if (c.alt) s += c.alt; continue; }
     const inner = inlineMd(c.childNodes, opt);
@@ -295,6 +306,10 @@ function blockLines(el, out, opt) {
       const sub = [];
       blockLines(c, sub, opt);
       (sub.length ? sub : ['']).forEach((l) => out.push(l ? '> ' + l : '>'));
+    } else if (t === 'DETAILS') {
+      out.push(':::toggle ' + (c.querySelector(':scope > summary')?.textContent || 'Toggle section'));
+      const content = document.createElement('div'); [...c.childNodes].filter(n => n.nodeName !== 'SUMMARY').forEach(n => content.append(n.cloneNode(true)));
+      blockLines(content, out, opt); out.push(':::');
     } else if (t === 'HR') {
       out.push('---');
     } else {
@@ -315,7 +330,8 @@ function htmlToMd(root, opt = {}) {
 
 /* Markdown → one-line plain text for previews, search and .txt */
 function mdToPlain(md, { keepLines = false } = {}) {
-  const lines = String(md || '').split('\n').filter((l) => !/^\s*```/.test(l)).map((l) => l
+  const lines = String(md || '').split('\n').filter((l) => !/^\s*(?:```|:::\s*$)/.test(l)).map((l) => l
+    .replace(/^:::toggle\s*/, '')
     .replace(/^\s*#{1,6}\s+/, '')
     .replace(/^\s*>\s?/, '')
     .replace(/^(\s*)(?:(?:[-*+]|\d+[.)])\s+)?\[([ xX])\](\s+|$)/, (_, ws, c) => (keepLines ? `${ws}${/x/i.test(c) ? '[x]' : '[ ]'} ` : ws))
@@ -630,7 +646,7 @@ export default {
               ${fmtBtn('quote', ICON.quote, 'Quote', `${mod}${shift}.`)}
               ${fmtBtn('pre', ICON.code, 'Code block', `${mod}${alt}C`)}
               ${fmtBtn('link', ICON.link, 'Link', `${mod}K`)}
-              ${fmtBtn('hr', ICON.divider, 'Divider', '')}
+              ${fmtBtn('hr', ICON.divider, 'Divider', '')}<button type="button" class="nt-ib" data-note-outline aria-label="Heading outline" title="Heading outline">${ICON.ol}</button>
             </div>
           </div>
           <div class="nt-ed-scroll" data-el="scroll">
@@ -951,6 +967,7 @@ export default {
       el.body.querySelectorAll('a').forEach((a) => { a.title = `${a.getAttribute('href')} — ${mod}click to open`; });
       ensureBody();
       el.body.contentEditable = ro ? 'false' : 'true';
+      el.body.querySelectorAll('.nt-assistant-query').forEach(query => query.contentEditable = ro ? 'false' : 'true');
       el.trashbar.hidden = !ro;
       root.classList.toggle('is-readonly', ro);
       renderMeta(n); renderTagsRow(n); updateChrome(n); updateCounts(); updatePlaceholder();
@@ -1757,6 +1774,9 @@ export default {
       if (!el.body.firstChild) el.body.innerHTML = '<p><br></p>';
     }
 
+    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ title: el.title.value, body: htmlToMd(el.body) }) });
+    cleanups.push(noteBlocks.dispose);
+    on(root.querySelector('[data-note-outline]'), 'click', () => noteBlocks.command('outline'));
     /* ---------- editor events ---------- */
     on(el.title, 'input', () => { autosizeTitle(); markDirty(); });
     on(el.title, 'keydown', (e) => {

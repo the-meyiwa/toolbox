@@ -25,6 +25,7 @@ export function installAssistantShortcut() {
     if (event.code !== 'KeyK' && String(event.key).toLowerCase() !== 'k') return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (!event.shiftKey && document.activeElement?.closest('.nt')) { window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant')); return; }
     if (document.querySelector('#cpg-assistant-panel')) {
       window.dispatchEvent(new CustomEvent('toolbox:playground-assistant', { detail: { mode: event.shiftKey ? 'ask' : 'agent' } }));
       return;
@@ -34,6 +35,9 @@ export function installAssistantShortcut() {
     if (!event.shiftKey && /^#messaging(?:[/?]|$)/.test(location.hash || '')) {
       window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
       return;
+    }
+    if (!event.shiftKey && (document.activeElement?.closest('.nt') || /^#notes(?:[/?]|$)/.test(location.hash || ''))) {
+      window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant')); return;
     }
     toggleWithContext(event.shiftKey);
   }, true);
