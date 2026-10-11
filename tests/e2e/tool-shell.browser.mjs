@@ -66,7 +66,7 @@ try {
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});await pause(400);
   assert.equal(await evaluate(`document.documentElement.scrollWidth<=innerWidth`),true,'integrated playground fits mobile');
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await pause(400);
-  await evaluate(`document.querySelector('.tool-menubar .cpg-menu-trigger').click()`);
+  await evaluate(`document.querySelector('.tool-menubar .cpg-menu-item .cpg-menu-trigger').click()`);
   await wait(visible('.tool-menubar .cpg-dropdown-menu:not([hidden])'));
   await evaluate(`[...document.querySelectorAll('.tool-menubar .cpg-menu-trigger')].find(b=>b.textContent.trim()==='View').click()`);
   await wait(visible('.tool-menubar [data-action="palette"]'));
