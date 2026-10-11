@@ -25,22 +25,11 @@ try {
   await delay(1600);
   const cold = await evaluate(`({readyMs:window.__readyMs,compoundDownloads:performance.getEntriesByType('resource').filter(r=>r.name.includes('compounds-dataset')).length})`);
   assert.equal(cold.compoundDownloads, 0, 'opening an idle Assistant does not fetch the compound database');
-  // A short phone viewport must keep the complete mode menu reachable.
+  // Automatic selection removes mode and model controls for every account, even on a short phone.
   await call('Emulation.setDeviceMetricsOverride', { width: 320, height: 480, deviceScaleFactor: 1, mobile: true });
-  await evaluate(`document.querySelector('[data-act=mode-menu]').click();for(const a of document.getAnimations())if(Number.isFinite(a.effect?.getComputedTiming().endTime))a.finish();`);
-  const menu = await evaluate(`(()=>{const el=document.querySelector('.ast-mode-pop'),r=el.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,scroll:el.scrollHeight,height:el.clientHeight};})()`);
-  assert.ok(menu.left >= 0 && menu.right <= 320 && menu.top >= 0 && menu.bottom <= 480, JSON.stringify(menu));
-  assert.ok(menu.top >= await evaluate(`document.querySelector('.ast-top').getBoundingClientRect().bottom`), 'the menu does not overlap the phone header buttons');
-  assert.ok(menu.scroll > menu.height, 'long phone menus scroll instead of extending off screen');
+  assert.equal(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length`), 0, 'ordinary accounts have no visible mode selector');
+  assert.equal(await evaluate(`document.querySelector('.tb-model-picker').hidden && !document.querySelector('.tb-model-select')`), true, 'ordinary accounts have no model selector');
   await fs.mkdir('.chrome/assistant-audit', { recursive: true });
-  await evaluate(`document.querySelectorAll('[aria-label="Dismiss transfer progress"]').forEach(button=>button.click());`);
-  const shortMenu = await call('Page.captureScreenshot', { format: 'png' });
-  await fs.writeFile('.chrome/assistant-audit/menu-320.png', Buffer.from(shortMenu.data, 'base64'));
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End' });
-  assert.equal(await evaluate(`document.activeElement.dataset.mode`), 'files', 'keyboard reaches the last menu item');
-  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
-  assert.equal(await evaluate(`document.activeElement.dataset.act`), 'mode-menu', 'Escape returns focus to the menu trigger');
-  assert.equal(await evaluate(`document.querySelector('.ast-mode-pop').hidden`), true);
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await submit('Write a short poem about rain.');
   await waitFor('window.__requests.length === 1');
@@ -126,7 +115,7 @@ try {
   await evaluate(`localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'third-fixture',token:'fixture-only',email:'third@example.invalid'}));window.dispatchEvent(new CustomEvent('toolbox:authchange'));window.__finishList([]);`);
   await delay(100);
   assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'account change closes the old account file picker');
-  assert.ok(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length`),'other accounts regain their mode controls');
+  assert.equal(await evaluate(`document.querySelector('[data-act=mode-menu]').getClientRects().length`),0,'account switching keeps model selection automatic for everyone');
   await evaluate(`document.querySelector('[data-act=pick-toolbox]').click();window.__assistant.destroy();window.__finishList([]);`);
   await delay(50);
   assert.equal(await evaluate(`document.querySelectorAll('.ast-modal').length`), 0, 'teardown removes detached file picker overlays');
