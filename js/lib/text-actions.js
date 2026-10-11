@@ -3,6 +3,16 @@ import { EDITABLE_SELECTOR, isPrivateTextTarget, singleWord, TEXT_TONES, rewrite
 import { openTextPopup } from './text-popup.js';
 import { escapeHtml } from './biz.js';
 import { showToast } from '../utils.js';
+import { datesInText } from './calendar-dates.js';
+import { requestCalendarDraft } from './calendar-draft.js';
+
+export function calendarTextItems(text) {
+  return datesInText(text).slice(0, 6).map(({ date, text: matched }) => ({
+    label: `Add to Calendar · ${matched}`,
+    icon: TEXT_ICONS.file,
+    action: () => { releaseSelection(); requestCalendarDraft({ date, title: String(text).trim().slice(0, 120), description: String(text).slice(0, 5000), allDay: true, recurrence:/birthday|date of birth|born on/i.test(text) ? 'yearly' : 'none' }); },
+  }));
+}
 
 const svg = p => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
 export const TEXT_ICONS = {
@@ -151,7 +161,7 @@ function releaseSelection() {
   closeContextMenu({ instant: true });
 }
 
-export function textSelectionItems(snapshot) {
+export function textSelectionItems(snapshot, { contextMenu = false } = {}) {
   const word = singleWord(snapshot.text);
   const assistantRoot = snapshot.target?.closest?.('.ast');
   const quoteIn = assistantRoot?.querySelector('.ast-input');
@@ -171,6 +181,7 @@ export function textSelectionItems(snapshot) {
     : { label: 'Ask assistant', icon: TEXT_ICONS.assistant, action: ask };
   const editing = snapshot.writable;
   return [
+    ...(contextMenu ? calendarTextItems(snapshot.text) : []),
     ...(editing ? [{ label: 'Cut', icon: TEXT_ICONS.cut, action: async () => { try { await navigator.clipboard.writeText(snapshot.text); replaceSelectedText(snapshot, ''); } catch { showToast('Clipboard unavailable'); } } }] : []),
     { label: 'Copy', icon: TEXT_ICONS.copy, action: () => copy(snapshot.text) },
     ...(word ? [
@@ -288,6 +299,7 @@ export function installTextActions() {
   });
   document.addEventListener('contextmenu', e => {
     if (e.defaultPrevented || !e.target.closest || e.target.closest(`${MENUS}, [data-tb-file], .sv-window`) || isPrivateTextTarget(e.target)) return;
+    if (e.target.closest('.msx-row[data-msg]')) return;
     let snapshot = captureTextSelection(e.target);
     // A right click does not create a selection. Keep native and Files menus
     // available unless the gesture is actually inside selected text.
@@ -295,7 +307,25 @@ export function installTextActions() {
     if (snapshot?.rect && (e.clientX < snapshot.rect.left || e.clientX > snapshot.rect.right || e.clientY < snapshot.rect.top || e.clientY > snapshot.rect.bottom)) snapshot = null;
     if (snapshot) {
       clearTimeout(timer); e.preventDefault(); e.stopPropagation();
-      openContextMenu({ x: e.clientX, y: e.clientY, items: textSelectionItems(snapshot), presentation: 'horizontal', label: 'Text actions', className: 'tb-selection-menu', focusFirst: e.detail === 0 && !e.clientX && !e.clientY });
+      openContextMenu({ x: e.clientX, y: e.clientY, items: textSelectionItems(snapshot, { contextMenu: true }), presentation: 'horizontal', label: 'Text actions', className: 'tb-selection-menu', focusFirst: e.detail === 0 && !e.clientX && !e.clientY });
+    } else {
+      const field = e.target.closest('input, textarea, [contenteditable="true"]');
+      const paragraph = e.target.closest('p, li, .ast-message, .nt-editor, .ml-message-body, .ml-body');
+      // Messages owns its row menu, so preserve its actions and add dates there.
+      if (!field && !paragraph) return;
+      const text = field ? (field.value ?? field.textContent) : paragraph.textContent;
+      const items = calendarTextItems(text);
+      if (items.length) {
+        clearTimeout(timer); e.preventDefault(); e.stopPropagation();
+        const editing = field && !field.readOnly && !field.disabled;
+        openContextMenu({ x: e.clientX, y: e.clientY, items: [...items,
+          { label: 'Copy', icon: TEXT_ICONS.copy, action: () => copy(text) },
+          ...(editing ? [{ label: 'Paste', icon: TEXT_ICONS.paste, action: async () => {
+            try { const pasted = await navigator.clipboard.readText(); field.focus(); if (!document.execCommand('insertText', false, pasted) && field.setRangeText) field.setRangeText(pasted, field.selectionStart, field.selectionEnd, 'end'); field.dispatchEvent(new Event('input', { bubbles:true })); }
+            catch { showToast('Use your keyboard to paste.'); }
+          } }] : []),
+        ], label: 'Date actions' });
+      }
     }
     // Anywhere else (fields included) the browser's own menu shows: paste, spelling, autofill.
   }, true);

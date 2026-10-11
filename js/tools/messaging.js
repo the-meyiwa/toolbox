@@ -366,7 +366,7 @@ export default {
     });
 
     // Right-click or long-press a message: copy it, or ask the Assistant about it.
-    stream.addEventListener('contextmenu', (e) => {
+    stream.addEventListener('contextmenu', async (e) => {
       const row = e.target.closest('.msx-row[data-msg]');
       if (!row || e.target.closest('.msx-entity, a')) return;
       const m = merged().find(x => x.id === row.dataset.msg);
@@ -374,7 +374,9 @@ export default {
       const sel = String(window.getSelection?.() || '').trim();
       const code = e.target.closest('.msx-code')?.querySelector('code')?.textContent;
       e.preventDefault();
+      const { calendarTextItems } = await import('../lib/text-actions.js');
       openContextMenu({ x: e.clientX, y: e.clientY, title: 'Message', label: 'Message actions', items: [
+        ...calendarTextItems(sel || m.body || ''),
         ...(sel ? [{ label: 'Copy selection', icon: icon('copy'), action: () => copy(sel) }] : []),
         ...(code && !sel ? [{ label: 'Copy code', icon: icon('copy'), action: () => copy(code, 'Code copied') }] : []),
         { label: 'Copy message', icon: icon('copy'), action: () => copy(m.payload?.question || m.payload?.name || m.body) },

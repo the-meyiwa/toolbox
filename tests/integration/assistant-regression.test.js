@@ -104,14 +104,15 @@ test('P0 Phase 1: Deterministic Math Utility executes multi-step problems withou
   assert.ok(r5.residuals.every(r => r <= 1e-4));
 });
 
-test('P0 Phase 2: Calendar store returns full details and empty state is strictly empty', async () => {
+test('Calendar includes the real shared birthday and returns full personal event details', async () => {
   mockLocalStorage.clear();
 
-  // Rule 6: Empty state must be empty (no sample placeholder events)
+  // The founder birthday is a requested public event, not sample data.
   const initialEvents = loadEvents();
-  assert.equal(initialEvents.length, 0);
+  assert.equal(initialEvents.length, 1);
+  assert.equal(initialEvents[0].title, "madselkie's birthday");
 
-  const emptyQueryResult = await executeAssistantTool('calendar_get_events', { query: 'birthday' });
+  const emptyQueryResult = await executeAssistantTool('calendar_get_events', { query: 'nonexistent event' });
   assert.ok(emptyQueryResult.message.includes('No calendar events found'));
 
   // Add real event

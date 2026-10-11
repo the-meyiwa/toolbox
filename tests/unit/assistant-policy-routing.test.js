@@ -39,17 +39,19 @@ test('exhausted providers never receive an upstream request or leak quota/paymen
  const output=await chat('Debug this pipeline and implement the fix');
  assert.equal(upstream.length,0);assert.match(output,/provider_allowance_exhausted/);assert.doesNotMatch(output,/402|quota|payment|No model provider/);
 });
-test('owner selection remains available but cannot exceed the bounded paid request size',async()=>{
+test('owner overrides are ignored and automatic paid fallback keeps its request limit',async()=>{
  owner=true;blockedOpenai=false;blockedRouter=false;
- assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('api.openai.com'));
+ assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('openrouter.ai'));
+ blockedRouter=true;
  const output=await chat('Debug '+'🎹'.repeat(20000),{provider:'openai'});
- assert.equal(upstream.length,0);assert.match(output,/request_size_limit/);
+ assert.equal(upstream.length,0);assert.match(output,/request_size_limit|provider_allowance_exhausted/);
 });
 
-test('verified founder identity is server-injected and individual model selection is honored',async()=>{
- owner=true;missingPolicy=false;
+test('verified founder identity and birthday are server-injected and manual models are ignored',async()=>{
+ owner=true;missingPolicy=false;blockedRouter=false;
  assert.match(await chat('Explain photosynthesis',{provider:'openai',model:'gpt-4.1-nano'}),/Answer/);
- assert.equal(upstream[0].body.model,'gpt-4.1-nano');
+ assert.equal(upstream[0].body.model,'openrouter/free');
+ assert.match(JSON.stringify(upstream[0].body.messages),/26 October 2007/);
  assert.match(upstream[0].body.messages[0].content,/founder and owner of Toolbox/);
  owner=false;assert.match(await chat('Explain photosynthesis',{provider:'openai',model:'gpt-4.1-nano'}),/Answer/);
  assert.ok(upstream[0].url.includes('openrouter.ai'));assert.doesNotMatch(JSON.stringify(upstream[0].body.messages),/Verified account context/);

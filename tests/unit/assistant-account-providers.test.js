@@ -63,22 +63,25 @@ test('image requests prioritize OpenAI when they fit the existing paid payload l
   assert.match(upstream[0].url,/api.openai.com/);
   assert.equal(upstream[0].body.model,'gpt-5-mini');
 });
-test('other owner accounts retain their existing provider order and models', async () => {
+test('other owner accounts route automatically and ignore manual models and providers', async () => {
   email = 'meyigbenee@gmail.com';
   try {
     assert.match((await chat({mode:'quick'})).output,/Answer/);
     assert.match(upstream[0].url,/api.groq.com/);
     assert.match((await chat({provider:'gemini'})).output,/Answer/);
-    assert.equal(upstream[0].body.model,'gemini-flash-latest');
+    assert.notEqual(upstream[0].body.model,'deepseek-chat');
+    assert.match(upstream[0].url,/api.groq.com/);
   } finally { email = 'meyigbenee@icloud.com'; }
 });
-test('account has no model selection permission while other owners retain their pickers', async () => {
+test('no account has model selection permission, including other owners', async () => {
   const restricted = JSON.parse((await call('providers')).output);
   assert.deepEqual(restricted.providers,[]);
   assert.equal(restricted.canSelect,false);
   assert.equal(restricted.available,true);
   email = 'meyigbenee@gmail.com';
-  assert.equal(JSON.parse((await call('providers')).output).providers.length,5);
+  const owner = JSON.parse((await call('providers')).output);
+  assert.equal(owner.providers.length,0);
+  assert.equal(owner.canSelect,false);
   email = 'meyigbenee@icloud.com';
 });
 test('reservation guards reject other providers including legacy compatibility without network calls', async () => {

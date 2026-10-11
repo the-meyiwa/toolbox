@@ -15,6 +15,7 @@ if (typeof globalThis.localStorage === 'undefined') {
 import {
   STORAGE_KEY_CALENDAR,
   loadEvents,
+  loadStoredEvents,
   saveEvents,
   addEvent,
   updateEvent,
@@ -157,7 +158,7 @@ test('calendar-store: rejects invalid time order and keeps event IDs stable', ()
   assert.throws(() => updateEvent(event.id, { endTime: '13:00' }), /end time/);
   const updated = updateEvent(event.id, { id: 'replacement-id', title: 'Still valid' });
   assert.equal(updated.id, event.id);
-  assert.equal(loadEvents().length, 1);
+  assert.equal(loadStoredEvents().length, 1);
 });
 
 test('calendar-store: all-day export uses exclusive next-day end including month boundaries', () => {
@@ -179,5 +180,5 @@ test('calendar-store: import unfolds lines and does not duplicate the same UID',
 test('calendar-store: importing an export of an existing event does not duplicate it', () => {
   const event = addEvent({ title: 'Existing', date: '2026-10-12' });
   assert.equal(importFromICS(exportToICS([event])).length, 0);
-  assert.equal(loadEvents().length, 1);
+  assert.equal(loadStoredEvents().length, 1);
 });

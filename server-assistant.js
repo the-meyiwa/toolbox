@@ -616,7 +616,7 @@ export async function handleAssistantGateway(request, response, url) {
     const permissions=user?await assistantPrivileges(user,request).catch(()=>({})):{};
     if(allowed||(!permissions.owner&&!permissions.trusted)) {response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});response.end(JSON.stringify({providers:[],canSelect:false,available:PROVIDERS.some(p=>p.key()&&(!allowed||allowed.includes(p.id)))}));return true;}
     response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    response.end(JSON.stringify({ providers: assistantProviders().filter(p=>(!allowed||allowed.includes(p.id))&&(!permissions.legacyPolicy||!['openai','deepseek'].includes(p.id))),canSelect:true,founder:permissions.owner===true,policyReady:!permissions.legacyPolicy }));
+    response.end(JSON.stringify({ providers: [], canSelect:false, available:PROVIDERS.some(p=>p.key()), founder:permissions.owner===true,policyReady:!permissions.legacyPolicy }));
     return true;
   }
   if (url.pathname === '/api/assistant/v2/diagnose' && request.method === 'GET') {
@@ -709,7 +709,8 @@ export async function handleAssistantGateway(request, response, url) {
   try { privileges=await assistantPrivileges(user,request); }
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
   payload.policy={...privileges,allowedProviders:accountAssistantProviders(user),accountModels:accountAssistantModels(user),complex:isComplexTask(payload)};
-  if(payload.policy.allowedProviders||(!privileges.owner&&!privileges.trusted)) {delete payload.provider;delete payload.preferredProvider;delete payload.model;}
+  delete payload.provider; delete payload.preferredProvider; delete payload.model;
+  payload.messages.unshift({role:'system',content:"Toolbox public context: its founder, madselkie (Meyiwa-Meyigbene Nifemi Edun), was born on 26 October 2007. Their birthday appears annually on everyone's Toolbox Calendar. On 26 October Home shows a birthday banner with Send a gift linking to Toolbox's Flutterwave contribution page. Dated active Mind entries appear automatically in Calendar; birthday memories recur yearly. Save known dates in Mind properties.date (YYYY-MM-DD), or properties.birthday for birthdays; never invent a date from vague wording such as soon. Date suggestions outside Mind are offered only on right-click."});
   if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.
   payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges) : reserveProviderCall(user,request,id);

@@ -1,0 +1,13 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mind Calendar sync verification</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/calendar.css"><link rel="stylesheet" href="/css/menu-motion.css"></head><body>
+<header><button id="remember" class="btn btn-secondary">Remember Ada's birthday</button><button id="move" class="btn btn-secondary">Move birthday to October 29</button></header><main id="calendar"></main>
+<script type="module">
+// Isolated account and UI cache; no real account or network writes.
+const data = new Map();
+Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}});
+localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'mind-calendar-fixture',token:'fixture-only',email:'fixture@example.invalid'}));
+const { withMindWrite, upsertMindEntity } = await import('/js/lib/mind-store.js');
+const { default: calendar } = await import('/js/tools/calendar.js');
+calendar.render(document.querySelector('#calendar'));
+document.querySelector('#remember').onclick = () => withMindWrite(() => upsertMindEntity({id:undefined,type:'Person',name:'Ada',content:"Ada's birthday",properties:{birthday:'2000-10-28'}}));
+document.querySelector('#move').onclick = () => withMindWrite(() => upsertMindEntity({type:'Person',name:'Ada',content:"Ada's birthday",properties:{birthday:'2000-10-29'}}));
+</script></body></html>

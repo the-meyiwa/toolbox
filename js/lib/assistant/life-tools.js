@@ -93,6 +93,7 @@ export function findEvent({ eventId, title, date } = {}, events = loadEvents()) 
 function updateCalendarEvent(args) {
   const ev = findEvent(args);
   if (!ev) return { status: 'error', success: false, message: `No calendar event matches ${args.eventId || `"${args.title || ''}"`}. List the events first to find it.` };
+  if (ev.source) return { status:'error', success:false, message:ev.source === 'mind' ? 'This date is synced from Mind. Update the original Mind entry to move it in Calendar.' : 'This is a shared Toolbox birthday and cannot be moved.', openHash:ev.source === 'mind' ? '#mind' : '#calendar' };
   const patch = {};
   if (args.newDate) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(args.newDate)) return { status: 'error', success: false, message: 'newDate must be YYYY-MM-DD.' };

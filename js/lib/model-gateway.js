@@ -8,7 +8,6 @@
    Shared by the Assistant and the Code Playground agent.
    ============================================================ */
 
-import { modelSelection } from './assistant/model-picker.js';
 import { getCurrentUser, refreshUserSession } from './supabase.js';
 
 
@@ -43,8 +42,8 @@ export function warmGateway() {
 }
 
 export async function openGateway(body, signal) {
-  const selection=modelSelection(body.mode==='code'?'code':'main');
-  if(selection)body={...body,...selection};
+  body = { ...body };
+  delete body.provider; delete body.model; delete body.preferredProvider;
   for (let attempt = 0; attempt < 2; attempt++) {
     const res = await fetch('/api/assistant/v2/chat', {
       method: 'POST',

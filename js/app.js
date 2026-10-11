@@ -61,6 +61,15 @@ import { installSessionKeeper } from './lib/session-keeper.js';
 import { startReminderClock } from './lib/reminders.js';
 import { startAutomationClock } from './lib/automations.js';
 import { keepToolWork } from './lib/tool-state.js';
+import { isToolboxBirthday } from './lib/calendar-dates.js';
+
+function refreshBirthdayBanner() {
+  const banner = document.getElementById('home-birthday-banner');
+  if (banner) banner.hidden = !isToolboxBirthday();
+}
+refreshBirthdayBanner();
+setInterval(refreshBirthdayBanner, 60000);
+document.addEventListener('visibilitychange', refreshBirthdayBanner);
 
 installSessionKeeper();
 // Private tools: known before anything renders, so the right tools are on screen at once.

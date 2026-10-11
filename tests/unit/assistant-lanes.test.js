@@ -237,10 +237,10 @@ test('engine: two failing tools in a focused job hand it to the agent', async ()
   assert.equal(r[r.length - 1].mode, 'auto');
 });
 
-test('engine: deep thinking mode asks for the reasoning models', async () => {
+test('engine: stale manual thinking mode gives way to automatic task routing', async () => {
   const { result, requests: r } = await run([{ role: 'user', content: 'Why is the sky blue?' }], [{ text: 'Rayleigh scattering.' }], { mode: 'reasoning' });
-  assert.equal(r[0].mode, 'reasoning');
-  assert.equal(result.lane, 'deep');
+  assert.equal(r[0].mode, 'quick');
+  assert.equal(result.lane, 'quick');
 });
 
 test('engine: small talk is still a light turn, and the lane is recorded', async () => {

@@ -4,6 +4,8 @@
    and standard .ics (iCalendar) import/export.
    ============================================================ */
 
+import { readMind } from './mind-store.js';
+import { mindCalendarEvents, TOOLBOX_BIRTHDAY } from './calendar-dates.js';
 export const STORAGE_KEY_CALENDAR = 'toolbox_calendar_events_v1';
 
 export const CATEGORIES = {
@@ -59,7 +61,7 @@ function getSampleEvents() {
  * Load all stored calendar events from localStorage
  * @returns {Array<Object>}
  */
-export function loadEvents() {
+export function loadStoredEvents() {
   try {
     if (typeof localStorage === 'undefined') return [];
     const raw = localStorage.getItem(STORAGE_KEY_CALENDAR);
@@ -74,14 +76,19 @@ export function loadEvents() {
   }
 }
 
-/**
- * Save events array to localStorage
- * @param {Array<Object>} events 
- */
+/** Combine personal events with live, account-scoped Mind dates and public Toolbox dates. */
+export function loadEvents() {
+  let mind = [];
+  try { if (typeof localStorage !== 'undefined') mind = mindCalendarEvents(readMind()); } catch { /* Keep Calendar usable when Mind storage is unavailable. */ }
+  return [...loadStoredEvents(), ...mind, { ...TOOLBOX_BIRTHDAY }];
+}
+
+/** Persist only Calendar-owned events; linked dates retain their original source of truth. */
 export function saveEvents(events) {
   try {
     if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(STORAGE_KEY_CALENDAR, JSON.stringify(events));
+    localStorage.setItem(STORAGE_KEY_CALENDAR, JSON.stringify(events.filter(e => e.source !== 'mind' && e.source !== 'toolbox')));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('toolbox:calendarchange'));
   } catch (err) {
     console.error('[CalendarStore] Failed to save events:', err);
   }
@@ -171,7 +178,7 @@ export function addEvent({
  * Update an existing event by ID
  */
 export function updateEvent(id, updates) {
-  const events = loadEvents();
+  const events = loadStoredEvents();
   const idx = events.findIndex(e => e.id === id);
   if (idx === -1) return null;
 
@@ -197,7 +204,7 @@ export function updateEvent(id, updates) {
  * Delete an event by ID
  */
 export function deleteEvent(id) {
-  let events = loadEvents();
+  let events = loadStoredEvents();
   const initialLen = events.length;
   events = events.filter(e => e.id !== id);
   saveEvents(events);

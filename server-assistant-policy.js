@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import { isLocalDevelopmentRequest } from './server-security.js';
-import { usesAutomaticAssistant } from './js/lib/account-policy.js';
+import { usesPinnedAssistantProviders } from './js/lib/account-policy.js';
 
 export const OPENAI_MODELS = ['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'];
 export const OPENAI_CALL_USD = .05;
@@ -16,7 +16,7 @@ export function accountAssistantProviders(user) {
   return models ? Object.keys(models) : null;
 }
 export function accountAssistantModels(user) {
-  return usesAutomaticAssistant(user) ? {openai:OPENAI_MODELS.includes(process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL)?process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL:'gpt-5-mini',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'} : null;
+  return usesPinnedAssistantProviders(user) ? {openai:OPENAI_MODELS.includes(process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL)?process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL:'gpt-5-mini',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'} : null;
 }
 
 export function isComplexTask(payload) {

@@ -8,6 +8,8 @@
    ============================================================ */
 
 import { tbConfirm, tbAlert } from '../lib/dialog.js';
+import { takeCalendarDraft } from '../lib/calendar-draft.js';
+import { withMindWrite } from '../lib/mind-store.js';
 import {
   loadEvents,
   addEvent,
@@ -635,8 +637,8 @@ export default {
             { label: 'Open', icon: ICON.edit, shortcut: '↵', action: () => openEditor(evt.id, occ) },
             { label: 'Duplicate', icon: ICON.copy, action: () => duplicate(evt, occ) },
             { label: 'Go to day', icon: ICON.day, action: () => { cursor = occ; setView('day'); } },
-            { separator: true },
-            { label: 'Delete', icon: ICON.trash, shortcut: 'Del', destructive: true, action: () => remove(evt.id) }
+            ...(!evt.source ? [{ separator: true },
+            { label: 'Delete', icon: ICON.trash, shortcut: 'Del', destructive: true, action: () => remove(evt.id) }] : [])
           ]
         });
       } else {
@@ -660,6 +662,7 @@ export default {
     viewContainer.addEventListener('dragstart', (e) => {
       const ev = e.target.closest('[data-id][draggable]');
       if (!ev) return;
+      if (findEvent(ev.dataset.id)?.source) { e.preventDefault(); return; }
       const rect = ev.getBoundingClientRect();
       drag = { id: ev.dataset.id, from: ev.dataset.date, grabY: e.clientY - rect.top };
       e.dataTransfer.effectAllowed = 'move';
@@ -787,24 +790,31 @@ export default {
       closeContextMenu();
       const evt = id ? findEvent(id) : null;
       if (id && !evt) return;
+      if (evt?.source === 'mind') {
+        void tbConfirm(`${evt.title} · ${occurrence || evt.date}\nThis event stays in sync with Mind. Edit or remove its date in Mind.`, { title:'Mind event', confirmText:'Open Mind', cancelText:'Close' }).then(open => { if (open) location.hash = '#mind'; });
+        return;
+      }
       editing = { id: evt?.id || null, occurrence };
       lastFocus = document.activeElement;
-      modalTitle.textContent = evt ? 'Edit event' : 'New event';
-      titleInput.value = evt?.title || '';
+      modalTitle.textContent = evt?.source === 'toolbox' ? 'Toolbox birthday' : evt ? 'Edit event' : 'New event';
+      titleInput.value = evt?.title || preset.title || '';
       dateInput.value = evt ? evt.date : (occurrence || cursor);
       allDayCheckbox.checked = evt ? Boolean(evt.isAllDay) : Boolean(preset.allDay);
       startInput.value = evt?.startTime || preset.start || '09:00';
       endInput.value = evt?.endTime || preset.end || '10:00';
-      recurrenceSelect.value = evt?.recurrence || 'none';
+      recurrenceSelect.value = evt?.recurrence || preset.recurrence || 'none';
       locationInput.value = evt?.location || '';
-      descInput.value = evt?.description || '';
+      descInput.value = evt?.description || preset.description || '';
       const cat = evt?.category || (hidden.has('personal') ? Object.keys(CATEGORIES).find(k => !hidden.has(k)) : 'personal') || 'personal';
       modalForm.querySelectorAll('input[name="cal-category"]').forEach(r => { r.checked = r.value === cat; });
       modalDeleteBtn.hidden = !evt;
+      const readOnly = evt?.source === 'toolbox';
+      modalForm.querySelectorAll('input, select, textarea, button[type="submit"]').forEach(el => { el.disabled = !!readOnly; });
+      if (readOnly) modalDeleteBtn.hidden = true;
       sheetError.hidden = true;
       syncAllDay();
       modal.hidden = false;
-      requestAnimationFrame(() => { titleInput.focus(); if (evt) titleInput.select(); });
+      requestAnimationFrame(() => { if (readOnly) $('#cal-modal-close-btn').focus(); else { titleInput.focus(); if (evt) titleInput.select(); } });
     }
 
     function closeEditor() {
@@ -881,6 +891,7 @@ export default {
     async function remove(id, { fromSheet = false } = {}) {
       const evt = findEvent(id);
       if (!evt) return;
+      if (evt.source) { void tbAlert(evt.source === 'mind' ? 'Remove this date in Mind to remove it from Calendar.' : 'This is a shared Toolbox birthday.'); return; }
       const repeats = evt.recurrence && evt.recurrence !== 'none';
       const ok = await tbConfirm(
         repeats ? `“${evt.title}” repeats. Deleting it removes every occurrence.` : `Delete “${evt.title}”?`,
@@ -941,13 +952,25 @@ export default {
       resizeObserver.observe(root);
     }
 
+    const refreshDates = () => { memo = new Map(); renderCurrentView(); };
+    // Hydrate Mind's authoritative IndexedDB graph even if its UI cache was full.
+    const hydrateDates = () => { void withMindWrite(() => {}).catch(() => {}); };
+    const openDraft = () => { const draft = takeCalendarDraft(); if (draft) openEditor(null, draft.date, draft); };
+    for (const event of ['toolbox:mindchange', 'toolbox:calendarchange', 'toolbox:authchange', 'storage']) window.addEventListener(event, refreshDates);
+    window.addEventListener('toolbox:calendar-draft', openDraft);
+    window.addEventListener('toolbox:authchange', hydrateDates);
     calendarCleanup = () => {
+      for (const event of ['toolbox:mindchange', 'toolbox:calendarchange', 'toolbox:authchange', 'storage']) window.removeEventListener(event, refreshDates);
+      window.removeEventListener('toolbox:calendar-draft', openDraft);
+      window.removeEventListener('toolbox:authchange', hydrateDates);
       resizeObserver?.disconnect();
       updateCalSlider?.dispose?.();
       clearInterval(clock);
       window.removeEventListener('keydown', onKey, true);
     };
     renderCurrentView();
+    openDraft();
+    hydrateDates();
   },
   destroy() {
     calendarCleanup?.();

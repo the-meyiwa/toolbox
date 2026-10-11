@@ -19,6 +19,8 @@ import { mailApi, takeMailIntent } from '../lib/mail-provider.js';
 import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
 import { createMailSetupUI, connectMailbox } from '../views/mail-setup.js';
 import { getCurrentUser } from '../lib/supabase.js';
+import { calendarTextItems } from '../lib/text-actions.js';
+import { openContextMenu } from '../lib/context-menu.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 
@@ -204,6 +206,14 @@ function mountFrame(host, srcdoc, onKey = null) {
       ro.observe(frame.contentDocument.body);
       frame.contentDocument.addEventListener('load', fit, true);
       if (onKey) frame.contentDocument.addEventListener('keydown', onKey);
+      frame.contentDocument.addEventListener('contextmenu', e => {
+        const text = String(frame.contentWindow.getSelection() || '').trim() || e.target.closest('p, td, li, div')?.textContent || e.target.textContent;
+        const items = calendarTextItems(text);
+        if (!items.length) return;
+        e.preventDefault();
+        const rect = frame.getBoundingClientRect();
+        openContextMenu({ x: rect.left + e.clientX, y: rect.top + e.clientY, items, label: 'Date actions' });
+      });
     } catch { /* detached */ }
   });
   host.replaceChildren(frame);

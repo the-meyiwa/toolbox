@@ -45,8 +45,13 @@ export function isTestAccountEmail(email) {
 
 export const TEST_ACCOUNT_MESSAGE = 'Toolbox accounts are for real people. Use an email address you own; test and throwaway addresses are not allowed.';
 
-/** This account uses automatic Assistant routing and has no model or mode controls. */
-export function usesAutomaticAssistant(user) {
+/** Every account uses automatic Assistant routing and has no model or mode controls. */
+export function usesAutomaticAssistant() {
+  return true;
+}
+
+/** Existing account-specific provider allowance, independent of manual UI selection. */
+export function usesPinnedAssistantProviders(user) {
   return String(user?.email || '').trim().toLowerCase() === 'meyigbenee@icloud.com';
 }
 

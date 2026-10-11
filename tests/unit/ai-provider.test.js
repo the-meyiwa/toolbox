@@ -45,9 +45,9 @@ test('AI Provider: AI_MODES contains essential Gemini reasoning modes', () => {
   }
 });
 
-test('AI Provider: mode getters and setters work properly', () => {
+test('AI Provider: old manual modes are ignored in favor of automatic selection', () => {
   setActiveAiMode('code');
-  assert.equal(getActiveAiMode(), 'code');
+  assert.equal(getActiveAiMode(), 'auto');
 
   setActiveAiMode('auto');
   assert.equal(getActiveAiMode(), 'auto');
