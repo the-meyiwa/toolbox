@@ -28,10 +28,11 @@ try {
     await wait(`document.querySelector('#pane-programmer').classList.contains('active')`);
     assert.equal(await evaluate(`document.querySelector('.tool-menubar [data-mode="programmer"]').getAttribute('aria-selected')`),'true');
   }
-  await evaluate(`document.querySelector('#header-search-btn').click()`); await wait(visible('.hs.is-open'));
+  await evaluate(`document.querySelector('#header-search-btn').click()`); await wait(visible('.pal:not([hidden])'));
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await pause(450);
+  assert.equal(await evaluate(`document.querySelector('.pal').hidden`),true,'Escape closes the unified search panel');
   assert.equal(await evaluate('location.hash'),'#calculator','Escape closes search without leaving the tool');
   assert.equal(await evaluate(`document.activeElement===document.querySelector('#header-search-btn')`),true);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#header-search-btn')).backgroundColor`),'rgba(0, 0, 0, 0)');
