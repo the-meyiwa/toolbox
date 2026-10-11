@@ -20,7 +20,7 @@ import { getToolSettings, setToolSetting } from '../tool-settings.js';
 import { createSpotify } from './spotify.js';
 import { createYouTube } from './youtube.js';
 import { createPreview } from './preview.js';
-import { MusicError, matchScore } from './util.js';
+import { MusicError, matchScore, uniqueMusicItems } from './util.js';
 
 export const SERVICES = ['youtube', 'spotify'];
 export const SERVICE_LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', preview: 'Previews' };
@@ -120,7 +120,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
 
   async function search(query, { kind = 'any', limit = 8, service } = {}) {
     const { id, provider: p } = await provider(service);
-    return { service: id, items: await p.search(query, kind, limit) };
+    return { service: id, items: uniqueMusicItems(await p.search(query, kind, limit)) };
   }
 
   async function library(kind, { service } = {}) {
@@ -156,12 +156,10 @@ export function createMusicService({ providers, settings = () => getToolSettings
     }
     const batches = await Promise.allSettled(jobs);
     if (generation !== libraryGeneration || (user()?.id || 'guest') !== account) return [];
-    const seen = new Set();
-    return batches.flatMap(batch => batch.status === 'fulfilled' ? batch.value : [])
+    return uniqueMusicItems(batches.flatMap(batch => batch.status === 'fulfilled' ? batch.value : [])
       .filter(item => words.every(word => norm(`${item.title} ${item.artist || ''} ${item.album || ''}`).includes(word)))
       .sort((a, b) => Number(norm(b.title) === norm(query).trim()) - Number(norm(a.title) === norm(query).trim()) || matchScore(b, query) - matchScore(a, query))
-      .filter(item => { const key = `${item.provider}:${item.kind}:${item.id}`; if (seen.has(key)) return false; seen.add(key); return true; })
-      .slice(0, limit);
+      ).slice(0, limit);
   }
 
   async function play(item, options = {}) {
@@ -176,6 +174,18 @@ export function createMusicService({ providers, settings = () => getToolSettings
     await providers[id].play(item, options);
     emit();
     return snapshot();
+  }
+
+  async function setLibrary(item, saved) {
+    const p = providers[item?.provider];
+    if (!p?.setLibrary) throw new MusicError('This service does not support library changes.');
+    const account = user()?.id || 'guest';
+    let result;
+    try { result = await p.setLibrary(item, saved); }
+    finally { if ((user()?.id || 'guest') === account) clearLibraryCache(); }
+    if ((user()?.id || 'guest') !== account) return result;
+    globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:music-library', { detail: { item: result, saved } }));
+    return result;
   }
 
   async function control(action, value) {
@@ -229,7 +239,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   return {
-    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, play, control, request,
+    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, play, control, request,
     tracks: (item) => providers[item.provider].tracks(item),
     now: snapshot,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

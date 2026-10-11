@@ -11,13 +11,15 @@
 
 import { morphHtml } from '../lib/dom-morph.js';
 import { music, musicConfig, SERVICES, SERVICE_LABEL } from '../lib/music/service.js';
-import { esc, videoOn, setVideoOn } from '../lib/music/util.js';
+import { esc, videoOn, setVideoOn, uniqueMusicItems } from '../lib/music/util.js';
+import { showDialog } from '../lib/dialog.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { icon } from '../lib/icons.js';
 
 const P = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-6h4v6"/>',
   playlist: '<path d="M3 6h12M3 12h12M3 18h7"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M20 17.5V8l2-1"/>',
   album: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
@@ -91,7 +93,7 @@ export default {
 
     async function list(kind) {
       if (view.lists[kind]) return view.lists[kind];
-      const items = (await svc.library(kind, { service: view.service })).items;
+      const items = (await svc.library(kind, { service: view.service })).items.map(item => ({ ...item, section: kind }));
       view.lists[kind] = items;
       return items;
     }
@@ -114,10 +116,8 @@ export default {
           svc.searchLibraries(view.query, { service: view.service, limit: 20 }),
         ]);
         if (seq !== view.searchSeq) return;
-        const seen = new Set();
-        view.results = [...(library.status === 'fulfilled' ? library.value : []), ...(catalogue.status === 'fulfilled' ? catalogue.value.items : [])]
-          .filter(item => view.kind === 'any' || item.kind === view.kind)
-          .filter(item => { const key = `${item.provider}:${item.kind}:${item.id}`; if (seen.has(key)) return false; seen.add(key); return true; });
+        view.results = uniqueMusicItems([...(library.status === 'fulfilled' ? library.value : []), ...(catalogue.status === 'fulfilled' ? catalogue.value.items : [])]
+          .filter(item => view.kind === 'any' || item.kind === view.kind));
         if (!view.results.length && catalogue.status === 'rejected') view.message = catalogue.reason.message;
       } catch (error) { if (seq === view.searchSeq) { view.results = []; view.message = error.message; } }
       if (seq === view.searchSeq) { view.busy = false; paint(); }
@@ -166,19 +166,30 @@ export default {
     /* -------- pieces -------- */
     const playingId = () => { const n = svc.now(); return n.playing ? n.item?.id : null; };
     const contextId = () => svc.now().context?.id || null;
+    const savedItem = item => item.library === true && item.section !== 'recent' || Object.values(view.lists).some(list => list?.some(i => i.id === item.id && i.kind === item.kind && i.provider === item.provider && i.library && i.section !== 'recent'));
+    function libraryButton(item, target) {
+      if (!canLibrary() || !p()?.setLibrary) return '';
+      const saved = savedItem(item);
+      // YouTube only exposes removal for playlists the person owns.
+      if (view.service === 'youtube' && saved && item.kind !== 'track' && !item.owned) return '';
+      const label = saved ? (view.service === 'youtube' && item.kind !== 'track' ? 'Delete playlist' : 'Remove from library')
+        : view.service === 'youtube' && item.kind !== 'track' ? 'Save as playlist' : 'Add to library';
+      return `<button type="button" class="mu-library-btn" ${target} aria-label="${esc(label)}: ${esc(item.title)}" title="${esc(label)}" ${view.busy ? 'disabled' : ''}>${svg(saved ? 'heart' : 'plus', 16)}<span>${label}</span></button>`;
+    }
 
     function trackRows(tracks, { numbered = true, showAlbum = true } = {}) {
       if (!tracks?.length) return '';
       const now = playingId();
       return `<ol class="mu-tracks${showAlbum ? '' : ' no-album'}" role="list">${tracks.map((t, i) => `
         <li class="mu-track${t.id === now ? ' is-playing' : ''}">
-          <button type="button" class="mu-track-main" data-play-track="${i}" aria-label="Play ${esc(t.title)}">
+          <button type="button" class="mu-track-main" data-play-track="${visibleTracks().findIndex(item => item.id === t.id && item.provider === t.provider)}" aria-label="Play ${esc(t.title)}">
             <span class="mu-track-n"><span class="mu-track-i">${t.id === now ? svg('wave', 15) : numbered ? i + 1 : ''}</span><span class="mu-track-go">${icon('play')}</span></span>
             ${art(t, 'is-sm')}
             <span class="mu-track-text"><strong>${esc(t.title)}</strong><small>${esc(t.artist || '')}${t.preview ? ' · preview' : ''}</small></span>
           </button>
           ${showAlbum ? `<span class="mu-track-album">${esc(t.album || '')}</span>` : ''}
           <span class="mu-track-time">${fmt(t.duration)}</span>
+          ${libraryButton(t, `data-library-track="${visibleTracks().findIndex(item => item.id === t.id && item.provider === t.provider)}"`)}
         </li>`).join('')}</ol>`;
     }
 
@@ -188,13 +199,14 @@ export default {
       return `<ul class="mu-cards" role="list">${items.map((it, i) => `
         <li class="mu-card${it.id === playing ? ' is-current' : ''}">
           <div class="mu-card-cover">
-            <button type="button" class="mu-card-art" data-open="${i}" data-list="${esc(key)}" tabindex="-1" aria-hidden="true">${art(it, 'is-square')}</button>
-            <button type="button" class="mu-card-play" data-play-card="${i}" data-list="${esc(key)}" aria-label="Play ${esc(it.title)}">${icon('play')}</button>
+            <button type="button" class="mu-card-art" data-open="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}" tabindex="-1" aria-hidden="true">${art(it, 'is-square')}</button>
+            <button type="button" class="mu-card-play" data-play-card="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}" aria-label="Play ${esc(it.title)}">${icon('play')}</button>
           </div>
-          <button type="button" class="mu-card-open" data-open="${i}" data-list="${esc(key)}">
+          <button type="button" class="mu-card-open" data-open="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}">
             <strong>${esc(it.title)}</strong>
             <small>${esc([it.kind === 'track' ? it.artist : KIND_LABEL[it.kind], it.kind !== 'track' ? it.artist : '', it.count ? `${it.count} songs` : ''].filter(Boolean).join(' · '))}</small>
           </button>
+          ${libraryButton(it, `data-library-card="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}"`)}
         </li>`).join('')}</ul>`;
     }
 
@@ -241,7 +253,7 @@ export default {
         <div class="mu-services">${SERVICES.map(card).join('')}</div>
         <footer class="mu-welcome-foot">
           <button type="button" class="mu-link" data-preview>Just browsing? Play 30-second previews without an account</button>
-          <span>Your accounts stay yours: Toolbox only reads your library, and the Assistant asks before it looks.</span>
+          <span>Add and remove music from your library. The Assistant asks before it looks through your library.</span>
         </footer>
         ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
       </div>`;
@@ -331,14 +343,15 @@ export default {
       else if (!r) body = `<div class="mu-search-start"><h3>Browse</h3>${starters()}</div>`;
       else if (!r.length) body = empty('No matches', `Nothing matched “${view.query}”. Check the spelling or try fewer words.`);
       else {
-        const tracks = r.filter(i => i.kind === 'track');
-        const lists = r.filter(i => i.kind !== 'track');
         const top = view.kind === 'any' ? r[0] : null;
+        const tracks = r.filter(i => i.kind === 'track' && i !== top);
+        const lists = r.filter(i => i.kind !== 'track' && i !== top);
         body = `${top ? `<div class="mu-top">
             <section class="mu-top-hit"><h3>Top result</h3>
               <div class="mu-top-card">
                 <button type="button" class="mu-top-open" data-open-result="0">${art(top, 'is-top')}<strong>${esc(top.title)}</strong><small>${esc([KIND_LABEL[top.kind], top.artist].filter(Boolean).join(' · '))}</small></button>
                 <button type="button" class="mu-play-btn is-lg" data-play-result="0" aria-label="Play ${esc(top.title)}">${icon('play')}</button>
+                ${libraryButton(top, 'data-library-result="0"')}
               </div>
             </section>
             ${tracks.length ? `<section class="mu-top-songs"><h3>Songs</h3>${trackRows(tracks.slice(0, 5), { numbered: false, showAlbum: false })}</section>` : ''}
@@ -371,7 +384,7 @@ export default {
             <small>${KIND_LABEL[item.kind]}</small>
             <h2>${esc(item.title)}</h2>
             <p>${esc([item.artist, count ? `${count} songs` : '', total ? `${Math.max(1, Math.round(total / 60000))} min` : ''].filter(Boolean).join(' · '))}</p>
-            <div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-play-detail>${icon('play')} Play</button><button type="button" class="btn btn-secondary" data-shuffle-detail ${tracks?.length > 1 ? '' : 'disabled'}>${svg('shuffle', 15)} Shuffle</button></div>
+            <div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-play-detail>${icon('play')} Play</button><button type="button" class="btn btn-secondary" data-shuffle-detail ${tracks?.length > 1 ? '' : 'disabled'}>${svg('shuffle', 15)} Shuffle</button>${libraryButton(item, 'data-library-detail')}</div>
           </div>
         </header>
         ${tracks ? (tracks.length ? trackRows(tracks, { showAlbum: item.kind !== 'album' }) : empty('Nothing to play', 'This list is empty or private.')) : skeleton(true)}`;
@@ -446,6 +459,26 @@ export default {
       const t = e.target.closest('button');
       if (!t || t.disabled) return;
       const d = t.dataset;
+      if (d.libraryTrack != null || d.libraryCard != null || d.libraryDetail != null || d.libraryResult != null) {
+        const item = d.libraryResult != null ? view.results?.[Number(d.libraryResult)] : d.libraryDetail != null ? view.detail?.item : d.libraryTrack != null ? visibleTracks()[Number(d.libraryTrack)] : listFor(d.list)[Number(d.libraryCard)];
+        if (!item || view.busy) return;
+        const saved = savedItem(item), deleting = saved && item.provider === 'youtube' && item.kind !== 'track';
+        if (saved && !await showDialog({ type: 'confirm', title: deleting ? 'Delete playlist?' : 'Remove from library?', message: deleting ? `Delete “${item.title}” from YouTube? This deletes your playlist and cannot be undone.` : `Remove “${item.title}” from your ${SERVICE_LABEL[item.provider]} library?`, confirmText: deleting ? 'Delete playlist' : 'Remove', destructive: true })) return;
+        if (!saved && item.provider === 'youtube' && item.kind !== 'track' && !await showDialog({ type: 'confirm', title: 'Save as a private playlist?', message: `YouTube shares playlists rather than saved albums. Copy the songs from “${item.title}” into a private playlist in your account?`, confirmText: 'Save playlist' })) return;
+        const serviceId = view.service;
+        view.busy = true; view.message = ''; paint();
+        try {
+          const updated = await svc.setLibrary(item, !saved);
+          if (!root.isConnected || view.service !== serviceId) return;
+          // Copy operations return a new playlist; keep the original search result intact.
+          if (updated.id === item.id) Object.assign(item, updated);
+          view.lists = {};
+          await loadHome();
+          view.message = saved ? 'Removed from your library.' : 'Added to your library.';
+        } catch (error) { view.message = error.message; }
+        finally { view.busy = false; if (root.isConnected) paint(); }
+        return;
+      }
       if (d.connect) {
         const id = d.connect;
         if (view.statuses[id]?.connected) { await svc.choose(id); await load(); return; }
@@ -486,7 +519,7 @@ export default {
       if (d.openResult != null || d.playResult != null) {
         const item = view.results?.[Number(d.openResult ?? d.playResult)];
         if (!item) return;
-        if (d.playResult != null || item.kind === 'track') play(item); else openDetail(item);
+        if (d.playResult != null) play(item); else openDetail(item);
         return;
       }
       if (d.open != null || d.playCard != null) {

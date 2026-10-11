@@ -14,6 +14,47 @@ const ENV = {
   SPOTIFY_CLIENT_ID: 'a'.repeat(32),
 };
 
+test('YouTube library edits require editing consent and never delete a song video', async () => {
+  const account = { tokens: { access_token: 'a', expires_at: Date.now() + 3600000, scope: 'https://www.googleapis.com/auth/youtube.force-ssl' } };
+  const net = fakeNet();
+  const svc = createMusicService({ env: ENV, fetcher: net.fetcher, store: memoryStore() });
+  await svc.setLibrary('one', account, { id: 'abcDEF12345', kind: 'track', saved: true });
+  await svc.setLibrary('one', account, { id: 'abcDEF12345', kind: 'track', saved: false });
+  assert.deepEqual(net.calls.map(call => [new URL(call.url).pathname, new URL(call.url).searchParams.get('rating'), call.options.method]), [
+    ['/youtube/v3/videos/rate', 'like', 'POST'], ['/youtube/v3/videos/rate', 'none', 'POST'],
+  ]);
+  await assert.rejects(svc.setLibrary('one', { tokens: { ...account.tokens, scope: 'https://www.googleapis.com/auth/youtube.readonly' } }, { id: 'abcDEF12345', kind: 'track', saved: true }), /Reconnect/);
+  await assert.rejects(svc.setLibrary('one', account, { id: 'bad?id', kind: 'track', saved: true }), /not valid/);
+  assert.equal(net.calls.length, 2);
+});
+
+test('A failed YouTube playlist copy removes the partial playlist', async () => {
+  const account = { tokens: { access_token: 'a', expires_at: Date.now() + 3600000, scope: 'https://www.googleapis.com/auth/youtube.force-ssl' } };
+  const net = fakeNet({ youtube: (url, options) => {
+    if (url.pathname.endsWith('/playlistItems') && options.method === 'GET') return { items: [{ snippet: { title: 'Song', resourceId: { videoId: 'abcDEF12345' } } }] };
+    if (url.pathname.endsWith('/playlists') && options.method === 'POST') {
+      assert.equal(JSON.parse(options.body).status.privacyStatus, 'private');
+      return { id: 'PLprivate12345', snippet: { title: 'Saved album' } };
+    }
+    if (url.pathname.endsWith('/playlistItems') && options.method === 'POST') return new Response('{}', { status: 403 });
+    return {};
+  } });
+  const svc = createMusicService({ env: ENV, fetcher: net.fetcher, store: memoryStore() });
+  await assert.rejects(svc.setLibrary('one', account, { id: 'OLAK5uy_abcdefghijk', kind: 'album', title: 'Album', saved: true }), /not allow/);
+  assert.equal(net.calls.at(-1).options.method, 'DELETE');
+  assert.equal(new URL(net.calls.at(-1).url).searchParams.get('id'), 'PLprivate12345');
+});
+
+test('YouTube rejects library writes from another origin before calling Google', async () => {
+  const store = memoryStore({ 'user-1': { tokens: { access_token: 'a', expires_at: Date.now() + 3600000 } } });
+  const net = fakeNet(), svc = createMusicService({ env: ENV, fetcher: net.fetcher, store });
+  const path = '/api/music/youtube/library?id=abcDEF12345&kind=track';
+  const res = fakeResponse();
+  await handleMusic(request(path, { method: 'PUT', headers: { authorization: 'Bearer good.session.token', origin: 'https://evil.example' } }), res, new URL(`https://toolbox.example${path}`), svc);
+  assert.equal(res.status, 403);
+  assert.equal(net.calls.filter(call => call.url.includes('youtube/v3')).length, 0);
+});
+
 function memoryStore(initial = {}) {
   const rows = new Map(Object.entries(initial));
   return { rows, get: async (id) => rows.get(id) || null, put: async (id, a) => { rows.set(id, structuredClone(a)); }, remove: async (id) => { rows.delete(id); } };
@@ -128,7 +169,7 @@ test('Google sign-in is offered to YouTube Music; consent is asked again only wi
   assert.equal(consentUrl.searchParams.get('login_hint'), 'ada@gmail.com');
   assert.equal(consentUrl.searchParams.get('prompt'), 'consent');
   const scopes = consentUrl.searchParams.get('scope').split(' ');
-  assert.ok(scopes.includes('https://www.googleapis.com/auth/youtube.readonly'));
+  assert.ok(scopes.includes('https://www.googleapis.com/auth/youtube.force-ssl'));
   assert.ok(!scopes.includes('https://www.googleapis.com/auth/youtube'));   // read-only, never manage
   assert.match(res.headers['set-cookie'], /HttpOnly/);
 

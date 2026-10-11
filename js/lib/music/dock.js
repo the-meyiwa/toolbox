@@ -3,6 +3,7 @@
    it plays, so it lives here rather than inside the Music tool. */
 
 import { esc, videoOn, setVideoOn } from './util.js';
+import { getToolSettings, onToolSettings } from '../tool-settings.js';
 
 const ICON = {
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
@@ -55,24 +56,52 @@ export function mountMusicDock(service) {
   document.body.appendChild(dock);
   const video = dock.querySelector('[data-video]');
   const stage = dock.querySelector('[data-stage]');
+  const bar = dock.querySelector('.music-dock-bar');
   service.setDockHost(() => { video.hidden = false; dock.hidden = false; return video; });
 
   /* ---- where it sits: a corner, where it was dragged, or inside Music ---- */
   let pos = readPos();
-  const clamp = (p) => {
+  const header = document.getElementById('app-header');
+  const headerMode = () => wide() && header && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
+  function place() {
+    const inHeader = !!headerMode();
+    dock.classList.toggle('is-header', inHeader);
+    dock.style.setProperty('--music-header-bottom', `${header?.getBoundingClientRect().bottom || 64}px`);
+    // Move only the controls: moving an iframe restarts YouTube playback.
+    bar.classList.toggle('is-header-player', inHeader);
+    const parent = inHeader ? header : dock;
+    if (bar.parentElement !== parent) {
+      if (inHeader) header.insertBefore(bar, document.getElementById('header-actions'));
+      else parent.appendChild(bar);
+    }
+    bar.title = inHeader ? 'Now playing' : 'Drag to a corner';
+    bar.hidden = dock.hidden || dock.classList.contains('is-away');
+  }
+  const bounds = () => {
     const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
-    return { x: Math.min(Math.max(m, p.x), innerWidth - w - m), y: Math.min(Math.max(m, p.y), innerHeight - h - m) };
+    const top = Math.max(m, (header?.getBoundingClientRect().bottom || 0) + m);
+    return { left: m, right: Math.max(m, innerWidth - w - m), top, bottom: Math.max(top, innerHeight - h - m) };
+  };
+  const clamp = (p) => {
+    const b = bounds();
+    return { x: Math.min(Math.max(b.left, p.x), b.right), y: Math.min(Math.max(b.top, p.y), b.bottom) };
+  };
+  const snap = (p) => {
+    const b = bounds();
+    return { x: p.x < (b.left + b.right) / 2 ? b.left : b.right, y: p.y < (b.top + b.bottom) / 2 ? b.top : b.bottom };
   };
   const applyPos = () => {
-    if (dock.classList.contains('is-slotted') || !pos || !wide()) { dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
-    const p = clamp(pos);
+    if (dock.classList.contains('is-slotted')) return;
+    place();
+    if (dock.classList.contains('is-header') || !wide()) { dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
+    const p = drag ? clamp(pos) : snap(pos || { x: innerWidth, y: innerHeight });
     Object.assign(dock.style, { left: `${p.x}px`, top: `${p.y}px`, right: 'auto', bottom: 'auto' });
   };
 
   // Drag by the bar, on wide screens. The video's own frame would swallow the pointer, so it is shielded while dragging.
   let drag = null, moved = false;
-  dock.querySelector('.music-dock-bar').addEventListener('pointerdown', (e) => {
-    if (!wide() || e.button || e.target.closest('button') || dock.classList.contains('is-slotted')) return;
+  bar.addEventListener('pointerdown', (e) => {
+    if (!wide() || e.button || e.target.closest('button') || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
     const r = dock.getBoundingClientRect();
     drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, id: e.pointerId };
     moved = false;
@@ -91,18 +120,19 @@ export function mountMusicDock(service) {
     if (!drag) return;
     drag = null;
     dock.classList.remove('is-dragging');
-    if (moved) writePos(pos);
+    if (moved) { pos = snap(pos); writePos(pos); applyPos(); }
   };
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
   // A drag that started on the title must not also open Music.
-  dock.querySelector('.music-dock-info').addEventListener('click', (e) => {
+  bar.querySelector('.music-dock-info').addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); moved = false; return; }
     // Desktop: Music opens over the page, in a pop-up, rather than leaving it.
     if (wide()) { e.preventDefault(); import('./popup.js').then((m) => m.openMusic()).catch(() => { location.hash = '#music'; }); }
   });
-  dock.querySelector('.music-dock-bar').addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
+  bar.addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
+  onToolSettings('music', () => { applyPos(); watch(); });
 
   // Inside Music the floating player steps aside: Music shows what is playing itself, and
   // YouTube's video sits in Music's own frame for it ([data-music-video-slot]), laid over it
@@ -114,6 +144,7 @@ export function mountMusicDock(service) {
     const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() && inMusic() ? findSlot() : null;
     const slotted = !!slot && !document.fullscreenElement && !dock.classList.contains('is-expanded');
     dock.classList.toggle('is-slotted', slotted);
+    place();
     // Not slotted inside Music: only YouTube stays (its video must remain visible), and only until Music offers a place.
     dock.classList.toggle('is-away', inMusic() && !slotted && (dock.dataset.provider !== 'youtube' || !videoOn()));
     if (slotted) {
@@ -132,7 +163,8 @@ export function mountMusicDock(service) {
       raf = requestAnimationFrame(follow);
       return;
     }
-    if (lastRect) { lastRect = ''; dock.style.width = dock.style.height = dock.style.clipPath = ''; applyPos(); }
+    if (lastRect) { lastRect = ''; dock.style.width = dock.style.height = dock.style.clipPath = ''; }
+    applyPos();
     // Keep watching while in Music, in case it draws its frame a moment later.
     if (inMusic() && !dock.hidden && dock.dataset.provider === 'youtube') raf = requestAnimationFrame(follow);
   };
@@ -177,7 +209,7 @@ export function mountMusicDock(service) {
   const paintVideo = () => {
     const off = dock.dataset.provider === 'youtube' && !videoOn();
     dock.classList.toggle('is-audio-only', off);
-    const b = dock.querySelector('[data-act="video"]');
+    const b = bar.querySelector('[data-act="video"]');
     b.innerHTML = icon(off ? 'videoOff' : 'video');
     b.setAttribute('aria-pressed', String(!off));
     b.setAttribute('aria-label', off ? 'Turn video on' : 'Turn video off');
@@ -190,6 +222,7 @@ export function mountMusicDock(service) {
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
     dock.hidden = !has;
+    bar.hidden = !has;
     document.body.classList.toggle('has-music-dock', has);
     video.hidden = now.provider !== 'youtube';
     dock.dataset.provider = now.provider || '';
@@ -198,14 +231,14 @@ export function mountMusicDock(service) {
     if (!has) { dock.classList.remove('is-expanded'); return; }
     applyPos();
     const item = now.item || {};
-    dock.querySelector('[data-title]').textContent = item.title || now.context?.title || 'Loading…';
-    dock.querySelector('[data-sub]').textContent = [item.artist, now.preview || item.preview ? 'Preview' : now.label, now.device ? `on ${now.device}` : ''].filter(Boolean).join(' · ');
-    dock.querySelector('[data-art]').innerHTML = item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
-    const main = dock.querySelector('[data-act="toggle"]');
+    bar.querySelector('[data-title]').textContent = item.title || now.context?.title || 'Loading…';
+    bar.querySelector('[data-sub]').textContent = [item.artist, now.preview || item.preview ? 'Preview' : now.label, now.device ? `on ${now.device}` : ''].filter(Boolean).join(' · ');
+    bar.querySelector('[data-art]').innerHTML = item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+    const main = bar.querySelector('[data-act="toggle"]');
     main.innerHTML = icon(now.playing ? 'pause' : 'play');
     main.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
     const pct = now.duration ? Math.min(100, (now.position / now.duration) * 100) : 0;
-    dock.querySelector('[data-progress]').style.width = `${pct}%`;
+    bar.querySelector('[data-progress]').style.width = `${pct}%`;
   };
   // Positions advance between the services' own events, only while something plays.
   let ticker = 0;
@@ -219,7 +252,7 @@ export function mountMusicDock(service) {
     if (now.playing && !ticker) ticker = setInterval(tick, 1000);
   });
 
-  dock.addEventListener('click', async (e) => {
+  const onControl = async (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
@@ -232,11 +265,13 @@ export function mountMusicDock(service) {
       }
       await service.control(act === 'toggle' ? (last?.playing ? 'pause' : 'resume') : act);
     } catch (error) {
-      const sub = dock.querySelector('[data-sub]');
+      const sub = bar.querySelector('[data-sub]');
       sub.textContent = error.message;
       setTimeout(() => last && paint(last), 4000);
     }
-  });
+  };
+  dock.addEventListener('click', onControl);
+  bar.addEventListener('click', (e) => { if (bar.parentElement === header) onControl(e); });
 
   // The Assistant's sound cards and Toolbox Music never play over each other.
   window.addEventListener('toolbox:assistant-audio', (e) => { if (e.detail?.event === 'play' && last?.playing) service.control('pause').catch(() => {}); });

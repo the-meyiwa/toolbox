@@ -12,5 +12,6 @@ export async function searchMusicLibraryRows(query, { service = music(), openIte
     hint: [item.artist, LABEL[item.section] || item.kind, SERVICE_LABEL[item.provider]].filter(Boolean).join(' · '),
     icon: ICON,
     go: () => openItem(item),
+    play: item.kind === 'track' ? () => service.play(item) : null,
   }));
 }

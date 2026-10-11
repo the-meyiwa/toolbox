@@ -52,7 +52,7 @@ function play(node, frames, options) {
 function towardFab(bar, fab) {
   const b = bar.getBoundingClientRect();
   const dx = (fab.left + fab.width / 2) - (b.left + b.width / 2), dy = (fab.top + fab.height / 2) - (b.top + b.height / 2);
-  return [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.3)`, opacity: 0 }];
+  return [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(${fab.width / b.width}, ${fab.height / b.height})`, opacity: 0 }];
 }
 /** Where the corner button will sit, measured without showing it. */
 function fabRect(el) {
@@ -230,13 +230,18 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     if (collapsed || closed) return;
     collapsed = true;
     const bar = el.querySelector('.mini-ast-bar');
+    const fab = el.querySelector('.mini-ast-fab'), destination = fabRect(el);
+    const origin = el.getBoundingClientRect();
+    el.classList.add('is-folding');
+    fab.style.left = `${destination.left - origin.left}px`; fab.style.top = `${destination.top - origin.top}px`;
+    play(fab, [{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'none' }], { duration: 140, delay: 220, easing: EASE_OUT, fill: 'backwards' });
     const done = () => {
-      if (!collapsed) return;
+      if (!collapsed || closed) return;
       el.classList.add('is-collapsed');
-      play(el.querySelector('.mini-ast-fab'), [{ opacity: 0.6 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      el.classList.remove('is-folding'); fab.style.left = fab.style.top = '';
     };
     // The box closes into a circle and travels to its corner; the cards above fade as it goes.
-    const run = play(bar, towardFab(bar, fabRect(el)), { duration: 360, easing: SPRING, fill: 'forwards' });
+    const run = play(bar, towardFab(bar, destination), { duration: 360, easing: SPRING, fill: 'forwards' });
     log.querySelectorAll('.mini-ast-turn').forEach((t) => play(t, [{ opacity: getComputedStyle(t).opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(12px)' }], { duration: 240, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' }));
     if (run) run.finished.then(() => { done(); el.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }).catch(done);
     else done();
@@ -249,7 +254,8 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     collapsed = false;
     const from = el.querySelector('.mini-ast-fab').getBoundingClientRect();
     el.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-    el.classList.remove('is-collapsed', 'is-busy', 'has-unread');
+    el.classList.remove('is-collapsed', 'is-folding', 'is-busy', 'has-unread');
+    el.querySelector('.mini-ast-fab').style.left = el.querySelector('.mini-ast-fab').style.top = '';
     // And opens back out of it.
     const bar = el.querySelector('.mini-ast-bar');
     play(bar, towardFab(bar, from).reverse(), { duration: 420, easing: SPRING });

@@ -680,14 +680,15 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast-fab { display: none; }
 .mini-ast.is-collapsed { left: 24px; right: auto; bottom: 24px; transform: none; width: auto; }
 .mini-ast.is-collapsed > :not(.mini-ast-fab) { display: none !important; }
-.mini-ast.is-collapsed .mini-ast-fab {
+.mini-ast:is(.is-collapsed, .is-folding) .mini-ast-fab {
   position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
   border: 0; border-radius: 50%; cursor: pointer; color: var(--text);
   background: var(--menu-glass, var(--overlay));
   -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 10px 28px rgba(0, 0, 0, .18);
-  animation: mini-fab-in 260ms cubic-bezier(.32, .72, 0, 1) both;
+  animation: none;
 }
+.mini-ast.is-folding .mini-ast-fab { position: absolute; }
 .mini-ast-fab svg { width: 20px; height: 20px; }
 .mini-ast-fab::before { content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316); filter: blur(5px); opacity: .45; }
 .mini-ast.is-busy .mini-ast-fab::before { opacity: .8; animation: mini-spin 2s linear infinite; }

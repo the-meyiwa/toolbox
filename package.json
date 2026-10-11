@@ -56,6 +56,10 @@
     "yjs": "^13.6.32"
   },
   "allowScripts": {
-    "esbuild@0.25.12": true
+    "esbuild@0.25.12": true,
+    "@google/genai@2.22.0": true,
+    "protobufjs@7.6.5": true,
+    "stockfish@19.0.0": true,
+    "tesseract.js@7.0.0": true
   }
 }

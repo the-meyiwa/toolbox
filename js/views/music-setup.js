@@ -34,6 +34,7 @@ export function createMusicSetupUI() {
     }).join('');
     root.innerHTML = `<div class="stg-card">${rows}</div>
       <div class="stg-card">
+        <label class="stg-row" for="pref-music-placement"><span class="stg-row-copy"><span class="stg-row-title">Desktop mini player</span><span class="stg-row-hint">Floating playback snaps to a corner below the top bar.</span></span><span class="stg-row-control"><select class="tool-input" id="pref-music-placement"><option value="header" ${prefs.playerPlacement !== 'floating' ? 'selected' : ''}>Top bar</option><option value="floating" ${prefs.playerPlacement === 'floating' ? 'selected' : ''}>Floating</option></select></span></label>
         <label class="stg-row" for="pref-music-library"><span class="stg-row-copy"><span class="stg-row-title">Let the Assistant use my library</span><span class="stg-row-hint">Your playlists, saved albums, liked songs and history, so it can play them and pick something when you say "play some music". Off: it only searches the catalogue.</span></span><span class="stg-row-control"><input type="checkbox" class="switch" id="pref-music-library" ${prefs.assistantLibrary ? 'checked' : ''}></span></label>
       </div>
       <p class="stg-row-hint" role="status">${esc(message)}</p>`;
@@ -53,6 +54,7 @@ export function createMusicSetupUI() {
   });
   root.addEventListener('change', (e) => {
     if (e.target.id === 'pref-music-library') setToolSetting('music', 'assistantLibrary', e.target.checked);
+    if (e.target.id === 'pref-music-placement') setToolSetting('music', 'playerPlacement', e.target.value);
   });
   paint().catch(() => { root.textContent = 'Music settings are unavailable right now.'; });
   return root;

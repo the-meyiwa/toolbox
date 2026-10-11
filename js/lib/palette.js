@@ -10,6 +10,7 @@
    ============================================================ */
 
 import { pushBack, afterBack } from './back-stack.js';
+import { showToast } from '../utils.js';
 import { TOOLS, CATEGORY_LABELS, BY_ID, popular } from '../registry/index.js';
 import { search } from './search.js';
 import * as store from './artifacts.js';
@@ -65,6 +66,14 @@ function build() {
       <div class="pal-list" id="pal-list" role="listbox"></div>
     </div>`;
   document.body.appendChild(root);
+  const fitViewport = () => {
+    root.style.setProperty('--pal-height', `${window.visualViewport?.height || window.innerHeight}px`);
+    root.style.top = `${window.visualViewport?.offsetTop || 0}px`;
+  };
+  window.visualViewport?.addEventListener('resize', fitViewport);
+  window.visualViewport?.addEventListener('scroll', fitViewport);
+  window.addEventListener('resize', fitViewport);
+  fitViewport();
 
   input = root.querySelector('#pal-input');
   listEl = root.querySelector('#pal-list');
@@ -81,6 +90,13 @@ function build() {
   root.querySelector('.pal-ask').addEventListener('click', askAssistant);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) return close();
+    const play = e.target.closest('[data-play-idx]');
+    if (play) {
+      e.stopPropagation();
+      play.disabled = true;
+      Promise.resolve().then(() => rows[Number(play.dataset.playIdx)]?.play?.()).catch(error => showToast(error.message || 'Could not play this song.', 'error')).finally(() => { play.disabled = false; });
+      return;
+    }
     const row = e.target.closest('[data-idx]');
     if (row) run(Number(row.dataset.idx));
   });
@@ -274,10 +290,10 @@ function paintList() {
       html += `<p class="pal-group">${escapeHtml(group)}</p>`;
     }
     html += `
-      <button class="pal-row" id="pal-option-${i}" data-idx="${i}" role="option" tabindex="-1">
+      <div class="pal-result${row.play ? ' has-play' : ''}"><button class="pal-row" id="pal-option-${i}" data-idx="${i}" role="option" tabindex="-1">
         <span class="pal-icon">${row.icon}</span>
         <span class="pal-text"><strong>${escapeHtml(row.title)}${row.badge === 'Beta' ? ' <span class="beta-badge">Beta</span>' : ''}</strong><em>${escapeHtml(row.hint)}</em></span>
-      </button>`;
+      </button>${row.play ? `<button type="button" class="pal-play" data-play-idx="${i}" aria-label="Play ${escapeHtml(row.title)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>` : ''}</div>`;
   });
   listEl.innerHTML = html;
   paintCursor();

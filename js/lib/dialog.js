@@ -31,7 +31,8 @@ export function showDialog(options = {}) {
     destructive = false,
     defaultValue = '',
     placeholder = '',
-    multiline = false
+    multiline = false,
+    choices = null
   } = options;
 
   if (activeDialog) {
@@ -58,7 +59,7 @@ export function showDialog(options = {}) {
           <p class="custom-dialog-message">${escapeHtml(message)}</p>
           ${type === 'prompt' ? `
             <div class="custom-dialog-input-wrap">
-              ${multiline ? `<textarea class="custom-dialog-input tool-input" rows="8" placeholder="${escapeHtml(placeholder)}">${escapeHtml(defaultValue)}</textarea>` : `<input type="text" class="custom-dialog-input tool-input" value="${escapeHtml(defaultValue)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false">`}
+              ${choices ? `<select class="custom-dialog-input tool-input" aria-label="${escapeHtml(title)}">${choices.map(choice => `<option value="${escapeHtml(choice.value)}" ${choice.value === defaultValue ? 'selected' : ''}>${escapeHtml(choice.label)}</option>`).join('')}</select>` : multiline ? `<textarea class="custom-dialog-input tool-input" rows="8" placeholder="${escapeHtml(placeholder)}">${escapeHtml(defaultValue)}</textarea>` : `<input type="text" class="custom-dialog-input tool-input" value="${escapeHtml(defaultValue)}" placeholder="${escapeHtml(placeholder)}" autocomplete="off" spellcheck="false">`}
             </div>
           ` : ''}
         </div>
@@ -111,7 +112,7 @@ export function showDialog(options = {}) {
     // Focus management
     if (type === 'prompt' && inputEl) {
       inputEl.focus();
-      inputEl.select();
+      inputEl.select?.();
     } else if (destructive && cancelBtn) {
       cancelBtn.focus(); // Default to cancel for destructive actions
     } else if (confirmBtn) {

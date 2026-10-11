@@ -20,7 +20,9 @@ import { openAssistant, openAssistantTab } from './lib/assistant-popup.js';
 import { getSetting, onSettingsChange } from './lib/settings.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
 import { renderSaved } from './views/saved.js';
-import { homeShortcutTools } from './lib/home-shortcuts.js';
+import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
+import { openContextMenu } from './lib/context-menu.js';
+import { showDialog } from './lib/dialog.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
 import { installSquircleSelection } from './lib/squircle-selection.js';
@@ -388,13 +390,13 @@ function renderRelated(tool) {
 const TOOL_GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 const motionOk = () => typeof Element.prototype.animate === 'function' && !matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function animateToolHeader(viewport) {
-  if (!motionOk()) return;
+  if (!motionOk() || currentToolId === 'code-playground') return;
   viewport.querySelectorAll(':scope .viewport-crumbs, :scope .viewport-header').forEach((el, i) => {
     el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: i * 50, easing: TOOL_GLIDE, fill: 'backwards' });
   });
 }
 function animateToolBody(el) {
-  if (!motionOk() || !el?.isConnected) return;
+  if (!motionOk() || !el?.isConnected || currentToolId === 'code-playground') return;
   // A tool made of the shared parts (sections, controls, drop zones, outputs) arrives part by
   // part; any other tool rises in as one piece.
   const parts = [...el.children].filter(c => c.matches?.('.tool-section, .tool-controls, .tool-split, .tool-row, .fz, .tool-output, .tool-stats-grid, .stat-grid, .result-hero, .kit-note'));
@@ -1333,20 +1335,40 @@ function renderQuickRow() {
   const tools = homeShortcutTools(getVisibleTools({ isMobile }));
   // Icons only (Settings → General): no visible label; the name stays for screen readers.
   const iconsOnly = getSetting('homeShortcutStyle') === 'icons';
-  quickRow.dataset.style = iconsOnly ? 'icons' : 'text';
+  const tiles = getSetting('homeShortcutStyle') === 'tiles';
+  quickRow.dataset.style = tiles ? 'tiles' : iconsOnly ? 'icons' : 'text';
   // Even rows: 5 or 6 icons make 3 and 3 on a phone, 7 or 8 make 4 and 4.
   const n = tools.length;
   quickRow.style.setProperty('--qcols', String(isMobile ? (n <= 4 ? n : n <= 6 ? 3 : 4) : (n <= 6 ? n : 4)));
   quickRow.innerHTML = tools.map((t, i) => iconsOnly
-    ? `<a class="home-quick-item lp-chip" href="#${t.id}" style="--k:${i}" aria-label="${escapeHtml(t.name)}">
+    ? `<a class="home-quick-item lp-chip" data-shortcut="${t.id}" href="#${t.id}" style="--k:${i}" aria-label="${escapeHtml(t.name)}">
         <span class="home-quick-icon">${t.icon}</span>
       </a>`
-    : `<a class="home-quick-item lp-chip" href="#${t.id}" style="--k:${i}">
+    : `<a class="home-quick-item lp-chip" data-shortcut="${t.id}" href="#${t.id}" style="--k:${i}">
         <span class="home-quick-icon">${t.icon}</span>
         <span>${escapeHtml(t.name)}</span>
+        ${tiles ? `<small>${escapeHtml(t.description || '')}</small>` : ''}
       </a>`).join('');
 }
 renderQuickRow();
+$('home-quick')?.addEventListener('contextmenu', (event) => {
+  const tile = event.target.closest('[data-shortcut]');
+  if (!tile) return;
+  event.preventDefault(); event.stopPropagation();
+  const id = tile.dataset.shortcut, tool = BY_ID.get(id);
+  const visible = getVisibleTools({ isMobile: innerWidth <= 768 });
+  openContextMenu({ x: event.clientX, y: event.clientY, title: tool.name, items: [
+    { label: 'Edit', action: async () => {
+      const ids = editableShortcutIds(visible);
+      const choice = await showDialog({ type: 'prompt', title: 'Edit shortcut', message: 'Choose the tool for this shortcut.', confirmText: 'Save', defaultValue: id,
+        choices: visible.filter(t => !t.hidden && t.id !== 'assistant' && (t.id === id || !ids.includes(t.id))).sort((a, b) => a.name.localeCompare(b.name)).map(t => ({ value: t.id, label: t.name })) });
+      if (choice && ids.includes(id)) setShortcutIds(ids.map(value => value === id ? choice : value));
+    } },
+    { label: 'Remove', danger: true, action: async () => {
+      if (await showDialog({ type: 'confirm', title: 'Remove shortcut?', message: `Remove ${tool.name} from Home? You can add it again in Settings.`, confirmText: 'Remove', destructive: true })) setShortcutIds(editableShortcutIds(visible).filter(value => value !== id));
+    } },
+  ] });
+});
 onSettingsChange((next, prev) => { if (next.homeShortcuts !== prev?.homeShortcuts || next.homeShortcutStyle !== prev?.homeShortcutStyle) renderQuickRow(); });
 // Private tools given or taken away: the grid and shortcuts follow, and an open one that is no
 // longer allowed closes.

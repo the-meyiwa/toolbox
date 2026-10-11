@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-theme="light"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music handoff regression fixture</title>
+<link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/music.css"><link rel="stylesheet" href="/css/navigation-search.css"><link rel="stylesheet" href="/css/viewer.css">
+<header id="app-header"><strong>Toolbox</strong><div id="header-actions"><button class="btn" id="search">Search Toolbox</button><button class="btn" id="placement">Switch player placement</button><button class="btn" id="mini">Ask Assistant</button></div></header>
+<main id="fixture" style="margin:80px auto;max-width:1100px"></main><output id="evidence" style="display:block;margin:20px"></output>
+<script type="module">
+// Offline fixture: exercise real views without provider tokens or account writes.
+const originalFetch = window.fetch;
+window.fetch = (url, options) => String(url).includes('/api/music/config') ? Promise.resolve(Response.json({spotify:{clientId:'fixture'},youtube:{connect:true,search:true}})) : originalFetch(url, options);
+const { music } = await import('/js/lib/music/service.js');
+const { setToolSetting, getToolSettings } = await import('/js/lib/tool-settings.js');
+const { uniqueMusicItems } = await import('/js/lib/music/util.js');
+const { default: MusicTool } = await import('/js/tools/music.js');
+const { installPalette, openPalette } = await import('/js/lib/palette.js');
+const svc = music();
+let playing = { playing:false, item:null, position:0, duration:180000 }, saved = false;
+const song = {provider:'spotify',kind:'track',id:'abc123',uri:'spotify:track:abc123',title:'Fixture Song',artist:'Fixture Artist'};
+const album = {provider:'spotify',kind:'album',id:'album123',uri:'spotify:album:album123',title:'Fixture Album',artist:'Fixture Artist'};
+Object.assign(svc.providers.spotify, {
+ status:async()=>({connected:true,premium:true,account:'Offline fixture'}), prepare:async()=>{},
+ library:async kind=>kind==='songs'&&saved?[{...song,library:true}]:[],
+ search:async()=>uniqueMusicItems([song,{...song,id:'duplicate'},album]), tracks:async()=>[song],
+ state:()=>playing,
+ play:async item=>{ playing={...playing,playing:true,item:Array.isArray(item)?item[0]:item}; document.querySelector('#evidence').textContent='Played: '+playing.item.title; },
+ control:async action=>{playing.playing=action==='resume';},
+ setLibrary:async(item,value)=>{saved=value;document.querySelector('#evidence').textContent=(value?'Saved: ':'Removed: ')+item.title;return {...item,library:value};},
+});
+svc.providers.youtube.status = async()=>({connected:false});
+setToolSetting('music','service','spotify');
+setToolSetting('music','playerPlacement','header');
+installPalette();
+const tool = Object.create(MusicTool); await tool.render(document.querySelector('#fixture'));
+document.querySelector('#search').onclick=()=>openPalette('Fixture Song');
+document.querySelector('#placement').onclick=()=>setToolSetting('music','playerPlacement',getToolSettings('music').playerPlacement==='floating'?'header':'floating');
+document.querySelector('#mini').onclick=async()=>{const {openMiniAssistant}=await import('/js/lib/mini-assistant.js');openMiniAssistant({host:document.body,context:async()=>({label:'Fixture'})});};
+</script></html>

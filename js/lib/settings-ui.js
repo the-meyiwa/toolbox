@@ -659,10 +659,11 @@ function renderPreferencesSettings() {
       ${row({ title: 'Haptics', hint: 'A light vibration on phones when you tap controls and switch views', forId: 'pref-opt-audio', control: switchInput('pref-opt-audio', s.hapticAudio !== false) })}
     </div>`)}
     ${section('Home shortcuts', `The tools under the search on Home. Pick up to ${MAX_SHORTCUTS}, in your order.`, `<div class="stg-card">
-      ${row({ title: 'Style', hint: 'Show each shortcut as a large icon on its own, or with its name', tag: 'div', control: `
+      ${row({ title: 'Style', hint: 'Choose icons, names, or tiles with a short description', tag: 'div', control: `
         <span class="stg-seg" role="radiogroup" aria-label="Shortcut style">
-          <input type="radio" name="pref-sc-style" id="pref-sc-text" value="text" ${s.homeShortcutStyle !== 'icons' ? 'checked' : ''}><label for="pref-sc-text">Icon and name</label>
+            <input type="radio" name="pref-sc-style" id="pref-sc-text" value="text" ${!['icons', 'tiles'].includes(s.homeShortcutStyle) ? 'checked' : ''}><label for="pref-sc-text">Icon and name</label>
           <input type="radio" name="pref-sc-style" id="pref-sc-icons" value="icons" ${s.homeShortcutStyle === 'icons' ? 'checked' : ''}><label for="pref-sc-icons">Icons only</label>
+            <input type="radio" name="pref-sc-style" id="pref-sc-tiles" value="tiles" ${s.homeShortcutStyle === 'tiles' ? 'checked' : ''}><label for="pref-sc-tiles">Tiles</label>
         </span>` })}
     </div><div class="stg-card stg-shortcuts" id="stg-home-shortcuts"></div>`, ' id="stg-shortcuts-section"')}
     ${section('Gestures', '', `<div class="stg-card">

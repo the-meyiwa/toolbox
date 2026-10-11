@@ -152,6 +152,11 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
     return (await api('playlist', { id: item.id })).items || [];
   }
 
+  async function setLibrary(item, saved) {
+    const result = await api('library', { id: item.id, kind: item.kind, title: item.title }, { method: saved ? 'PUT' : 'DELETE' });
+    return { ...item, ...result.item, library: saved };
+  }
+
   /** "Play some music": their liked songs, shuffled lightly by YouTube itself. */
   async function suggestions() {
     const liked = await library('songs').catch(() => []);
@@ -162,7 +167,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
 
   return {
     id: 'youtube', label: 'YouTube Music', libraryKinds: ['playlists', 'songs'],
-    connect, disconnect, status, search, library, tracks, play, control, suggestions,
+    connect, disconnect, status, search, library, setLibrary, tracks, play, control, suggestions,
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => { try { player?.pauseVideo(); } catch { /* not ready */ } },
     reset: () => { cachedStatus = null; },

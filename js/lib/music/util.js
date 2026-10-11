@@ -61,6 +61,20 @@ export function awaitPopupMessage(popup, type, { timeout = 5 * 60_000 } = {}) {
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Keep one recording per service, including catalogue reissues with different ids.
+ * Version words (live, remix, acoustic…) stay in the key: those are distinct songs. */
+export function uniqueMusicItems(items) {
+  const seen = new Set();
+  const norm = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+  return items.filter(item => {
+    const id = `${item.provider}:${item.kind}:${item.id}`;
+    const recording = item.kind === 'track' && item.artist && item.title
+      ? `${item.provider}:recording:${norm(item.title)}:${norm(item.artist)}:${item.explicit ? 'explicit' : 'clean'}` : id;
+    if (seen.has(id) || seen.has(recording)) return false;
+    seen.add(id); seen.add(recording); return true;
+  });
+}
+
 /** How well an item matches words the person said: used to pick from search results and libraries. */
 export function matchScore(item, query) {
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

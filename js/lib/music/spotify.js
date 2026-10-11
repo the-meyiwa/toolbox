@@ -10,7 +10,7 @@ const API = 'https://api.spotify.com/v1';
 const AUTH = 'https://accounts.spotify.com';
 const SCOPES = [
   'streaming', 'user-read-email', 'user-read-private',
-  'user-library-read', 'playlist-read-private', 'playlist-read-collaborative',
+  'user-library-read', 'user-library-modify', 'playlist-modify-public', 'playlist-modify-private', 'playlist-read-private', 'playlist-read-collaborative',
   'user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing',
   'user-top-read', 'user-read-recently-played',
 ].join(' ');
@@ -335,6 +335,15 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     return [item];
   }
 
+  async function setLibrary(item, saved) {
+    if (!['track', 'album', 'playlist'].includes(item.kind) || !/^[a-zA-Z0-9]+$/.test(item.id)) throw new MusicError('That music item cannot be saved.');
+    const t = await tokens();
+    const required = item.kind === 'playlist' ? 'playlist-modify-public' : 'user-library-modify';
+    if (!String(t?.scope || '').split(' ').includes(required)) throw new MusicError('Reconnect Spotify in Settings → Music to allow library changes.', 'scope');
+    await api('/me/library', { method: saved ? 'PUT' : 'DELETE', query: { uris: `spotify:${item.kind}:${item.id}` } });
+    return { ...item, library: saved };
+  }
+
   /** "Play some music": what the person has been listening to lately. */
   async function suggestions() {
     for (const kind of ['top', 'recent', 'songs']) {
@@ -346,7 +355,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   return {
     id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
-    connect, disconnect, status, search, library, tracks, play, control, suggestions, prepare,
+    connect, disconnect, status, search, library, setLibrary, tracks, play, control, suggestions, prepare,
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => control('pause').catch(() => {}),
   };

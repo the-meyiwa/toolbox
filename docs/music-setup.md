@@ -12,7 +12,7 @@ Each service is optional; a service without its keys shows "Not set up here yet"
 ## Privacy and consent
 
 - **Tokens.** Spotify signs in with PKCE in the browser, and its tokens stay on the device, keyed to the Toolbox account that is signed in. YouTube's Google token is encrypted on the server (AES-256-GCM, `MAIL_TOKEN_SECRET`) in `public.music_accounts`, which only the service role can read.
-- **Read-only.** YouTube is asked only for `youtube.readonly`. Spotify gets read scopes plus playback control. Nothing can edit or delete anyone's library.
+- **Library editing.** Spotify requests library modification scopes for saving and removing songs, albums and playlists. YouTube requests `youtube.force-ssl` for liking/unliking songs, copying albums or playlists into private playlists, and deleting your own playlists. Existing connections must reconnect to grant editing permission. Removing music requires confirmation in Music; the Assistant has no library editing tool.
 - **The Assistant and the library.** The Assistant can always search the catalogue and play. It looks inside someone's library (playlists, saved albums, liked songs, history) only after they turn on **Preferences → Tools → Music → Let the Assistant use my library**, which is off by default. If it needs access, it asks, and its card has an Allow button.
 - **Signing in with Google.** Someone who signed in to Toolbox with Google starts on YouTube Music straight away (search and play). Bringing in their playlists and likes takes one tap that opens Google's own consent screen with their account already selected. Google skips that screen the next time if they agreed before. YouTube access is never requested at Toolbox sign-in, so people who don't use Music never see a YouTube permission.
 
@@ -22,7 +22,7 @@ YouTube Music has no public API. Music uses the YouTube Data API v3 (search, `pl
 
 1. In Google Cloud, enable **YouTube Data API v3** on the project that holds `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (the same client as Mail).
 2. Add the redirect URI `https://<your-host>/api/music/youtube/oauth/callback` to that OAuth client, and set `YOUTUBE_REDIRECT_URI` to it. Locally, `http://localhost:3000/api/music/youtube/oauth/callback` is used automatically.
-3. Add the `youtube.readonly` scope to the OAuth consent screen. It is a *sensitive* scope: until Google verifies the app, only the test users you list can connect, and they see an "unverified app" notice.
+3. Add the `youtube.force-ssl` scope to the OAuth consent screen. It is a *sensitive* scope: until Google verifies the app, only the test users you list can connect, and they see an "unverified app" notice.
 4. Create an API key restricted to the YouTube Data API and set `YOUTUBE_API_KEY`. It lets people search and play before they connect.
 5. Run `supabase/music_accounts.sql`.
 

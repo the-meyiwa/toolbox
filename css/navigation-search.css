@@ -27,6 +27,11 @@
 .pal .pal-group { padding: 8px 12px 4px; margin: 0; font: 600 11px var(--font-sans); letter-spacing: .04em; }
 .pal .pal-row { width: 100%; min-height: 58px; gap: 12px; padding: 9px 12px; text-align: left; }
 .pal .pal-text strong { font: 550 14px var(--font-sans); }
+.pal-result { position: relative; }
+.pal-result.has-play .pal-row { padding-right: 54px; }
+.pal-play { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.pal-play:hover { background: var(--tint); }
+.pal-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pal .pal-text em { font: 400 12px/1.5 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pal .pal-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; order: 2; margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); color: var(--text-3); font: 11px var(--font-sans); }
 .pal-close, .pal-ask { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px 9px; background: var(--surface-2); color: var(--text-2); font: 500 11px var(--font-sans); cursor: pointer; }
@@ -35,10 +40,14 @@
 .pal:not([hidden]) :is(.pal-panel, .pal-scrim) { animation: motion-fade 120ms ease both; }
 .pal.is-closing :is(.pal-panel, .pal-scrim) { animation: motion-fade-out 100ms ease both; }
 @media (max-width: 768px) {
-  .pal:not(.pal-web) .pal-panel { width: calc(100vw - 20px); margin-top: max(12px, env(safe-area-inset-top)); }
-  .pal .pal-field { min-height: 62px; padding: 12px 14px; }
-  .pal .pal-field input { font-size: 18px; }
-  .pal .pal-list { max-height: min(55dvh, 470px); }
+  .pal:not(.pal-web) .pal-panel { width: calc(100vw - 20px); margin-top: max(10px, env(safe-area-inset-top)); max-height: calc(var(--pal-height, 100dvh) - 20px); }
+  .pal:not(.pal-web) .pal-field { flex: none; min-height: 52px; padding: 8px 12px; gap: 8px; }
+  .pal .pal-field input { font-size: 16px; }
+  .pal .pal-list { flex: 0 1 auto; min-height: 0; max-height: min(55dvh, 470px); }
+  .pal .pal-row { min-height: 48px; padding: 7px 10px; }
+  .pal-close { font-size: 0; }
+  .pal-close::after { content: 'Close'; font-size: 11px; }
   .pal .pal-hint { flex-wrap: wrap; padding: 10px 12px; }
+  .pal .pal-hint > span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pal:not([hidden]) :is(.pal-panel, .pal-scrim) { animation: none; } }

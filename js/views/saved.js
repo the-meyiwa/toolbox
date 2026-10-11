@@ -17,7 +17,8 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
    ============================================================ */
 
 import { morphHtml } from '../lib/dom-morph.js';
-import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
+import { tbConfirm, tbPrompt, tbAlert, showDialog } from '../lib/dialog.js';
+import { resolveGoPath } from '../lib/files-go.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
 import { IMAGE_TOOLS, PDF_TOOLS, actionLabel, isWorkspaceTool } from '../lib/file-viewer.js';
@@ -354,6 +355,7 @@ function filesMenus() {
       { label: 'Sort by', children: SORTS.map((o) => ({ label: o.label, icon: tick(currentSort === o.value), action: () => A().sort?.(o.value) })) },
     ] },
     { label: 'Go', items: () => [
+      { label: 'Go to folder or file…', shortcut: `${mod}Shift+G`, action: () => A().goTo?.() },
       { label: 'Enclosing folder', icon: ICONS.arrowUp, shortcut: 'Backspace', disabled: currentPath === '/', action: () => A().goUp?.() },
       { separator: true },
       ...roots().map(([path, label]) => ({ label, icon: tick(currentPath === path) || ICONS.folder, action: () => A().go?.(path) })),
@@ -1448,6 +1450,26 @@ function wire(host, ctx, refresh, ui) {
     ui.animateNext = true;
     refresh();
     syncFolderBack();
+  }
+
+  async function goToPath() {
+    const value = await tbPrompt('Enter a Toolbox path. Use / for the root, ~ for Home, or a path relative to this folder.', currentPath, { title: 'Go to folder or file', confirmText: 'Go' });
+    if (value == null) return;
+    try {
+      const path = resolveGoPath(value, currentPath);
+      const item = await fs.stat(path, { storage: currentStorage });
+      if (!item) { await tbAlert('No file or folder exists at that path.', 'Path not found'); return; }
+      if (item.isDirectory) { navigate(path); return; }
+      navigate(getParentPath(path));
+      selectedPaths = new Set([path]); cursorPath = selectionAnchor = path; refresh();
+      if (hasRichPreview(item.name) || detectFileCategory(item.name, item.kind) !== 'generic') { openViewer(item); return; }
+      const choice = await showDialog({ type: 'prompt', title: 'What would you like to do?', message: `“${item.name}” has no available preview or file action.`, confirmText: 'Continue', defaultValue: 'info', choices: [
+        { value: 'info', label: 'Show file information' }, { value: 'download', label: 'Download the file' }, { value: 'rename', label: 'Rename the file' },
+      ] });
+      if (choice === 'info') openProperties([path]);
+      if (choice === 'download') downloadPaths([path]);
+      if (choice === 'rename') startRename(path);
+    } catch (error) { await tbAlert(error.message || 'That path could not be opened.', 'Files'); }
   }
 
   function setClipboard(op) {
@@ -2655,6 +2677,7 @@ function wire(host, ctx, refresh, ui) {
     if (openMenu && !openMenu.hidden) return;
 
     const mod = isMac() ? e.metaKey : e.ctrlKey;
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'g') { e.preventDefault(); goToPath(); return; }
     const onControl = t?.closest?.('button, a, select, [role="menuitem"]');
     const paths = selection();
 
@@ -2770,7 +2793,7 @@ function wire(host, ctx, refresh, ui) {
     cut: () => sel().length && setClipboard('cut'), copy: () => sel().length && setClipboard('copy'),
     paste: () => executePaste(currentPath), selectAll: () => selectAll(),
     clearSelection: () => { selectedPaths.clear(); refresh(); },
-    goUp: () => goUp(), go: (path) => navigate(path),
+    goUp: () => goUp(), go: (path) => navigate(path), goTo: () => goToPath(),
     layout: (key) => { currentLayout = key; writePref(STORAGE_FILES_VIEW_MODE, key); ui.animateNext = true; refresh(); },
     sort: (value) => { currentSort = value; writePref(STORAGE_FILES_SORT, value); refresh(); },
     search: () => host.querySelector('#sv-search-box')?.focus(),

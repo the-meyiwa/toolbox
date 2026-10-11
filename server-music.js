@@ -7,7 +7,7 @@
 
    YouTube Music has no public API, so it runs on the YouTube Data
    API: the person's own playlists and liked songs with their consent
-   (youtube.readonly), and the official embedded player. Tokens are
+   (youtube.force-ssl for library editing), and the official embedded player. Tokens are
    encrypted like Mail's and kept in public.music_accounts:
      GET  youtube/status         connected account, and the Google
                                  address the Toolbox account signed in with
@@ -29,7 +29,7 @@ import { isTestAccountEmail } from './js/lib/account-policy.js';
 
 const YT = 'https://www.googleapis.com/youtube/v3';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly openid email';
+export const YOUTUBE_SCOPE = 'https://www.googleapis.com/auth/youtube.force-ssl openid email';
 const CALLBACK_PATH = '/api/music/youtube/oauth/callback';
 const NONCE_COOKIE = 'toolbox_music_nonce';
 
@@ -171,7 +171,7 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
     try { return await job; } finally { refreshing.delete(userId); }
   }
 
-  async function youtube(pathAndQuery, { userId, account } = {}) {
+  async function youtube(pathAndQuery, { userId, account } = {}, { method = 'GET', body } = {}) {
     const call = async (retried) => {
       const url = new URL(`${YT}/${pathAndQuery}`);
       const headers = {};
@@ -180,13 +180,15 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
         headers.Authorization = `Bearer ${account.tokens.access_token}`;
       } else if (env.YOUTUBE_API_KEY) url.searchParams.set('key', env.YOUTUBE_API_KEY);
       else throw new MusicError('YouTube Music search is not set up on this deployment.', 503, 'unconfigured');
-      const res = await fetcher(url.href, { headers, signal: AbortSignal.timeout(15000), redirect: 'error' });
+      if (body) headers['Content-Type'] = 'application/json';
+      const res = await fetcher(url.href, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(15000), redirect: 'error' });
       if (res.status === 401 && account && !retried) { account.tokens.expires_at = 0; return call(true); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const reason = data.error?.errors?.[0]?.reason || '';
         if (res.status === 403 && /quota/i.test(reason)) throw new MusicError('YouTube Music has reached today\'s search limit. Try again tomorrow.', 429, 'quota');
         if (res.status === 401) throw new MusicError('YouTube Music access expired. Connect it again.', 401, 'reauth');
+        if (res.status === 403 && method !== 'GET') throw new MusicError('YouTube did not allow this library change. Reconnect in Settings → Music and allow library editing.', 403, 'scope');
         throw new MusicError('YouTube did not answer. Try again in a moment.', 502);
       }
       return data;
@@ -229,7 +231,41 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
       return { items, nextPageToken: data.nextPageToken || null };
     }
     const data = await youtube(`playlists?${new URLSearchParams({ part: 'snippet,contentDetails', mine: 'true', maxResults: '50', ...page })}`, { userId, account });
-    return { items: (data.items || []).map(mapPlaylist).filter(Boolean), nextPageToken: data.nextPageToken || null };
+    return { items: (data.items || []).map(mapPlaylist).filter(Boolean).map(item => ({ ...item, owned: true })), nextPageToken: data.nextPageToken || null };
+  }
+
+  async function setLibrary(userId, account, { id, kind, title, saved }) {
+    if (!['track', 'album', 'playlist'].includes(kind) || typeof saved !== 'boolean' || !/^[\w-]{6,64}$/.test(String(id || ''))) throw new MusicError('That library change is not valid.', 400);
+    if (!String(account.tokens.scope || '').split(' ').includes('https://www.googleapis.com/auth/youtube.force-ssl')) throw new MusicError('Reconnect YouTube Music in Settings → Music to allow library changes.', 403, 'scope');
+    const auth = { userId, account };
+    if (kind === 'track') {
+      await youtube(`videos/rate?${new URLSearchParams({ id, rating: saved ? 'like' : 'none' })}`, auth, { method: 'POST' });
+      return { provider: 'youtube', kind, id, library: saved };
+    }
+    if (!saved) {
+      // YouTube enforces ownership; this removes the person's playlist, never a video.
+      await youtube(`playlists?${new URLSearchParams({ id })}`, auth, { method: 'DELETE' });
+      return { provider: 'youtube', kind, id, library: false };
+    }
+    // YouTube has no saved-album/follow-playlist endpoint. Copy its songs to a private playlist.
+    const tracks = [], pages = new Set();
+    let page = '';
+    do {
+      pages.add(page);
+      const batch = await playlist(id, auth, page);
+      tracks.push(...batch.items); page = batch.nextPageToken;
+      if (tracks.length > 200) throw new MusicError('This list is too large to copy here. Open it in YouTube Music.', 400);
+    } while (page && !pages.has(page));
+    if (!tracks.length) throw new MusicError('This list has no songs to copy.', 400);
+    const created = await youtube('playlists?part=snippet,status', auth, { method: 'POST', body: { snippet: { title: clean(title, 150) || 'Music from Toolbox' }, status: { privacyStatus: 'private' } } });
+    try {
+      for (const track of tracks) await youtube('playlistItems?part=snippet', auth, { method: 'POST', body: { snippet: { playlistId: created.id, resourceId: { kind: 'youtube#video', videoId: track.id } } } });
+    } catch (error) {
+      try { await youtube(`playlists?${new URLSearchParams({ id: created.id })}`, auth, { method: 'DELETE' }); }
+      catch { throw new MusicError('Some songs were copied, but YouTube could not finish or remove the partial playlist. Check your playlists in YouTube Music before trying again.', 502, 'partial_copy'); }
+      throw error;
+    }
+    return { ...mapPlaylist(created), library: true, owned: true };
   }
 
   async function playlist(id, auth = {}, pageToken = '') {
@@ -298,7 +334,7 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
       const previous = await store.get(state.userId).catch(() => null);
       await store.put(state.userId, {
         email: String(who.email || previous?.email || 'YouTube account'),
-        tokens: { access_token: tokens.access_token, refresh_token: tokens.refresh_token || previous?.tokens?.refresh_token || '', expires_at: now() + Number(tokens.expires_in || 3600) * 1000 },
+        tokens: { access_token: tokens.access_token, refresh_token: tokens.refresh_token || previous?.tokens?.refresh_token || '', scope: tokens.scope || '', expires_at: now() + Number(tokens.expires_in || 3600) * 1000 },
       });
       return page(200, 'YouTube Music connected', 'You can close this window.', { type: 'toolbox:music-oauth', ok: true, provider: 'youtube' }, origin);
     } catch {
@@ -318,7 +354,7 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
     youtube: { search: Boolean(env.YOUTUBE_API_KEY || googleReady()), connect: googleReady() },
   });
 
-  return { config, userOf, search, library, playlist, oauthInit, oauthCallback, disconnect, store };
+  return { config, userOf, search, library, setLibrary, playlist, oauthInit, oauthCallback, disconnect, store };
 }
 
 /* ---------------- HTTP ---------------- */
@@ -357,6 +393,11 @@ export async function handleMusic(request, response, url, service = (shared ||= 
     if (route === 'youtube/disconnect' && method === 'POST') { await service.disconnect(user.id); sendJson(response, 200, { success: true }); return true; }
     const account = await service.store.get(user.id);
     if (!account) throw new MusicError('YouTube Music is not connected. Connect it in Music.', 409, 'not_connected');
+    if (route === 'youtube/library' && (method === 'PUT' || method === 'DELETE')) {
+      if (!isAllowedRequestOrigin(request.headers.origin || '', request)) throw new MusicError('Change your library from Toolbox itself.', 403);
+      const item = await service.setLibrary(user.id, account, { id: q.get('id'), kind: q.get('kind'), title: q.get('title'), saved: method === 'PUT' });
+      sendJson(response, 200, { success: true, item }); return true;
+    }
     if (route === 'youtube/library' && method === 'GET') {
       sendJson(response, 200, { success: true, ...(await service.library(user.id, account, { kind: q.get('kind') === 'liked' ? 'liked' : 'playlists', pageToken: q.get('pageToken') || '' })) });
       return true;

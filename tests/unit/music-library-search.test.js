@@ -7,11 +7,34 @@ const { searchMusicLibraryRows } = await import('../../js/lib/music/search.js');
 const { createSpotify } = await import('../../js/lib/music/spotify.js');
 const { createYouTube } = await import('../../js/lib/music/youtube.js');
 const { writeStored } = await import('../../js/lib/music/util.js');
+const { uniqueMusicItems } = await import('../../js/lib/music/util.js');
+
+test('Repeated recordings collapse but live and remix versions remain distinct', () => {
+  const song = { provider: 'spotify', kind: 'track', title: 'Song', artist: 'Artist', id: 'one' };
+  assert.deepEqual(uniqueMusicItems([song, { ...song, id: 'two', title: ' SONG ' }, { ...song, id: 'live', title: 'Song (Live)' }, { ...song, id: 'remix', title: 'Song (Remix)' }]).map(item => item.id), ['one', 'live', 'remix']);
+});
+
+test('Spotify saves and removes library URIs, and old read-only grants ask to reconnect', async () => {
+  const calls = [], sp = createSpotify({ fetcher: async (url, options) => { calls.push({ url: new URL(url), options }); return new Response(null, { status: 204 }); } });
+  writeStored('spotify', { access_token: 'test', expires_at: Date.now() + 3600000, scope: 'user-library-modify playlist-modify-public' });
+  try {
+    for (const kind of ['track', 'album', 'playlist']) {
+      await sp.setLibrary({ id: 'abc123', kind }, true);
+      await sp.setLibrary({ id: 'abc123', kind }, false);
+    }
+    assert.deepEqual(calls.map(call => call.options.method), ['PUT', 'DELETE', 'PUT', 'DELETE', 'PUT', 'DELETE']);
+    assert.equal(calls[0].url.pathname, '/v1/me/library');
+    assert.equal(calls[4].url.searchParams.get('uris'), 'spotify:playlist:abc123');
+    writeStored('spotify', { access_token: 'old', expires_at: Date.now() + 3600000, scope: 'user-library-read' });
+    await assert.rejects(sp.setLibrary({ id: 'abc123', kind: 'track' }, true), /Reconnect/);
+    assert.equal(calls.length, 6);
+  } finally { writeStored('spotify', null); }
+});
 const item = (provider, id, title, kind = 'track') => ({ provider, id, title, kind, artist: 'Saint-Saëns', uri: `${provider}:${kind}:${id}` });
 function provider(id, library = {}, connected = true) {
   return { id, reads: 0, libraryKinds: Object.keys(library), status: async () => ({ connected }), onChange: () => {},
     library: async function(kind, opts) { assert.equal(opts.all, true); this.reads++; return library[kind]; },
-    reset() {}, stop() {}, tracks: async i => [i] };
+    reset() {}, stop() {}, state: () => ({ playing: false, item: null }), tracks: async i => [i] };
 }
 function service(providers, user = () => ({ id: 'one' })) {
   return createMusicService({ providers: { youtube: provider('youtube', {}, false), spotify: provider('spotify', {}, false), preview: provider('preview', {}, true), ...providers }, user, settings: () => ({ assistantLibrary: false }), config: async () => ({}) });
@@ -35,9 +58,13 @@ test('Concurrent queries share library reads and result rows open the exact item
   await Promise.all([svc.searchLibraries('danse'), svc.searchLibraries('macabre')]);
   assert.equal(sp.reads, 1);
   let opened;
+  sp.play = async value => { opened = value; };
   const rows = await searchMusicLibraryRows('danse', { service: svc, openItem: value => { opened = value; } });
-  rows[0].go();
+  await rows[0].go();
   assert.equal(opened.id, '1'); assert.match(rows[0].hint, /Liked song.*Spotify/);
+  opened = null;
+  await rows[0].play();
+  assert.equal(opened.id, '1');
 });
 test('Unavailable sections do not hide healthy libraries; failed reads can retry', async () => {
   const sp = provider('spotify', { songs: [] }); let calls=0;
