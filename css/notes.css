@@ -60,9 +60,17 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
   body.in-tool[data-tool-id="notes"] #viewport-content { padding: 0; min-height: 0; }
   body[data-tool-id="notes"] .nt { border: 0; border-radius: 0; box-shadow: none; }
 }
-.nt-assistant-tag { display: inline-block; border-radius: var(--radius-xs); padding: 1px 6px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-size: .9em; font-weight: 600; user-select: all; }
-.nt-assistant-query { display: inline; min-width: 1ch; outline: none; }
-.nt-assistant-query:empty::before { content: attr(data-placeholder); color: var(--text-3); pointer-events: none; }
+.nt { --nt-ai: #7c3aed; }
+:root[data-theme="dark"] .nt { --nt-ai: #a78bfa; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nt { --nt-ai: #a78bfa; } }
+[data-note-assistant] { color: var(--nt-ai); margin-inline-start: 5px; font-size: 16px; font-weight: 400; }
+.nt-assistant-tag { display: inline-block; border-radius: 5px; background: color-mix(in srgb,var(--nt-ai) 14%,transparent); box-shadow: 0 0 0 2px color-mix(in srgb,var(--nt-ai) 14%,transparent); color: var(--nt-ai); font-weight: 600; user-select: none; }
+.nt-assistant-query { display: inline; min-width: 1ch; outline: none; color: var(--nt-ai); }
+.nt-assistant-query:empty::before { content: attr(data-placeholder); color: var(--nt-ai); opacity: .7; pointer-events: none; }
+.nt-assistant-draft { display: block; white-space: pre-wrap; margin: 8px 0; padding: 10px 12px; border-left: 2px solid color-mix(in srgb,var(--nt-ai) 35%,transparent); font-size: .95em; color: var(--nt-ai); }
+[data-note-assistant] button { margin: 6px 8px 6px 0; border: 1px solid var(--line); border-radius: var(--radius-control); padding: 5px 9px; background: var(--surface); color: var(--nt-ai); font: inherit; font-size: 12px; cursor: pointer; }
+.nt-assistant-error { display: block; color: var(--text-2); font-size: 12px; }
+
 .nt-body details { margin: .75em 0; padding-left: 1em; border-left: 1px solid var(--line); }
 .nt-body summary { cursor: pointer; font-weight: 600; }
 .nt-body details > :not(summary) { margin-left: .4em; }

@@ -302,16 +302,23 @@
 .music-dock-btn:hover { background: var(--surface-2); }
 .music-dock-main { background: var(--text); color: var(--text-inverse); }
 .music-dock-main:hover { background: var(--text-2); }
-.music-dock-bar { isolation: isolate; overflow: hidden; }
+
+/* The rotating artwork field is clipped by the advancing soft progress edge. */
+.music-dock-bar { isolation: isolate; overflow: visible; border-radius: var(--radius-control); background: var(--surface); }
 .music-dock-bar > :not(.music-dock-progress) { position: relative; z-index: 1; }
-.music-dock-progress { position: absolute; inset: 0; pointer-events: none; z-index: 0; border-radius: inherit; overflow: hidden; }
-.music-dock-progress i { display: block; height: 100%; width: 0; background: linear-gradient(115deg,var(--music-art-0,var(--surface-2)),var(--music-art-1,var(--surface-2)),var(--music-art-2,var(--surface-2)),var(--music-art-0,var(--surface-2))); background-size: 300% 300%; animation: music-art-drift 22s ease-in-out infinite alternate; animation-play-state: paused; transition: width 1s linear; }
-.is-playing .music-dock-progress i { animation-play-state: running; }
-@keyframes music-art-drift { from { background-position: 0% 20%; } to { background-position: 100% 80%; } }
-.music-dock-bar.needs-text-glass .music-dock-text { background: rgb(235 235 235 / .88); color: #171717; backdrop-filter: blur(8px); border-radius: var(--radius-xs); padding: 2px 5px; }
-.music-dock-bar.needs-text-glass .music-dock-text small { color: #444; }
-.music-dock-bar.needs-text-glass .music-dock-controls { background: rgb(235 235 235 / .88); border-radius: var(--radius-control); }
-.music-dock-bar.needs-text-glass .music-dock-btn:not(.music-dock-main) { color: #171717; }
+.music-dock-progress { position: absolute; inset: 0; pointer-events: none; z-index: 0; border-radius: inherit; }
+.music-dock-progress i { display: block; position: relative; height: 100%; width: 0; overflow: hidden; border-radius: inherit; filter: blur(3px); opacity: .9; transition: width 1s linear; box-shadow: 0 0 5px 1px var(--music-art-1, transparent); }
+.music-dock-progress b { position: absolute; left: 50%; top: 50%; width: 420px; height: 420px; background: conic-gradient(from 20deg,var(--music-art-0,#777),var(--music-art-1,#999),var(--music-art-2,#555),var(--music-art-0,#777),var(--music-art-2,#555),var(--music-art-1,#999),var(--music-art-0,#777)); filter: blur(14px); animation: music-art-rave 12s linear infinite paused; }
+.is-playing .music-dock-progress b { animation-play-state: running; }
+@keyframes music-art-rave { from { transform: translate(-50%,-50%) rotate(0deg) scale(1); } 50% { transform: translate(-45%,-53%) rotate(180deg) scale(1.12); } to { transform: translate(-50%,-50%) rotate(360deg) scale(1); } }
+.music-dock-info { color: var(--text); }
+.music-dock-text strong { background: linear-gradient(90deg,var(--music-played-text,#fff) 0 var(--music-title-fill,0%),var(--text) var(--music-title-fill,0%) 100%); background-clip: text; -webkit-background-clip: text; color: transparent; }
+.music-dock-text small { color: inherit; opacity: .8; }
+.music-dock-controls { flex: none; gap: 0; overflow: hidden; border: 1px solid color-mix(in srgb,var(--text) 6%,transparent); border-radius: var(--radius-control); background: color-mix(in srgb,var(--surface) 68%,transparent); backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25); }
+.music-dock-controls .music-dock-btn { border-radius: 0; background: transparent; color: var(--text); }
+.music-dock-controls .music-dock-btn + .music-dock-btn { border-left: 1px solid color-mix(in srgb,var(--text) 4%,transparent); }
+.music-dock-controls .music-dock-btn:hover { background: color-mix(in srgb,var(--text) 12%,transparent); }
+.music-dock-controls .music-dock-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 
 @media (max-width: 768px) {
   .music-dock { left: var(--space-3); right: var(--space-3); width: auto; bottom: calc(var(--space-3) + 68px + env(safe-area-inset-bottom)); }
@@ -321,7 +328,7 @@
   .music-dock[data-provider="youtube"] .music-dock-bar [data-act="close"] { display: none; }
   body.has-music-dock #tips-fab { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { .music-dock-progress i { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .music-dock-progress i { transition: none; } .music-dock-progress b { animation: none; transform: translate(-50%,-50%); } }
 
 /* Inside Music on wide screens the sidebar shows what is playing; the floating player
    stays only for YouTube, whose video must remain visible. */
@@ -385,14 +392,50 @@ body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
 .mu-pop { background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(28px) saturate(1.2); -webkit-backdrop-filter: blur(28px) saturate(1.2); }
 /* Controls are an actual child of the header; the video keeps its original frame. */
 .music-dock-bar[hidden] { display: none !important; }
-.music-dock-bar.is-header-player { flex: 0 1 280px; min-width: 0; max-width: 280px; height: 40px; padding: 3px 4px; margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-control); cursor: default; }
+.music-dock-bar.is-header-player { flex: 0 1 340px; min-width: 230px; max-width: 340px; height: 40px; padding: 3px 4px; margin-left: auto; border: 1px solid var(--line); border-radius: var(--radius-control); cursor: default; }
 .is-header-player .music-dock-art { width: 28px; height: 28px; }
 .is-header-player .music-dock-text strong { font-size: 12px; }
 .is-header-player .music-dock-text small { display: none; }
 .is-header-player .music-dock-btn { width: 28px; height: 28px; }
-.is-header-player [data-act="previous"] { display: none; }
+
 .music-dock.is-header { top: calc(var(--music-header-bottom, 64px) + 8px); bottom: auto; right: 8px; width: 320px; }
 .music-dock.is-header:not([data-provider="youtube"]), .music-dock.is-header.is-audio-only { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-@media (min-width: 769px) and (max-width: 1100px) { .music-dock-bar.is-header-player { flex-basis: 190px; max-width: 190px; } .is-header-player .music-dock-art, .is-header-player [data-act="next"] { display: none; } }
+@media (min-width: 769px) and (max-width: 1100px) { .music-dock-bar.is-header-player { flex-basis: 260px; max-width: 260px; } .is-header-player .music-dock-art { display: none; } }
 @media (max-width: 768px) { .mu-track, .mu-tracks.no-album .mu-track { grid-template-columns: minmax(0, 1fr) 36px; } .mu-track-time, .mu-track-album { display: none; } }
 .mu-video-toggle.is-on { color: var(--text); }
+
+/* On phones the same joined player occupies the top bar's available space. */
+@media (max-width: 768px) {
+  body.in-tool #app-header:has(.is-header-player:not([hidden])) { display: flex !important; padding-inline: 8px; gap: 4px; }
+  body.in-tool:has(#app-header .is-header-player:not([hidden])) .viewport-header { display: none; }
+  body.in-tool:has(#app-header .is-header-player:not([hidden])) #main { height: calc(100dvh - var(--header-h)); }
+  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back { display: grid; flex: none; width: 28px; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text); }
+  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back span { display: none; }
+  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back svg { width: 18px; }
+  #app-header:has(.is-header-player:not([hidden])) .header-search-btn { display: inline-flex; }
+  #app-header:has(.is-header-player:not([hidden])) .header-brand-group { display: none; }
+  #app-header:has(.is-header-player:not([hidden])) .header-actions { flex: 1; min-width: 0; margin-left: 0; }
+  #app-header .music-dock-bar.is-header-player { flex: 1; min-width: 0; max-width: none; gap: 4px; height: 40px; }
+  .is-header-player .music-dock-art { display: none; }
+  .is-header-player .music-dock-btn { width: 28px; height: 34px; }
+  .music-dock.is-header { left: auto; right: 8px; width: min(320px,calc(100vw - 16px)); }
+}
+
+/* Desktop: a temporary, quiet scrub area unfolds below the existing controls. */
+.music-dock-seek { position: absolute !important; left: 7px; right: 7px; bottom: 3px; height: 18px; opacity: 0; pointer-events: none; transform: translateY(-5px); transition: opacity 180ms ease, transform 280ms cubic-bezier(.22,1,.36,1); }
+.music-dock-seek input { display: block; width: 100%; height: 18px; margin: 0; padding: 0; cursor: ew-resize; appearance: none; -webkit-appearance: none; background: transparent; outline: none; }
+.music-dock-seek input::-webkit-slider-runnable-track { height: 1px; background: transparent; }
+.music-dock-seek input::-moz-range-track { height: 1px; background: transparent; }
+.music-dock-seek input::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 5px; height: 9px; margin-top: -4px; border-radius: 3px; background: transparent; }
+.music-dock-seek input::-moz-range-thumb { width: 5px; height: 9px; border: 0; border-radius: 3px; background: transparent; }
+.music-dock-seek input:is(:hover,:focus-visible)::-webkit-slider-thumb { background: color-mix(in srgb,var(--text) 45%,transparent); }
+.music-dock-seek input:is(:hover,:focus-visible)::-moz-range-thumb { background: color-mix(in srgb,var(--text) 45%,transparent); }
+.music-dock-seek input:focus-visible { outline: 1px solid var(--line); outline-offset: 0; border-radius: 3px; }
+@media (min-width: 769px) {
+  .music-dock-bar { transition: height 320ms cubic-bezier(.22,1,.36,1), padding-bottom 320ms cubic-bezier(.22,1,.36,1), margin-bottom 320ms cubic-bezier(.22,1,.36,1); }
+  .music-dock-bar.is-seeking { padding-bottom: 26px; }
+  .music-dock-bar.is-header-player.is-seeking { height: 62px; margin-bottom: -22px; }
+  .is-seeking .music-dock-seek { opacity: 1; pointer-events: auto; transform: translateY(0); }
+}
+@media (max-width: 768px) { .music-dock-seek { display: none; } }
+@media (prefers-reduced-motion: reduce) { .music-dock-bar, .music-dock-seek { transition: none; } }

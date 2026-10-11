@@ -108,7 +108,6 @@ function inlineHtml(text) {
     return url ? put(`<a href="${esc(url)}">${inlineHtml(t)}</a>`) : m;
   });
   s = s.replace(/\bhttps?:\/\/[^\s<>()]+[^\s<>().,;:!?'"\]]/g, (u) => put(`<a href="${esc(u)}">${esc(u)}</a>`));
-  s = s.replace(/(^|\s)@assistant(?:[ \t]+([^\n]*))?/gi, (_,before,query) => before + put('<span data-note-assistant><span class="nt-assistant-tag" contenteditable="false">@assistant</span> <span class="nt-assistant-query" contenteditable="true" role="textbox" aria-label="Ask Assistant in this note" data-placeholder="What can I do for you?">' + esc(query || '') + '</span></span>'));
   s = codeStringHtml(s);
   s = s.replace(/&lt;u&gt;([\s\S]+?)&lt;\/u&gt;/g, '<u>$1</u>');
   s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>');
@@ -223,7 +222,7 @@ function inlineMd(nodes, opt) {
     const t = c.tagName;
     if (t === 'BR') { s += '\n'; continue; }
     if (t === 'SCRIPT' || t === 'STYLE' || t === 'INPUT' || t === 'BUTTON') continue;
-    if (c.hasAttribute('data-note-assistant')) { s += '@assistant ' + (c.querySelector('.nt-assistant-query')?.textContent || ''); continue; }
+    if (c.hasAttribute('data-note-assistant')) { continue; }
     if (t === 'CODE') { s += '`' + c.textContent.replace(/`/g, '') + '`'; continue; }
     if (t === 'IMG') { if (c.alt) s += c.alt; continue; }
     const inner = inlineMd(c.childNodes, opt);
@@ -1774,7 +1773,17 @@ export default {
       if (!el.body.firstChild) el.body.innerHTML = '<p><br></p>';
     }
 
-    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ title: el.title.value, body: htmlToMd(el.body) }) });
+    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ id: st.activeId, title: el.title.value, body: htmlToMd(el.body) }), applyAnswer: (answer, original) => {
+      if (st.activeId !== original.id || el.body.contentEditable === 'false') throw new Error('This note is no longer open.');
+      if (answer.action === 'edit' && (el.title.value !== original.title || htmlToMd(el.body) !== original.body)) throw new Error('The note changed. Ask again using the latest version.');
+      saveNow();
+      if (answer.action === 'create') {
+        const now = Date.now(); const id = 'note-' + now + '-' + Math.random().toString(36).slice(2,7);
+        commit(list => list.unshift({ id, title: answer.title, body: answer.body, folder: 'quick', createdAt: now, updatedAt: now }));
+        st.activeId = id; st.view = { type: 'all' }; st.query = ''; el.search.value = '';
+      } else withNote(st.activeId, n => { n.title = answer.title; n.body = answer.body; n.updatedAt = Date.now(); });
+      renderAll(); toast(answer.action === 'create' ? 'Note created' : 'Note updated');
+    } });
     cleanups.push(noteBlocks.dispose);
     on(root.querySelector('[data-note-outline]'), 'click', () => noteBlocks.command('outline'));
     /* ---------- editor events ---------- */
@@ -1800,6 +1809,7 @@ export default {
       s.removeAllRanges(); s.addRange(r);
     }
     on(el.body, 'input', (e) => {
+      if (e.target.closest('[data-note-assistant]')) return;
       normalizeRoot();
       if (e.inputType === 'insertText') dropZeroWidth();
       if (e.inputType === 'insertText' && (e.data === ' ' || e.data === ' ')) mdShortcut();
@@ -1815,6 +1825,7 @@ export default {
     });
 
     on(el.body, 'keydown', (e) => {
+      if (e.target.closest('[data-note-assistant]')) return;
       const modKey = e.metaKey || e.ctrlKey;
       const s = getSelection();
       const blk = currentBlock();

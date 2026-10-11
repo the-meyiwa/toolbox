@@ -52,18 +52,53 @@ export function mountMusicDock(service) {
         <button type="button" class="music-dock-btn music-dock-video-btn" data-act="video" aria-label="Turn video off" title="Video off: keep the music, hide the video">${icon('video')}</button>
         <button type="button" class="music-dock-btn" data-act="close" aria-label="Stop and close">${icon('close')}</button>
       </div>
-      <span class="music-dock-progress" aria-hidden="true"><i data-progress></i></span>
+      <span class="music-dock-progress" aria-hidden="true"><i data-progress><b></b></i></span>
+      <div class="music-dock-seek" inert><input type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek in song" tabindex="-1"></div>
     </div>`;
   document.body.appendChild(dock);
   const video = dock.querySelector('[data-video]');
   const stage = dock.querySelector('[data-stage]');
   const bar = dock.querySelector('.music-dock-bar');
+  const info = bar.querySelector('.music-dock-info');
+  const seekArea = bar.querySelector('.music-dock-seek');
+  const seek = seekArea.querySelector('input');
+  let seekTimer = 0, scrubbing = false, seekBefore = 0, seekRevision = 0;
+  const collapseSeek = () => {
+    clearTimeout(seekTimer); seekTimer = 0; scrubbing = false;
+    bar.classList.remove('is-seeking'); seekArea.inert = true; seek.tabIndex = -1;
+    if (wide()) info.setAttribute('aria-expanded', 'false'); else info.removeAttribute('aria-expanded');
+  };
+  const seekIdle = () => { clearTimeout(seekTimer); if (bar.classList.contains('is-seeking') && !scrubbing) seekTimer = setTimeout(collapseSeek, 5000); };
+  const openSeek = () => {
+    if (!wide() || !last?.duration) return;
+    bar.classList.add('is-seeking'); seekArea.inert = false; seek.tabIndex = 0;
+    info.setAttribute('aria-expanded', 'true'); seekIdle();
+  };
+  document.addEventListener('pointerdown', event => { if (!bar.contains(event.target)) collapseSeek(); });
+  bar.addEventListener('pointermove', seekIdle);
+  bar.addEventListener('keydown', event => { if (event.key === 'Escape' && bar.classList.contains('is-seeking')) { event.preventDefault(); collapseSeek(); info.focus(); } else seekIdle(); });
+  seek.addEventListener('pointerdown', () => { seekBefore = last?.position || 0; scrubbing = true; clearTimeout(seekTimer); });
+  const endScrub = () => { scrubbing = false; seekIdle(); };
+  seek.addEventListener('pointerup', endScrub);
+  seek.addEventListener('pointercancel', endScrub);
+  seek.addEventListener('input', () => {
+    if (!wide() || !last?.duration) return;
+    if (!scrubbing) seekBefore = last.position;
+    paint({ ...last, position: Number(seek.value) * 1000 }); seekIdle();
+  });
+  seek.addEventListener('change', async () => {
+    if (!wide() || !last?.duration) return;
+    const revision = ++seekRevision, itemId = last.item?.id, title = last.item?.title, provider = last.provider, before = seekBefore;
+    try { await service.control('seek', Number(seek.value)); }
+    catch (error) { if (revision === seekRevision && last?.item?.id === itemId && last?.item?.title === title && last?.provider === provider) { paint({ ...last, position: before }); bar.querySelector('[data-sub]').textContent = error.message; } }
+    finally { endScrub(); }
+  });
   service.setDockHost(() => { video.hidden = false; dock.hidden = false; return video; });
 
   /* ---- where it sits: a corner, where it was dragged, or inside Music ---- */
   let pos = readPos();
   const header = document.getElementById('app-header');
-  const headerMode = () => wide() && header && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
+  const headerMode = () => header && (!wide() || getToolSettings('music').playerPlacement !== 'floating') && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
   function place() {
     const inHeader = !!headerMode();
     dock.classList.toggle('is-header', inHeader);
@@ -78,6 +113,8 @@ export function mountMusicDock(service) {
     }
     bar.title = inHeader ? 'Now playing' : 'Drag to a corner';
     bar.hidden = dock.hidden || dock.classList.contains('is-away');
+    if (!wide() || bar.hidden) collapseSeek();
+    info.title = wide() ? 'Show song seek control' : 'Open Music';
   }
   const bounds = () => {
     const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
@@ -103,7 +140,7 @@ export function mountMusicDock(service) {
   // Drag by the bar, on wide screens. The video's own frame would swallow the pointer, so it is shielded while dragging.
   let drag = null, moved = false;
   bar.addEventListener('pointerdown', (e) => {
-    if (!wide() || e.button || e.target.closest('button') || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
+    if (!wide() || e.button || e.target.closest('button,input,a') || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
     const r = dock.getBoundingClientRect();
     drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, id: e.pointerId };
     moved = false;
@@ -129,8 +166,7 @@ export function mountMusicDock(service) {
   // A drag that started on the title must not also open Music.
   bar.querySelector('.music-dock-info').addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); moved = false; return; }
-    // Desktop: Music opens over the page, in a pop-up, rather than leaving it.
-    if (wide()) { e.preventDefault(); import('./popup.js').then((m) => m.openMusic()).catch(() => { location.hash = '#music'; }); }
+    if (wide()) { e.preventDefault(); openSeek(); }
   });
   bar.addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
@@ -220,16 +256,37 @@ export function mountMusicDock(service) {
   window.addEventListener('toolbox:music-video', () => { paintVideo(); watch(); });
 
   window.addEventListener('toolbox:themechange', () => { const url = artwork; artwork = null; void paintArtwork(url); });
-  let last = null, artwork = null, artworkRevision = 0;
+  let last = null, artwork = null, artworkRevision = 0, artworkColors = [[128,128,128]];
+  // Sample the rotating conic field at the title. Unplayed glyphs retain the
+  // theme's text color; played glyphs follow the moving artwork's luminance.
+  const shadeTitle = () => {
+    if (bar.hidden || document.hidden) return;
+    if (!last?.duration) { bar.style.setProperty('--music-title-fill', '0%'); return; }
+    const title = bar.querySelector('[data-title]'), r = bar.getBoundingClientRect(), t = title.getBoundingClientRect();
+    const fill = Math.max(0, Math.min(1, last.position / last.duration)) * r.width;
+    bar.style.setProperty('--music-title-fill', `${Math.max(0,Math.min(100,(r.left + fill - t.left) / Math.max(1,t.width) * 100))}%`);
+    const time = bar.querySelector('.music-dock-progress b').getAnimations()[0]?.currentTime || 0;
+    const phase = (time % 12000) / 12000, wobble = 1 - Math.abs(phase * 2 - 1);
+    const x = Math.min(t.left + t.width / 2 - r.left, fill) - fill / 2 - 21 * wobble;
+    const y = t.top + t.height / 2 - r.top - r.height / 2 + 12.6 * wobble;
+    const angle = ((Math.atan2(x, -y) / (2*Math.PI) - phase - 20/360) % 1 + 1) % 1 * 6;
+    const stops = [0,1,2,0,2,1,0], left = artworkColors[stops[Math.floor(angle)] % artworkColors.length], right = artworkColors[stops[Math.floor(angle)+1] % artworkColors.length];
+    const surface = getComputedStyle(bar).backgroundColor.match(/[\d.]+/g)?.slice(0,3).map(Number) || [128,128,128];
+    const rgb = left.map((v,i) => (v + (right[i]-v)*(angle % 1))*.9 + surface[i]*.1);
+    bar.style.setProperty('--music-played-text', paletteText([rgb]).color);
+  };
+  let shadeTimer = 0;
   const paintArtwork = async url => {
     if (url === artwork) return; artwork = url; const revision = ++artworkRevision;
     const colors = await readArtworkColors(url); if (revision !== artworkRevision) return;
-    const text = paletteText(colors); colors.forEach((color,i) => bar.style.setProperty('--music-art-' + i, 'rgb(' + color.join(',') + ')'));
+    artworkColors = colors;
+    colors.forEach((color,i) => bar.style.setProperty('--music-art-' + i, 'rgb(' + color.join(',') + ')'));
     for (let i = colors.length; i < 3; i++) bar.style.setProperty('--music-art-' + i, 'rgb(' + colors[0].join(',') + ')');
-    bar.style.setProperty('--music-progress-text', text.color); bar.classList.toggle('needs-text-glass', text.glass || (document.documentElement.dataset.theme === 'dark' ? text.color !== '#fff' : text.color !== '#111'));
-    bar.style.color = text.color;
+    shadeTitle();
   };
   const paint = (now) => {
+    if (last?.item?.id !== now.item?.id || last?.item?.title !== now.item?.title || last?.provider !== now.provider) { collapseSeek(); ++seekRevision; }
+    if (scrubbing && now.duration) now = { ...now, position: Number(seek.value) * 1000 };
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
     dock.hidden = !has;
@@ -239,7 +296,7 @@ export function mountMusicDock(service) {
     dock.dataset.provider = now.provider || '';
     paintVideo();
     watch();
-    if (!has) { dock.classList.remove('is-expanded'); return; }
+    if (!has) { dock.classList.remove('is-expanded'); clearInterval(shadeTimer); shadeTimer = 0; return; }
     applyPos();
     const item = now.item || {};
     void paintArtwork(item.artwork || '');
@@ -251,8 +308,14 @@ export function mountMusicDock(service) {
     main.innerHTML = icon(now.playing ? 'pause' : 'play');
     main.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
     const pct = now.duration ? Math.min(100, (now.position / now.duration) * 100) : 0;
+    seek.max = String((now.duration || 0) / 1000);
+    if (!scrubbing) seek.value = String((now.position || 0) / 1000);
+    seek.setAttribute('aria-valuetext', `${Math.floor((now.position || 0)/1000)} seconds of ${Math.floor((now.duration || 0)/1000)} seconds`);
     bar.querySelector('[data-progress]').style.width = `${pct}%`;
     bar.style.setProperty('--music-progress', `${pct}%`);
+    shadeTitle();
+    if (now.playing && !shadeTimer) shadeTimer = setInterval(shadeTitle, 250);
+    if (!now.playing && shadeTimer) { clearInterval(shadeTimer); shadeTimer = 0; }
   };
   // Positions advance between the services' own events, only while something plays.
   let ticker = 0;

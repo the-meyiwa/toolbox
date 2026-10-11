@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Toolbox · Player and Notes preview</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/notes.css"><link rel="stylesheet" href="/css/music.css"><link rel="stylesheet" href="/css/text-actions.css"><style>body{margin:0}html body#notes-preview #viewport-content{height:calc(100dvh - 96px)!important;flex:none!important;padding:0!important;display:flex;flex-direction:column}#checks{position:fixed;bottom:0;left:0;z-index:100;background:var(--surface);color:var(--text);padding:6px;display:flex;flex-wrap:wrap;max-width:100%;gap:8px}#app-header{display:flex;height:60px;align-items:center;padding:0 16px}.header-actions{margin-left:auto;display:flex;gap:8px}</style></head><body id="notes-preview" class="in-tool tool-bare" data-tool-id="notes">
+<header id="app-header"><div class="header-brand-group"><strong>Toolbox</strong></div><div id="header-actions" class="header-actions"><button id="header-search-btn" aria-label="Search tools">Search</button></div></header><div id="viewport-content"></div><div id="checks"><button id="progress">Advance progress</button><button id="theme">Switch theme</button><label><input id="demo" type="checkbox"> Demo writing replies (no sign-in)</label><button id="summon">@assistant</button><span>Local preview · sample music</span><button id="roundtrip" hidden>Verify round trip</button><output id="result"></output></div>
+<script type="module">
+import notes,{mdToHtml,htmlToMd} from '/js/tools/notes.js';
+import {mountMusicDock} from '/js/lib/music/dock.js';
+import {installAssistantShortcut} from '/js/lib/assistant-shortcut.js';
+import {installTextActions} from '/js/lib/text-actions.js';
+const storage=new Map(); Object.defineProperty(window,'localStorage',{value:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)}});
+document.documentElement.dataset.theme='dark';
+localStorage.setItem('toolbox_notes_v1',JSON.stringify([{id:'fixture-note',title:'Project notes',body:'## Project plan\nCodes: anosijfoai-fjpjepi and JAkdkJdpajOnd\n:::toggle Details\nKeep every character intact.\n- [ ] Review the plan\n:::',folder:'quick',updatedAt:Date.now()}]));
+const actualFetch=window.fetch.bind(window);
+window.fetch=async (url,init)=>{
+ if(document.querySelector('#demo').checked && String(url).includes('/api/assistant/v2/chat')) {
+  const request=JSON.parse(init.body);const input=JSON.parse(request.messages.at(-1).content);const p=input.request;
+  let answer;
+  if(/weather|play.*song|send.*email|browse/i.test(p))answer={action:'refuse',message:'I can help with writing and notes here. Ask me to draft, edit, summarize or organize your text.'};
+  else if(/new note|create.*note/i.test(p))answer={action:'create',message:'Here is a new note to review.',title:'Birthday plan',body:'## Birthday plan\n- Choose a thoughtful gift\n- Write a birthday message\n- Check the date in Calendar'};
+  else answer={action:'edit',message:'I organized your note into a clearer plan. Review the draft below.',title:input.sourceNote.title,body:'## Project plan\n1. Review the requirements.\n2. Test the player and Notes Assistant.\n3. Approve the final design.\n\nCodes: anosijfoai-fjpjepi and JAkdkJdpajOnd'};
+  await new Promise(resolve=>setTimeout(resolve,650));
+  return new Response('data: '+JSON.stringify({choices:[{delta:{content:JSON.stringify(answer)},finish_reason:'stop'}]})+'\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}});
+ }
+ return actualFetch(url,init);
+};
+notes.render(document.querySelector('#viewport-content'));installTextActions();installAssistantShortcut();
+const svg='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><rect width="120" height="120" fill="#713ab2"/><rect width="40" height="120" fill="#c14a67"/><rect x="80" width="40" height="120" fill="#447d88"/></svg>';
+let listener;let position=60000;let playing=true;const now=()=>({provider:'fixture',playing,item:{title:'Midnight Bloom',artist:'Artwork-tuned player preview',artwork:'data:image/svg+xml,'+encodeURIComponent(svg)},position,duration:180000});
+const service={setDockHost(){},providers:{},onChange(fn){listener=fn;fn(now())},control:async (act,value)=>{if(act==='seek'){position=value*1000;document.querySelector('#result').textContent='Seeked to '+Math.round(value)+' seconds';}if(act==='pause')playing=false;if(act==='resume')playing=true;if(act==='next')position=0;if(act==='previous')position=0;listener(now())},reset(){playing=false;listener({})}};mountMusicDock(service);
+document.querySelector('#summon').onclick=()=>window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant'));
+document.querySelector('#progress').onclick=()=>{position=Math.min(180000,position+45000);listener(now())};
+document.querySelector('#theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';window.dispatchEvent(new CustomEvent('toolbox:themechange'))};
+document.querySelector('#roundtrip').onclick=()=>{const source='## Heading\n:::toggle Details\nCodes: anosijfoai-fjpjepi and JAkdkJdpajOnd\n- [ ] Task\n:::';const host=document.createElement('div');host.innerHTML=mdToHtml(source);const saved=htmlToMd(host);const second=document.createElement('div');second.innerHTML=mdToHtml(saved);document.querySelector('#result').textContent=second.querySelector('details summary')?.textContent==='Details'&&second.querySelectorAll('code.tb-code-string').length===2&&second.querySelector('li[data-checked="false"]')?'Round trip passed':'Round trip failed';};
+</script></body></html>

@@ -27,9 +27,30 @@ try {
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'k',code:'KeyK',modifiers:2});
   assert.equal(await evaluate('document.querySelector(".nt-assistant-query").dataset.placeholder'),'What can I do for you?');
   assert.equal(await evaluate('document.querySelector(".nt-assistant-tag").closest(".nt-body")!==null'),true);
+  await call('Page.navigate',{url:base+'/tests/fixtures/player-notes-preview.html'});
+  await waitFor('!!document.querySelector(".nt-body details") && !!document.querySelector(".music-dock-bar").style.getPropertyValue("--music-art-0")');
+  await evaluate('document.querySelector(".music-dock-info").click()'); await delay(400);
+  assert.ok(await evaluate('document.querySelector(".music-dock-bar").getBoundingClientRect().height>=61'),'desktop expands down for seeking');
+  await evaluate('const slider=document.querySelector(".music-dock-seek input");slider.value="90";slider.dispatchEvent(new Event("input",{bubbles:true}));slider.dispatchEvent(new Event("change",{bubbles:true}))');
+  await waitFor('document.querySelector("#result").textContent==="Seeked to 90 seconds"');
+  assert.equal(await evaluate('!!document.querySelector(".mu-pop")'),false,'title reveals seeking without opening Music');
+  await delay(5500);
+  assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false,'idle collapses seeking');
+  await evaluate('document.querySelector(".music-dock-info").click();document.querySelector("[aria-label=Title]").dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}))');
+  assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false,'outside pointer collapses seeking');
+  await evaluate('document.querySelector("#demo").checked=true;window.dispatchEvent(new CustomEvent("toolbox:notes-ask-assistant"));window.dispatchEvent(new CustomEvent("toolbox:notes-ask-assistant"))');
+  assert.equal(await evaluate('document.querySelectorAll("[data-note-assistant]").length'),1,'one inline prompt');
+  await evaluate('const q=document.querySelector(".nt-assistant-query");q.textContent="Organize this note";q.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true,cancelable:true}))');
+  await waitFor('!!document.querySelector(".nt-assistant-draft")');
+  assert.equal(await evaluate('!!document.querySelector(".mini-ast")'),false,'reply remains in Notes');
+  await evaluate('[...document.querySelectorAll("[data-note-assistant] button")].find(b=>b.textContent==="Apply to note").click()');
+  assert.match(await evaluate('JSON.parse(localStorage.getItem("toolbox_notes_v1"))[0].body'),/Review the requirements/);
+  assert.doesNotMatch(await evaluate('JSON.parse(localStorage.getItem("toolbox_notes_v1"))[0].body'),/@assistant/);
   for(const width of [320,390,768]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true}); await delay(200);
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,width+'px overflow');
+    await evaluate('document.querySelector(".music-dock-info").click()');
+    assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false,'no seek expansion on phones');
   }
   assert.deepEqual(errors,[]);
   console.log('Notes codes, toggle round trip, inline Assistant, player placement/fill and phone fit passed.');
