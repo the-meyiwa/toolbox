@@ -15,6 +15,10 @@
 const SELECTOR = [
   '.finder-context-menu', '.mini-ast-turn', '.mini-ast-bar', '.mini-ast-fab',
   '.fv-dock', '.fv-info-fab', '.music-dock-bar', '.qs-dropmenu', '.qs-mini', '.qs-ans',
+  // Shared glass that floats over whatever the page shows.
+  '.tb-glass', '.header-dropdown-menu', '.tb-text-popup',
+  '.toolbox-toast', '.tb-update', '.sv-toast', '.nt-toast', '.ml-toast',
+  '.mind-selbar', '.mind-dropdock',
 ].join(',');
 
 const parse = (c) => {
@@ -83,6 +87,8 @@ export function backdropOf(pane) {
 }
 
 function check(pane) {
+  // Closed menus stay in the page: wait until they open.
+  if (pane.checkVisibility && !pane.checkVisibility({ visibilityProperty: true })) return;
   const on = backdropOf(pane);
   if (on && pane.dataset.glassOn !== on) pane.dataset.glassOn = on;
 }
@@ -110,9 +116,13 @@ export function installGlassContrast() {
   window.__toolboxGlassContrast = true;
   adopt(document.body);
   new MutationObserver((records) => {
-    for (const r of records) r.addedNodes.forEach(adopt);
-    if (panes.size) recheck();
-  }).observe(document.body, { childList: true, subtree: true });
+    let opened = false;
+    for (const r of records) {
+      if (r.type === 'childList') r.addedNodes.forEach(adopt);
+      else if (panes.has(r.target)) opened = true;
+    }
+    if (panes.size && (opened || records.some((r) => r.type === 'childList'))) recheck();
+  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
   window.addEventListener('scroll', recheck, { capture: true, passive: true });
   window.addEventListener('resize', recheck, { passive: true });
   window.addEventListener('toolbox:themechange', recheck);

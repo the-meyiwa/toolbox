@@ -182,6 +182,81 @@
 .ab-digit b { display: block; height: 1em; font-weight: inherit; }
 .ab-stat > span { font-size: 14px; color: var(--text-2); }
 
+/* ---------- 3b. What's new: glass over soft colour ----------
+Bright orbs sit behind the cards so the glass has something to frost.
+The cards use the shared recipe (css/glass.css). The orbs never move;
+the cards fade up once, in turn, when the section arrives. */
+.ab-new { position: relative; isolation: isolate; max-width: var(--ab-max); margin: 0 auto; padding: clamp(72px, 11vw, 140px) var(--ab-pad); }
+.ab-new-orbs { position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; pointer-events: none; overflow: clip; }
+.ab-new-orbs i { position: absolute; width: var(--d); aspect-ratio: 1; border-radius: 50%; background: var(--c); opacity: .55; }
+.ab-new-orbs .o1 { --d: clamp(180px, 30vw, 380px); --c: linear-gradient(140deg, #7aa7ff, #4f7cff); left: -4%; top: 18%; }
+.ab-new-orbs .o2 { --d: clamp(140px, 22vw, 280px); --c: linear-gradient(160deg, #e0a3ff, #a855f7); right: 2%; top: 30%; }
+.ab-new-orbs .o3 { --d: clamp(160px, 26vw, 340px); --c: linear-gradient(120deg, #6ee7c8, #14b8a6); left: 30%; top: 54%; }
+.ab-new-orbs .o4 { --d: clamp(120px, 18vw, 240px); --c: linear-gradient(140deg, #ffd08a, #fb923c); right: 12%; top: 74%; }
+.ab-new-orbs .o5 { --d: clamp(100px, 14vw, 180px); --c: linear-gradient(140deg, #ff9fb8, #f43f5e); left: 6%; top: 86%; }
+[data-theme="dark"] .ab-new-orbs i { opacity: .42; }
+.ab-new-head { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; max-width: 900px; margin: 0 auto clamp(36px, 6vw, 64px); }
+.ab-glass {
+background: var(--glass-fill);
+-webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+border: 1px solid var(--glass-stroke);
+box-shadow: var(--glass-edge), var(--glass-shadow);
+}
+.ab-new-hero {
+display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(20px, 4vw, 48px); align-items: center;
+padding: clamp(20px, 3.4vw, 40px); border-radius: 28px;
+}
+.ab-new-copy { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ab-new-tag { align-self: flex-start; padding: 4px 10px; border-radius: 999px; background: var(--glass-hover); font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.ab-new-hero h3 { font-size: clamp(24px, 3vw, 36px); line-height: 1.1; font-weight: 650; letter-spacing: -.025em; text-wrap: balance; }
+.ab-new-copy > p { font-size: 16px; line-height: 1.55; color: var(--text-2); }
+.ab-new-list { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.ab-new-list li { position: relative; padding-left: 18px; font-size: 14.5px; line-height: 1.55; color: var(--text-2); }
+.ab-new-list li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--text); opacity: .55; }
+.ab-new-list kbd { vertical-align: 1px; }
+/* The viewer, drawn: a photo with the glass dock floating on it. */
+.ab-new-art { position: relative; min-height: 260px; border-radius: 20px; overflow: hidden; }
+.ab-new-photo { position: absolute; inset: 0; background: linear-gradient(160deg, #ffd3a8 0%, #ff8fa3 46%, #7c6cf0 100%); }
+.ab-new-photo i { position: absolute; border-radius: 50%; }
+.ab-new-photo i:nth-child(1) { width: 34%; aspect-ratio: 1; right: 14%; top: 14%; background: #fff3d6; opacity: .9; }
+.ab-new-photo i:nth-child(2) { width: 140%; height: 70%; left: -20%; bottom: -38%; background: #3b2d7a; }
+.ab-new-photo i:nth-child(3) { width: 90%; height: 50%; right: -30%; bottom: -26%; background: #5a3fa8; }
+.ab-new-dock {
+position: absolute; left: 50%; bottom: 16px; translate: -50% 0;
+display: flex; gap: 4px; padding: 5px; border-radius: 16px; white-space: nowrap;
+}
+.ab-new-dock span { padding: 7px 11px; border-radius: 11px; font-size: 12.5px; font-weight: 600; color: var(--text); }
+.ab-new-dock span:first-child { background: var(--ink); color: var(--text-inverse); }
+.ab-new-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.6vw, 20px); margin-top: clamp(12px, 1.6vw, 20px); }
+.ab-new-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 22px; border-radius: 22px; }
+.ab-new-card h3 { font-size: 18px; line-height: 1.25; font-weight: 650; letter-spacing: -.012em; }
+.ab-new-wide { grid-column: 1 / -1; }
+.ab-new-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--ink); color: var(--text-inverse); }
+.ab-new-icon svg { width: 20px; height: 20px; }
+/* Arrival: the hero, then the cards in turn. Transform and opacity only. */
+.ab-new-hero, .ab-new-card { opacity: 0; transform: translateY(24px); transition: opacity 600ms ease, transform 900ms cubic-bezier(.32, .72, 0, 1); }
+.ab-new-card { transition-delay: calc(120ms + var(--k, 0) * 60ms); }
+.ab-new.is-in .ab-new-hero, .ab-new.is-in .ab-new-card { opacity: 1; transform: none; }
+@media (max-width: 860px) {
+.ab-new-hero { grid-template-columns: minmax(0, 1fr); }
+.ab-new-art { min-height: 200px; }
+.ab-new-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+.ab-new { padding-left: 16px; padding-right: 16px; }
+.ab-new-grid { grid-template-columns: minmax(0, 1fr); }
+.ab-new-wide { grid-column: auto; }
+.ab-new-hero, .ab-new-card { border-radius: 20px; }
+.ab-new-card { padding: 18px; }
+.ab-new-dock span { padding: 6px 8px; font-size: 12px; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+.ab-glass { background: var(--glass-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+.ab-glass { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 /* ---------- 4. The wall ---------- */
 .ab-wall { position: relative; padding: clamp(80px, 12vw, 160px) 0 clamp(40px, 6vw, 80px); --p: 0; }
 .ab-wall-head, .ab-stack-head { display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; max-width: 900px; margin: 0 auto; padding: 0 var(--ab-pad); }
@@ -396,4 +471,5 @@
   .ab-line { clip-path: none; }
   .ab-flow svg, .ab-mono-ring { stroke-dashoffset: 0; }
   .ab-typing { display: none; }
+  .ab-new-hero, .ab-new-card { opacity: 1; transform: none; }
 }

@@ -1,4 +1,5 @@
-/* "Update Toolbox": a card that waits until it is answered (js/lib/app-update.js). */
+/* "Update Toolbox": a card that waits until it is answered (js/lib/app-update.js).
+   Floating glass, the shared recipe in css/glass.css. */
 .tb-update {
   position: fixed; z-index: 100000;
   left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
@@ -6,18 +7,20 @@
   display: flex; align-items: center; gap: 12px;
   width: max-content; max-width: calc(100vw - 32px);
   padding: 10px 10px 10px 16px;
-  background: var(--ink); color: var(--text-inverse);
-  border-radius: 18px; box-shadow: var(--shadow-3);
+  background: var(--glass-fill); color: var(--text);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-stroke);
+  border-radius: 18px; box-shadow: var(--glass-edge), var(--glass-shadow);
   animation: tb-update-in 420ms cubic-bezier(.32, .72, 0, 1) both;
 }
 .tb-update.is-leaving { animation: tb-update-out 220ms cubic-bezier(.32, .72, 0, 1) forwards; }
 .tb-update-icon { width: 20px; height: 20px; flex-shrink: 0; }
 .tb-update-text { display: flex; flex-direction: column; min-width: 0; line-height: 18px; }
 .tb-update-text strong { font-size: 14px; font-weight: 600; }
-.tb-update-text span { font-size: 13px; opacity: .72; }
+.tb-update-text span { font-size: 13px; color: var(--text-2); }
 .tb-update-go {
   margin-left: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 12px;
-  background: var(--text-inverse); color: var(--ink);
+  background: var(--ink); color: var(--text-inverse);
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .tb-update-go:disabled { opacity: .7; cursor: default; }
@@ -26,7 +29,7 @@
   background: transparent; color: inherit; opacity: .7; cursor: pointer;
 }
 .tb-update-later svg { width: 18px; height: 18px; }
-.tb-update-later:hover, .tb-update-later:focus-visible { opacity: 1; background: color-mix(in srgb, var(--text-inverse) 12%, transparent); }
+.tb-update-later:hover, .tb-update-later:focus-visible { opacity: 1; background: var(--glass-hover); }
 @keyframes tb-update-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes tb-update-out { to { opacity: 0; transform: translateY(12px); } }
 @media (max-width: 768px) {
@@ -34,4 +37,6 @@
   .tb-update { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
   .tb-update-text { flex: 1; }
 }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .tb-update { background: var(--glass-solid); } }
+@media (prefers-reduced-transparency: reduce) { .tb-update { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-reduced-motion: reduce) { .tb-update, .tb-update.is-leaving { animation-duration: 1ms; } }

@@ -215,7 +215,7 @@ export function initScrollNarrative() {
   const io = typeof IntersectionObserver === 'function'
     ? new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) reveal(e.target); }), { rootMargin: '0px 0px -18% 0px', threshold: 0.05 })
     : null;
-  const watched = [scenes.numbers, scenes.wall, scenes.stack, scenes.maker, scenes.finale, ...cards, ...(narrow() ? panels : []), view.querySelector('.ab-day-head')].filter(Boolean);
+  const watched = [scenes.numbers, view.querySelector('.ab-new'), scenes.wall, scenes.stack, scenes.maker, scenes.finale, ...cards, ...(narrow() ? panels : []), view.querySelector('.ab-day-head')].filter(Boolean);
   watched.forEach((el) => (io ? io.observe(el) : reveal(el)));
   // The day's headline words and the stack's headline rise with their section.
   const heads = [...view.querySelectorAll('.ab-wall-head, .ab-stack-head, .ab-day-head')];
