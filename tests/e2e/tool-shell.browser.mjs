@@ -53,12 +53,12 @@ try {
     await evaluate(`import('/js/lib/theme.js').then(m=>m.applyTheme('${theme}'))`);await pause(400);
     await wait(`getComputedStyle(document.querySelector('#cpg-run')).backgroundColor==='${theme==='light'?'rgb(10, 10, 10)':'rgb(250, 250, 250)'}'`);
     assert.equal(await evaluate(`document.querySelector('#cpg-root').classList.contains('cpg-mode-${theme}')`),true,'navbar theme updates editor mode');
-    const colors=await evaluate(`(()=>{const r=getComputedStyle(document.documentElement),b=getComputedStyle(document.querySelector('#cpg-run')),e=getComputedStyle(document.querySelector('.CodeMirror')),t=getComputedStyle(document.querySelector('.pgt'));return{button:b.backgroundColor,buttonText:b.color,editor:e.backgroundColor,terminal:t.backgroundColor,ink:r.getPropertyValue('--ink').trim(),inverse:r.getPropertyValue('--text-inverse').trim(),background:r.getPropertyValue('--bg').trim()}})()`);
+    const colors=await evaluate(`(()=>{const r=getComputedStyle(document.documentElement),b=getComputedStyle(document.querySelector('#cpg-run')),e=getComputedStyle(document.querySelector('.CodeMirror')),t=getComputedStyle(document.querySelector('.pgt'));return{button:b.backgroundColor,buttonText:b.color,editor:e.backgroundColor,terminal:t.backgroundColor,ink:r.getPropertyValue('--ink').trim(),inverse:r.getPropertyValue('--text-inverse').trim(),surface:r.getPropertyValue('--surface').trim()}})()`);
     const rgb = hex => 'rgb('+hex.slice(1).match(/../g).map(v=>parseInt(v,16)).join(', ')+')';
     assert.equal(colors.button,rgb(colors.ink),'Run uses Toolbox ink');
     assert.equal(colors.buttonText,rgb(colors.inverse),'Run keeps inverse contrast');
-    assert.equal(colors.editor,rgb(colors.background),'editor shares Toolbox background');
-    assert.equal(colors.terminal,rgb(colors.background),'terminal shares Toolbox background');
+    assert.equal(colors.editor,rgb(colors.surface),'editor uses Toolbox panel surface');
+    assert.equal(colors.terminal,rgb(colors.surface),'terminal uses Toolbox panel surface');
     await fs.mkdir('.chrome/tool-shell',{recursive:true});
     await fs.writeFile('.chrome/tool-shell/playground-'+theme+'.png',Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64'));
   }
