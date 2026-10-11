@@ -10,7 +10,7 @@
   background: var(--glass-fill); color: var(--text);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 1px solid var(--glass-stroke);
-  border-radius: 18px; box-shadow: var(--glass-edge), var(--glass-shadow);
+  border-radius: var(--radius-ui); box-shadow: var(--glass-edge), var(--glass-shadow);
   animation: tb-update-in 420ms cubic-bezier(.32, .72, 0, 1) both;
 }
 .tb-update.is-leaving { animation: tb-update-out 220ms cubic-bezier(.32, .72, 0, 1) forwards; }
@@ -19,13 +19,13 @@
 .tb-update-text strong { font-size: 14px; font-weight: 600; }
 .tb-update-text span { font-size: 13px; color: var(--text-2); }
 .tb-update-go {
-  margin-left: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 12px;
+  margin-left: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: var(--radius-ui);
   background: var(--ink); color: var(--text-inverse);
   font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .tb-update-go:disabled { opacity: .7; cursor: default; }
 .tb-update-later {
-  display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 12px;
+  display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius-ui);
   background: transparent; color: inherit; opacity: .7; cursor: pointer;
 }
 .tb-update-later svg { width: 18px; height: 18px; }

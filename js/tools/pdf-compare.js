@@ -32,7 +32,7 @@ export default makeFileTool({
         const blob = new Blob([p.image], { type: 'image/png' });
         const u = URL.createObjectURL(blob); urls.push(u);
         files.push({ name: `difference-page-${p.page}.png`, data: blob });
-        html += `<img src="${u}" alt="Differences on page ${p.page}" style="max-width:100%;border:1px solid var(--line);border-radius:8px">`;
+        html += `<img src="${u}" alt="Differences on page ${p.page}" style="max-width:100%;border:1px solid var(--line);border-radius:var(--radius-ui)">`;
       }
     }
     if (!changed.length) html = '<p class="kit-note"><span class="kit-badge is-ok">Identical</span> No differences in text or appearance.</p>';

@@ -317,7 +317,7 @@ export class ConversationIntegrationManager {
     if (msg.role === 'user') {
       // User message
       msgDiv.innerHTML = `
-        <div style="background:var(--black); color:var(--white); padding:12px 18px; border-radius:16px; font-size:0.9rem; line-height:1.5; word-break:break-word;">
+        <div style="background:var(--black); color:var(--white); padding:12px 18px; border-radius:var(--radius-ui); font-size:0.9rem; line-height:1.5; word-break:break-word;">
           ${msg.filePreview ? `<div style="font-size:0.75rem; opacity:0.8; margin-bottom:6px;">${iconLabel('paperclip', msg.filePreview.name)}</div>` : ''}
           ${msg.content}
         </div>
@@ -331,7 +331,7 @@ export class ConversationIntegrationManager {
             <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
           </svg>
         </div>
-        <div style="background:var(--g100); color:var(--black); padding:14px 18px; border-radius:16px; font-size:0.9rem; line-height:1.6; word-break:break-word;">
+        <div style="background:var(--g100); color:var(--black); padding:14px 18px; border-radius:var(--radius-ui); font-size:0.9rem; line-height:1.6; word-break:break-word;">
           <div class="ast-text-body" style="margin-bottom:${msg.toolResults.length ? '8px' : '0'};"></div>
           <div class="ast-tool-results-area"></div>
         </div>

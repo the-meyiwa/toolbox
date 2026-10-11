@@ -57,7 +57,7 @@ function cardHtml(c, key) {
   const tags = (c.fields && c.fields.length ? c.fields : [c.category]).filter(Boolean);
   const hazards = c.hazards || [];
   return `
-    <div class="tool-card" style="background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:18px; display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:14px; min-width:0;">
+    <div class="tool-card" style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:18px; display:flex; flex-direction:column; align-items:stretch; justify-content:space-between; gap:14px; min-width:0;">
       <div>
         <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; gap:10px;">
           <div style="min-width:0;">
@@ -74,12 +74,12 @@ function cardHtml(c, key) {
         ${c.iupac ? `<div title="${escapeHtml(c.iupac)}" style="font-size:0.75rem; color:var(--text-muted); margin-bottom:10px; line-height:1.35; word-break:break-word; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(c.iupac)}</div>` : ''}
 
         ${c.use ? `
-          <div style="font-size:0.78rem; background:var(--bg-subtle); border-left:3px solid var(--accent, #007aff); padding:5px 10px; border-radius:0 6px 6px 0; margin-bottom:10px; color:var(--text); line-height:1.4;">
+          <div style="font-size:0.78rem; background:var(--bg-subtle); border-left:3px solid var(--accent, #007aff); padding:5px 10px; border-radius:0 var(--radius-ui) var(--radius-ui) 0; margin-bottom:10px; color:var(--text); line-height:1.4;">
             ${escapeHtml(c.use)}
           </div>` : ''}
 
         ${c.live ? '' : `
-          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; font-size:0.74rem; background:var(--bg-subtle); padding:10px 12px; border-radius:8px; border:1px solid var(--border);">
+          <div style="display:grid; grid-template-columns:repeat(2, 1fr); gap:6px; font-size:0.74rem; background:var(--bg-subtle); padding:10px 12px; border-radius:var(--radius-ui); border:1px solid var(--border);">
             <div><span style="color:var(--text-muted);">CAS:</span> <span style="font-family:var(--mono); color:var(--text);">${escapeHtml(c.cas || '—')}</span></div>
             <div><span style="color:var(--text-muted);">Density:</span> <span style="color:var(--text);">${fmtDensity(c.density)}</span></div>
             <div><span style="color:var(--text-muted);">Melting:</span> <span style="color:var(--text);">${fmtTemp(c.melt)}</span></div>
@@ -118,9 +118,9 @@ export default {
 
     container.innerHTML = `
       <div class="tool-section" style="max-width:1200px; margin:0 auto;">
-        <div style="background:var(--white); border:1px solid var(--g200); border-radius:12px; padding:16px 20px; margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
+        <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px 20px; margin-bottom:16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;">
           <div style="display:flex; align-items:center; gap:12px;">
-            <div style="width:40px; height:40px; border-radius:10px; background:var(--p50,var(--surface-2)); border:1px solid var(--p200,#bfdbfe); color:var(--p700,var(--text)); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <div style="width:40px; height:40px; border-radius:var(--radius-ui); background:var(--p50,var(--surface-2)); border:1px solid var(--p200,#bfdbfe); color:var(--p700,var(--text)); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
             </div>
             <div>
@@ -143,7 +143,7 @@ export default {
               </button>`).join('')}
           </div>
           <div style="position:relative; width:100%;">
-            <input type="text" id="cd-search" class="tool-input" placeholder="Search by name (e.g. glyphosate), formula (C8H9NO2), CAS number (50-78-2), use or hazard…" style="font-size:0.9rem; width:100%; height:44px; padding-left:40px; border-radius:10px;">
+            <input type="text" id="cd-search" class="tool-input" placeholder="Search by name (e.g. glyphosate), formula (C8H9NO2), CAS number (50-78-2), use or hazard…" style="font-size:0.9rem; width:100%; height:44px; padding-left:40px; border-radius:var(--radius-ui);">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="position:absolute; left:14px; top:13px; color:var(--g400); pointer-events:none;"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
           </div>
           <div id="cd-note" style="font-size:0.78rem; color:var(--text-muted);"></div>
@@ -219,7 +219,7 @@ export default {
       try {
         const calc = calculateMolarMass(query);
         formulaCard = `
-          <div class="tool-card" style="background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:20px; grid-column:1/-1;">
+          <div class="tool-card" style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:20px; grid-column:1/-1;">
             <div style="display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; flex-wrap:wrap; gap:8px;">
               <span style="font-family:var(--mono); font-size:1.4rem; font-weight:700; color:var(--text);">${escapeHtml(query)}</span>
               <span style="font-family:var(--mono); font-size:1.1rem; font-weight:700; color:var(--accent, #007aff);">${calc.molarMass.toFixed(3)} g/mol</span>
@@ -227,7 +227,7 @@ export default {
             <p style="font-size:0.84rem; color:var(--text-muted); margin:0 0 14px;">Not in the offline database. Molar mass calculated from standard atomic weights.</p>
             <div style="display:flex; flex-wrap:wrap; gap:8px;">
               ${calc.composition.map(it => `
-                <span style="font-size:0.78rem; background:var(--bg-subtle); border:1px solid var(--border); padding:4px 10px; border-radius:6px; color:var(--text);">
+                <span style="font-size:0.78rem; background:var(--bg-subtle); border:1px solid var(--border); padding:4px 10px; border-radius:var(--radius-ui); color:var(--text);">
                   <strong>${it.name} (${it.symbol}):</strong> ${it.percent.toFixed(1)}% (${it.count} atom${it.count > 1 ? 's' : ''})
                 </span>`).join('')}
             </div>
@@ -235,7 +235,7 @@ export default {
       } catch { /* not a formula */ }
 
       gridEl.innerHTML = formulaCard || `
-        <div style="grid-column:1/-1; text-align:center; padding:48px 16px; background:var(--bg-card); border:1px dashed var(--border); border-radius:14px;">
+        <div style="grid-column:1/-1; text-align:center; padding:48px 16px; background:var(--bg-card); border:1px dashed var(--border); border-radius:var(--radius-ui);">
           <p style="font-size:0.95rem; font-weight:600; color:var(--text); margin-bottom:4px;">${pubchemResults ? 'PubChem has no compound' : 'No offline compounds'} matching “${escapeHtml(query)}”</p>
           <p style="font-size:0.82rem; color:var(--text-muted); margin:0;">Try a generic name, trade name, formula or CAS number${pubchemResults ? '' : ', or search PubChem below'}.</p>
         </div>`;
@@ -281,7 +281,7 @@ export default {
         const fields = (record.fields || []).map(f => badge(FIELD_LABELS[f] || f, f === 'Toxic & Hazardous' ? 'danger' : 'neutral')).join(' ');
         const ghs = live.ghs;
         overlay.innerHTML = `
-          <div style="background:var(--bg-card, var(--white)); color:var(--text); border:1px solid var(--border); border-radius:16px; width:min(720px, 100%); padding:22px; box-shadow:0 20px 60px rgba(0,0,0,0.25);">
+          <div style="background:var(--bg-card, var(--white)); color:var(--text); border:1px solid var(--border); border-radius:var(--radius-ui); width:min(720px, 100%); padding:22px; box-shadow:0 20px 60px rgba(0,0,0,0.25);">
             <div style="display:flex; justify-content:space-between; gap:12px; align-items:flex-start;">
               <div style="min-width:0;">
                 <h3 style="margin:0; font-size:1.25rem; line-height:1.3;">${escapeHtml(record.name)}</h3>
@@ -304,7 +304,7 @@ export default {
                 ${record.synonyms?.length ? `<div style="grid-column:1/-1;">${propRow('Also known as', escapeHtml(record.synonyms.join(', ')))}</div>` : ''}
                 ${record.inci?.length ? `<div style="grid-column:1/-1;">${propRow('On cosmetic labels (INCI)', escapeHtml(record.inci.join(', ')))}</div>` : ''}
               </div>
-              ${record.cid ? `<img src="${structureImageUrl(record.cid)}" alt="Structure of ${escapeHtml(record.name)}" loading="lazy" style="width:180px; height:180px; object-fit:contain; background:#fff; border:1px solid var(--border); border-radius:10px;" onerror="this.style.display='none'">` : ''}
+              ${record.cid ? `<img src="${structureImageUrl(record.cid)}" alt="Structure of ${escapeHtml(record.name)}" loading="lazy" style="width:180px; height:180px; object-fit:contain; background:#fff; border:1px solid var(--border); border-radius:var(--radius-ui);" onerror="this.style.display='none'">` : ''}
             </div>
 
             ${(record.hazards || []).length ? `
@@ -313,7 +313,7 @@ export default {
 
             ${record.handling ? `
               <h4 style="margin:18px 0 6px; font-size:0.9rem;">Safe handling</h4>
-              <p style="margin:0; font-size:0.85rem; line-height:1.5; background:rgba(220,38,38,0.06); border-left:3px solid var(--danger,#dc2626); padding:8px 12px; border-radius:0 8px 8px 0;">${escapeHtml(record.handling)}</p>` : ''}
+              <p style="margin:0; font-size:0.85rem; line-height:1.5; background:rgba(220,38,38,0.06); border-left:3px solid var(--danger,#dc2626); padding:8px 12px; border-radius:0 var(--radius-ui) var(--radius-ui) 0;">${escapeHtml(record.handling)}</p>` : ''}
 
             <h4 style="margin:18px 0 6px; font-size:0.9rem;">GHS classification (PubChem)</h4>
             <div style="font-size:0.85rem; line-height:1.5;">

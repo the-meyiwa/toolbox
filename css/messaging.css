@@ -97,13 +97,13 @@
 .msx-row.is-cont { margin-top: 2px; }
 .msx-row.is-mine { justify-content: flex-end; }
 .msx-bubble {
-  position: relative; max-width: min(560px, 78%); padding: 8px 12px 6px; border-radius: 16px;
+  position: relative; max-width: min(560px, 78%); padding: 8px 12px 6px; border-radius: var(--radius-ui);
   background: var(--msx-theirs); color: var(--text); font-size: 15px; line-height: 1.42;
   overflow-wrap: anywhere; user-select: text; -webkit-user-select: text;
 }
-.msx-row:not(.is-mine):not(.is-cont) .msx-bubble { border-bottom-left-radius: 6px; }
+.msx-row:not(.is-mine):not(.is-cont) .msx-bubble { border-bottom-left-radius: var(--radius-ui); }
 .msx-row.is-mine .msx-bubble { background: var(--msx-mine); color: var(--msx-mine-text); }
-.msx-row.is-mine:not(.is-cont) .msx-bubble { border-bottom-right-radius: 6px; border-bottom-left-radius: 16px; }
+.msx-row.is-mine:not(.is-cont) .msx-bubble { border-bottom-right-radius: var(--radius-ui); border-bottom-left-radius: var(--radius-ui); }
 .msx-text { white-space: pre-wrap; }
 .msx-from { display: flex; align-items: center; gap: 5px; margin-bottom: 2px; color: var(--text-3); font-size: 12px; font-weight: 600; }
 .msx-from svg { width: 12px; height: 12px; }
@@ -117,7 +117,7 @@
   background: var(--msx-ai); color: #fff;
 }
 .msx-ai-avatar svg { width: 15px; height: 15px; }
-.msx-row.is-assistant .msx-bubble { background: var(--msx-ai-soft); border: 1px solid color-mix(in srgb, var(--msx-ai) 22%, transparent); border-bottom-left-radius: 6px; }
+.msx-row.is-assistant .msx-bubble { background: var(--msx-ai-soft); border: 1px solid color-mix(in srgb, var(--msx-ai) 22%, transparent); border-bottom-left-radius: var(--radius-ui); }
 .msx-row.is-assistant .msx-from { color: var(--msx-ai); }
 .msx-row.is-pending .msx-bubble { padding-bottom: 10px; }
 
@@ -131,19 +131,19 @@
 .msx-entity {
   display: inline; padding: 0; margin: 0; border: 0; background: none; color: var(--msx-link); font: inherit;
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; text-align: inherit;
-  user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; border-radius: 4px;
+  user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; border-radius: var(--radius-ui);
 }
 .msx-entity:hover { text-decoration-thickness: 2px; }
 .msx-entity:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .msx-row.is-mine .msx-entity { color: inherit; }
-.msx-mention { color: var(--msx-ai); font-weight: 600; border-radius: 5px; background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
+.msx-mention { color: var(--msx-ai); font-weight: 600; border-radius: var(--radius-ui); background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
 .msx-row.is-mine .msx-mention { color: var(--msx-ai-on-mine); background: color-mix(in srgb, var(--msx-ai-on-mine) 18%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai-on-mine) 18%, transparent); }
 
 /* link preview cards */
 .msx-preview:empty { display: none; }
 .msx-preview { margin: 8px -4px 2px; }
 .msx-card {
-  display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: var(--surface); color: var(--text);
+  display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-ui); background: var(--surface); color: var(--text);
   text-decoration: none; border: 1px solid var(--line); transition: transform var(--dur-1), box-shadow var(--dur-2);
 }
 .msx-card:hover { box-shadow: var(--shadow-2); }
@@ -152,7 +152,7 @@
 .msx-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .msx-card-text { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px 10px; min-width: 0; }
 .msx-card-text small { display: flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 12px; text-transform: lowercase; }
-.msx-card-text small img { border-radius: 3px; }
+.msx-card-text small img { border-radius: var(--radius-ui); }
 .msx-card-text strong { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .msx-card-text > span { color: var(--text-2); font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
@@ -163,7 +163,7 @@
 .msx-file > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .msx-file strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msx-file small { font-size: 12px; opacity: .7; }
-.msx-file-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 10px; background: var(--tint); }
+.msx-file-icon { display: inline-grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: var(--radius-ui); background: var(--tint); }
 .msx-row.is-mine .msx-file-icon { background: color-mix(in srgb, var(--msx-mine-text) 14%, transparent); }
 .msx-file.is-loading { opacity: .55; pointer-events: none; }
 
@@ -174,7 +174,7 @@
 .msx-poll-opts { display: flex; flex-direction: column; gap: 6px; }
 .msx-poll-opts button {
   position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 9px 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 12px;
+  padding: 9px 12px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: var(--radius-ui);
   background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; transition: transform var(--dur-1);
 }
 .msx-poll-opts button:active { transform: scale(.98); }
@@ -194,7 +194,7 @@
 
 /* empty and typing */
 .msx-empty { margin: auto; max-width: 380px; padding: 32px 20px; text-align: center; color: var(--text-2); animation: msx-rise var(--dur-4) var(--ease-spring); }
-.msx-empty > span { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--surface-2); color: var(--text); margin-bottom: 12px; }
+.msx-empty > span { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text); margin-bottom: 12px; }
 .msx-empty > span svg { width: 26px; height: 26px; }
 .msx-empty h3 { margin: 0 0 6px; color: var(--text); font-size: 19px; }
 .msx-empty p { margin: 0; font-size: 14px; line-height: 1.5; }
@@ -223,7 +223,7 @@
 .msx-compose.is-asking textarea:focus { border-color: color-mix(in srgb, var(--msx-ai) 60%, var(--line-control)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--msx-ai) 16%, transparent); }
 /* The visible text: same box, same font, behind the transparent text box. */
 .msx-mirror { position: absolute; inset: 0; z-index: 0; margin: 0; overflow: hidden; color: var(--text); pointer-events: none; }
-.msx-mention-live { color: var(--msx-ai); border-radius: 5px; background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
+.msx-mention-live { color: var(--msx-ai); border-radius: var(--radius-ui); background: color-mix(in srgb, var(--msx-ai) 14%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--msx-ai) 14%, transparent); }
 .msx-plus, .msx-send {
   display: inline-grid; place-items: center; width: 40px; height: 40px; flex: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
   transition: transform var(--dur-1) var(--ease-spring), background var(--dur-1), opacity var(--dur-1);
@@ -237,12 +237,12 @@
 .msx-compose-extra[hidden] { display: none; }
 .msx-suggest {
   display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--msx-ai) 30%, transparent);
-  border-radius: 14px; background: var(--msx-ai-soft); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
+  border-radius: var(--radius-ui); background: var(--msx-ai-soft); color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer;
 }
 .msx-suggest > svg { color: var(--msx-ai); width: 16px; height: 16px; flex: none; }
 .msx-suggest span { flex: 1; }
 .msx-suggest strong { color: var(--msx-ai); }
-.msx-suggest kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-strong); color: var(--text-3); font: 11px var(--font-sans); }
+.msx-suggest kbd { padding: 1px 6px; border-radius: var(--radius-ui); border: 1px solid var(--line-strong); color: var(--text-3); font: 11px var(--font-sans); }
 .msx-compose-card { position: relative; display: flex; align-items: flex-start; gap: 6px; }
 .msx-compose-card .msx-card { flex: 1; flex-direction: row; min-width: 0; }
 .msx-compose-card .msx-card-img { width: 88px; aspect-ratio: 1; max-height: none; flex: none; }
@@ -278,7 +278,7 @@
 /* ---------------- gate ---------------- */
 
 .msx-gate { max-width: 420px; margin: 12vh auto 0; padding: 24px; text-align: center; animation: msx-rise var(--dur-4) var(--ease-spring); }
-.msx-gate-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; margin-bottom: 14px; border-radius: 20px; background: var(--surface-2); font-size: 26px; font-weight: 700; }
+.msx-gate-icon { display: inline-grid; place-items: center; width: 64px; height: 64px; margin-bottom: 14px; border-radius: var(--radius-ui); background: var(--surface-2); font-size: 26px; font-weight: 700; }
 .msx-gate h2 { margin: 0 0 8px; font-size: 22px; }
 .msx-gate p { margin: 0 0 18px; color: var(--text-2); line-height: 1.5; }
 
@@ -311,9 +311,9 @@
 
 /* Code in messages: a block with its language and Copy, or inline code. Colours follow the bubble's
    own text colour, so code reads the same on your dark bubbles and on theirs. */
-.msx-code { margin: 4px 0; min-width: min(280px, 60vw); border-radius: 12px; overflow: hidden; background: color-mix(in srgb, currentColor 7%, transparent); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); white-space: normal; }
+.msx-code { margin: 4px 0; min-width: min(280px, 60vw); border-radius: var(--radius-ui); overflow: hidden; background: color-mix(in srgb, currentColor 7%, transparent); border: 1px solid color-mix(in srgb, currentColor 14%, transparent); white-space: normal; }
 .msx-code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; font-size: 11.5px; font-weight: 500; opacity: .8; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
-.msx-code-copy { border: 0; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; font-size: 11.5px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.msx-code-copy { border: 0; background: color-mix(in srgb, currentColor 10%, transparent); color: inherit; font: inherit; font-size: 11.5px; padding: 3px 10px; border-radius: var(--radius-ui); cursor: pointer; }
 .msx-code-copy:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .msx-code-copy.is-done { background: color-mix(in srgb, currentColor 22%, transparent); }
 .msx-code pre { margin: 0; padding: 10px 12px 12px; overflow-x: auto; font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: 12.5px; line-height: 1.5; white-space: pre; tab-size: 2; }
@@ -321,4 +321,4 @@
 .msx-code .tok-k { font-weight: 650; }
 .msx-code .tok-s { opacity: .78; }
 .msx-code .tok-c { opacity: .55; font-style: italic; }
-.msx-inline-code { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: .9em; padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, currentColor 10%, transparent); }
+.msx-inline-code { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: .9em; padding: 1px 5px; border-radius: var(--radius-ui); background: color-mix(in srgb, currentColor 10%, transparent); }

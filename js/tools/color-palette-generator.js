@@ -6,7 +6,7 @@ export default {
       <div class="tool-controls" style="justify-content:center; margin-bottom:24px;">
         <button class="btn btn-primary" id="pal-generate" style="font-size:0.9rem; padding:0 24px; height:44px;">Generate palette</button>
       </div>
-      <div id="pal-container" style="display:flex; height:240px; border:1px solid var(--g200); border-radius:4px; overflow:hidden; width:100%;">
+      <div id="pal-container" style="display:flex; height:240px; border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden; width:100%;">
       </div>
       <div style="text-align:center; margin-top:16px; color:var(--g500); font-size:0.8rem;">
         Click a colour to copy its hex · press <kbd>Space</kbd> for a new palette

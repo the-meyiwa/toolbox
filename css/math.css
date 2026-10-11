@@ -143,7 +143,7 @@ details.mx-card > summary::-webkit-details-marker { display: none; }
 
 /* ---------- empty state ---------- */
 .mx-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-3); padding: var(--space-10) var(--space-5); border: 1px dashed var(--line-strong); border-radius: var(--radius-lg); }
-.mx-empty-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--surface-2); color: var(--text-2); }
+.mx-empty-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text-2); }
 .mx-empty-mark svg { width: 20px; height: 20px; }
 .mx-empty h4 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .mx-empty p { margin: 0; max-width: 460px; font-size: 13.5px; line-height: 1.55; color: var(--text-2); }
@@ -156,11 +156,11 @@ details.mx-card > summary::-webkit-details-marker { display: none; }
 .mx-plot-3d .mx-plot-canvas { height: 340px; }
 .mx-plot-tools { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .mx-plot-btn {
-  width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px;
+  width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--radius-ui);
   background: var(--surface); border: 1px solid var(--line-strong); color: var(--text-2); font: 600 15px/1 var(--font-sans);
 }
 .mx-plot-btn:hover { color: var(--text); background: var(--surface-2); }
-.mx-plot-readout { position: absolute; left: 8px; top: 8px; padding: 3px 7px; border-radius: 6px; background: var(--surface); color: var(--text-2); font: 11px/1.3 var(--font-mono); pointer-events: none; max-width: calc(100% - 120px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mx-plot-readout { position: absolute; left: 8px; top: 8px; padding: 3px 7px; border-radius: var(--radius-ui); background: var(--surface); color: var(--text-2); font: 11px/1.3 var(--font-mono); pointer-events: none; max-width: calc(100% - 120px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mx-plot-readout:empty { display: none; }
 .mx-plot-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px; border-top: 1px solid var(--line); font: 12px/1.3 var(--font-mono); color: var(--text-2); }
 .mx-plot-legend:empty { display: none; }

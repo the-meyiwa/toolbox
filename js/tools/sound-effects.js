@@ -18,7 +18,7 @@ export default {
     container.innerHTML = `
       <div class="tool-section" style="max-width:1200px; margin:0 auto;">
         <!-- Top Controls Bar -->
-        <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:16px 20px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
+        <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px 20px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
           <div>
             <h2 style="margin:0 0 4px; font-size:1.15rem; font-weight:700;">Sound Effects & Audio Foley</h2>
             <div style="font-size:0.8rem; color:var(--g600);">Search and play millions of real audio clips online.</div>
@@ -176,9 +176,9 @@ export default {
       sfxGrid.innerHTML = items.map((s) => {
         const isFav = favorites.some(f => f.id === s.id);
         return `
-          <div class="sfx-card" data-id="${s.id}" style="background:var(--white); border:1px solid var(--g200); border-radius:10px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition:background-color 0.15s cubic-bezier(0.16,1,0.3,1), border-color 0.15s cubic-bezier(0.16,1,0.3,1), color 0.15s cubic-bezier(0.16,1,0.3,1), box-shadow 0.15s cubic-bezier(0.16,1,0.3,1), opacity 0.15s cubic-bezier(0.16,1,0.3,1), transform 0.15s cubic-bezier(0.16,1,0.3,1);" title="Click to play ${s.name.replace(/"/g, '&quot;')}">
+          <div class="sfx-card" data-id="${s.id}" style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:10px 14px; display:flex; justify-content:space-between; align-items:center; cursor:pointer; transition:background-color 0.15s cubic-bezier(0.16,1,0.3,1), border-color 0.15s cubic-bezier(0.16,1,0.3,1), color 0.15s cubic-bezier(0.16,1,0.3,1), box-shadow 0.15s cubic-bezier(0.16,1,0.3,1), opacity 0.15s cubic-bezier(0.16,1,0.3,1), transform 0.15s cubic-bezier(0.16,1,0.3,1);" title="Click to play ${s.name.replace(/"/g, '&quot;')}">
             <div style="display:flex; align-items:center; gap:10px; overflow:hidden;">
-              ${s.artworkUrl ? `<img src="${s.artworkUrl}" style="width:30px; height:30px; border-radius:4px; object-fit:cover;">` : ''}
+              ${s.artworkUrl ? `<img src="${s.artworkUrl}" style="width:30px; height:30px; border-radius:var(--radius-ui); object-fit:cover;">` : ''}
               <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-right:8px;">
                 <div style="font-weight:600; font-size:0.84rem; color:var(--black); overflow:hidden; text-overflow:ellipsis;">
                   ${s.name}

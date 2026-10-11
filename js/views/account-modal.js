@@ -159,7 +159,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
         </div>
         <form id="set-pwd-form" style="display:flex; flex-direction:column; gap:10px;">
           <div style="position:relative;">
-            <input type="password" id="new-pwd-input" class="tool-input" placeholder="New password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:8px;">
+            <input type="password" id="new-pwd-input" class="tool-input" placeholder="New password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
             <button type="button" class="pwd-toggle-btn" data-target="new-pwd-input" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:var(--g500); display:flex; align-items:center;">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon-open">
                 <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -180,15 +180,15 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
               <span id="new-pwd-strength-label" style="font-size:0.72rem; font-weight:600; color:var(--g500);">Weak</span>
             </div>
             <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; height:4px;">
-              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
+              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="new-pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
             </div>
           </div>
 
           <div style="position:relative;">
-            <input type="password" id="new-pwd-confirm-input" class="tool-input" placeholder="Confirm new password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:8px;">
+            <input type="password" id="new-pwd-confirm-input" class="tool-input" placeholder="Confirm new password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
             <button type="button" class="pwd-toggle-btn" data-target="new-pwd-confirm-input" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:var(--g500); display:flex; align-items:center;">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon-open">
                 <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -243,7 +243,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
           </svg>
         </a>
 
-        <div style="background:var(--white); border:1px solid var(--g200); border-radius:8px; padding:10px 12px; font-size:0.78rem; color:var(--g600); line-height:1.4; margin-bottom:12px; text-align:left;">
+        <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:10px 12px; font-size:0.78rem; color:var(--g600); line-height:1.4; margin-bottom:12px; text-align:left;">
           Click the confirmation link in that email to activate your account. You will be signed in automatically upon verification.
         </div>
 
@@ -283,7 +283,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
             Display Name
           </label>
           <div style="display:flex; gap:8px;">
-            <input type="text" id="acc-display-name-input" class="tool-input" placeholder="Enter your display name..." value="${escapeHtml(user.displayName || user.user_metadata?.display_name || '')}" style="flex:1; height:34px; padding:0 10px; font-size:0.84rem; border-radius:8px;">
+            <input type="text" id="acc-display-name-input" class="tool-input" placeholder="Enter your display name..." value="${escapeHtml(user.displayName || user.user_metadata?.display_name || '')}" style="flex:1; height:34px; padding:0 10px; font-size:0.84rem; border-radius:var(--radius-ui);">
             <button type="button" class="btn btn-primary btn-sm" id="btn-acc-save-name" style="padding:0 12px; height:34px; font-size:0.78rem; font-weight:600;">Save</button>
           </div>
           <div id="acc-name-status" style="font-size:0.72rem; color:var(--g600); margin-top:3px;">Custom name shown across Toolbox tools and conversations.</div>
@@ -328,7 +328,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
           Enter the email address associated with your account and we will send you a recovery link.
         </div>
         <form id="reset-form" style="display:flex; flex-direction:column; gap:12px;">
-          <input type="email" id="reset-email-input" class="tool-input" placeholder="Enter your email..." required style="width:100%; padding:10px 12px; font-size:0.88rem; border-radius:8px;">
+          <input type="email" id="reset-email-input" class="tool-input" placeholder="Enter your email..." required style="width:100%; padding:10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
           
           <button type="submit" class="btn btn-primary btn-sm" id="btn-reset-submit" style="width:100%; padding:10px; font-weight:600; font-size:0.9rem;">
             Send Reset Link
@@ -353,7 +353,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
       </div>
 
       <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
-        <button type="button" class="btn btn-secondary btn-sm btn-oauth" id="btn-oauth-google" data-provider="google" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:8px; cursor:pointer;">
+        <button type="button" class="btn btn-secondary btn-sm btn-oauth" id="btn-oauth-google" data-provider="google" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:var(--radius-ui); cursor:pointer;">
           <svg viewBox="0 0 24 24" width="16" height="16" style="flex-shrink:0;">
             <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.7l3.1-3.1C17.3 1.8 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.9C6.2 7.4 8.9 5 12 5z"/>
             <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.8z"/>
@@ -363,7 +363,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
           <span>Continue with Google</span>
         </button>
 
-        <button type="button" class="btn btn-secondary btn-sm btn-oauth" id="btn-oauth-github" data-provider="github" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:8px; cursor:pointer;">
+        <button type="button" class="btn btn-secondary btn-sm btn-oauth" id="btn-oauth-github" data-provider="github" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:var(--radius-ui); cursor:pointer;">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="flex-shrink:0;">
             <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"></path>
           </svg>
@@ -371,7 +371,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
         </button>
 
         ${(!isSignUp && isPasskeySupported()) ? `
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-passkey" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:8px; cursor:pointer;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-passkey" style="width:100%; padding:9px 12px; font-weight:600; font-size:0.86rem; display:flex; align-items:center; justify-content:center; gap:10px; border:1px solid var(--g300); background:var(--white); color:var(--black); border-radius:var(--radius-ui); cursor:pointer;">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -388,10 +388,10 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
       </div>
 
       <form id="auth-form" style="display:flex; flex-direction:column; gap:10px;">
-        <input type="email" id="auth-email-input" class="tool-input" placeholder="Enter your email..." required autocomplete="username webauthn" style="width:100%; padding:10px 12px; font-size:0.88rem; border-radius:8px;">
+        <input type="email" id="auth-email-input" class="tool-input" placeholder="Enter your email..." required autocomplete="username webauthn" style="width:100%; padding:10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
         
         <div style="position:relative;">
-          <input type="password" id="auth-pwd-input" class="tool-input" placeholder="Enter your password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:8px;">
+          <input type="password" id="auth-pwd-input" class="tool-input" placeholder="Enter your password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
           <button type="button" class="pwd-toggle-btn" data-target="auth-pwd-input" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:var(--g500); display:flex; align-items:center;">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon-open">
               <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -413,15 +413,15 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
               <span id="pwd-strength-label" style="font-size:0.72rem; font-weight:600; color:var(--g500);">Weak</span>
             </div>
             <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; height:4px;">
-              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
-              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:2px; height:100%; transition:background 0.2s ease;"></div>
+              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
+              <div class="pwd-meter-bar" style="background:var(--g200); border-radius:var(--radius-ui); height:100%; transition:background 0.2s ease;"></div>
             </div>
           </div>
 
           <div style="position:relative;">
-            <input type="password" id="auth-pwd-confirm-input" class="tool-input" placeholder="Confirm your password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:8px;">
+            <input type="password" id="auth-pwd-confirm-input" class="tool-input" placeholder="Confirm your password..." required minlength="6" style="width:100%; padding:10px 36px 10px 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
             <button type="button" class="pwd-toggle-btn" data-target="auth-pwd-confirm-input" aria-label="Show password" style="position:absolute; right:8px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:var(--g500); display:flex; align-items:center;">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="eye-icon-open">
                 <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"></path>
@@ -465,12 +465,12 @@ function renderModalContent() {
   const quota = QuotaManager.getQuotaSummary();
 
   modalEl.innerHTML = `
-    <div class="settings-modal-window" style="max-width:560px; border-radius:18px;">
+    <div class="settings-modal-window" style="max-width:560px; border-radius:var(--radius-ui);">
       <div class="sheet-drag-handle" aria-hidden="true"></div>
       
       <div class="settings-modal-header" style="padding-bottom:12px; border-bottom:1px solid var(--g200); display:flex; align-items:center; justify-content:space-between;">
         <div class="settings-title-wrap" style="display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
-          <div class="settings-title-icon" style="background:var(--black); color:var(--white); width:36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+          <div class="settings-title-icon" style="background:var(--black); color:var(--white); width:36px; height:36px; border-radius:var(--radius-ui); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
@@ -485,7 +485,7 @@ function renderModalContent() {
             </p>
           </div>
         </div>
-        <button type="button" class="settings-modal-close" id="close-account-modal" aria-label="Close" style="background:none; border:none; cursor:pointer; color:var(--text-muted); padding:6px; border-radius:6px; flex-shrink:0;">
+        <button type="button" class="settings-modal-close" id="close-account-modal" aria-label="Close" style="background:none; border:none; cursor:pointer; color:var(--text-muted); padding:6px; border-radius:var(--radius-ui); flex-shrink:0;">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -496,16 +496,16 @@ function renderModalContent() {
       <div class="settings-modal-body" style="padding:20px; display:flex; flex-direction:column; gap:18px; max-height:calc(85vh - 80px); overflow-y:auto;">
         
         <!-- USER AUTH CARD -->
-        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:14px; padding:16px;">
+        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px;">
           ${renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmail)}
         </div>
 
         ${user ? `
         <!-- PASSKEYS & BIOMETRICS -->
-        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:14px; padding:16px;">
+        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <div style="display:flex; align-items:center; gap:8px;">
-              <div style="width:24px; height:24px; border-radius:6px; background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center;">
+              <div style="width:24px; height:24px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center;">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
                   <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
@@ -532,7 +532,7 @@ function renderModalContent() {
         </div>
 
         <!-- QUOTA & RATE LIMITS SUMMARY -->
-        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:14px; padding:14px;">
+        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px;">
           <div style="font-size:0.82rem; font-weight:700; color:var(--black); margin-bottom:8px; display:flex; justify-content:space-between;">
             <span>Account Quotas &amp; Limits</span>
             <span style="color:var(--success);">Active</span>
@@ -1147,13 +1147,13 @@ function renderModalContent() {
       const list = getRegisteredPasskeys(user);
       if (list.length === 0) {
         passkeysContainer.innerHTML = `
-          <div style="font-size:0.78rem; color:var(--g500); padding:10px 12px; background:var(--white); border:1px dashed var(--g300); border-radius:8px; text-align:center;">
+          <div style="font-size:0.78rem; color:var(--g500); padding:10px 12px; background:var(--white); border:1px dashed var(--g300); border-radius:var(--radius-ui); text-align:center;">
             No passkeys enrolled on this device. Click "+ Add Passkey" to register Touch ID / Face ID.
           </div>
         `;
       } else {
         passkeysContainer.innerHTML = list.map(pk => `
-          <div class="passkey-item-card" data-id="${pk.id}" style="padding:10px 12px; background:var(--white); border:1px solid var(--g200); border-radius:8px; display:flex; flex-direction:column; gap:8px;">
+          <div class="passkey-item-card" data-id="${pk.id}" style="padding:10px 12px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div style="display:flex; align-items:center; gap:10px;">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--g700); flex-shrink:0;">
@@ -1166,7 +1166,7 @@ function renderModalContent() {
                   <div style="font-size:0.7rem; color:var(--g500);">Registered ${new Date(pk.createdAt).toLocaleDateString()}</div>
                 </div>
               </div>
-              <button type="button" class="btn-remove-passkey" data-id="${pk.id}" aria-label="Delete passkey" style="background:none; border:none; padding:4px; cursor:pointer; color:var(--g500); border-radius:4px; display:flex; align-items:center;">
+              <button type="button" class="btn-remove-passkey" data-id="${pk.id}" aria-label="Delete passkey" style="background:none; border:none; padding:4px; cursor:pointer; color:var(--g500); border-radius:var(--radius-ui); display:flex; align-items:center;">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="3 6 5 6 21 6"></polyline>
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -1179,7 +1179,7 @@ function renderModalContent() {
                 Enter account password to delete this passkey:
               </p>
               <form class="passkey-del-form" onsubmit="return false;" style="display:flex; gap:6px; margin:0;">
-                <input type="password" class="tool-input passkey-del-pwd" id="pwd-del-${pk.id}" data-id="${pk.id}" placeholder="Account password..." style="flex:1; padding:6px 10px; font-size:0.8rem; border-radius:6px;">
+                <input type="password" class="tool-input passkey-del-pwd" id="pwd-del-${pk.id}" data-id="${pk.id}" placeholder="Account password..." style="flex:1; padding:6px 10px; font-size:0.8rem; border-radius:var(--radius-ui);">
                 <button type="button" class="btn btn-primary btn-sm btn-confirm-del-pk" data-id="${pk.id}" style="background:var(--danger); border-color:var(--danger); color:var(--surface); font-size:0.75rem; padding:6px 12px; font-weight:600;">
                   Delete
                 </button>

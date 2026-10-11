@@ -71,7 +71,7 @@ export default {
     let currentMode = 'article'; // 'article' | 'source' | 'security'
 
     container.innerHTML = `
-      <div class="browser-app-wrapper" style="display:flex; flex-direction:column; max-width:1200px; margin:0 auto; font-family:var(--sans); border:1px solid var(--border); border-radius:18px; overflow:hidden; background:var(--bg-card); box-shadow:0 12px 36px rgba(0,0,0,0.06);">
+      <div class="browser-app-wrapper" style="display:flex; flex-direction:column; max-width:1200px; margin:0 auto; font-family:var(--sans); border:1px solid var(--border); border-radius:var(--radius-ui); overflow:hidden; background:var(--bg-card); box-shadow:0 12px 36px rgba(0,0,0,0.06);">
         
         <!-- BROWSER WINDOW CHROME & TAB BAR -->
         <div class="browser-chrome" style="background:var(--bg-subtle); border-bottom:1px solid var(--border); padding:8px 12px 0; display:flex; flex-direction:column; gap:8px;">
@@ -88,7 +88,7 @@ export default {
             <div id="brw-tabs-container" style="display:flex; align-items:center; gap:4px; flex:1; overflow-x:auto; padding-bottom:1px;"></div>
 
             <!-- New Tab Button -->
-            <button type="button" id="brw-new-tab-btn" class="btn btn-secondary btn-sm" title="New Tab" style="padding:4px 8px; font-size:0.75rem; border-radius:6px; display:inline-flex; align-items:center;">
+            <button type="button" id="brw-new-tab-btn" class="btn btn-secondary btn-sm" title="New Tab" style="padding:4px 8px; font-size:0.75rem; border-radius:var(--radius-ui); display:inline-flex; align-items:center;">
               ${ICONS.plus}
             </button>
           </div>
@@ -96,14 +96,14 @@ export default {
           <!-- ADDRESS BAR & CONTROLS ROW -->
           <div style="display:flex; align-items:center; gap:8px; padding-bottom:8px;">
             <div style="display:flex; align-items:center; gap:4px;">
-              <button type="button" id="brw-btn-back" class="btn btn-secondary btn-sm" title="Back" style="padding:6px 8px; border-radius:8px;">${ICONS.back}</button>
-              <button type="button" id="brw-btn-forward" class="btn btn-secondary btn-sm" title="Forward" style="padding:6px 8px; border-radius:8px;">${ICONS.forward}</button>
-              <button type="button" id="brw-btn-reload" class="btn btn-secondary btn-sm" title="Reload" style="padding:6px 8px; border-radius:8px;">${ICONS.reload}</button>
-              <button type="button" id="brw-btn-home" class="btn btn-secondary btn-sm" title="Home" style="padding:6px 8px; border-radius:8px;">${ICONS.home}</button>
+              <button type="button" id="brw-btn-back" class="btn btn-secondary btn-sm" title="Back" style="padding:6px 8px; border-radius:var(--radius-ui);">${ICONS.back}</button>
+              <button type="button" id="brw-btn-forward" class="btn btn-secondary btn-sm" title="Forward" style="padding:6px 8px; border-radius:var(--radius-ui);">${ICONS.forward}</button>
+              <button type="button" id="brw-btn-reload" class="btn btn-secondary btn-sm" title="Reload" style="padding:6px 8px; border-radius:var(--radius-ui);">${ICONS.reload}</button>
+              <button type="button" id="brw-btn-home" class="btn btn-secondary btn-sm" title="Home" style="padding:6px 8px; border-radius:var(--radius-ui);">${ICONS.home}</button>
             </div>
 
             <!-- URL Input Bar -->
-            <div class="brw-address-box" style="flex:1; display:flex; align-items:center; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:2px 10px; position:relative; box-shadow:0 1px 4px rgba(0,0,0,0.02);">
+            <div class="brw-address-box" style="flex:1; display:flex; align-items:center; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:2px 10px; position:relative; box-shadow:0 1px 4px rgba(0,0,0,0.02);">
               <span style="color:var(--success); margin-right:8px; display:flex; align-items:center;" title="Secure Connection">${ICONS.lock}</span>
               <input type="text" id="brw-url-input" class="tool-input" placeholder="Search with DuckDuckGo or enter web address…" style="flex:1; border:none; background:transparent; padding:6px 0; font-size:0.84rem; font-family:var(--mono); color:var(--text); outline:none;">
               <button type="button" id="brw-go-btn" class="btn btn-primary btn-sm" style="font-size:0.75rem; padding:3px 10px; margin-left:6px;">Go</button>
@@ -132,7 +132,7 @@ export default {
               ${ICONS.bookmark} Bookmarks:
             </span>
             ${BOOKMARKS.map(b => `
-              <button type="button" class="brw-bmark-btn" data-url="${b.url}" style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:6px; font-size:0.74rem; padding:2px 8px; color:var(--text); cursor:pointer; white-space:nowrap; transition:background 0.1s ease;">
+              <button type="button" class="brw-bmark-btn" data-url="${b.url}" style="background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:var(--radius-ui); font-size:0.74rem; padding:2px 8px; color:var(--text); cursor:pointer; white-space:nowrap; transition:background 0.1s ease;">
                 ${b.name}
               </button>
             `).join('')}
@@ -199,7 +199,7 @@ export default {
       tabsContainer.innerHTML = tabs.map(t => {
         const isActive = t.id === activeTabId;
         return `
-          <div class="brw-tab ${isActive ? 'active' : ''}" data-tab-id="${t.id}" style="display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:8px 8px 0 0; background:${isActive ? 'var(--bg-card)' : 'transparent'}; border:1px solid ${isActive ? 'var(--border)' : 'transparent'}; border-bottom:${isActive ? '1px solid var(--bg-card)' : 'none'}; cursor:pointer; max-width:180px; min-width:110px; font-size:0.78rem; font-weight:${isActive ? '700' : '500'}; color:${isActive ? 'var(--text)' : 'var(--text-secondary)'};">
+          <div class="brw-tab ${isActive ? 'active' : ''}" data-tab-id="${t.id}" style="display:flex; align-items:center; gap:8px; padding:6px 12px; border-radius:var(--radius-ui) var(--radius-ui) 0 0; background:${isActive ? 'var(--bg-card)' : 'transparent'}; border:1px solid ${isActive ? 'var(--border)' : 'transparent'}; border-bottom:${isActive ? '1px solid var(--bg-card)' : 'none'}; cursor:pointer; max-width:180px; min-width:110px; font-size:0.78rem; font-weight:${isActive ? '700' : '500'}; color:${isActive ? 'var(--text)' : 'var(--text-secondary)'};">
             <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;">${escapeHtml(t.title || 'New Tab')}</span>
             ${tabs.length > 1 ? `
               <button type="button" class="brw-tab-close" data-close-tab="${t.id}" style="background:none; border:none; padding:0; cursor:pointer; color:var(--text-muted); display:flex; align-items:center;">
@@ -363,7 +363,7 @@ export default {
             <strong style="font-size:0.85rem; font-family:var(--mono); color:var(--text);">Raw Source Inspector</strong>
             <span style="font-size:0.75rem; color:var(--text-muted); font-family:var(--mono);">${tab.sourceHtml ? (tab.sourceHtml.length + ' bytes') : 'Empty'}</span>
           </div>
-          <pre class="tool-output" style="margin:0; padding:16px; font-family:var(--mono); font-size:0.82rem; line-height:1.55; max-height:560px; overflow:auto; white-space:pre-wrap; border-radius:10px;">${escapeHtml(tab.sourceHtml || 'No source content captured.')}</pre>
+          <pre class="tool-output" style="margin:0; padding:16px; font-family:var(--mono); font-size:0.82rem; line-height:1.55; max-height:560px; overflow:auto; white-space:pre-wrap; border-radius:var(--radius-ui);">${escapeHtml(tab.sourceHtml || 'No source content captured.')}</pre>
         `;
         return;
       }
@@ -386,8 +386,8 @@ export default {
             </div>
 
             ${c.thumbnail ? `
-              <div style="float:right; margin:0 0 18px 24px; padding:6px; border:1px solid var(--border); border-radius:12px; background:var(--bg-subtle);">
-                <img src="${c.thumbnail}" alt="${escapeHtml(c.title)}" style="max-width:240px; border-radius:8px; display:block;">
+              <div style="float:right; margin:0 0 18px 24px; padding:6px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle);">
+                <img src="${c.thumbnail}" alt="${escapeHtml(c.title)}" style="max-width:240px; border-radius:var(--radius-ui); display:block;">
               </div>
             ` : ''}
 
@@ -411,7 +411,7 @@ export default {
               <h3 style="font-size:1rem; font-weight:700; margin-bottom:12px; color:var(--text);">Related Topics & Discoveries</h3>
               <div style="display:flex; flex-direction:column; gap:8px;">
                 ${c.related.filter(r => r.Text).map(r => `
-                  <div class="brw-search-card" style="padding:10px 14px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; font-size:0.86rem;">
+                  <div class="brw-search-card" style="padding:10px 14px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); font-size:0.86rem;">
                     <a href="${r.FirstURL || '#'}" class="brw-link" data-navigate="${r.FirstURL}" style="font-weight:600; color:var(--text); text-decoration:none;">${escapeHtml(r.Text)}</a>
                   </div>
                 `).join('')}
@@ -421,8 +421,8 @@ export default {
         `;
       } else if (c.type === 'cors-sandbox') {
         pageContent.innerHTML = `
-          <div style="max-width:680px; margin:40px auto; text-align:center; padding:36px 24px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:16px;">
-            <div style="width:48px; height:48px; border-radius:12px; background:var(--bg-card); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--text);">
+          <div style="max-width:680px; margin:40px auto; text-align:center; padding:36px 24px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui);">
+            <div style="width:48px; height:48px; border-radius:var(--radius-ui); background:var(--bg-card); border:1px solid var(--border); display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--text);">
               ${ICONS.shield}
             </div>
             <h2 style="margin:0 0 10px; font-size:1.3rem; font-weight:700; color:var(--text);">${escapeHtml(c.hostname)}</h2>
@@ -463,7 +463,7 @@ export default {
 
     function renderErrorState(url, errMessage) {
       pageContent.innerHTML = `
-        <div style="max-width:600px; margin:40px auto; text-align:center; padding:32px 20px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:14px;">
+        <div style="max-width:600px; margin:40px auto; text-align:center; padding:32px 20px; background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui);">
           <h2 style="margin:0 0 8px; font-size:1.25rem; font-weight:700; color:var(--danger);">Unable to Load Webpage</h2>
           <p style="font-size:0.86rem; color:var(--text-secondary); margin-bottom:18px;">${escapeHtml(errMessage)}</p>
           <div style="display:flex; justify-content:center; gap:10px;">

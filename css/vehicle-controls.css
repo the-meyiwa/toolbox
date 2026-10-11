@@ -45,7 +45,7 @@
 @keyframes vc-pulse { 50% { stroke-opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .vc-ctl.is-hinted .vc-hit { animation: none; } }
 
-.vc-detail { min-height: 64px; padding: 12px 14px; border-radius: var(--radius-md, 12px); background: var(--surface-2, #f2f2f0); color: var(--text); font-size: 13.5px; line-height: 1.5; }
+.vc-detail { min-height: 64px; padding: 12px 14px; border-radius: var(--radius-md, var(--radius-ui)); background: var(--surface-2, #f2f2f0); color: var(--text); font-size: 13.5px; line-height: 1.5; }
 .vc-detail p { margin: 0; }
 .vc-detail p + p { margin-top: 6px; }
 .vc-hint, .vc-note, .vc-d-trim, .vc-d-note { color: var(--text-2); font-size: 12.5px; }

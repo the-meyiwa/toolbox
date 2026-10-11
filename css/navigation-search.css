@@ -29,7 +29,7 @@
 .pal .pal-text strong { font: 550 14px var(--font-sans); }
 .pal-result { position: relative; }
 .pal-result.has-play .pal-row { padding-right: 54px; }
-.pal-play { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.pal-play { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text); cursor: pointer; }
 .pal-play:hover { background: var(--tint); }
 .pal-play:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pal .pal-text em { font: 400 12px/1.5 var(--font-sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

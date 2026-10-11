@@ -40,7 +40,7 @@ export default {
           overflow: auto;
           max-height: 600px;
           border: 1px solid var(--g200);
-          border-radius: 12px;
+          border-radius: var(--radius-ui);
           position: relative;
         }
         .sheet-table {
@@ -97,7 +97,7 @@ export default {
           height: 24px;
           background: var(--white);
           border: 1px solid var(--g200);
-          border-radius: 4px;
+          border-radius: var(--radius-ui);
           display: none;
           align-items: center;
           justify-content: center;
@@ -113,7 +113,7 @@ export default {
           position: absolute;
           background: var(--white);
           border: 1px solid var(--g200);
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           box-shadow: 0 4px 16px rgba(0,0,0,0.1);
           z-index: 100;
           display: none;
@@ -161,7 +161,7 @@ export default {
         .stmt-modal-box {
           background: var(--white);
           border: 1px solid var(--g200);
-          border-radius: 16px;
+          border-radius: var(--radius-ui);
           box-shadow: var(--shadow-lg);
           width: min(540px, 100%);
           max-height: 90vh;
@@ -218,7 +218,7 @@ export default {
               <label class="tool-label" for="stmt-raw-text" style="margin-bottom:4px;">Or Paste Statement Text</label>
               <textarea id="stmt-raw-text" class="tool-textarea" rows="5" placeholder="Date, Description, Amount&#10;2026-03-01, Monthly Salary, 450000&#10;2026-03-02, Groceries, -28500" style="width:100%; font-family:var(--mono); font-size:0.8rem;"></textarea>
             </div>
-            <div id="stmt-preview-area" style="font-size:0.8rem; padding:8px 12px; background:var(--g50); border:1px solid var(--g200); border-radius:8px; display:none;"></div>
+            <div id="stmt-preview-area" style="font-size:0.8rem; padding:8px 12px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); display:none;"></div>
           </div>
           <div class="stmt-modal-footer">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-cancel-stmt">Cancel</button>

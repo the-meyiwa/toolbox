@@ -39,7 +39,7 @@ export default {
           </div>
 
           <!-- File Table -->
-          <div style="border:1px solid var(--g200); border-radius:10px; overflow:hidden; background:var(--white);">
+          <div style="border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden; background:var(--white);">
             <table class="calc-table" style="margin:0;">
               <thead>
                 <tr>
@@ -55,12 +55,12 @@ export default {
         </div>
 
         <!-- File Preview Modal/Box -->
-        <div id="decomp-preview-box" style="display:none; margin-top:16px; padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:10px;">
+        <div id="decomp-preview-box" style="display:none; margin-top:16px; padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
             <strong id="decomp-prev-name" style="font-size:0.88rem;"></strong>
             <button type="button" id="decomp-prev-close" style="background:none; border:none; color:var(--g500); cursor:pointer; font-size:1.1rem;">&times;</button>
           </div>
-          <div id="decomp-prev-content" style="max-height:260px; overflow:auto; font-family:var(--mono); font-size:0.82rem; white-space:pre-wrap; background:var(--white); padding:10px; border-radius:6px; border:1px solid var(--g150);"></div>
+          <div id="decomp-prev-content" style="max-height:260px; overflow:auto; font-family:var(--mono); font-size:0.82rem; white-space:pre-wrap; background:var(--white); padding:10px; border-radius:var(--radius-ui); border:1px solid var(--g150);"></div>
         </div>
       </div>
     `;

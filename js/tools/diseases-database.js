@@ -28,7 +28,7 @@ export default {
       </div>
 
       <!-- Search & Filters -->
-      <div style="background:var(--white, var(--surface)); border:1px solid var(--g200, var(--line)); border-radius:16px; padding:16px; box-shadow:0 2px 8px rgba(0,0,0,.04); margin-bottom:20px;">
+      <div style="background:var(--white, var(--surface)); border:1px solid var(--g200, var(--line)); border-radius:var(--radius-ui); padding:16px; box-shadow:0 2px 8px rgba(0,0,0,.04); margin-bottom:20px;">
         <div style="position:relative; margin-bottom:14px;">
           <input
             type="search"
@@ -80,7 +80,7 @@ export default {
 
     if (items.length === 0) {
       resultsContainer.innerHTML = `
-        <div style="padding:48px 20px; text-align:center; background:var(--white, var(--surface)); border:1px solid var(--g200, var(--line)); border-radius:16px; color:var(--g500, var(--text-2));">
+        <div style="padding:48px 20px; text-align:center; background:var(--white, var(--surface)); border:1px solid var(--g200, var(--line)); border-radius:var(--radius-ui); color:var(--g500, var(--text-2));">
           <div style="font-size:1.1rem; font-weight:700; color:var(--text, var(--text)); margin-bottom:6px;">No matching conditions found</div>
           <div style="font-size:0.86rem;">Try searching for symptoms like "cough", "headache", or broad categories like "cardiovascular".</div>
         </div>
@@ -93,7 +93,7 @@ export default {
     for (const d of items) {
       const card = document.createElement('div');
       card.className = 'tool-card';
-      card.style.cssText = 'padding:0; border:1px solid var(--border); border-radius:14px; background:var(--bg-card); overflow:hidden; display:flex; flex-direction:column;';
+      card.style.cssText = 'padding:0; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); overflow:hidden; display:flex; flex-direction:column;';
 
       // Header
       const cardHeader = document.createElement('div');
@@ -108,7 +108,7 @@ export default {
 
       const icdBadge = document.createElement('span');
       icdBadge.textContent = `ICD-11: ${d.icd11}`;
-      icdBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:6px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); font-family:var(--mono); font-weight:600;';
+      icdBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:var(--radius-ui); border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); font-family:var(--mono); font-weight:600;';
 
       headLeft.appendChild(nameText);
       headLeft.appendChild(icdBadge);
@@ -156,7 +156,7 @@ export default {
 
         if (d.symptoms && d.symptoms.length) {
           const sympDiv = document.createElement('div');
-          sympDiv.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:12px 14px;';
+          sympDiv.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:12px 14px;';
           sympDiv.innerHTML = `
             <span style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:6px;">Key Symptoms</span>
             <ul style="margin:0 0 0 16px; padding:0; color:var(--text); font-size:0.84rem; line-height:1.45;">
@@ -168,7 +168,7 @@ export default {
 
         if (d.diagnosticCriteria || (d.management && d.management.length)) {
           const diagDiv = document.createElement('div');
-          diagDiv.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; padding:12px 14px;';
+          diagDiv.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:12px 14px;';
           diagDiv.innerHTML = `
             <span style="font-size:0.72rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; display:block; margin-bottom:6px;">Diagnosis & Management</span>
             ${d.diagnosticCriteria ? `<p style="margin:0 0 6px; font-size:0.84rem; color:var(--text); line-height:1.4;">${escapeHtml(d.diagnosticCriteria)}</p>` : ''}

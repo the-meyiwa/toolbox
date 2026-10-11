@@ -28,8 +28,8 @@ export default {
     const user = getCurrentUser();
     if (user) {
       container.innerHTML = `
-        <div class="tool-section" style="max-width:540px; margin:48px auto; text-align:center; padding:36px 24px; background:var(--white); border:1px solid var(--border); border-radius:16px;">
-          <div style="width:52px; height:52px; border-radius:12px; background:var(--g100); display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--black);">
+        <div class="tool-section" style="max-width:540px; margin:48px auto; text-align:center; padding:36px 24px; background:var(--white); border:1px solid var(--border); border-radius:var(--radius-ui);">
+          <div style="width:52px; height:52px; border-radius:var(--radius-ui); background:var(--g100); display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--black);">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
           </div>
           <h2 style="font-size:1.2rem; font-weight:700; margin-bottom:8px; color:var(--black);">Files Synchronized</h2>
@@ -59,7 +59,7 @@ export default {
       <div class="tool-section" style="max-width:920px; margin:0 auto;">
         
         <!-- Header Banner -->
-        <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:18px 22px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
+        <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px 22px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
           <div>
             <h2 style="margin:0 0 4px; font-size:1.2rem; font-weight:700; display:flex; align-items:center; gap:8px;">
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--black);">
@@ -89,7 +89,7 @@ export default {
             <div style="display:flex; flex-direction:column; gap:14px;">
               
               <!-- Drop target -->
-              <div id="p2p-dropzone" style="border:2px dashed var(--g300); border-radius:14px; padding:36px 20px; text-align:center; background:var(--white); cursor:pointer; transition:background-color 0.15s cubic-bezier(0.16,1,0.3,1), border-color 0.15s cubic-bezier(0.16,1,0.3,1), color 0.15s cubic-bezier(0.16,1,0.3,1), box-shadow 0.15s cubic-bezier(0.16,1,0.3,1), opacity 0.15s cubic-bezier(0.16,1,0.3,1), transform 0.15s cubic-bezier(0.16,1,0.3,1);">
+              <div id="p2p-dropzone" style="border:2px dashed var(--g300); border-radius:var(--radius-ui); padding:36px 20px; text-align:center; background:var(--white); cursor:pointer; transition:background-color 0.15s cubic-bezier(0.16,1,0.3,1), border-color 0.15s cubic-bezier(0.16,1,0.3,1), color 0.15s cubic-bezier(0.16,1,0.3,1), box-shadow 0.15s cubic-bezier(0.16,1,0.3,1), opacity 0.15s cubic-bezier(0.16,1,0.3,1), transform 0.15s cubic-bezier(0.16,1,0.3,1);">
                 <input type="file" id="p2p-file-input" multiple style="display:none;">
                 <div style="width:48px; height:48px; border-radius:50%; background:var(--g100); display:flex; align-items:center; justify-content:center; margin:0 auto 12px; color:var(--black);">
                   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -99,9 +99,9 @@ export default {
               </div>
 
               <!-- Selected File Card (Hidden initially) -->
-              <div id="p2p-file-card" style="display:none; background:var(--white); border:1px solid var(--g200); border-radius:12px; padding:14px 18px; align-items:center; justify-content:space-between;">
+              <div id="p2p-file-card" style="display:none; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px 18px; align-items:center; justify-content:space-between;">
                 <div style="display:flex; align-items:center; gap:12px; overflow:hidden;">
-                  <div id="p2p-file-thumb" style="width:40px; height:40px; border-radius:8px; background:var(--g100); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.75rem; color:var(--g700); flex-shrink:0;">FILE</div>
+                  <div id="p2p-file-thumb" style="width:40px; height:40px; border-radius:var(--radius-ui); background:var(--g100); display:flex; align-items:center; justify-content:center; font-weight:700; font-size:0.75rem; color:var(--g700); flex-shrink:0;">FILE</div>
                   <div style="overflow:hidden;">
                     <div id="p2p-file-name" style="font-weight:600; font-size:0.88rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">filename.png</div>
                     <div id="p2p-file-size" style="font-size:0.75rem; color:var(--g500); font-family:var(--mono);">0 KB</div>
@@ -114,12 +114,12 @@ export default {
               </div>
 
               <!-- Transfer Progress Bar (Hidden initially) -->
-              <div id="p2p-progress-wrap" style="display:none; background:var(--white); border:1px solid var(--g200); border-radius:12px; padding:16px; flex-direction:column; gap:8px;">
+              <div id="p2p-progress-wrap" style="display:none; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px; flex-direction:column; gap:8px;">
                 <div style="display:flex; justify-content:space-between; font-size:0.82rem; font-weight:600;">
                   <span id="p2p-progress-label">Sending to phone...</span>
                   <span id="p2p-progress-pct" style="font-family:var(--mono);">0%</span>
                 </div>
-                <div style="width:100%; height:8px; background:var(--g100); border-radius:4px; overflow:hidden;">
+                <div style="width:100%; height:8px; background:var(--g100); border-radius:var(--radius-ui); overflow:hidden;">
                   <div id="p2p-progress-bar" style="width:0%; height:100%; background:var(--black); transition:width 0.1s ease;"></div>
                 </div>
                 <div id="p2p-progress-speed" style="font-size:0.72rem; color:var(--g500); font-family:var(--mono); text-align:right;">Connecting...</div>
@@ -128,19 +128,19 @@ export default {
             </div>
 
             <!-- Right: QR Code & Pairing PIN -->
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:22px; display:flex; flex-direction:column; align-items:center; text-align:center; justify-content:center;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:22px; display:flex; flex-direction:column; align-items:center; text-align:center; justify-content:center;">
               <div style="font-weight:700; font-size:0.95rem; margin-bottom:4px;">Scan with your Phone Camera</div>
               <div style="font-size:0.78rem; color:var(--g500); margin-bottom:14px;">Instant connection — no app download required</div>
 
               <!-- QR Code Canvas -->
-              <div style="background:var(--surface); padding:10px; border:1px solid var(--g200); border-radius:12px; margin-bottom:14px; display:flex; align-items:center; justify-content:center; min-height:190px; min-width:190px;">
+              <div style="background:var(--surface); padding:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); margin-bottom:14px; display:flex; align-items:center; justify-content:center; min-height:190px; min-width:190px;">
                 <canvas id="p2p-qr-canvas" style="display:block;"></canvas>
               </div>
 
               <!-- 6-Digit PIN & Link Copy -->
               <div style="display:flex; align-items:center; gap:8px; margin-bottom:10px;">
                 <span style="font-size:0.78rem; color:var(--g500);">or enter Room Code:</span>
-                <span id="p2p-room-code-badge" style="font-family:var(--mono); font-size:1.05rem; font-weight:700; letter-spacing:0.12em; background:var(--g100); padding:3px 8px; border-radius:6px; border:1px solid var(--g300);">${roomCode}</span>
+                <span id="p2p-room-code-badge" style="font-family:var(--mono); font-size:1.05rem; font-weight:700; letter-spacing:0.12em; background:var(--g100); padding:3px 8px; border-radius:var(--radius-ui); border:1px solid var(--g300);">${roomCode}</span>
               </div>
 
               <button type="button" class="btn btn-secondary btn-sm" id="p2p-copy-link-btn" style="font-size:0.76rem;">
@@ -158,7 +158,7 @@ export default {
 
         <!-- RECEIVER VIEW -->
         <div id="p2p-receive-view" style="display:${mode === 'receive' ? 'block' : 'none'};">
-          <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:28px 20px; text-align:center; max-width:540px; margin:0 auto;">
+          <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:28px 20px; text-align:center; max-width:540px; margin:0 auto;">
             
             <div style="width:56px; height:56px; border-radius:50%; background:var(--g100); display:flex; align-items:center; justify-content:center; margin:0 auto 16px; color:var(--black);">
               <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -174,7 +174,7 @@ export default {
             </div>
 
             <!-- Receiver Status / File Incoming -->
-            <div id="p2p-incoming-card" style="display:none; background:var(--g50); border:1px solid var(--g200); border-radius:12px; padding:18px; margin-bottom:16px; text-align:left;">
+            <div id="p2p-incoming-card" style="display:none; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px; margin-bottom:16px; text-align:left;">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                 <div>
                   <div id="p2p-rx-name" style="font-weight:700; font-size:0.92rem;">file.pdf</div>
@@ -187,7 +187,7 @@ export default {
               </div>
 
               <!-- Progress bar -->
-              <div id="p2p-rx-progress-wrap" style="width:100%; height:6px; background:var(--g200); border-radius:3px; overflow:hidden;">
+              <div id="p2p-rx-progress-wrap" style="width:100%; height:6px; background:var(--g200); border-radius:var(--radius-ui); overflow:hidden;">
                 <div id="p2p-rx-bar" style="width:0%; height:100%; background:var(--black); transition:width 0.1s ease;"></div>
               </div>
             </div>

@@ -18,7 +18,7 @@ export default {
 
     container.innerHTML = `
       <div class="tool-section">
-        <div style="text-align:center; padding:24px 16px; background:var(--white); border:1px solid var(--g200); border-radius:18px; box-shadow:0 6px 24px rgba(0,0,0,0.03);">
+        <div style="text-align:center; padding:24px 16px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); box-shadow:0 6px 24px rgba(0,0,0,0.03);">
           
           <!-- Animated Speaker Icon / Water Droplets -->
           <div style="position:relative; width:120px; height:120px; margin:0 auto 16px; display:flex; align-items:center; justify-content:center; background:var(--g50); border-radius:50%; border:3px solid var(--g200);" id="sc-circle">
@@ -35,7 +35,7 @@ export default {
           </p>
 
           <!-- Instructions Notice -->
-          <div style="background:var(--g50); border:1px solid var(--g200); border-radius:12px; padding:12px 16px; max-width:480px; margin:0 auto 20px; text-align:left; font-size:0.8rem; line-height:1.5;">
+          <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:12px 16px; max-width:480px; margin:0 auto 20px; text-align:left; font-size:0.8rem; line-height:1.5;">
             <strong>How to use:</strong>
             <ol style="margin:6px 0 0; padding-left:20px; color:var(--g700);">
               <li>Turn your device's volume to <strong>maximum (100%)</strong>.</li>
@@ -53,7 +53,7 @@ export default {
           </div>
 
           <!-- Custom Frequency Slider (Hidden by default) -->
-          <div id="sc-custom-controls" style="display:none; max-width:400px; margin:0 auto 20px; padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:12px;">
+          <div id="sc-custom-controls" style="display:none; max-width:400px; margin:0 auto 20px; padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui);">
             <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.82rem; font-weight:600;">
               <span>Frequency:</span>
               <span id="sc-freq-val" style="font-family:var(--mono); color:var(--text);">165 Hz</span>

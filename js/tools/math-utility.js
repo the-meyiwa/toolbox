@@ -256,7 +256,7 @@ export default {
         <!-- 3. TAB: COLLATZ & SEQUENCES -->
         <div class="math-pane" id="pane-collatz" style="display:none; flex-direction:column; gap:20px;">
           <!-- Mathematical Sequence Engine (50+ Sequences) -->
-          <div style="padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
+          <div style="padding:16px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <div>
                 <span style="font-weight:700; font-size:1rem; color:var(--text);">Mathematical Sequence Suite (50+ Deterministic Sequences)</span>
@@ -304,7 +304,7 @@ export default {
               </div>
 
               <div style="display:flex; gap:8px;">
-                <button type="button" id="seq-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:8px; border:none; cursor:pointer; flex:1;">
+                <button type="button" id="seq-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:var(--radius-ui); border:none; cursor:pointer; flex:1;">
                   Calculate
                 </button>
               </div>
@@ -315,7 +315,7 @@ export default {
           </div>
 
           <!-- Collatz Card -->
-          <div style="padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
+          <div style="padding:16px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
               <div>
                 <span style="font-weight:700; font-size:1rem; color:var(--text);">Collatz (3n + 1) Trajectory Explorer</span>
@@ -331,7 +331,7 @@ export default {
                 <label class="tool-label" style="font-size:0.75rem; font-weight:700; margin-bottom:4px; display:block;">Starting Positive Integer (n)</label>
                 <input type="number" id="collatz-input" class="tool-input" value="27" min="1" max="100000000" style="width:100%; font-size:0.9rem; padding:6px 10px; font-family:var(--mono, monospace);">
               </div>
-              <button type="button" id="collatz-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:8px; border:none; cursor:pointer;">
+              <button type="button" id="collatz-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:var(--radius-ui); border:none; cursor:pointer;">
                 Compute Trajectory
               </button>
             </div>
@@ -341,14 +341,14 @@ export default {
           </div>
 
           <!-- Legacy Fibonacci Card (Retained for quick inspection) -->
-          <div style="padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
+          <div style="padding:16px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
             <span style="font-weight:700; font-size:1rem; color:var(--text);">Quick Fibonacci Sequence Generator</span>
             <div style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
               <div style="flex:1; min-width:180px;">
                 <label class="tool-label" style="font-size:0.75rem; font-weight:700; margin-bottom:4px; display:block;">Sequence Length (count)</label>
                 <input type="number" id="fib-input" class="tool-input" value="15" min="1" max="100" style="width:100%; font-size:0.9rem; padding:6px 10px; font-family:var(--mono, monospace);">
               </div>
-              <button type="button" id="fib-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:8px; border:none; cursor:pointer;">
+              <button type="button" id="fib-run-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 16px; border-radius:var(--radius-ui); border:none; cursor:pointer;">
                 Generate Fibonacci
               </button>
             </div>
@@ -359,7 +359,7 @@ export default {
         <div class="math-pane" id="pane-tables" style="display:none; flex-direction:column; gap:20px;">
           <div class="math-split-grid">
             <!-- Four-Figure Table Lookup Card -->
-            <div style="padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
+            <div style="padding:16px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
               <div>
                 <span style="font-weight:700; font-size:1rem; color:var(--text);">Four-Figure Mathematical Tables</span>
                 <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Traditional 4-figure table lookup with direct comparison against full machine precision</div>
@@ -387,7 +387,7 @@ export default {
                 <input type="number" step="any" id="table-input" class="tool-input" value="3.456" style="width:100%; font-size:0.9rem; padding:6px 10px; font-family:var(--mono, monospace);">
               </div>
 
-              <button type="button" id="table-lookup-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 14px; border-radius:8px; border:none; cursor:pointer;">
+              <button type="button" id="table-lookup-btn" class="tool-btn" style="background:var(--black); color:var(--white); font-weight:700; font-size:0.85rem; padding:7px 14px; border-radius:var(--radius-ui); border:none; cursor:pointer;">
                 Lookup Table & Compare
               </button>
 
@@ -395,7 +395,7 @@ export default {
             </div>
 
             <!-- Mathematical Constants Directory -->
-            <div style="padding:16px; border:1px solid var(--border); border-radius:12px; background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
+            <div style="padding:16px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 2px 8px rgba(0,0,0,0.02); display:flex; flex-direction:column; gap:12px;">
               <div>
                 <span style="font-weight:700; font-size:1rem; color:var(--text);">Fundamental Mathematical Constants</span>
                 <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">Universal constants with precision classifications, domains, and values</div>
@@ -403,7 +403,7 @@ export default {
 
               <div style="display:flex; flex-direction:column; gap:8px; max-height:420px; overflow-y:auto; padding-right:4px;">
                 ${MATHEMATICAL_CONSTANTS.map(c => `
-                  <div style="padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                  <div style="padding:10px 12px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
                     <div>
                       <div style="display:flex; align-items:baseline; gap:8px;">
                         <span style="font-family:var(--mono, monospace); font-weight:700; font-size:1.1rem; color:var(--text);">${escapeHtml(c.symbol)}</span>
@@ -751,12 +751,12 @@ export default {
           const nVal = seqN.value;
           const res = calculateSequenceTerm(sId, nVal);
           seqZone.innerHTML = `
-            <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
+            <div style="padding:14px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                 <span style="font-weight:700; font-size:0.95rem; color:var(--text);">${escapeHtml(res.sequenceName)} &bull; Term a(${res.termIndex})</span>
                 <span class="math-proof-badge math-badge-proven">BigInt Exact</span>
               </div>
-              <div style="display:flex; align-items:center; gap:8px; background:var(--bg-card); padding:10px 12px; border-radius:6px; border:1px solid var(--border);">
+              <div style="display:flex; align-items:center; gap:8px; background:var(--bg-card); padding:10px 12px; border-radius:var(--radius-ui); border:1px solid var(--border);">
                 <div style="font-family:var(--mono, monospace); font-size:1.15rem; font-weight:700; color:var(--text); word-break:break-all; flex:1;">
                   ${escapeHtml(res.formatted)}
                 </div>
@@ -767,7 +767,7 @@ export default {
               <div style="display:flex; flex-direction:column; gap:4px; font-size:0.78rem; color:var(--text-secondary); margin-top:2px;">
                 <div><strong>Recurrence:</strong> <code>${escapeHtml(res.recurrence)}</code></div>
                 <div><strong>Definition:</strong> ${escapeHtml(res.definition)}</div>
-                ${res.properties && res.properties.length > 0 ? `<div><strong>Properties:</strong> ${res.properties.map(p => `<span style="display:inline-block; padding:1px 6px; border-radius:4px; background:var(--border); font-size:0.7rem; margin-right:4px;">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
+                ${res.properties && res.properties.length > 0 ? `<div><strong>Properties:</strong> ${res.properties.map(p => `<span style="display:inline-block; padding:1px 6px; border-radius:var(--radius-ui); background:var(--border); font-size:0.7rem; margin-right:4px;">${escapeHtml(p)}</span>`).join('')}</div>` : ''}
               </div>
             </div>
           `;
@@ -793,12 +793,12 @@ export default {
           const pathD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
 
           seqZone.innerHTML = `
-            <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
+            <div style="padding:14px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center;">
                 <span style="font-weight:700; font-size:0.95rem; color:var(--text);">${escapeHtml(res.sequenceName)} (${res.from} to ${res.to})</span>
                 <span style="font-size:0.75rem; color:var(--text-muted); font-family:var(--mono, monospace);">${res.count} terms</span>
               </div>
-              <div style="border:1px solid var(--border); border-radius:6px; background:var(--bg-card); padding:8px;">
+              <div style="border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); padding:8px;">
                 <svg viewBox="0 0 ${w} ${h}" style="width:100%; height:auto; display:block;">
                   <line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${h - pad.bottom}" stroke="var(--border)" stroke-width="1" />
                   <line x1="${pad.left}" y1="${h - pad.bottom}" x2="${w - pad.right}" y2="${h - pad.bottom}" stroke="var(--border)" stroke-width="1" />
@@ -809,7 +809,7 @@ export default {
                 </svg>
               </div>
               <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; font-family:var(--mono, monospace); font-size:0.82rem;">
-                ${res.terms.map(t => `<span style="padding:3px 8px; border-radius:6px; background:var(--bg-card); border:1px solid var(--border); flex-shrink:0;">a(${t.n}) = <strong>${escapeHtml(t.formatted)}</strong></span>`).join('')}
+                ${res.terms.map(t => `<span style="padding:3px 8px; border-radius:var(--radius-ui); background:var(--bg-card); border:1px solid var(--border); flex-shrink:0;">a(${t.n}) = <strong>${escapeHtml(t.formatted)}</strong></span>`).join('')}
               </div>
             </div>
           `;
@@ -817,7 +817,7 @@ export default {
           const sId2 = seqCompareSelect.value;
           const res = compareSequences(sId, sId2, 15);
           seqZone.innerHTML = `
-            <div style="padding:14px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
+            <div style="padding:14px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); display:flex; flex-direction:column; gap:8px;">
               <span style="font-weight:700; font-size:0.95rem; color:var(--text);">Comparison: ${escapeHtml(res.sequenceA.name)} vs ${escapeHtml(res.sequenceB.name)}</span>
               <div style="overflow-x:auto;">
                 <table style="width:100%; border-collapse:collapse; font-size:0.8rem; font-family:var(--mono, monospace);">
@@ -878,30 +878,30 @@ export default {
         collatzZone.innerHTML = `
           <div style="display:flex; flex-direction:column; gap:10px;">
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(100px, 1fr)); gap:8px;">
-              <div style="padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); text-align:center;">
+              <div style="padding:8px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); text-align:center;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Input</div>
                 <div style="font-family:var(--mono, monospace); font-weight:700; font-size:1rem; margin-top:2px; color:var(--text);">${res.input}</div>
               </div>
-              <div style="padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); text-align:center;">
+              <div style="padding:8px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); text-align:center;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Steps to 1</div>
                 <div style="font-family:var(--mono, monospace); font-weight:700; font-size:1rem; margin-top:2px; color:var(--text);">${res.steps}</div>
               </div>
-              <div style="padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); text-align:center;">
+              <div style="padding:8px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); text-align:center;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Peak Excursion</div>
                 <div style="font-family:var(--mono, monospace); font-weight:700; font-size:1rem; margin-top:2px; color:var(--text);">${res.maximum_value}</div>
               </div>
-              <div style="padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); text-align:center;">
+              <div style="padding:8px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); text-align:center;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Peak Step</div>
                 <div style="font-family:var(--mono, monospace); font-weight:700; font-size:1rem; margin-top:2px; color:var(--text);">${res.peakStep}</div>
               </div>
-              <div style="padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); text-align:center;">
+              <div style="padding:8px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); text-align:center;">
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Reached 1</div>
                 <div style="font-family:var(--mono, monospace); font-weight:700; font-size:1rem; margin-top:2px; color:var(--text);">${res.reached_one ? 'Yes' : 'No'}</div>
               </div>
             </div>
 
             <!-- SVG Trajectory Plot -->
-            <div style="border:1px solid var(--border); border-radius:8px; background:var(--bg-subtle); padding:8px;">
+            <div style="border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle); padding:8px;">
               <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:var(--text-muted); margin-bottom:4px; font-weight:600;">
                 <span>Trajectory Shape (Peak: ${res.maximum_value} at step ${res.peakStep})</span>
                 <span>${res.steps} steps</span>
@@ -920,14 +920,14 @@ export default {
             <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); margin-top:4px;">Sequence Track (${res.sequence.length} terms):</div>
             <div style="display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; font-family:var(--mono, monospace); font-size:0.85rem; align-items:center;">
               ${res.sequence.map((num, i) => `
-                <span style="padding:3px 8px; border-radius:6px; background:${num === res.maximum_value ? 'var(--black)' : 'var(--bg-card)'}; color:${num === res.maximum_value ? 'var(--white)' : 'var(--text)'}; border:1px solid var(--border); flex-shrink:0;">
+                <span style="padding:3px 8px; border-radius:var(--radius-ui); background:${num === res.maximum_value ? 'var(--black)' : 'var(--bg-card)'}; color:${num === res.maximum_value ? 'var(--white)' : 'var(--text)'}; border:1px solid var(--border); flex-shrink:0;">
                   ${num}
                 </span>
                 ${i < res.sequence.length - 1 ? '<span style="color:var(--text-muted);">→</span>' : ''}
               `).join('')}
             </div>
 
-            <div style="padding:10px 12px; border-radius:8px; background:var(--bg-subtle); border:1px solid var(--border); font-size:0.75rem; color:var(--text-secondary); line-height:1.45;">
+            <div style="padding:10px 12px; border-radius:var(--radius-ui); background:var(--bg-subtle); border:1px solid var(--border); font-size:0.75rem; color:var(--text-secondary); line-height:1.45;">
               <strong style="color:var(--text);">Mathematical Proof Status:</strong> The Collatz conjecture states that this process will eventually reach 1 for any positive integer. Although computationally verified up to 2⁶⁸, it remains an <strong>unproven mathematical conjecture</strong>. Empirical evaluation of individual starting numbers does not establish general proof.
             </div>
           </div>
@@ -951,7 +951,7 @@ export default {
         const val = fibInput.value;
         const res = generateFibonacci(val);
         fibZone.innerHTML = `
-          <div style="font-family:var(--mono, monospace); font-size:0.85rem; background:var(--bg-subtle); padding:10px; border:1px solid var(--border); border-radius:8px; line-height:1.6; word-break:break-all; color:var(--text);">
+          <div style="font-family:var(--mono, monospace); font-size:0.85rem; background:var(--bg-subtle); padding:10px; border:1px solid var(--border); border-radius:var(--radius-ui); line-height:1.6; word-break:break-all; color:var(--text);">
             ${res.sequence.join(', ')}
           </div>
         `;
@@ -977,7 +977,7 @@ export default {
         const res = lookupFourFigureTable(tbl, x);
 
         tableOutput.innerHTML = `
-          <div style="border:1px solid var(--border); border-radius:8px; overflow:hidden; margin-top:8px;">
+          <div style="border:1px solid var(--border); border-radius:var(--radius-ui); overflow:hidden; margin-top:8px;">
             <div style="display:grid; grid-template-columns:repeat(3, 1fr); background:var(--bg-subtle); text-align:center; padding:10px; gap:6px;">
               <div>
                 <div style="font-size:0.65rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">Table Lookup</div>

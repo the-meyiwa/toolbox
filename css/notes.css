@@ -64,7 +64,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 :root[data-theme="dark"] .nt { --nt-ai: #a78bfa; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .nt { --nt-ai: #a78bfa; } }
 [data-note-assistant] { color: var(--nt-ai); margin-inline-start: 5px; font-size: 16px; font-weight: 400; }
-.nt-assistant-tag { display: inline-block; border-radius: 5px; background: color-mix(in srgb,var(--nt-ai) 14%,transparent); box-shadow: 0 0 0 2px color-mix(in srgb,var(--nt-ai) 14%,transparent); color: var(--nt-ai); font-weight: 600; user-select: none; }
+.nt-assistant-tag { display: inline-block; border-radius: var(--radius-ui); background: color-mix(in srgb,var(--nt-ai) 14%,transparent); box-shadow: 0 0 0 2px color-mix(in srgb,var(--nt-ai) 14%,transparent); color: var(--nt-ai); font-weight: 600; user-select: none; }
 .nt-assistant-query { display: inline; min-width: 1ch; outline: none; color: var(--nt-ai); }
 .nt-assistant-query:empty::before { content: attr(data-placeholder); color: var(--nt-ai); opacity: .7; pointer-events: none; }
 .nt-assistant-draft { display: block; white-space: pre-wrap; margin: 8px 0; padding: 10px 12px; border-left: 2px solid color-mix(in srgb,var(--nt-ai) 35%,transparent); font-size: .95em; color: var(--nt-ai); }
@@ -193,7 +193,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt-search input::placeholder { color: var(--text-3); }
 .nt-search input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .nt-search kbd {
-  font: 500 11px/1 var(--font-sans); color: var(--text-3); padding: 3px 6px; border-radius: 5px;
+  font: 500 11px/1 var(--font-sans); color: var(--text-3); padding: 3px 6px; border-radius: var(--radius-ui);
   border: 1px solid var(--line-strong); background: var(--surface);
 }
 .nt-search:focus-within kbd { display: none; }
@@ -213,7 +213,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 }
 .nt-item::before {
   content: ''; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px;
-  border-radius: 3px; background: var(--ink);
+  border-radius: var(--radius-ui); background: var(--ink);
   transform: scaleY(0); transform-origin: center;
   transition: transform .48s cubic-bezier(.16,1,.3,1);
 }
@@ -237,7 +237,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt.no-preview .nt-item-sub { -webkit-line-clamp: 1; }
 .nt.no-preview .nt-item-snip { display: none; }
 .nt-dim { color: var(--text-3); opacity: .8; }
-.nt-item mark { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--text); font-weight: 600; border-radius: 3px; padding: 0 1px; }
+.nt-item mark { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--text); font-weight: 600; border-radius: var(--radius-ui); padding: 0 1px; }
 .nt-item-meta { display: flex; align-items: center; gap: 10px; min-width: 0; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; }
 .nt-item-meta > span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
 .nt-item-meta svg { width: 13px; height: 13px; }
@@ -292,7 +292,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt-fmt-in::-webkit-scrollbar { display: none; }
 .nt-fb {
   display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px;
-  border-radius: 8px; color: var(--text-2) !important;
+  border-radius: var(--radius-ui); color: var(--text-2) !important;
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
 .nt-fb svg { width: 17px; height: 17px; }
@@ -367,7 +367,7 @@ body.in-tool.tool-bare #viewport-content > .nt { height: 0; flex: 1 1 auto; }
 .nt.is-readonly .nt-body a { cursor: pointer; }
 .nt-body s, .nt-body strike { color: var(--text-2); }
 .nt-body code {
-  font-family: var(--font-mono); font-size: .86em; padding: .12em .36em; border-radius: 6px;
+  font-family: var(--font-mono); font-size: .86em; padding: .12em .36em; border-radius: var(--radius-ui);
   background: var(--surface-2); border: 1px solid var(--line);
 }
 .nt-body pre {

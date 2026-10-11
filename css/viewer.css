@@ -95,7 +95,7 @@ html.fv-open, html.fv-open body { overflow: hidden; }
   background-size: 24px 24px; background-position: 0 0, 12px 12px;
 }
 .fv-canvas { min-width: 100%; min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; width: max-content; height: max-content; }
-.fv-image { display: block; max-width: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; box-shadow: var(--shadow-2); border-radius: 2px; cursor: zoom-in; }
+.fv-image { display: block; max-width: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; box-shadow: var(--shadow-2); border-radius: var(--radius-ui); cursor: zoom-in; }
 .fv-stage.is-zoomed .fv-image { cursor: grab; }
 .fv-stage.is-panning .fv-image { cursor: grabbing; }
 .fv-stage-image.is-zoomed { touch-action: none; }
@@ -103,7 +103,7 @@ html.fv-open, html.fv-open body { overflow: hidden; }
 /* PDF pages */
 .fv-stage-pdf { background: var(--surface-2); }
 .fv-pages { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-4) 96px; width: max-content; min-width: 100%; box-sizing: border-box; }
-.fv-page { position: relative; background: #fff; box-shadow: var(--shadow-2); border-radius: 2px; }
+.fv-page { position: relative; background: #fff; box-shadow: var(--shadow-2); border-radius: var(--radius-ui); }
 .fv-page canvas { display: block; width: 100%; height: 100%; }
 .fv-page-no { position: absolute; right: -36px; bottom: 0; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .fv-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
@@ -174,7 +174,7 @@ html.fv-open, html.fv-open body { overflow: hidden; }
 .fv-specs > div:last-child { border-bottom: 0; }
 .fv-specs dt { font-size: 12px; color: var(--text-3); }
 .fv-specs dd { margin: 0; font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.fv-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.fv-swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-ui); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
 
 /* Desktop: the menus carry every command, so the floating tools, zoom buttons and the
    editors' formatting toolbar step aside; only the file and its details remain. */
@@ -220,14 +220,14 @@ html.fv-open, html.fv-open body { overflow: hidden; }
   .fv-details-x { display: grid; }
   .fv-side {
     position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; max-height: 82%; height: auto;
-    border-left: 0; border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18);
+    border-left: 0; border-radius: var(--radius-ui) var(--radius-ui) 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18);
     padding-bottom: env(safe-area-inset-bottom); z-index: 3;
     animation-name: fv-sheet-in;
   }
   @keyframes fv-sheet-in { from { transform: translateY(24px); opacity: 0; } }
   .fv.has-panel .fv-side { height: 82%; }
   .fv-panel-head, .fv-details-head { position: relative; height: 52px; }
-  .fv-panel-head::before, .fv-details-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--line-strong); }
+  .fv-panel-head::before, .fv-details-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--radius-ui); background: var(--line-strong); }
   .fv-tool { padding: var(--space-3); }
   /* One row of formatting that scrolls sideways, so the page keeps the screen. */
   .fv-doc .dx-toolbar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
@@ -417,7 +417,7 @@ html.fv-open, html.fv-open body { overflow: hidden; }
 .fv-tool .kit-field { align-items: center !important; }
 .fv-tool .kit-field > label { justify-self: start; text-align: left; }
 .fv-tool .pw-seg { flex-wrap: nowrap; padding: 2px; border-radius: var(--radius-control); }
-.fv-tool .pw-seg > button { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: calc(var(--radius-control) - 2px); }
+.fv-tool .pw-seg > button { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: calc(var(--radius-control) - var(--radius-ui)); }
 .fv-tool .kit-result { padding: 0; border: 0; border-radius: 0; background: none; gap: var(--space-2); }
 .fv-tool .kit-result:not(:has(> :not(.kit-actions):not(.kit-files))) { display: none; }
 
@@ -453,7 +453,7 @@ html.fv-assistant .asp.is-open { transform: none; }
 @media (max-width: 1100px) and (min-width: 769px) { .fv.has-assistant .fv-side { display: none; } }
 /* Phones: it rises as a sheet over the lower part of the document. */
 @media (max-width: 768px) {
-  html.fv-assistant .asp { top: auto; left: 0; width: auto; height: 72dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18); }
+  html.fv-assistant .asp { top: auto; left: 0; width: auto; height: 72dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: var(--radius-ui) var(--radius-ui) 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18); }
   .fv.has-assistant .fv-main { margin-right: 0; }
 }
 
@@ -471,7 +471,7 @@ html.fv-assistant .asp.is-open { transform: none; }
   -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), var(--menu-glass-shadow, var(--shadow-3));
 }
-.mini-ast-card { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 10px; border-radius: 18px; display: flex; flex-direction: column; gap: 8px; }
+.mini-ast-card { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 10px; border-radius: var(--radius-ui); display: flex; flex-direction: column; gap: 8px; }
 .mini-ast-card[hidden] { display: none; }
 .mini-ast-q { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-ast-a { font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
@@ -483,11 +483,11 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
 .mini-ast-hint[hidden] { display: none; }
 .mini-ast-hint svg { width: 14px; height: 14px; flex: none; }
-.mini-ast-more { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: 14px; background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.mini-ast-more { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
 .mini-ast-more svg { width: 14px; height: 14px; }
 .mini-ast-more:hover { background: var(--tint); color: var(--text); }
 .mini-ast-more.is-suggested { background: var(--ink); color: var(--text-inverse); }
-.mini-ast-bar { position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 14px; border-radius: 24px; }
+.mini-ast-bar { position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 14px; border-radius: var(--radius-ui); }
 .mini-ast-mark { display: grid; place-items: center; color: var(--text-2); }
 .mini-ast-mark svg { width: 18px; height: 18px; }
 .mini-ast-bar input { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0; background: transparent !important; box-shadow: none !important; padding: 0 4px !important; color: var(--text); font: 15px var(--font-sans); }
@@ -537,7 +537,7 @@ html.fv-assistant .asp.is-open { transform: none; }
 .mini-ast-card { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 0; overflow: visible; max-height: none; }
 .mini-ast-log { padding: 24px 0 0; gap: 10px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px); mask-image: linear-gradient(to bottom, transparent 0, #000 26px); }
 .mini-ast-turn {
-  flex: none; padding: 14px 16px 12px; border-radius: 18px;
+  flex: none; padding: 14px 16px 12px; border-radius: var(--radius-ui);
   background: var(--menu-glass, var(--overlay));
   -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
   box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line));
@@ -574,7 +574,7 @@ html.fv-assistant .asp.is-open { transform: none; }
     bottom: calc(10px + env(safe-area-inset-bottom));
     display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
     height: auto; padding: 6px; overflow: visible;
-    border-radius: 24px;
+    border-radius: var(--radius-ui);
     background: var(--menu-glass, var(--overlay));
     -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
     box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 12px 32px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .06);
@@ -582,12 +582,12 @@ html.fv-assistant .asp.is-open { transform: none; }
   .fv-dock-btn {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
     height: 54px; min-width: 0; padding: 0 2px;
-    border: 0; border-radius: 18px; background: transparent; color: var(--text-2);
+    border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2);
     font: 500 10.5px/1 var(--font-sans); letter-spacing: .01em;
     -webkit-tap-highlight-color: transparent;
     transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
   }
-  .fv-dock-ico { display: grid; place-items: center; width: 40px; height: 28px; border-radius: 14px; transition: background-color 140ms ease; }
+  .fv-dock-ico { display: grid; place-items: center; width: 40px; height: 28px; border-radius: var(--radius-ui); transition: background-color 140ms ease; }
   .fv-dock-btn svg { width: 21px; height: 21px; stroke-width: 1.7; }
   .fv-dock-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fv-dock-btn:active { transform: scale(.93); }
@@ -605,8 +605,8 @@ html.fv-assistant .asp.is-open { transform: none; }
 .fv-stage .fv-image, .fv-stage .fv-page canvas { filter: var(--fv-filter, none); }
 .fv-filters { display: flex; flex-direction: column; gap: var(--space-4); }
 .fv-filter-set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.fv-filter { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px; border: 0; border-radius: 14px; background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; }
-.fv-filter-thumb { display: block; aspect-ratio: 4 / 3; border-radius: 10px; background: var(--surface-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--line); }
+.fv-filter { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; }
+.fv-filter-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--radius-ui); background: var(--surface-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--line); }
 .fv-filter:hover .fv-filter-thumb { box-shadow: inset 0 0 0 1px var(--line-strong); }
 .fv-filter.is-on { color: var(--text); }
 .fv-filter.is-on .fv-filter-thumb { box-shadow: 0 0 0 2px var(--ink); }
@@ -625,7 +625,7 @@ html.fv-assistant .asp.is-open { transform: none; }
   .fv-filter-set { display: flex; gap: 8px; margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4) 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
   .fv-filter-set::-webkit-scrollbar { display: none; }
   .fv-filter { flex: none; width: 76px; padding: 2px; scroll-snap-align: start; font-size: 11.5px; }
-  .fv-filter-thumb { aspect-ratio: 1; border-radius: 12px; }
+  .fv-filter-thumb { aspect-ratio: 1; border-radius: var(--radius-ui); }
   .fv-filter-slider { grid-template-columns: 76px 1fr 40px; }
   .fv-filter-actions .btn { height: 40px; }
 }
@@ -638,7 +638,7 @@ html.fv-assistant .asp.is-open { transform: none; }
 .fv-tl {
   position: absolute; display: inline-block; white-space: pre; padding: 0; margin: 0;
   color: transparent; caret-color: var(--tl-caret, #2563eb); background: transparent;
-  border-radius: 1px; outline: none; cursor: text; transform-origin: 0 0;
+  border-radius: var(--radius-ui); outline: none; cursor: text; transform-origin: 0 0;
 }
 .fv-tl::selection { background: rgba(37, 99, 235, .28); color: transparent; }
 .fv-tl:hover { box-shadow: 0 0 0 1px rgba(37, 99, 235, .35); }
@@ -770,18 +770,18 @@ in the panel; Save runs it with a progress bar and Cancel.
 .fv-media-bar[hidden] { display: none; }
 .fv-video .fv-media-bar { --trim-bg: rgba(255, 255, 255, .1); --trim-fg: #fff; --trim-shade: rgba(0, 0, 0, .55); --trim-text: rgba(255, 255, 255, .7); }
 .fv-video { gap: var(--space-3); align-content: center; }
-.fv-trim { position: relative; height: 44px; border-radius: 12px; background: var(--trim-bg); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; --a: 0%; --b: 100%; }
+.fv-trim { position: relative; height: 44px; border-radius: var(--radius-ui); background: var(--trim-bg); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; --a: 0%; --b: 100%; }
 .fv-audio .fv-trim { height: 64px; }
 .fv-trim-wave { position: absolute; inset: 6px 0; width: 100%; height: calc(100% - 12px); color: var(--trim-wave); pointer-events: none; }
 .fv-trim-shade { position: absolute; top: 0; bottom: 0; background: var(--trim-shade); pointer-events: none; }
-.fv-trim-shade.is-start { left: 0; width: var(--a); border-radius: 12px 0 0 12px; }
-.fv-trim-shade.is-end { left: var(--b); right: 0; border-radius: 0 12px 12px 0; }
-.fv-trim-sel { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border: 2px solid var(--trim-fg); border-radius: 10px; box-sizing: border-box; pointer-events: none; }
-.fv-trim-head { position: absolute; top: -3px; bottom: -3px; left: -1px; width: 2px; border-radius: 1px; background: var(--trim-fg); opacity: .85; pointer-events: none; will-change: transform; }
+.fv-trim-shade.is-start { left: 0; width: var(--a); border-radius: var(--radius-ui) 0 0 var(--radius-ui); }
+.fv-trim-shade.is-end { left: var(--b); right: 0; border-radius: 0 var(--radius-ui) var(--radius-ui) 0; }
+.fv-trim-sel { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border: 2px solid var(--trim-fg); border-radius: var(--radius-ui); box-sizing: border-box; pointer-events: none; }
+.fv-trim-head { position: absolute; top: -3px; bottom: -3px; left: -1px; width: 2px; border-radius: var(--radius-ui); background: var(--trim-fg); opacity: .85; pointer-events: none; will-change: transform; }
 .fv-trim-h { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 1; }
 .fv-trim-h.is-start { left: var(--a); }
 .fv-trim-h.is-end { left: var(--b); }
-.fv-trim-h::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; width: 6px; margin-left: -3px; border-radius: 3px; background: var(--trim-fg); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.fv-trim-h::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; width: 6px; margin-left: -3px; border-radius: var(--radius-ui); background: var(--trim-fg); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
 .fv-trim-h:focus-visible { outline: none; }
 .fv-trim-h:focus-visible::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--trim-fg) 35%, transparent); }
 .fv-trim.is-dragging .fv-trim-head { opacity: 0; }
@@ -789,27 +789,27 @@ in the panel; Save runs it with a progress bar and Cancel.
 .fv-trim-times [data-t="len"] { color: var(--trim-fg); font-weight: 500; }
 /* The panel: sections as tabs, then their controls. */
 .fv-mt { gap: var(--space-3); }
-.fv-mt-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: 12px; background: var(--surface-2); }
-.fv-mt-tabs button { height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--text-2); font: 500 12.5px var(--font-sans); cursor: pointer; }
+.fv-mt-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: var(--radius-ui); background: var(--surface-2); }
+.fv-mt-tabs button { height: 32px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12.5px var(--font-sans); cursor: pointer; }
 .fv-mt-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 1px var(--line); }
 .fv-mt-sec { display: flex; flex-direction: column; gap: 10px; }
 .fv-mt-sec[hidden] { display: none; }
 .fv-mt-label { font-size: 12px; color: var(--text-3); }
 .fv-mt-label[hidden], [data-lossy][hidden] { display: none; }
 .fv-seg { display: flex; flex-wrap: wrap; gap: 6px; }
-.fv-seg button { flex: 1 0 auto; min-width: 52px; height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: var(--surface-2); color: var(--text-2); font: 500 12.5px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fv-seg button { flex: 1 0 auto; min-width: 52px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text-2); font: 500 12.5px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer; }
 .fv-seg button:hover { color: var(--text); }
 .fv-seg button[aria-checked="true"] { background: var(--ink); color: var(--text-inverse); }
 .fv-mt-ends { display: flex; flex-direction: column; gap: 8px; }
 .fv-mt-end { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
-.fv-mt-end input { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: 500 13px var(--font-sans); font-variant-numeric: tabular-nums; }
+.fv-mt-end input { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); color: var(--text); font: 500 13px var(--font-sans); font-variant-numeric: tabular-nums; }
 .fv-mt-end input:focus { outline: none; border-color: var(--ink); }
 .fv-mt-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text-2); line-height: 1.4; cursor: pointer; }
 .fv-mt-check input { margin: 2px 0 0; accent-color: var(--ink); }
-.fv-mt-sum { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.fv-mt-sum { margin: 0; padding: 8px 10px; border-radius: var(--radius-ui); background: var(--surface-2); font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
 .fv-mt-sum[hidden], .fv-mt-progress[hidden], .fv-mt [data-actions][hidden] { display: none; }
 .fv-mt-progress { display: flex; flex-direction: column; gap: 8px; }
-.fv-mt-bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+.fv-mt-bar { height: 6px; border-radius: var(--radius-ui); background: var(--surface-2); overflow: hidden; }
 .fv-mt-bar i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform 240ms cubic-bezier(.32, .72, 0, 1); will-change: transform; }
 .fv-mt-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .fv-mt-bar i { transition: none; } }

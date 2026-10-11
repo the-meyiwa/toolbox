@@ -58,7 +58,7 @@ export default {
         <div id="pt-card-grid" style="display:none;"></div>
 
         <!-- Periodic Table Grid Container (Desktop & Mobile Pan) -->
-        <div class="pt-grid-container" style="overflow-x:auto; background:var(--white); border:1px solid var(--g200); border-radius:12px; padding:16px; box-shadow:0 4px 16px rgba(0,0,0,0.03);">
+        <div class="pt-grid-container" style="overflow-x:auto; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px; box-shadow:0 4px 16px rgba(0,0,0,0.03);">
           <!-- Main 18-column Table -->
           <div id="pt-main-grid" style="display:grid; grid-template-columns:repeat(18, minmax(44px, 1fr)); gap:4px; min-width:880px;"></div>
 
@@ -76,7 +76,7 @@ export default {
         </div>
 
         <!-- Element Detail Inspector Card -->
-        <div id="pt-detail-card" class="tool-section" style="background:var(--white); border:1px solid var(--g200); border-radius:12px; padding:18px;"></div>
+        <div id="pt-detail-card" class="tool-section" style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px;"></div>
       </div>
     `;
 
@@ -129,7 +129,7 @@ export default {
     function createCellHtml(el, isPlaceholder = false, placeholderText = '') {
       if (!el && isPlaceholder) {
         return `
-          <div style="aspect-ratio:1/1.08; border:1px dashed var(--g300); border-radius:6px; display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--g50); font-size:0.7rem; color:var(--g600); user-select:none;">
+          <div style="aspect-ratio:1/1.08; border:1px dashed var(--g300); border-radius:var(--radius-ui); display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--g50); font-size:0.7rem; color:var(--g600); user-select:none;">
             <span style="font-weight:700;">${placeholderText}</span>
           </div>
         `;
@@ -153,7 +153,7 @@ export default {
         <button class="pt-cell${isSelected ? ' is-selected' : ''}" data-z="${el.number}" style="
           aspect-ratio:1/1.08;
           border:2px solid ${isSelected ? 'var(--black)' : 'transparent'};
-          border-radius:6px;
+          border-radius:var(--radius-ui);
           background:${bg};
           color:${activeHeatmap !== 'none' ? 'var(--text)' : 'var(--surface)'};
           display:flex;
@@ -225,7 +225,7 @@ export default {
               <button class="pt-mob-card${isSelected ? ' is-selected' : ''}" data-z="${el.number}" style="
                 background:var(--bg-card, var(--white));
                 border:1.5px solid ${isSelected ? 'var(--accent)' : 'var(--border, var(--g200))'};
-                border-radius:10px;
+                border-radius:var(--radius-ui);
                 padding:10px;
                 display:flex;
                 flex-direction:column;
@@ -284,7 +284,7 @@ export default {
       detailEl.innerHTML = `
         <div style="display:grid; grid-template-columns:minmax(260px, 320px) 1fr; gap:20px; align-items:start;" class="pt-detail-grid">
           <!-- Large Element Tile -->
-          <div style="background:var(--g50); border:1px solid var(--g200); border-radius:10px; padding:16px; text-align:center; border-top:5px solid ${catColor};">
+          <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px; text-align:center; border-top:5px solid ${catColor};">
             <div style="display:flex; justify-content:space-between; align-items:baseline; font-family:var(--mono); color:var(--g600); font-size:0.85rem;">
               <span>Z = ${el.number}</span>
               <span>Period ${el.period}, Grp ${el.group} (${el.block}-block)</span>
@@ -298,7 +298,7 @@ export default {
               ${catLabel}
             </div>
 
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:6px; padding:8px; font-family:var(--mono); font-size:0.78rem; text-align:left; margin-bottom:8px;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:8px; font-family:var(--mono); font-size:0.78rem; text-align:left; margin-bottom:8px;">
               <div style="color:var(--g600); font-size:0.7rem; margin-bottom:2px;">Electron Configuration:</div>
               <div style="font-weight:700; color:var(--black);">${el.electronConfig}</div>
             </div>
@@ -317,42 +317,42 @@ export default {
             </div>
 
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(160px, 1fr)); gap:10px; font-size:0.82rem;">
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Phase at 298.15 K</div>
                 <div style="font-weight:700; text-transform:capitalize; margin-top:2px;">${el.phase}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Electronegativity</div>
                 <div style="font-weight:700; margin-top:2px;">${el.electronegativity != null ? `${el.electronegativity} (Pauling)` : '—'}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Density</div>
                 <div style="font-weight:700; margin-top:2px;">${el.density != null ? `${el.density} g/cm³` : '—'}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Melting Point</div>
                 <div style="font-weight:700; margin-top:2px;">${el.melt != null ? `${el.melt} K (${(el.melt - 273.15).toFixed(1)} °C)` : '—'}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Boiling Point</div>
                 <div style="font-weight:700; margin-top:2px;">${el.boil != null ? `${el.boil} K (${(el.boil - 273.15).toFixed(1)} °C)` : '—'}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Oxidation States</div>
                 <div style="font-weight:700; margin-top:2px;">${el.oxidationStates.map(o => (o > 0 ? `+${o}` : o)).join(', ')}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">1st Ionization Energy</div>
                 <div style="font-weight:700; margin-top:2px;">${el.ionizationEnergy != null ? `${el.ionizationEnergy} kJ/mol` : '—'}</div>
               </div>
 
-              <div style="background:var(--g50); padding:8px 10px; border-radius:6px; border:1px solid var(--g150);">
+              <div style="background:var(--g50); padding:8px 10px; border-radius:var(--radius-ui); border:1px solid var(--g150);">
                 <div style="color:var(--g600); font-size:0.72rem; font-weight:700; text-transform:uppercase;">Discovery</div>
                 <div style="font-weight:700; margin-top:2px;">${el.discoverer || 'Ancient'} (${el.year || 'Antiquity'})</div>
               </div>

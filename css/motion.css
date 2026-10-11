@@ -60,7 +60,7 @@
   background: linear-gradient(to right, var(--ink) 0 var(--mo-p), var(--surface-3) var(--mo-p) 100%);
   transition: background-size var(--motion) var(--motion-ease);
 }
-.tool-range::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--ink); }
+.tool-range::-moz-range-progress { height: 4px; border-radius: var(--radius-ui); background: var(--ink); }
 .tool-range::-webkit-slider-thumb { transition: transform var(--motion) var(--motion-spring), box-shadow var(--motion) var(--motion-ease); }
 .tool-range::-moz-range-thumb { transition: transform var(--motion) var(--motion-spring), box-shadow var(--motion) var(--motion-ease); }
 .tool-range:hover::-webkit-slider-thumb { transform: scale(1.12); }
@@ -79,12 +79,12 @@
   position: absolute !important; left: 0 !important; top: 0; z-index: -1; pointer-events: none; margin: 0 !important; padding: 0 !important;
   width: var(--mo-w, 0) !important; height: var(--mo-h, 0); flex: none !important;
   transform: none !important; translate: var(--mo-x, 0) var(--mo-y, 0);
-  border-radius: var(--mo-r, 10px); background: var(--mo-bg, var(--surface)); box-shadow: var(--mo-shadow, var(--shadow-1));
+  border-radius: var(--mo-r, var(--radius-ui)); background: var(--mo-bg, var(--surface)); box-shadow: var(--mo-shadow, var(--shadow-1));
   opacity: 0;
   transition: translate var(--motion-slow) var(--motion-ease), width var(--motion-slow) var(--motion-ease), height var(--motion-slow) var(--motion-ease), opacity var(--motion) ease !important;
 }
 .mo-seg.mo-ready > .mo-seg-ind { opacity: 1; }
-.mo-seg.mo-underline > .mo-seg-ind { top: auto; bottom: 0; height: 2px; border-radius: 2px; background: var(--mo-line, var(--ink)); box-shadow: none; translate: var(--mo-x, 0) 0; }
+.mo-seg.mo-underline > .mo-seg-ind { top: auto; bottom: 0; height: 2px; border-radius: var(--radius-ui); background: var(--mo-line, var(--ink)); box-shadow: none; translate: var(--mo-x, 0) 0; }
 /* The indicator paints the active background, so the item itself stays clear. */
 .mo-seg.mo-pill.mo-ready > .mo-active { background: transparent !important; box-shadow: none !important; }
 .mo-seg.mo-underline.mo-ready > .mo-active { border-bottom-color: transparent !important; box-shadow: none !important; }

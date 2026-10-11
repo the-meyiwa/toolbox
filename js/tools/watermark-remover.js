@@ -61,7 +61,7 @@ export default {
         </div>
 
         <!-- Canvas Stage Area -->
-        <div class="wm-stage" style="margin-top:14px; position:relative; background:var(--g50); border:1px solid var(--g150); border-radius:12px; overflow:hidden; min-height:380px; display:flex; justify-content:center; align-items:center;">
+        <div class="wm-stage" style="margin-top:14px; position:relative; background:var(--g50); border:1px solid var(--g150); border-radius:var(--radius-ui); overflow:hidden; min-height:380px; display:flex; justify-content:center; align-items:center;">
           <div id="wm-canvas-wrap" style="position:relative; max-width:100%; max-height:68vh; overflow:auto; user-select:none; touch-action:none; display:inline-block;">
             <canvas id="wm-main-canvas" style="display:block; max-width:100%; height:auto; box-shadow:0 4px 16px rgba(0,0,0,0.06);"></canvas>
             <canvas id="wm-mask-canvas" style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:auto; cursor:crosshair; opacity:0.65;"></canvas>

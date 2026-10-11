@@ -118,7 +118,7 @@ export default {
           const date = new Date(daily.time[i]);
           const dayName = date.toLocaleDateString(undefined, { weekday: 'short' });
           html += `
-            <div style="background:var(--g50); padding:12px; border-radius:8px; text-align:center;">
+            <div style="background:var(--g50); padding:12px; border-radius:var(--radius-ui); text-align:center;">
               <div style="font-family:var(--pixel); font-size:1.1rem; margin-bottom:8px;">${dayName}</div>
               <div style="font-size:0.85rem; color:var(--g600); height:40px; display:flex; align-items:center; justify-content:center;">
                 ${getDesc(daily.weathercode[i])}

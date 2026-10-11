@@ -98,13 +98,13 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     card.className = 'assistant-result-file-card';
     // The file itself: drag it out, Space to preview, right-click for the file menu.
     markFile(card, { name: filename, type: data.mimeType || '', size: data.fileSize || 0, from: 'assistant', fromLabel: 'Made by the Assistant', load: () => blobFromUrl(data.dataUrl, data.content || data.csvText || '', data.mimeType || 'text/plain') });
-    card.style.cssText = 'margin-top:10px; padding:14px 16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;';
+    card.style.cssText = 'margin-top:10px; padding:14px 16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;';
 
     const left = document.createElement('div');
     left.style.cssText = 'display:flex; align-items:center; gap:12px; min-width:0; flex:1;';
 
     const iconBadge = document.createElement('div');
-    iconBadge.style.cssText = 'width:42px; height:42px; border-radius:10px; background:var(--g100); color:var(--primary, #2563eb); font:700 0.75rem var(--sans, sans-serif); display:flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid var(--g200);';
+    iconBadge.style.cssText = 'width:42px; height:42px; border-radius:var(--radius-ui); background:var(--g100); color:var(--primary, #2563eb); font:700 0.75rem var(--sans, sans-serif); display:flex; align-items:center; justify-content:center; flex-shrink:0; border:1px solid var(--g200);';
     iconBadge.textContent = ext.slice(0, 4);
 
     const info = document.createElement('div');
@@ -128,7 +128,7 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     saveBtn.type = 'button';
     saveBtn.className = 'btn btn-secondary btn-sm assistant-file-save-btn';
     saveBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.cloud} Save to Files</span>`;
-    saveBtn.style.cssText = 'padding:6px 14px; font-size:0.8rem; font-weight:700; border-radius:9999px; cursor:pointer; display:inline-flex; align-items:center; gap:4px;';
+    saveBtn.style.cssText = 'padding:6px 14px; font-size:0.8rem; font-weight:700; border-radius:var(--radius-ui); cursor:pointer; display:inline-flex; align-items:center; gap:4px;';
     saveBtn.addEventListener('click', async () => {
       try {
         const { saveArtifactFile } = await import('./artifacts.js');
@@ -154,7 +154,7 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     downloadBtn.href = data.dataUrl || '#';
     downloadBtn.download = filename;
     downloadBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:5px;">${ICONS.download} Download</span>`;
-    downloadBtn.style.cssText = 'display:inline-flex; align-items:center; justify-content:center; padding:7px 16px; border-radius:9999px; background:var(--black); color:var(--white); font-size:0.85rem; font-weight:700; text-decoration:none; cursor:pointer; transition:opacity .15s; flex-shrink:0;';
+    downloadBtn.style.cssText = 'display:inline-flex; align-items:center; justify-content:center; padding:7px 16px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); font-size:0.85rem; font-weight:700; text-decoration:none; cursor:pointer; transition:opacity .15s; flex-shrink:0;';
     downloadBtn.onmouseover = () => { downloadBtn.style.opacity = '0.85'; };
     downloadBtn.onmouseout = () => { downloadBtn.style.opacity = '1'; };
 
@@ -195,7 +195,7 @@ export class FileListResultRenderer extends ResultRenderer {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'assistant-result-file-list';
-    wrapper.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); overflow:hidden;';
+    wrapper.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); overflow:hidden;';
 
     // Header
     const header = document.createElement('div');
@@ -214,7 +214,7 @@ export class FileListResultRenderer extends ResultRenderer {
 
     const countBadge = document.createElement('span');
     countBadge.textContent = `${files.length} item${files.length === 1 ? '' : 's'}${filter}`;
-    countBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:9999px; background:var(--g200); color:var(--g700); font-weight:600;';
+    countBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:var(--radius-ui); background:var(--g200); color:var(--g700); font-weight:600;';
 
     leftHeader.append(folderIcon, title, countBadge);
 
@@ -273,13 +273,13 @@ export class FileListResultRenderer extends ResultRenderer {
         viewLink.href = `#/saved?id=${encodeURIComponent(file.id)}`;
         viewLink.textContent = 'View';
         viewLink.className = 'btn btn-secondary btn-sm';
-        viewLink.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; text-decoration:none; cursor:pointer;';
+        viewLink.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); text-decoration:none; cursor:pointer;';
 
         const downloadAction = document.createElement('button');
         downloadAction.type = 'button';
         downloadAction.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.download} Download</span>`;
         downloadAction.className = 'btn btn-sm';
-        downloadAction.style.cssText = 'font-size:0.75rem; padding:4px 12px; background:var(--black); color:var(--white); border-radius:9999px; cursor:pointer;';
+        downloadAction.style.cssText = 'font-size:0.75rem; padding:4px 12px; background:var(--black); color:var(--white); border-radius:var(--radius-ui); cursor:pointer;';
         downloadAction.addEventListener('click', async () => {
           try {
             const { get } = await import('./artifacts.js');
@@ -331,7 +331,7 @@ export class FileDeletionConfirmationRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-delete-confirm-card';
-    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--border-color, #e2e8f0); border-left:4px solid #ef4444; border-radius:12px; background:var(--bg-surface, var(--white, #ffffff)); box-shadow:0 2px 10px rgba(0,0,0,0.06); max-width:540px;';
+    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--border-color, #e2e8f0); border-left:4px solid #ef4444; border-radius:var(--radius-ui); background:var(--bg-surface, var(--white, #ffffff)); box-shadow:0 2px 10px rgba(0,0,0,0.06); max-width:540px;';
 
     // Header
     const header = document.createElement('div');
@@ -355,7 +355,7 @@ export class FileDeletionConfirmationRenderer extends ResultRenderer {
 
     // List of files targeted
     const fileListBox = document.createElement('div');
-    fileListBox.style.cssText = 'background:var(--bg-elevated, var(--g50, #f8fafc)); border:1px solid var(--border-color, #e2e8f0); border-radius:8px; padding:8px 12px; margin-bottom:14px; max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;';
+    fileListBox.style.cssText = 'background:var(--bg-elevated, var(--g50, #f8fafc)); border:1px solid var(--border-color, #e2e8f0); border-radius:var(--radius-ui); padding:8px 12px; margin-bottom:14px; max-height:160px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;';
 
     paths.forEach(p => {
       const row = document.createElement('div');
@@ -379,7 +379,7 @@ export class FileDeletionConfirmationRenderer extends ResultRenderer {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
     confirmBtn.className = 'btn btn-sm btn-danger';
-    confirmBtn.style.cssText = 'padding:6px 16px; border-radius:9999px; background:#dc2626; color:#ffffff; font-size:0.82rem; font-weight:700; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px; transition:background 0.15s;';
+    confirmBtn.style.cssText = 'padding:6px 16px; border-radius:var(--radius-ui); background:#dc2626; color:#ffffff; font-size:0.82rem; font-weight:700; border:none; cursor:pointer; display:inline-flex; align-items:center; gap:6px; transition:background 0.15s;';
     confirmBtn.innerHTML = `
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="3 6 5 6 21 6"/>
@@ -391,7 +391,7 @@ export class FileDeletionConfirmationRenderer extends ResultRenderer {
     const cancelBtn = document.createElement('button');
     cancelBtn.type = 'button';
     cancelBtn.className = 'btn btn-sm btn-secondary';
-    cancelBtn.style.cssText = 'padding:6px 14px; border-radius:9999px; background:var(--bg-elevated, var(--g100, #f1f5f9)); color:var(--text-secondary, #475569); font-size:0.82rem; font-weight:600; border:1px solid var(--border-color, #e2e8f0); cursor:pointer;';
+    cancelBtn.style.cssText = 'padding:6px 14px; border-radius:var(--radius-ui); background:var(--bg-elevated, var(--g100, #f1f5f9)); color:var(--text-secondary, #475569); font-size:0.82rem; font-weight:600; border:1px solid var(--border-color, #e2e8f0); cursor:pointer;';
     cancelBtn.textContent = 'Cancel';
 
     const statusMsg = document.createElement('span');
@@ -472,15 +472,15 @@ export class ImageResultRenderer extends ResultRenderer {
     const el = document.createElement('div');
     el.className = 'assistant-result-image-card';
     markFile(el, { name: filename, type: 'image/png', from: 'assistant', fromLabel: 'Made by the Assistant', load: () => blobFromUrl(imgUrl) });
-    el.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); max-width:420px;';
+    el.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); max-width:420px;';
 
     const imgWrapper = document.createElement('div');
-    imgWrapper.style.cssText = 'display:flex; justify-content:center; align-items:center; background:var(--g50); border-radius:10px; padding:16px; border:1px solid var(--g200);';
+    imgWrapper.style.cssText = 'display:flex; justify-content:center; align-items:center; background:var(--g50); border-radius:var(--radius-ui); padding:16px; border:1px solid var(--g200);';
 
     const img = document.createElement('img');
     img.src = imgUrl;
     img.alt = data.text || filename;
-    img.style.cssText = 'max-width:100%; max-height:280px; height:auto; object-fit:contain; border-radius:6px;';
+    img.style.cssText = 'max-width:100%; max-height:280px; height:auto; object-fit:contain; border-radius:var(--radius-ui);';
     imgWrapper.appendChild(img);
 
     const footer = document.createElement('div');
@@ -494,7 +494,7 @@ export class ImageResultRenderer extends ResultRenderer {
     downloadLink.href = imgUrl;
     downloadLink.download = filename;
     downloadLink.textContent = 'Save Image';
-    downloadLink.style.cssText = 'padding:6px 12px; border-radius:9999px; background:var(--black); color:var(--white); font-size:0.78rem; font-weight:700; text-decoration:none; cursor:pointer;';
+    downloadLink.style.cssText = 'padding:6px 12px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); font-size:0.78rem; font-weight:700; text-decoration:none; cursor:pointer;';
 
     footer.append(caption, downloadLink);
     el.append(imgWrapper, footer);
@@ -527,7 +527,7 @@ export class ChartResultRenderer extends ResultRenderer {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'assistant-result-chart';
-    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); min-height:260px;';
+    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); min-height:260px;';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;';
@@ -537,7 +537,7 @@ export class ChartResultRenderer extends ResultRenderer {
 
     const badge = document.createElement('span');
     badge.textContent = `${chartType.toUpperCase()} (${values.length} points)`;
-    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:6px; background:var(--g100); color:var(--g700); font-weight:700;';
+    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); color:var(--g700); font-weight:700;';
 
     header.append(titleEl, badge);
     wrapper.appendChild(header);
@@ -691,7 +691,7 @@ export class CircuitResultRenderer extends ResultRenderer {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'assistant-result-circuit';
-    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;';
@@ -700,14 +700,14 @@ export class CircuitResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const badge = document.createElement('span');
     badge.textContent = 'Logic Lab';
-    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:6px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     header.append(titleEl, badge);
     wrapper.appendChild(header);
 
     // SVG Schematic View
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('viewBox', '0 0 720 320');
-    svg.style.cssText = 'width:100%; max-height:300px; background:#0f172a; border-radius:10px; display:block;';
+    svg.style.cssText = 'width:100%; max-height:300px; background:#0f172a; border-radius:var(--radius-ui); display:block;';
 
     // Grid dots
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
@@ -847,7 +847,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'assistant-result-flowchart';
-    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;';
@@ -859,7 +859,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const badge = document.createElement('span');
     badge.textContent = 'Flowchart & Code';
-    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:6px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     leftHeader.append(titleEl, badge);
 
     const rightActions = document.createElement('div');
@@ -869,7 +869,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
     openToolBtn.type = 'button';
     openToolBtn.className = 'btn btn-secondary btn-sm';
     openToolBtn.innerHTML = `<span class=\"tb-il\"><span>Open in Flowchart Tool</span>${icon('external')}</span>`;
-    openToolBtn.style.cssText = 'font-size:0.75rem; font-weight:700; padding:4px 10px; cursor:pointer; border-radius:9999px;';
+    openToolBtn.style.cssText = 'font-size:0.75rem; font-weight:700; padding:4px 10px; cursor:pointer; border-radius:var(--radius-ui);';
     openToolBtn.addEventListener('click', () => {
       try {
         sessionStorage.setItem('toolbox_flowchart_import', JSON.stringify({ nodes, lang: 'python' }));
@@ -881,7 +881,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
     copyBtn.type = 'button';
     copyBtn.className = 'btn btn-secondary btn-sm';
     copyBtn.textContent = 'Copy Code';
-    copyBtn.style.cssText = 'font-size:0.75rem; font-weight:600; padding:4px 10px; cursor:pointer; border-radius:9999px;';
+    copyBtn.style.cssText = 'font-size:0.75rem; font-weight:600; padding:4px 10px; cursor:pointer; border-radius:var(--radius-ui);';
     copyBtn.addEventListener('click', () => {
       navigator.clipboard?.writeText(pythonCode || jsCode);
       const original = copyBtn.textContent;
@@ -899,26 +899,26 @@ export class FlowchartResultRenderer extends ResultRenderer {
 
     const tabChart = document.createElement('button');
     tabChart.textContent = 'Flowchart Diagram';
-    tabChart.style.cssText = 'padding:4px 12px; border-radius:9999px; border:none; background:var(--black); color:var(--white); font-size:0.78rem; font-weight:700; cursor:pointer;';
+    tabChart.style.cssText = 'padding:4px 12px; border-radius:var(--radius-ui); border:none; background:var(--black); color:var(--white); font-size:0.78rem; font-weight:700; cursor:pointer;';
 
     const tabPy = document.createElement('button');
     tabPy.textContent = 'Python Code';
-    tabPy.style.cssText = 'padding:4px 12px; border-radius:9999px; border:1px solid var(--g200); background:var(--white); color:var(--g700); font-size:0.78rem; font-weight:600; cursor:pointer;';
+    tabPy.style.cssText = 'padding:4px 12px; border-radius:var(--radius-ui); border:1px solid var(--g200); background:var(--white); color:var(--g700); font-size:0.78rem; font-weight:600; cursor:pointer;';
 
     const tabJs = document.createElement('button');
     tabJs.textContent = 'JavaScript Code';
-    tabJs.style.cssText = 'padding:4px 12px; border-radius:9999px; border:1px solid var(--g200); background:var(--white); color:var(--g700); font-size:0.78rem; font-weight:600; cursor:pointer;';
+    tabJs.style.cssText = 'padding:4px 12px; border-radius:var(--radius-ui); border:1px solid var(--g200); background:var(--white); color:var(--g700); font-size:0.78rem; font-weight:600; cursor:pointer;';
 
     tabNav.append(tabChart, tabPy, tabJs);
     wrapper.appendChild(tabNav);
 
     // Chart Canvas Container
     const chartBox = document.createElement('div');
-    chartBox.style.cssText = 'display:flex; flex-direction:column; align-items:center; gap:8px; padding:18px 12px; background:var(--g50); border-radius:10px; border:1px solid var(--g200); overflow-x:auto;';
+    chartBox.style.cssText = 'display:flex; flex-direction:column; align-items:center; gap:8px; padding:18px 12px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g200); overflow-x:auto;';
 
     // Code View Container (hidden by default)
     const codeBox = document.createElement('pre');
-    codeBox.style.cssText = 'display:none; margin:0; padding:16px; border-radius:10px; background:#0f172a; color:#f8fafc; font-family:var(--mono, monospace); font-size:0.84rem; line-height:1.6; overflow-x:auto;';
+    codeBox.style.cssText = 'display:none; margin:0; padding:16px; border-radius:var(--radius-ui); background:#0f172a; color:#f8fafc; font-family:var(--mono, monospace); font-size:0.84rem; line-height:1.6; overflow-x:auto;';
 
     // Tab Switch Behavior
     const activateTab = (activeBtn, showChart, codeContent) => {
@@ -988,7 +988,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
         branchContainer.style.cssText = 'display:grid; grid-template-columns:1fr 1fr; gap:12px; width:100%; max-width:440px; margin-top:8px;';
 
         const trueCol = document.createElement('div');
-        trueCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; background:rgba(34,197,94,0.1); border:1px solid rgba(34,197,94,0.3); border-radius:8px; padding:8px;';
+        trueCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; background:rgba(34,197,94,0.1); border:1px solid rgba(34,197,94,0.3); border-radius:var(--radius-ui); padding:8px;';
         const trueLabel = document.createElement('span');
         trueLabel.textContent = 'True';
         trueLabel.style.cssText = 'font-size:0.72rem; font-weight:800; color:#16a34a; margin-bottom:6px;';
@@ -996,7 +996,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
         (n.then || []).forEach(child => trueCol.appendChild(renderNodeItem(child)));
 
         const falseCol = document.createElement('div');
-        falseCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:8px; padding:8px;';
+        falseCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:var(--radius-ui); padding:8px;';
         const falseLabel = document.createElement('span');
         falseLabel.textContent = 'False';
         falseLabel.style.cssText = 'font-size:0.72rem; font-weight:800; color:#dc2626; margin-bottom:6px;';
@@ -1010,7 +1010,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
       // Render nested loop body for while / for
       if ((kind === 'while' || kind === 'for') && n.body?.length) {
         const bodyCol = document.createElement('div');
-        bodyCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; width:100%; max-width:380px; margin-top:8px; background:var(--g50); border:1px dashed var(--g200); border-radius:8px; padding:8px;';
+        bodyCol.style.cssText = 'display:flex; flex-direction:column; align-items:center; width:100%; max-width:380px; margin-top:8px; background:var(--g50); border:1px dashed var(--g200); border-radius:var(--radius-ui); padding:8px;';
         const bodyLabel = document.createElement('span');
         bodyLabel.textContent = 'Loop Body';
         bodyLabel.style.cssText = 'font-size:0.72rem; font-weight:800; color:var(--g600); margin-bottom:6px;';
@@ -1040,7 +1040,7 @@ export class FlowchartResultRenderer extends ResultRenderer {
     // Terminal End
     const endBox = document.createElement('div');
     endBox.textContent = 'End';
-    endBox.style.cssText = 'padding:8px 24px; border-radius:20px; background:#10b981; color:#fff; font-weight:700; font-size:0.82rem; border:1.5px solid #059669;';
+    endBox.style.cssText = 'padding:8px 24px; border-radius:var(--radius-ui); background:#10b981; color:#fff; font-weight:700; font-size:0.82rem; border:1.5px solid #059669;';
     chartBox.appendChild(endBox);
 
     wrapper.append(chartBox, codeBox);
@@ -1073,7 +1073,7 @@ export class CodeExecutionResultRenderer extends ResultRenderer {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'assistant-result-code-execution';
-    wrapper.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:14px; overflow:hidden; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    wrapper.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     // 1. Source Code Block
     if (codeText) {
@@ -1150,19 +1150,19 @@ export class TransformResultRenderer extends ResultRenderer {
 
     const el = document.createElement('div');
     el.className = 'assistant-result-transform';
-    el.style.cssText = 'margin-top:10px; padding:14px 16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    el.style.cssText = 'margin-top:10px; padding:14px 16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;';
 
     const opBadge = document.createElement('span');
     opBadge.textContent = op.toUpperCase();
-    opBadge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:6px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    opBadge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
 
     const copyBtn = document.createElement('button');
     copyBtn.className = 'assistant-transform-copy-btn';
     copyBtn.textContent = 'Copy';
-    copyBtn.style.cssText = 'padding:4px 12px; border-radius:9999px; border:1px solid var(--g200); background:var(--white); font-size:0.75rem; font-weight:700; cursor:pointer; color:var(--black);';
+    copyBtn.style.cssText = 'padding:4px 12px; border-radius:var(--radius-ui); border:1px solid var(--g200); background:var(--white); font-size:0.75rem; font-weight:700; cursor:pointer; color:var(--black);';
     copyBtn.onclick = () => {
       navigator.clipboard.writeText(resultText);
       copyBtn.innerHTML = iconLabel('check', 'Copied');
@@ -1179,7 +1179,7 @@ export class TransformResultRenderer extends ResultRenderer {
     el.appendChild(header);
 
     const box = document.createElement('div');
-    box.style.cssText = 'padding:10px 12px; background:var(--g50); border:1px solid var(--g200); border-radius:8px; font:700 0.95rem var(--mono, monospace); color:var(--black); word-break:break-all; user-select:all;';
+    box.style.cssText = 'padding:10px 12px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); font:700 0.95rem var(--mono, monospace); color:var(--black); word-break:break-all; user-select:all;';
     box.textContent = resultText;
     el.appendChild(box);
 
@@ -1210,7 +1210,7 @@ export class JsonResultRenderer extends ResultRenderer {
 
     const el = document.createElement('div');
     el.className = 'assistant-result-json';
-    el.style.cssText = 'margin-top:10px; border:1px solid var(--g300, #e2e8f0); border-radius:14px; overflow:hidden; background:#0f172a; color:#e2e8f0; box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    el.style.cssText = 'margin-top:10px; border:1px solid var(--g300, #e2e8f0); border-radius:var(--radius-ui); overflow:hidden; background:#0f172a; color:#e2e8f0; box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 14px; background:#1e293b; font-size:0.75rem;';
@@ -1265,7 +1265,7 @@ export class TableResultRenderer extends ResultRenderer {
 
     const el = document.createElement('div');
     el.className = 'assistant-result-table';
-    el.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:14px; overflow:hidden; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
+    el.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04);';
 
     const scrollBox = document.createElement('div');
     scrollBox.style.cssText = 'overflow-x:auto; max-height:360px;';
@@ -1321,7 +1321,7 @@ export class SpeedTestResultRenderer extends ResultRenderer {
     const data = result.data || {};
     const el = document.createElement('section');
     el.className = 'assistant-result-speed-test';
-    el.style.cssText = 'margin-top:10px; padding:14px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black);';
+    el.style.cssText = 'margin-top:10px; padding:14px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black);';
 
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px;';
@@ -1341,7 +1341,7 @@ export class SpeedTestResultRenderer extends ResultRenderer {
       ['Jitter', data.jitterMs, 'ms']
     ]) {
       const metric = document.createElement('div');
-      metric.style.cssText = 'padding:9px 8px; border:1px solid var(--g200); border-radius:9px; background:var(--g50); text-align:center;';
+      metric.style.cssText = 'padding:9px 8px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--g50); text-align:center;';
       const name = document.createElement('div');
       name.textContent = label;
       name.style.cssText = 'font-size:.65rem; color:var(--g600); font-weight:700; text-transform:uppercase;';
@@ -1416,7 +1416,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     const card = document.createElement('div');
     card.className = 'assistant-result-audio-player ast-audio-player-card';
     card.setAttribute('data-audio-id', audioId);
-    card.style.cssText = 'margin-top:10px; padding:14px 16px; background:var(--white); border:1px solid var(--g200); border-radius:14px; box-shadow:0 2px 10px rgba(0,0,0,0.05); color:var(--black); font-family:var(--sans);';
+    card.style.cssText = 'margin-top:10px; padding:14px 16px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); box-shadow:0 2px 10px rgba(0,0,0,0.05); color:var(--black); font-family:var(--sans);';
 
     const formatTime = (s) => {
       const m = Math.floor(s / 60);
@@ -1434,11 +1434,11 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
       const img = document.createElement('img');
       img.src = artworkUrl;
       img.alt = '';
-      img.style.cssText = 'width:42px; height:42px; border-radius:8px; object-fit:cover; flex-shrink:0;';
+      img.style.cssText = 'width:42px; height:42px; border-radius:var(--radius-ui); object-fit:cover; flex-shrink:0;';
       info.appendChild(img);
     } else {
       const placeholder = document.createElement('div');
-      placeholder.style.cssText = 'width:42px; height:42px; border-radius:8px; background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center; flex-shrink:0;';
+      placeholder.style.cssText = 'width:42px; height:42px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center; flex-shrink:0;';
       placeholder.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
       info.appendChild(placeholder);
     }
@@ -1459,7 +1459,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     stopBtn.type = 'button';
     stopBtn.className = 'btn btn-secondary btn-sm ast-audio-btn-stop';
     stopBtn.textContent = 'Stop';
-    stopBtn.style.cssText = 'font-size:0.72rem; padding:4px 10px; color:#ef4444; border-radius:9999px; cursor:pointer; font-weight:700; flex-shrink:0; border:1px solid var(--g200);';
+    stopBtn.style.cssText = 'font-size:0.72rem; padding:4px 10px; color:#ef4444; border-radius:var(--radius-ui); cursor:pointer; font-weight:700; flex-shrink:0; border:1px solid var(--g200);';
     stopBtn.addEventListener('click', () => {
       if (ensure()) AssistantAudioManager.stop(audioId);
     });
@@ -1594,7 +1594,7 @@ export class ErrorResultRenderer extends ResultRenderer {
   static render(result, container) {
     const el = document.createElement('div');
     el.className = 'assistant-result-error';
-    el.style.cssText = 'margin-top:8px; padding:10px 14px; border-radius:8px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; font-size:0.85rem; font-weight:600;';
+    el.style.cssText = 'margin-top:8px; padding:10px 14px; border-radius:var(--radius-ui); background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#dc2626; font-size:0.85rem; font-weight:600;';
     el.textContent = result.error || (typeof result.data === 'string' ? result.data : result.data?.message) || 'Operation failed.';
     container.appendChild(el);
     return el;
@@ -1622,7 +1622,7 @@ export class FileSavedResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-saved-card';
-    card.style.cssText = 'margin-top:8px; padding:8px 14px; border:1px solid var(--g200); border-radius:10px; background:var(--g50); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:0.85rem; color:var(--black);';
+    card.style.cssText = 'margin-top:8px; padding:8px 14px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--g50); display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:0.85rem; color:var(--black);';
 
     const left = document.createElement('div');
     left.style.cssText = 'display:flex; align-items:center; gap:8px; min-width:0;';
@@ -1645,7 +1645,7 @@ export class FileSavedResultRenderer extends ResultRenderer {
     viewBtn.className = 'assistant-saved-link';
     viewBtn.href = data.artifactId ? `#/saved?id=${data.artifactId}` : '#/saved';
     viewBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">View in Saved Work ${ICONS.external}</span>`;
-    viewBtn.style.cssText = 'font-size:0.78rem; font-weight:700; color:var(--primary, #2563eb); text-decoration:none; padding:4px 12px; border-radius:9999px; background:var(--white); border:1px solid var(--g200); transition:background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease; white-space:nowrap;';
+    viewBtn.style.cssText = 'font-size:0.78rem; font-weight:700; color:var(--primary, #2563eb); text-decoration:none; padding:4px 12px; border-radius:var(--radius-ui); background:var(--white); border:1px solid var(--g200); transition:background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease, transform .15s ease; white-space:nowrap;';
     viewBtn.onmouseover = () => { viewBtn.style.background = 'var(--g100)'; };
     viewBtn.onmouseout = () => { viewBtn.style.background = 'var(--white)'; };
 
@@ -1680,7 +1680,7 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-anatomy-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 3px 12px rgba(0,0,0,.06); overflow:hidden;';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 3px 12px rgba(0,0,0,.06); overflow:hidden;';
 
     // 1. Header with title and system badges
     const header = document.createElement('div');
@@ -1698,7 +1698,7 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
     const bridgeBtn = document.createElement('a');
     bridgeBtn.className = 'btn btn-secondary btn-sm';
     bridgeBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">Open in Anatomy Explorer ${ICONS.external}</span>`;
-    bridgeBtn.style.cssText = 'font-size:0.78rem; font-weight:700; padding:6px 14px; border-radius:9999px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center;';
+    bridgeBtn.style.cssText = 'font-size:0.78rem; font-weight:700; padding:6px 14px; border-radius:var(--radius-ui); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center;';
     bridgeBtn.addEventListener('click', (e) => {
       e.preventDefault();
       try {
@@ -1738,19 +1738,19 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
     spinBtn.type = 'button';
     spinBtn.className = 'btn btn-sm';
     spinBtn.textContent = 'Auto-Spin';
-    spinBtn.style.cssText = 'background:rgba(15,23,42,0.8); color:#f8fafc; border:1px solid #334155; font-size:0.75rem; padding:5px 12px; border-radius:9999px; backdrop-filter:blur(4px); cursor:pointer;';
+    spinBtn.style.cssText = 'background:rgba(15,23,42,0.8); color:#f8fafc; border:1px solid #334155; font-size:0.75rem; padding:5px 12px; border-radius:var(--radius-ui); backdrop-filter:blur(4px); cursor:pointer;';
 
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'btn btn-sm';
     resetBtn.textContent = 'Reset View';
-    resetBtn.style.cssText = 'background:rgba(15,23,42,0.8); color:#f8fafc; border:1px solid #334155; font-size:0.75rem; padding:5px 12px; border-radius:9999px; backdrop-filter:blur(4px); cursor:pointer;';
+    resetBtn.style.cssText = 'background:rgba(15,23,42,0.8); color:#f8fafc; border:1px solid #334155; font-size:0.75rem; padding:5px 12px; border-radius:var(--radius-ui); backdrop-filter:blur(4px); cursor:pointer;';
 
     leftControls.append(spinBtn, resetBtn);
 
     const hint = document.createElement('span');
     hint.textContent = 'Left-drag to rotate · Scroll to zoom';
-    hint.style.cssText = 'font-size:0.72rem; color:#94a3b8; background:rgba(15,23,42,0.6); padding:3px 8px; border-radius:9999px; backdrop-filter:blur(4px);';
+    hint.style.cssText = 'font-size:0.72rem; color:#94a3b8; background:rgba(15,23,42,0.6); padding:3px 8px; border-radius:var(--radius-ui); backdrop-filter:blur(4px);';
 
     overlayToolbar.append(leftControls, hint);
     stage.appendChild(overlayToolbar);
@@ -1763,7 +1763,7 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
     if (details.length) {
       for (const d of details) {
         const item = document.createElement('div');
-        item.style.cssText = 'padding:12px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+        item.style.cssText = 'padding:12px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
 
         const itemHeader = document.createElement('div');
         itemHeader.style.cssText = 'display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; flex-wrap:wrap; gap:6px;';
@@ -1779,7 +1779,7 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
 
         const badge = document.createElement('span');
         badge.textContent = (d.system || 'anatomy').toUpperCase();
-        badge.style.cssText = 'font-size:0.7rem; padding:2px 8px; border-radius:9999px; background:var(--primary-light, #eff6ff); color:var(--primary, #2563eb); font-weight:700;';
+        badge.style.cssText = 'font-size:0.7rem; padding:2px 8px; border-radius:var(--radius-ui); background:var(--primary-light, #eff6ff); color:var(--primary, #2563eb); font-weight:700;';
 
         itemHeader.append(nameLabel, badge);
         item.appendChild(itemHeader);
@@ -1793,7 +1793,7 @@ export class Anatomy3DResultRenderer extends ResultRenderer {
 
         if (d.clinicalNotes) {
           const cl = document.createElement('p');
-          cl.style.cssText = 'font-size:0.8rem; line-height:1.45; color:var(--g700); margin:0; background:var(--white); padding:6px 10px; border-radius:6px; border-left:3px solid var(--primary, #2563eb); border:1px solid var(--g200);';
+          cl.style.cssText = 'font-size:0.8rem; line-height:1.45; color:var(--g700); margin:0; background:var(--white); padding:6px 10px; border-radius:var(--radius-ui); border-left:3px solid var(--primary, #2563eb); border:1px solid var(--g200);';
           cl.innerHTML = `<strong>Clinical Pearls:</strong> ${d.clinicalNotes}`;
           item.appendChild(cl);
         }
@@ -1990,7 +1990,7 @@ export class IllustrationResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-illustration-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 3px 12px rgba(0,0,0,.05); overflow:hidden;';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 3px 12px rgba(0,0,0,.05); overflow:hidden;';
 
     // 1. Header with Title & Export Actions
     const header = document.createElement('div');
@@ -2012,19 +2012,19 @@ export class IllustrationResultRenderer extends ResultRenderer {
     savePngBtn.type = 'button';
     savePngBtn.className = 'btn btn-secondary btn-sm';
     savePngBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.download} Save PNG</span>`;
-    savePngBtn.style.cssText = 'font-size:0.75rem; padding:5px 12px; border-radius:9999px; cursor:pointer; font-weight:600;';
+    savePngBtn.style.cssText = 'font-size:0.75rem; padding:5px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:600;';
 
     const saveSvgBtn = document.createElement('button');
     saveSvgBtn.type = 'button';
     saveSvgBtn.className = 'btn btn-secondary btn-sm';
     saveSvgBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.download} Save SVG</span>`;
-    saveSvgBtn.style.cssText = 'font-size:0.75rem; padding:5px 12px; border-radius:9999px; cursor:pointer; font-weight:600;';
+    saveSvgBtn.style.cssText = 'font-size:0.75rem; padding:5px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:600;';
 
     const saveWorkBtn = document.createElement('button');
     saveWorkBtn.type = 'button';
     saveWorkBtn.className = 'btn btn-sm';
     saveWorkBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.cloud} Save to Work</span>`;
-    saveWorkBtn.style.cssText = 'font-size:0.75rem; padding:5px 14px; border-radius:9999px; background:var(--black); color:var(--white); cursor:pointer; font-weight:700;';
+    saveWorkBtn.style.cssText = 'font-size:0.75rem; padding:5px 14px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); cursor:pointer; font-weight:700;';
 
     headerActions.append(savePngBtn, saveSvgBtn, saveWorkBtn);
     header.append(headerLeft, headerActions);
@@ -2042,7 +2042,7 @@ export class IllustrationResultRenderer extends ResultRenderer {
       const step = steps[i];
 
       const nodeBox = document.createElement('div');
-      nodeBox.style.cssText = 'display:flex; flex-direction:column; align-items:center; text-align:center; min-width:130px; max-width:170px; padding:14px 12px; background:var(--white); border:1.5px solid var(--g200); border-radius:12px; box-shadow:0 2px 8px rgba(0,0,0,.04); position:relative;';
+      nodeBox.style.cssText = 'display:flex; flex-direction:column; align-items:center; text-align:center; min-width:130px; max-width:170px; padding:14px 12px; background:var(--white); border:1.5px solid var(--g200); border-radius:var(--radius-ui); box-shadow:0 2px 8px rgba(0,0,0,.04); position:relative;';
 
       const stepBadge = document.createElement('span');
       stepBadge.textContent = step.badge || `Stage ${i + 1}`;
@@ -2209,7 +2209,7 @@ export class DiseaseResultRenderer extends ResultRenderer {
 
     // Header
     const header = document.createElement('div');
-    header.style.cssText = 'padding:12px 16px; background:var(--g50); border:1px solid var(--g200); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
+    header.style.cssText = 'padding:12px 16px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
 
     const headerLeft = document.createElement('div');
     const title = document.createElement('strong');
@@ -2225,7 +2225,7 @@ export class DiseaseResultRenderer extends ResultRenderer {
 
     for (const d of diseases) {
       const card = document.createElement('div');
-      card.style.cssText = 'border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+      card.style.cssText = 'border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
       const cardHead = document.createElement('div');
       cardHead.style.cssText = 'padding:12px 16px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -2237,11 +2237,11 @@ export class DiseaseResultRenderer extends ResultRenderer {
 
       const icdBadge = document.createElement('span');
       icdBadge.textContent = `ICD-11: ${d.icd11}`;
-      icdBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:9999px; background:var(--primary-light, rgba(37,99,235,0.12)); color:var(--primary, #2563eb); font-weight:700;';
+      icdBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:var(--radius-ui); background:var(--primary-light, rgba(37,99,235,0.12)); color:var(--primary, #2563eb); font-weight:700;';
 
       const commodityBadge = document.createElement('span');
       commodityBadge.textContent = `Commodity ${d.commodity}/100`;
-      commodityBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:9999px; background:rgba(34,197,94,0.12); color:#16a34a; font-weight:700; margin-left:6px;';
+      commodityBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:var(--radius-ui); background:rgba(34,197,94,0.12); color:#16a34a; font-weight:700; margin-left:6px;';
 
       headTitle.append(dName, icdBadge, commodityBadge);
 
@@ -2249,7 +2249,7 @@ export class DiseaseResultRenderer extends ResultRenderer {
       saveNoteBtn.type = 'button';
       saveNoteBtn.className = 'btn btn-secondary btn-sm';
       saveNoteBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.file} Save to Notes</span>`;
-      saveNoteBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer;';
+      saveNoteBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer;';
       saveNoteBtn.addEventListener('click', async () => {
         try {
           const { saveArtifactFile } = await import('./artifacts.js');
@@ -2291,7 +2291,7 @@ export class DiseaseResultRenderer extends ResultRenderer {
 
       if (d.management && d.management.length) {
         const mgmtBlock = document.createElement('div');
-        mgmtBlock.style.cssText = 'padding:8px 12px; background:var(--g50); border-radius:8px; border-left:3px solid var(--primary, #2563eb); border:1px solid var(--g200);';
+        mgmtBlock.style.cssText = 'padding:8px 12px; background:var(--g50); border-radius:var(--radius-ui); border-left:3px solid var(--primary, #2563eb); border:1px solid var(--g200);';
         mgmtBlock.innerHTML = `<strong>First-line Management:</strong><br>${d.management.map(m => `• ${m}`).join('<br>')}`;
         cardBody.appendChild(mgmtBlock);
       }
@@ -2330,7 +2330,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-invoice-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black); font-family:var(--sans);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black); font-family:var(--sans);';
 
     // Header
     const head = document.createElement('div');
@@ -2343,7 +2343,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
     numBadge.style.cssText = 'font-weight:800; font-size:0.95rem; color:var(--black);';
     const statusBadge = document.createElement('span');
     statusBadge.textContent = 'Invoice';
-    statusBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    statusBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(numBadge);
     headLeft.appendChild(statusBadge);
 
@@ -2354,7 +2354,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
     editBtn.type = 'button';
     editBtn.className = 'btn btn-secondary btn-sm';
     editBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Edit in Builder</span>`;
-    editBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    editBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     editBtn.addEventListener('click', () => {
       try {
         sessionStorage.setItem('toolbox.invoice.handoff', JSON.stringify(inv));
@@ -2366,7 +2366,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
     printBtn.type = 'button';
     printBtn.className = 'btn btn-primary btn-sm';
     printBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.download} Download PDF</span>`;
-    printBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    printBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     printBtn.addEventListener('click', () => {
       const w = window.open('', '_blank');
       if (w) {
@@ -2400,7 +2400,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
 
     // Client/Dates Info Bar
     const metaBar = document.createElement('div');
-    metaBar.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; padding:10px 14px; background:var(--g50); border-radius:10px; border:1px solid var(--g150);';
+    metaBar.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; padding:10px 14px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g150);';
     metaBar.innerHTML = `
       <div><span style="font-size:0.72rem; color:var(--g600); text-transform:uppercase; font-weight:700; display:block;">Billed To</span><strong style="color:var(--black);">${client.split('\n')[0]}</strong></div>
       <div><span style="font-size:0.72rem; color:var(--g600); text-transform:uppercase; font-weight:700; display:block;">Issued Date</span><span>${inv.issued || 'Today'}</span></div>
@@ -2437,7 +2437,7 @@ export class InvoiceResultRenderer extends ResultRenderer {
 
     // Total summary
     const summary = document.createElement('div');
-    summary.style.cssText = 'margin-top:6px; padding:10px 14px; background:var(--g50); border-radius:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
+    summary.style.cssText = 'margin-top:6px; padding:10px 14px; background:var(--g50); border-radius:var(--radius-ui); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
     summary.innerHTML = `
       <div style="font-size:0.75rem; color:var(--g600);">${inv.notes || 'Net 30 payment terms.'}</div>
       <div style="text-align:right;">
@@ -2475,7 +2475,7 @@ export class UmlDiagramResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-uml-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     // Header
     const head = document.createElement('div');
@@ -2488,7 +2488,7 @@ export class UmlDiagramResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const typeBadge = document.createElement('span');
     typeBadge.textContent = diagramType;
-    typeBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    typeBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(typeBadge);
 
@@ -2499,7 +2499,7 @@ export class UmlDiagramResultRenderer extends ResultRenderer {
     openStudioBtn.type = 'button';
     openStudioBtn.className = 'btn btn-secondary btn-sm';
     openStudioBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open in UML Studio</span>`;
-    openStudioBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openStudioBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openStudioBtn.addEventListener('click', () => {
       try {
         sessionStorage.setItem('toolbox.uml.handoff', JSON.stringify({ code, diagramType }));
@@ -2511,7 +2511,7 @@ export class UmlDiagramResultRenderer extends ResultRenderer {
     saveSvgBtn.type = 'button';
     saveSvgBtn.className = 'btn btn-primary btn-sm';
     saveSvgBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.download} Save SVG</span>`;
-    saveSvgBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    saveSvgBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     saveSvgBtn.addEventListener('click', () => {
       const svgEl = card.querySelector('svg');
       if (svgEl) {
@@ -2542,7 +2542,7 @@ export class UmlDiagramResultRenderer extends ResultRenderer {
 
     // Code fallback / rendering
     const codeBlock = document.createElement('pre');
-    codeBlock.style.cssText = 'font-family:var(--mono); font-size:0.8rem; background:var(--g50); padding:12px; border-radius:8px; border:1px solid var(--g200); width:100%; overflow-x:auto; margin:0;';
+    codeBlock.style.cssText = 'font-family:var(--mono); font-size:0.8rem; background:var(--g50); padding:12px; border-radius:var(--radius-ui); border:1px solid var(--g200); width:100%; overflow-x:auto; margin:0;';
     codeBlock.textContent = code;
     stage.appendChild(codeBlock);
     canvasWrap.appendChild(stage);
@@ -2591,7 +2591,7 @@ export class AlgorithmResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-algo-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     // Header
     const head = document.createElement('div');
@@ -2604,7 +2604,7 @@ export class AlgorithmResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const compBadge = document.createElement('span');
     compBadge.textContent = `Time: ${complexity.time} · Space: ${complexity.space}`;
-    compBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    compBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(compBadge);
 
@@ -2612,7 +2612,7 @@ export class AlgorithmResultRenderer extends ResultRenderer {
     openAlgoBtn.type = 'button';
     openAlgoBtn.className = 'btn btn-secondary btn-sm';
     openAlgoBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open in Algorithm Lab</span>`;
-    openAlgoBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openAlgoBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openAlgoBtn.addEventListener('click', () => {
       window.location.hash = '#algorithm-lab';
     });
@@ -2626,7 +2626,7 @@ export class AlgorithmResultRenderer extends ResultRenderer {
     stage.style.cssText = 'padding:20px; background:var(--white); display:flex; flex-direction:column; gap:14px;';
 
     const barContainer = document.createElement('div');
-    barContainer.style.cssText = 'height:120px; display:flex; align-items:flex-end; gap:6px; justify-content:center; padding:10px; background:var(--g50); border-radius:10px; border:1px solid var(--g150);';
+    barContainer.style.cssText = 'height:120px; display:flex; align-items:flex-end; gap:6px; justify-content:center; padding:10px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g150);';
 
     const noteEl = document.createElement('div');
     noteEl.style.cssText = 'font-size:0.8rem; color:var(--g700); text-align:center; min-height:20px;';
@@ -2639,19 +2639,19 @@ export class AlgorithmResultRenderer extends ResultRenderer {
     playBtn.type = 'button';
     playBtn.className = 'btn btn-primary btn-sm';
     playBtn.innerHTML = iconLabel('play', 'Play');
-    playBtn.style.cssText = 'border-radius:9999px; padding:4px 14px; font-size:0.78rem; font-weight:700; cursor:pointer;';
+    playBtn.style.cssText = 'border-radius:var(--radius-ui); padding:4px 14px; font-size:0.78rem; font-weight:700; cursor:pointer;';
 
     const prevBtn = document.createElement('button');
     prevBtn.type = 'button';
     prevBtn.className = 'btn btn-secondary btn-sm';
     prevBtn.innerHTML = iconLabel('chevron-left', 'Step');
-    prevBtn.style.cssText = 'border-radius:9999px; padding:4px 10px; font-size:0.78rem; cursor:pointer;';
+    prevBtn.style.cssText = 'border-radius:var(--radius-ui); padding:4px 10px; font-size:0.78rem; cursor:pointer;';
 
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
     nextBtn.className = 'btn btn-secondary btn-sm';
     nextBtn.innerHTML = `<span class=\"tb-il\"><span>Step</span>${icon('chevron-right')}</span>`;
-    nextBtn.style.cssText = 'border-radius:9999px; padding:4px 10px; font-size:0.78rem; cursor:pointer;';
+    nextBtn.style.cssText = 'border-radius:var(--radius-ui); padding:4px 10px; font-size:0.78rem; cursor:pointer;';
 
     const scrub = document.createElement('input');
     scrub.type = 'range';
@@ -2678,7 +2678,7 @@ export class AlgorithmResultRenderer extends ResultRenderer {
         const hPct = Math.max(10, Math.round((val / maxVal) * 100));
         const isFocus = f.a === i || f.b === i || f.mid === i;
         const isDone = Array.isArray(f.sorted) && f.sorted.includes(i);
-        bar.style.cssText = `flex:1; max-width:24px; height:${hPct}%; border-radius:4px 4px 0 0; background:${isFocus ? 'var(--primary, #2563eb)' : (isDone ? '#10b981' : 'var(--g300)')}; transition:background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease; display:flex; align-items:flex-end; justify-content:center;`;
+        bar.style.cssText = `flex:1; max-width:24px; height:${hPct}%; border-radius:var(--radius-ui) var(--radius-ui) 0 0; background:${isFocus ? 'var(--primary, #2563eb)' : (isDone ? '#10b981' : 'var(--g300)')}; transition:background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, transform 0.15s ease; display:flex; align-items:flex-end; justify-content:center;`;
         bar.innerHTML = `<span style="font-size:0.6rem; color:var(--white); margin-bottom:2px; font-weight:700;">${val}</span>`;
         barContainer.appendChild(bar);
       });
@@ -2767,7 +2767,7 @@ export class MetronomeResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-metronome-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -2779,7 +2779,7 @@ export class MetronomeResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const beatsBadge = document.createElement('span');
     beatsBadge.textContent = `${beats}/4 Time`;
-    beatsBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    beatsBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(beatsBadge);
 
@@ -2787,7 +2787,7 @@ export class MetronomeResultRenderer extends ResultRenderer {
     openMetBtn.type = 'button';
     openMetBtn.className = 'btn btn-secondary btn-sm';
     openMetBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open Metronome</span>`;
-    openMetBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openMetBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openMetBtn.addEventListener('click', () => {
       window.location.hash = '#metronome';
     });
@@ -2915,7 +2915,7 @@ export class SoundEffectResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-sfx-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black); padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black); padding:16px 18px; display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;';
 
     const info = document.createElement('div');
     info.style.cssText = 'display:flex; align-items:center; gap:12px;';
@@ -2938,7 +2938,7 @@ export class SoundEffectResultRenderer extends ResultRenderer {
     playBtn.type = 'button';
     playBtn.className = 'btn btn-primary btn-sm';
     playBtn.innerHTML = iconLabel('play', 'Play Sound');
-    playBtn.style.cssText = 'border-radius:9999px; padding:5px 16px; font-size:0.78rem; font-weight:700; cursor:pointer;';
+    playBtn.style.cssText = 'border-radius:var(--radius-ui); padding:5px 16px; font-size:0.78rem; font-weight:700; cursor:pointer;';
     playBtn.addEventListener('click', () => {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -2966,7 +2966,7 @@ export class SoundEffectResultRenderer extends ResultRenderer {
     openLibBtn.type = 'button';
     openLibBtn.className = 'btn btn-secondary btn-sm';
     openLibBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Sound Effects</span>`;
-    openLibBtn.style.cssText = 'border-radius:9999px; padding:5px 14px; font-size:0.78rem; cursor:pointer; font-weight:700;';
+    openLibBtn.style.cssText = 'border-radius:var(--radius-ui); padding:5px 14px; font-size:0.78rem; cursor:pointer; font-weight:700;';
     openLibBtn.addEventListener('click', () => {
       window.location.hash = '#sound-effects';
     });
@@ -3001,7 +3001,7 @@ export class ElementsResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-elements-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3013,7 +3013,7 @@ export class ElementsResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const countBadge = document.createElement('span');
     countBadge.textContent = `${elements.length} Elements`;
-    countBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    countBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(countBadge);
 
@@ -3021,7 +3021,7 @@ export class ElementsResultRenderer extends ResultRenderer {
     openPtBtn.type = 'button';
     openPtBtn.className = 'btn btn-secondary btn-sm';
     openPtBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open Periodic Table</span>`;
-    openPtBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openPtBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openPtBtn.addEventListener('click', () => {
       window.location.hash = '#periodic-table';
     });
@@ -3035,7 +3035,7 @@ export class ElementsResultRenderer extends ResultRenderer {
 
     elements.forEach(el => {
       const elBox = document.createElement('div');
-      elBox.style.cssText = 'padding:12px; background:var(--g50); border:1px solid var(--g200); border-radius:12px; display:flex; flex-direction:column; gap:6px;';
+      elBox.style.cssText = 'padding:12px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); display:flex; flex-direction:column; gap:6px;';
       elBox.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span style="font-family:var(--mono); font-size:0.75rem; color:var(--g600);">Z = ${el.number || '—'}</span>
@@ -3083,7 +3083,7 @@ export class ContainerQuoteResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-container-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3095,7 +3095,7 @@ export class ContainerQuoteResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const cadBadge = document.createElement('span');
     cadBadge.textContent = 'CAD Model';
-    cadBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    cadBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(cadBadge);
 
@@ -3103,7 +3103,7 @@ export class ContainerQuoteResultRenderer extends ResultRenderer {
     openCpBtn.type = 'button';
     openCpBtn.className = 'btn btn-secondary btn-sm';
     openCpBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open in Planner</span>`;
-    openCpBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openCpBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openCpBtn.addEventListener('click', () => {
       try {
         sessionStorage.setItem('toolbox.container.handoff', JSON.stringify(model));
@@ -3120,7 +3120,7 @@ export class ContainerQuoteResultRenderer extends ResultRenderer {
 
     // Canvas CAD Preview Box
     const canvasWrap = document.createElement('div');
-    canvasWrap.style.cssText = 'height:140px; background:var(--g50); border-radius:12px; border:1px solid var(--g200); display:flex; align-items:center; justify-content:center; position:relative;';
+    canvasWrap.style.cssText = 'height:140px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g200); display:flex; align-items:center; justify-content:center; position:relative;';
     canvasWrap.innerHTML = `
       <svg width="240" height="100" viewBox="0 0 240 100" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--primary, var(--text));">
         <polygon points="30,30 190,30 220,15 60,15" fill="rgba(37,99,235,0.06)"/>
@@ -3135,7 +3135,7 @@ export class ContainerQuoteResultRenderer extends ResultRenderer {
 
     // BoQ Summary Bar
     const boq = document.createElement('div');
-    boq.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; padding:12px 14px; background:var(--g50); border-radius:10px; border:1px solid var(--g150);';
+    boq.style.cssText = 'display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; padding:12px 14px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g150);';
     boq.innerHTML = `
       <div><span style="font-size:0.72rem; color:var(--g600); font-weight:700; text-transform:uppercase; display:block;">Materials</span><strong style="font-family:var(--mono);">₦${(quote.materials || 0).toLocaleString()}</strong></div>
       <div><span style="font-size:0.72rem; color:var(--g600); font-weight:700; text-transform:uppercase; display:block;">Labour</span><strong style="font-family:var(--mono);">₦${(quote.labour || 0).toLocaleString()}</strong></div>
@@ -3179,7 +3179,7 @@ export class FloorPlanResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-floorplan-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3191,7 +3191,7 @@ export class FloorPlanResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const areaBadge = document.createElement('span');
     areaBadge.textContent = `${squareMeters} m² Area`;
-    areaBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    areaBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(areaBadge);
 
@@ -3199,7 +3199,7 @@ export class FloorPlanResultRenderer extends ResultRenderer {
     openArchBtn.type = 'button';
     openArchBtn.className = 'btn btn-secondary btn-sm';
     openArchBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Edit in Architecture Studio</span>`;
-    openArchBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openArchBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openArchBtn.addEventListener('click', () => {
       try {
         sessionStorage.setItem('toolbox.arch.handoff', JSON.stringify({ rooms, title, squareMeters }));
@@ -3237,7 +3237,7 @@ export class FloorPlanResultRenderer extends ResultRenderer {
     }).join('');
 
     const svgWrap = document.createElement('div');
-    svgWrap.style.cssText = 'height:180px; background:var(--g50); border-radius:12px; border:1px solid var(--g200); display:flex; align-items:center; justify-content:center; overflow:hidden;';
+    svgWrap.style.cssText = 'height:180px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g200); display:flex; align-items:center; justify-content:center; overflow:hidden;';
     svgWrap.innerHTML = `
       <svg width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" fill="none" stroke="currentColor" style="color:var(--black);">
         ${roomSvgs}
@@ -3276,7 +3276,7 @@ export class LogicCircuitResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-logic-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3288,7 +3288,7 @@ export class LogicCircuitResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const gatesBadge = document.createElement('span');
     gatesBadge.textContent = 'Logic Gates';
-    gatesBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    gatesBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(gatesBadge);
 
@@ -3296,7 +3296,7 @@ export class LogicCircuitResultRenderer extends ResultRenderer {
     openLogicBtn.type = 'button';
     openLogicBtn.className = 'btn btn-secondary btn-sm';
     openLogicBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open in Logic Lab</span>`;
-    openLogicBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openLogicBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openLogicBtn.addEventListener('click', () => {
       window.location.hash = '#logic-lab';
     });
@@ -3314,14 +3314,14 @@ export class LogicCircuitResultRenderer extends ResultRenderer {
     toggleWrap.innerHTML = `<span style="font-size:0.78rem; font-weight:700; color:var(--g600);">Interactive Inputs:</span>`;
 
     const outDisplay = document.createElement('span');
-    outDisplay.style.cssText = 'font-size:0.78rem; font-family:var(--mono); font-weight:700; padding:3px 10px; border-radius:9999px; background:var(--g100); border:1px solid var(--g200); margin-left:auto;';
+    outDisplay.style.cssText = 'font-size:0.78rem; font-family:var(--mono); font-weight:700; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); border:1px solid var(--g200); margin-left:auto;';
     outDisplay.textContent = 'Output: 0';
 
     inputs.forEach(inp => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-secondary btn-sm';
-      btn.style.cssText = 'font-size:0.75rem; font-family:var(--mono); font-weight:700; border-radius:9999px; padding:3px 12px; cursor:pointer;';
+      btn.style.cssText = 'font-size:0.75rem; font-family:var(--mono); font-weight:700; border-radius:var(--radius-ui); padding:3px 12px; cursor:pointer;';
       btn.textContent = `${inp} = 0`;
       btn.addEventListener('click', () => {
         inputState[inp] = inputState[inp] === 0 ? 1 : 0;
@@ -3339,7 +3339,7 @@ export class LogicCircuitResultRenderer extends ResultRenderer {
 
     // Expression summary
     const exprBox = document.createElement('div');
-    exprBox.style.cssText = 'padding:10px 14px; background:var(--g50); border-radius:10px; border-left:3.5px solid var(--primary, #2563eb); font-size:0.82rem; font-family:var(--mono); color:var(--black);';
+    exprBox.style.cssText = 'padding:10px 14px; background:var(--g50); border-radius:var(--radius-ui); border-left:3.5px solid var(--primary, #2563eb); font-size:0.82rem; font-family:var(--mono); color:var(--black);';
     exprBox.innerHTML = `<strong>Formula:</strong> ${expression}`;
     body.appendChild(exprBox);
 
@@ -3395,7 +3395,7 @@ export class LocationCoordinatesResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-location-card';
-    card.style.cssText = 'margin-top:8px; padding:10px 16px; border:1px solid var(--g200); border-radius:9999px; background:var(--g50); display:inline-flex; align-items:center; gap:10px; color:var(--black); font-family:var(--sans); box-shadow:0 2px 8px rgba(0,0,0,.03);';
+    card.style.cssText = 'margin-top:8px; padding:10px 16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--g50); display:inline-flex; align-items:center; gap:10px; color:var(--black); font-family:var(--sans); box-shadow:0 2px 8px rgba(0,0,0,.03);';
 
     const iconWrap = document.createElement('div');
     iconWrap.style.cssText = 'width:28px; height:28px; border-radius:50%; background:var(--primary, #2563eb); color:#fff; display:flex; align-items:center; justify-content:center; flex-shrink:0;';
@@ -3442,7 +3442,7 @@ export class TunerPitchResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-tuner-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3454,7 +3454,7 @@ export class TunerPitchResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const tuneBadge = document.createElement('span');
     tuneBadge.textContent = tuningName;
-    tuneBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    tuneBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(tuneBadge);
 
@@ -3462,7 +3462,7 @@ export class TunerPitchResultRenderer extends ResultRenderer {
     openTunerBtn.type = 'button';
     openTunerBtn.className = 'btn btn-primary btn-sm';
     openTunerBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Launch Live Mic Tuner</span>`;
-    openTunerBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openTunerBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openTunerBtn.addEventListener('click', () => {
       window.location.hash = '#tuner';
     });
@@ -3486,7 +3486,7 @@ export class TunerPitchResultRenderer extends ResultRenderer {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-secondary btn-sm';
-      btn.style.cssText = 'display:flex; flex-direction:column; align-items:center; padding:8px 10px; border-radius:12px; cursor:pointer;';
+      btn.style.cssText = 'display:flex; flex-direction:column; align-items:center; padding:8px 10px; border-radius:var(--radius-ui); cursor:pointer;';
       btn.innerHTML = `
         <strong style="font-size:1.05rem; font-family:var(--mono); color:var(--black);">${st.note}${st.octave || ''}</strong>
         <span style="font-size:0.72rem; color:var(--g600);">${st.freqHz.toFixed(1)} Hz</span>
@@ -3539,7 +3539,7 @@ export class PdfAnnotationResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-pdfannot-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:16px; background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 10px rgba(0,0,0,.04); overflow:hidden; color:var(--black);';
 
     const head = document.createElement('div');
     head.style.cssText = 'padding:14px 18px; background:var(--g50); border-bottom:1px solid var(--g200); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;';
@@ -3551,7 +3551,7 @@ export class PdfAnnotationResultRenderer extends ResultRenderer {
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
     const countBadge = document.createElement('span');
     countBadge.textContent = `${annotations.length} Directives`;
-    countBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:9999px; background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
+    countBadge.style.cssText = 'font-size:0.72rem; padding:3px 10px; border-radius:var(--radius-ui); background:var(--g100); color:var(--black); font-weight:700; border:1px solid var(--g200);';
     headLeft.appendChild(titleEl);
     headLeft.appendChild(countBadge);
 
@@ -3559,7 +3559,7 @@ export class PdfAnnotationResultRenderer extends ResultRenderer {
     openPdeBtn.type = 'button';
     openPdeBtn.className = 'btn btn-secondary btn-sm';
     openPdeBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Open in PDF Editor</span>`;
-    openPdeBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:9999px; cursor:pointer; font-weight:700;';
+    openPdeBtn.style.cssText = 'font-size:0.75rem; padding:4px 12px; border-radius:var(--radius-ui); cursor:pointer; font-weight:700;';
     openPdeBtn.addEventListener('click', () => {
       window.location.hash = '#pdf-editor';
     });
@@ -3580,7 +3580,7 @@ export class PdfAnnotationResultRenderer extends ResultRenderer {
     annotList.style.cssText = 'display:flex; flex-direction:column; gap:6px;';
     annotations.forEach(a => {
       const row = document.createElement('div');
-      row.style.cssText = 'padding:8px 12px; background:var(--g50); border-radius:8px; border:1px solid var(--g150); display:flex; justify-content:space-between; align-items:center; font-size:0.82rem;';
+      row.style.cssText = 'padding:8px 12px; background:var(--g50); border-radius:var(--radius-ui); border:1px solid var(--g150); display:flex; justify-content:space-between; align-items:center; font-size:0.82rem;';
       const isRedact = a.type === 'redact';
       row.innerHTML = `
         <div style="display:flex; align-items:center; gap:8px;">
@@ -3616,7 +3616,7 @@ export class CalendarCardRenderer extends ResultRenderer {
     const data = result?.data || result || {};
     const card = document.createElement('div');
     card.className = 'ast-calendar-card';
-    card.style.cssText = 'background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:16px; margin:8px 0; box-shadow:0 4px 16px rgba(0,0,0,0.04); font-family:var(--sans);';
+    card.style.cssText = 'background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:16px; margin:8px 0; box-shadow:0 4px 16px rgba(0,0,0,0.04); font-family:var(--sans);';
 
     if (data.type === 'calendar-list' || data.action === 'list' || result.type === 'calendar-list' || result.action === 'list') {
       const events = data.events || result.events || [];
@@ -3624,7 +3624,7 @@ export class CalendarCardRenderer extends ResultRenderer {
       card.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:8px;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <div style="width:28px; height:28px; border-radius:8px; background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center;">
+            <div style="width:28px; height:28px; border-radius:var(--radius-ui); background:var(--black); color:var(--white); display:flex; align-items:center; justify-content:center;">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
             <strong style="font-size:0.92rem; color:var(--text);">Scheduled Events (${events.length})</strong>
@@ -3635,7 +3635,7 @@ export class CalendarCardRenderer extends ResultRenderer {
           ${events.length === 0 ? `
             <div style="font-size:0.82rem; color:var(--text-muted); padding:8px 0;">No events found for ${safeQuery}.</div>
           ` : events.map(e => `
-            <div style="display:flex; align-items:center; justify-content:space-between; background:var(--bg-subtle); padding:8px 12px; border-radius:8px; border:1px solid var(--border-subtle);">
+            <div style="display:flex; align-items:center; justify-content:space-between; background:var(--bg-subtle); padding:8px 12px; border-radius:var(--radius-ui); border:1px solid var(--border-subtle);">
               <div style="display:flex; align-items:center; gap:10px;">
                 <span style="font-size:0.75rem; font-family:var(--mono); color:var(--text-muted);">${e.date}</span>
                 <span style="font-weight:600; font-size:0.86rem; color:var(--text);">${escapeHtml(String(e.title || ''))}</span>
@@ -3653,7 +3653,7 @@ export class CalendarCardRenderer extends ResultRenderer {
       card.innerHTML = `
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <div style="width:32px; height:32px; border-radius:8px; background:${isCancelled ? 'var(--danger)' : 'var(--black)'}; color:var(--white); display:flex; align-items:center; justify-content:center;">
+            <div style="width:32px; height:32px; border-radius:var(--radius-ui); background:${isCancelled ? 'var(--danger)' : 'var(--black)'}; color:var(--white); display:flex; align-items:center; justify-content:center;">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
             </div>
             <div>
@@ -3666,7 +3666,7 @@ export class CalendarCardRenderer extends ResultRenderer {
           </span>
         </div>
         ${!isCancelled ? `
-          <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:10px; padding:12px 14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; font-size:0.8rem;">
+          <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:var(--radius-ui); padding:12px 14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; font-size:0.8rem;">
             <div><span style="color:var(--text-muted); display:block; font-size:0.7rem; text-transform:uppercase;">Date</span><strong style="color:var(--text);">${evt.date || 'Today'}</strong></div>
             <div><span style="color:var(--text-muted); display:block; font-size:0.7rem; text-transform:uppercase;">Time</span><strong style="color:var(--text);">${evt.isAllDay ? 'All-day' : `${evt.startTime} – ${evt.endTime}`}</strong></div>
             <div><span style="color:var(--text-muted); display:block; font-size:0.7rem; text-transform:uppercase;">Category</span><strong style="color:var(--text); text-transform:capitalize;">${evt.category || 'Personal'}</strong></div>
@@ -3708,7 +3708,7 @@ export class BrowserCardRenderer extends ResultRenderer {
   static render(result, container) {
     const card = document.createElement('div');
     card.className = 'ast-browser-card';
-    card.style.cssText = 'background:var(--bg-card); border:1px solid var(--border); border-radius:14px; overflow:hidden; margin:10px 0; box-shadow:0 4px 18px rgba(0,0,0,0.05); font-family:var(--sans);';
+    card.style.cssText = 'background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); overflow:hidden; margin:10px 0; box-shadow:0 4px 18px rgba(0,0,0,0.05); font-family:var(--sans);';
 
     const data = result?.data || result || {};
     const rawUrl = data.url || data.finalUrl || data.source || result.url || '';
@@ -3734,7 +3734,7 @@ export class BrowserCardRenderer extends ResultRenderer {
           <span style="font-size:0.75rem; font-weight:700; color:var(--text); margin-left:6px;">Browser</span>
         </div>
         <!-- Address pill -->
-        <div style="flex:1; max-width:460px; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; padding:3px 10px; font-family:var(--mono); font-size:0.75rem; color:var(--text); display:flex; align-items:center; gap:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <div style="flex:1; max-width:460px; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:3px 10px; font-family:var(--mono); font-size:0.75rem; color:var(--text); display:flex; align-items:center; gap:6px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
           <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="#10b981" stroke-width="2.5"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
           <span style="overflow:hidden; text-overflow:ellipsis;">${url || 'Web Search'}</span>
         </div>
@@ -3855,7 +3855,7 @@ function renderSvgLineChart(chartData, title = '') {
   const chartId = `svg-chart-${Math.random().toString(36).slice(2, 8)}`;
 
   return `
-    <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:10px; padding:12px; margin-top:8px;">
+    <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:var(--radius-ui); padding:12px; margin-top:8px;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; font-size:0.75rem; font-weight:700; color:var(--text-secondary); text-transform:uppercase;">
         <span>${escapeHtml(title || dataset.label || 'Trajectory Plot')}</span>
         <span>Peak: ${peakVal} (Step ${peakIdx}) · Points: ${n}</span>
@@ -3929,7 +3929,7 @@ export class MathResultRenderer extends ResultRenderer {
     const data = result.data || result;
     const card = document.createElement('section');
     card.className = 'assistant-result-math-card';
-    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black); font-family:var(--sans, sans-serif);';
+    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black); font-family:var(--sans, sans-serif);';
 
     // Top Header: Operation type and status badge
     const header = document.createElement('div');
@@ -3983,7 +3983,7 @@ export class MathResultRenderer extends ResultRenderer {
         ['Terminates', data.reached_one ? 'Yes (reached 1)' : 'No']
       ]) {
         const m = document.createElement('div');
-        m.style.cssText = 'padding:8px 10px; border:1px solid var(--g200); border-radius:8px; background:var(--g50); text-align:center;';
+        m.style.cssText = 'padding:8px 10px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--g50); text-align:center;';
         m.innerHTML = `<div style="font-size:0.65rem; text-transform:uppercase; color:var(--g600); font-weight:700;">${escapeHtml(label)}</div><div style="font-family:var(--mono, monospace); font-weight:700; font-size:1.05rem; margin-top:2px; color:var(--black);">${escapeHtml(val)}</div>`;
         metricGrid.appendChild(m);
       }
@@ -4000,7 +4000,7 @@ export class MathResultRenderer extends ResultRenderer {
 
       data.sequence.forEach((num, idx) => {
         const item = document.createElement('span');
-        item.style.cssText = 'padding:3px 8px; border-radius:6px; background:var(--g100); border:1px solid var(--g200); flex-shrink:0;';
+        item.style.cssText = 'padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); border:1px solid var(--g200); flex-shrink:0;';
         if (num === data.maximum_value) {
           item.style.background = 'var(--primary, #2563eb)';
           item.style.color = '#ffffff';
@@ -4032,14 +4032,14 @@ export class MathResultRenderer extends ResultRenderer {
 
       // Proof Status Disclaimer
       const notice = document.createElement('div');
-      notice.style.cssText = 'padding:10px 12px; border-radius:8px; background:var(--g50); border:1px solid var(--g200); font-size:0.75rem; color:var(--g700); line-height:1.4;';
+      notice.style.cssText = 'padding:10px 12px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200); font-size:0.75rem; color:var(--g700); line-height:1.4;';
       notice.innerHTML = '<strong>Mathematical Notice:</strong> The Collatz (3n + 1) Conjecture is an <strong>UNPROVEN</strong> open problem in number theory. Empirical termination at 1 for specific inputs does not constitute a mathematical proof for all natural numbers.';
       body.appendChild(notice);
 
     // 2. EQUATIONS (QUADRATIC & LINEAR)
     } else if (data.operation === 'solve_quadratic' || data.operation === 'solve_linear') {
       const rootCard = document.createElement('div');
-      rootCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      rootCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
 
       const rootsText = Array.isArray(data.roots)
         ? data.roots.map((r, i) => `${data.variable || 'x'}<sub>${i + 1}</sub> = <strong>${escapeHtml(r)}</strong>`).join('&nbsp;&nbsp;|&nbsp;&nbsp;')
@@ -4055,7 +4055,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 3. NEWTON-RAPHSON ROOT FINDING
     } else if (data.operation === 'newton_raphson') {
       const nrCard = document.createElement('div');
-      nrCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      nrCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
       nrCard.innerHTML = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">Numerical Root Solution</div>
         <div style="font-family:var(--mono, monospace); font-size:1.2rem; font-weight:700; margin-top:4px; color:var(--black);">
@@ -4069,7 +4069,7 @@ export class MathResultRenderer extends ResultRenderer {
 
       if (Array.isArray(data.iterations) && data.iterations.length > 0) {
         const iterDetails = document.createElement('details');
-        iterDetails.style.cssText = 'margin-top:4px; font-size:0.8rem; border:1px solid var(--g200); border-radius:8px; padding:6px 10px; background:var(--white);';
+        iterDetails.style.cssText = 'margin-top:4px; font-size:0.8rem; border:1px solid var(--g200); border-radius:var(--radius-ui); padding:6px 10px; background:var(--white);';
         iterDetails.innerHTML = `
           <summary style="cursor:pointer; font-weight:600; color:var(--g700); outline:none;">Iteration Progression (${data.iterations.length} steps)</summary>
           <div style="overflow-x:auto; margin-top:8px;">
@@ -4103,7 +4103,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 4. ODE SOLVERS (RK4 / EULER)
     } else if (data.operation === 'ode_rk4' || data.operation === 'ode_euler') {
       const odeCard = document.createElement('div');
-      odeCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      odeCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
       odeCard.innerHTML = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">ODE Initial Value Solution (${escapeHtml(data.method || 'RK4')})</div>
         <div style="font-family:var(--mono, monospace); font-size:1.2rem; font-weight:700; margin-top:4px; color:var(--black);">
@@ -4118,23 +4118,23 @@ export class MathResultRenderer extends ResultRenderer {
     // 5. COMPLEX NUMBERS
     } else if (data.operation === 'complex' && data.rectangular) {
       const compCard = document.createElement('div');
-      compCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      compCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
       compCard.innerHTML = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">Complex Number Representation</div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin-top:6px;">
-          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Cartesian Form</div>
             <div style="font-family:var(--mono, monospace); font-size:1.05rem; font-weight:700; margin-top:2px;">${escapeHtml(data.rectangular)}</div>
           </div>
-          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Polar Form</div>
             <div style="font-family:var(--mono, monospace); font-size:1.05rem; font-weight:700; margin-top:2px; color:var(--primary, var(--text));">${escapeHtml(data.polar?.notation || '')}</div>
           </div>
-          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Modulus |z|</div>
             <div style="font-family:var(--mono, monospace); font-size:1.05rem; font-weight:700; margin-top:2px;">${escapeHtml(data.modulus)}</div>
           </div>
-          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px 8px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Argument θ</div>
             <div style="font-family:var(--mono, monospace); font-size:1.05rem; font-weight:700; margin-top:2px;">${escapeHtml(data.polar?.degrees)}°</div>
           </div>
@@ -4145,7 +4145,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 6. MATRICES (DETERMINANT, INVERSE, EIGENVALUES, LINEAR SYSTEM)
     } else if (data.operation === 'matrix_determinant' || data.operation === 'matrix_inverse' || data.operation === 'eigenvalues' || data.operation === 'solve_system') {
       const matCard = document.createElement('div');
-      matCard.style.cssText = 'padding:12px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      matCard.style.cssText = 'padding:12px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
 
       if (data.operation === 'matrix_determinant') {
         matCard.innerHTML = `
@@ -4156,7 +4156,7 @@ export class MathResultRenderer extends ResultRenderer {
         let matrixRows = data.inverse.map(row => `[ ${row.join(', ')} ]`).join('\n');
         matCard.innerHTML = `
           <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">Matrix Inverse A⁻¹ (${escapeHtml(data.dimensions)})</div>
-          <pre style="margin:6px 0 0 0; padding:8px 10px; background:var(--white); border:1px solid var(--g200); border-radius:6px; font-family:var(--mono, monospace); font-size:0.85rem; overflow-x:auto;">${escapeHtml(matrixRows)}</pre>
+          <pre style="margin:6px 0 0 0; padding:8px 10px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); font-family:var(--mono, monospace); font-size:0.85rem; overflow-x:auto;">${escapeHtml(matrixRows)}</pre>
           <div style="font-size:0.72rem; color:var(--g600); margin-top:4px;">Invertible det(A) = ${escapeHtml(data.determinant)} | Maximum A·A⁻¹ residual = ${escapeHtml(data.residual)}</div>
         `;
       } else if (data.operation === 'eigenvalues') {
@@ -4186,26 +4186,26 @@ export class MathResultRenderer extends ResultRenderer {
     // 7. LINEAR REGRESSION
     } else if (data.operation === 'linear_regression') {
       const regCard = document.createElement('div');
-      regCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      regCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
       regCard.innerHTML = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">Ordinary Least Squares Linear Regression</div>
         <div style="font-family:var(--mono, monospace); font-size:1.25rem; font-weight:700; margin-top:4px; color:var(--primary, var(--text));">
           ${escapeHtml(data.equation)}
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:6px; margin-top:8px;">
-          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Slope (m)</div>
             <div style="font-family:var(--mono, monospace); font-weight:700;">${escapeHtml(data.slope)}</div>
           </div>
-          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Intercept (c)</div>
             <div style="font-family:var(--mono, monospace); font-weight:700;">${escapeHtml(data.intercept)}</div>
           </div>
-          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">Pearson (r)</div>
             <div style="font-family:var(--mono, monospace); font-weight:700;">${escapeHtml(data.correlationR)}</div>
           </div>
-          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:6px; text-align:center;">
+          <div style="padding:6px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); text-align:center;">
             <div style="font-size:0.65rem; color:var(--g600); font-weight:700;">R-Squared (R²)</div>
             <div style="font-family:var(--mono, monospace); font-weight:700;">${escapeHtml(data.rSquared)}</div>
           </div>
@@ -4216,7 +4216,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 8. FOUR-FIGURE TABLE LOOKUP
     } else if (data.tableValue !== undefined && data.machineValue !== undefined) {
       const tableCard = document.createElement('div');
-      tableCard.style.cssText = 'border:1px solid var(--g200); border-radius:10px; overflow:hidden;';
+      tableCard.style.cssText = 'border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden;';
 
       const tableGrid = document.createElement('div');
       tableGrid.style.cssText = 'display:grid; grid-template-columns:repeat(3, 1fr); background:var(--g50); text-align:center; padding:10px; gap:8px;';
@@ -4244,7 +4244,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 9. NUMBER THEORY & MODULAR ARITHMETIC
     } else if (data.operation === 'gcd' || data.operation === 'lcm' || data.operation === 'totient' || data.operation === 'prime_factors' || data.operation === 'modular_arithmetic') {
       const ntCard = document.createElement('div');
-      ntCard.style.cssText = 'padding:12px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      ntCard.style.cssText = 'padding:12px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
 
       if (data.operation === 'gcd') {
         ntCard.innerHTML = `
@@ -4279,7 +4279,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 10. CONSTANTS
     } else if (data.operation === 'constant') {
       const cCard = document.createElement('div');
-      cCard.style.cssText = 'padding:12px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      cCard.style.cssText = 'padding:12px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
       cCard.innerHTML = `
         <div style="font-size:0.75rem; font-weight:700; color:var(--g600); text-transform:uppercase;">${escapeHtml(data.domain || 'Mathematical Constant')}</div>
         <div style="display:flex; align-items:baseline; gap:10px; margin-top:4px;">
@@ -4293,7 +4293,7 @@ export class MathResultRenderer extends ResultRenderer {
     // 11. GENERAL ARITHMETIC / EVALUATE / CALCULUS
     } else {
       const resCard = document.createElement('div');
-      resCard.style.cssText = 'padding:12px 14px; border-radius:10px; background:var(--g50); border:1px solid var(--g200);';
+      resCard.style.cssText = 'padding:12px 14px; border-radius:var(--radius-ui); background:var(--g50); border:1px solid var(--g200);';
 
       const mainVal = data.result !== undefined ? data.result : (data.value !== undefined ? data.value : data.message);
       resCard.innerHTML = `
@@ -4315,7 +4315,7 @@ export class MathResultRenderer extends ResultRenderer {
     // Working Steps Accordion (if present)
     if (Array.isArray(data.steps) && data.steps.length > 0) {
       const details = document.createElement('details');
-      details.style.cssText = 'margin-top:4px; font-size:0.8rem; border:1px solid var(--g200); border-radius:8px; padding:6px 10px; background:var(--white);';
+      details.style.cssText = 'margin-top:4px; font-size:0.8rem; border:1px solid var(--g200); border-radius:var(--radius-ui); padding:6px 10px; background:var(--white);';
 
       const summary = document.createElement('summary');
       summary.style.cssText = 'cursor:pointer; font-weight:600; color:var(--g700); outline:none; user-select:none;';
@@ -4395,7 +4395,7 @@ export class MathKnowledgeResultRenderer extends ResultRenderer {
 
     const card = document.createElement('section');
     card.className = 'assistant-result-math-knowledge-card';
-    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:14px; background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black); font-family:var(--sans, sans-serif);';
+    card.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); color:var(--black); font-family:var(--sans, sans-serif);';
 
     // Header
     const header = document.createElement('div');
@@ -4426,7 +4426,7 @@ export class MathKnowledgeResultRenderer extends ResultRenderer {
 
     entries.forEach(entry => {
       const item = document.createElement('div');
-      item.style.cssText = 'padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--bg-subtle);';
+      item.style.cssText = 'padding:14px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-subtle);';
 
       let badgeClass = 'math-badge-axiom';
       if (entry.proofStatus?.includes('PROVEN') || entry.proofStatus?.includes('THEOREM') || entry.proofStatus?.includes('LEMMA') || entry.proofStatus?.includes('COROLLARY')) {
@@ -4485,7 +4485,7 @@ export class ImageGalleryResultRenderer extends ResultRenderer {
 
     const card = document.createElement('div');
     card.className = 'assistant-result-gallery-card';
-    card.style.cssText = 'margin-top:10px; border:1px solid var(--border); border-radius:14px; background:var(--bg-card); box-shadow:0 4px 16px rgba(0,0,0,0.04); overflow:hidden; font-family:var(--sans);';
+    card.style.cssText = 'margin-top:10px; border:1px solid var(--border); border-radius:var(--radius-ui); background:var(--bg-card); box-shadow:0 4px 16px rgba(0,0,0,0.04); overflow:hidden; font-family:var(--sans);';
 
     // Header
     const head = document.createElement('div');
@@ -4496,7 +4496,7 @@ export class ImageGalleryResultRenderer extends ResultRenderer {
 
     const countBadge = document.createElement('span');
     countBadge.textContent = `${images.length} Image${images.length === 1 ? '' : 's'}`;
-    countBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:999px; background:var(--bg-card); color:var(--text); font-weight:700; border:1px solid var(--border);';
+    countBadge.style.cssText = 'font-size:0.72rem; padding:2px 8px; border-radius:var(--radius-ui); background:var(--bg-card); color:var(--text); font-weight:700; border:1px solid var(--border);';
 
     const titleEl = document.createElement('strong');
     titleEl.textContent = title;
@@ -4511,7 +4511,7 @@ export class ImageGalleryResultRenderer extends ResultRenderer {
     const saveFilesBtn = document.createElement('button');
     saveFilesBtn.type = 'button';
     saveFilesBtn.textContent = 'Save All to Files';
-    saveFilesBtn.style.cssText = 'font-size:0.75rem; padding:4px 10px; border-radius:9999px; background:var(--primary); color:#fff; border:none; font-weight:600; cursor:pointer;';
+    saveFilesBtn.style.cssText = 'font-size:0.75rem; padding:4px 10px; border-radius:var(--radius-ui); background:var(--primary); color:#fff; border:none; font-weight:600; cursor:pointer;';
     saveFilesBtn.onclick = async () => {
       saveFilesBtn.disabled = true;
       saveFilesBtn.textContent = 'Saving...';
@@ -4567,7 +4567,7 @@ export class ImageGalleryResultRenderer extends ResultRenderer {
     images.forEach((img, idx) => {
       const item = document.createElement('div');
       item.className = 'ast-gallery-item';
-      item.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:transform 0.15s ease, border-color 0.15s ease;';
+      item.style.cssText = 'background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition:transform 0.15s ease, border-color 0.15s ease;';
 
       const imgBox = document.createElement('div');
       imgBox.style.cssText = 'height:105px; width:100%; overflow:hidden; background:rgba(0,0,0,0.03); display:flex; align-items:center; justify-content:center; position:relative;';

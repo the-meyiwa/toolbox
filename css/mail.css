@@ -159,7 +159,7 @@ body.in-tool.tool-fit-screen .ml { height: auto; }
 
 .ml-check { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; cursor: pointer; flex-shrink: 0; }
 .ml-check input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.ml-check span { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--line-control); background: var(--surface); transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease; }
+.ml-check span { width: 18px; height: 18px; border-radius: var(--radius-ui); border: 1.5px solid var(--line-control); background: var(--surface); transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease; }
 .ml-check input:checked + span { background: var(--ink); border-color: var(--ink); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); background-size: 12px; background-position: center; background-repeat: no-repeat; }
 [data-theme="dark"] .ml-check input:checked + span { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
 .ml-check input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
@@ -176,11 +176,11 @@ body.in-tool.tool-fit-screen .ml { height: auto; }
 .ml-row:hover { background: var(--surface-2); }
 .ml-row.is-selected { background: var(--tint); }
 .ml-row.is-open { background: var(--surface-3); }
-.ml-row.is-cursor::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--ink); }
+.ml-row.is-cursor::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 var(--radius-ui) var(--radius-ui) 0; background: var(--ink); }
 .ml-row-dot { position: absolute; left: 5px; top: 30px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 .ml-row-lead { position: relative; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; }
 .ml-row-checkbox {
-  position: absolute; inset: 9px; display: none; place-items: center; border-radius: 6px;
+  position: absolute; inset: 9px; display: none; place-items: center; border-radius: var(--radius-ui);
   border: 1.5px solid var(--line-control); background: var(--surface); color: transparent;
 }
 .ml-row-checkbox .ml-i { width: 14px; height: 14px; stroke-width: 3; }
@@ -262,7 +262,7 @@ body.in-tool.tool-fit-screen .ml { height: auto; }
 .ml-avatar.is-xs { width: 24px; height: 24px; font-size: 11px; }
 
 /* skeletons */
-.ml-skel { display: block; height: 10px; border-radius: 5px; background: var(--surface-3); animation: ml-pulse 1.3s ease-in-out infinite; animation-delay: var(--d, 0ms); }
+.ml-skel { display: block; height: 10px; border-radius: var(--radius-ui); background: var(--surface-3); animation: ml-pulse 1.3s ease-in-out infinite; animation-delay: var(--d, 0ms); }
 .ml-avatar.ml-skel { width: 36px; height: 36px; border-radius: 50%; }
 .ml-row-skel { grid-template-columns: 44px minmax(0, 1fr); pointer-events: none; }
 .ml-row-skel .ml-avatar { margin: 2px; }
@@ -270,7 +270,7 @@ body.in-tool.tool-fit-screen .ml { height: auto; }
 .ml-skel-lines .ml-skel { animation-delay: var(--d, 0ms); }
 .ml-skel-lines.is-body { gap: 12px; padding: var(--space-2) 0; }
 .ml-folder.ml-skel-line { background: none; }
-.ml-folder.ml-skel-line::before { content: ""; width: 70%; height: 10px; border-radius: 5px; background: var(--surface-3); animation: ml-pulse 1.3s ease-in-out infinite; }
+.ml-folder.ml-skel-line::before { content: ""; width: 70%; height: 10px; border-radius: var(--radius-ui); background: var(--surface-3); animation: ml-pulse 1.3s ease-in-out infinite; }
 .ml[data-density="compact"] .ml-row-skel .ml-skel-snip { display: none; }
 
 /* states */

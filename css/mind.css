@@ -89,7 +89,7 @@
 }
 .mind-find:focus-within { border-color: var(--line-control); background: var(--surface); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent); }
 .mind-find input, .mind-find input:focus { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0 !important; background: transparent !important; box-shadow: none !important; padding: 0 !important; color: var(--text); font-size: 14px; }
-.mind-find kbd { font: 500 11px/18px var(--font-mono); padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--text-3); }
+.mind-find kbd { font: 500 11px/18px var(--font-mono); padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); color: var(--text-3); }
 .mind-find:focus-within kbd { display: none; }
 .mind-bar-end { display: flex; align-items: center; gap: 10px; flex: none; }
 
@@ -154,7 +154,7 @@
 
 .mind-head {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 18px;
-  padding: 20px; border: 1px solid var(--c-line); border-radius: 22px;
+  padding: 20px; border: 1px solid var(--c-line); border-radius: var(--radius-ui);
   background: linear-gradient(135deg, var(--c-soft), var(--surface) 70%);
 }
 .mind-badge { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-lg); background: var(--c); color: #fff; box-shadow: 0 10px 24px -12px var(--c); }
@@ -197,7 +197,7 @@
 }
 .mind-object:hover::before { opacity: 1; }
 /* A coloured edge says what kind of thing it is. */
-.mind-object::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c, var(--line-strong)); opacity: .9; }
+.mind-object::after { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 var(--radius-ui) var(--radius-ui) 0; background: var(--c, var(--line-strong)); opacity: .9; }
 .mind-object.rv-arrived { transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .25s ease-out, border-color .2s ease, box-shadow .3s var(--mind-ease), outline-color 180ms ease; }
 .mind-object.rv-arrived:hover, .mind-object:not(.rv-u):hover { border-color: var(--c-line, var(--line-control));  }
 .mind-object:not(.rv-u):not(.rv-arrived) { transition: transform .45s var(--mind-glide), box-shadow .45s var(--mind-ease), border-color .3s var(--mind-ease), outline-color 180ms ease; }
@@ -243,7 +243,7 @@
 /* ---------- home: you, your rooms, and what you touched last ---------- */
 .mind-home { display: flex; flex-direction: column; gap: 24px; padding-top: 8px; }
 .mind-space {
-  position: relative; min-height: clamp(460px, 56vw, 600px); border-radius: 28px; border: 1px solid var(--line);
+  position: relative; min-height: clamp(460px, 56vw, 600px); border-radius: var(--radius-ui); border: 1px solid var(--line);
   background:
     radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--ink) 5%, transparent) 0 14%, transparent 15%),
     radial-gradient(ellipse at 50% 50%, var(--surface-2), var(--surface) 70%);
@@ -298,7 +298,7 @@
 
 /* ---------- a thing ---------- */
 .mind-thing-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, .85fr); gap: 22px; align-items: start; }
-.mind-editor { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surface); }
+.mind-editor { display: flex; flex-direction: column; gap: 16px; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); }
 .mind-field { display: flex; flex-direction: column; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .mind-field > span, .mind-field > legend { font-size: 12.5px; font-weight: 600; color: var(--text-2); padding: 0; display: flex; align-items: center; justify-content: space-between; }
 .mind-field output { font: 500 12px var(--font-mono); color: var(--text-3); }
@@ -345,7 +345,7 @@
 .mind-save-state.is-dirty { color: var(--text); font-weight: 500; }
 
 .mind-related { display: flex; flex-direction: column; gap: 14px; }
-.mind-panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.mind-panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); }
 .mind-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .mind-panel-head h3 { font-size: 14.5px; font-weight: 650; }
 .mind-panel-head > span { font-size: 12.5px; color: var(--text-3); }
@@ -371,7 +371,7 @@
 .mind-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .mind-map-field {
   position: relative; container-type: size; height: min(66vw, 620px); min-height: 440px; overflow: hidden;
-  border: 1px solid var(--line); border-radius: 26px;
+  border: 1px solid var(--line); border-radius: var(--radius-ui);
   background: radial-gradient(circle at 50% 50%, var(--surface-2), var(--surface) 72%);
   background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.4px), radial-gradient(circle at 50% 50%, var(--surface-2), var(--surface) 72%);
   background-size: 22px 22px, auto;
@@ -447,7 +447,7 @@
 @keyframes mind-fade { from { opacity: 0; } }
 .mind-sheet {
   display: flex; flex-direction: column; gap: 12px; width: min(520px, 100%); max-height: min(620px, 88dvh);
-  padding: 18px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--overlay, var(--surface)); box-shadow: var(--shadow-3);
+  padding: 18px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); background: var(--overlay, var(--surface)); box-shadow: var(--shadow-3);
   animation: mind-sheet-in .32s var(--mind-glide) both;
 }
 @keyframes mind-sheet-in { from { opacity: 0; transform: translateY(14px) scale(.98); } }
@@ -498,7 +498,7 @@
   .mind-scene-actions .mind-btn[data-compact] { width: 38px; padding: 0; flex: none; }
   .mind-scene-actions .mind-btn[data-compact] span { display: none; }
   .mind-scene-actions .mind-btn-primary { flex: 1 1 auto; min-width: 0; }
-  .mind-space { min-height: 0; padding: 18px; display: flex; flex-direction: column; gap: 12px; border-radius: 22px; }
+  .mind-space { min-height: 0; padding: 18px; display: flex; flex-direction: column; gap: 12px; border-radius: var(--radius-ui); }
   .mind-tethers, .mind-orbit::before, .mind-orbit::after { display: none; }
   .mind-self { position: static; translate: none; width: 100%; aspect-ratio: auto; flex-direction: row; justify-content: flex-start; gap: 10px; padding: 14px 16px; border-radius: var(--radius-lg); box-shadow: none; }
   .mind-self::after { display: none; }
@@ -513,7 +513,7 @@
   .mind-object > strong { font-size: 15px; }
   .mind-more-body { grid-template-columns: 1fr; }
   .mind-sense-cols { grid-template-columns: 1fr; }
-  .mind-map-field { min-height: 480px; height: 66dvh; border-radius: 20px; }
+  .mind-map-field { min-height: 480px; height: 66dvh; border-radius: var(--radius-ui); }
   .mind-map-node { max-width: 120px; padding: 3px 9px 3px 3px; }
   .mind-map-node .mind-type-ico { width: 20px; height: 20px; }
   .mind-capture select { max-width: 92px; }
@@ -648,7 +648,7 @@ body.mind-boxing { user-select: none; -webkit-user-select: none; }
 .mind-dropdock {
   position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); z-index: 70;
   display: flex; align-items: center; gap: 6px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center;
-  padding: 8px; border-radius: 20px; background: color-mix(in srgb, var(--overlay) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  padding: 8px; border-radius: var(--radius-ui); background: color-mix(in srgb, var(--overlay) 92%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
   translate: -50% 20px; opacity: 0; transition: translate .28s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
 }
@@ -666,7 +666,7 @@ body.mind-boxing { user-select: none; -webkit-user-select: none; }
 .mind, .mind-sheet, .mind-menu {
   --radius-control: var(--radius-md);
   --radius-control-lg: var(--radius-lg);
-  --radius-control-sm: 8px;
+  --radius-control-sm: var(--radius-ui);
 }
 
 @media (max-width: 768px) {

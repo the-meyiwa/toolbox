@@ -94,7 +94,7 @@
 .pw-thumb { position: relative; height: calc(var(--pw-cell) * 1.3); display: grid; place-items: center; }
 .pw-sheet {
   position: relative; height: 100%; aspect-ratio: var(--ar, .7071); max-width: 100%;
-  background: var(--pw-sheet-bg); border-radius: 3px; overflow: hidden;
+  background: var(--pw-sheet-bg); border-radius: var(--radius-ui); overflow: hidden;
   box-shadow: 0 0 0 1px var(--line-strong), 0 1px 3px rgba(10, 10, 10, .08);
   transition: box-shadow var(--dur-1) ease, transform var(--dur-2) var(--ease-out);
 }
@@ -144,7 +144,7 @@
 .pw-page-act[data-act="delete"]:hover { color: var(--danger); background: var(--danger-soft); }
 .pw-page.is-dragging { opacity: .3; }
 .pw-page.drop-before::before, .pw-page.drop-after::before {
-  content: ""; position: absolute; top: 10px; bottom: 30px; width: 3px; border-radius: 2px; background: var(--ink);
+  content: ""; position: absolute; top: 10px; bottom: 30px; width: 3px; border-radius: var(--radius-ui); background: var(--ink);
 }
 .pw-page.drop-before::before { left: -5px; }
 .pw-page.drop-after::before { right: -5px; }
@@ -156,7 +156,7 @@
 /* ---------- side panel controls ---------- */
 .pw-seg { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: var(--radius-md); }
 .pw-seg > button {
-  flex: 1 1 auto; height: 30px; padding: 0 10px; border-radius: calc(var(--radius-md) - 3px);
+  flex: 1 1 auto; height: 30px; padding: 0 10px; border-radius: calc(var(--radius-md) - var(--radius-ui));
   font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap;
   transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
@@ -171,7 +171,7 @@
 .pw-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
 .pw-row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .pw-hint { margin: 0; font-size: 12.5px; line-height: 18px; color: var(--text-3); }
-.pw-hint code { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: var(--surface-2); color: var(--text-2); }
+.pw-hint code { font-family: var(--font-mono); font-size: 11.5px; padding: 1px 5px; border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text-2); }
 .pw-err { margin: 0; font-size: 12.5px; color: var(--danger); }
 .pw-note { margin: 0; font-size: 12px; color: var(--text-3); text-align: center; }
 .pw-note:empty { display: none; }
@@ -218,12 +218,12 @@
 .pw-fcard.drop-before { box-shadow: 0 -3px 0 var(--ink); }
 .pw-fcard.drop-after { box-shadow: 0 3px 0 var(--ink); }
 .pw-fcard.is-error { border-color: var(--danger); background: var(--danger-soft); }
-.pw-grip { width: 22px; height: 36px; display: grid; place-items: center; color: var(--text-3); cursor: grab; border-radius: 6px; }
+.pw-grip { width: 22px; height: 36px; display: grid; place-items: center; color: var(--text-3); cursor: grab; border-radius: var(--radius-ui); }
 .pw-grip:hover { background: var(--surface-2); color: var(--text); }
 .pw-fthumb { width: 56px; height: 70px; display: grid; place-items: center; }
 .pw-fthumb .pw-sheet { height: 100%; }
 .pw-fthumb .pw-sheet.is-wide { height: auto; width: 100%; }
-.pw-fthumb img.pw-fimg { width: 100%; height: 100%; object-fit: cover; border-radius: 4px; box-shadow: 0 0 0 1px var(--line-strong); }
+.pw-fthumb img.pw-fimg { width: 100%; height: 100%; object-fit: cover; border-radius: var(--radius-ui); box-shadow: 0 0 0 1px var(--line-strong); }
 .pw-fbody { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .pw-fname { font-size: 14px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pw-fmeta { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
@@ -257,7 +257,7 @@
 .pw-progress-text { grid-area: text; display: flex; justify-content: space-between; gap: var(--space-3); font-size: 13px; min-width: 0; }
 .pw-progress-label { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pw-progress-pct { color: var(--text-3); font-variant-numeric: tabular-nums; }
-.pw-progress-track { grid-area: track; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.pw-progress-track { grid-area: track; height: 4px; border-radius: var(--radius-ui); background: var(--surface-3); overflow: hidden; }
 .pw-progress-track i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: inherit; transition: width .15s linear; }
 .pw-progress.is-indeterminate .pw-progress-track i { width: 30% !important; animation: pw-indet 1.1s var(--ease-in-out) infinite; }
 @keyframes pw-indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
@@ -312,7 +312,7 @@
 /* ---------- image to PDF: page layout preview ---------- */
 .pw-layout { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 12px 10px; background: var(--surface-2); border-radius: var(--radius-md); }
 .pw-layout:empty { display: none; }
-.pw-layout-page { position: relative; background: var(--pw-sheet-bg); border-radius: 2px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-2); transition: width var(--dur-3) var(--ease-out); }
+.pw-layout-page { position: relative; background: var(--pw-sheet-bg); border-radius: var(--radius-ui); overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-2); transition: width var(--dur-3) var(--ease-out); }
 .pw-layout-img { position: absolute; overflow: hidden; transition: left var(--dur-3) var(--ease-out), bottom var(--dur-3) var(--ease-out), width var(--dur-3) var(--ease-out), height var(--dur-3) var(--ease-out); }
 .pw-layout-img img { display: block; width: 100%; height: 100%; object-fit: fill; transform: rotate(var(--rot, 0deg)); }
 .pw-layout-img.is-turned img { position: absolute; left: 50%; top: 50%; width: calc(100% / var(--ar)); height: calc(100% * var(--ar)); transform: translate(-50%, -50%) rotate(var(--rot)); }
@@ -337,7 +337,7 @@
 .pe-vbar [hidden] { display: none !important; }
 .pe-nav { margin-left: auto; }
 .pe-pageno { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.pe-pageno input { width: 42px; height: 26px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--text); text-align: center; font-size: 13px; }
+.pe-pageno input { width: 42px; height: 26px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); background: var(--surface); color: var(--text); text-align: center; font-size: 13px; }
 #pe-zoomval { min-width: 56px; font-variant-numeric: tabular-nums; }
 
 .pe-stage { display: grid; grid-template-columns: 132px minmax(0, 1fr); min-height: 520px; background: var(--surface-2); }
@@ -353,7 +353,7 @@
 
 .pe-viewer { min-width: 0; overflow: auto; padding: var(--space-4); display: flex; justify-content: center; align-items: flex-start; }
 .pe-view { position: relative; --pe-sel: var(--ink); }
-.pe-canvas-wrap { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3); border-radius: 2px; }
+.pe-canvas-wrap { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3); border-radius: var(--radius-ui); }
 .pe-page-canvas, .pe-annot-canvas { position: absolute; inset: 0; display: block; }
 .pe-annot-canvas { touch-action: none; outline: none; cursor: crosshair; }
 .pe-annot-canvas[data-tool="select"] { cursor: default; }
@@ -362,7 +362,7 @@
 .pe-view-empty { padding: 80px 0; text-align: center; color: var(--text-3); }
 .pe-text-editor {
   position: absolute; z-index: 3; min-width: 80px; padding: 2px; margin: 0; resize: none; overflow: hidden;
-  background: rgba(255, 255, 255, .92); border: 1px dashed #0a0a0a; border-radius: 2px; outline: none; white-space: pre;
+  background: rgba(255, 255, 255, .92); border: 1px dashed #0a0a0a; border-radius: var(--radius-ui); outline: none; white-space: pre;
 }
 
 /* signature */
@@ -372,7 +372,7 @@
 .pe-sigfonts { display: grid; gap: 6px; }
 .pe-sigfont { height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font-size: 24px; color: var(--text); background: var(--surface); }
 .pe-sigfont[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.pe-sigpreview img { max-width: 100%; max-height: 90px; border-radius: 6px; background: #fff; }
+.pe-sigpreview img { max-width: 100%; max-height: 90px; border-radius: var(--radius-ui); background: #fff; }
 .pe-siglist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .pe-sigitem { height: 64px; padding: 8px; display: grid; place-items: center; background: #fff; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
 .pe-sigitem img { max-width: 100%; max-height: 100%; }

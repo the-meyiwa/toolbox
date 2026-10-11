@@ -32,7 +32,7 @@ export default {
         <!-- Data Bot Workspace -->
         <div id="db-workspace" style="display:none; margin-top:20px;">
           <!-- Dataset Overview Header -->
-          <div style="padding:14px 18px; background:var(--g50); border:1px solid var(--g200); border-radius:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="padding:14px 18px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
             <div>
               <span style="font-weight:700; font-size:1.05rem;" id="db-ds-title">Dataset Loaded</span>
               <div id="db-ds-stats" style="font-size:0.8rem; color:var(--g600); font-family:var(--mono); margin-top:2px;"></div>
@@ -47,7 +47,7 @@ export default {
 
           <!-- TAB 1: CHARTS & GRAPHS -->
           <div id="db-view-charts" style="margin-top:16px;">
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:18px;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px; border-bottom:1px solid var(--g150); padding-bottom:12px;">
                 <div style="display:flex; align-items:center; gap:8px;">
                   <label class="calc-label" style="margin:0;">Chart Type:</label>
@@ -79,9 +79,9 @@ export default {
 
           <!-- TAB 2: DATA BOT INSIGHTS -->
           <div id="db-view-insights" style="display:none; margin-top:16px;">
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:20px; display:flex; flex-direction:column; gap:16px;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:20px; display:flex; flex-direction:column; gap:16px;">
               <div style="display:flex; align-items:center; gap:10px;">
-                <div style="width:36px; height:36px; border-radius:8px; background:var(--g100); display:flex; align-items:center; justify-content:center; color:var(--g700);">
+                <div style="width:36px; height:36px; border-radius:var(--radius-ui); background:var(--g100); display:flex; align-items:center; justify-content:center; color:var(--g700);">
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
                     <line x1="8" y1="21" x2="16" y2="21"></line>
@@ -99,7 +99,7 @@ export default {
 
           <!-- TAB 3: PIVOT & PERCENTAGES -->
           <div id="db-view-pivot" style="display:none; margin-top:16px;">
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:18px;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px;">
               <div style="display:flex; align-items:center; gap:12px; margin-bottom:14px;">
                 <div>
                   <label class="calc-label">Group By Dimension:</label>
@@ -126,7 +126,7 @@ export default {
 
           <!-- TAB 4: RAW TABLE -->
           <div id="db-view-table" style="display:none; margin-top:16px;">
-            <div style="background:var(--white); border:1px solid var(--g200); border-radius:14px; padding:18px;">
+            <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:18px;">
               <div style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center;">
                 <input type="text" id="db-table-search" class="tool-input" placeholder="Search rows..." style="width:220px; font-size:0.82rem;">
                 <button type="button" class="btn btn-secondary btn-sm" id="db-export-csv">Export Filtered CSV</button>
@@ -431,7 +431,7 @@ Asia Pacific,Q1,Audio Accessories,2100,252000,103320,96`;
       }
 
       insightsContent.innerHTML = `
-        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:10px; padding:14px; margin-bottom:14px;">
+        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px; margin-bottom:14px;">
           <h4 style="margin:0 0 8px; font-size:0.95rem;">Key Statistical Metrics</h4>
           <ul style="margin:0; padding-left:20px; font-size:0.86rem; display:flex; flex-direction:column; gap:4px;">
             ${statsSummary.join('')}

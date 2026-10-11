@@ -43,7 +43,7 @@ export default {
           </div>
 
           <!-- Files Table -->
-          <div style="border:1px solid var(--g200); border-radius:10px; overflow:hidden; background:var(--white); margin-bottom:14px;">
+          <div style="border:1px solid var(--g200); border-radius:var(--radius-ui); overflow:hidden; background:var(--white); margin-bottom:14px;">
             <div style="padding:10px 14px; background:var(--g50); border-bottom:1px solid var(--g200); font-weight:600; font-size:0.82rem; display:flex; justify-content:space-between;">
               <span id="comp-files-count">0 Files Selected</span>
               <span id="comp-total-raw-size">Total: 0 KB</span>

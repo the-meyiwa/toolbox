@@ -27,7 +27,7 @@ export default {
         </div>
 
         <!-- Reactant Inputs Stage -->
-        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:10px; padding:16px; margin-bottom:16px;">
+        <div style="background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px; margin-bottom:16px;">
           <h4 style="margin:0 0 10px; font-size:0.95rem; font-weight:800; color:var(--black);">Given Reactant Quantities</h4>
           <div id="st-reactant-inputs" style="display:flex; flex-direction:column; gap:10px;"></div>
           <button class="btn btn-primary btn-sm" id="st-calc-btn" style="margin-top:12px;">Calculate yield</button>
@@ -36,26 +36,26 @@ export default {
         <!-- Results Display Stage -->
         <div id="st-results-stage" style="display:none;">
           <!-- Limiting Reactant Banner -->
-          <div style="background:var(--success-soft); border:2px solid var(--success); border-radius:10px; padding:14px; margin-bottom:16px; text-align:center;">
+          <div style="background:var(--success-soft); border:2px solid var(--success); border-radius:var(--radius-ui); padding:14px; margin-bottom:16px; text-align:center;">
             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--success);">Limiting Reagent</span>
             <div id="st-limiting-badge" style="font-size:1.35rem; font-weight:900; color:#14532d; margin-top:2px;"></div>
           </div>
 
           <!-- Product Yields Table -->
-          <div style="background:var(--white); border:1px solid var(--g200); border-radius:10px; padding:14px; margin-bottom:16px;">
+          <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px; margin-bottom:16px;">
             <h4 style="margin:0 0 10px; font-size:0.95rem; font-weight:800; color:var(--black);">Theoretical Product Yields</h4>
             <div id="st-products-table" style="overflow-x:auto;"></div>
           </div>
 
           <!-- Excess Reactants Table -->
-          <div style="background:var(--white); border:1px solid var(--g200); border-radius:10px; padding:14px;">
+          <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px;">
             <h4 style="margin:0 0 10px; font-size:0.95rem; font-weight:800; color:var(--black);">Reactant Consumption &amp; Excess Remaining</h4>
             <div id="st-excess-table" style="overflow-x:auto;"></div>
           </div>
         </div>
 
         <!-- Error Box -->
-        <div id="st-error-box" style="display:none; margin-top:14px; background:var(--danger-soft); border:1px solid var(--danger); border-radius:8px; padding:12px; color:var(--danger); font-size:0.85rem;"></div>
+        <div id="st-error-box" style="display:none; margin-top:14px; background:var(--danger-soft); border:1px solid var(--danger); border-radius:var(--radius-ui); padding:12px; color:var(--danger); font-size:0.85rem;"></div>
       </div>
     `;
 

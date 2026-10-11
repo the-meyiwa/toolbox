@@ -50,14 +50,14 @@ export default {
             <button class="btn btn-sm btn-secondary" id="arch-undo-btn" title="Undo (Ctrl+Z)" disabled>Undo</button>
             <button class="btn btn-sm btn-secondary" id="arch-redo-btn" title="Redo (Ctrl+Y)" disabled>Redo</button>
             <div style="display:inline-flex; align-items:center; gap:4px; margin-left:6px;">
-              <span id="arch-zoom-val" style="font-family:var(--mono); font-size:0.78rem; min-width:44px; text-align:center; background:var(--g100); padding:3px 8px; border-radius:4px;">100%</span>
+              <span id="arch-zoom-val" style="font-family:var(--mono); font-size:0.78rem; min-width:44px; text-align:center; background:var(--g100); padding:3px 8px; border-radius:var(--radius-ui);">100%</span>
               <button class="btn btn-sm btn-secondary" id="arch-zoom-fit" title="Fit to Screen" style="padding:0 10px;">Fit View</button>
             </div>
           </div>
         </div>
 
         <!-- Canvas Stage -->
-        <div class="arch-stage" style="position:relative; width:100%; height:min(70vh, 640px); min-height:400px; background:var(--g50); border:1px solid var(--g150); border-radius:12px; overflow:hidden; touch-action:none; display:flex; align-items:center; justify-content:center;">
+        <div class="arch-stage" style="position:relative; width:100%; height:min(70vh, 640px); min-height:400px; background:var(--g50); border:1px solid var(--g150); border-radius:var(--radius-ui); overflow:hidden; touch-action:none; display:flex; align-items:center; justify-content:center;">
           <canvas id="arch-canvas" style="display:block; cursor:grab;"></canvas>
 
           <!-- Floating Element Action Menu (when an element is selected) -->

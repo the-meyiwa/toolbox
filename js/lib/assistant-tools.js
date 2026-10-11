@@ -3487,7 +3487,7 @@ header h1 { font-size: 2rem; margin-bottom: 6px; }
 .card {
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   padding: 24px;
 }
 .card h2 { font-size: 1.25rem; margin-bottom: 12px; }
@@ -3497,7 +3497,7 @@ header h1 { font-size: 2rem; margin-bottom: 6px; }
   color: #fff;
   border: none;
   padding: 10px 20px;
-  border-radius: 8px;
+  border-radius: var(--radius-ui);
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s;
@@ -3507,7 +3507,7 @@ header h1 { font-size: 2rem; margin-bottom: 6px; }
   margin-top: 16px;
   padding: 12px;
   background: rgba(0,0,0,0.2);
-  border-radius: 6px;
+  border-radius: var(--radius-ui);
   font-family: monospace;
   font-size: 0.9rem;
 }
@@ -3874,7 +3874,7 @@ body {
   max-width: 560px;
   background: #1e293b;
   border: 1px solid #334155;
-  border-radius: 12px;
+  border-radius: var(--radius-ui);
   padding: 24px;
 }
 input {
@@ -3882,7 +3882,7 @@ input {
   border: 1px solid #334155;
   color: #fff;
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-ui);
   margin-right: 8px;
 }
 button {
@@ -3890,7 +3890,7 @@ button {
   color: #fff;
   border: none;
   padding: 8px 14px;
-  border-radius: 6px;
+  border-radius: var(--radius-ui);
   cursor: pointer;
 }`;
 

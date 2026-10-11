@@ -7,7 +7,7 @@ export default {
   render(container) {
     container.innerHTML = `
       <div class="tool-content" style="max-width:860px; margin:0 auto; padding:20px 16px;">
-        <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:20px; box-shadow:0 2px 8px rgba(0,0,0,0.03); margin-bottom:20px;">
+        <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:20px; box-shadow:0 2px 8px rgba(0,0,0,0.03); margin-bottom:20px;">
           <div style="margin-bottom:14px;">
             <h2 style="margin:0 0 4px; font-size:1.15rem; font-weight:700; color:var(--text);">Reverse DNS (PTR) Lookup</h2>
             <p style="margin:0; font-size:0.8rem; color:var(--text-secondary);">
@@ -16,7 +16,7 @@ export default {
           </div>
 
           <div style="display:flex; gap:10px; align-items:center;">
-            <input type="text" id="rd-input" class="tool-input" placeholder="e.g. 8.8.8.8 or 1.1.1.1" value="8.8.8.8" style="flex:1; height:38px; padding:0 12px; font-size:0.88rem; border-radius:8px;">
+            <input type="text" id="rd-input" class="tool-input" placeholder="e.g. 8.8.8.8 or 1.1.1.1" value="8.8.8.8" style="flex:1; height:38px; padding:0 12px; font-size:0.88rem; border-radius:var(--radius-ui);">
             <button type="button" id="rd-btn" class="btn btn-primary" style="height:38px; padding:0 18px; font-size:0.84rem; font-weight:600; display:inline-flex; align-items:center; gap:6px;">
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="11" cy="11" r="8"></circle>
@@ -28,9 +28,9 @@ export default {
 
           <div style="display:flex; align-items:center; gap:8px; margin-top:12px; flex-wrap:wrap;">
             <span style="font-size:0.72rem; color:var(--text-muted); font-weight:600;">Presets:</span>
-            <button type="button" class="btn-preset" data-ip="8.8.8.8" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">8.8.8.8 (Google)</button>
-            <button type="button" class="btn-preset" data-ip="1.1.1.1" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">1.1.1.1 (Cloudflare)</button>
-            <button type="button" class="btn-preset" data-ip="9.9.9.9" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:6px; padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">9.9.9.9 (Quad9)</button>
+            <button type="button" class="btn-preset" data-ip="8.8.8.8" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">8.8.8.8 (Google)</button>
+            <button type="button" class="btn-preset" data-ip="1.1.1.1" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">1.1.1.1 (Cloudflare)</button>
+            <button type="button" class="btn-preset" data-ip="9.9.9.9" style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:2px 8px; font-size:0.72rem; color:var(--text); cursor:pointer;">9.9.9.9 (Quad9)</button>
           </div>
         </div>
 
@@ -55,7 +55,7 @@ export default {
 
       outputWrap.style.display = 'block';
       outputWrap.innerHTML = `
-        <div style="padding:20px; text-align:center; background:var(--bg-card); border:1px solid var(--border); border-radius:12px; color:var(--text-muted); font-size:0.84rem;">
+        <div style="padding:20px; text-align:center; background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); color:var(--text-muted); font-size:0.84rem;">
           Resolving PTR record for <strong>${escapeHtml(ip)}</strong>...
         </div>
       `;
@@ -65,7 +65,7 @@ export default {
 
         if (result.status === 'error') {
           outputWrap.innerHTML = `
-            <div style="padding:16px 20px; background:var(--bg-card); border:1px solid var(--danger); border-radius:12px; color:var(--danger); font-size:0.84rem;">
+            <div style="padding:16px 20px; background:var(--bg-card); border:1px solid var(--danger); border-radius:var(--radius-ui); color:var(--danger); font-size:0.84rem;">
               <div style="font-weight:700; margin-bottom:4px;">Reverse Lookup Failed</div>
               <div>${escapeHtml(result.message || 'Unable to resolve reverse PTR record.')}</div>
             </div>
@@ -76,7 +76,7 @@ export default {
         const answers = result.answers || [];
 
         outputWrap.innerHTML = `
-          <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+          <div style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
             <div style="padding:14px 18px; border-bottom:1px solid var(--border); background:var(--bg-subtle); display:flex; justify-content:space-between; align-items:center;">
               <div>
                 <span style="font-weight:700; font-size:0.92rem; color:var(--text);">${escapeHtml(result.domain)}</span>
@@ -87,13 +87,13 @@ export default {
 
             <div style="padding:18px;">
               ${answers.length > 0 ? answers.map(a => `
-                <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:8px; padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                <div style="background:var(--bg-subtle); border:1px solid var(--border); border-radius:var(--radius-ui); padding:14px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px;">
                   <div>
                     <div style="font-size:0.72rem; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin-bottom:4px;">Host / Domain Name (PTR)</div>
                     <div style="font-size:1.05rem; font-weight:700; font-family:monospace; color:var(--text);">${escapeHtml(a.data)}</div>
                     <div style="font-size:0.72rem; color:var(--text-muted); margin-top:4px;">TTL: ${a.ttl ? a.ttl + 's' : '-'}</div>
                   </div>
-                  <button type="button" class="btn-copy-host" data-host="${escapeHtml(a.data)}" style="background:var(--bg-card); border:1px solid var(--border); border-radius:6px; padding:6px 12px; font-size:0.78rem; font-weight:600; cursor:pointer; color:var(--text);">Copy Host</button>
+                  <button type="button" class="btn-copy-host" data-host="${escapeHtml(a.data)}" style="background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-ui); padding:6px 12px; font-size:0.78rem; font-weight:600; cursor:pointer; color:var(--text);">Copy Host</button>
                 </div>
               `).join('') : `
                 <div style="text-align:center; padding:20px; color:var(--text-secondary); font-size:0.84rem;">
@@ -114,7 +114,7 @@ export default {
 
       } catch (err) {
         outputWrap.innerHTML = `
-          <div style="padding:16px 20px; background:var(--bg-card); border:1px solid var(--danger); border-radius:12px; color:var(--danger); font-size:0.84rem;">
+          <div style="padding:16px 20px; background:var(--bg-card); border:1px solid var(--danger); border-radius:var(--radius-ui); color:var(--danger); font-size:0.84rem;">
             <div style="font-weight:700; margin-bottom:4px;">Error</div>
             <div>${escapeHtml(err.message)}</div>
           </div>

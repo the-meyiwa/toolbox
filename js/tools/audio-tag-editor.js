@@ -46,7 +46,7 @@ export default {
         <!-- Tag Editor Workspace -->
         <div id="tag-workspace" style="display:none; margin-top:18px;">
           <!-- Audio Player Preview -->
-          <div style="padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:12px; margin-bottom:16px; display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+          <div style="padding:14px; background:var(--g50); border:1px solid var(--g200); border-radius:var(--radius-ui); margin-bottom:16px; display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
             <audio id="tag-audio-player" controls style="flex:1; min-width:240px; height:36px;"></audio>
             <span id="tag-file-info" style="font-size:0.8rem; font-family:var(--mono); color:var(--g600);"></span>
           </div>
@@ -54,7 +54,7 @@ export default {
           <div style="display:grid; grid-template-columns:220px 1fr; gap:20px;">
             <!-- Album Artwork Column -->
             <div style="display:flex; flex-direction:column; gap:10px; align-items:center;">
-              <div id="tag-art-preview" style="width:200px; height:200px; border-radius:12px; border:2px dashed var(--g200); background:var(--g50); display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; position:relative; cursor:pointer;" title="Click to change artwork">
+              <div id="tag-art-preview" style="width:200px; height:200px; border-radius:var(--radius-ui); border:2px dashed var(--g200); background:var(--g50); display:flex; flex-direction:column; align-items:center; justify-content:center; overflow:hidden; position:relative; cursor:pointer;" title="Click to change artwork">
                 <span id="tag-art-placeholder" style="font-size:0.75rem; color:var(--g400); text-align:center; padding:10px;">No Cover Art<br><span style="font-size:0.68rem;">Click to upload</span></span>
                 <img id="tag-art-img" style="width:100%; height:100%; object-fit:cover; display:none;">
               </div>

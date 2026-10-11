@@ -177,7 +177,7 @@ export function makeFileTool(def) {
           html += kind === 'video' ? `<video class="kit-media" src="${u}" controls playsinline></video>` : `<audio class="kit-media" src="${u}" controls></audio>`;
         } else if (kind === 'image' && out[0]) {
           const u = URL.createObjectURL(toBlob(out[0])); urls.push(u);
-          html += `<img src="${u}" alt="" style="max-width:100%;border-radius:8px">`;
+          html += `<img src="${u}" alt="" style="max-width:100%;border-radius:var(--radius-ui)">`;
         }
         if (res.html) html += res.html;
         else if (res.text && !out.length) html += `<pre class="kit-pre">${esc(res.text.slice(0, 200000))}</pre>`;

@@ -161,8 +161,8 @@ svg { flex-shrink: 0; }
 
 /* Range */
 .tool-range { -webkit-appearance: none; appearance: none; width: 100%; height: 20px; background: transparent; cursor: pointer; }
-.tool-range::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--surface-3); }
-.tool-range::-moz-range-track { height: 4px; border-radius: 2px; background: var(--surface-3); }
+.tool-range::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-ui); background: var(--surface-3); }
+.tool-range::-moz-range-track { height: 4px; border-radius: var(--radius-ui); background: var(--surface-3); }
 .tool-range::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--ink); }
 .tool-range::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--ink); border: 3px solid var(--surface); box-shadow: 0 0 0 1px var(--ink); }
 
@@ -178,7 +178,7 @@ svg { flex-shrink: 0; }
   content: ""; width: 10px; height: 6px; margin-top: -2px;
   border-left: 2px solid var(--text-inverse); border-bottom: 2px solid var(--text-inverse); transform: rotate(-45deg);
 }
-.switch { appearance: none; width: 36px; height: 22px; border-radius: var(--radius-pill); background: var(--surface-3); border: 1px solid var(--line-control); position: relative; cursor: pointer; transition: background-color .15s ease; }
+.switch { appearance: none; width: 36px; height: 22px; border-radius: var(--radius-ui); background: var(--surface-3); border: 1px solid var(--line-control); position: relative; cursor: pointer; transition: background-color .15s ease; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-1); transition: transform .18s cubic-bezier(.2,.8,.2,1); }
 .switch:checked { background: var(--ink); border-color: var(--ink); }
 .switch:checked::after { transform: translateX(14px); background: var(--text-inverse); }
@@ -518,7 +518,7 @@ kbd {
 .custom-dialog-choices { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .custom-dialog-choice {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 10px 14px;
-  border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); color: var(--text);
   font: inherit; text-align: left; cursor: pointer;
 }
 .custom-dialog-choice:hover, .custom-dialog-choice:focus-visible { background: var(--surface-2); border-color: var(--line-strong); outline: none; }

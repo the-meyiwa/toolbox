@@ -53,7 +53,7 @@ export default {
         <!-- Results Display Stage -->
         <div id="eq-result-stage" style="display:none; margin-top:16px;">
           <!-- Balanced Equation Banner -->
-          <div style="background:var(--g50); border:2px solid var(--black); border-radius:10px; padding:18px; text-align:center; margin-bottom:16px;">
+          <div style="background:var(--g50); border:2px solid var(--black); border-radius:var(--radius-ui); padding:18px; text-align:center; margin-bottom:16px;">
             <span style="font-size:0.75rem; font-weight:700; text-transform:uppercase; color:var(--g600); letter-spacing:0.04em;">Balanced Stoichiometric Equation</span>
             <div id="eq-balanced-str" style="font-family:var(--mono); font-size:clamp(1.05rem, 4.6vw, 1.4rem); overflow-wrap:anywhere; font-weight:900; color:var(--black); margin:8px 0;"></div>
             <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin-top:10px;">
@@ -63,13 +63,13 @@ export default {
           </div>
 
           <!-- Molar Mass Table of Species -->
-          <div style="background:var(--white); border:1px solid var(--g200); border-radius:10px; padding:14px; margin-bottom:16px;">
+          <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:14px; margin-bottom:16px;">
             <h4 style="margin:0 0 10px; font-size:0.95rem; font-weight:800; color:var(--black);">Stoichiometric Mass &amp; Species Summary</h4>
             <div id="eq-species-table" style="overflow-x:auto;"></div>
           </div>
         </div>
 
-        <div id="eq-error-box" style="display:none; margin-top:14px; background:var(--danger-soft); border:1px solid var(--danger); border-radius:8px; padding:12px; color:var(--danger); font-size:0.85rem;"></div>
+        <div id="eq-error-box" style="display:none; margin-top:14px; background:var(--danger-soft); border:1px solid var(--danger); border-radius:var(--radius-ui); padding:12px; color:var(--danger); font-size:0.85rem;"></div>
       </div>
     `;
 

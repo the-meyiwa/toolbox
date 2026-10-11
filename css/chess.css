@@ -107,7 +107,7 @@
 
 /* player strips */
 .chs-player { display: flex; align-items: center; gap: var(--space-3); width: calc(var(--bsz, 480px) + var(--bar, 0px)); max-width: 100%; min-height: 36px; padding: 0 2px 0 calc(var(--bar, 0px) + 2px); }
-.chs-avatar { width: 26px; height: 26px; border-radius: 8px; flex: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.chs-avatar { width: 26px; height: 26px; border-radius: var(--radius-ui); flex: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .chs-avatar.w { background: #fbfbfa; }
 .chs-avatar.b { background: #1d1d1d; }
 .chs-pname { font-weight: 600; font-size: 14px; color: var(--text); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
@@ -142,7 +142,7 @@
 .chs-judge strong { font-size: 14px; color: var(--text); }
 .chs-judge span { font-size: 13px; color: var(--text-2); line-height: 1.45; }
 .chs-judge-badge {
-  width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  width: 34px; height: 34px; flex: none; border-radius: var(--radius-ui); display: grid; place-items: center;
   font: 700 14px/1 var(--font-sans); background: var(--surface-2); color: var(--text);
 }
 .chs-judge.tone-good .chs-judge-badge { background: var(--success-soft, rgba(22, 101, 52, .12)); color: var(--success); }

@@ -61,7 +61,7 @@
 
 .messages-typing { display: flex; align-items: center; gap: 8px; padding: 4px 16px 12px; color: var(--text-secondary); font-size: 0.8rem; }
 .messages-typing[hidden] { display: none !important; }
-.messages-typing-dots { display: flex; gap: 3px; align-items: center; padding: 6px 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; }
+.messages-typing-dots { display: flex; gap: 3px; align-items: center; padding: 6px 10px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-ui); }
 .messages-typing-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: tb-typing-dot 1.4s infinite both; }
 .messages-typing-dots i:nth-child(1) { animation-delay: 0s; }
 .messages-typing-dots i:nth-child(2) { animation-delay: 0.2s; }

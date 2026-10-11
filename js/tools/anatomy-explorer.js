@@ -727,7 +727,7 @@ export default {
           </div>
 
           <!-- Clinical Pearls -->
-          <div style="margin-bottom:8px; background:rgba(239,68,68,0.05); border-left:3px solid var(--danger); padding:6px 10px; border-radius:0 6px 6px 0;">
+          <div style="margin-bottom:8px; background:rgba(239,68,68,0.05); border-left:3px solid var(--danger); padding:6px 10px; border-radius:0 var(--radius-ui) var(--radius-ui) 0;">
             <span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--danger); letter-spacing:0.04em;">Clinical Pearls &amp; Pathology</span>
             <p style="margin:2px 0 0; font-size:0.8rem; line-height:1.4; color:#7f1d1d;">${detail.clinicalNotes}</p>
           </div>
@@ -736,12 +736,12 @@ export default {
           ${(detail.innervation || detail.bloodSupply) ? `
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px; font-size:0.78rem;">
               ${detail.innervation ? `
-                <div style="background:var(--g100); padding:6px 8px; border-radius:6px;">
+                <div style="background:var(--g100); padding:6px 8px; border-radius:var(--radius-ui);">
                   <b style="color:var(--g800);">Innervation:</b>
                   <div style="color:var(--g700); margin-top:2px;">${detail.innervation}</div>
                 </div>` : ''}
               ${detail.bloodSupply ? `
-                <div style="background:var(--g100); padding:6px 8px; border-radius:6px;">
+                <div style="background:var(--g100); padding:6px 8px; border-radius:var(--radius-ui);">
                   <b style="color:var(--g800);">Blood Supply:</b>
                   <div style="color:var(--g700); margin-top:2px;">${detail.bloodSupply}</div>
                 </div>` : ''}
@@ -752,7 +752,7 @@ export default {
             <div style="margin-top:6px;">
               <span style="font-size:0.74rem; font-weight:700; text-transform:uppercase; color:var(--g600);">Articulations / Related</span>
               <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">
-                ${detail.relations.map(rel => `<span style="font-size:0.74rem; background:var(--white); border:1px solid var(--g200); padding:2px 6px; border-radius:4px; color:var(--g800);">${rel}</span>`).join('')}
+                ${detail.relations.map(rel => `<span style="font-size:0.74rem; background:var(--white); border:1px solid var(--g200); padding:2px 6px; border-radius:var(--radius-ui); color:var(--g800);">${rel}</span>`).join('')}
               </div>
             </div>` : ''}
         `;

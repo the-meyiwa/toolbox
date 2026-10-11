@@ -69,7 +69,7 @@ test('Desktop Tool Viewport: tools share one centered width, wide tools opt out'
   assert.ok(/body\.tool-wide #tool-viewport\s*\{[^}]*max-width:/.test(css), 'body.tool-wide must widen the viewport');
 });
 
-test('Calculator Tool: Button Group Spacing & Pill Chips Styling', async () => {
+test('Calculator Tool: Button Group Spacing & Shared Corner Styling', async () => {
   const fs = await import('fs');
   const path = await import('path');
   const css = readStylesheet();
@@ -80,14 +80,14 @@ test('Calculator Tool: Button Group Spacing & Pill Chips Styling', async () => {
     '.calc-btn-group-row must have display: flex and gap: 8px'
   );
 
-  // 2. Programmer mode word size and sign chips must be pill-shaped
+  // 2. Programmer controls use the same rectangular corners as the rest of Toolbox.
   assert.ok(
-    css.includes('.calc-chip-group') && css.includes('border-radius: 9999px;'),
-    '.calc-chip-group must have border-radius: 9999px'
+    /\.calc-chip-group\s*\{[^}]*border-radius:\s*var\(--radius-control\)/.test(css),
+    '.calc-chip-group uses the shared UI radius'
   );
   assert.ok(
-    css.includes('.calc-chip-btn') && css.includes('border-radius: 9999px;'),
-    '.calc-chip-btn must have border-radius: 9999px'
+    /\.calc-chip-btn\s*\{[^}]*border-radius:\s*var\(--radius-control\)/.test(css),
+    '.calc-chip-btn uses the shared UI radius'
   );
 });
 
@@ -115,7 +115,7 @@ test('Rounded-rectangle Buttons & Typography Smoothing', () => {
   const css = readStylesheet();
   // Controls are rounded rectangles (squircles where supported), never pills.
   assert.ok(/\.btn\s*\{[^}]*border-radius:\s*var\(--radius-control\)/.test(css), '.btn uses the control radius');
-  assert.ok(/--radius-control:\s*\d+px/.test(css) && /@supports \(corner-shape: squircle\)/.test(css), 'control radius tokens and the squircle layer exist');
+  assert.ok(/--radius-ui:\s*14px/.test(css) && /--radius-control:\s*var\(--radius-ui\)/.test(css), 'controls resolve to the one shared UI radius');
   assert.match(css, /--font-sans:\s*"Anthropic Sans", "SF Pro Text"[^;]*"Inter"/, 'font stack: Anthropic Sans, SF Pro, then Inter');
   assert.ok(
     /body\s*\{[^}]*-webkit-font-smoothing:\s*antialiased/.test(css) &&

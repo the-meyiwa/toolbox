@@ -552,7 +552,7 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
     --mnav-h: 64px;
     --mnav-gap: max(10px, calc(env(safe-area-inset-bottom) - 12px));   /* 22px on Face ID iPhones */
     --screen-r: calc(env(safe-area-inset-bottom) * 1.4);               /* ≈ the display's corner radius */
-    --mnav-r: max(18px, calc(var(--screen-r) - var(--mnav-gap)));
+    --mnav-r: max(var(--radius-ui), calc(var(--screen-r) - var(--mnav-gap)));
     --mnav-space: calc(var(--mnav-h) + var(--mnav-gap) + 12px);       /* what the page leaves free below */
   }
   html.webapp .mobile-nav {
@@ -561,7 +561,7 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
     border-radius: var(--mnav-r);
   }
   html.webapp .mob-nav-pill-indicator { top: 5px; bottom: 5px; }
-  html.webapp :is(.mob-nav-pill-indicator, .mob-nav-item) { border-radius: max(12px, calc(var(--mnav-r) - 5px)); }
+  html.webapp :is(.mob-nav-pill-indicator, .mob-nav-item) { border-radius: max(var(--radius-ui), calc(var(--mnav-r) - var(--radius-ui))); }
   html.webapp .mob-nav-icon { width: 22px; height: 22px; }
   /* Only where the tab bar shows: inside a tool it is hidden, and the room left for it was an
      empty band under every tool (and let the page scroll, so the keyboard left it shifted up). */
@@ -600,7 +600,7 @@ html.theme-transition, html.theme-transition *, html.theme-transition *::before,
 .theme-option-name { margin: var(--space-2) var(--space-1) 0; font-size: 14px; font-weight: 600; color: var(--text); }
 .theme-option-desc { margin: 0 var(--space-1); font-size: 12px; line-height: 16px; color: var(--text-2); }
 .theme-swatch { position: relative; display: block; width: 100%; height: 64px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); }
-.theme-swatch i { position: absolute; border-radius: var(--radius-pill); }
+.theme-swatch i { position: absolute; border-radius: var(--radius-ui); }
 .theme-swatch i:first-child { left: 10px; top: 12px; width: 50%; height: 8px; }
 .theme-swatch i:last-child { left: 10px; top: 28px; width: 28%; height: 14px; }
 .theme-swatch-light { background: #f7f7f6; }

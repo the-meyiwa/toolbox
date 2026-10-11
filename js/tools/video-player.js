@@ -37,12 +37,12 @@ export default {
         <!-- Video Player Workspace -->
         <div id="vp-workspace" style="display:none; margin-top:18px;">
           <!-- Video Display -->
-          <div style="background:var(--text); border-radius:14px; overflow:hidden; display:flex; justify-content:center; align-items:center; position:relative; box-shadow:0 12px 36px rgba(0,0,0,0.25);">
+          <div style="background:var(--text); border-radius:var(--radius-ui); overflow:hidden; display:flex; justify-content:center; align-items:center; position:relative; box-shadow:0 12px 36px rgba(0,0,0,0.25);">
             <video id="vp-video-el" controls style="width:100%; max-height:560px; outline:none;"></video>
           </div>
 
           <!-- Extended Controls Bar -->
-          <div style="margin-top:14px; padding:16px; background:var(--white); border:1px solid var(--g200); border-radius:14px; display:flex; flex-direction:column; gap:12px;">
+          <div style="margin-top:14px; padding:16px; background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); display:flex; flex-direction:column; gap:12px;">
             
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
               <!-- Playback Rate -->
@@ -91,7 +91,7 @@ export default {
             </div>
 
             <!-- Video Information Metadata -->
-            <div id="vp-meta-box" style="padding:10px 14px; background:var(--g50); border:1px solid var(--g150); border-radius:8px; display:flex; justify-content:space-between; flex-wrap:wrap; font-size:0.78rem; font-family:var(--mono); color:var(--g600);">
+            <div id="vp-meta-box" style="padding:10px 14px; background:var(--g50); border:1px solid var(--g150); border-radius:var(--radius-ui); display:flex; justify-content:space-between; flex-wrap:wrap; font-size:0.78rem; font-family:var(--mono); color:var(--g600);">
               <span id="vp-meta-res">Resolution: -</span>
               <span id="vp-meta-dur">Duration: -</span>
               <span id="vp-meta-loop">Loop A-B: Off</span>

@@ -12,12 +12,12 @@
 .tb-menu-horizontal .finder-menu-shortcut, .tb-menu-horizontal .finder-menu-chevron { display: none; }
 .tb-menu-horizontal .finder-menu-separator { width: 1px; height: 20px; margin: 0 3px; }
 @media (hover: none) { .tb-menu-horizontal .finder-menu-label { max-width: 200px; padding-left: 8px; opacity: 1; } }
-.tb-text-popup { position: fixed; z-index: 9900; right: 24px; bottom: 24px; width: min(420px, calc(100vw - 24px)); max-height: min(660px, calc(100dvh - 40px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg, 14px); background: var(--bg-card); color: var(--text); box-shadow: var(--shadow-xl); animation: tb-text-arrive 220ms cubic-bezier(.22,1,.36,1); }
+.tb-text-popup { position: fixed; z-index: 9900; right: 24px; bottom: 24px; width: min(420px, calc(100vw - 24px)); max-height: min(660px, calc(100dvh - 40px)); display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius-lg, var(--radius-ui)); background: var(--bg-card); color: var(--text); box-shadow: var(--shadow-xl); animation: tb-text-arrive 220ms cubic-bezier(.22,1,.36,1); }
 .tb-text-popup-head { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); font-size: .9rem; }
 .tb-text-popup-body { padding: 16px; overflow-y: auto; overscroll-behavior: contain; font-size: .86rem; }
 .tb-text-popup-body .dct { max-width: none; margin: 0; }
 .tb-text-popup-body label { display: block; margin-bottom: 8px; color: var(--text-secondary); }
-.tb-text-popup-body textarea { width: 100%; min-height: 130px; resize: vertical; padding: 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--bg-input, var(--bg)); font: inherit; }
+.tb-text-popup-body textarea { width: 100%; min-height: 130px; resize: vertical; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-ui); color: var(--text); background: var(--bg-input, var(--bg)); font: inherit; }
 .tb-text-popup-body .tb-style-url { width: 100%; margin: 8px 0; }
 .tb-text-popup-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .tb-text-status { color: var(--text-secondary); font-size: .8rem; margin: 10px 0; }
@@ -38,7 +38,7 @@
   background: #fff; corner-shape: squircle;
   will-change: transform;
 }
-@supports (corner-shape: squircle) { .sq-sel-line { border-radius: 6px !important; } }
+@supports (corner-shape: squircle) { .sq-sel-line { border-radius: var(--radius-ui) !important; } }
 
 /* Selection bar labels on desktop: a small caption floats under the button you point at, instead
    of the button widening and pushing its neighbours along (only transform and opacity move). */
@@ -47,7 +47,7 @@
   .tb-menu-horizontal .finder-menu-item { position: relative; overflow: visible; }
   .tb-menu-horizontal .finder-menu-label {
     position: absolute; left: 50%; top: calc(100% + 9px); z-index: 2;
-    max-width: none; padding: 4px 8px; border-radius: 8px;
+    max-width: none; padding: 4px 8px; border-radius: var(--radius-ui);
     background: var(--ink, #111); color: var(--text-inverse, #fff);
     font-size: 12px; line-height: 16px; font-weight: 500;
     opacity: 0; transform: translate(-50%, -3px) scale(.96); pointer-events: none;

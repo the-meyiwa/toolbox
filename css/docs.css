@@ -48,7 +48,7 @@
 .dx-tbtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .dx-color input[type="color"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; border: 0; padding: 0; }
 .dx-color-a { font: 700 15px/1 var(--font-sans); border-bottom: 3px solid #c0392b; padding: 0 2px 1px; }
-.dx-swatch { width: 16px; height: 16px; border-radius: 4px; background: #dbe7ff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
+.dx-swatch { width: 16px; height: 16px; border-radius: var(--radius-ui); background: #dbe7ff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .15); }
 .dx-swatch.is-bg { background: linear-gradient(135deg, #fff 50%, #e8e8e6 50%); }
 
 .dx-body { min-width: 0; background: var(--surface-2); }
@@ -58,7 +58,7 @@
 .dx-canvas { padding: var(--space-6) var(--space-4); overflow: auto; max-height: calc(100vh - 220px); min-height: 480px; }
 .dx-page {
   box-sizing: border-box; max-width: 816px; min-height: 1056px; margin: 0 auto; padding: 72px 84px;
-  background: #fff; color: #161616; border-radius: 2px;
+  background: #fff; color: #161616; border-radius: var(--radius-ui);
   box-shadow: 0 0 0 1px rgba(10, 10, 10, .06), 0 2px 8px rgba(10, 10, 10, .08);
   font: 16px/1.6 Georgia, "Times New Roman", serif; outline: none; overflow-wrap: break-word;
   caret-color: #161616;
@@ -69,8 +69,8 @@
 .dx-page p { margin: 0 0 .7em; }
 .dx-page ul, .dx-page ol { margin: 0 0 .7em; padding-left: 1.6em; }
 .dx-page blockquote { margin: 0 0 .8em; padding-left: 1em; border-left: 3px solid #c9c9c6; color: #444; font-style: italic; }
-.dx-page pre { white-space: pre-wrap; font: 13.5px/1.45 var(--font-mono); background: #f5f5f3; padding: 10px 12px; border-radius: 4px; }
-.dx-page code { font: .9em var(--font-mono); background: #f1f1ef; padding: 0 3px; border-radius: 3px; }
+.dx-page pre { white-space: pre-wrap; font: 13.5px/1.45 var(--font-mono); background: #f5f5f3; padding: 10px 12px; border-radius: var(--radius-ui); }
+.dx-page code { font: .9em var(--font-mono); background: #f1f1ef; padding: 0 3px; border-radius: var(--radius-ui); }
 .dx-page a { color: #1d4ed8; }
 .dx-page img { max-width: 100%; height: auto; }
 .dx-page table { border-collapse: collapse; width: 100%; margin: 0 0 1em; }
@@ -122,18 +122,18 @@
 .pdm-thumb:hover { background: var(--tint); }
 .pdm-thumb:focus-visible { outline: 2px solid var(--focus); }
 .pdm-num { font-size: 11px; color: var(--text-3); text-align: right; padding-top: 2px; font-variant-numeric: tabular-nums; }
-.pdm-mini { border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong); pointer-events: none; }
+.pdm-mini { border-radius: var(--radius-ui); overflow: hidden; box-shadow: 0 0 0 1px var(--line-strong); pointer-events: none; }
 .pdm-thumb.is-current .pdm-mini { box-shadow: 0 0 0 2px var(--ink); }
 .pdm-rail-actions { display: flex; flex-wrap: wrap; gap: 2px; justify-content: center; padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .pdm-main { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); min-width: 0; }
 .pdm-stage-wrap { display: flex; justify-content: center; }
 .pdm-stage { width: 100%; max-width: 1000px; outline: none; }
-.pdm-stage .dk-slide { box-shadow: 0 0 0 1px rgba(10, 10, 10, .08), 0 4px 16px rgba(10, 10, 10, .1); border-radius: 2px; }
+.pdm-stage .dk-slide { box-shadow: 0 0 0 1px rgba(10, 10, 10, .08), 0 4px 16px rgba(10, 10, 10, .1); border-radius: var(--radius-ui); }
 .pdm-stage .dk-el { cursor: move; }
 .pdm-stage .dk-el.is-selected { outline: 2px solid #2563eb; }
 .pdm-stage .dk-text[contenteditable="true"] { cursor: text; outline: none; }
 .pdm-stage .dk-box:has(.dk-text[contenteditable="true"]) { cursor: text; }
-.pdm-handle { position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; background: #fff; border: 2px solid #2563eb; border-radius: 2px; cursor: nwse-resize; }
+.pdm-handle { position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; background: #fff; border: 2px solid #2563eb; border-radius: var(--radius-ui); cursor: nwse-resize; }
 .pdm-handle-nw { left: -6px; top: -6px; right: auto; bottom: auto; }
 .pdm-notes { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: var(--text-3); max-width: 1000px; width: 100%; margin: 0 auto; }
 .pdm-notes textarea { resize: vertical; min-height: 64px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: 13.5px/1.45 var(--font-sans); }

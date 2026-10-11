@@ -86,7 +86,7 @@ export default {
           padding: 7px 12px 7px 34px;
           background: var(--bg, #0f172a);
           border: 1px solid var(--border, #334155);
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           color: var(--text, #f8fafc);
           font-size: 0.85rem;
           outline: none;
@@ -111,7 +111,7 @@ export default {
           right: 0;
           background: var(--bg-card, #1e293b);
           border: 1px solid var(--border, #334155);
-          border-radius: 10px;
+          border-radius: var(--radius-ui);
           box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
           max-height: 380px;
           overflow-y: auto;
@@ -160,7 +160,7 @@ export default {
           display: flex;
           background: var(--bg, #0f172a);
           border: 1px solid var(--border, #334155);
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           padding: 3px;
           gap: 2px;
         }
@@ -168,7 +168,7 @@ export default {
           background: transparent;
           border: none;
           padding: 5px 12px;
-          border-radius: 6px;
+          border-radius: var(--radius-ui);
           font-size: 0.78rem;
           font-weight: 600;
           color: var(--text-muted, #94a3b8);
@@ -270,7 +270,7 @@ export default {
           align-items: center;
           gap: 10px;
           padding: 8px 12px;
-          border-radius: 7px;
+          border-radius: var(--radius-ui);
           cursor: pointer;
           font-size: 0.82rem;
           color: var(--text-muted, #94a3b8);
@@ -344,7 +344,7 @@ export default {
         .ag-tool-btn {
           width: 34px;
           height: 34px;
-          border-radius: 7px;
+          border-radius: var(--radius-ui);
           background: var(--bg-card, #1e293b);
           border: 1px solid var(--border, #334155);
           color: var(--text, #f8fafc);
@@ -369,7 +369,7 @@ export default {
           background: rgba(15, 23, 42, 0.85);
           backdrop-filter: blur(8px);
           border: 1px solid var(--border, #334155);
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           font-size: 0.75rem;
           color: var(--text-muted, #94a3b8);
           display: flex;
@@ -415,7 +415,7 @@ export default {
           text-transform: uppercase;
           letter-spacing: 0.04em;
           padding: 3px 8px;
-          border-radius: 6px;
+          border-radius: var(--radius-ui);
           background: rgba(59, 130, 246, 0.15);
           color: var(--accent, #60a5fa);
           margin-bottom: 8px;
@@ -437,7 +437,7 @@ export default {
         .ag-card-block {
           background: var(--bg, #0f172a);
           border: 1px solid var(--border, #334155);
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           padding: 12px;
           margin-bottom: 12px;
         }
@@ -487,7 +487,7 @@ export default {
           padding: 9px;
           background: var(--accent, #3b82f6);
           border: none;
-          border-radius: 8px;
+          border-radius: var(--radius-ui);
           color: #ffffff;
           font-size: 0.82rem;
           font-weight: 600;
@@ -524,7 +524,7 @@ export default {
             padding: 8px;
             background: var(--bg, #0f172a);
             border: 1px solid var(--border, #334155);
-            border-radius: 7px;
+            border-radius: var(--radius-ui);
             color: var(--text-muted, #94a3b8);
             font-size: 0.78rem;
             font-weight: 600;
@@ -545,7 +545,7 @@ export default {
             right: 0;
             background: var(--bg-card, #1e293b);
             border-top: 1px solid var(--border, #334155);
-            border-radius: 16px 16px 0 0;
+            border-radius: var(--radius-ui) var(--radius-ui) 0 0;
             box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
             max-height: 60vh;
             overflow-y: auto;
