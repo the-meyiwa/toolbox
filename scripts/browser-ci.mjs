@@ -21,8 +21,9 @@ try {
   }
   await ready(base);
   if (server && server.exitCode !== null) throw new Error('The isolated test server failed to start.');
-  // Same headless desktop input defaults as Playwright; CDP mobile emulation overrides them per tab.
-  browser = start(chrome, ['--headless=new', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  // Mark this as an automated browser so the app skips its first-run guide,
+  // including after storage-isolation tests clear preferences. CDP overrides input per tab.
+  browser = start(chrome, ['--headless=new', '--enable-automation', '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   browser.on('error', error => console.error(error.message));
   await ready(`http://127.0.0.1:${port}/json/version`);
   for (const file of requested.length ? requested : suites) {
