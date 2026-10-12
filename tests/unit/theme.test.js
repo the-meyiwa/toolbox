@@ -98,8 +98,8 @@ test('Header: Circular Avatar Preferences Button & Mobile About Link', async () 
   const css = readStylesheet();
 
   assert.ok(
-    !html.includes('id="header-about-link"') && html.includes('href="#about" class="home-footer-link"'),
-    'About belongs in the home footer, outside the desktop top bar'
+    html.includes('id="header-about-link"') && html.includes('href="#about" class="home-footer-link"') && !html.match(/<nav[^>]*id="desktop-nav-links"[^>]*>([\s\S]*?)<\/nav>/)?.[1]?.includes('href="#about"'),
+    'About retains its mobile entry and footer link, outside desktop navigation'
   );
   assert.ok(
     html.includes('header-avatar-btn') || html.includes('header-menu-btn'),
