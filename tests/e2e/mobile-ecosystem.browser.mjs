@@ -44,6 +44,12 @@ await evaluate('document.querySelector("[aria-label=\\"Close the guide\\"]")?.cl
 assert.equal(await evaluate('!!document.querySelector("#home-assistant-banner")'),false);
 assert.equal(await evaluate('document.querySelector(".home-footer").hidden'),true);
 assert.equal(await evaluate('!!document.querySelector("#app-header a[href=\\"#about\\"]")'),false);
+await call('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
+await waitFor('!document.querySelector(".home-footer").hidden');
+await call('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});
+await evaluate('location.hash="#tools"');await waitFor('document.body.classList.contains("on-tools") || document.querySelector("#home-view").classList.contains("hidden")');
+await evaluate('location.hash="#home"');await waitFor('!document.querySelector("#home-view").classList.contains("hidden")');
+assert.equal(await evaluate('document.querySelector(".home-footer").hidden'),true,'returning home hides the footer until another downward scroll');
 await call('Input.dispatchMouseEvent',{type:'mouseWheel',x:500,y:400,deltaX:0,deltaY:180});
 await waitFor('!document.querySelector(".home-footer").hidden');
 for(const width of [320,390,768]) {

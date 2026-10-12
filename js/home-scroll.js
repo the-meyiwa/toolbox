@@ -40,7 +40,7 @@ export function initHomeScrollNarrative() {
     let touchY = null;
     home.addEventListener('touchstart', e => { touchY = e.touches[0]?.clientY ?? null; }, { passive: true });
     home.addEventListener('touchmove', e => { if (touchY !== null && touchY - (e.touches[0]?.clientY ?? touchY) > 12) revealFooter(); }, { passive: true });
-    home.addEventListener('keydown', e => { if (!e.target.closest('input,textarea,[contenteditable]') && ['PageDown', 'ArrowDown', 'End', ' '].includes(e.key)) revealFooter(); });
+    document.addEventListener('keydown', e => { if (!e.target.closest?.('input,textarea,[contenteditable]') && ['PageDown', 'ArrowDown', 'End', ' '].includes(e.key)) revealFooter(); });
     new MutationObserver(() => { if (home.classList.contains('hidden')) { footer.hidden = true; footer.inert = true; } }).observe(home, { attributes: true, attributeFilter: ['class'] });
   }
   const title = home.querySelector('.lp-title');
