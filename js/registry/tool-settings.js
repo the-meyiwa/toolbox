@@ -239,7 +239,7 @@ export const TOOL_SETTINGS = {
           { key: 'service', label: 'Play music from', help: 'Automatic uses whichever service you connected; YouTube Music when you signed in with Google.', type: 'segmented', default: 'auto',
             options: [opt('auto', 'Automatic'), opt('youtube', 'YouTube Music'), opt('spotify', 'Spotify')] },
           { key: 'previews', label: '30-second previews', help: 'Play previews when no service is connected.', type: 'toggle', default: true },
-          { key: 'playerPlacement', label: 'Desktop mini player', help: 'Keep playback in the top bar, or use a floating player that snaps to corners.', type: 'segmented', default: 'header', options: [opt('header', 'Top bar'), opt('floating', 'Floating')] },
+          { key: 'playerPlacement', label: 'Mini player position', help: 'Use the top bar or a floating player. Floating stays at the bottom on phones and snaps to corners on desktop.', type: 'segmented', default: 'header', options: [opt('header', 'Top bar'), opt('floating', 'Floating')] },
         ],
       },
       {

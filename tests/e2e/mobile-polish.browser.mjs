@@ -45,6 +45,7 @@ try {
     for (const theme of ['light', 'dark']) {
       await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`);
       await pause(450);
+      await evaluate('document.querySelector(".music-dock-reveal").click()'); await pause(300);
       const geometry = await evaluate(`(()=>{
         const player=document.querySelector('.music-dock-bar'), controls=player.querySelector('.music-dock-controls');
         const p=player.getBoundingClientRect(), c=controls.getBoundingClientRect(), style=getComputedStyle(player);
@@ -113,9 +114,10 @@ try {
 
   // Mount the real dock inside the complete app header; the simpler Notes
   // fixture intentionally does not contain every account/header action.
-  await evaluate(`(async()=>{const {mountMusicDock}=await import('/js/lib/music/dock.js');let listener;const state={provider:'fixture',playing:false,item:{title:'A long song title in the complete Toolbox header',artist:'Local fixture'},position:0,duration:1000};mountMusicDock({setDockHost(){},providers:{},onChange(fn){listener=fn;fn(state)},control:async()=>{},reset(){listener({})}})})()`);
+  await evaluate(`(async()=>{const {mountMusicDock}=await import('/js/lib/music/dock.js');const {setToolSetting}=await import('/js/lib/tool-settings.js');setToolSetting('music','playerPlacement','header');let listener;const state={provider:'fixture',playing:false,item:{title:'A long song title in the complete Toolbox header',artist:'Local fixture'},position:0,duration:1000};mountMusicDock({setDockHost(){},providers:{},onChange(fn){listener=fn;fn(state)},control:async()=>{},reset(){listener({})}})})()`);
   for (const width of [320, 390, 768]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true }); await pause(300);
+    await evaluate('document.querySelector(".music-dock-reveal").click()'); await pause(300);
     const fit = await evaluate(`(()=>{const p=document.querySelector('.music-dock-bar').getBoundingClientRect();return{title:document.querySelector('.music-dock-text').getBoundingClientRect().width,player:p.toJSON(),headerButtons:[...document.querySelectorAll('#app-header button')].filter(b=>b.getClientRects().length).map(b=>({id:b.id,act:b.dataset.act,width:b.getBoundingClientRect().width})),inside:[...document.querySelectorAll('.music-dock-controls button')].filter(b=>b.getClientRects().length).every(b=>{const r=b.getBoundingClientRect();return r.left>=p.left&&r.right<=p.right}),width:document.documentElement.scrollWidth}})()`);
     assert.ok(fit.inside && fit.width <= width, JSON.stringify(fit));
     assert.ok(fit.title >= 56, 'the complete header preserves useful song-title space: ' + JSON.stringify(fit));

@@ -50,7 +50,7 @@ try {
     await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true}); await delay(200);
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,width+'px overflow');
     await evaluate('document.querySelector(".music-dock-info").click()');
-    assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false,'no seek expansion on phones');
+    assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),true,'left title opens seek on phones');
   }
   assert.deepEqual(errors,[]);
   console.log('Notes codes, toggle round trip, inline Assistant, player placement/fill and phone fit passed.');

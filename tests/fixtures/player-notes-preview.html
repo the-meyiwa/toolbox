@@ -3,9 +3,11 @@
 <script type="module">
 import notes,{mdToHtml,htmlToMd} from '/js/tools/notes.js';
 import {mountMusicDock} from '/js/lib/music/dock.js';
+import {setToolSetting} from '/js/lib/tool-settings.js';
 import {installAssistantShortcut} from '/js/lib/assistant-shortcut.js';
 import {installTextActions} from '/js/lib/text-actions.js';
 const storage=new Map(); Object.defineProperty(window,'localStorage',{value:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)}});
+setToolSetting('music','playerPlacement','header');
 document.documentElement.dataset.theme='dark';
 localStorage.setItem('toolbox_notes_v1',JSON.stringify([{id:'fixture-note',title:'Project notes',body:'## Project plan\nCodes: anosijfoai-fjpjepi and JAkdkJdpajOnd\n:::toggle Details\nKeep every character intact.\n- [ ] Review the plan\n:::',folder:'quick',updatedAt:Date.now()}]));
 const actualFetch=window.fetch.bind(window);

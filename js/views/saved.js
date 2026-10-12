@@ -402,6 +402,28 @@ export function renderSaved(host, selectedId = null) {
   if (currentStorage === 'online' && !getCurrentUser()) currentStorage = 'offline';
 
   const ui = { focusItem: false, keepSearchFocus: null, animateNext: false };
+  let onlineAccount = null, onlineLoading = false, onlineRevision = 0;
+  let accountId = getCurrentUser()?.id || null;
+  const loadOnline = () => {
+    const owner = getCurrentUser()?.id;
+    if (currentStorage !== 'online' || !owner || onlineLoading || onlineAccount === owner) return;
+    onlineAccount = owner; // One attempt per visit; a failed request must not loop on redraw.
+    onlineLoading = true;
+    ui.onlineState = 'loading'; ui.onlineError = '';
+    const revision = ++onlineRevision;
+    fs.list('/Online', { storage: 'online' }).then(() => {
+      if (revision === onlineRevision && getCurrentUser()?.id === owner) ui.onlineState = 'ready';
+    }).catch(error => {
+      if (!unmounted && revision === onlineRevision && getCurrentUser()?.id === owner) {
+        ui.onlineState = 'error'; ui.onlineError = error.message || 'Online files could not be loaded.';
+      }
+    }).finally(() => {
+      if (revision !== onlineRevision || unmounted) return;
+      onlineLoading = false;
+      refresh();
+    });
+  };
+  ui.reloadOnline = () => { if (onlineLoading) return; onlineAccount = null; refresh(); };
 
   const refresh = (selectPath = null) => {
     if (unmounted) return;
@@ -424,6 +446,7 @@ export function renderSaved(host, selectedId = null) {
 
     const update = () => {
       teardown();
+      loadOnline();
       teardown = paint(host, state, refresh, ui);
       host.querySelectorAll('[data-scroll-key]').forEach(el => {
         if (scrolls[el.dataset.scrollKey] != null) el.scrollTop = scrolls[el.dataset.scrollKey];
@@ -458,7 +481,14 @@ export function renderSaved(host, selectedId = null) {
 
   const authHandler = () => {
     if (unmounted) return;
-    if (!getCurrentUser() && currentStorage === 'online') currentStorage = 'offline';
+    const nextAccount = getCurrentUser()?.id || null;
+    if (nextAccount === accountId) return;
+    accountId = nextAccount;
+    ++onlineRevision; onlineLoading = false; ui.onlineState = null; ui.onlineError = '';
+    if (!nextAccount && currentStorage === 'online') {
+      currentStorage = 'offline'; currentPath = '/Home'; selectedPaths.clear();
+    }
+    onlineAccount = null;
     refresh();
   };
   window.addEventListener('toolbox:authchange', authHandler);
@@ -585,7 +615,7 @@ function paint(host, state, refresh, ui) {
   const selItems = items.filter(i => selectedPaths.has(i.path));
   const single = selItems.length === 1 ? withBody(selItems[0]) : null;
 
-  const ctx = { user, items, inDir, byPath, selItems, single };
+  const ctx = { user, items, inDir, byPath, selItems, single, onlineState: ui.onlineState, onlineError: ui.onlineError };
   // Patch the window in place: icons, thumbnails and previews that did not change stay put
   // instead of being rebuilt (and re-animated) on every refresh.
   morphHtml(host, full(ctx));
@@ -749,6 +779,20 @@ function renderStatus(items, selItems) {
 }
 
 function renderEmptyBody(ctx, driveIsEmpty) {
+  if (currentStorage === 'online' && ctx.onlineState !== 'ready') {
+    const failed = ctx.onlineState === 'error';
+    return `<div class="sv-body-empty" data-canvas="true" role="status">
+      <div class="sv-empty-icon">${ICONS.cloud}</div>
+      <h3>${failed ? 'Online files could not be loaded' : 'Loading online files…'}</h3>
+      <p>${failed ? escapeHtml(ctx.onlineError) : 'Fetching the files already saved in your account.'}</p>
+      ${failed ? '<button type="button" class="btn btn-secondary btn-sm" data-act="reload-online">Try again</button>' : ''}
+    </div>`;
+  }
+  if (currentStorage === 'online' && driveIsEmpty) {
+    return `<div class="sv-body-empty" data-canvas="true"><div class="sv-empty-icon">${ICONS.cloud}</div>
+      <h3>No online files yet</h3><p>Files saved to your account will appear here.</p>
+      <button type="button" class="btn btn-primary btn-sm" data-act="upload">Upload files</button></div>`;
+  }
   if (currentSearch) {
     return `
       <div class="sv-body-empty" data-canvas="true">
@@ -2494,15 +2538,17 @@ imageTools.push(...media);
     }
 
     const storageBtn = e.target.closest('.sv-storage-btn');
+    if (e.target.closest('[data-act="reload-online"]')) { ui.reloadOnline(); return; }
     if (storageBtn) {
       const wanted = storageBtn.dataset.storage || 'offline';
-      if (wanted === currentStorage) return;
+      if (wanted === currentStorage) { if (wanted === 'online') ui.reloadOnline(); return; }
       if (wanted === 'online' && !getCurrentUser()) {
         flash('Sign in to keep files in your account.');
         try { openAccountModal(false); } catch {}
         return;
       }
       currentStorage = wanted;
+      if (wanted === 'online') ui.reloadOnline();
       currentPath = currentStorage === 'online' ? '/Online' : '/Home';
       selectedPaths.clear();
       refresh();

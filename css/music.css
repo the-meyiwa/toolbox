@@ -417,8 +417,8 @@ body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
   #app-header .music-dock-bar.is-header-player { --player-control: var(--control-touch); flex: 1; min-width: 0; max-width: none; gap: var(--space-1); }
   .is-header-player .music-dock-art { display: none; }
   .music-dock-bar { --player-control: var(--control-touch); }
-  .music-dock-controls :is([data-act="previous"], [data-act="video"], [data-act="close"]) { display: none; }
-  .music-dock-controls .music-dock-more { display: grid; }
+  .is-header-player .music-dock-controls :is([data-act="previous"], [data-act="video"], [data-act="close"]) { display: none; }
+  .is-header-player .music-dock-controls .music-dock-more { display: grid; }
   .music-dock.is-header { left: auto; right: 8px; width: min(320px,calc(100vw - 16px)); }
 }
 /* The guide remains available in Account → Preferences → Quick start.
@@ -446,5 +446,38 @@ body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
   .music-dock-bar.is-header-player.is-seeking { height: 62px; margin-bottom: -22px; }
   .is-seeking .music-dock-seek { opacity: 1; pointer-events: auto; transform: translateY(0); }
 }
-@media (max-width: 768px) { .music-dock-seek { display: none; } }
 @media (prefers-reduced-motion: reduce) { .music-dock-bar, .music-dock-seek { transition: none; } }
+
+/* Header controls yield their layout space as well as fading. The invisible
+   right-hand button also gives keyboard users a named reveal action. */
+.music-dock-reveal { display: none; }
+.is-header-player .music-dock-info { align-self: stretch; }
+.is-header-player .music-dock-reveal:not([hidden]) { display: grid; place-items: end; position: absolute; inset: 0 0 0 50%; border: 0; border-radius: inherit; background: transparent; color: var(--text); cursor: pointer; }
+.music-dock-reveal svg { opacity: 0; align-self: center; margin-right: 8px; }
+.music-dock-reveal:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
+.music-dock-reveal:focus-visible svg { opacity: 1; }
+.is-header-player .music-dock-controls { max-width: 260px; opacity: 1; transition: opacity 180ms ease, max-width 240ms ease, visibility 180ms; }
+.is-header-player:not(.has-controls) { gap: 0; }
+.is-header-player:not(.has-controls) .music-dock-controls { max-width: 0; opacity: 0; visibility: hidden; border-width: 0; pointer-events: none; }
+@media (max-width: 768px) {
+  /* A 50px player centered in the 60px header leaves five-pixel gutters,
+     while its unboxed control group retains 44px touch targets. */
+  #app-header .music-dock-bar.is-header-player { --player-inset: 2px; height: 50px; }
+  .is-header-player .music-dock-controls { border: 0; background: transparent; }
+  .music-dock-bar.is-header-player.is-seeking { height: 94px; padding-bottom: 46px; margin-bottom: -44px; }
+  .is-seeking .music-dock-seek { height: 44px; opacity: 1; pointer-events: auto; transform: none; }
+  .music-dock-seek input { height: 44px; touch-action: pan-y; }
+  .music-dock-seek input::-webkit-slider-runnable-track { background: color-mix(in srgb,var(--text) 30%,transparent); }
+  .music-dock-seek input::-moz-range-track { background: color-mix(in srgb,var(--text) 30%,transparent); }
+  .music-dock-seek input::-webkit-slider-thumb { background: var(--text); }
+  .music-dock-seek input::-moz-range-thumb { background: var(--text); }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar { flex-wrap: wrap; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-info { flex-basis: 100%; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-controls { margin-left: auto; }
+  .music-dock:not(.is-header) .music-dock-bar [data-act="close"] { display: grid; }
+  .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded) { bottom: calc(100dvh - var(--app-height) + var(--space-3) + 68px + env(safe-area-inset-bottom)); }
+  body.in-tool .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded) { bottom: calc(100dvh - var(--app-height) + var(--space-3) + env(safe-area-inset-bottom)); }
+  body.has-floating-music #main { padding-bottom: calc(var(--music-floating-height, 96px) + 100px + env(safe-area-inset-bottom)); }
+  body.in-tool.has-floating-music #main { padding-bottom: calc(var(--music-floating-height, 96px) + 24px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .is-header-player .music-dock-controls { transition: none; } }

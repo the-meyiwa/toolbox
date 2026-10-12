@@ -384,7 +384,13 @@ export function openSearch(prefill = '') {
 
 /** Bind the global shortcut once. */
 export function installPalette() {
-  window.addEventListener('toolbox:authchange', () => close());
+  let accountId = getCurrentUser()?.id || null;
+  window.addEventListener('toolbox:authchange', () => {
+    const next = getCurrentUser()?.id || null;
+    if (next === accountId) return; // Token/profile refresh must not interrupt typing.
+    accountId = next;
+    close();
+  });
   document.addEventListener('keydown', (e) => {
     const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)
       || document.activeElement?.isContentEditable;

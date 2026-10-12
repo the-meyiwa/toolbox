@@ -46,6 +46,7 @@ export function mountMusicDock(service) {
         <span class="music-dock-art" data-art></span>
         <span class="music-dock-text"><strong data-title></strong><small data-sub></small></span>
       </a>
+      <button type="button" class="music-dock-reveal" aria-label="Show playback controls" aria-expanded="false">${icon('play')}</button>
       <div class="music-dock-controls">
         <button type="button" class="music-dock-btn" data-act="previous" aria-label="Previous">${icon('prev')}</button>
         <button type="button" class="music-dock-btn music-dock-main" data-act="toggle" aria-label="Play">${icon('play')}</button>
@@ -62,17 +63,43 @@ export function mountMusicDock(service) {
   const stage = dock.querySelector('[data-stage]');
   const bar = dock.querySelector('.music-dock-bar');
   const info = bar.querySelector('.music-dock-info');
+  const controls = bar.querySelector('.music-dock-controls');
+  const reveal = bar.querySelector('.music-dock-reveal');
+  new ResizeObserver(() => {
+    document.body.style.setProperty('--music-floating-height', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+  }).observe(dock);
+  let controlsTimer = 0;
+  const controlsIdle = () => {
+    clearTimeout(controlsTimer);
+    if (!bar.classList.contains('is-header-player') || !bar.classList.contains('has-controls')) return;
+    controlsTimer = setTimeout(() => {
+      // Never remove a keyboard target or the anchor of an open menu.
+      if (scrubbing || controls.querySelector(':focus-visible, [aria-expanded="true"]')) { controlsIdle(); return; }
+      setControls(false);
+    }, 8000);
+  };
+  const setControls = shown => {
+    clearTimeout(controlsTimer);
+    bar.classList.toggle('has-controls', shown);
+    controls.inert = !shown;
+    reveal.hidden = shown || !bar.classList.contains('is-header-player');
+    reveal.setAttribute('aria-expanded', String(shown));
+    if (shown) controlsIdle();
+  };
+  reveal.addEventListener('click', () => { info.focus({ preventScroll: true }); setControls(true); });
+  ['pointerdown', 'pointermove', 'keydown', 'focusin'].forEach(type => bar.addEventListener(type, controlsIdle));
+  bar.addEventListener('focusout', controlsIdle);
   const seekArea = bar.querySelector('.music-dock-seek');
   const seek = seekArea.querySelector('input');
   let seekTimer = 0, scrubbing = false, seekBefore = 0, seekRevision = 0;
   const collapseSeek = () => {
     clearTimeout(seekTimer); seekTimer = 0; scrubbing = false;
     bar.classList.remove('is-seeking'); seekArea.inert = true; seek.tabIndex = -1;
-    if (wide()) info.setAttribute('aria-expanded', 'false'); else info.removeAttribute('aria-expanded');
+    if (bar.classList.contains('is-header-player')) info.setAttribute('aria-expanded', 'false'); else info.removeAttribute('aria-expanded');
   };
   const seekIdle = () => { clearTimeout(seekTimer); if (bar.classList.contains('is-seeking') && !scrubbing) seekTimer = setTimeout(collapseSeek, 5000); };
   const openSeek = () => {
-    if (!wide() || !last?.duration) return;
+    if (!bar.classList.contains('is-header-player') || !last?.duration) return;
     bar.classList.add('is-seeking'); seekArea.inert = false; seek.tabIndex = 0;
     info.setAttribute('aria-expanded', 'true'); seekIdle();
   };
@@ -84,12 +111,12 @@ export function mountMusicDock(service) {
   seek.addEventListener('pointerup', endScrub);
   seek.addEventListener('pointercancel', endScrub);
   seek.addEventListener('input', () => {
-    if (!wide() || !last?.duration) return;
+    if (!last?.duration) return;
     if (!scrubbing) seekBefore = last.position;
     paint({ ...last, position: Number(seek.value) * 1000 }); seekIdle();
   });
   seek.addEventListener('change', async () => {
-    if (!wide() || !last?.duration) return;
+    if (!last?.duration) return;
     const revision = ++seekRevision, itemId = last.item?.id, title = last.item?.title, provider = last.provider, before = seekBefore;
     try { await service.control('seek', Number(seek.value)); }
     catch (error) { if (revision === seekRevision && last?.item?.id === itemId && last?.item?.title === title && last?.provider === provider) { paint({ ...last, position: before }); bar.querySelector('[data-sub]').textContent = error.message; } }
@@ -100,23 +127,26 @@ export function mountMusicDock(service) {
   /* ---- where it sits: a corner, where it was dragged, or inside Music ---- */
   let pos = readPos();
   const header = document.getElementById('app-header');
-  const headerMode = () => header && (!wide() || getToolSettings('music').playerPlacement !== 'floating') && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
+  const headerMode = () => header && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
   function place() {
     const inHeader = !!headerMode();
     dock.classList.toggle('is-header', inHeader);
     dock.style.setProperty('--music-header-bottom', `${header?.getBoundingClientRect().bottom || 64}px`);
     // Move only the controls: moving an iframe restarts YouTube playback.
+    const changed = bar.classList.contains('is-header-player') !== inHeader;
     bar.classList.toggle('is-header-player', inHeader);
+    if (changed) { collapseSeek(); setControls(!inHeader); }
     const actions = document.getElementById('header-actions');
     const parent = inHeader ? (actions || header) : dock;
     if (bar.parentElement !== parent) {
       if (inHeader) parent.insertBefore(bar, document.getElementById('header-search-btn') || parent.firstChild);
       else parent.appendChild(bar);
     }
-    bar.title = inHeader ? 'Now playing' : 'Drag to a corner';
+    bar.title = inHeader ? 'Left: seek · Right: playback controls' : wide() ? 'Drag to a corner' : 'Now playing';
     bar.hidden = dock.hidden || dock.classList.contains('is-away');
-    if (!wide() || bar.hidden) collapseSeek();
-    info.title = wide() ? 'Show song seek control' : 'Open Music';
+    if (bar.hidden) collapseSeek();
+    info.title = inHeader ? 'Show song seek control' : 'Open Music';
+    document.body.classList.toggle('has-floating-music', !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
   }
   const bounds = () => {
     const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
@@ -168,10 +198,16 @@ export function mountMusicDock(service) {
   // A drag that started on the title must not also open Music.
   bar.querySelector('.music-dock-info').addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); moved = false; return; }
-    if (wide()) { e.preventDefault(); openSeek(); }
+    if (bar.classList.contains('is-header-player')) {
+      e.preventDefault();
+      const r = bar.getBoundingClientRect();
+      if (e.detail && e.clientX >= r.left + r.width / 2) setControls(true);
+      else openSeek();
+    }
   });
   bar.addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
+  window.visualViewport?.addEventListener('resize', applyPos);
   onToolSettings('music', () => { applyPos(); watch(); });
 
   // Inside Music the floating player steps aside: Music shows what is playing itself, and
@@ -287,7 +323,7 @@ export function mountMusicDock(service) {
     shadeTitle();
   };
   const paint = (now) => {
-    if (last?.item?.id !== now.item?.id || last?.item?.title !== now.item?.title || last?.provider !== now.provider) { collapseSeek(); ++seekRevision; }
+    if (last?.item?.id !== now.item?.id || last?.item?.title !== now.item?.title || last?.provider !== now.provider) { collapseSeek(); setControls(!bar.classList.contains('is-header-player')); ++seekRevision; }
     if (scrubbing && now.duration) now = { ...now, position: Number(seek.value) * 1000 };
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
@@ -298,7 +334,7 @@ export function mountMusicDock(service) {
     dock.dataset.provider = now.provider || '';
     paintVideo();
     watch();
-    if (!has) { dock.classList.remove('is-expanded'); clearInterval(shadeTimer); shadeTimer = 0; return; }
+    if (!has) { dock.classList.remove('is-expanded'); document.body.classList.remove('has-floating-music'); clearTimeout(controlsTimer); clearInterval(shadeTimer); shadeTimer = 0; return; }
     applyPos();
     const item = now.item || {};
     void paintArtwork(item.artwork || '');
