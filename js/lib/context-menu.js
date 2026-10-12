@@ -250,7 +250,10 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
         // The chosen row flashes while the menu fades, so the click visibly landed.
         itemEl.classList.add('is-chosen');
         closeContextMenu();
-        item.action();
+        Promise.resolve().then(() => item.action()).catch(async error => {
+          const { showToast } = await import('../utils.js');
+          showToast(error?.message || 'That action could not be completed.', 'error');
+        });
       }
     }
   };

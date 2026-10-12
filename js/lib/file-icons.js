@@ -37,6 +37,15 @@ export function detectFileCategory(filename = '', kind = '') {
   if (['ttf', 'otf', 'woff', 'woff2'].includes(ext) || k === 'font') return 'font';
   if (['txt', 'text', 'log', 'ini', 'cfg', 'env'].includes(ext) || k === 'text') return 'text';
   if (ext === 'md' || ext === 'markdown' || ext === 'mdx' || k === 'markdown') return 'markdown';
+  if (k === 'application/pdf') return 'pdf';
+  if (/spreadsheet|ms-excel|text\/csv/.test(k)) return 'spreadsheet';
+  if (/wordprocessing|msword/.test(k)) return 'document';
+  if (/presentation|powerpoint/.test(k)) return 'presentation';
+  if (k.startsWith('image/')) return 'image';
+  if (k.startsWith('audio/')) return 'audio';
+  if (k.startsWith('video/')) return 'video';
+  if (/zip|gzip|tar|rar|7z/.test(k) && k.includes('/')) return 'archive';
+  if (k.startsWith('text/')) return 'text';
   return 'generic';
 }
 

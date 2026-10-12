@@ -36,11 +36,11 @@ test('deleting an online file removes its account record before its local copy',
     const file = await fs.writeFile('/Online/delete-check.txt', 'delete me', { storage: 'online' });
     fs._deleteOnline = async id => {
       calls.push(id);
-      assert.ok(await fs.stat('/Online/delete-check.txt'), 'local copy remains until remote deletion succeeds');
+      assert.ok(await fs.stat(file.path), 'local copy remains until remote deletion succeeds');
     };
-    assert.equal(await fs.delete('/Online/delete-check.txt'), true);
+    assert.equal(await fs.delete(file.path), true);
     assert.deepEqual(calls, [file.id]);
-    assert.equal(await fs.stat('/Online/delete-check.txt'), null);
+    assert.equal(await fs.stat(file.path), null);
   } finally { fs._syncOnline = sync; fs._deleteOnline = remove; localStorage.removeItem('toolbox_supabase_session'); }
 });
 
@@ -49,9 +49,9 @@ test('failed online deletion preserves the local file for retry', async () => {
   const sync = fs._syncOnline, remove = fs._deleteOnline;
   fs._syncOnline = async () => {};
   try {
-    await fs.writeFile('/Online/delete-retry.txt', 'keep me', { storage: 'online' });
+    const file = await fs.writeFile('/Online/delete-retry.txt', 'keep me', { storage: 'online' });
     fs._deleteOnline = async () => { throw Error('Could not remove the online copy (503).'); };
-    await assert.rejects(fs.delete('/Online/delete-retry.txt'), /503/);
-    assert.ok(await fs.stat('/Online/delete-retry.txt'));
+    await assert.rejects(fs.delete(file.path), /503/);
+    assert.ok(await fs.stat(file.path));
   } finally { fs._syncOnline = sync; fs._deleteOnline = remove; localStorage.removeItem('toolbox_supabase_session'); }
 });

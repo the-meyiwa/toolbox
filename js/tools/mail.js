@@ -17,6 +17,7 @@
 
 import { mailApi, takeMailIntent } from '../lib/mail-provider.js';
 import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
+import { getFileTypeIcon } from '../lib/file-icons.js';
 import { createMailSetupUI, connectMailbox } from '../views/mail-setup.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { calendarTextItems } from '../lib/text-actions.js';
@@ -893,7 +894,7 @@ export default {
       <div class="ml-msg-body"></div>
       ${files.length ? `<div class="ml-atts">${files.map(a => `
         <button type="button" class="ml-att" data-act="download" data-mid="${esc(m.id)}" data-aid="${esc(a.id)}" title="Download ${esc(a.filename)}" ${this.attachmentFile(m, a)}>
-          <span class="ml-att-icon">${icon(a.mimeType?.startsWith('image/') ? 'image' : 'file')}</span>
+          <span class="ml-att-icon">${getFileTypeIcon(a.filename || 'attachment', a.mimeType || '', 24)}</span>
           <span class="ml-att-text"><strong>${esc(a.filename)}</strong><small>${esc(fmtSize(a.size) || a.mimeType || '')}</small></span>
           <span class="ml-att-dl">${icon('download')}</span>
         </button>`).join('')}</div>` : ''}

@@ -1,0 +1,17 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/code-playground.css"><title>Mobile ecosystem fixture</title></head><body><div class="ml-atts" id="attachments"></div><div id="playground" style="height:400px"></div><script type="module">
+const data=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k),clear:()=>data.clear()}});
+document.querySelector('#attachments').style.cssText='display:grid;grid-template-columns:minmax(0,1fr);gap:4px';
+localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'fixture-user',token:'fixture',email:'fixture@example.test'}));
+const fetchReal=window.fetch.bind(window);window.fetch=(url,options)=>{
+ const address=new URL(typeof url==='string'?url:url.url,location.href);
+ if(address.origin!==location.origin)return Promise.resolve(new Response('[]',{headers:{'Content-Type':'application/json'}}));
+ if(address.pathname.startsWith('/api/'))return Promise.resolve(new Response(JSON.stringify({models:[],providers:[],ready:false}),{headers:{'Content-Type':'application/json'}}));
+ return fetchReal(url,options);
+};
+const {fileAttrs,installFileSurface}=await import('/js/lib/file-surface.js');
+document.querySelector('#attachments').innerHTML=['sample.xlsx','sample.docx','archive.zip','unknown.custom'].map(name=>`<button class="ml-att" type="button" ${fileAttrs({key:name,name,blob:new Blob(['fixture']),type:'application/octet-stream'})}>${name}</button>`).join('');installFileSurface();
+const playground=(await import('/js/tools/code-playground.js')).default;
+await playground.render(document.querySelector('#playground'));
+const meta=await playground.createWorkspace({name:'Fixture workspace',files:{'README.md':'Fixture'}});await playground.openWorkspace(meta.id);
+window.fixtureReady=true;
+</script></body></html>

@@ -10,6 +10,8 @@ const STORAGE_KEY = 'toolbox_settings';
 
 export const DEFAULT_SETTINGS = Object.freeze({
   theme: 'default',
+  usageLearning: true,
+  learnTextSuggestions: false,
   autoSave: true,
   unitSystem: 'metric', // 'metric' | 'imperial'
   editorWrap: false,

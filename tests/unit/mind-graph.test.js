@@ -124,7 +124,10 @@ test('reviewing a suggested relationship is single-use and does not accept stale
 test('Assistant Mind updates reject unknown entities without leaving orphaned sources', async () => {
   reset();
   const { executeExtraTool } = await import('../../js/lib/assistant/extra-tools.js');
-  await assert.rejects(executeExtraTool('mind', { action: 'update', entityId: 'missing', name: 'Missing entity' }), /not found/);
+  const result = await executeExtraTool('mind', { action: 'update', entityId: 'missing', name: 'Missing entity' });
+  assert.equal(result.success, false);
+  assert.equal(result.error, 'not_found');
+  assert.match(result.message, /not found/);
   assert.equal(readMind().sources.length, 0);
 });
 

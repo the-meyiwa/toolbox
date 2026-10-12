@@ -23,6 +23,7 @@ import { KNOWLEDGE_LIBRARY_DECLARATION } from './knowledge-library.js';
 import { DOMAIN_KB_DECLARATIONS } from './domain-declarations.js';
 import { MEDICAL_CONTEXT_DECLARATION, medicalContext } from './medical-context.js';
 import { cleanText } from '../../utils.js';
+import { actions } from '../actions/workspace.js';
 
 /* ---------------- text cleaning ---------------- */
 
@@ -425,19 +426,11 @@ export async function buildDocument(args) {
 
 async function generateDocument(args) {
   const { blob, filename, format } = await buildDocument(args);
-  const folder = `/${String(args.folder || 'Documents').replace(/^\/+|\/+$/g, '') || 'Documents'}`;
-  const path = `${folder}/${filename}`;
-  let saved = false;
-  try {
-    const { fs } = await import('../filesystem.js');
-    await fs.writeFile(path, blob, { mimeType: MIME[format] });
-    saved = Boolean(await fs.stat(path));
-  } catch { /* still offered as a download */ }
   return {
     status: 'success', type: 'file', renderer: 'file',
-    format, filename, fileSize: blob.size, path: saved ? path : undefined,
+    format, filename, fileSize: blob.size,
     dataUrl: await toDataUrl(blob),
-    message: saved ? `Created ${filename} (${Math.max(1, Math.round(blob.size / 1024))} KB) and saved it to Files at ${path}.` : `Created ${filename}; it is ready to download.`,
+    message: `Created ${filename}; preview it, download it, or choose Save to Files.`,
   };
 }
 
@@ -496,7 +489,7 @@ export const KNOWLEDGE_TOOL_DECLARATIONS = [
   ...DOMAIN_KB_DECLARATIONS,
   {
     name: 'generate_document',
-    description: 'Creates a real document file and saves it to Files: Word (docx), OpenDocument (odt), RTF, Markdown, HTML or plain text from Markdown content; spreadsheets (xlsx, ods, csv) from sheets or a Markdown table; slide decks (pptx, odp) from slides. All text is cleaned of invisible characters, smart quotes and other formatting junk. Write the full content yourself, then call this once.',
+    description: 'Creates a real document preview: Word (docx), OpenDocument (odt), RTF, Markdown, HTML or plain text from Markdown content; spreadsheets (xlsx, ods, csv) from sheets or a Markdown table; slide decks (pptx, odp) from slides. The person chooses whether to save. Write the full content yourself, then call this once.',
     parameters: {
       type: 'object',
       properties: {
@@ -516,6 +509,7 @@ export const KNOWLEDGE_TOOL_DECLARATIONS = [
 export const KNOWLEDGE_TOOL_NAMES = new Set(KNOWLEDGE_TOOL_DECLARATIONS.map(d => d.name));
 
 export async function executeKnowledgeTool(name, args = {}, opts = {}) {
+  if (name === 'generate_document' && !opts.sharedAction && actions.has('documents.create')) return actions.execute('documents.create', args, opts.actionContext);
   switch (name) {
     case 'medical_context': return medicalContext(args, { anatomyLookup, lookupCompound: a => lookupCompound(a, opts), searchDiseases: (await import('../diseases-data.js')).searchDiseases });
     case 'lookup_compound': return lookupCompound(args, opts);

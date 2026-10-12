@@ -86,11 +86,12 @@ export function loadEvents() {
 /** Persist only Calendar-owned events; linked dates retain their original source of truth. */
 export function saveEvents(events) {
   try {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof localStorage === 'undefined') throw new Error('Calendar storage is unavailable.');
     localStorage.setItem(STORAGE_KEY_CALENDAR, JSON.stringify(events.filter(e => e.source !== 'mind' && e.source !== 'toolbox')));
     if (typeof window !== 'undefined') window.dispatchEvent(new Event('toolbox:calendarchange'));
   } catch (err) {
     console.error('[CalendarStore] Failed to save events:', err);
+    throw err;
   }
 }
 

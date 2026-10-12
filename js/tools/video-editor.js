@@ -681,7 +681,7 @@ class Editor {
   async saveExport() {
     if (!this.output) return;
     const item = { kind: 'video', name: `${safeName(this.project.name)}.${this.outputFormat}`, blob: this.output, from: 'video-editor' };
-    try { const { saveToFiles, publish } = await import('../lib/interop.js'); const path = await saveToFiles(item); publish(item); this.status(`Saved to Files: ${path}`); }
+    try { const { saveToFiles, publish } = await import('../lib/interop.js'); const path = await saveToFiles(item); if(!path) return; publish(item); this.status(`Saved to Files: ${path}`); }
     catch (error) { this.status(`Could not save to Files: ${error.message}`, true); }
   }
   async setArtifact(artifact) {

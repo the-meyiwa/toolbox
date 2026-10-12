@@ -20,12 +20,23 @@
    ============================================================ */
 
 import { addToolGroup } from './tool-groups.js';
+import { actions as workspaceActions } from '../actions/workspace.js';
 
 const packs = new Map();
 const owner = new Map();
 let version = 0;
 
-export function registerToolPack({ id, declarations = [], execute, groups = {} } = {}) {
+export function registerToolPack({ id, declarations = [], execute, groups = {}, actions = [] } = {}) {
+  // New specialist actions use the same contract; derive model declarations rather than copying schemas.
+  const actionNames = new Map();
+  for (const action of actions) {
+    workspaceActions.register(action);
+    const toolName = action.name.replace(/\./g, '_');
+    actionNames.set(toolName, action.name);
+    declarations = [...declarations, { name: toolName, description: action.description, parameters: action.inputSchema }];
+  }
+  const legacyExecute = execute;
+  if (actions.length) execute = (name, input, ctx) => actionNames.has(name) ? workspaceActions.execute(actionNames.get(name), input, ctx?.actionContext) : legacyExecute?.(name, input, ctx);
   if (!id || typeof execute !== 'function') throw new Error('A tool pack needs an id and an execute function.');
   const prev = packs.get(id);
   if (prev) for (const d of prev.declarations) owner.delete(d.name);
@@ -46,5 +57,9 @@ export const isPackTool = (name) => owner.has(name);
 
 export async function executePackTool(name, args, ctx) {
   const pack = owner.get(name);
-  return pack ? pack.execute(name, args || {}, ctx || {}) : undefined;
+  if (!pack) return undefined;
+  const result = await pack.execute(name, args || {}, ctx || {});
+  if (!result || typeof result !== 'object' || result.actionStatus) return result;
+  // Legacy specialists retain their domain results. Never manufacture evidence of verification.
+  return { ...result, actionStatus: result.success === false || result.status === 'error' ? 'failed' : result.status === 'success' ? 'succeeded' : 'pending', verification: result.verification || { passed: null, method: 'legacy' } };
 }

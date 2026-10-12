@@ -9,6 +9,7 @@
 
 import { BY_ID, popular, resolveId } from '../registry/index.js';
 import { getSetting, updateSettings } from './settings.js';
+import { usageScore } from './personalization.js';
 
 export const MAX_SHORTCUTS = 8;
 const AUTO_COUNT = 6;
@@ -29,7 +30,8 @@ const NONE = '__none__';
 export function homeShortcutTools(visible) {
   const allowed = new Set(visible.map(t => t.id));
   if (isCustomShortcuts()) return chosenShortcutIds().filter(id => allowed.has(id)).map(id => BY_ID.get(id));
-  return popular(12).filter(t => t.id !== 'assistant' && allowed.has(t.id)).slice(0, AUTO_COUNT);
+  const scores = new Map(visible.map(t=>[t.id,usageScore(t.id)]));
+  return [...visible].filter(t => t.id !== 'assistant' && !t.hidden).sort((a,b)=>scores.get(b.id)-scores.get(a.id)||(b.weight??50)-(a.weight??50)).slice(0,AUTO_COUNT);
 }
 
 export function setShortcutIds(ids) {

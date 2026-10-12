@@ -37,6 +37,7 @@
  * @property {boolean}      [admin]       Private: only the owner and the people given it in Toolbox Admin see it.
  * @property {string}       [external]    Lives on another site; opens there in a new tab.
  * @property {string}       icon          Inline SVG markup.
+ * Phone interface availability is resolved centrally by registry/mobile.js.
  *
  * @typedef {object} Category
  * @property {CategoryId} id

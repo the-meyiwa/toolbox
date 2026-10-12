@@ -1,4 +1,5 @@
 import { tbAlert } from './dialog.js';
+import { clearLearning } from './personalization.js';
 /* ============================================================
    TOOLBOX — Settings
 
@@ -650,10 +651,15 @@ function renderPreferencesSettings() {
         </select>` })}
     </div>`)}
     ${section('Tools', '', `<div class="stg-card">
-      ${row({ title: 'Keep work in tools', hint: 'What you type, the files you open and the results you get stay in each tool when you leave and come back. Kept on this device only.', forId: 'pref-opt-keepwork', control: switchInput('pref-opt-keepwork', s.keepToolWork !== false) })}
+      ${row({ title: 'Keep work in tools', hint: 'Keep drafts, files, options and position when you return. Supported drafts sync when signed in; other work stays on this device.', forId: 'pref-opt-keepwork', control: switchInput('pref-opt-keepwork', s.keepToolWork !== false) })}
       <button type="button" class="stg-row stg-row-link" id="btn-clear-toolwork">
         <span class="stg-row-copy"><span class="stg-row-title">Clear kept work</span><span class="stg-row-hint" id="stg-toolwork-msg">Every tool starts fresh next time</span></span>
         <span class="stg-row-control">${icon('trash', 17)}</span></button>
+    </div>`)}
+    ${section('Suggestions', 'Learning stays on this device, separately for each account.', `<div class="stg-card">
+      ${row({ title: 'Learn from my usage', hint: 'Use searches, tools opened and completed work to suggest useful tools. Turn off to pause learning and recommendations.', forId: 'pref-usage-learning', control: switchInput('pref-usage-learning', s.usageLearning !== false) })}
+      ${row({ title: 'Learn text placeholders', hint: 'Remember short phrases from ordinary text tools for empty-field suggestions. Private fields, mail, messages and code are excluded.', forId: 'pref-text-learning', control: switchInput('pref-text-learning', s.learnTextSuggestions === true) })}
+      <button type="button" class="stg-row stg-row-link" id="pref-clear-learning"><span class="stg-row-copy"><span class="stg-row-title">Clear suggestion history</span><span class="stg-row-hint">Forget learned usage, searches and phrases for this account on this device</span></span><span class="stg-row-control">${icon('trash',17)}</span></button>
     </div>`)}
     ${section('Feedback', '', `<div class="stg-card">
       ${row({ title: 'Haptics', hint: 'A light vibration on phones when you tap controls and switch views', forId: 'pref-opt-audio', control: switchInput('pref-opt-audio', s.hapticAudio !== false) })}
@@ -677,6 +683,9 @@ function renderPreferencesSettings() {
     </div>`)}
     ${installRow()}`;
   renderShortcutEditor(container.querySelector('#stg-home-shortcuts'));
+  container.querySelector('#pref-usage-learning')?.addEventListener('change', e => { updateSettings({ usageLearning: e.target.checked }); flashSaved(); });
+  container.querySelector('#pref-text-learning')?.addEventListener('change', e => { updateSettings({ learnTextSuggestions: e.target.checked }); flashSaved(); });
+  container.querySelector('#pref-clear-learning')?.addEventListener('click', () => { clearLearning(); flashSaved(); });
 
   container.querySelector('#pref-opt-autosave')?.addEventListener('change', (e) => updateSettings({ autoSave: e.target.checked }));
   container.querySelectorAll('input[name="pref-units"]').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) updateSettings({ unitSystem: e.target.value }); }));

@@ -25,12 +25,15 @@
 
 import { icon } from './icons.js';
 import { beginTransfer, responseBlob } from './file-transfer.js';
+import { installPressMenu } from './press-menu.js';
+import { BY_ID } from '../registry/index.js';
 
 const REG = new Map();
 const MAX = 400;
 let seq = 0;
 let installed = false;
 let selected = null;
+let openingFile = null, openingAt = 0;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DRAG_TYPE = 'application/toolbox-file';
@@ -50,7 +53,8 @@ export function registerFile(ref) {
   const prev = REG.get(id);
   REG.delete(id);
   // Keep a loaded body across re-renders of the same file.
-  REG.set(id, { ...ref, id, blob: ref.blob || prev?.blob || null });
+  const version = ref.version || ref.contentVersion || ref.remoteVersion;
+  REG.set(id, { ...ref, sourceId: ref.sourceId || ref.id || prev?.sourceId, version, id, blob: ref.blob || (version === prev?.version ? prev?.blob : null) || null });
   while (REG.size > MAX) REG.delete(REG.keys().next().value);
   return id;
 }
@@ -105,8 +109,17 @@ export async function blobOf(ref, onProgress) {
 /** A work item for the interop layer (open in tools, save, ask). */
 async function itemOf(ref) {
   const { toItem } = await import('./interop.js');
+  let resourceRef;
+  if (ref.path) {
+    const { fs } = await import('./filesystem.js');
+    const { fileReference } = await import('./actions/resources.js');
+    const record = await fs.stat(ref.path, { storage: ref.storage || 'offline' });
+    if (!record) throw new Error('This file is no longer available.');
+    resourceRef = fileReference(record);
+    if (ref.version && ref.version !== resourceRef.version) throw new Error('This file changed. Select its current version.');
+  }
   const blob = await blobOf(ref);
-  return toItem({ name: ref.name, type: ref.type || blob.type, blob, from: ref.from || null });
+  return { ...await toItem({ name: ref.name, type: ref.type || blob.type, blob, from: ref.from || null }), resourceRef, sourceRef: { id: ref.sourceId || ref.key || ref.id, path: ref.path, storage: ref.storage, version: ref.version }, fromLabel: ref.fromLabel };
 }
 
 async function toast(text, tone = 'info') {
@@ -165,24 +178,24 @@ export async function openDownloadMenu(ref, anchor) {
 }
 
 export async function askAboutFile(ref) {
-  try { (await import('./interop.js')).askAssistant(await itemOf(ref)); } catch (err) { fail(err); }
+  try { await (await import('./interop.js')).askAssistant(await itemOf(ref)); } catch (err) { fail(err); }
 }
 
 export async function saveFileToFiles(ref) {
   try {
     const path = await (await import('./interop.js')).saveToFiles(await itemOf(ref));
-    toast(`Saved to ${path}`, 'success');
+    if(path) toast(`Saved to ${path}`, 'success');
   } catch (err) { fail(err); }
 }
 
 async function openFileIn(ref, toolId) {
-  try { (await import('./interop.js')).openIn(toolId, await itemOf(ref)); } catch (err) { fail(err); }
+  try { await (await import('./interop.js')).openIn(toolId, await itemOf(ref)); } catch (err) { fail(err); }
 }
 
 /** The tools for this file, best first: the same list Files offers (its editor first). */
 async function toolsFor(ref) {
   const [{ getToolsForFile }, { targetsFor, kindOf }] = await Promise.all([import('../views/saved.js'), import('./interop.js')]);
-  const own = getToolsForFile({ name: ref.name || '' }).filter((t) => t?.id);
+  const own = getToolsForFile({ name: ref.name || '' }).filter((t) => t?.id && BY_ID.has(t.id) && !BY_ID.get(t.id).hidden);
   const more = targetsFor(kindOf(ref.name, ref.type || ''));
   const seen = new Set();
   return [...own, ...more].filter((t) => !seen.has(t.id) && seen.add(t.id)).slice(0, 4);
@@ -323,6 +336,7 @@ async function infoDialog(ref) {
 /** The file menu, as items for js/lib/context-menu.js; `extra` are the surface's own actions. */
 export async function fileMenuItems(ref, extra = []) {
   const tools = await toolsFor(ref);
+  const { toolActionItems, kindOf } = await import('./interop.js');
   const { IMAGE_TOOLS, PDF_TOOLS, viewKind, actionLabel, isWorkspaceTool } = await import('./file-viewer.js');
   const kind = viewKind(ref.name || '', ref.type || '');
   const isImage = kind === 'image';
@@ -332,7 +346,7 @@ export async function fileMenuItems(ref, extra = []) {
     ...(kind === 'pdf' ? [{ label: 'PDF tools', icon: icon('file'), children: PDF_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
     // Each other tool as the action it performs; most run in the viewer's side panel.
-    ...tools.map((t) => ({ label: actionLabel(t), icon: t.icon || icon('sparkle'), action: () => (isWorkspaceTool(t.id) ? openFileIn(ref, t.id) : viewFile(ref, { tool: t.id })) })),
+    ...toolActionItems(kindOf(ref.name,ref.type||''), { preferred:tools.map(t=>t.id), open:id=>isWorkspaceTool(id)?openFileIn(ref,id):viewFile(ref,{tool:id}) }),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
     { separator: true },
     ...(ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => saveFileToFiles(ref) }]),
@@ -346,6 +360,9 @@ export async function fileMenuItems(ref, extra = []) {
 }
 
 export async function openFileMenu(ref, x, y, extra = []) {
+  const now = performance.now();
+  if (openingFile === ref.id && now - openingAt < 700) return;
+  openingFile = ref.id; openingAt = now;
   const { openContextMenu } = await import('./context-menu.js');
   openContextMenu({ x, y, title: ref.name, items: await fileMenuItems(ref, extra), label: `Actions for ${ref.name}` });
 }
@@ -363,6 +380,37 @@ const editable = (el) => !!el?.closest?.('input, textarea, select, [contentedita
 export function installFileSurface(root = document) {
   if (installed || typeof document === 'undefined') return;
   installed = true;
+  const addFileButtons = () => {
+    for (const el of root.querySelectorAll('.ml-att[data-tb-file], .msx-file[data-tb-file]')) {
+      if (el.nextElementSibling?.matches('[data-file-actions]')) continue;
+      const ref = REG.get(el.dataset.tbFile); if (!ref) continue;
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'btn-icon tb-file-actions';
+      button.dataset.fileActions = el.dataset.tbFile;
+      button.setAttribute('aria-label', `Actions for ${ref.name}`);
+      button.setAttribute('aria-haspopup', 'menu'); button.innerHTML = icon('more');
+      const group=document.createElement('div');group.className='tb-file-action-group';group.dataset.tbFile=el.dataset.tbFile;
+      el.before(group);group.append(el,button);
+    }
+  };
+  new MutationObserver(addFileButtons).observe(root === document ? document.body : root, { childList: true, subtree: true });
+  addFileButtons();
+  root.addEventListener('click', e => {
+    const button = e.target.closest?.('[data-file-actions]'); if (!button) return;
+    const ref=REG.get(button.dataset.fileActions); if (!ref) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const rect=button.getBoundingClientRect(); void openFileMenu(ref,rect.left,rect.bottom,ref.menu||[]).catch(fail);
+  }, true);
+  installPressMenu(root, {
+    resolve: target => target.closest?.('[data-tb-file]'),
+    open: (el, x, y) => {
+      const ref = REG.get(el.dataset.tbFile);
+      if (!ref) return false;
+      select(el);
+      void openFileMenu(ref, x, y, ref.menu || []).catch(fail);
+      return true;
+    },
+  });
 
   root.addEventListener('pointerdown', (e) => {
     const el = e.target.closest?.('[data-tb-file]');
@@ -450,6 +498,13 @@ export function installFileSurface(root = document) {
   });
 
   root.addEventListener('keydown', (e) => {
+    if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      const el=e.target.closest?.('[data-tb-file]'),ref=el&&REG.get(el.dataset.tbFile);
+      if (!ref || editable(e.target)) return;
+      e.preventDefault(); e.stopPropagation();
+      const rect=el.getBoundingClientRect(); void openFileMenu(ref,rect.left,rect.bottom,ref.menu||[]).catch(fail);
+      return;
+    }
     if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (editable(e.target) || document.querySelector('.custom-dialog-backdrop, #toolbox-context-menu')) return;
     if (openLook) return;

@@ -10,11 +10,10 @@
 import { tbConfirm, tbAlert } from '../lib/dialog.js';
 import { takeCalendarDraft } from '../lib/calendar-draft.js';
 import { withMindWrite } from '../lib/mind-store.js';
+import { actions } from '../lib/actions/workspace.js';
+import { noteVersion } from '../lib/notes-store.js';
 import {
   loadEvents,
-  addEvent,
-  updateEvent,
-  deleteEvent,
   getEventsForDate,
   exportToICS,
   importFromICS,
@@ -682,7 +681,7 @@ export default {
       viewContainer.querySelectorAll('.is-drop').forEach(el => el !== target && el.classList.remove('is-drop'));
       target.classList.add('is-drop');
     });
-    viewContainer.addEventListener('drop', (e) => {
+    viewContainer.addEventListener('drop', async (e) => {
       if (!drag) return;
       const target = e.target.closest('.cal-cell, .cal-tg-col, .cal-tg-allday-col');
       if (!target) return;
@@ -698,7 +697,8 @@ export default {
       } else if (target.classList.contains('cal-tg-allday-col')) {
         Object.assign(updates, { isAllDay: true, startTime: '', endTime: '' });
       }
-      updateEvent(evt.id, updates);
+      const result = await actions.execute('calendar.update', { id: evt.id, ...updates }, { expectedVersion: noteVersion(evt) });
+      if (!result.success) { void tbAlert(result.message); return; }
       cursor = target.dataset.date;
       renderCurrentView();
     });
@@ -794,7 +794,7 @@ export default {
         void tbConfirm(`${evt.title} · ${occurrence || evt.date}\nThis event stays in sync with Mind. Edit or remove its date in Mind.`, { title:'Mind event', confirmText:'Open Mind', cancelText:'Close' }).then(open => { if (open) location.hash = '#mind'; });
         return;
       }
-      editing = { id: evt?.id || null, occurrence };
+      editing = { id: evt?.id || null, occurrence, version: evt ? noteVersion(evt) : null };
       lastFocus = document.activeElement;
       modalTitle.textContent = evt?.source === 'toolbox' ? 'Toolbox birthday' : evt ? 'Edit event' : 'New event';
       titleInput.value = evt?.title || preset.title || '';
@@ -850,8 +850,10 @@ export default {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
 
-    modalForm.addEventListener('submit', (e) => {
+    let savingEvent = false;
+    modalForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (savingEvent) return;
       const title = titleInput.value.trim();
       const isAllDay = allDayCheckbox.checked;
       const fail = (msg, el) => { sheetError.textContent = msg; sheetError.hidden = false; el?.focus(); };
@@ -869,8 +871,11 @@ export default {
         location: locationInput.value.trim(),
         description: descInput.value.trim()
       };
-      if (editing?.id) updateEvent(editing.id, data);
-      else addEvent(data);
+      savingEvent = true;
+      let result;
+      try { result = await actions.execute(editing?.id ? 'calendar.update' : 'calendar.create', { ...(editing?.id ? { id: editing.id } : {}), ...data }, { expectedVersion: editing?.id ? editing.version : undefined }); }
+      finally { savingEvent = false; }
+      if (!result.success) return fail(result.message);
       if (hidden.has(data.category)) { hidden.delete(data.category); saveHidden(hidden); }
       const savedOn = editing?.id ? (editing.occurrence || data.date) : data.date;
       cursor = data.recurrence === 'none' ? data.date : savedOn;
@@ -882,9 +887,10 @@ export default {
       if (editing?.id) remove(editing.id, { fromSheet: true });
     });
 
-    function duplicate(evt, occurrence) {
-      const { id, createdAt, updatedAt, ...rest } = evt;
-      addEvent({ ...rest, date: evt.recurrence === 'none' ? evt.date : occurrence, title: `${evt.title} (copy)`, recurrence: 'none' });
+    async function duplicate(evt, occurrence) {
+      const input = Object.fromEntries(['startTime', 'endTime', 'category', 'description', 'location', 'isAllDay'].filter(key => evt[key] !== undefined).map(key => [key, evt[key]]));
+      const result = await actions.execute('calendar.create', { ...input, date: evt.recurrence === 'none' ? evt.date : occurrence, title: `${evt.title} (copy)`, recurrence: 'none' });
+      if (!result.success) { void tbAlert(result.message); return; }
       renderCurrentView();
     }
 
@@ -898,7 +904,8 @@ export default {
         { title: 'Delete event', destructive: true, confirmText: 'Delete' }
       );
       if (!ok) return;
-      deleteEvent(id);
+      const result = await actions.execute('calendar.cancel', { id }, { reviewed: true, expectedVersion: noteVersion(evt) });
+      if (!result.success) { void tbAlert(result.message); return; }
       if (fromSheet) closeEditor();
       renderCurrentView();
       focusSelection();

@@ -57,6 +57,7 @@ test('Files cloud sync: uploads the packed file and keeps the bytes out of the d
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     calls.push({ url: String(url), init });
+    if(String(url).includes('/rpc/save_online_file')) return Response.json({updated_at:'2026-10-11T00:00:00Z',storage_url:JSON.parse(init.body).p_storage_url,payload:JSON.parse(init.body).p_payload});
     return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
   };
   try {
@@ -64,11 +65,11 @@ test('Files cloud sync: uploads the packed file and keeps the bytes out of the d
     const bytes = csv();
     await files._syncOnline({ id: 'f1', name: 'sales.csv', path: '/sales.csv', mimeType: 'text/csv', size: bytes.length, kind: 'file', content: '', binaryData: bytes });
     const upload = calls.find(c => c.url.includes('/api/storage/objects/toolbox-files/'));
-    const row = calls.find(c => c.url.includes('/rest/v1/saved_artifacts'));
+    const row = calls.find(c => c.url.includes('/rest/v1/rpc/save_online_file'));
     assert.match(upload.url, /\/u1\/f1\/[^/]+\/sales.csv.kpk$/);
     assert.equal(upload.init.method, 'PUT');
     assert.ok(upload.init.body.size < bytes.length / 2, 'the upload is the packed copy');
-    const payload = JSON.parse(row.init.body).payload;
+    const payload = JSON.parse(row.init.body).p_payload;
     assert.equal(payload.binaryData, undefined, 'bytes are not duplicated into the JSON row');
     assert.equal(payload.content, undefined);
     assert.equal(payload.packed, true);

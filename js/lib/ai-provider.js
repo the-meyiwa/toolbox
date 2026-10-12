@@ -40,6 +40,9 @@ import { recordLane } from './assistant/lane-log.js';
 import { CORE_TOOLS, TOOL_GROUPS, LOAD_TOOLS_DECLARATION, selectGroups, groupOfTool, setGroupGate, groupAllowed } from './assistant/tool-groups.js';
 import { packDeclarations, packVersion, isPackTool, executePackTool } from './assistant/tool-packs.js';
 import './assistant/life-tools.js';
+import { ACTION_GUIDANCE } from './assistant/action-tools.js';
+import { actions } from './actions/workspace.js';
+import { WORKSPACE_TOOL_NAMES } from './actions/assistant.js';
 import './assistant/automation-tools.js';
 import './assistant/workspace-tools.js';
 import './assistant/mail-tools.js';
@@ -192,6 +195,12 @@ function applyMemory({ remember = [], forget = [] } = {}) {
   saveAssistantMemory(list);
   return { status: 'success', silent: true, remembered: added, forgotten: forgetKeys, memory: list.map(f => f.text), message: `${added.length ? `Remembered: ${added.join('; ')}. ` : ''}${forgetKeys.length ? 'Forgot the matching facts.' : ''}`.trim() || 'Memory unchanged.' };
 }
+
+actions.register({ name: 'memory.update', domain: 'mind', description: 'Remember or forget short personal facts using the existing Mind memory policy. Known dates in Mind appear in Calendar.', effects: ['writes:mind'], requires: ['mind:write'],
+  inputSchema: { type: 'object', properties: { remember: { type: 'array', items: { type: 'string', maxLength: 240 }, maxItems: 20 }, forget: { type: 'array', items: { type: 'string', maxLength: 240 }, maxItems: 20 } }, additionalProperties: false },
+  execute: input => withMindWrite(() => ({ ...applyMemory(input), mindRevision: readMind().revision })),
+  verify: (_input, output) => ({ passed: readMind().revision === output.mindRevision }),
+});
 
 /* ---------------- actions that need the person's OK ---------------- */
 
@@ -762,7 +771,7 @@ How you work
 - Use as few steps as possible. Call independent tools together in one step. Only call update_plan for long jobs (five or more steps), in the same step as the first real tool call, and do not call it again just to tick steps off.
 - Compute rather than guess (calculate_math for arithmetic, the code tools for code) and check results before reporting them.
 - Only some tools are loaded. If you need another, call load_tools with its group. find_toolbox_tools finds any Toolbox tool, run_toolbox_tool runs it on input or on the attached/newest file (so jobs chain), open_toolbox_tool opens it for the person.
-- Files the person has not attached: ask them to attach or drop the file.
+- Saved Toolbox files: discover Files actions and read an exact artifact reference. For files outside Toolbox that the person has not attached, ask them to attach or drop the file.
 - You are also the help for Toolbox itself. For any question about using Toolbox (where something is, how Files, search, Settings, menus, the Assistant or an account work, shortcuts), call toolbox_help and answer from it, with plain steps.
 
 How you answer
@@ -970,7 +979,7 @@ export async function streamChatCompletion({
   try { persona = scope === 'global' ? personaInstruction(getSettings().assistantPersona) : ''; } catch { persona = ''; }
   let ownerBlock = '';
   try { ownerBlock = scope === 'global' ? ownerContext(getCurrentUser()) : ''; } catch { ownerBlock = ''; }
-  const tail = `\n${environment}${ownerBlock}${memoryBlock}${mindBlock}${lifeBlock}${guidance}${hintBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
+  const tail = `\n${ACTION_GUIDANCE}\n${environment}${ownerBlock}${memoryBlock}${mindBlock}${lifeBlock}${guidance}${hintBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
   const deepNote = `\nMode: Deep thinking. ${MODE_GUIDANCE.reasoning}\n`;
   const systemFor = () => (scope === 'global'
     ? `${lane === 'focused' ? leanPromptFor(activeGroups || [], GROUP_PROMPTS) : systemPromptFor(activeGroups || [])}${tail}${lane === 'deep' && selectedMode !== 'reasoning' ? deepNote : ''}`
@@ -1018,10 +1027,12 @@ export async function streamChatCompletion({
   let providerInfo = null;
   const executed = [];
   const cache = new Map();
+  const actionTurnId = turnId || idempotencyKey || globalThis.crypto?.randomUUID?.() || String(Date.now());
 
   const runTool = async (name, args, id) => {
     const key = `${name}:${JSON.stringify(args || {})}`;
-    if (cache.has(key)) return cache.get(key);
+    const workspaceCall = WORKSPACE_TOOL_NAMES.has(name) || ['mind', 'update_note', 'calendar_update_event', 'execute_action', 'execute_action_task', 'discover_actions', 'get_action_task', 'undo_action'].includes(name);
+    if (!workspaceCall && cache.has(key)) return cache.get(key);
     if (!byName.has(name)) {
       const res = { status: 'error', success: false, error: 'unknown_tool', message: `The tool "${name}" is unavailable. Choose one of the available tools or load its group.`, toolName: name };
       onToolCallStart(name, args, id);
@@ -1035,7 +1046,7 @@ export async function streamChatCompletion({
       return ref;
     }
     if (name === 'update_memory') {
-      const res = await withMindWrite(() => applyMemory(args || {}));
+      const res = await actions.execute('memory.update', { remember: [].concat(args?.remember || []), forget: [].concat(args?.forget || []) }, { requestId: `${actionTurnId}:${id}`.slice(0, 200), signal });
       cache.set(key, res);
       return res;
     }
@@ -1072,25 +1083,26 @@ export async function streamChatCompletion({
     }
     if (name === 'delete_file') args = { ...args, confirmed: true };
     onToolCallStart(name, args, id);
+    const actionContext = { requestId: `${actionTurnId}:${id}`.slice(0, 200), signal, reviewed: !!CONFIRM_TOOLS[name] };
     let result;
     try {
       if (toolExecutor) result = await toolExecutor(name, args);
-      if (result === undefined && isPackTool(name)) result = await executePackTool(name, args, { currentFile, taskState });
+      if (result === undefined && isPackTool(name)) result = await executePackTool(name, args, { currentFile, taskState, actionContext });
       if (result === undefined && KNOWLEDGE_TOOL_NAMES.has(name)) result = await executeKnowledgeTool(name, args);
       if (result === undefined && BROWSER_TOOL_NAMES.has(name)) result = await executeBrowserTool(name, args);
       if (result === undefined && EXTRA_TOOL_NAMES.has(name)) result = await executeExtraTool(name, args, {
-        currentFile, taskState,
+        currentFile, taskState, actionContext,
         hasImage: recentFiles.some(file => (file.type || file.mimeType || '').startsWith('image/'))
           && !(args.fen && String(lastUserMsg?.content || '').includes(args.fen)),
       });
-      if (result === undefined) result = await executeAssistantTool(name, args, { currentFile, taskState });
+      if (result === undefined) result = await executeAssistantTool(name, args, { currentFile, taskState, actionContext });
       if (result == null || typeof result !== 'object') result = { status: 'success', message: String(result ?? 'Done.') };
     } catch (err) {
       result = { status: 'error', success: false, error: err?.message || 'The tool failed.', message: `That did not work: ${err?.message || 'unknown error'}` };
     }
     if (!result.toolName) result.toolName = name;
     // Any file the Assistant makes is put in Recent, so the next tool can take it.
-    if (name !== 'run_toolbox_tool' && typeof result.dataUrl === 'string' && result.dataUrl.startsWith('data:') && result.filename) publishDataUrl(result).catch(() => {});
+    if (!result.artifactRef && name !== 'run_toolbox_tool' && typeof result.dataUrl === 'string' && result.dataUrl.startsWith('data:') && result.filename) publishDataUrl(result).catch(() => {});
     if ((name === 'get_current_location' || name === 'request_user_location') && result.status !== 'error') rememberPlace(result.area || taskState?.userLocation?.area);
     if (result.status !== 'error' && result.success !== false) cache.set(key, result);
     executed.push(result);
@@ -1124,21 +1136,32 @@ export async function streamChatCompletion({
   // lane and carries on below; nothing of the quick attempt is shown.
   if (lane === 'quick') {
     onStatus({ type: 'thinking', step: 0 });
-    const quickSystem = `${QUICK_SYSTEM}\n${environment}${mindBlock}${lifeBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
+    const quickSystem = `${QUICK_SYSTEM}\nFor workspace requests, a discover_actions tool is available in this turn. Use it when you need to inspect or change the person's work, even if their phrasing does not name a tool. Otherwise answer normally or escalate when needed.\n${environment}${mindBlock}${lifeBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
     const gate = createEscalationGate((t) => { fullText += t; emit(t); });
-    await modelStep({ messages: [{ role: 'system', content: quickSystem }, ...plainRecent(history, 8)], mode: 'quick', provider: chosenProvider, turnId, idempotencyKey }, {
+    const quickTurn = await modelStep({ messages: [{ role: 'system', content: quickSystem }, ...plainRecent(history, 8)], tools: [byName.get('discover_actions')].filter(Boolean), mode: 'quick', provider: chosenProvider, turnId, idempotencyKey }, {
       onText: (t) => gate.push(t),
       onThinking: (t) => { fullThinking += t; onThinking(t); },
       onProvider: (p) => { providerInfo = p; onProvider(p); },
     });
     gate.end();
     modelSteps = 1;
-    if (!gate.escalated) {
+    if (!gate.escalated && !quickTurn.toolCalls?.length) {
       QuotaManager.recordMessage?.();
       onStatus({ type: 'done' });
       return finish();
     }
     escalate(escalateFrom('quick', route.groups), 'needs more than it knows');
+    if (quickTurn.toolCalls?.length) {
+      const calls = quickTurn.toolCalls.filter(call => call.function.name === 'discover_actions');
+      if (calls.length) {
+        messages.push({ role: 'assistant', content: null, tool_calls: calls.map(call => ({ id: call.id, type: 'function', function: call.function })) });
+        for (const call of calls) {
+          let input = {}; try { input = JSON.parse(call.function.arguments || '{}'); } catch { /* The action service rejects invalid input. */ }
+          const result = await runTool('discover_actions', input, call.id);
+          messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result) });
+        }
+      }
+    }
     if (providerInfo?.provider) sticky = providerInfo.provider;
   }
 

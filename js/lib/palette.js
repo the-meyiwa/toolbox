@@ -13,6 +13,7 @@ import { pushBack, afterBack } from './back-stack.js';
 import { showToast } from '../utils.js';
 import { TOOLS, CATEGORY_LABELS, BY_ID, popular } from '../registry/index.js';
 import { search } from './search.js';
+import { rankForUser } from './personalization.js';
 import * as store from './artifacts.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './devices/quick-search.js';
 import { kindLabel } from '../registry/kinds.js';
@@ -185,7 +186,7 @@ function collect(query) {
   });
 
   const toolRows = (q
-    ? search(q, availableTools, { labels: CATEGORY_LABELS }).results.map(r => r.tool)
+    ? rankForUser(search(q, availableTools, { labels: CATEGORY_LABELS }).results).map(r => r.tool)
     : popular(6).filter(t => {
         if (!user && t.account) return false;
         if (!user && isMobile && t.id === 'code-playground') return false;

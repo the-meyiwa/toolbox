@@ -1746,9 +1746,9 @@ function wire(host, ctx, refresh, ui) {
     if (!clean.includes('.')) clean += '.txt';
     const target = uniquePath(currentPath, clean);
     try {
-      await fs.writeFile(target, '', { storage: currentStorage });
+      const saved = await fs.writeFile(target, '', { storage: currentStorage });
       flash(`Created "${getBaseName(target)}".`);
-      refresh(target);
+      refresh(saved.path);
     } catch (err) {
       flash(err.message, 'bad');
     }
@@ -1764,8 +1764,8 @@ function wire(host, ctx, refresh, ui) {
     });
     for (const { f, dest, progress } of batch) {
       try {
-        await fs.writeFile(dest, f, { mimeType: f.type || 'application/octet-stream', storage, onProgress: progress.update });
-        added.push(dest);progress.complete();
+        const saved = await fs.writeFile(dest, f, { mimeType: f.type || 'application/octet-stream', storage, onProgress: progress.update });
+        added.push(saved.path);progress.complete();
       } catch (err) {
         progress.fail();
         console.warn(`Failed to save ${f.name}:`, err);
@@ -2079,9 +2079,9 @@ function wire(host, ctx, refresh, ui) {
       if (!entries.length) { progress.fail(); flash('There\'s nothing inside to compress.', 'bad'); return; }
       progress.processing('Compressing');
       const zip = await createZip(entries);
-      await fs.writeFile(dest, zip, { mimeType: 'application/zip', storage });
+      const saved = await fs.writeFile(dest, zip, { mimeType: 'application/zip', storage });
       progress.complete();
-      selectedPaths.clear(); selectedPaths.add(dest);
+      selectedPaths.clear(); selectedPaths.add(saved.path);
       refresh();
       const before = paths.reduce((n, p) => n + (lookup(p)?.size || 0), 0);
       flash(`Compressed into "${getBaseName(dest)}"${before && zip.size ? ` (${size(zip.size)}, was ${size(before)})` : ''}.`);
@@ -2206,6 +2206,8 @@ imageTools.push(...media);
       // What else can be done with it: each tool as the action it performs, run in the viewer.
       ...(isDir ? [] : getToolsForFile(item).slice(0, 6).map((t) => ({ label: actionLabel(t), icon: t.icon || ICONS.external, action: () => runFileAction(item, t.id) }))),
       ...(isDir ? [] : [{ label: 'Ask Assistant', icon: ASK_ICON, action: () => askAboutFile(path) }]),
+      ...(['pending','failed'].includes(item.syncStatus) ? [{label:'Retry online save',icon:ICONS.cloud,action:async()=>{try{await fs.retryOnline(path);refresh();flash('Saved online.');}catch(error){flash(error.message);}}}] : []),
+      ...(item.syncStatus==='conflict' ? [{label:'Online conflict — local copy preserved',disabled:true}] : []),
       { separator: true },
       { label: 'Rename', icon: ICONS.pencil, shortcut: 'F2', action: () => startRename(path) },
       { label: 'Cut', icon: ICONS.scissors, shortcut: `${modKey()}X`, action: () => setClipboard('cut') },

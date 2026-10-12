@@ -316,7 +316,7 @@
 @property --music-played-text { syntax: '<color>'; inherits: true; initial-value: #fff; }
 @property --music-title-fill { syntax: '<percentage>'; inherits: true; initial-value: 0%; }
 .music-dock-text strong { background: linear-gradient(90deg,var(--music-played-text,#fff) 0 var(--music-title-fill,0%),var(--text) var(--music-title-fill,0%) 100%); background-clip: text; -webkit-background-clip: text; color: transparent; }
-.music-dock-bar .music-dock-text strong { transition: --music-played-text 800ms ease, --music-title-fill 300ms linear; }
+.music-dock-bar .music-dock-text strong { transition: --music-played-text 1800ms ease, --music-title-fill 300ms linear; }
 .music-dock-text small { color: inherit; opacity: .8; }
 .music-dock-controls { flex: none; gap: 0; overflow: hidden; border: 1px solid color-mix(in srgb,var(--text) 6%,transparent); border-radius: max(0px, calc(var(--radius-ui) - var(--player-inset))); background: color-mix(in srgb,var(--surface) 68%,transparent); backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25); }
 .music-dock-controls .music-dock-btn { border-radius: 0; background: transparent; color: var(--text); }
@@ -466,12 +466,12 @@ body.in-tool .music-dock.is-header { bottom: auto; }
 @media (max-width: 768px) {
   /* A 50px player centered in the 60px header leaves five-pixel gutters,
      while its unboxed control group retains 44px touch targets. */
-  #app-header .music-dock-bar.is-header-player { --player-inset: 2px; height: 50px; }
+  #app-header .music-dock-bar.is-header-player { --player-inset: 1px; height: 48px; }
   .is-header-player .music-dock-controls { border: 0; background: transparent; }
-  #app-header .music-dock-bar.is-header-player.is-seeking { height: 94px; padding-bottom: 46px; margin-bottom: -44px; }
-  .is-seeking .music-dock-seek { height: 44px; opacity: 1; pointer-events: auto; transform: none; }
-  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar { flex-wrap: wrap; }
-  .music-dock:not(.is-header):not(.is-slotted) .music-dock-info { flex-basis: 100%; }
+  #app-header .music-dock-bar.is-header-player.is-seeking { height: 72px; padding-bottom: 25px; margin-bottom: -24px; }
+  .is-seeking .music-dock-seek { height: 28px; opacity: 1; pointer-events: auto; transform: none; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar { --player-inset: 1px; flex-wrap: nowrap; min-height: 48px; padding: 1px; gap: 4px; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-info { flex: 1; min-width: 0; }
   .music-dock:not(.is-header):not(.is-slotted) .music-dock-controls { margin-left: auto; }
   .music-dock:not(.is-header) .music-dock-bar [data-act="close"] { display: grid; }
   .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded) { bottom: calc(100dvh - var(--app-height) + var(--space-3) + 68px + env(safe-area-inset-bottom)); }
@@ -480,3 +480,10 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   body.in-tool.has-floating-music #main { padding-bottom: calc(var(--music-floating-height, 96px) + 24px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .music-dock-bar.is-header-player .music-dock-controls, .music-dock-bar.is-header-player:not(.has-controls) .music-dock-controls, .music-dock-bar .music-dock-text strong { transition: none; } }
+@media (max-width: 768px) {
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-art { display: none; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-controls { border: 0; background: transparent; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar :is([data-act="previous"], [data-act="video"], [data-act="close"]) { display: none; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-more { display: grid; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-text small { display: none; }
+}

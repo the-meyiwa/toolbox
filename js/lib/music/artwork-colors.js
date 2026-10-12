@@ -16,7 +16,7 @@ export function paletteText(colors) {
 }
 const cache = new Map();
 export async function readArtworkColors(url) {
-  if (!url) return [[128,128,128]];
+  if (!url || typeof Image === 'undefined') return [[128,128,128]];
   if (cache.has(url)) return cache.get(url);
   const promise = new Promise(resolve => {
     const image = new Image(); image.crossOrigin = 'anonymous'; image.referrerPolicy = 'no-referrer';

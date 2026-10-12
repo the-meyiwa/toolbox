@@ -347,7 +347,7 @@ export function mountMusicDock(service) {
     // accepted shade instead of switching the gradient's ink in one frame.
     if (titleShade != null && last.playing) {
       if (shadeCandidate !== shade) { shadeCandidate = shade; shadeSince = performance.now(); return; }
-      if (performance.now() - shadeSince < 400) return;
+      if (performance.now() - shadeSince < 1800) return;
     }
     titleShade = shade; shadeCandidate = null;
     title.style.setProperty('--music-played-text', shade);

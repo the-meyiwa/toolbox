@@ -98,8 +98,8 @@ test('Header: Circular Avatar Preferences Button & Mobile About Link', async () 
   const css = readStylesheet();
 
   assert.ok(
-    html.includes('id="header-about-link"') && html.includes('href="#about"'),
-    'index.html must include #header-about-link pointing to #about'
+    !html.includes('id="header-about-link"') && html.includes('href="#about" class="home-footer-link"'),
+    'About belongs in the home footer, outside the desktop top bar'
   );
   assert.ok(
     html.includes('header-avatar-btn') || html.includes('header-menu-btn'),
@@ -132,8 +132,8 @@ test('Home Page Suggested Tools: excludes Assistant from #home-quick row and is 
   const css = readStylesheet();
 
   assert.ok(
-    appJs.includes('homeShortcutTools(') && shortcutsJs.includes("t.id !== 'assistant'") && shortcutsJs.includes('popular('),
-    'the Home shortcuts must default to popular tools and explicitly filter out assistant'
+    appJs.includes('homeShortcutTools(') && shortcutsJs.includes("t.id !== 'assistant'") && shortcutsJs.includes('usageScore('),
+    'the Home shortcuts learn useful tools and explicitly filter out assistant'
   );
   assert.ok(
     /\.home-quick\s*\{[^}]*justify-content:\s*center/.test(css),

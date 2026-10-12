@@ -1,5 +1,8 @@
 import { codeStringHtml } from '../lib/code-strings.js';
 import { installNoteBlocks } from '../lib/notes-blocks.js';
+import { readNotes, writeNotes, noteVersion } from '../lib/notes-store.js';
+import { actions } from '../lib/actions/workspace.js';
+import { getCurrentUser } from '../lib/supabase.js';
 /* ============================================================
    TOOLBOX — Notes
 
@@ -346,10 +349,7 @@ function mdToPlain(md, { keepLines = false } = {}) {
 /* ---------------- storage ---------------- */
 function readRaw() {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw === null) return null;
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr.filter((n) => n && typeof n === 'object' && n.id != null) : [];
+    return readNotes({ nullable: true });
   } catch { return []; }
 }
 
@@ -358,7 +358,7 @@ export function searchNotes(query) {
   return (readRaw() || []).filter(n => !n.trashed && words.every(w => `${n.title || ''} ${n.body || ''} ${(n.tags || []).join(' ')}`.toLowerCase().includes(w)));
 }
 function writeRaw(arr) {
-  try { localStorage.setItem(KEY, JSON.stringify(arr)); return true; } catch { return false; }
+  try { return writeNotes(arr, { notify: false }); } catch { return false; }
 }
 
 function welcomeNotes() {
@@ -552,7 +552,7 @@ export default {
     function commit(mutator) {
       const fresh = readRaw() || [];
       mutator(fresh);
-      writeRaw(fresh);
+      if (!writeRaw(fresh)) throw new Error('Your notes could not be saved. Your edit remains open.');
       notes = fresh;
       syncFolders();
     }
@@ -982,7 +982,8 @@ export default {
       else if (state === 'saved') {
         el.saved.innerHTML = `${ICON.check}Saved`;
         savedTimer = setTimeout(() => { el.saved.dataset.state = 'idle'; }, 2200);
-      } else el.saved.innerHTML = '';
+      } else if (state === 'error') el.saved.textContent = 'Could not save';
+      else el.saved.innerHTML = '';
     }
 
     function markDirty() {
@@ -1003,10 +1004,10 @@ export default {
       const title = el.title.value.replace(/\s*\n\s*/g, ' ');
       const body = htmlToMd(el.body);
       if ((n.title || '') === title && (n.body || '') === body) { setSaved('saved'); return; }
-      withNote(id, (x) => {
+      try { withNote(id, (x) => {
         if (!x.createdAt) x.createdAt = Number(x.updatedAt) || Date.now();
         x.title = title; x.body = body; x.updatedAt = Date.now();
-      });
+      }); } catch (error) { st.pending = true; setSaved('error'); throw error; }
       if (st.freshId === id && (title.trim() || body.trim())) st.freshId = null;
       setSaved('saved');
       const cur = getNote(id);
@@ -1027,6 +1028,10 @@ export default {
       const changed = id !== st.activeId;
       if (changed) { saveNow(); discardFresh(id); }
       st.activeId = id;
+      if (id) {
+        try { localStorage.setItem(`toolbox_notes_resume:${getCurrentUser()?.id || 'anon'}`, id); } catch {}
+        void import('../lib/continuity.js').then(m=>m.rememberActivity({id:'notes',name:'Notes'},{note:String(id)}));
+      }
       renderEditor();
       if (changed && id) {
         const page = root.querySelector('.nt-page');
@@ -1773,15 +1778,18 @@ export default {
       if (!el.body.firstChild) el.body.innerHTML = '<p><br></p>';
     }
 
-    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ id: st.activeId, title: el.title.value, body: htmlToMd(el.body) }), applyAnswer: (answer, original) => {
+    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ id: st.activeId, title: el.title.value, body: htmlToMd(el.body), version: noteVersion(getNote(st.activeId)) }), applyAnswer: async (answer, original) => {
       if (st.activeId !== original.id || el.body.contentEditable === 'false') throw new Error('This note is no longer open.');
       if (answer.action === 'edit' && (el.title.value !== original.title || htmlToMd(el.body) !== original.body)) throw new Error('The note changed. Ask again using the latest version.');
       saveNow();
+      const current = readNotes().find(note => note.id === original.id);
+      if (answer.action === 'edit' && (current?.title !== original.title || current?.body !== original.body)) throw new Error('The saved note changed. Ask again using the latest version.');
+      const result = await actions.execute(answer.action === 'create' ? 'notes.create' : 'notes.update', { ...(answer.action === 'edit' ? { id: original.id } : { folder: 'quick' }), title: answer.title, body: answer.body }, { scope: 'notes', expectedVersion: answer.action === 'edit' ? noteVersion(current) : undefined, requestId: answer.requestId });
+      if (!result.success) throw new Error(result.message);
+      notes = readNotes();
       if (answer.action === 'create') {
-        const now = Date.now(); const id = 'note-' + now + '-' + Math.random().toString(36).slice(2,7);
-        commit(list => list.unshift({ id, title: answer.title, body: answer.body, folder: 'quick', createdAt: now, updatedAt: now }));
-        st.activeId = id; st.view = { type: 'all' }; st.query = ''; el.search.value = '';
-      } else withNote(st.activeId, n => { n.title = answer.title; n.body = answer.body; n.updatedAt = Date.now(); });
+        st.activeId = result.noteId; st.view = { type: 'all' }; st.query = ''; el.search.value = '';
+      }
       renderAll(); toast(answer.action === 'create' ? 'Note created' : 'Note updated');
     } });
     cleanups.push(noteBlocks.dispose);
@@ -2110,6 +2118,10 @@ export default {
     if (st.layout !== 1) selectFirst();
     renderAll();
     const settleTimer = setTimeout(() => root.classList.add('is-settled'), 1100);
+    const requestedNote = new URLSearchParams(location.hash.split('?')[1] || '').get('note');
+    let resumeNote = requestedNote;
+    try { resumeNote ||= localStorage.getItem(`toolbox_notes_resume:${getCurrentUser()?.id || 'anon'}`); } catch {}
+    if (resumeNote && getNote(resumeNote)) openNote(resumeNote);
     cleanups.push(() => clearTimeout(settleTimer));
 
     this._flush = () => { saveNow(); discardFresh(); };

@@ -9,6 +9,7 @@ export function analyzeText(text, wpm = 200) {
 }
 const report = a => `# Text analysis\n\nWords: ${a.words}\nCharacters: ${a.chars}\nSentences: ${a.sentences}\nParagraphs: ${a.paragraphs}\nReading time: ${a.readMins}m\n\n## Most used words\n\n${a.keywords.map(([word,count]) => `${word}: ${count}`).join('\n')}`;
 export default {
+  describe() { return { kind:'text', modes:[{id:'analyze',label:'Analyze text',needsInput:true,options:[{key:'wpm',type:'number',default:200,min:1,max:1000}]}] }; },
   async runHeadless(text, options = {}) { const a = analyzeText(text, options.wpm); return { text: report(a), kind: 'markdown', analysis: a }; },
   render(container) {
     container.innerHTML = `

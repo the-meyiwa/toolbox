@@ -10,6 +10,11 @@ import { LONG_CONTENT_TOOL_IDS, BARE_TOOL_IDS, WIDE_TOOL_IDS, FILL_TOOL_IDS, too
 import './lib/tempo.js';   // one animation speed for the whole app (first, before anything animates)
 import {isUploadOnlyEntry} from './lib/tool-layout.js';
 import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool } from './registry/index.js';
+import { interfaceAvailable } from './registry/mobile.js';
+import { icon } from './lib/icons.js';
+import { installPlaceholderLearning, rankForUser, suggestionReason, dismissSuggestion } from './lib/personalization.js';
+import { activities, localActivities, rememberActivity } from './lib/continuity.js';
+installPlaceholderLearning();
 import { mountToolMenubar } from './lib/tool-menubar.js';
 import { installAdminAccess, refreshAdminAccess } from './lib/admin-access.js';
 import { search, relatedTools } from './lib/search.js';
@@ -47,7 +52,7 @@ import '../css/automobile-viewer.css';
 import '../css/code-playground.css';
 import { initHomeScrollNarrative } from './home-scroll.js';
 import { listJoinedSpaces } from './lib/space-engine.js';
-import { deliverToFileInput } from './lib/interop.js';
+import { deliverToFileInput, giveToTool } from './lib/interop.js';
 import { installGlobalMenus, installLongPress } from './lib/global-menus.js';
 import { installTextActions } from './lib/text-actions.js';
 import { installAssistantShortcut } from './lib/assistant-shortcut.js';
@@ -83,8 +88,28 @@ installAdminAccess();
 /* --------------- state --------------- */
 
 let currentToolId = null;
+let continuityAt = 0, continuityOwner = null, continuityRows = [], continuityRequest = 0;
+async function refreshContinuations() {
+  const row = $('home-continuations'); if (!row) return;
+  const account = getCurrentUser()?.id || 'anon', request = ++continuityRequest;
+  if (continuityOwner !== account || Date.now()-continuityAt > 60000) {
+    continuityOwner=account; continuityAt=Date.now(); continuityRows=localActivities();
+    void activities().then(rows => { if (continuityOwner===account && (getCurrentUser()?.id||'anon')===account) { continuityRows=rows; void refreshContinuations(); } });
+  }
+  if (request !== continuityRequest) return;
+  const merged=new Map(); for(const r of [...localActivities(),...continuityRows].sort((a,b)=>b.at-a.at)) if(!merged.has(r.toolId))merged.set(r.toolId,r);
+  const rows=[...merged.values()].filter(r=>BY_ID.has(r.toolId)&&canUseTool(BY_ID.get(r.toolId))).slice(0,3);
+  row.hidden = !rows.length || getSetting('keepToolWork')===false;
+  row.innerHTML = row.hidden ? '' : rows.map(r=>`<a class="home-quick-item" data-tool="${escapeHtml(r.toolId)}" href="${escapeHtml(r.route)}" title="Continue ${escapeHtml(r.title)} · ${escapeHtml(r.device)}">${icon('arrow-right',14)}<span>Continue ${escapeHtml(r.title)}</span></a>`).join('');
+}
 let toolNavigationVersion = 0;
 let currentToolInstance = null;
+window.addEventListener('toolbox:incomingwork', async e => {
+  if (e.detail?.toolId !== currentToolId || !currentToolInstance) return;
+  const incoming = artifacts.takeHandoff(currentToolId); if (!incoming) return;
+  try { await toolWork?.detach?.(); if (!await giveToTool(currentToolInstance, viewportContent, incoming)) throw new Error('The tool did not accept this input.'); artifacts.acknowledgeHandoff(incoming); }
+  catch (error) { artifacts.acknowledgeHandoff(incoming,error); }
+});
 let toolWork = null;              // keeps what is typed, picked and opened in the open tool (lib/tool-state.js)
 let unmountToolMenubar = null;
 let currentToolObj = null;
@@ -562,6 +587,13 @@ async function openTool(id, routeState = {}) {
   }
 
   if (!tool) return showPage('home');
+  if (!interfaceAvailable(tool.id)) {
+    window.location.hash = '#home';
+    showPage('home');
+    const { tbAlert } = await import('./lib/dialog.js');
+    await tbAlert(`${tool.name} is available on desktop. Your saved files remain available in Files.`, 'Desktop tool');
+    return;
+  }
 
   // Private tools open only for the owner and the people given them; for anyone else the link
   // goes nowhere. A person given access on another device is asked about once before that.
@@ -636,9 +668,10 @@ async function openTool(id, routeState = {}) {
   const session = toolSession(tool.id, tool.category);
   currentSession = session;
   session.viewed();
+  rememberActivity(tool);
 
   // Anything another tool (or the saved list) handed over, collected once.
-  const incoming = artifacts.takeHandoff();
+  const incoming = artifacts.takeHandoff(id);
 
   try {
     const loader = toolModules[`./tools/${id}.js`];
@@ -651,23 +684,20 @@ async function openTool(id, routeState = {}) {
     if (toolNavigationVersion !== navigationVersion) return;
     document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id) || !isUploadOnlyEntry(viewportContent));
     unmountToolMenubar = mountToolMenubar(viewportContent, tool);
-    animateToolBody(viewportContent);
+    if (id !== 'notes') animateToolBody(viewportContent);
 
     /* The artifact layer wraps the tool rather than living inside it: a tool
        that declares neither hook gets nothing, sees nothing, and is
        completely unaffected by any of this. */
-    if (incoming && typeof currentToolInstance.setArtifact !== 'function') {
-      // A file tool with no artifact hook still has a file input: hand it the
-      // file exactly as if it had been dropped there.
-      deliverToFileInput(viewportContent, incoming).then((ok) => {
-        if (ok && !currentToolInstance?.ownFileChrome) viewportContent.prepend(incomingBanner(incoming, BY_ID.get(incoming.from)));
-      });
-    }
-    if (incoming && typeof currentToolInstance.setArtifact === 'function') {
+    if (incoming) {
       try {
-        currentToolInstance.setArtifact(incoming);
+        const accepted = await giveToTool(currentToolInstance, viewportContent, incoming);
+        if (!accepted) throw new Error('This tool did not accept the input.');
+        if (toolNavigationVersion !== navigationVersion) throw new Error('Navigation changed before the transfer finished.');
+        artifacts.acknowledgeHandoff(incoming);
         if (!currentToolInstance.ownFileChrome) viewportContent.prepend(incomingBanner(incoming, BY_ID.get(incoming.from)));
       } catch (err) {
+        artifacts.acknowledgeHandoff(incoming, err);
         console.error('tool could not accept the artifact', err);
       }
     }
@@ -889,7 +919,8 @@ function runSearch() {
 
   if (!q) { renderGrid(filteredTools); return; }
 
-  const { results, noResult } = search(q, filteredTools, { labels: CATEGORY_LABELS });
+  const found = search(q, filteredTools, { labels: CATEGORY_LABELS });
+  const results = rankForUser(found.results), noResult = found.noResult;
   renderGrid(results.map(r => r.tool), { query: q, noResult });
 
   // Debounced so a single search is logged, not every keystroke.
@@ -1157,7 +1188,7 @@ if (homeHeroInput && homeHeroDropdown) {
     heroDevice = null;
     if (!q) { heroTools = []; closeSuggestions({ retract: true }); return; }
     const isMobile = window.innerWidth <= 768;
-    heroTools = search(q, getVisibleTools({ isMobile }), { labels: CATEGORY_LABELS }).results.map(r => r.tool).slice(0, 6);
+    heroTools = rankForUser(search(q, getVisibleTools({ isMobile }), { labels: CATEGORY_LABELS }).results).map(r => r.tool).slice(0, 6);
     paintSuggestions();
     if (q.length >= 3) {
       setTimeout(() => {
@@ -1301,6 +1332,7 @@ window.addEventListener('toolbox:reopen-tool', (e) => { if (currentPage === 'too
 function renderQuickRow() {
   const quickRow = $('home-quick');
   if (!quickRow) return;
+  void refreshContinuations();
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   const tools = homeShortcutTools(getVisibleTools({ isMobile }));
   // Icons only (Settings → General): no visible label; the name stays for screen readers.
@@ -1341,6 +1373,7 @@ const shortcutMenu = (event) => {
         tools: visible.filter(t => !t.hidden && t.id !== 'assistant' && (t.id === id || !ids.includes(t.id))) });
       if (choice && ids.includes(id)) { setShortcutIds(ids.map(value => value === id ? choice : value)); $('home-quick')?.querySelector(`[data-shortcut="${choice}"]`)?.focus({ preventScroll: true }); }
     } },
+    ...(suggestionReason(id) ? [{label:'Suggest this tool less',action:()=>{dismissSuggestion(id);renderQuickRow();}}] : []),
     { label: 'Remove', danger: true, action: async () => {
       if (await showDialog({ type: 'confirm', title: 'Remove shortcut?', message: `Remove ${tool.name} from Home? You can add it again in Settings.`, confirmText: 'Remove', destructive: true })) setShortcutIds(editableShortcutIds(visible).filter(value => value !== id));
     } },
@@ -1353,7 +1386,17 @@ $('home-quick')?.addEventListener('keydown', (event) => {
   event.preventDefault(); event.stopPropagation(); const rect = tile.getBoundingClientRect();
   shortcutMenu({ target: tile, clientX: rect.left + rect.width / 2, clientY: rect.bottom, preventDefault() {}, stopPropagation() {} });
 });
-onSettingsChange((next, prev) => { if (next.homeShortcuts !== prev?.homeShortcuts || next.homeShortcutStyle !== prev?.homeShortcutStyle) renderQuickRow(); });
+onSettingsChange((next, prev) => { if (next.homeShortcuts !== prev?.homeShortcuts || next.homeShortcutStyle !== prev?.homeShortcutStyle || next.usageLearning !== prev?.usageLearning || next.keepToolWork !== prev?.keepToolWork) renderQuickRow(); });
+let usageRefresh = null;
+window.addEventListener('toolbox:usagechange', () => { clearTimeout(usageRefresh); usageRefresh=setTimeout(()=>{if(currentPage==='home'&&!$('home-hero-input')?.value)renderQuickRow();},500); });
+let catalogueMobile = window.innerWidth <= 768;
+window.addEventListener('resize', () => {
+  const mobile = window.innerWidth <= 768;
+  if (mobile === catalogueMobile) return;
+  catalogueMobile = mobile;
+  renderGrid(getVisibleTools({isMobile:mobile})); renderQuickRow();
+  if (currentPage === 'tool' && !interfaceAvailable(currentToolId,mobile)) window.location.hash = '#home';
+}, {passive:true});
 // Private tools given or taken away: the grid and shortcuts follow, and an open one that is no
 // longer allowed closes.
 window.addEventListener('toolbox:admin-access', () => {

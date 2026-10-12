@@ -10,6 +10,7 @@ import { CATEGORIES, ALIASES, validateRegistry } from './schema.js';
 import { TASKS, byTask, taskOf } from './kinds.js';
 import {getCurrentUser} from '../lib/supabase.js';
 import { TOOL_MERGES } from './merges.js';
+import { interfaceAvailable } from './mobile.js';
 
 export { TOOLS, CATEGORIES, ALIASES, TASKS, byTask, taskOf };
 
@@ -22,9 +23,8 @@ export const BY_ID = new Map(TOOLS.map(t => [t.id, t]));
 let gate = () => false;
 export function setToolGate(fn) { gate = typeof fn === 'function' ? fn : () => false; }
 /** True when this tool may be shown and opened by the person signed in now. */
-export const canUseTool = (tool) => !!tool && (!tool.hideSignedOut || !!getCurrentUser()) && (!tool.admin || gate(tool.id) === true);
+export const canUseTool = (tool) => !!tool && interfaceAvailable(tool.id) && (!tool.hideSignedOut || !!getCurrentUser()) && (!tool.admin || gate(tool.id) === true);
 for (const t of TOOLS) {
-  if (!t.admin && !t.hideSignedOut) continue;
   const base = !!t.hidden;
   Object.defineProperty(t, 'hidden', { get: () => base || !canUseTool(t), enumerable: true, configurable: true });
 }

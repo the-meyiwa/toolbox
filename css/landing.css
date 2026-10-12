@@ -175,3 +175,7 @@ html.webapp .home-footer { margin-top: 0; }
 /* A compact seasonal message, using the shared controls and theme tokens. */
 .home-birthday-banner { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; margin:0 0 24px; padding:12px 16px; border:1px solid var(--line); border-radius:var(--radius-lg); background:var(--surface); color:var(--text); font-size:14px; }
 .home-birthday-banner[hidden] { display:none; }
+/* The home task surface is centered without the Assistant banner. */
+.lp-hero { min-height: calc(100dvh - var(--header-h, 64px)); justify-content: center; padding-block: 32px; }
+.home-footer[hidden] { display: none !important; }
+@media (max-width: 768px) { .lp-hero { min-height: calc(var(--app-height, 100dvh) - var(--header-h, 60px) - var(--mnav-space, 88px)); padding-block: 24px; } }

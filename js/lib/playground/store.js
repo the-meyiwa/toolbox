@@ -18,6 +18,21 @@
    ============================================================ */
 
 import { normalize } from './paths.js';
+import { getToolSettings } from '../tool-settings.js';
+import { getCurrentUser } from '../supabase.js';
+
+async function syncWorkspace(id) {
+  if (getToolSettings('code-playground').workspaceStorage !== 'online') return;
+  const account = getCurrentUser()?.id;
+  if (!account) throw new Error('Sign in to save online. Your local workspace is preserved.');
+  const meta = await getWorkspace(id), files = await loadFiles(id);
+  const db = await openDB();
+  const records = db ? await reqP(db.transaction('objects','readonly').objectStore('objects').getAll()) : [...mem().objects.values()];
+  const objects = Object.fromEntries(records.filter(r=>r.ws===id).map(r=>[r.hash,r.content]));
+  if (!meta || (meta.owner && meta.owner !== account) || getCurrentUser()?.id !== account) throw new Error('The workspace account changed. Local work is preserved.');
+  const { queueWorkspace } = await import('../workspace-sync.js');
+  await queueWorkspace(account, 'tool', `playground:${id}`, meta.name, { playground: true, meta: { ...meta, owner: account }, files, objects },false,{explicit:true});
+}
 
 const DB_NAME = 'toolbox-code-playground';
 const DB_VERSION = 1;
@@ -26,6 +41,11 @@ const MIGRATED_KEY = 'toolbox_cpg_migrated_v3';
 const FALLBACK_KEY = 'toolbox_cpg_fallback_v3';
 const ACTIVE_KEY = 'toolbox_cpg_active_ws_v3';
 const SEP = '\u0000';
+async function assertWorkspaceOwner(id) {
+  const db=await openDB();
+  const meta=db?await reqP(db.transaction('workspaces','readonly').objectStore('workspaces').get(id)):mem().workspaces.get(id);
+  if(meta?.owner && meta.owner!==getCurrentUser()?.id)throw new Error('This workspace belongs to another account.');
+}
 
 let dbPromise = null;
 let memory = null; // fallback store
@@ -112,6 +132,21 @@ export function newId(prefix = 'ws') {
 
 export async function listWorkspaces() {
   await migrateLegacy();
+  const account = getCurrentUser()?.id;
+  if (account && getToolSettings('code-playground').workspaceStorage === 'online') {
+    try {
+      const { pullWorkspace } = await import('../workspace-sync.js');
+      for (const row of await pullWorkspace(account, 'tool', null, { prefix: 'playground:', explicit:true })) {
+        if (!row.id.startsWith('playground:') || getCurrentUser()?.id !== account) continue;
+        const value = (await import('../workspace-snapshot.js')).decodeSnapshot(row.value);
+        if (value?.playground && value.meta?.owner === account) {
+          await putWorkspace(value.meta, { localOnly: true });
+          await replaceFiles(value.meta.id, value.files, { localOnly: true });
+          await putObjects(value.meta.id,value.objects||{});
+        }
+      }
+    } catch { /* Local recovery remains available while offline. */ }
+  }
   const db = await openDB();
   let list;
   if (db) {
@@ -120,17 +155,20 @@ export async function listWorkspaces() {
   } else {
     list = [...mem().workspaces.values()];
   }
-  return list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  return list.filter(w => !w.owner || w.owner === account).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
 export async function getWorkspace(id) {
   const db = await openDB();
-  if (db) return (await reqP(db.transaction('workspaces', 'readonly').objectStore('workspaces').get(id))) || null;
-  return mem().workspaces.get(id) || null;
+  const meta = db ? await reqP(db.transaction('workspaces', 'readonly').objectStore('workspaces').get(id)) : mem().workspaces.get(id);
+  return meta && (!meta.owner || meta.owner === getCurrentUser()?.id) ? meta : null;
 }
 
-export async function putWorkspace(meta) {
-  const record = { ...meta, updatedAt: meta.updatedAt || Date.now() };
+export async function putWorkspace(meta, { localOnly = false } = {}) {
+  await assertWorkspaceOwner(meta.id);
+  const owner = meta.owner || getCurrentUser()?.id;
+  if (owner && owner!==getCurrentUser()?.id)throw new Error('This workspace belongs to another account.');
+  const record = { ...meta, ...(owner ? { owner } : {}), updatedAt: meta.updatedAt || Date.now() };
   const db = await openDB();
   if (db) {
     const tx = db.transaction('workspaces', 'readwrite');
@@ -140,11 +178,13 @@ export async function putWorkspace(meta) {
     mem().workspaces.set(record.id, record);
     persistMem();
   }
+  if (!localOnly) await syncWorkspace(record.id);
   return record;
 }
 
 /** Load every file of a workspace: { files: {path: content}, dirs: [] }. */
 export async function loadFiles(wsId) {
+  await assertWorkspaceOwner(wsId);
   const db = await openDB();
   let rows;
   if (db) {
@@ -167,7 +207,8 @@ export async function loadFiles(wsId) {
  * @param {string} wsId
  * @param {{ put?: Array<{path:string, content:any, dir?:boolean}>, del?: string[] }} changes
  */
-export async function saveFiles(wsId, { put = [], del = [] } = {}) {
+export async function saveFiles(wsId, { put = [], del = [] } = {}, { localOnly = false } = {}) {
+  await assertWorkspaceOwner(wsId);
   if (!put.length && !del.length) return;
   const db = await openDB();
   if (db) {
@@ -188,10 +229,12 @@ export async function saveFiles(wsId, { put = [], del = [] } = {}) {
     }
     persistMem();
   }
+  if (!localOnly) await syncWorkspace(wsId);
 }
 
 /** Replace a workspace's whole file set (import, restore, template). */
-export async function replaceFiles(wsId, snapshot) {
+export async function replaceFiles(wsId, snapshot, { localOnly = false } = {}) {
+  await assertWorkspaceOwner(wsId);
   const db = await openDB();
   const put = [
     ...Object.entries(snapshot.files || {}).map(([path, content]) => ({ path, content })),
@@ -211,11 +254,14 @@ export async function replaceFiles(wsId, snapshot) {
   } else {
     const m = mem();
     for (const k of [...m.files.keys()]) if (k.startsWith(wsId + SEP)) m.files.delete(k);
-    await saveFiles(wsId, { put });
+    await saveFiles(wsId, { put }, { localOnly: true });
   }
+  if (!localOnly) await syncWorkspace(wsId);
 }
 
 export async function deleteWorkspace(id) {
+  await assertWorkspaceOwner(id);
+  const owner = (await getWorkspace(id))?.owner;
   const db = await openDB();
   if (db) {
     const keys = await reqP(db.transaction('files', 'readonly').objectStore('files').index('ws').getAllKeys(id));
@@ -233,11 +279,16 @@ export async function deleteWorkspace(id) {
     persistMem();
   }
   if (getActiveWorkspaceId() === id) setActiveWorkspaceId(null);
+  if (owner && owner === getCurrentUser()?.id) {
+    const { queueWorkspace } = await import('../workspace-sync.js');
+    await queueWorkspace(owner,'tool',`playground:${id}`,'Deleted workspace',null,true,{explicit:true});
+  }
 }
 
 /* ---------------- git object storage ---------------- */
 
 export async function putObjects(wsId, objects) {
+  await assertWorkspaceOwner(wsId);
   const entries = Object.entries(objects || {});
   if (!entries.length) return;
   const db = await openDB();
@@ -254,6 +305,7 @@ export async function putObjects(wsId, objects) {
 }
 
 export async function getObject(wsId, hash) {
+  await assertWorkspaceOwner(wsId);
   const db = await openDB();
   if (db) {
     const r = await reqP(db.transaction('objects', 'readonly').objectStore('objects').get(wsId + SEP + hash));

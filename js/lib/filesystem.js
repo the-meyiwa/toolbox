@@ -10,7 +10,8 @@ import {readBlob} from './upload-progress.js';
 import { createZip, extractZip } from './archive-engine.js';
 import * as legacyArtifacts from './artifacts.js';
 import { kindFromFilename } from '../registry/kinds.js';
-import { getCurrentUser, uploadToSupabaseStorage, getSupabaseConfig } from './supabase.js';
+import { getCurrentUser, uploadToSupabaseStorage, deleteFromSupabaseStorage, getSupabaseConfig } from './supabase.js';
+import { canReadFile, fileVersion } from './file-identity.js';
 
 const DB_NAME = 'toolbox_filesystem_db_v1';
 const DB_VERSION = 1;
@@ -55,6 +56,8 @@ export function getBaseName(p = '') {
   if (norm === '/') return 'Home';
   return norm.split('/').pop() || '';
 }
+
+const onlineFilePath = (owner, id, name) => `/Online/${encodeURIComponent(owner)}/${encodeURIComponent(id)}/${String(name).replace(/[\\/\0]/g, '-')}`;
 
 /**
  * Determines MIME type from extension
@@ -276,7 +279,7 @@ class IndexedDBDriver {
    */
   mirrorMeta(record) {
     const { content, binaryData, ...meta } = record;
-    if (typeof content === 'string' && content.length <= MIRROR_TEXT_LIMIT) meta.content = content;
+    if (!binaryData && typeof content === 'string' && content.length <= MIRROR_TEXT_LIMIT) meta.content = content;
     inMemoryStore.set(record.path, meta);
     try { if (typeof localStorage !== 'undefined') localStorage.removeItem(LOCAL_FALLBACK_PREFIX + record.path); } catch {}
     this._pendingIndex.set(record.path, (({ content: _c, ...m }) => m)(meta));
@@ -488,8 +491,7 @@ export class ToolboxFilesystem {
   listSync(dirPath = '/', { storage = 'offline' } = {}) {
     const target = normalizePath(dirPath);
     let all = dbDriver.listAllMetaFallback() || [];
-    const owner = getCurrentUser()?.id;
-    all = all.filter(item => item.storage !== 'online' || (owner && item.onlineOwner === owner));
+    all = all.filter(item => canReadFile(item, getCurrentUser()?.id) && (item.storage !== 'online' || item.onlineOwner === getCurrentUser()?.id));
 
     // Include legacy artifacts if available
     try {
@@ -532,10 +534,9 @@ export class ToolboxFilesystem {
   statSync(filePath) {
     const norm = normalizePath(filePath);
     const all = dbDriver.listAllMetaFallback() || [];
-    const owner = getCurrentUser()?.id;
     const match = all.find(m => m.path === norm || m.id === filePath);
-    if (match?.storage === 'online' && (!owner || match.onlineOwner !== owner)) return null;
-    if (match) return match;
+    if (match && canReadFile(match, getCurrentUser()?.id)) return match;
+    if (match) return null;
     try {
       const art = legacyArtifacts.get(filePath);
       if (art) {
@@ -561,16 +562,13 @@ export class ToolboxFilesystem {
   readFileSync(filePath, { encoding = 'utf-8' } = {}) {
     const norm = normalizePath(filePath);
     const rec = dbDriver.getFallback(norm);
-    if (rec?.storage === 'online' && (!getCurrentUser()?.id || rec.onlineOwner !== getCurrentUser()?.id)) return null;
+    if (rec && !canReadFile(rec, getCurrentUser()?.id)) return null;
     if (!rec || rec.isDirectory) {
       try {
         const art = legacyArtifacts.get(filePath);
         if (art && art.text != null) return art.text;
       } catch {}
       return null;
-    }
-    if (typeof rec.content === 'string') {
-      return rec.content;
     }
     if (rec.binaryData) {
       const bytes = rec.binaryData instanceof Uint8Array ? rec.binaryData : new Uint8Array(Object.values(rec.binaryData));
@@ -581,6 +579,9 @@ export class ToolboxFilesystem {
           return '';
         }
       }
+    }
+    if (typeof rec.content === 'string') {
+      return rec.content;
     }
     return rec.content != null ? String(rec.content) : null;
   }
@@ -602,7 +603,7 @@ export class ToolboxFilesystem {
     const all = await dbDriver.listAllMeta();
     const children = all.filter(item => {
       const p = normalizePath(item.parentPath || getParentPath(item.path));
-      return p === target && normalizePath(item.path) !== target;
+      return canReadFile(item, getCurrentUser()?.id) && p === target && normalizePath(item.path) !== target;
     });
 
     return children.sort((a, b) => {
@@ -638,10 +639,16 @@ export class ToolboxFilesystem {
     }
 
     const rec = await dbDriver.get(norm);
-    if (!rec || (rec.storage === 'online' && (!getCurrentUser()?.id || rec.onlineOwner !== getCurrentUser()?.id))) return null;
+    if (!rec || !canReadFile(rec, getCurrentUser()?.id)) return null;
     const { content, binaryData, ...meta } = rec;
     meta.type = meta.isDirectory ? 'directory' : 'file';
     return meta;
+  }
+
+  /** Resolve a permanent identity using the authoritative metadata index. */
+  async statById(id, { storage = 'offline' } = {}) {
+    const records = storage === 'online' ? await this._listOnline('/Online',{id}) : await this.listAllMeta();
+    return records.find(record => record.id === id && (record.storage || 'offline') === storage) || null;
   }
 
   /**
@@ -653,9 +660,10 @@ export class ToolboxFilesystem {
   async readFile(filePath, { encoding = 'utf-8', storage = 'offline', onProgress } = {}) {
     await this.init();
     const norm = normalizePath(filePath);
-    let rec = storage === 'online' ? (await this._listOnline('/Online')).find(item => item.path === norm) : await dbDriver.get(norm);
+    const cached = await dbDriver.get(norm);
+    let rec = storage === 'online' ? (await this._listOnline('/Online',{id:cached?.id})).find(item => item.path === norm) : cached;
 
-    if (!rec || (rec.storage === 'online' && (!getCurrentUser()?.id || rec.onlineOwner !== getCurrentUser()?.id))) throw new Error(`File not found: ${norm}`);
+    if (!rec || !canReadFile(rec, getCurrentUser()?.id)) throw new Error(`File not found: ${norm}`);
     if (rec.isDirectory) throw new Error(`Cannot read directory as file: ${norm}`);
 
     if (rec.storageUrl) {
@@ -704,25 +712,32 @@ export class ToolboxFilesystem {
    * @param {{encoding?: string, mimeType?: string, storage?: 'offline'|'online'}} options
    * @returns {Promise<Object>} File metadata
    */
-  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline', onProgress } = {}) {
+  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline', onProgress, sourcePreviewId, identity, contentVersion } = {}) {
+    const writingOwner=getCurrentUser()?.id||'anonymous';
     await this.init();
-    const norm = normalizePath(filePath);
+    let norm = normalizePath(filePath);
+    if(storage==='online'&&getCurrentUser()?.id) {
+      const prior=await dbDriver.get(norm);
+      identity ||= prior&&canReadFile(prior,getCurrentUser()?.id)?prior.id:crypto.randomUUID();
+      norm=onlineFilePath(getCurrentUser().id,identity,getBaseName(norm));
+    }
     const name = getBaseName(norm);
 
     if (!name || name === '.' || name === '..' || /[<>:"|?*]/.test(name)) {
       throw new Error(`Invalid file name: "${name}"`);
     }
 
-    const parentPath = getParentPath(norm);
+    const parentPath = storage==='online'?'/Online':getParentPath(norm);
 
     // Auto-create parent directory recursively if it does not exist
-    if (parentPath !== '/') {
+    if (parentPath !== '/' && storage !== 'online') {
       const parent = await this.stat(parentPath);
       if (!parent) await this.mkdir(parentPath, { storage });
       else if (!parent.isDirectory) throw new Error(`Folder not found: ${parentPath}`);
     }
 
     const existing = await dbDriver.get(norm);
+    if (existing && !canReadFile(existing, getCurrentUser()?.id)) throw new Error('This location belongs to another account. Choose another location.');
     if (existing && existing.isDirectory) {
       throw new Error(`A directory already exists at ${norm}`);
     }
@@ -764,7 +779,7 @@ export class ToolboxFilesystem {
     }
 
     const record = {
-      id: existing?.id || `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      id: existing?.id || identity || `f_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
       path: norm,
       name,
       parentPath,
@@ -775,11 +790,17 @@ export class ToolboxFilesystem {
       createdAt: existing?.createdAt || now,
       updatedAt: now,
       storage,
-      ...(storage === 'online' ? { onlineOwner: getCurrentUser()?.id, syncStatus: 'pending' } : {}),
+      fileOwner: existing?.fileOwner || getCurrentUser()?.id || 'anonymous',
+      contentVersion: contentVersion || crypto.randomUUID(),
+      syncTicket: crypto.randomUUID(),
+      ...(sourcePreviewId ? { sourcePreviewId } : {}),
+      ...(storage === 'online' ? { remoteVersion: existing?.remoteVersion || null, syncStatus: 'pending' } : { syncStatus: 'local' }),
+      ...(storage === 'online' ? { onlineOwner: getCurrentUser()?.id } : {}),
       content: isBinary ? '' : textContent,
       binaryData: isBinary ? binaryData : null
     };
 
+    if((getCurrentUser()?.id||'anonymous')!==writingOwner) throw new Error('The account changed during save. Nothing was written.');
     await dbDriver.put(record);
 
     // Mirror to legacy artifacts if text-based and within limit
@@ -797,9 +818,8 @@ export class ToolboxFilesystem {
 
     // Sync to Supabase Online if requested and signed in
     if (storage === 'online') {
-      await this._syncOnline(record, onProgress);
-      record.syncStatus = 'synced';
-      await dbDriver.put(record);
+      try { await this._syncOnline(record, onProgress); }
+      catch (error) { record.syncStatus = error.conflict ? 'conflict' : 'failed'; record.syncError = error.message; await dbDriver.put(record); this._notify(); throw error; }
     }
 
     this._notify();
@@ -867,13 +887,13 @@ export class ToolboxFilesystem {
     const targetDst = newPath.includes('/') ? newPath : `${getParentPath(src)}/${newPath}`;
     const dst = normalizePath(targetDst);
     const record = await dbDriver.get(src);
-    if (!record) throw new Error(`Not found: ${src}`);
+    if (!record || !canReadFile(record, getCurrentUser()?.id)) throw new Error(`Not found: ${src}`);
     if (src === dst) return await this.stat(src);
     // Refuse moves that would orphan the item or silently replace another one.
     const dstParent = getParentPath(dst);
     if (dstParent && dstParent !== '/') {
       const parent = await dbDriver.get(dstParent);
-      if (!parent || !parent.isDirectory) throw new Error(`Folder not found: ${dstParent}`);
+      if ((!parent || !parent.isDirectory) && record.storage !== 'online') throw new Error(`Folder not found: ${dstParent}`);
     }
     if (await dbDriver.get(dst)) throw new Error(`Something already exists at ${dst}`);
     if (record.isDirectory && (dst + '/').startsWith(src + '/')) throw new Error('A folder cannot be moved into itself.');
@@ -903,11 +923,21 @@ export class ToolboxFilesystem {
     } else {
       const updated = {
         ...record,
+        contentVersion: fileVersion(record),
+        syncTicket: crypto.randomUUID(),
         path: dst,
         name: getBaseName(dst),
         parentPath: getParentPath(dst),
         updatedAt: Date.now()
       };
+      if (record.storage === 'online') {
+        updated.syncStatus = 'pending';
+        updated.metadataOnly = !!record.storageUrl;
+        updated.binaryData = new Uint8Array(await (await this.readFile(src,{encoding:'blob',storage:'online'})).arrayBuffer());
+        await dbDriver.put(updated);
+        try { await this._syncOnline(updated); }
+        catch (error) { updated.syncStatus = error.conflict ? 'conflict' : 'failed'; updated.syncError = error.message; await dbDriver.put(updated); throw error; }
+      }
       await dbDriver.put(updated);
       await dbDriver.delete(src);
     }
@@ -935,7 +965,7 @@ export class ToolboxFilesystem {
     const src = normalizePath(srcPath);
     const dst = normalizePath(dstPath);
     const record = await dbDriver.get(src);
-    if (!record) throw new Error(`Source not found: ${src}`);
+    if (!record || !canReadFile(record, getCurrentUser()?.id)) throw new Error(`Source not found: ${src}`);
     if (src === dst || (record.isDirectory && dst.startsWith(src + '/'))) throw new Error('A folder cannot be copied into itself.');
     if (await dbDriver.get(dst)) throw new Error(`Something already exists at ${dst}`);
 
@@ -978,7 +1008,7 @@ export class ToolboxFilesystem {
     }
 
     const record = await dbDriver.get(norm);
-    if (!record) return false;
+    if (!record || !canReadFile(record, getCurrentUser()?.id)) return false;
 
     if (record.isDirectory) {
       const all = await dbDriver.listAllMeta();
@@ -1058,8 +1088,9 @@ export class ToolboxFilesystem {
    */
   async listAllMeta() {
     await this.init();
+    const records = await dbDriver.listAllMeta();
     const owner = getCurrentUser()?.id;
-    return (await dbDriver.listAllMeta()).filter(record => record.storage !== 'online' || (owner && record.onlineOwner === owner));
+    return records.filter(record => canReadFile(record, owner) && (record.storage !== 'online' || (owner && record.onlineOwner === owner)));
   }
 
   /**
@@ -1270,7 +1301,7 @@ export class ToolboxFilesystem {
         const { beginTransfer } = await import('./file-transfer.js');
         progress = beginTransfer({ path: destination, sourcePath: path, pending: true, file: { ...rec, path: destination, parentPath: destRoot, storage: to }, tone: to === 'online' ? 'upload' : 'download', label: to === 'online' ? 'Uploading' : 'Downloading' });
         const data = await this.readFile(path, { encoding: 'blob', storage: rec.storage === 'online' ? 'online' : 'offline', onProgress: to === 'offline' ? progress.update : undefined });
-        await this.writeFile(destination, data, { mimeType: rec.mimeType, storage: to, onProgress: to === 'online' ? progress.update : undefined });
+        await this.writeFile(destination, data, { mimeType: rec.mimeType, storage: to, identity:rec.id, contentVersion:fileVersion(rec), onProgress: to === 'online' ? progress.update : undefined });
         await this.delete(path);
         moved++;
         progress.complete();
@@ -1317,7 +1348,7 @@ export class ToolboxFilesystem {
 
   /* ---------------- Supabase Online Support ---------------- */
 
-  async _listOnline(dirPath) {
+  async _listOnline(dirPath, { id } = {}) {
     const user = getCurrentUser();
     if (!user) {
       throw new Error('Authentication required for Online Files.');
@@ -1329,7 +1360,7 @@ export class ToolboxFilesystem {
       const data = [];
       const seen = new Set();
       for (let offset = 0; ; offset += 1000) {
-      const res = await fetch(`${config.url}/rest/v1/saved_artifacts?user_id=eq.${encodeURIComponent(user.id)}&order=id&limit=1000&offset=${offset}`, {
+      const res = await fetch(`${config.url}/rest/v1/saved_artifacts?user_id=eq.${encodeURIComponent(user.id)}${id?`&id=eq.${encodeURIComponent(id)}`:''}&order=id&limit=1000&offset=${offset}`, {
         headers: {
           'apikey': config.anonKey,
           'Authorization': `Bearer ${user.token}`
@@ -1344,10 +1375,10 @@ export class ToolboxFilesystem {
       if (page.length < 1000) break;
       if (getCurrentUser()?.id !== user.id) throw new Error('The account changed while loading files.');
       }
-      const records = data.map(item => ({
+      const records = data.filter(item=>!id||item.id===id).map(item => ({
         id: item.id,
         name: item.name,
-        path: `/Online/${item.name}`,
+        path: onlineFilePath(user.id, item.id, item.name),
         parentPath: '/Online',
         isDirectory: false,
         size: item.payload?.bytes || 0,
@@ -1367,7 +1398,7 @@ export class ToolboxFilesystem {
       }));
       if (getCurrentUser()?.id !== user.id) throw new Error('The account changed while loading files.');
       // Reconcile the cached view, including renamed/deleted files and newer metadata.
-      const cached = (await dbDriver.listAllMeta()).filter(record => record.storage === 'online' && record.onlineOwner === user.id);
+      const cached = (await dbDriver.listAllMeta()).filter(record => record.storage === 'online' && record.onlineOwner === user.id && (!id||record.id===id));
       // Unacknowledged local writes must survive refreshes and remote deletions.
       for (const pending of cached.filter(record => ['pending','failed','conflict'].includes(record.syncStatus))) {
         const at = records.findIndex(record => record.id === pending.id);
@@ -1393,20 +1424,22 @@ export class ToolboxFilesystem {
   async _syncOnline(record, onProgress) {
     const user = getCurrentUser();
     if (!user) throw new Error('Sign in to save online files.');
-    if (record.onlineOwner && record.onlineOwner !== user.id) throw new Error('The account changed during save.');
+    if(record.onlineOwner&&record.onlineOwner!==user.id) throw new Error('The account changed during save.');
     const config = getSupabaseConfig();
     if (!config.url || !config.anonKey) throw new Error('Online files are not configured.');
 
+    let uploadedPath = null, committed = false, metadataAttempted = false, refused = false;
     try {
       // 1. Upload to Supabase Storage if binary
-      let storageUrl = null;
-      let packed = false;
-      {
+      let storageUrl = record.metadataOnly ? record.storageUrl : null;
+      let packed = record.metadataOnly ? record.packed : false;
+      if (!record.metadataOnly) {
         // Packed losslessly before upload when it shrinks (documents, PDFs, text); see transfer-pack.js.
         const { packForTransfer } = await import('./transfer-pack.js');
         const pack = await packForTransfer(new Blob([record.binaryData || record.content || ''], { type: record.mimeType }), { name: record.name, type: record.mimeType });
         packed = pack.packed;
-        const uploadRes = await uploadToSupabaseStorage('toolbox-files', `${record.id}/${crypto.randomUUID()}/${pack.packed ? `${record.name}.kpk` : record.name}`, pack.blob, onProgress);
+        uploadedPath = `${record.id}/${crypto.randomUUID()}/${pack.packed ? `${record.name}.kpk` : record.name}`;
+        const uploadRes = await uploadToSupabaseStorage('toolbox-files', uploadedPath, pack.blob, onProgress);
         storageUrl = uploadRes?.url || null;
         onProgress?.(0, 0); // Wait for metadata acknowledgement before showing completion.
       }
@@ -1417,34 +1450,63 @@ export class ToolboxFilesystem {
       const { content, ...payloadRecord } = rest;
 
       // 2. Sync to saved_artifacts table
-      const response = await fetch(`${config.url}/rest/v1/saved_artifacts`, {
+      if (getCurrentUser()?.id !== user.id) throw new Error('The account changed during upload.');
+      metadataAttempted = true;
+      const response = await fetch(`${config.url}/rest/v1/rpc/save_online_file`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'apikey': config.anonKey,
           'Authorization': `Bearer ${user.token}`,
-          'Prefer': 'resolution=merge-duplicates'
         },
         body: JSON.stringify({
-          id: record.id,
-          user_id: user.id,
-          name: record.name,
-          kind: record.kind || 'text',
-          storage_url: storageUrl,
-          payload: {
+          p_id: record.id,
+          p_expected_updated_at: record.remoteVersion || null,
+          p_name: record.name,
+          p_kind: record.kind || kindFromFilename(record.name) || 'file',
+          p_storage_url: storageUrl,
+          p_payload: {
             ...payloadRecord,
             bytes: record.size ?? record.binaryData?.byteLength ?? (typeof record.content === 'string' ? record.content.length : 0),
             storageUrl,
             ...(packed ? { packed: true } : {})
-          },
-          updated_at: new Date().toISOString()
+          }
         })
       });
-      if (!response.ok) throw new Error('File uploaded, but its saved record could not be updated. Your local copy is preserved.');
+      if (!response.ok) {
+        refused = response.status>=400&&response.status<500&&response.status!==408;
+        const error = new Error(response.status === 409 ? 'This file changed on another device. Your local copy is preserved; review both versions before retrying.' : response.status === 404 ? 'Online save needs the Files database update. Your local copy is preserved.' : 'Online save failed. Your local copy is preserved; retry syncing when connected.');
+        error.conflict = response.status === 409; throw error;
+      }
+      committed = true;
+      const saved = await response.json();
+      if (!saved.updated_at) throw new Error('Online save returned no revision. Check the online copy before retrying.');
+      if (getCurrentUser()?.id !== user.id) throw new Error('The account changed during save.');
+      const oldPath = record.path;
+      Object.assign(record, { remoteVersion: saved.updated_at, storageUrl: saved.storage_url || storageUrl, packed: saved.payload?.packed ?? packed, syncStatus: 'synced', syncError: null, path: onlineFilePath(user.id, record.id, record.name), parentPath: '/Online' });
+      await dbDriver.put(record);
+      if (oldPath !== record.path) await dbDriver.delete(oldPath);
+      if(uploadedPath && saved.storage_url && saved.storage_url !== storageUrl) {
+        try { await deleteFromSupabaseStorage('toolbox-files',uploadedPath); } catch { /* redundant retry upload */ }
+      }
     } catch (err) {
+      // A definitive refusal is safe to clean up; an uncertain network failure may
+      // have committed, so leave its immutable upload for server reconciliation.
+      if (!committed && uploadedPath && getCurrentUser()?.id === user.id && (!metadataAttempted || refused)) {
+        try { await deleteFromSupabaseStorage('toolbox-files', uploadedPath); } catch { /* cleanup can be retried */ }
+      }
       console.warn('[ToolboxFilesystem] Online sync warning:', err);
       throw err;
     }
+  }
+
+  async retryOnline(path) {
+    const record = await dbDriver.get(normalizePath(path));
+    if (!record || record.onlineOwner !== getCurrentUser()?.id || record.storage !== 'online') throw new Error('That online file was not found.');
+    if (record.syncStatus === 'conflict') throw new Error('Review the remote version before retrying this conflict.');
+    await this._syncOnline(record);
+    this._notify();
+    return this.statById(record.id, { storage: 'online' });
   }
 }
 

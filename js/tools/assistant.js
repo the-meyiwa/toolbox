@@ -1,5 +1,7 @@
 import { uploadProgress,reportFileProgress } from '../lib/upload-progress.js';
 import { mountModelPicker } from '../lib/assistant/model-picker.js';
+import { suggestedTools, recordUsage } from '../lib/personalization.js';
+import { TOOLS as SUGGESTION_TOOLS } from '../registry/index.js';
 import { usesAutomaticAssistant } from '../lib/account-policy.js';
 /* ============================================================
    TOOLBOX — Assistant
@@ -844,6 +846,7 @@ function mountAssistant(container, state) {
   // Starter chips: the person's own things first (from the live snapshot), then a few general ones.
   // Four is enough to suggest what is possible without crowding a blank page.
   let chips = SUGGESTIONS.slice(0, 4);
+  const learned = suggestedTools(SUGGESTION_TOOLS).map(t => ({ title: `Work with ${t.name}`, sub: 'Suggested from your use on this device', prompt: `Help me use ${t.name}. Ask what I want to do before making changes.`, icon: 'sparkle', toolId: t.id }));
 
   function sugTile(s, i) {
     return `<button type="button" class="ast-sug ast-pill" data-sug="${i}" title="${esc(s.sub || '')}" style="--hue:${hueOf(s.icon)};--i:${i}">
@@ -898,7 +901,7 @@ function mountAssistant(container, state) {
     };
     gatherLifeContext().then((ctx) => {
       const own = lifeSuggestions(ctx);
-      settle(shortIntro(ctx), [...own, ...SUGGESTIONS.filter(s => !own.some(o => o.icon === s.icon))].slice(0, 4));
+      settle(shortIntro(ctx), [...own.slice(0,2), ...learned, ...SUGGESTIONS.filter(s => !own.some(o => o.icon === s.icon))].slice(0, 4));
     }).catch(() => settle('Ask anything, attach a file, or hand me a task.'));
     return el;
   }
@@ -2027,6 +2030,7 @@ function mountAssistant(container, state) {
     if (t.dataset.sug != null) {
       const s = chips[Number(t.dataset.sug)];
       if (!s) return;
+      if (s.toolId) recordUsage('search_selected', { toolId: s.toolId });
       beamToComposer(t);
       input.value = s.prompt;
       grow();

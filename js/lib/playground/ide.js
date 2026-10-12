@@ -20,6 +20,7 @@ import { openContextMenu, closeContextMenu } from '../context-menu.js';
 import { installPressMenu } from '../press-menu.js';
 import { WorkspaceFS } from './vfs.js';
 import { AutoSaver, putWorkspace, putObjects, getObject } from './store.js';
+import { getToolSettings } from '../tool-settings.js';
 import { Shell, StringInput } from './shell.js';
 import { registerCoreCommands } from './commands-core.js';
 import { registerDevCommands, runCommandFor } from './commands-dev.js';
@@ -329,6 +330,12 @@ export class PlaygroundIDE {
       onCommitted: () => this.updateStatusBar(),
     });
     if (this.o.signedIn) this.mountAssistant();
+    if (this.isMobile()) {
+      this.root.dataset.mobView = 'assistant';
+      if (this.o.signedIn) this.toggleAssistant(true);
+      else this.root.insertAdjacentHTML('beforeend', '<div class="cpg-mobile-signin"><p>Sign in to use the Code Playground assistant.</p><button type="button" class="btn btn-primary" data-cpg-signin>Sign in</button></div>');
+      this.root.querySelector('[data-cpg-signin]')?.addEventListener('click', async () => (await import('../../views/account-modal.js')).openAccountModal());
+    }
 
     this.newTerminal();
     this.disposers.push(this.vfs.onChange((e) => this.onFsChange(e)));
@@ -784,7 +791,7 @@ export class PlaygroundIDE {
     const beforeUnload = () => { this.saver?.flush(); this.saveMeta(true); };
     on(window, 'beforeunload', beforeUnload);
     on(window, 'pagehide', beforeUnload);
-    const onResize = () => this.editor?.refresh();
+    const onResize = () => { this.editor?.refresh(); if (this.isMobile()) this.setMobileView('assistant'); };
     on(window, 'resize', onResize);
   }
 
@@ -924,6 +931,7 @@ export class PlaygroundIDE {
   isMobile() { return window.innerWidth <= 768; }
 
   setMobileView(tab) {
+    if (this.isMobile()) tab = 'assistant';
     this.root.dataset.mobView = tab;
     this.$$('.cpg-mob-tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === tab));
     if (tab === 'preview') { this.togglePreview(true); }
@@ -2201,7 +2209,7 @@ export class PlaygroundIDE {
     this.meta.expanded = [...this.expanded];
     this.meta.updatedAt = Date.now();
     this.meta.fileCount = this.vfs?.listFiles().length || 0;
-    const job = () => putWorkspace(this.meta).catch(() => {});
+    const job = () => putWorkspace(this.meta).catch(error => this.toast(error.message || 'Your local workspace could not be saved online.'));
     clearTimeout(this.metaTimer);
     if (now) return job();
     this.metaTimer = setTimeout(job, 400);
@@ -2362,15 +2370,24 @@ export class PlaygroundIDE {
     try {
       const { fs } = await import('../filesystem.js');
       const signedIn = Boolean(this.o.getUser?.());
+      const storage = getToolSettings('code-playground').workspaceStorage;
+      if (storage === 'online' && !signedIn) throw new Error('Sign in to save online. Your workspace is kept on this device.');
+      if (storage === 'online') {
+        const entries = this.vfs.listFiles().filter(f=>!/(^|\/)node_modules\//.test(f)).map(f=>({path:f,data:this.vfs.readRaw(f)}));
+        const blob=await createZip(entries);
+        const saved=await fs.writeFile(`/Online/${this.meta.name.replace(/[<>:"|?*/\\]+/g,'-')}.zip`,blob,{storage:'online',mimeType:'application/zip'});
+        this.toast(`Saved workspace online: ${saved.name}`);
+        return;
+      }
       const dir = `/Projects/${this.meta.name.replace(/[<>:"|?*/\\]+/g, '-')}`;
-      await fs.mkdir(dir, { storage: signedIn ? 'online' : 'offline' });
+      await fs.mkdir(dir, { storage });
       let n = 0;
       for (const f of this.vfs.listFiles()) {
         if (/(^|\/)node_modules\//.test(f)) continue;
-        await fs.writeFile(`${dir}/${f}`, this.vfs.readRaw(f), { storage: signedIn ? 'online' : 'offline' });
+        await fs.writeFile(`${dir}/${f}`, this.vfs.readRaw(f), { storage });
         n++;
       }
-      this.toast(`Saved ${n} files to Files → ${dir}${signedIn ? ' (synced)' : ''}`);
+      this.toast(`Saved ${n} files to Files → ${dir} (${storage})`);
     } catch (err) {
       this.toast(`Couldn't save to Files: ${err.message}`);
     }
@@ -2401,6 +2418,7 @@ export class PlaygroundIDE {
   }
 
   toggleAssistant(force) {
+    if (this.isMobile()) force = true;
     const el = this.$('#cpg-assistant-panel');
     if (!el) return;
     const show = typeof force === 'boolean' ? force : el.hidden;

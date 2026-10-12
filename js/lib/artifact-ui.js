@@ -14,6 +14,7 @@ import { kindLabel, kindExt } from '../registry/kinds.js';
 import { toolsAccepting } from '../registry/index.js';
 import { listJoinedSpaces, SpaceEngine, getUserProfile } from './space-engine.js';
 import { icon } from './icons.js';
+import { openIn } from './interop.js';
 
 const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -260,8 +261,9 @@ export function mountArtifactStrip(host, { tool, instance, incoming }) {
       const art = pull();
       closeMenu();
       if (!art) return;
-      store.handOff({ ...art, from: tool.id });
-      window.location.hash = `#${to}`;
+      openIn(to, { ...art, from: tool.id }).catch(error => {
+        import('../utils.js').then(({showToast})=>showToast(error.message,'error'));
+      });
     }
   });
 

@@ -15,7 +15,9 @@
    ============================================================ */
 
 import { registerToolPack } from './tool-packs.js';
-import { loadEvents, updateEvent } from '../calendar-store.js';
+import { loadEvents } from '../calendar-store.js';
+import { actions } from '../actions/workspace.js';
+import { noteVersion } from '../notes-store.js';
 import { addReminder, cancelReminder, upcomingReminders, followEvent, localIso } from '../reminders.js';
 
 /* ---------------- calendar ---------------- */
@@ -90,7 +92,7 @@ export function findEvent({ eventId, title, date } = {}, events = loadEvents()) 
   return upcoming[0] || matches[matches.length - 1];
 }
 
-function updateCalendarEvent(args) {
+async function updateCalendarEvent(args, context = {}) {
   const ev = findEvent(args);
   if (!ev) return { status: 'error', success: false, message: `No calendar event matches ${args.eventId || `"${args.title || ''}"`}. List the events first to find it.` };
   if (ev.source) return { status:'error', success:false, message:ev.source === 'mind' ? 'This date is synced from Mind. Update the original Mind entry to move it in Calendar.' : 'This is a shared Toolbox birthday and cannot be moved.', openHash:ev.source === 'mind' ? '#mind' : '#calendar' };
@@ -117,11 +119,13 @@ function updateCalendarEvent(args) {
   if (args.newTitle) patch.title = String(args.newTitle).trim();
   for (const k of ['location', 'description', 'category']) if (args[k] != null) patch[k] = String(args[k]).trim();
   if (!Object.keys(patch).length) return { status: 'error', success: false, message: 'Nothing to change: give a new date, time, title, location, notes or category.' };
-  const updated = updateEvent(ev.id, patch);
-  followEvent(updated);
+  const result = await actions.execute('calendar.update', { id: ev.id, ...patch }, { ...context.actionContext, expectedVersion: noteVersion(ev) });
+  if (!result.success) return result;
+  const updated = result.event;
   const moved = patch.date || patch.startTime || patch.isAllDay != null;
   const slot = updated.isAllDay ? 'all day' : `${updated.startTime} – ${updated.endTime}`;
   return {
+    ...result,
     status: 'success',
     type: 'calendar-event',
     renderer: 'calendar-card',
@@ -148,9 +152,9 @@ function setReminder(args) {
   }
 }
 
-async function executeCalendar(name, args) {
+async function executeCalendar(name, args, ctx = {}) {
   switch (name) {
-    case 'calendar_update_event': return updateCalendarEvent(args);
+    case 'calendar_update_event': return updateCalendarEvent(args, ctx);
     case 'set_reminder': return setReminder(args);
     case 'list_reminders': {
       const events = new Map(loadEvents().map(e => [e.id, e]));
@@ -381,7 +385,7 @@ async function executeFiles(name, args, ctx) {
 export const LIFE_TOOL_DECLARATIONS = [...CALENDAR_DECLARATIONS, ...FILE_DECLARATIONS];
 
 export async function executeLifeTool(name, args = {}, ctx = {}) {
-  return (await executeCalendar(name, args)) ?? executeFiles(name, args, ctx);
+  return (await executeCalendar(name, args, ctx)) ?? executeFiles(name, args, ctx);
 }
 
 registerToolPack({

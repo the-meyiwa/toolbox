@@ -18,6 +18,7 @@ import { installPressMenu } from './press-menu.js';
 import { touchSelectionActive } from './touch-selection.js';
 import { actionsFor } from './interop.js';
 import { copyText } from '../utils.js';
+import { dismissSuggestion, suggestionReason } from './personalization.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 const toolUrl = (id) => `${location.origin}${location.pathname}#${id}`;
@@ -30,6 +31,7 @@ export function toolLinkItems(tool) {
     { label: 'Open in new tab', action: () => window.open(toolUrl(tool.id), '_blank', 'noopener') },
     { separator: true },
     { label: 'Copy link', action: () => copyText(toolUrl(tool.id)) },
+    ...(suggestionReason(tool.id) ? [{ label: 'Suggest this tool less', action: () => dismissSuggestion(tool.id) }] : []),
     { label: `Ask Assistant how to use ${tool.name}`, action: async () => (await import('./assistant-popup.js')).openAssistant({ prompt: `How do I use the ${tool.name} tool? ${tool.description}.`, send: true }) },
   ];
 }

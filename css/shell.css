@@ -719,3 +719,7 @@ a, button, [role="button"], summary, label, input, select, textarea { touch-acti
   /* Editors own their internal scrolling; documents retain the shell scroller. */
   body.in-tool[data-tool-scroll="tool"] #viewport-content { overflow: hidden; }
 }
+.tb-file-actions { flex: none; width: 44px; height: 44px; }
+.tb-file-action-group { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.tb-file-action-group > [data-tb-file] { flex: 1; min-width: 0; }
+@media (pointer: coarse) { [data-tb-file]:not(input):not(textarea) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } }

@@ -6,6 +6,10 @@
    ============================================================ */
 
 import { TOOLS as ALL_TOOLS, canUseTool } from '../registry/index.js';
+import { executeWorkspaceTool, WORKSPACE_TOOL_NAMES } from './actions/assistant.js';
+import { actions } from './actions/workspace.js';
+import './actions/files.js';
+import { fileReference } from './actions/resources.js';
 // Private tools only for the people allowed to open them (js/lib/admin-access.js).
 const TOOLS = { find: (fn) => ALL_TOOLS.find(t => canUseTool(t) && fn(t)), filter: (fn) => ALL_TOOLS.filter(t => canUseTool(t) && fn(t)), get length() { return ALL_TOOLS.filter(t => !t.admin).length; } };
 import { cleanText } from '../utils.js';
@@ -18,11 +22,9 @@ import { toolDiscovery } from './assistant-tool-discovery.js';
 import { MAPS_TOOL_DECLARATIONS, executeMapsTool } from './assistant/maps-tools.js';
 import { reverse as reverseGeocode } from './maps/client.js';
 import {
-  addEvent as calendarAddEvent,
   getEventsForDate as calendarGetEventsForDate,
   getEventsInRange as calendarGetEventsInRange,
-  searchEvents as calendarSearchEvents,
-  deleteEvent as calendarDeleteEvent
+  searchEvents as calendarSearchEvents
 } from './calendar-store.js';
 import { calculateMath } from './math-engine.js';
 import {
@@ -1811,7 +1813,31 @@ export function projectFilesFrom(files) {
   return out.slice(0, 40);
 }
 
-export async function executeAssistantTool(name, args, { currentFile, taskState } = {}) {
+export async function executeAssistantTool(name, args, { currentFile, taskState, actionContext, sharedAction = false } = {}) {
+  if (!sharedAction && name === 'create_file') {
+    const raw = args.filename || args.name || args.path;
+    if (!String(raw || '').trim()) return { status: 'error', success: false, message: 'Give the file a name or path.' };
+    const path = raw.includes('/') ? (raw.startsWith('/') ? raw : `/${raw}`) : `/${String(args.folder || 'Documents').replace(/^\/+|\/+$/g, '')}/${raw}`;
+    const result = await actions.execute('files.create', { path, content: String(args.content ?? '') }, actionContext);
+    return result.success ? { ...result, verified: result.verification.passed } : result;
+  }
+  if (!sharedAction && name === 'read_file') {
+    const raw = args.path || args.filename || args.name;
+    if (!raw) return { status: 'error', success: false, message: 'Give a file path.' };
+    const candidates = raw.startsWith('/') ? [raw] : [`/${raw}`, ...['Documents','Projects','Home'].map(folder => `/${folder}/${raw}`)];
+    const found = (await Promise.all(candidates.map(path => fs.stat(path, { storage: path.startsWith('/Online/') ? 'online' : 'offline' })))).filter(Boolean);
+    if (found.length !== 1) return { status: 'error', success: false, message: found.length ? 'Several files match. Choose an exact path.' : 'That file was not found.' };
+    const result = await actions.execute('files.read', { source: fileReference(found[0]) }, actionContext);
+    return result.success ? { ...result, type: 'file-content', path: found[0].path, content: result.text } : result;
+  }
+  const integrated = { csv_analyze_and_chart: 'data.analyze', visualize_data: 'data.chart', chart_data: 'data.chart', generate_csv: 'data.create_csv' }[name];
+  if (integrated && !sharedAction && actions.has(integrated)) {
+    const input = { ...args };
+    if (name === 'csv_analyze_and_chart' && !input.csvData) input.csvData = currentFile?.text || taskState?.lastCsvText || taskState?.lastArtifact?.text;
+    if (input.csvData === undefined) delete input.csvData;
+    return actions.execute(integrated, input, actionContext);
+  }
+  if (WORKSPACE_TOOL_NAMES.has(name)) return executeWorkspaceTool(name, args, actionContext);
   if (['create_chat_tool', 'list_chat_tools', 'run_chat_tool'].includes(name)) return executeChatTool(name, args || {}, taskState);
   if (['list_conversations', 'read_messages', 'search_messages'].includes(name)) return executeMessagesTool(name, args || {});
   // STRICT FILE SAFETY CHECK: Only confirmed deletions or confirmation requests are permitted.
@@ -2557,18 +2583,19 @@ export async function executeAssistantTool(name, args, { currentFile, taskState 
         };
       }
 
-      const lines = content.split('\n').filter(l => l.trim());
-      if (lines.length < 2) return { status: 'error', message: 'Dataset is empty or invalid.' };
-
-      const headers = lines[0].split(',').map(h => h.trim().replace(/^["']|["']$/g, ''));
-      const rows = lines.slice(1).map(l => l.split(',').map(c => c.trim().replace(/^["']|["']$/g, '')));
+      const { parseDelimited } = await import('./docs/sheets.js');
+      const parsed = parseDelimited(content, ',');
+      if (parsed.length < 2) return { status: 'error', message: 'Dataset is empty or invalid.' };
+      const headers = parsed[0].map(h => String(h).trim());
+      const rows = parsed.slice(1).filter(row => row.some(value => String(value).trim()));
+      if (args.metricColumn && !headers.includes(args.metricColumn)) return { status: 'error', message: 'That metric column was not found. Read the headers and choose a column.' };
 
       const stats = {};
       let firstNumCol = null;
       let firstNumVals = [];
 
       headers.forEach((h, colIdx) => {
-        const vals = rows.map(r => parseFloat(r[colIdx])).filter(v => !isNaN(v));
+        const vals = rows.map(r => String(r[colIdx] ?? '').trim()).filter(Boolean).map(Number).filter(Number.isFinite);
         if (vals.length > 0) {
           if (!firstNumCol) {
             firstNumCol = h;
@@ -2579,23 +2606,27 @@ export async function executeAssistantTool(name, args, { currentFile, taskState 
           const mean = sum / vals.length;
           const min = vals[0];
           const max = vals[vals.length - 1];
-          const median = vals[Math.floor(vals.length / 2)];
+          const middle = Math.floor(vals.length / 2);
+          const median = vals.length % 2 ? vals[middle] : (vals[middle - 1] + vals[middle]) / 2;
           stats[h] = { count: vals.length, sum: +sum.toFixed(2), mean: +mean.toFixed(2), min, max, median };
         }
       });
 
-      const chartLabels = rows.slice(0, 15).map((r, i) => r[0] || `Row ${i + 1}`);
-      const chartValues = rows.slice(0, 15).map(r => parseFloat(r[1]) || 0);
+      const metric = args.metricColumn || firstNumCol;
+      const metricIndex = headers.indexOf(metric);
+      const chartRows = rows.filter(row => String(row[metricIndex] ?? '').trim() && Number.isFinite(Number(row[metricIndex]))).slice(0, 15);
+      const chartLabels = chartRows.map((r, i) => String(r[0] || `Row ${i + 1}`));
+      const chartValues = chartRows.map(r => Number(r[metricIndex]));
 
       return {
         status: 'success',
         type: 'chart',
         renderer: 'chart',
         chartType: 'bar',
-        title: firstNumCol ? `${firstNumCol} Distribution` : 'Dataset Overview',
+        title: metric ? `${metric} Distribution` : 'Dataset Overview',
         labels: chartLabels,
         datasets: [{
-          label: firstNumCol || 'Metric',
+          label: metric || 'Metric',
           data: chartValues.length ? chartValues : firstNumVals.slice(0, 15),
           borderColor: '#10b981',
           backgroundColor: 'rgba(16, 185, 129, 0.3)'
@@ -4274,17 +4305,18 @@ if (container) {
     }
 
     case 'generate_csv': {
+      const escapeCell = value => { const text = String(value ?? ''); return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text; };
       let csvText = '';
       if (args.csvText) {
         csvText = args.csvText;
       } else if (args.headers && args.rows) {
-        const lines = [args.headers.join(',')];
+        const lines = [args.headers.map(escapeCell).join(',')];
         for (const r of args.rows) {
-          lines.push(Array.isArray(r) ? r.join(',') : Object.values(r).join(','));
+          lines.push((Array.isArray(r) ? r : Object.values(r)).map(escapeCell).join(','));
         }
         csvText = lines.join('\n');
       } else {
-        csvText = `id,name,value\n1,Alpha,100\n2,Beta,250\n3,Gamma,380`;
+        return { status: 'error', success: false, message: 'Provide CSV text or headers and rows; no sample data was substituted.' };
       }
 
       const filename = args.filename || `dataset_${Date.now()}.csv`;
@@ -4295,11 +4327,6 @@ if (container) {
         taskState.lastArtifact = { kind: 'csv', text: csvText, name: filename };
       }
 
-      let artifactObj = null;
-      try {
-        const { save: saveArtifact } = await import('./artifacts.js');
-        artifactObj = saveArtifact({ kind: 'csv', text: csvText, name: filename, from: 'assistant' });
-      } catch {}
 
       return {
         status: 'success',
@@ -4309,7 +4336,6 @@ if (container) {
         filename,
         csv: csvText,
         csvText,
-        artifact: artifactObj,
         dataUrl,
         fileSize: csvText.length,
         message: `Generated CSV dataset "${filename}".`
@@ -4448,93 +4474,6 @@ if (container) {
         offline: t.offline !== false
       }));
       return { status: 'success', query: args.query, matches };
-    }
-
-    case 'create_note': {
-      const { title = 'Untitled Note', content = '', folder = 'quick' } = args;
-      const STORAGE_KEY = 'toolbox_notes_v1';
-      let notes = [];
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) notes = JSON.parse(raw);
-      } catch {}
-
-      const newNote = {
-        id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        title: title.trim(),
-        body: cleanText(content),
-        folder: folder || 'quick',
-        pinned: true, // Always pin new notes
-        createdAt: Date.now(),
-        updatedAt: Date.now()
-      };
-
-      notes.unshift(newNote);
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(notes));
-        window.dispatchEvent(new CustomEvent('toolbox:notes-changed', { detail: { id: newNote.id } }));
-      } catch {}
-
-      return {
-        status: 'success',
-        noteId: newNote.id,
-        title: newNote.title,
-        body: newNote.body,
-        folder: newNote.folder,
-        message: `Successfully created and saved note "${newNote.title}" in your Notes workspace.`
-      };
-    }
-
-    case 'list_notes': {
-      const STORAGE_KEY = 'toolbox_notes_v1';
-      let notes = [];
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) notes = JSON.parse(raw);
-      } catch {}
-
-      notes = notes.filter(n => !n.trashed);
-      const q = (args.query || '').toLowerCase().trim();
-      let matched = notes;
-      if (q) {
-        matched = notes.filter(n => (n.title || '').toLowerCase().includes(q) || (n.body || '').toLowerCase().includes(q));
-      }
-
-      return {
-        status: 'success',
-        totalNotes: matched.length,
-        notes: matched.slice(0, 10).map(n => ({ id: n.id, title: n.title, preview: (n.body || '').slice(0, 120), folder: n.folder, updatedAt: n.updatedAt })),
-        message: `Found ${matched.length} note(s).`
-      };
-    }
-
-    case 'get_note': {
-      const STORAGE_KEY = 'toolbox_notes_v1';
-      let notes = [];
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) notes = JSON.parse(raw);
-      } catch {}
-
-      notes = notes.filter(n => !n.trashed);
-      const searchKey = String(args.noteId || args.title || args.query || '').toLowerCase().trim();
-      const match = notes.find(n => n.id.toLowerCase() === searchKey || (n.title || '').toLowerCase().includes(searchKey));
-      if (!match) {
-        return {
-          status: 'error',
-          success: false,
-          message: `Could not find any note matching "${searchKey}".`
-        };
-      }
-      return {
-        status: 'success',
-        type: 'note',
-        noteId: match.id,
-        title: match.title,
-        body: match.body,
-        folder: match.folder,
-        message: `Note "${match.title}":\n${match.body}`
-      };
     }
 
     case 'save_toolbox_artifact': {
@@ -4983,28 +4922,6 @@ if (container) {
       };
     }
 
-    case 'calendar_add_event': {
-      const created = calendarAddEvent({
-        title: args.title,
-        date: args.date,
-        startTime: args.startTime || '09:00',
-        endTime: args.endTime || '10:00',
-        category: args.category || 'personal',
-        description: args.description || '',
-        location: args.location || '',
-        isAllDay: Boolean(args.isAllDay),
-        recurrence: args.recurrence || 'none'
-      });
-      return {
-        status: 'success',
-        type: 'calendar-event',
-        renderer: 'calendar-card',
-        action: 'created',
-        event: created,
-        message: `Scheduled event "${created.title}" for ${created.date} (${created.isAllDay ? 'All-day' : `${created.startTime} – ${created.endTime}`}).`
-      };
-    }
-
     case 'calendar_get_events': {
       let events = [];
       if (args.date) {
@@ -5040,27 +4957,6 @@ if (container) {
         events,
         query: args.query || args.date || 'today',
         message: detailMsg
-      };
-    }
-
-    case 'calendar_cancel_event': {
-      let deleted = false;
-      if (args.eventId) {
-        deleted = calendarDeleteEvent(args.eventId);
-      } else if (args.title) {
-        const all = calendarSearchEvents(args.title);
-        const match = all.find(e => !args.date || e.date === args.date);
-        if (match) {
-          deleted = calendarDeleteEvent(match.id);
-        }
-      }
-      return {
-        status: deleted ? 'success' : 'error',
-        type: 'calendar-event',
-        renderer: 'calendar-card',
-        action: 'cancelled',
-        success: deleted,
-        message: deleted ? `Event cancelled successfully.` : `Could not find matching event to cancel.`
       };
     }
 

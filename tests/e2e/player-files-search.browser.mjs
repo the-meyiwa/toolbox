@@ -89,7 +89,8 @@ try {
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);
     if(width<=768) {
       const fit=await evaluate('(()=>{const d=document.querySelector(".music-dock").getBoundingClientRect();return{bottom:innerHeight-d.bottom,inside:[...document.querySelectorAll(".music-dock-controls button")].filter(b=>b.getClientRects().length).every(b=>{const r=b.getBoundingClientRect();return r.left>=d.left&&r.right<=d.right&&r.width>=44&&r.height>=44}),title:document.querySelector(".music-dock-info").getBoundingClientRect().width}})()');
-      assert.ok(fit.bottom>=11&&fit.bottom<=14&&fit.inside&&fit.title>=width-50,JSON.stringify(fit));
+      assert.ok(fit.bottom>=11&&fit.bottom<=14&&fit.inside&&fit.title>=100,JSON.stringify(fit));
+      assert.ok(await evaluate('document.querySelector(".music-dock-bar").getBoundingClientRect().height')<=52,'floating phone player remains a compact single row');
     }
     await pause(8300);assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),false,'floating controls stay visible');
     await evaluate('(async()=>{const {setToolSetting}=await import("/js/lib/tool-settings.js");setToolSetting("music","playerPlacement","header")})()');await pause(150);

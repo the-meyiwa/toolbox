@@ -3,9 +3,9 @@
 
    Instrumentation is wired through the app now so that turning
    analytics on later is a configuration change rather than a
-   refactor. The default sink discards everything: no network, no
-   storage, nothing leaves the device. Toolbox's "no tracking" claim
-   stays true until someone deliberately swaps the sink.
+   refactor. The default analytics sink discards events. Optional
+   personalization separately retains account-scoped usage on this
+   device; these events are never transmitted by the default sink.
 
    Three rules this file exists to enforce:
 
@@ -25,6 +25,7 @@
  *           |'feedback_submitted'} EventName */
 
 /** Fields a payload may contain. Anything else is dropped before dispatch. */
+import { recordUsage } from './personalization.js';
 const ALLOWED_FIELDS = new Set([
   'toolId', 'category', 'durationMs', 'errorKind', 'resultCount',
   'inputKind', 'outputKind', 'fileCount', 'bytesIn', 'bytesOut',
@@ -113,6 +114,7 @@ const defer = typeof queueMicrotask === 'function'
  */
 export function track(name, payload = {}) {
   if (!enabled || !name) return;
+  try { recordUsage(name, sanitise(payload)); } catch { /* Learning cannot interrupt tools. */ }
   defer(() => {
     try {
       sink.send({ name, at: Date.now(), seq: ++sessionSeq, ...sanitise(payload) });

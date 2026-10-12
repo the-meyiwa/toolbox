@@ -49,7 +49,8 @@ export function installNoteBlocks({ body, runCommand, changed, currentNote, appl
         if (answer.body != null && ['edit','create'].includes(answer.action)) {
           const preview = document.createElement('span'); preview.className = 'nt-assistant-draft'; preview.textContent = answer.body; wrapper.append(preview);
           const apply = document.createElement('button'); apply.type = 'button'; apply.textContent = answer.action === 'create' ? 'Create note' : 'Apply to note';
-          apply.onclick = () => { try { applyAnswer(answer, note); dismiss(); } catch (error) { query.textContent = error.message; } }; wrapper.append(apply);
+          answer.requestId = globalThis.crypto?.randomUUID?.() || `note-assistant-${Date.now()}`;
+          apply.onclick = async () => { if (apply.disabled) return; apply.disabled = true; try { await applyAnswer(answer, note); dismiss(); } catch (error) { query.textContent = error.message; apply.disabled = false; } }; wrapper.append(apply);
         }
         const close = document.createElement('button'); close.type = 'button'; close.textContent = 'Dismiss'; close.onclick = dismiss; wrapper.append(close);
       }).catch(error => {

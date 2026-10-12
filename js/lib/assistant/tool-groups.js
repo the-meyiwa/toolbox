@@ -12,6 +12,7 @@
    ============================================================ */
 
 export const CORE_TOOLS = [
+  'discover_actions', 'execute_action', 'execute_action_task', 'get_action_task', 'undo_action',
   'update_plan', 'load_tools', 'update_memory', 'browse_web',
   'find_toolbox_tools', 'run_toolbox_tool', 'open_toolbox_tool', 'toolbox_help',
 ];

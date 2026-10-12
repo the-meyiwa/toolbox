@@ -307,7 +307,8 @@ export function keepToolWork({ toolId, root, instance, skipRestore = false, merg
   let timer = null, firstChange = 0, alive = true, ready = false;
 
   const snapshot = () => {
-    const state = { v: 1, at: Date.now(), fields: readFields(root), tabs: readTabs(root), outputs: readOutputs(root), files };
+    const scrolls = [root,root.parentElement,...root.querySelectorAll('[id]')].filter(el=>el&&(el.scrollTop||el.scrollLeft)).slice(0,24).map(el=>({key:el===root?'@root':el===root.parentElement?'@parent':el.id,top:el.scrollTop,left:el.scrollLeft}));
+    const state = { v: 1, at: Date.now(), fields: readFields(root), tabs: readTabs(root), outputs: readOutputs(root), files, scrolls };
     if (typeof instance?.getState === 'function') { try { state.custom = instance.getState(); } catch { /* tool state not serialisable */ } }
     return state;
   };
@@ -354,6 +355,9 @@ export function keepToolWork({ toolId, root, instance, skipRestore = false, merg
   const onHide = () => { if (document.visibilityState === 'hidden') save(); };
 
   root.addEventListener('input', onInput, true);
+  const onScroll = () => later(600);
+  root.addEventListener('scroll', onScroll, true);
+  root.parentElement?.addEventListener('scroll', onScroll);
   root.addEventListener('change', onInput, true);
   root.addEventListener('change', onFile, true);
   root.addEventListener('drop', onDrop, true);
@@ -380,6 +384,10 @@ export function keepToolWork({ toolId, root, instance, skipRestore = false, merg
           if (!alive) return false;
           if (state.custom != null && typeof instance?.setState === 'function') { try { await instance.setState(state.custom); ok = true; } catch { /* keep going with the fields */ } }
           ok = (await applyState(root, state, { instance })) || ok;
+          for (const scroll of state.scrolls || []) {
+            const el = scroll.key === '@root' ? root : scroll.key === '@parent' ? root.parentElement : root.querySelector(`#${CSS.escape(scroll.key)}`);
+            if (el && Number.isFinite(scroll.top) && Number.isFinite(scroll.left)) { el.scrollTop=scroll.top; el.scrollLeft=scroll.left; }
+          }
         }
       }
     } catch { /* nothing kept, or storage unavailable */ }
@@ -400,6 +408,8 @@ export function keepToolWork({ toolId, root, instance, skipRestore = false, merg
       clearTimeout(timer);
       mo?.disconnect();
       root.removeEventListener('input', onInput, true);
+      root.removeEventListener('scroll', onScroll, true);
+      root.parentElement?.removeEventListener('scroll', onScroll);
       root.removeEventListener('change', onInput, true);
       root.removeEventListener('change', onFile, true);
       root.removeEventListener('drop', onDrop, true);

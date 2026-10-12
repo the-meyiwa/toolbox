@@ -257,12 +257,36 @@ function cleanName(name, kind) {
    for exactly one hop and is taken rather than read. */
 
 let pending = null;
+const transfers = new Map();
+export function acknowledgeHandoff(item, error = null) {
+  const receipt = transfers.get(item?._handoffId);
+  if (!receipt) return;
+  clearTimeout(receipt.timer); transfers.delete(item._handoffId);
+  if (error) receipt.reject(error); else receipt.resolve({ accepted: true, toolId: item.targetToolId });
+}
+export function transferHandoff(toolId, item) {
+  if (pending?._handoffId) acknowledgeHandoff(pending, new Error('Another transfer replaced this request.'));
+  const id = crypto.randomUUID();
+  pending = { ...item, targetToolId: toolId, _handoffId: id };
+  const promise = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (pending?._handoffId === id) pending = null;
+      transfers.delete(id); reject(new Error('The destination did not accept this work. The source is unchanged.'));
+    }, 15000);
+    transfers.set(id, { resolve, reject, timer });
+  });
+  return promise;
+}
 
 /** Park an artifact for the next tool that opens. */
-export function handOff(artifact) { pending = artifact; }
+export function handOff(artifact) {
+  if (pending?._handoffId) acknowledgeHandoff(pending, new Error('Another transfer replaced this request.'));
+  pending = artifact;
+}
 
 /** Collect whatever was parked, once. */
-export function takeHandoff() {
+export function takeHandoff(toolId) {
+  if (pending?.targetToolId && pending.targetToolId !== toolId) return null;
   const held = pending;
   pending = null;
   return held;

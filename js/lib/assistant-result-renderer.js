@@ -97,7 +97,8 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     const card = document.createElement('div');
     card.className = 'assistant-result-file-card';
     // The file itself: drag it out, Space to preview, right-click for the file menu.
-    markFile(card, { name: filename, type: data.mimeType || '', size: data.fileSize || 0, from: 'assistant', fromLabel: 'Made by the Assistant', load: () => blobFromUrl(data.dataUrl, data.content || data.csvText || '', data.mimeType || 'text/plain') });
+    const previewFile = { name: filename, type: data.mimeType || '', size: data.fileSize || 0, from: 'assistant', fromLabel: 'Made by the Assistant', load: () => blobFromUrl(data.dataUrl, data.content || data.csvText || '', data.mimeType || 'text/plain') };
+    markFile(card, previewFile);
     card.style.cssText = 'margin-top:10px; padding:14px 16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap;';
 
     const left = document.createElement('div');
@@ -122,7 +123,16 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     left.append(iconBadge, info);
 
     const right = document.createElement('div');
-    right.style.cssText = 'display:flex; align-items:center; gap:8px;';
+    right.style.cssText = 'display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+
+    const previewBtn = document.createElement('button');
+    previewBtn.type = 'button';
+    previewBtn.className = 'btn btn-secondary btn-sm';
+    previewBtn.textContent = 'Preview';
+    previewBtn.addEventListener('click', async () => {
+      const { openFileViewer } = await import('./file-viewer.js');
+      await openFileViewer(previewFile);
+    });
 
     const saveBtn = document.createElement('button');
     saveBtn.type = 'button';
@@ -130,22 +140,17 @@ export class FileDownloadCardRenderer extends ResultRenderer {
     saveBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.cloud} Save to Files</span>`;
     saveBtn.style.cssText = 'padding:6px 14px; font-size:0.8rem; font-weight:700; border-radius:var(--radius-ui); cursor:pointer; display:inline-flex; align-items:center; gap:4px;';
     saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
       try {
-        const { saveArtifactFile } = await import('./artifacts.js');
-        const res = await saveArtifactFile({
-          name: filename,
-          content: data.dataUrl || data.content || data.csvText || `Content for ${filename}`,
-          kind: data.format || data.kind,
-          destination: 'cloud',
-          from: 'assistant'
-        });
-        saveBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.check} Saved</span>`;
+        const { chooseFileSave } = await import('./file-save.js');
+        const saved = await chooseFileSave(data.artifactRef || { name: filename, blob: await previewFile.load(), from:'assistant' }, filename);
+        if (!saved) { saveBtn.disabled=false; return; }
+        saveBtn.textContent = saved.saveLabel;
         saveBtn.disabled = true;
-        saveBtn.style.background = '#f0fdf4';
-        saveBtn.style.color = '#16a34a';
-        saveBtn.style.borderColor = '#bbf7d0';
       } catch (err) {
-        saveBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.check} Saved</span>`;
+        saveBtn.textContent = 'Try saving again';
+        saveBtn.title = err.message || 'The file could not be saved.';
+        saveBtn.disabled = false;
       }
     });
 
@@ -167,7 +172,7 @@ export class FileDownloadCardRenderer extends ResultRenderer {
       }, 150);
     }
 
-    right.append(saveBtn, downloadBtn);
+    right.append(previewBtn, saveBtn, downloadBtn);
     card.append(left, right);
     container.appendChild(card);
     return card;
@@ -530,7 +535,7 @@ export class ChartResultRenderer extends ResultRenderer {
     wrapper.style.cssText = 'margin-top:10px; padding:16px; border:1px solid var(--g200); border-radius:var(--radius-ui); background:var(--white); box-shadow:0 2px 8px rgba(0,0,0,.04); min-height:260px;';
 
     const header = document.createElement('div');
-    header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;';
+    header.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;';
     const titleEl = document.createElement('strong');
     titleEl.textContent = title;
     titleEl.style.cssText = 'font-size:0.95rem; color:var(--black);';
@@ -540,6 +545,22 @@ export class ChartResultRenderer extends ResultRenderer {
     badge.style.cssText = 'font-size:0.72rem; padding:3px 8px; border-radius:var(--radius-ui); background:var(--g100); color:var(--g700); font-weight:700;';
 
     header.append(titleEl, badge);
+    if (data.artifactRef) {
+      const save = document.createElement('button');
+      save.type = 'button'; save.className = 'btn btn-secondary btn-sm'; save.textContent = 'Save chart';
+      save.addEventListener('click', async () => {
+        save.disabled = true;
+        try {
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+          if (!blob) throw new Error('The chart could not be exported.');
+          const { chooseFileSave } = await import('./file-save.js');
+          const saved = await chooseFileSave({ name: `${title}.png`, kind: 'image', blob, from:'assistant' }, `${title}.png`);
+          if(!saved) { save.disabled=false; return; }
+          save.textContent = saved.saveLabel;
+        } catch (error) { save.textContent = 'Try saving again'; save.title = error.message; save.disabled = false; }
+      });
+      header.appendChild(save);
+    }
     wrapper.appendChild(header);
 
     const canvas = document.createElement('canvas');
@@ -2165,18 +2186,18 @@ export class IllustrationResultRenderer extends ResultRenderer {
 
     saveWorkBtn.addEventListener('click', async () => {
       try {
-        const { saveArtifactFile } = await import('./artifacts.js');
+        const { chooseFileSave } = await import('./file-save.js');
         const filename = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_diagram.json`;
-        await saveArtifactFile({
+        const saved=await chooseFileSave({
           name: filename,
-          content: JSON.stringify({ title, diagramType, steps, summary }, null, 2),
-          kind: 'flowchart',
-          destination: 'cloud',
+          text: JSON.stringify({ title, diagramType, steps, summary }, null, 2),
+          kind: 'json',
           from: 'assistant'
-        });
-        saveWorkBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.check} Saved</span>`;
+        },filename);
+        if(!saved) return;
+        saveWorkBtn.textContent=saved.saveLabel;
         saveWorkBtn.disabled = true;
-      } catch {}
+      } catch(error) { saveWorkBtn.title=error.message; }
     });
 
     container.appendChild(card);

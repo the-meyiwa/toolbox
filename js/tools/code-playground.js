@@ -91,10 +91,14 @@ export default {
     let first = true;
     this._authUnsub = onAuthChange((user) => {
       if (first) { first = false; return; }
-      const was = Boolean(this._user);
+      const was = this._user?.id;
       this._user = user;
       // The assistant is only for signed-in users: remount so it appears/disappears.
-      if (was !== Boolean(user) && this.ide && this._alive) this.openWorkspace(this.ide.meta.id);
+      if (was !== user?.id && this.ide && this._alive) {
+        const id=this.ide.meta.id;
+        this.disposeIde();
+        void this.openWorkspace(id);
+      }
     });
 
     const m = (window.location.hash || '').match(/[?&]workspace=([\w-]+)/);
@@ -120,6 +124,16 @@ export default {
     try { list = await listWorkspaces(); } catch (err) { console.warn('[playground] could not list workspaces', err); }
     if (!this._alive || this.ide) return;
     const signedIn = Boolean(getCurrentUser());
+    if (window.innerWidth <= 768) {
+      container.innerHTML = `<div class="cpg-landing cpg-mode-${mode}"><header class="cpg-landing-head"><div><h1>Code Playground</h1><p>Build and improve a workspace with the coding assistant.</p></div></header><div class="cpg-actions"><button type="button" class="btn btn-primary" data-mobile-start>${signedIn ? 'Start with Assistant' : 'Sign in to build'}</button></div>${signedIn ? `<div class="cpg-section-head"><h2>Your workspaces</h2></div><div class="cpg-workspaces">${list.map(w=>`<button type="button" class="btn btn-secondary" data-mobile-workspace="${esc(w.id)}">${esc(w.name)}</button>`).join('')}</div>` : ''}</div>`;
+      container.querySelector('[data-mobile-start]').onclick = async () => {
+        if (!signedIn) { (await import('../views/account-modal.js')).openAccountModal(); return; }
+        const meta=await this.createWorkspace({name:'New project',files:{}});
+        await this.openWorkspace(meta.id);
+      };
+      container.querySelectorAll('[data-mobile-workspace]').forEach(button=>button.onclick=()=>this.openWorkspace(button.dataset.mobileWorkspace));
+      return;
+    }
     const tplCards = TEMPLATE_ORDER.filter((k) => TEMPLATES[k]).map((k) => {
       const t = TEMPLATES[k];
       const [abbr, color] = TEMPLATE_BADGE[t.icon] || ['</>', '#6b7280'];

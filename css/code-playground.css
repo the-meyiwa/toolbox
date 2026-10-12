@@ -1837,3 +1837,10 @@ body[data-tool-id="code-playground"] .cpg-tpl-grid { gap: 8px; }
   body[data-tool-id="code-playground"] .cpg-import-row .cpg-btn { height: 42px; border-radius: var(--radius-ui) !important; }
   body[data-tool-id="code-playground"] .cpg-tpl-card { padding: 14px !important; }
 }
+/* Phone workspaces expose the coding assistant, with the project retained. */
+@media (max-width: 768px) {
+  #cpg-root :is(.cpg-mobile-tabs, .cpg-mob-tabs, .cpg-editor-col, .cpg-sidebar, .cpg-bottom-drawer, .cpg-menu-bar, .cpg-menubar, .cpg-statusbar) { display: none !important; }
+  #cpg-root :is(.cpg-mob-tab, .cpg-mobile-nav, .cpg-topbar, .cpg-activity, .cpg-status, .cpg-toolbar, .cpg-header-controls, #cpg-assistant-close-btn) { display: none !important; }
+  #cpg-root .cpg-mobile-signin { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; padding: 24px; background: var(--bg); z-index: 30; text-align: center; }
+  #cpg-root .cpg-assistant-close { display: none; }
+}

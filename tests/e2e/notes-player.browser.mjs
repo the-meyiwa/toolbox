@@ -44,6 +44,7 @@ try {
   await waitFor('!!document.querySelector(".nt-assistant-draft")');
   assert.equal(await evaluate('!!document.querySelector(".mini-ast")'),false,'reply remains in Notes');
   await evaluate('[...document.querySelectorAll("[data-note-assistant] button")].find(b=>b.textContent==="Apply to note").click()');
+  await waitFor('JSON.parse(localStorage.getItem("toolbox_notes_v1"))[0].body.includes("Review the requirements")');
   assert.match(await evaluate('JSON.parse(localStorage.getItem("toolbox_notes_v1"))[0].body'),/Review the requirements/);
   assert.doesNotMatch(await evaluate('JSON.parse(localStorage.getItem("toolbox_notes_v1"))[0].body'),/@assistant/);
   for(const width of [320,390,768]) {

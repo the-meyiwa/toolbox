@@ -177,14 +177,26 @@ test('engine: an instant message never reaches the gateway', async () => {
   assert.ok(statuses.some(s => s.type === 'lane' && s.lane === 'instant'));
 });
 
-test('engine: a plain question is one small request with no tools on the quick lane', async () => {
+test('engine: a plain question stays small and offers only capability discovery on the quick lane', async () => {
   const { result, requests: r } = await run([{ role: 'user', content: 'What is the capital of Nigeria? One word.' }], [{ text: 'Abuja.' }]);
   assert.equal(r.length, 1);
   assert.equal(r[0].mode, 'quick');
-  assert.equal(r[0].tools, undefined);
-  assert.ok(kb(r[0]) < 3, `quick request is ${kb(r[0]).toFixed(1)} KB (budget 3 KB)`);
+  assert.deepEqual(r[0].tools.map(tool => tool.function.name), ['discover_actions']);
+  assert.ok(kb(r[0]) < 4, `quick request is ${kb(r[0]).toFixed(1)} KB (budget 4 KB)`);
   assert.equal(result.text, 'Abuja.');
   assert.deepEqual(result.laneTrail, ['quick']);
+});
+
+test('engine: semantic discovery reaches a verified action without a matching tool keyword', async () => {
+  const { result, requests: sent } = await run([{ role: 'user', content: 'This is worth keeping for later: bring the blue folder.' }], [
+    { calls: [['discover_actions', { scope: 'notes' }]] },
+    { calls: [['execute_action', { action: 'notes.create', input: { title: 'For later', body: 'Bring the blue folder.' } }]] },
+    { text: 'Saved for later.' },
+  ]);
+  assert.ok(sent[0].tools.some(tool => tool.function.name === 'discover_actions'));
+  const action = result.toolResults.find(item => item.action === 'notes.create');
+  assert.equal(action?.verification.passed, true);
+  assert.equal(action?.note.body, 'Bring the blue folder.');
 });
 
 test('engine: a quick answer that needs more moves up a lane, and the sentinel is never shown', async () => {

@@ -1,4 +1,5 @@
 import { withMindWrite } from '../mind-store.js';
+import { executeWorkspaceTool } from '../actions/assistant.js';
 /* ============================================================
    TOOLBOX — Assistant capability pack
 
@@ -22,9 +23,9 @@ import { TOOLS as ALL_TOOLS, canUseTool } from '../../registry/index.js';
 import * as CE from '../construction/estimate.js';
 import { DOMAIN_TOOL_DECLARATIONS, executeDomainTool } from './domain-tools.js';
 import { CATEGORY_ORDER as DEVICE_CATEGORIES } from '../devices/schema.js';
-import { fileInMind, inspectMind } from '../mind-organizer.js';
+import { inspectMind } from '../mind-organizer.js';
 import { suggestKinds } from '../mind-kinds.js';
-import { readMind, addMindItem, compiledMind, recallMind, upsertMindEntity, addMindSource, forgetMindEntity, supersedeMindEntity, addMindSuggestion } from '../mind-store.js';
+import { readMind, addMindItem, compiledMind, recallMind, supersedeMindEntity, addMindSuggestion } from '../mind-store.js';
 
 const lower = (v) => String(v ?? '').toLowerCase().trim();
 
@@ -883,22 +884,6 @@ async function vehicleLookup({ query = '', open_guide: openGuide }) {
 
 /* ---------------- notes ---------------- */
 
-function updateNote({ note, title, body, append }) {
-  const KEY = 'toolbox_notes_v1';
-  let notes = [];
-  try { notes = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch { /* empty */ }
-  const key = lower(note);
-  const match = notes.find(n => lower(n.id) === key) || notes.find(n => lower(n.title) === key) || notes.find(n => lower(n.title).includes(key));
-  if (!match) return { status: 'error', message: `No note matches "${note}".` };
-  if (title) match.title = String(title).trim();
-  if (typeof body === 'string') match.body = body;
-  if (append) match.body = `${match.body || ''}${match.body ? '\n\n' : ''}${append}`;
-  match.updatedAt = Date.now();
-  try { localStorage.setItem(KEY, JSON.stringify(notes)); } catch { /* storage full */ }
-  window.dispatchEvent(new CustomEvent('toolbox:notes-changed', { detail: { id: match.id } }));
-  return { status: 'success', renderer: 'note', type: 'note', noteId: match.id, title: match.title, body: match.body, folder: match.folder, message: `Updated note "${match.title}".` };
-}
-
 /* ---------------- illustration ---------------- */
 
 export function sanitizeSvg(svg) {
@@ -942,6 +927,10 @@ async function inputFiles(ctx, tool, wanted) {
   const { recent } = await import('../recent.js');
   const accepts = new Set(tool.accepts || []);
   const fits = (it) => !accepts.size || accepts.has(it.kind);
+  if (ctx?.workItems) {
+    if (ctx.workItems.some(item => !fits(item))) throw new Error(`${tool.name} cannot use this kind of file.`);
+    return ctx.workItems.map(item => ({ name: item.name, data: item.blob, type: item.blob.type, kind: item.kind }));
+  }
   const toBytes = (b64) => Uint8Array.from(atob(String(b64).replace(/^data:[^,]*,/, '')), c => c.charCodeAt(0));
   const out = [];
   const cf = ctx?.currentFile;
@@ -994,7 +983,7 @@ async function fileResult(tool, res, ctx) {
   return result;
 }
 
-async function runTool({ tool_id: id, input = '', options = {} }, ctx = {}) {
+export async function runTool({ tool_id: id, input = '', options = {} }, ctx = {}) {
   // Models occasionally pass the discovery function name instead of a result id.
   // Recover in place so a single malformed call cannot derail a whole task.
   if (id === 'find_toolbox_tools') return input || options?.query ? findTools(input || options.query) : { status: 'success', message: 'find_toolbox_tools is a discovery function, not a Toolbox tool id. Call search_places_nearby for nearby businesses, get_directions for routes, or call find_toolbox_tools with the task as query to get a real id.' };
@@ -1021,11 +1010,11 @@ async function runTool({ tool_id: id, input = '', options = {} }, ctx = {}) {
       if (files.length < (d.minFiles || 1)) {
         return { status: 'needs_file', message: `${tool.name} needs ${d.minFiles > 1 ? `${d.minFiles} files` : 'a file'} (${(tool.accepts || []).join(', ') || 'any'}). Ask the person to attach ${d.minFiles > 1 ? 'them' : 'one'}, or make one with another tool first.` };
       }
-      const res = await instance.runHeadless(files, options || {});
+      const res = await instance.runHeadless(files, options || {}, { signal: ctx.actionContext?.signal, progress: ctx.onProgress });
       return fileResult(tool, res || {}, ctx);
     }
 
-    if (instance?.setArtifact && instance?.getArtifact) {
+    if (!ctx.headlessOnly && instance?.setArtifact && instance?.getArtifact) {
       const host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;visibility:hidden';
       document.body.appendChild(host);
@@ -1037,7 +1026,11 @@ async function runTool({ tool_id: id, input = '', options = {} }, ctx = {}) {
         if (out) return { status: 'success', renderer: 'transform', type: 'transform', operation: tool.name, output: out.text ?? JSON.stringify(out), resultText: out.text ?? JSON.stringify(out), message: `Ran ${tool.name}.` };
       } finally { try { instance.destroy?.(); } catch { /* ignore */ } host.remove(); }
     }
-  } catch (e) { /* fall through to opening the tool */ console.warn('Headless run failed', e); }
+  } catch (e) {
+    if (ctx.headlessOnly) return { status: 'error', success: false, message: e.message };
+    console.warn('Headless run failed', e);
+  }
+  if (ctx.headlessOnly) return { status: 'error', success: false, message: `${tool.name} needs its interface. Use the open action instead.` };
   if (typeof window !== 'undefined' && window.location) {
     window.location.hash = `#${tool.id}`;
   }
@@ -1293,6 +1286,7 @@ EXTRA_TOOL_DECLARATIONS.push({
 export const EXTRA_TOOL_NAMES = new Set(EXTRA_TOOL_DECLARATIONS.map(d => d.name));
 
 export async function executeExtraTool(name, args = {}, ctx = {}) {
+  if (name === 'update_note' || (name === 'mind' && ['remember', 'update', 'forget'].includes(args.action))) return executeWorkspaceTool(name, args, ctx.actionContext);
   if (STUDY_TOOL_NAMES.has(name)) return executeStudyTool(name, args);
   switch (name) {
     case 'toolbox_help': return toolboxHelp(args.topic || '');
@@ -1302,21 +1296,11 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
       if (action === 'list') { const c = compiledMind(); return { status: 'success', snapshot: c.global, rooms: Object.values(c.rooms).map(r => ({ id: r.id, summary: r.summary, count: r.entityIds.length })), openHash: '#mind' }; }
       if (action === 'search' || action === 'recall') return { status: 'success', entities: recallMind(query, 8), openHash: '#mind' };
       if (action === 'source') return { status: 'success', source: readMind().sources.find(s => s.id === args.sourceId) || null, openHash: '#mind' };
-      if (action === 'remember' || action === 'update') {
-        if (!args.name && !args.entityId) throw new Error('Name the durable fact or entity.');
-        if (/\b(password|passcode|pin|cvv|card number|account number|bvn|nin)\b|\b\d{10,19}\b/i.test(`${args.name || ''} ${content || ''}`)) throw new Error('Sensitive secrets cannot be stored in Mind.');
-        const previous = args.entityId ? readMind().entities.find(e => e.id === args.entityId) : null;
-        if (args.entityId && !previous) throw new Error('Mind entity not found.');
-        if (!String(args.name || previous?.name || '').trim()) throw new Error('Name the durable fact or entity.');
-        const filed = fileInMind({ entityId: args.entityId, name: args.name || previous?.name, kind: args.type || previous?.type, content, properties: args.properties, favorite: args.favorite, room: args.room, memoryType: args.memoryType || previous?.memoryType || 'learned', confidence: args.confidence, importance: args.importance, source: { kind: 'assistant', ref: args.sourceRef || '' } });
-        return { status: 'success', entity: filed.entity, filedIn: filed.rooms, createdRoom: filed.createdRoom, couldAdd: filed.couldAdd, message: filed.message, openHash: '#mind' };
-      }
       if (action === 'relate' || action === 'suggest_relation') {
         const from = args.entityId || fileId, to = args.otherEntityId || otherFileId;
         const edge = addMindSuggestion(from, to, args.relation || 'related', args.reason || 'Suggested by Assistant');
         return { status: 'success', relationship: edge, reviewRequired: true, openHash: '#mind' };
       }
-      if (action === 'forget') return { status: 'success', forgotten: forgetMindEntity(args.entityId), openHash: '#mind' };
       if (action === 'supersede') return { status: 'success', memory: supersedeMindEntity(args.entityId, args.otherEntityId || null), openHash: '#mind' };
       if (action === 'connect_files') { const suggestion = addMindSuggestion(fileId, otherFileId, 'related', 'Suggested by Assistant'); return { status: 'success', suggestion, reviewRequired: true, openHash: '#mind' }; }
       const kind = ({ create_room: 'room', create_desk: 'desk', create_file: 'file' })[action];
@@ -1340,7 +1324,6 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
     case 'vehicle_controls': return vehicleControlsTool(args);
     case 'vehicle_part': return vehiclePartTool(args);
     case 'car_injury': return carInjuryTool(args);
-    case 'update_note': return updateNote(args);
     case 'draw_illustration': {
       const svg = sanitizeSvg(args.svg);
       return { status: 'success', renderer: 'svg-illustration', type: 'svg-illustration', title: args.title || 'Illustration', caption: args.caption || '', svg, message: 'Illustration shown to the user.' };

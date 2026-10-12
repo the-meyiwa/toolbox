@@ -17,6 +17,14 @@ const QURAN_API = 'https://api.quran.com/api/v4';
 let quranTranslations = null, quranReciters = null;
 
 export const TOOL_SETTINGS = {
+  'code-playground': {
+    title: 'Code Playground', hint: 'Where your workspaces are saved',
+    groups: [{ title: 'Workspace', fields: [
+      { key: 'workspaceStorage', label: 'Workspace save location', type: 'segmented', default: 'offline',
+        help: 'Offline keeps work on this device. Online also saves workspace snapshots to your account; local recovery remains available.',
+        options: [opt('offline', 'Offline'), opt('online', 'Online')] },
+    ] }],
+  },
   study: {
     title: 'Study',
     hint: 'Where Study opens, quiz length and feedback',

@@ -68,7 +68,17 @@ export function coerce(value) {
   return n;
 }
 
+export function convertCsv(text) {
+  const delimiter = detectDelimiter(text);
+  const rows = parseCSV(text, delimiter);
+  if (rows.length < 2) throw new Error('A header row and at least one row of data are needed.');
+  const headers = rows[0].map((h, i) => h.trim() || `column${i + 1}`);
+  const objects = rows.slice(1).map(row => Object.fromEntries(headers.map((header, i) => [header, coerce(row[i] ?? '')])));
+  return { delimiter, headers, objects, text: JSON.stringify(objects, null, 2) };
+}
 export default {
+  describe() { return { kind:'text', modes:[{id:'convert',label:'Convert CSV to JSON',needsInput:true,options:[]}] }; },
+  async runHeadless(input) { const result = convertCsv(String(input || '')); return { text:result.text, kind:'json' }; },
   render(container) {
     container.innerHTML = `
       <div class="tool-section">
@@ -98,26 +108,14 @@ export default {
         return;
       }
 
-      const delimiter = detectDelimiter(text);
-      const rows = parseCSV(text, delimiter);
-
-      if (rows.length < 2) {
+      let converted;
+      try { converted = convertCsv(text); } catch (error) {
         result.textContent = '';
-        status.textContent = 'A header row and at least one row of data are needed.';
+        status.textContent = error.message;
         return;
       }
-
-      const headers = rows[0].map((h, i) => h.trim() || `column${i + 1}`);
-      const objects = rows.slice(1).map((row) => {
-        const obj = {};
-        headers.forEach((header, i) => {
-          const raw = row[i] ?? '';
-          obj[header] = coerce(raw);
-        });
-        return obj;
-      });
-
-      result.textContent = JSON.stringify(objects, null, 2);
+      const { delimiter, headers, objects } = converted;
+      result.textContent = converted.text;
 
       const named = { ',': 'comma', ';': 'semicolon', '\t': 'tab' }[delimiter];
       status.textContent = `${objects.length} row${objects.length === 1 ? '' : 's'} · `

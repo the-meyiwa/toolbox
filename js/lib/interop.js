@@ -58,27 +58,30 @@ export function targetsFor(kind, { exclude = null } = {}) {
 }
 
 /** Open a work item in a tool. */
-export function openIn(toolId, item) {
+export async function openIn(toolId, item) {
+  const [{ actions }, { previewReference }] = await Promise.all([import('./actions/workspace.js'), import('./actions/resources.js')]);
+  await import('./actions/catalog.js');
+  const source = item.resourceRef || await previewReference(item);
+  const result = await actions.execute('toolbox.receive', { tool_id: toolId, source });
+  if (!result.success) throw new Error(result.message || 'The tool could not accept this work.');
+  return result;
+}
+
+export async function transferIntoTool(toolId, item) {
   const tool = BY_ID.get(toolId);
-  if (!tool || !item) return false;
-  handOff({ kind: item.kind, name: item.name, text: item.text, blob: item.blob, content: item.blob || item.text, from: item.from || 'interop' });
+  if (!tool || tool.hidden || !item || !(tool.accepts || []).includes(item.kind)) throw new Error('This tool cannot accept that work here.');
+  const { transferHandoff } = await import('./artifacts.js');
+  const accepted = transferHandoff(toolId, { ...item, content: item.blob || item.text, from: item.from || 'interop' });
+  if (window.location.hash === `#${toolId}`) window.dispatchEvent(new CustomEvent('toolbox:incomingwork', { detail: { toolId } }));
   window.location.hash = `#${toolId}`;
-  return true;
+  return accepted;
 }
 
 /** Save to Toolbox Files, in a folder per source tool. Returns the path. */
-export async function saveToFiles(item, { folder = null } = {}) {
-  const { fs } = await import('./filesystem.js');
-  const dir = folder || `/Toolbox/${item.from && BY_ID.get(item.from) ? BY_ID.get(item.from).name.replace(/[<>:"|?*/\\]/g, '-') : 'Outputs'}`;
-  try { await fs.mkdir('/Toolbox'); } catch { /* exists */ }
-  try { await fs.mkdir(dir); } catch { /* exists */ }
-  let name = item.name || `untitled.${kindExt(item.kind)}`;
-  const taken = async (n) => { try { await fs.stat(`${dir}/${n}`); return true; } catch { return false; } };
-  for (let i = 2; await taken(name) && i < 100; i++) name = (item.name || 'untitled').replace(/(\.[^.]+)?$/, ` (${i})$1`);
-  const path = `${dir}/${name}`;
-  if (item.text != null && !item.blob) await fs.writeFile(path, item.text, { mimeType: kindMime(item.kind) });
-  else await fs.writeFile(path, item.blob, { encoding: 'blob', mimeType: item.blob.type || kindMime(item.kind) });
-  return path;
+export async function saveToFiles(item, { folder = null, storage } = {}) {
+  const { chooseFileSave } = await import('./file-save.js');
+  const saved = await chooseFileSave(item, item.name || `untitled.${kindExt(item.kind)}`, { folder, storage });
+  return saved?.path || null;
 }
 
 /** Hand the item to the Assistant, with an optional question. */
@@ -132,22 +135,34 @@ export function actionsFor(item, { exclude = null, download = null, notify = () 
   const targets = targetsFor(item.kind, { exclude }).slice(0, 8);
   if (targets.length) {
     out.push({ heading: 'Do more' });
-    for (const t of targets) out.push({ label: actionLabel(t), icon: t.icon, action: () => openIn(t.id, item) });
+    out.push(...toolActionItems(item.kind, { exclude, open: id => openIn(id,item) }));
     out.push({ separator: true });
   }
   // The workspace: the tool beside this one, or open one there.
-  const side = typeof document !== 'undefined' && document.body.classList.contains('has-beside')
+  const side = typeof document !== 'undefined' && window.innerWidth > 768 && document.body.classList.contains('has-beside')
     ? document.querySelector('.beside')?.querySelector('.beside-name')?.textContent : null;
   const sideTool = side ? [...BY_ID.values()].find((t) => t.name === side) : null;
   if (sideTool && sideTool.id !== exclude && (sideTool.accepts || []).includes(item.kind)) {
     out.push({ label: `Send to ${sideTool.name} (beside)`, action: async () => (await import('./workspace.js')).sendBeside(item) });
-  } else if (targets[0]) {
+  } else if (targets[0] && (typeof window === 'undefined' || window.innerWidth > 768)) {
     out.push({ label: `Open beside in ${targets[0].name}`, action: async () => (await import('./workspace.js')).openBeside(targets[0].id, item) });
   }
-  out.push({ label: 'Save to Files', action: async () => { try { notify(`Saved to ${await saveToFiles(item)}`); } catch (e) { notify(`Could not save: ${e.message}`, 'error'); } } });
+  out.push({ label: 'Save to Files', action: async () => { const path=await saveToFiles(item); if(path) notify(`Saved to ${path}`); } });
   if (download) out.push({ label: 'Download', action: download });
   out.push({ label: 'Ask Assistant about this', action: () => askAssistant(item) });
   return out;
+}
+
+export function toolActionItems(kind, { exclude = null, open = id => {}, preferred = [] } = {}) {
+  const seen = new Set();
+  const targets = [...preferred.map(id=>BY_ID.get(id)).filter(t=>t&&!t.hidden), ...targetsFor(kind,{exclude})].filter(t=>t.id!==exclude&&!seen.has(t.id)&&seen.add(t.id));
+  const rows = targets.slice(0,4).map(t=>({label:actionLabel(t),icon:t.icon,action:()=>open(t.id)}));
+  if(targets.length>4)rows.push({label:'More actions…',action:async()=>{
+    const {pickTool}=await import('./tool-picker.js');
+    const chosen=await pickTool({title:'Use this work',message:'Choose a tool',tools:targets});
+    if(chosen)return open(chosen);
+  }});
+  return rows;
 }
 
 /** An "Open in…" button that opens the same actions as a dropdown. */

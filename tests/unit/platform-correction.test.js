@@ -24,6 +24,10 @@ import {
 import { executeAssistantTool, ASSISTANT_TOOL_DECLARATIONS } from '../../js/lib/assistant-tools.js';
 import { parseWebPage } from '../../js/lib/web-scraper-engine.js';
 
+// Shared write actions require a durable receipt store as well as the filesystem.
+const actionStorage = new Map();
+globalThis.localStorage ??= { getItem:key=>actionStorage.get(key)||null, setItem:(key,value)=>actionStorage.set(key,String(value)), removeItem:key=>actionStorage.delete(key), key:index=>[...actionStorage.keys()][index], get length(){return actionStorage.size;} };
+
 // ============================================================
 // 1. REAL FILESYSTEM & DIRECTORY NAVIGATION
 // ============================================================

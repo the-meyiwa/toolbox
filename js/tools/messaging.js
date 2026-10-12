@@ -23,6 +23,7 @@ import { list as listOfflineFiles, get as getOfflineFile } from '../lib/artifact
 import { NotificationEngine } from '../lib/notifications.js';
 import { icon } from '../lib/icons.js';
 import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
+import { getFileTypeIcon } from '../lib/file-icons.js';
 import { openContextMenu } from '../lib/context-menu.js';
 import { tbConfirm } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
@@ -163,7 +164,7 @@ export default {
       if (m.kind === 'file') {
         const pl = m.payload || {};
         body = `<a class="msx-file" href="#" data-file="${esc(m.id)}"${pl.packed ? ` data-packed="1" data-name="${esc(pl.name)}" data-type="${esc(pl.type || '')}"` : ''} ${fileAttrs({ key: `msg:${m.id}`, name: pl.name || m.body || 'file', type: pl.type || '', size: pl.size || 0, url: pl.url, packed: !!pl.packed, from: 'messaging', fromLabel: 'Messages', date: m.created_at })}>
-          <span class="msx-file-icon">${icon('file')}</span><span><strong>${esc(pl.name)}</strong><small>${fileSize(pl.size || 0)}${onlyHere ? ' · on this device' : ''}</small></span>${icon('download')}</a>`;
+          <span class="msx-file-icon">${getFileTypeIcon(pl.name || m.body || 'file', pl.type || '', 24)}</span><span><strong>${esc(pl.name || m.body || 'file')}</strong><small>${fileSize(pl.size || 0)}${onlyHere ? ' · on this device' : ''}</small></span>${icon('download')}</a>`;
       } else if (m.kind === 'poll') body = pollHtml(m);
       else if (m.kind === 'participant_request') body = requestHtml(m);
       else {
