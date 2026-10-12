@@ -83,7 +83,7 @@ try {
     await evaluate('document.querySelector(".music-dock-seek input").value="42";document.querySelector(".music-dock-seek input").dispatchEvent(new Event("change"))');await waitFor('document.querySelector("#result").textContent==="Seeked to 42 seconds"');
     await evaluate('document.querySelector("[aria-label=Title]").focus()');await pause(8300);
     assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),true,'eight seconds idle hides controls');
-    assert.ok(await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().width')>=titleWidth-1);
+    await waitFor('document.querySelector(".music-dock-info").getBoundingClientRect().width>='+String(titleWidth-1));
     await evaluate('(async()=>{const {setToolSetting}=await import("/js/lib/tool-settings.js");setToolSetting("music","playerPlacement","floating")})()');await pause(350);
     assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-header-player")'),false);assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),false);
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);

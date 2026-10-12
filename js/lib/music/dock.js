@@ -68,7 +68,7 @@ export function mountMusicDock(service) {
   new ResizeObserver(() => {
     document.body.style.setProperty('--music-floating-height', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
   }).observe(dock);
-  let controlsTimer = 0;
+  let controlsTimer = 0, controlsFade = null;
   const controlsIdle = () => {
     clearTimeout(controlsTimer);
     if (!bar.classList.contains('is-header-player') || !bar.classList.contains('has-controls')) return;
@@ -79,11 +79,16 @@ export function mountMusicDock(service) {
     }, 8000);
   };
   const setControls = shown => {
+    const entering = shown && !bar.classList.contains('has-controls');
     clearTimeout(controlsTimer);
+    controlsFade?.cancel(); controlsFade = null;
     bar.classList.toggle('has-controls', shown);
     controls.inert = !shown;
     reveal.hidden = shown || !bar.classList.contains('is-header-player');
     reveal.setAttribute('aria-expanded', String(shown));
+    if (entering && bar.classList.contains('is-header-player') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      controlsFade = controls.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' });
+    }
     if (shown) controlsIdle();
   };
   reveal.addEventListener('click', () => { info.focus({ preventScroll: true }); setControls(true); });
@@ -91,9 +96,11 @@ export function mountMusicDock(service) {
   bar.addEventListener('focusout', controlsIdle);
   const seekArea = bar.querySelector('.music-dock-seek');
   const seek = seekArea.querySelector('input');
-  let seekTimer = 0, scrubbing = false, seekBefore = 0, seekRevision = 0;
+  let seekTimer = 0, scrubbing = false, seekBefore = 0, seekRevision = 0, scrubPointer = null;
   const collapseSeek = () => {
     clearTimeout(seekTimer); seekTimer = 0; scrubbing = false;
+    const pointer = scrubPointer; scrubPointer = null;
+    if (pointer != null && seek.hasPointerCapture?.(pointer)) seek.releasePointerCapture(pointer);
     bar.classList.remove('is-seeking'); seekArea.inert = true; seek.tabIndex = -1;
     if (bar.classList.contains('is-header-player')) info.setAttribute('aria-expanded', 'false'); else info.removeAttribute('aria-expanded');
   };
@@ -106,10 +113,32 @@ export function mountMusicDock(service) {
   document.addEventListener('pointerdown', event => { if (!bar.contains(event.target)) collapseSeek(); });
   bar.addEventListener('pointermove', seekIdle);
   bar.addEventListener('keydown', event => { if (event.key === 'Escape' && bar.classList.contains('is-seeking')) { event.preventDefault(); collapseSeek(); info.focus(); } else seekIdle(); });
-  seek.addEventListener('pointerdown', () => { seekBefore = last?.position || 0; scrubbing = true; clearTimeout(seekTimer); });
   const endScrub = () => { scrubbing = false; seekIdle(); };
-  seek.addEventListener('pointerup', endScrub);
-  seek.addEventListener('pointercancel', endScrub);
+  const scrubAt = event => {
+    const r = bar.getBoundingClientRect();
+    seek.value = String(Math.max(0, Math.min(1, (event.clientX - r.left) / r.width)) * (last.duration / 1000));
+    seek.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  seek.addEventListener('pointerdown', event => {
+    if (event.button || scrubPointer != null || !last?.duration || seekArea.inert) return;
+    event.preventDefault(); seek.focus({ preventScroll: true });
+    seekBefore = last.position; scrubbing = true; scrubPointer = event.pointerId; clearTimeout(seekTimer);
+    seek.setPointerCapture?.(event.pointerId); scrubAt(event);
+  });
+  seek.addEventListener('pointermove', event => { if (event.pointerId === scrubPointer) scrubAt(event); });
+  seek.addEventListener('pointerup', event => {
+    if (event.pointerId !== scrubPointer) return;
+    scrubAt(event); scrubPointer = null;
+    seek.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  const cancelScrub = event => {
+    if (event.pointerId !== scrubPointer) return;
+    scrubPointer = null; scrubbing = false;
+    if (last) paint({ ...last, position: seekBefore });
+    seekIdle();
+  };
+  seek.addEventListener('pointercancel', cancelScrub);
+  seek.addEventListener('lostpointercapture', cancelScrub);
   seek.addEventListener('input', () => {
     if (!last?.duration) return;
     if (!scrubbing) seekBefore = last.position;
@@ -120,7 +149,7 @@ export function mountMusicDock(service) {
     const revision = ++seekRevision, itemId = last.item?.id, title = last.item?.title, provider = last.provider, before = seekBefore;
     try { await service.control('seek', Number(seek.value)); }
     catch (error) { if (revision === seekRevision && last?.item?.id === itemId && last?.item?.title === title && last?.provider === provider) { paint({ ...last, position: before }); bar.querySelector('[data-sub]').textContent = error.message; } }
-    finally { endScrub(); }
+    finally { if (revision === seekRevision && scrubPointer == null) endScrub(); }
   });
   service.setDockHost(() => { video.hidden = false; dock.hidden = false; return video; });
 
@@ -295,14 +324,15 @@ export function mountMusicDock(service) {
 
   window.addEventListener('toolbox:themechange', () => { const url = artwork; artwork = null; void paintArtwork(url); });
   let last = null, artwork = null, artworkRevision = 0, artworkColors = [[128,128,128]];
+  let titleShade = null, shadeCandidate = null, shadeSince = 0;
   // Sample the rotating conic field at the title. Unplayed glyphs retain the
   // theme's text color; played glyphs follow the moving artwork's luminance.
   const shadeTitle = () => {
     if (bar.hidden || document.hidden) return;
-    if (!last?.duration) { bar.style.setProperty('--music-title-fill', '0%'); return; }
+    if (!last?.duration) { bar.querySelector('[data-title]').style.setProperty('--music-title-fill', '0%'); return; }
     const title = bar.querySelector('[data-title]'), r = bar.getBoundingClientRect(), t = title.getBoundingClientRect();
     const fill = Math.max(0, Math.min(1, last.position / last.duration)) * r.width;
-    bar.style.setProperty('--music-title-fill', `${Math.max(0,Math.min(100,(r.left + fill - t.left) / Math.max(1,t.width) * 100))}%`);
+    title.style.setProperty('--music-title-fill', `${Math.max(0,Math.min(100,(r.left + fill - t.left) / Math.max(1,t.width) * 100))}%`);
     const time = bar.querySelector('.music-dock-progress b').getAnimations()[0]?.currentTime || 0;
     const phase = (time % 12000) / 12000, wobble = 1 - Math.abs(phase * 2 - 1);
     const x = Math.min(t.left + t.width / 2 - r.left, fill) - fill / 2 - 21 * wobble;
@@ -311,7 +341,16 @@ export function mountMusicDock(service) {
     const stops = [0,1,2,0,2,1,0], left = artworkColors[stops[Math.floor(angle)] % artworkColors.length], right = artworkColors[stops[Math.floor(angle)+1] % artworkColors.length];
     const surface = getComputedStyle(bar).backgroundColor.match(/[\d.]+/g)?.slice(0,3).map(Number) || [128,128,128];
     const rgb = left.map((v,i) => (v + (right[i]-v)*(angle % 1))*.9 + surface[i]*.1);
-    bar.style.setProperty('--music-played-text', paletteText([rgb]).color);
+    const shade = paletteText([rgb]).color;
+    if (shade === titleShade) { shadeCandidate = null; return; }
+    // Ignore brief threshold crossings while the artwork moves. CSS eases the
+    // accepted shade instead of switching the gradient's ink in one frame.
+    if (titleShade != null && last.playing) {
+      if (shadeCandidate !== shade) { shadeCandidate = shade; shadeSince = performance.now(); return; }
+      if (performance.now() - shadeSince < 400) return;
+    }
+    titleShade = shade; shadeCandidate = null;
+    title.style.setProperty('--music-played-text', shade);
   };
   let shadeTimer = 0;
   const paintArtwork = async url => {
