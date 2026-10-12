@@ -26,8 +26,13 @@ export const recentSearches=()=>enabled()?read().searches.slice():[];
 export function dismissSuggestion(id) { const p=read(); p.dismissed=[...new Set([...p.dismissed,id])].slice(-100); write(p); }
 export function clearLearning() { try{localStorage.removeItem(key());}catch{} window.dispatchEvent(new CustomEvent('toolbox:usagechange')); }
 export const suggestionReason=id=>usageScore(id)>0?'Suggested from your use on this device':'';
-export function suggestedTools(tools, limit=3) { return [...tools].filter(t=>!t.hidden&&t.id!=='assistant'&&usageScore(t.id)>0).sort((a,b)=>usageScore(b.id)-usageScore(a.id)).slice(0,limit); }
-export function rankForUser(results) { const scores=new Map(results.map(r=>[r.tool.id,Math.min(2,usageScore(r.tool.id)/20)]));return [...results].sort((a,b)=>(b.score+scores.get(b.tool.id))-(a.score+scores.get(a.tool.id))||a.tool.name.localeCompare(b.tool.name)); }
+function scoreSnapshot() {
+  if (!enabled()) return () => 0;
+  const profile = read(), dismissed = new Set(profile.dismissed), now = Date.now();
+  return id => dismissed.has(id) ? 0 : decayedScore(profile.tools[id], now);
+}
+export function suggestedTools(tools, limit=3) { const score=scoreSnapshot(); return [...tools].filter(t=>!t.hidden&&t.id!=='assistant'&&score(t.id)>0).sort((a,b)=>score(b.id)-score(a.id)).slice(0,limit); }
+export function rankForUser(results) { const score=scoreSnapshot(), scores=new Map(results.map(r=>[r.tool.id,Math.min(2,score(r.tool.id)/20)]));return [...results].sort((a,b)=>(b.score+scores.get(b.tool.id))-(a.score+scores.get(a.tool.id))||a.tool.name.localeCompare(b.tool.name)); }
 export function installPlaceholderLearning(root=document) {
   const originals=new WeakMap();
   const restore=()=>{for(const el of root.querySelectorAll('textarea'))if(originals.has(el))el.placeholder=originals.get(el);};

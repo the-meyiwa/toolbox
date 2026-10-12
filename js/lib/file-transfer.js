@@ -1,6 +1,7 @@
 // One transfer state follows a file across rerenders and file surfaces.
 const transfers = new Map();
 let observer;
+let paintFrame = null;
 const painted = new WeakMap();
 const bytesLabel = bytes => { const units = ['B', 'KB', 'MB', 'GB']; let value = bytes, unit = 0; while (value >= 1024 && unit < 3) { value /= 1024; unit++; } return `${unit ? value.toFixed(1) : value} ${units[unit]}`; };
 const notify = () => globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:filetransfers'));
@@ -18,24 +19,44 @@ export function ringMarkup(t) {
 function paint() {
   if (typeof document === 'undefined') return;
   document.querySelectorAll('[data-transfer-id]').forEach(el => { if (!transfers.has(el.dataset.transferId)) el.remove(); });
+  const surfaces = [...document.querySelectorAll('[data-path], [data-tb-file], [data-transfer-key]')];
   for (const t of transfers.values()) {
-    const roots = [...document.querySelectorAll('[data-path], [data-tb-file], [data-transfer-key]')].filter(el => (t.path && el.dataset.path === t.path) || (t.sourcePath && el.dataset.path === t.sourcePath) || (t.refId && el.dataset.tbFile === t.refId) || (t.key && el.dataset.transferKey === t.key));
+    const roots = surfaces.filter(el => (t.path && el.dataset.path === t.path) || (t.sourcePath && el.dataset.path === t.sourcePath) || (t.refId && el.dataset.tbFile === t.refId) || (t.key && el.dataset.transferKey === t.key));
+    const hosts = new Set();
     for (const root of roots) {
       const host = root.querySelector('.sv-grid-transfer, .sv-item-icon, .msx-file-icon, .ml-att-icon, .ast-file-icon, .ast-file-thumb') || root;
+      if (hosts.has(host)) continue;
+      hosts.add(host);
       host.classList.add('tb-transfer-host');
       const old = host.querySelector(`[data-transfer-id="${t.id}"]`);
       const markup = ringMarkup(t);
       if (old && painted.get(old) === markup) continue;
-      if (old) old.outerHTML = markup; else host.insertAdjacentHTML('beforeend', markup);
-      painted.set(host.querySelector(`[data-transfer-id="${t.id}"]`), markup);
+      if (old) {
+        // Preserve the progress node and its indeterminate animation between chunks.
+        const template = document.createElement('template'); template.innerHTML = markup;
+        const next = template.content.firstElementChild;
+        for (const name of ['data-state', 'data-indeterminate', 'aria-label', 'aria-valuenow', 'title']) {
+          if (next.hasAttribute(name)) old.setAttribute(name, next.getAttribute(name)); else old.removeAttribute(name);
+        }
+        old.querySelector('.tb-transfer-value').setAttribute('stroke-dasharray', next.querySelector('.tb-transfer-value').getAttribute('stroke-dasharray'));
+        const mark = old.querySelector('.tb-transfer-mark'), text = next.querySelector('.tb-transfer-mark').textContent;
+        if (mark.textContent !== text) mark.textContent = text;
+      } else host.insertAdjacentHTML('beforeend', markup);
+      painted.set(old || host.querySelector(`[data-transfer-id="${t.id}"]`), markup);
     }
   }
+}
+function schedulePaint() {
+  if (typeof document === 'undefined' || paintFrame !== null) return;
+  paintFrame = requestAnimationFrame(() => { paintFrame = null; paint(); });
 }
 export function beginTransfer({ path, sourcePath, refId, key, file, tone = 'local', label = 'Transferring', pending = false } = {}) {
   const t = { id: `transfer-${crypto.randomUUID()}`, path, sourcePath, refId, key, file, tone, label, pending, state: 'active', loaded: 0, total: 0 };
   transfers.set(t.id, t);
   if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined' && !observer) {
-    observer = new MutationObserver(() => paint());
+    observer = new MutationObserver(records => {
+      if (records.some(record => [...record.addedNodes].some(node => node.nodeType === 1 && !node.closest('.tb-transfer-ring') && (node.matches('[data-path], [data-tb-file], [data-transfer-key]') || node.querySelector('[data-path], [data-tb-file], [data-transfer-key]'))))) schedulePaint();
+    });
     observer.observe(document.body, { childList: true, subtree: true });
   }
   notify(); paint();
@@ -44,7 +65,7 @@ export function beginTransfer({ path, sourcePath, refId, key, file, tone = 'loca
     t.loaded = t.total = 1; notify(); paint();
     const timer = setTimeout(() => { transfers.delete(t.id); notify(); paint(); if (!transfers.size) { observer?.disconnect(); observer = null; } }, state === 'error' ? 8000 : 1200); timer.unref?.();
   };
-  return { update(loaded, total) { t.loaded = loaded; t.total = total; paint(); }, processing(label) { t.label = label || t.label; t.total = 0; paint(); }, complete() { finish('done'); }, fail() { finish('error'); }, state: t };
+  return { update(loaded, total) { t.loaded = loaded; t.total = total; schedulePaint(); }, processing(label) { t.label = label || t.label; t.total = 0; schedulePaint(); }, complete() { finish('done'); }, fail() { finish('error'); }, state: t };
 }
 export async function responseBlob(response, onProgress) {
   if (!response.ok) throw new Error(`Download failed (${response.status}).`);

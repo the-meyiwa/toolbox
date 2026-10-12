@@ -101,6 +101,8 @@ function countUp(el, to) {
 
 export default {
   render(container) {
+    this.dead = false;
+    this.mountId = (this.mountId || 0) + 1;
     this.root = container;
     if (!isOwner()) {
       container.innerHTML = `<div class="adm-empty"><h2>Toolbox Admin is only for the owner</h2></div>`;
@@ -157,6 +159,7 @@ export default {
     window.removeEventListener('resize', this.onResize);
     clearTimeout(this.searchTimer);
     this.dead = true;
+    this.mountId++;
   },
 
   placePill(instant = false) {
@@ -180,18 +183,20 @@ export default {
 
   /** Switches section: the old one lifts away, the new one settles in from the side it lies on. */
   async show(tab, { first = false } = {}) {
+    const mountId = this.mountId, showId = this.showId = (this.showId || 0) + 1;
     const from = TABS.findIndex(t => t[0] === this.tab), to = TABS.findIndex(t => t[0] === tab);
     this.tab = tab;
     this.el.querySelectorAll('.adm-tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
     this.placePill();
     const dir = first ? 0 : Math.sign(to - from);
     const paint = (html) => {
-      if (this.dead || this.tab !== tab) return;
+      if (this.dead || this.mountId !== mountId || this.showId !== showId || this.tab !== tab) return;
       this.panel.innerHTML = html;
       if (!reduced()) this.panel.animate([{ opacity: 0, transform: `translateX(${dir * 14}px)` }, { opacity: 1, transform: 'none' }], { duration: 340, easing: GLIDE, tempo: false });
     };
     if (!first && !reduced()) {
       await this.panel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-dir * 10}px)` }], { duration: 170, easing: 'ease-in', fill: 'forwards', tempo: false }).finished.catch(() => {});
+      if (this.dead || this.mountId !== mountId || this.showId !== showId) return;
       this.panel.getAnimations().forEach(a => a.cancel());
     }
     if (tab === 'trusted') return this.trustedUsers(paint);
@@ -203,12 +208,15 @@ export default {
   },
 
   async trustedUsers(paint) {
+    const mountId = this.mountId, showId = this.showId;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
     paint(this.skeleton());
     try {
       const [users,settings]=await Promise.all([adminRpc('admin_list_trusted_users'),adminRpc('my_assistant_access')]);
+      if (!current()) return;
       this.setNote(null);
       paint('<section class="adm-card"><h3>Trusted Users</h3><p class="adm-muted">All product perks and private tools, with unlimited daily Assistant access. Toolbox Admin stays yours.</p><form class="adm-grant" data-form="trusted"><input name="who" required placeholder="Email or @username" aria-label="Trusted user email or username"><button class="adm-btn" type="submit">Add trusted user</button></form><ul class="adm-chips">'+users.map(u=>'<li class="adm-chip"><span>'+esc(u.username?'@'+u.username:u.email)+'</span><button class="adm-chip-x" type="button" data-act="untrust" data-user="'+esc(u.user_id)+'" aria-label="Remove '+esc(u.email)+' from Trusted Users">'+ico(I.x,12)+'</button></li>').join('')+'</ul>'+(users.length?'':'<p class="adm-muted">No trusted users yet.</p>')+'</section>'+(usesAutomaticAssistant(getCurrentUser())?'':'<section class="adm-card"><h3>Assistant model</h3><p class="adm-muted">Only you can change the OpenAI model. All accounts share the $10 monthly ceiling. Provider daily limits are handled silently.</p><form class="adm-grant" data-form="assistant-model"><select name="model" aria-label="OpenAI model">'+['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'].map(m=>'<option '+(m===settings.model?'selected':'')+'>'+m+'</option>').join('')+'</select><button class="adm-btn" type="submit">Save model</button></form></section>'));
-    } catch(err) {this.setNote(err);paint('<section class="adm-card"><p>Trusted Users needs the database update: <code>supabase/assistant-provider-policy.sql</code>.</p></section>');}
+    } catch (err) { if (!current()) return;this.setNote(err);paint('<section class="adm-card"><p>Trusted Users needs the database update: <code>supabase/assistant-provider-policy.sql</code>.</p></section>');}
   },
   async setTrusted(form) {
     const button=form.querySelector('button');button.disabled=true;
@@ -231,9 +239,11 @@ export default {
 
   /* ---------- Overview ---------- */
   async overview(paint) {
+    const mountId = this.mountId, showId = this.showId;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
     paint(this.skeleton(6));
     let o;
-    try { o = await adminRpc('admin_overview'); this.setNote(null); } catch (err) { this.setNote(err); paint(this.privateSummary()); return; }
+    try { o = await adminRpc('admin_overview'); if (!current()) return; this.setNote(null); } catch (err) { if (!current()) return; this.setNote(err); paint(this.privateSummary()); return; }
     this.lastOverview = o;
     const totals = Object.entries(o.totals || {});
     const days = o.signups || [];
@@ -281,14 +291,20 @@ export default {
   },
 
   async loadUsers({ reset = false } = {}) {
+    const mountId = this.mountId, showId = this.showId;
+    if (!reset && this.users.loading) return;
+    const requestId = this.usersRequest = (this.usersRequest || 0) + 1;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId && this.usersRequest === requestId;
     const list = this.panel.querySelector('.adm-people');
     if (!list) return;
+    this.users.loading = true;
     const offset = reset ? 0 : this.users.rows.length;
     if (reset) list.innerHTML = this.skeleton(5);
     let rows;
-    try { rows = await adminRpc('admin_list_users', { p_query: this.users.q, p_limit: 40, p_offset: offset }); this.setNote(null); }
-    catch (err) { this.setNote(err); list.innerHTML = ''; return; }
+    try { rows = await adminRpc('admin_list_users', { p_query: this.users.q, p_limit: 40, p_offset: offset }); if (!current()) return; this.setNote(null); }
+    catch (err) { if (!current()) return; this.users.loading = false; this.setNote(err); list.innerHTML = ''; return; }
     if (this.dead || this.tab !== 'people') return;
+    this.users.loading = false;
     this.users.rows = reset ? rows : [...this.users.rows, ...rows];
     this.users.total = Number(rows[0]?.total ?? (reset ? 0 : this.users.total));
     if (reset) list.innerHTML = '';
@@ -325,9 +341,11 @@ export default {
 
   /* ---------- Contributions ---------- */
   async support(paint) {
+    const mountId = this.mountId, showId = this.showId;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
     paint(this.skeleton(5));
     let rows;
-    try { rows = await adminRpc('admin_list_contributions', { p_limit: 200 }); this.setNote(null); } catch (err) { this.setNote(err); paint(''); return; }
+    try { rows = await adminRpc('admin_list_contributions', { p_limit: 200 }); if (!current()) return; this.setNote(null); } catch (err) { if (!current()) return; this.setNote(err); paint(''); return; }
     if (!rows.length) { paint('<div class="adm-empty-card"><p>No contributions yet.</p></div>'); return; }
     paint(`<p class="adm-count adm-muted">${Number(rows[0].total).toLocaleString()} contribution${Number(rows[0].total) === 1 ? '' : 's'}</p>
       <ul class="adm-list adm-support" role="list">${rows.map(c => `
@@ -366,11 +384,13 @@ export default {
   },
 
   async loadBroadcasts() {
+    const mountId = this.mountId, showId = this.showId;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
     const list = this.panel.querySelector('.adm-broadcasts');
     if (!list) return;
     let rows;
-    try { rows = await adminRpc('admin_list_broadcasts', { p_limit: 30 }); this.setNote(null); }
-    catch (err) { this.setNote(err); list.innerHTML = '<li class="adm-muted adm-sent-empty">Newsletters need the latest supabase/admin.sql.</li>'; return; }
+    try { rows = await adminRpc('admin_list_broadcasts', { p_limit: 30 }); if (!current()) return; this.setNote(null); }
+    catch (err) { if (!current()) return; this.setNote(err); list.innerHTML = '<li class="adm-muted adm-sent-empty">Newsletters need the latest supabase/admin.sql.</li>'; return; }
     if (this.dead || this.tab !== 'newsletter') return;
     list.innerHTML = rows.length ? rows.map(b => this.broadcastRow(b)).join('') : '<li class="adm-muted adm-sent-empty">Nothing sent yet.</li>';
     arrive(list.children);
@@ -421,8 +441,10 @@ export default {
 
   /* ---------- Private tools ---------- */
   async privateTools(paint) {
+    const mountId = this.mountId, showId = this.showId;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
     let grants = null;
-    try { grants = await adminRpc('admin_list_grants'); this.setNote(null); } catch (err) { this.setNote(err); }
+    try { grants = await adminRpc('admin_list_grants'); if (!current()) return; this.setNote(null); } catch (err) { if (!current()) return; this.setNote(err); }
     const byTool = new Map();
     for (const g of grants || []) { if (!byTool.has(g.tool_id)) byTool.set(g.tool_id, []); byTool.get(g.tool_id).push(g); }
     paint(`<p class="adm-lead">Private tools are yours alone until you give someone access. They must already have a Toolbox account with a verified email.</p>

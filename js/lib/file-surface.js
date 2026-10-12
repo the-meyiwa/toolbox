@@ -380,8 +380,10 @@ const editable = (el) => !!el?.closest?.('input, textarea, select, [contentedita
 export function installFileSurface(root = document) {
   if (installed || typeof document === 'undefined') return;
   installed = true;
-  const addFileButtons = () => {
-    for (const el of root.querySelectorAll('.ml-att[data-tb-file], .msx-file[data-tb-file]')) {
+  const addFileButtons = (scope = root) => {
+    const selector = '.ml-att[data-tb-file], .msx-file[data-tb-file]';
+    const candidates = [...(scope.matches?.(selector) ? [scope] : []), ...scope.querySelectorAll(selector)];
+    for (const el of candidates) {
       if (el.nextElementSibling?.matches('[data-file-actions]')) continue;
       const ref = REG.get(el.dataset.tbFile); if (!ref) continue;
       const button = document.createElement('button');
@@ -393,7 +395,11 @@ export function installFileSurface(root = document) {
       el.before(group);group.append(el,button);
     }
   };
-  new MutationObserver(addFileButtons).observe(root === document ? document.body : root, { childList: true, subtree: true });
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) {
+      if (node.nodeType === 1 && !node.closest('.tb-transfer-ring, .tb-file-action-group')) addFileButtons(node);
+    }
+  }).observe(root === document ? document.body : root, { childList: true, subtree: true });
   addFileButtons();
   root.addEventListener('click', e => {
     const button = e.target.closest?.('[data-file-actions]'); if (!button) return;
@@ -418,7 +424,7 @@ export function installFileSurface(root = document) {
     select(el);
     // Start loading a remote body now, so a quick drag or preview finds it ready.
     const ref = REG.get(el.dataset.tbFile);
-    if (ref && !ref.blob && (ref.url || ref.load)) blobOf(ref).catch(() => {});
+    if (e.pointerType === 'mouse' && !e.target.closest('[data-file-actions]') && ref && !ref.blob && (ref.url || ref.load)) blobOf(ref).catch(() => {});
   }, true);
 
   root.addEventListener('dragstart', (e) => {
