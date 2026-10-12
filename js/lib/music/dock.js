@@ -5,6 +5,7 @@ import { readArtworkColors, paletteText } from './artwork-colors.js';
 
 import { esc, videoOn, setVideoOn } from './util.js';
 import { getToolSettings, onToolSettings } from '../tool-settings.js';
+import { openMenuFromButton } from '../context-menu.js';
 
 const ICON = {
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
@@ -41,7 +42,7 @@ export function mountMusicDock(service) {
       </div>
     </div>
     <div class="music-dock-bar" title="Drag to move">
-      <a class="music-dock-info" href="#music" title="Open Music (Ctrl+M)" draggable="false">
+      <a class="music-dock-info" href="#music" title="Open Music" aria-keyshortcuts="Control+m" draggable="false">
         <span class="music-dock-art" data-art></span>
         <span class="music-dock-text"><strong data-title></strong><small data-sub></small></span>
       </a>
@@ -51,6 +52,7 @@ export function mountMusicDock(service) {
         <button type="button" class="music-dock-btn" data-act="next" aria-label="Next">${icon('next')}</button>
         <button type="button" class="music-dock-btn music-dock-video-btn" data-act="video" aria-label="Turn video off" title="Video off: keep the music, hide the video">${icon('video')}</button>
         <button type="button" class="music-dock-btn" data-act="close" aria-label="Stop and close">${icon('close')}</button>
+        <button type="button" class="music-dock-btn music-dock-more" data-act="more" aria-label="Playback actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
       </div>
       <span class="music-dock-progress" aria-hidden="true"><i data-progress><b></b></i></span>
       <div class="music-dock-seek" inert><input type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek in song" tabindex="-1"></div>
@@ -334,6 +336,15 @@ export function mountMusicDock(service) {
     if (!btn) return;
     const act = btn.dataset.act;
     try {
+      if (act === 'more') {
+        openMenuFromButton(btn, { label: 'Playback actions', items: [
+          { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
+          { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
+          ...(last?.provider === 'youtube' ? [{ label: videoOn() ? 'Hide video' : 'Show video', action: () => bar.querySelector('[data-act="video"]').click() }] : []),
+          { label: 'Stop and close', action: () => bar.querySelector('[data-act="close"]').click() },
+        ] });
+        return;
+      }
       if (act === 'fullscreen') { await toggleFull(); return; }
       if (act === 'video') { if (isFull()) await toggleFull(); setVideoOn(!videoOn()); return; }
       if (act === 'close') {

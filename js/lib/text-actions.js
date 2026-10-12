@@ -1,4 +1,5 @@
 import { codeStrings } from './code-strings.js';
+import { NATIVE_EDITING } from './press-menu.js';
 import { openContextMenu, closeContextMenu } from './context-menu.js';
 import { EDITABLE_SELECTOR, isPrivateTextTarget, singleWord, TEXT_TONES, rewriteInstruction } from './text-action-policy.js';
 import { openTextPopup } from './text-popup.js';
@@ -281,6 +282,14 @@ export function installTextActions() {
   window.addEventListener('hashchange', dropBar);
   document.addEventListener('pointerdown', e => { pointerSelecting = !e.target.closest(MENUS); clearTimeout(timer); }, true);
   document.addEventListener('pointerup', e => { pointerSelecting = false; if (e.button !== 0 || e.target.closest(MENUS)) return; clearTimeout(timer); timer = setTimeout(() => openForSelection(e.target), 60); });
+  const cancelSelectionGesture = e => {
+    pointerSelecting = false; clearTimeout(timer);
+    // Native selection handles can cancel a pointer when the browser takes
+    // over an editor. Keep that editor's selectionchange path available.
+    if (!e.target.closest?.(NATIVE_EDITING)) touchedAt = -Infinity;
+  };
+  document.addEventListener('pointercancel', cancelSelectionGesture, true);
+  document.addEventListener('touchcancel', cancelSelectionGesture, true);
   document.addEventListener('keyup', e => {
     if (e.shiftKey && /Arrow|Home|End/.test(e.key)) { clearTimeout(timer); timer = setTimeout(() => openForSelection(document.activeElement), 140); }
   });

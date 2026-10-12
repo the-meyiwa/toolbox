@@ -90,6 +90,10 @@
   --control-sm: 32px;
   --control-md: 40px;
   --control-lg: 48px;
+  --control-touch: 44px;
+  --control-inset: var(--space-1);
+  --radius-nested: max(0px, calc(var(--radius-ui) - var(--control-inset)));
+  --app-height: 100dvh;
   --header-h: 60px;
   --content-max: 1120px;
   --tool-max: 960px;

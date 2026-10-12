@@ -16,15 +16,15 @@ export default {
     let favorites = JSON.parse(localStorage.getItem('toolbox_sfx_favs_v2') || '[]');
 
     container.innerHTML = `
-      <div class="tool-section" style="max-width:1200px; margin:0 auto;">
+      <div class="tool-section sfx" style="width:100%; min-width:0; max-width:1200px; margin:0 auto;">
         <!-- Top Controls Bar -->
         <div style="background:var(--white); border:1px solid var(--g200); border-radius:var(--radius-ui); padding:16px 20px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; box-shadow:0 1px 3px rgba(0,0,0,0.03);">
-          <div>
+          <div style="min-width:0; flex:1 1 220px;">
             <h2 style="margin:0 0 4px; font-size:1.15rem; font-weight:700;">Sound Effects & Audio Foley</h2>
             <div style="font-size:0.8rem; color:var(--g600);">Search and play millions of real audio clips online.</div>
           </div>
 
-          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <div class="tool-row" style="min-width:0; max-width:100%; gap:12px;">
             <!-- Volume Control -->
             <div style="display:flex; align-items:center; gap:6px;">
               <label class="calc-label" style="margin:0;">Vol:</label>
@@ -40,8 +40,8 @@ export default {
 
         <!-- Search & Filter Bar -->
         <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;">
-          <form id="sfx-search-form" style="display:flex; gap:10px;">
-            <input type="text" id="sfx-search" class="tool-input" placeholder="Search sounds, e.g. laser" style="flex:1; min-width:0; font-size:0.88rem; padding:8px 14px;">
+          <form id="sfx-search-form" class="tool-row">
+            <input type="text" id="sfx-search" class="tool-input" placeholder="Search sounds, e.g. laser" style="flex:1 1 180px; min-width:0; font-size:0.88rem; padding:8px 14px;">
             <button type="submit" class="btn btn-primary btn-sm">Search</button>
             <button type="button" class="btn btn-secondary btn-sm" id="sfx-fav-filter">Favorites (<span id="sfx-fav-count">0</span>)</button>
           </form>

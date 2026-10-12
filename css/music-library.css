@@ -1,6 +1,6 @@
 /* Music Theory Library (js/tools/music-theory-library.js) */
 .mtl-root { --mtl-accent: #4f46e5; --mtl-accent-soft: rgba(79, 70, 229, 0.1); --mtl-root: #e11d48; --mtl-on: #4f46e5; --mtl-key: #fff; --mtl-key-black: #1f2937; --mtl-staff: var(--text);
-  display: flex; flex-direction: column; gap: 14px; max-width: 1100px; margin: 0 auto; min-width: 0; }
+  display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 1100px; margin: 0 auto; min-width: 0; }
 .astc-music { --mtl-accent: #4f46e5; --mtl-accent-soft: rgba(79, 70, 229, 0.1); --mtl-root: #e11d48; --mtl-on: #4f46e5; --mtl-key: #fff; --mtl-key-black: #1f2937; --mtl-staff: var(--text); }
 :root[data-theme="dark"] .mtl-root, :root[data-theme="dark"] .astc-music { --mtl-accent: #a5b4fc; --mtl-accent-soft: rgba(165, 180, 252, 0.14); --mtl-root: #fb7185; --mtl-on: #818cf8; --mtl-key: #e5e7eb; --mtl-key-black: #111827; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mtl-root, :root:not([data-theme="light"]) .astc-music { --mtl-accent: #a5b4fc; --mtl-accent-soft: rgba(165, 180, 252, 0.14); --mtl-root: #fb7185; --mtl-on: #818cf8; --mtl-key: #e5e7eb; --mtl-key-black: #111827; } }
@@ -10,8 +10,8 @@
 .mtl-search svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; }
 .mtl-root .mtl-search input { flex: 1; width: auto; height: 40px; padding: 0; border-radius: 0; box-shadow: none; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; }
 .mtl-root .mtl-search:focus-within { border-color: var(--focus); }
-.mtl-level, .mtl-seg { display: inline-flex; padding: 3px; border-radius: var(--radius-control); background: var(--surface-2); border: 1px solid var(--line); }
-.mtl-level button, .mtl-seg button { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-transform: capitalize; }
+.mtl-level, .mtl-seg { display: inline-flex; padding: var(--control-inset); border-radius: var(--radius-control); background: var(--surface-2); border: 1px solid var(--line); }
+.mtl-level button, .mtl-seg button { min-height: 36px; padding: 0 14px; border: 0; border-radius: var(--radius-nested); background: transparent; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-transform: capitalize; }
 .mtl-level button[aria-pressed="true"], .mtl-seg button[aria-pressed="true"] { background: var(--ink); color: var(--text-inverse); }
 .mtl-tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .mtl-tabs::-webkit-scrollbar { display: none; }

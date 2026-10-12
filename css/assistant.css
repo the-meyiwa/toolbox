@@ -15,7 +15,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
    whole document instead of scrolling inside .ast-scroll. Pin the chain to
    the screen so the thread is the only scroller. */
 @media (max-width: 768px) {
-  body.in-tool:has(#viewport-content .ast) #app { height: 100dvh; min-height: 0; }
+  body.in-tool:has(#viewport-content .ast) #app { height: var(--app-height); min-height: 0; }
   body.in-tool:has(#viewport-content .ast) :is(#main, #tool-viewport, #viewport-content) { min-height: 0; }
   body.in-tool:has(#viewport-content .ast) #viewport-content { overflow: hidden; }
   body.in-tool:has(#viewport-content .ast) .viewport-header { margin-bottom: 0; }

@@ -36,6 +36,8 @@ try{
  await call('Emulation.setTouchEmulationEnabled',{enabled:true});
  await call('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
  await call('Page.navigate',{url:base+'/#json-formatter'});await pause(1700);
+ // A fresh isolated profile opens onboarding; close it through its visible control.
+ await evaluate(`document.querySelector('.qs-x')?.click()`);await pause(250);
  for(let attempt=0;attempt<100;attempt++){if(await evaluate(`!!document.querySelector('#viewport-content textarea')`))break;await pause(100);}
  await evaluate(`document.querySelector('#viewport-content textarea').value='{"mobile":true}';document.querySelector('#viewport-content textarea').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#viewport-content .btn-primary').click()`);
  await touch('.art-actions [data-act="open-in"]');await fits('.art-menu');

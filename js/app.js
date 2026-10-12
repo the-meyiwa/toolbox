@@ -6,6 +6,7 @@
    js/lib/search.js, so adding a tool never means editing the shell.
    ============================================================ */
 
+import { LONG_CONTENT_TOOL_IDS, BARE_TOOL_IDS, WIDE_TOOL_IDS, FILL_TOOL_IDS, toolScrollOwner } from './registry/layout.js';
 import './lib/tempo.js';   // one animation speed for the whole app (first, before anything animates)
 import {isUploadOnlyEntry} from './lib/tool-layout.js';
 import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool } from './registry/index.js';
@@ -27,6 +28,7 @@ import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
 import { installSquircleSelection } from './lib/squircle-selection.js';
 import { installTouchSelection } from './lib/touch-selection.js';
+import { installViewportSize } from './lib/viewport.js';
 import { animateToolGrid, installChipIndicator, installToolCardLight } from './tools-motion.js';
 import { copyText, showToast } from './utils.js';
 import { initTheme } from './lib/theme.js';
@@ -152,39 +154,7 @@ function toolCard(tool, { compact = false, index = 0 } = {}) {
     </a>`;
 }
 
-export const LONG_CONTENT_TOOL_IDS = new Set([
-  'wiki', 'dictionary', 'bible', 'quran',
-  'case-digest', 'case-comparator', 'legal-document-analyzer', 'legal-research', 'legal-pdf',
-  'document-analyzer', 'periodic-table', 'compound-database', 'diseases-database',
-  'cap-table', 'amortization-schedule', 'depreciation-calculator', 'invoice-generator',
-  'payroll-cost', 'timesheet', 'pto-accrual', 'unit-economics', 'runway-calculator',
-  'subscription-analyzer', 'financial-analyzer', 'concrete-estimator', 'beam-calculator',
-  'stoichiometry-calculator', 'chemical-equation-balancer', 'math-utility', 'chess', 'tech-device-comparisons',
-  'cosmetics-database', 'mind',
-]);
-
-/* Tools that bring their own full-screen chrome: no panel around them. */
-const BARE_TOOL_IDS = new Set([
-  'video-editor',
-  'assistant', 'code-playground', 'container-planner', 'mail', 'messaging', 'calendar',
-  'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'music', '3d-lab', 'mind', 'study', 'code-tutor',
-]);
-/* Tools that need the whole width of the window. */
-const WIDE_TOOL_IDS = new Set([
-  ...BARE_TOOL_IDS,
-  'flowchart', 'architecture-editor', 'uml-diagram', 'logic-lab', 'algorithm-lab', 'pdf-editor',
-  'watermark-remover', 'math-utility', 'periodic-table', 'data-bot', 'financial-analyzer', 'wiki',
-  'video-player', 'file-drop', 'compound-database', 'diseases-database', 'calculator', 'case-digest',
-  'case-comparator', 'legal-research', 'text-diff', 'tech-device-comparisons', 'sound-effects', 'chess',
-  'scribe', 'ledger', 'podium', 'cosmetics-database', 'toolbox-admin',
-]);
-/* Tools whose content should stretch to fill the panel's height. */
-const FILL_TOOL_IDS = new Set([
-  'video-editor',
-  'flowchart', 'architecture-editor', 'uml-diagram', 'logic-lab', 'algorithm-lab', 'pdf-editor',
-  'watermark-remover', 'data-bot', 'video-player', 'calculator', 'timer',
-  'assistant', 'container-planner', 'scribe', 'ledger', 'podium', '3d-lab', 'study', 'code-tutor',
-]);
+export { LONG_CONTENT_TOOL_IDS } from './registry/layout.js';
 
 export function isFitScreenTool(id) {
   return !LONG_CONTENT_TOOL_IDS.has(id);
@@ -197,7 +167,6 @@ export function getVisibleTools({ isMobile = (typeof window !== 'undefined' && w
   return TOOLS.filter(t => {
     if (t.hidden) return false;
     if (!user && t.account) return false;   // the Assistant and tools built on it need an account
-    if (!user && isMobile && t.id === 'code-playground') return false;
     if (user && t.id === 'file-drop') return false;
     return true;
   });
@@ -210,7 +179,6 @@ function renderGrid(originalList, { query = '', noResult = false } = {}) {
   const list = source.filter(t => {
     if (t.hidden) return false;
     if (!user && t.account) return false;   // the Assistant and tools built on it need an account
-    if (!user && isMobile && t.id === 'code-playground') return false;
     if (user && t.id === 'file-drop') return false;
     return true;
   });
@@ -593,14 +561,6 @@ async function openTool(id, routeState = {}) {
     return;
   }
 
-  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-  if (id === 'code-playground' && !getCurrentUser() && isMobile) {
-    window.location.hash = '#tools';
-    showPage('tools');
-    showToast('Sign in to access Code Playground on mobile');
-    return;
-  }
-
   if (!tool) return showPage('home');
 
   // Private tools open only for the owner and the people given them; for anyone else the link
@@ -663,6 +623,7 @@ async function openTool(id, routeState = {}) {
   document.body.classList.add('in-tool');
   document.body.classList.remove('in-files');
   document.body.setAttribute('data-tool-id', id);
+  document.body.dataset.toolScroll = toolScrollOwner(id);
   document.body.classList.toggle('tool-fit-screen', isFitScreenTool(id));
   document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id));
   document.body.classList.toggle('tool-wide', WIDE_TOOL_IDS.has(id));
@@ -1416,6 +1377,7 @@ installGlobalMenus({ getTool: () => (currentPage === 'tool' && currentToolObj ? 
 installTextActions();
 installSquircleSelection();
 installTouchSelection();
+installViewportSize();
 installAssistantShortcut();
 // What Ctrl/Cmd+K brings into the Assistant: the open tool (or Files) as it is right now.
 setContextSource(() => ({ page: currentPage === 'files' ? 'saved' : currentPage, tool: currentToolObj, instance: currentToolInstance, root: viewportContent }));

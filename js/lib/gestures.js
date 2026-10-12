@@ -47,7 +47,9 @@ function ownsSideways(el) {
   return false;
 }
 
-const overlayOpen = () => !!document.querySelector('[aria-modal="true"]:not([hidden]), .asp.is-open, .stg-backdrop.is-open, .ia-backdrop.is-open');
+const MENU = '.finder-context-menu, #sv-finder-menu, #cpg-ctx-menu, .tb-text-popup';
+const overlayOpen = () => !!document.querySelector(`[aria-modal="true"]:not([hidden]), .asp.is-open, .stg-backdrop.is-open, .ia-backdrop.is-open, ${MENU}`);
+const selectingText = () => !window.getSelection()?.isCollapsed || !!document.querySelector('.sq-sel-line[style*="display: block"]');
 
 /**
  * Installs both gestures.
@@ -93,10 +95,11 @@ export function installGestures({ back, main, goMain }) {
   function view() { return document.querySelector('.page-view:not(.hidden)'); }
 
   function onStart(e) {
-    if (!enabled() || g || e.touches.length !== 1) return;
+    if (e.touches.length !== 1) { onCancel(); return; }
+    if (!enabled() || g || e.target.closest?.(MENU) || selectingText()) return;
     if (overlayOpen() && e.touches[0].clientX > EDGE) return;
     const t = e.touches[0];
-    const fromEdge = t.clientX <= EDGE && !e.target.closest?.('[data-no-edge-swipe]');
+    const fromEdge = t.clientX <= EDGE && !ownsSideways(e.target) && !e.target.closest?.('[data-no-edge-swipe]');
     const m = main();
     if (!fromEdge && !(m && !overlayOpen() && !ownsSideways(e.target))) return;
     g = { kind: fromEdge ? 'edge' : 'page', x0: t.clientX, y0: t.clientY, t0: performance.now(), dx: 0, state: 'wait', view: fromEdge ? null : view(), main: m };
@@ -104,6 +107,7 @@ export function installGestures({ back, main, goMain }) {
 
   function onMove(e) {
     if (!g) return;
+    if (e.touches.length !== 1 || selectingText() || document.querySelector(MENU)) { onCancel(); return; }
     const t = e.touches[0];
     const dx = t.clientX - g.x0;
     const dy = t.clientY - g.y0;
@@ -137,6 +141,7 @@ export function installGestures({ back, main, goMain }) {
 
   function onEnd() {
     if (!g) return;
+    if (selectingText() || document.querySelector(MENU)) { onCancel(); return; }
     const cur = g; g = null;
     if (cur.state !== 'drag') return;
     const dt = Math.max(1, performance.now() - cur.t0);

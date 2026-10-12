@@ -17,6 +17,7 @@ import { PipelineState, renderPipeline } from './ml-pipeline.js';
 import { marked } from 'marked';
 import { cleanHtml } from '../safe-html.js';
 import { openContextMenu, closeContextMenu } from '../context-menu.js';
+import { installPressMenu } from '../press-menu.js';
 import { WorkspaceFS } from './vfs.js';
 import { AutoSaver, putWorkspace, putObjects, getObject } from './store.js';
 import { Shell, StringInput } from './shell.js';
@@ -998,15 +999,10 @@ export class PlaygroundIDE {
         if (to === src || to.startsWith(`${src}/`)) return;
         this.movePath(src, to);
       });
-      let pressTimer = null;
-      tree.addEventListener('touchstart', (e) => {
-        const r = e.target.closest('.cpg-tree-row');
-        if (!r) return;
-        const t = e.touches[0];
-        pressTimer = setTimeout(() => this.treeContextMenu(r, t.clientX, t.clientY), 550);
-      }, { passive: true });
-      tree.addEventListener('touchend', () => clearTimeout(pressTimer));
-      tree.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
+      this.disposers.push(installPressMenu(tree, {
+        resolve: target => target.closest('.cpg-tree-row'),
+        open: (row, x, y) => this.treeContextMenu(row, x, y),
+      }));
     }
     this.$('#cpg-project-badge').textContent = `/workspace · ${this.vfs.listFiles().length} files`;
   }

@@ -513,8 +513,10 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   .home-footer-nav { flex-wrap: wrap; justify-content: center; }
 
   /* In a tool on a phone: the viewport header becomes the top bar */
+  body.in-tool #app { height: var(--app-height); min-height: 0; }
+  html.tb-keyboard-open body.in-tool { min-height: 0; height: var(--app-height); overflow-y: hidden; }
   body.in-tool #app-header, body.in-tool #mobile-nav, body.in-tool #tips-fab, body.in-tool #tool-related { display: none !important; }
-  body.in-tool #main { padding-bottom: 0; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+  body.in-tool #main { padding-bottom: 0; height: var(--app-height); min-height: 0; flex: 0 0 auto; overflow: hidden; display: flex; flex-direction: column; }
   body.in-tool #tool-viewport { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0; max-width: none; }
   body.in-tool .viewport-crumbs { display: none; }
   body.in-tool .viewport-header {
@@ -710,4 +712,10 @@ a, button, [role="button"], summary, label, input, select, textarea { touch-acti
   #beside-btn { display: none !important; }
 }
 
-@media(max-width:768px){body.in-tool #main{flex:0 0 100dvh;min-height:0}body.in-tool #viewport-content{overflow-x:clip}body.in-tool #viewport-content :is(.beside-body,.ldg-viewport,.ct-learn-scroll){overscroll-behavior-y:auto}body.in-tool:not(.tool-bare) #viewport-content > :first-child{margin-top:0}}
+@media (max-width: 768px) {
+  body.in-tool #viewport-content { overflow-x: clip; }
+  body.in-tool #viewport-content :is(.beside-body, .ldg-viewport, .ct-learn-scroll) { overscroll-behavior-y: auto; }
+  body.in-tool:not(.tool-bare) #viewport-content > :first-child { margin-top: 0; }
+  /* Editors own their internal scrolling; documents retain the shell scroller. */
+  body.in-tool[data-tool-scroll="tool"] #viewport-content { overflow: hidden; }
+}

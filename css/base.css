@@ -209,7 +209,7 @@ svg { flex-shrink: 0; }
 /* ---------- Segmented control ---------- */
 .segmented-switcher {
   position: relative; display: inline-flex; align-items: center; gap: 2px;
-  padding: 3px;
+  padding: var(--control-inset);
   background: var(--surface-2);
   border-radius: var(--radius-control-lg);
 }
@@ -225,7 +225,7 @@ svg { flex-shrink: 0; }
 .segmented-switcher button {
   position: relative; z-index: 1;
   height: 32px; padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-nested);
   font-size: 13px; font-weight: 500; color: var(--text-2);
   transition: color .15s ease;
 }
@@ -299,6 +299,17 @@ svg { flex-shrink: 0; }
 .tool-row > .tool-input { flex: 1 1 160px; }
 .tool-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6); }
 .tool-split > * { min-width: 0; }
+/* Shared split panes respond to their workspace, including Open beside. */
+#viewport-content, .beside-body { container-type: inline-size; container-name: workspace; }
+@container workspace (max-width: 600px) {
+  .tool-split { grid-template-columns: minmax(0, 1fr); }
+  .tool-controls { gap: var(--space-2); }
+}
+@media (pointer: coarse) {
+  .btn, .btn-sm, .btn-icon, .btn-circle, .tool-input, .tool-select { min-height: var(--control-touch); }
+  .btn-icon, .btn-circle { min-width: var(--control-touch); }
+  .segmented-switcher button { min-height: var(--control-touch); }
+}
 .tool-divider { height: 1px; background: var(--line); margin: var(--space-6) calc(var(--space-6) * -1); border: 0; }
 
 .tool-output:has(> .copy-btn) { padding-right: 96px; }

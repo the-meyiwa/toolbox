@@ -22,6 +22,7 @@ import { detect, looksLikeData } from './smart-detect.js';
 import { searchSettingsRows } from './settings-ui.js';
 import { searchWorkspaceRows } from './workspace-search.js';
 import { morph } from './morph.js';
+import { viewportBounds } from './viewport.js';
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,8 +68,9 @@ function build() {
     </div>`;
   document.body.appendChild(root);
   const fitViewport = () => {
-    root.style.setProperty('--pal-height', `${window.visualViewport?.height || window.innerHeight}px`);
-    root.style.top = `${window.visualViewport?.offsetTop || 0}px`;
+    const viewport = viewportBounds();
+    root.style.setProperty('--pal-height', `${viewport.height}px`);
+    root.style.top = `${viewport.top}px`;
   };
   window.visualViewport?.addEventListener('resize', fitViewport);
   window.visualViewport?.addEventListener('scroll', fitViewport);

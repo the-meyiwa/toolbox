@@ -10,6 +10,7 @@ the Home shortcuts editor in Settings uses.
 import { pushBack } from './back-stack.js';
 import { search } from './search.js';
 import { popular } from '../registry/index.js';
+import { viewportBounds } from './viewport.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SHOW = 6;
 /**
@@ -44,7 +45,7 @@ ${message ? `<p class="custom-dialog-message tpk-msg" id="${uid}-d">${esc(messag
 </div>`;
 document.body.appendChild(backdrop);
     const viewport = window.visualViewport;
-    const fitViewport = () => { backdrop.style.height = `${viewport?.height || innerHeight}px`; backdrop.style.top = `${viewport?.offsetTop || 0}px`; };
+    const fitViewport = () => { const bounds = viewportBounds(); backdrop.style.height = `${bounds.height}px`; backdrop.style.top = `${bounds.top}px`; };
     fitViewport();
     viewport?.addEventListener('resize', fitViewport);
     viewport?.addEventListener('scroll', fitViewport);

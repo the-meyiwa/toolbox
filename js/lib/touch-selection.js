@@ -20,13 +20,19 @@
 import { showRange } from './squircle-selection.js';
 import { openSelectionBar } from './text-actions.js';
 import { closeContextMenu } from './context-menu.js';
+import { PRESS_MENU_TARGETS, NATIVE_EDITING } from './press-menu.js';
+import { isPrivateTextTarget } from './text-action-policy.js';
 
-const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor, [data-native-selection]';
+const EDITABLE = NATIVE_EDITING;
 const MENUS = '.finder-context-menu, .tb-text-popup, .sq-sel';
 /* Things whose long press opens their own menu (files, list items): holding them must open
    that menu, not select a word of their name. */
-const OWN_LONG_PRESS = '[data-context-target], [data-tb-file], [data-long-press], .finder-context-menu, .fv-dock, .music-dock';
-const unselectable = (el) => !!el && (el.closest?.(OWN_LONG_PRESS) || getComputedStyle(el).userSelect === 'none');
+const OWN_LONG_PRESS = PRESS_MENU_TARGETS;
+// tb-touch disables native selection globally; that computed style must not
+// also disable Toolbox's own selection on ordinary reading text.
+const unselectable = el => isPrivateTextTarget(el) || !!el?.closest(`${OWN_LONG_PRESS}, button, [role="button"], label, h1, h2, h3, h4, h5, h6`);
+let selectionActive = false;
+export const touchSelectionActive = () => selectionActive;
 const HOLD_MS = 420;
 const SLOP = 10;
 
@@ -59,15 +65,15 @@ function wordAt(node, offset) {
 }
 
 export function installTouchSelection() {
-  if (typeof document === 'undefined' || window.__toolboxTouchSelection || !coarse()) return;
+  if (typeof document === 'undefined' || window.__toolboxTouchSelection || (!coarse() && !navigator.maxTouchPoints)) return;
   window.__toolboxTouchSelection = true;
-  document.documentElement.classList.add('tb-touch');
+  document.documentElement.classList.toggle('tb-touch', coarse());
 
   // The browser's own long-press menu never shows outside fields. This runs last (bubbling, on
   // window), after Toolbox's own menus have had their chance to open.
-  window.addEventListener('contextmenu', (e) => { if (!editable(e.target)) e.preventDefault(); });
+  window.addEventListener('contextmenu', (e) => { if (document.documentElement.classList.contains('tb-touch') && !editable(e.target)) e.preventDefault(); });
   // No dragging links and images out (that opens the browser's drag preview).
-  document.addEventListener('dragstart', (e) => { if (e.pointerType !== 'mouse' && !e.target.closest?.('[draggable="true"], [data-tb-file]')) e.preventDefault(); }, true);
+  document.addEventListener('dragstart', (e) => { if (document.documentElement.classList.contains('tb-touch') && !e.target.closest?.('[draggable="true"], [data-tb-file]')) e.preventDefault(); }, true);
 
   let timer = 0;
   let start = null;        // where the finger went down
@@ -77,6 +83,8 @@ export function installTouchSelection() {
   let swallowClick = false;
 
   const clear = () => {
+    selectionActive = false;
+    swallowClick = false;
     range = null; anchor = null; extending = false;
     showRange(null);
   };
@@ -91,6 +99,7 @@ export function installTouchSelection() {
     range = document.createRange();
     range.setStart(node, word[0]);
     range.setEnd(node, word[1]);
+    selectionActive = true;
     showRange(range);
     try { navigator.vibrate?.(8); } catch { /* not allowed */ }
     return true;
@@ -100,7 +109,7 @@ export function installTouchSelection() {
   const extendTo = (x, y) => {
     const caret = caretAt(x, y);
     const node = caret?.startContainer;
-    if (!anchor || !node || node.nodeType !== 3 || editable(node.parentElement)) return;
+    if (!anchor || !anchor[0].isConnected || !node || node.nodeType !== 3 || editable(node.parentElement) || unselectable(node.parentElement)) return;
     const word = wordAt(node, caret.startOffset) || [caret.startOffset, caret.startOffset];
     const a = document.createRange(); a.setStart(anchor[0], anchor[1]);
     const b = document.createRange(); b.setStart(node, word[0]);
@@ -121,7 +130,9 @@ export function installTouchSelection() {
   };
 
   document.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) { clearTimeout(timer); return; }
+    document.documentElement.classList.add('tb-touch');
+    clearTimeout(timer); start = null;
+    if (e.touches.length !== 1) { clear(); return; }
     const t = e.touches[0];
     const el = e.target;
     // A tap outside the bar clears Toolbox's selection.
@@ -154,7 +165,8 @@ export function installTouchSelection() {
     if (extending) { extending = false; openBar(); }
   };
   document.addEventListener('touchend', end, { capture: true });
-  document.addEventListener('touchcancel', () => { clearTimeout(timer); start = null; if (extending) { extending = false; openBar(); } }, { capture: true });
+  document.addEventListener('touchcancel', () => { clearTimeout(timer); start = null; if (extending) clear(); }, { capture: true });
+  document.addEventListener('scroll', () => { if (!extending) { clearTimeout(timer); start = null; } }, true);
 
   // The click a long press produces must not also follow a link or press a button.
   document.addEventListener('click', (e) => {
@@ -164,4 +176,7 @@ export function installTouchSelection() {
   }, true);
 
   window.addEventListener('hashchange', clear);
+  document.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') { clear(); document.documentElement.classList.remove('tb-touch'); }
+  }, true);
 }

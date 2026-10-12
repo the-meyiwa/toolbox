@@ -1,0 +1,33 @@
+/* Calculator owns its mode strip and scroll layout. One inset determines
+   the space around the buttons and the sliding active indicator. */
+.calc-mode-bar {
+  position: relative; display: flex; align-items: center; flex-wrap: nowrap;
+  flex: 0 0 auto; gap: var(--space-1); padding: var(--control-inset);
+  width: 100%; min-width: 0; max-width: 100%;
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius-control); overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
+}
+.calc-mode-bar::-webkit-scrollbar { display: none; }
+.calc-mode-btn {
+  position: relative; z-index: 1; flex: 1 0 auto; height: var(--control-sm);
+  padding: 0 var(--space-3); border: 0; border-radius: var(--radius-nested);
+  background: transparent; color: var(--text-2); font: 500 13px var(--font-sans);
+  white-space: nowrap; cursor: pointer; user-select: none; box-shadow: none;
+  transition: color var(--dur-1) ease;
+}
+.calc-mode-btn:hover, .calc-mode-btn.active { color: var(--text); }
+.calc-mode-btn.active { font-weight: 700; }
+.calc-mode-bar .segmented-slider-pill { background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); }
+@media (max-width: 768px) {
+  .calc-wrapper { flex: 1 1 auto; min-height: 0; }
+  .calc-views-container { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; height: auto !important; overscroll-behavior-y: contain; }
+  .calc-pane.active { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  .calc-main-layout { flex: 1 1 auto; min-height: 0; }
+  :is(.calc-grid-standard, .calc-grid-scientific, .calc-grid-programmer) { flex: 1 1 auto; grid-auto-rows: minmax(48px, 1fr); }
+  #viewport-content :is(#pane-standard, #pane-scientific, #pane-rpn).active { display: flex !important; flex-direction: column !important; }
+  #viewport-content .calc-main-layout { flex: 1 1 auto; height: auto !important; width: 100% !important; max-width: none !important; align-self: stretch; }
+  .calc-mode-btn { height: var(--control-touch); }
+  #viewport-content #pane-scientific.active { height: auto !important; max-height: none !important; flex: 0 0 auto !important; }
+  #viewport-content #pane-scientific .calc-main-layout { max-height: none !important; flex: 0 0 auto !important; }
+}

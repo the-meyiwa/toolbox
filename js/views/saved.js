@@ -19,6 +19,7 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
 import { morphHtml } from '../lib/dom-morph.js';
 import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
+import { installPressMenu } from '../lib/press-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
 import { IMAGE_TOOLS, PDF_TOOLS, AUDIO_TOOLS, VIDEO_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-viewer.js';
 import { openGoToFolder } from '../lib/files-go.js';
@@ -2325,7 +2326,13 @@ imageTools.push(...media);
     if (!selectedPaths.has(path)) {
       selectedPaths = new Set([path]);
       selectionAnchor = cursorPath = path;
-      refresh();
+      // Keep the held node and its gesture listeners alive until release.
+      host.querySelectorAll('[data-context-target]').forEach(el => {
+        const active = el.dataset.path === path;
+        el.classList.toggle('is-selected', active);
+        el.setAttribute('aria-selected', String(active));
+        el.tabIndex = active ? 0 : -1;
+      });
     }
   };
 
@@ -2345,41 +2352,19 @@ imageTools.push(...media);
     }
   });
 
-  let touchTimer = null;
-  let touchStart = null;
-  let longPressed = false;
-  on(host, 'touchstart', (e) => {
-    const itemEl = e.target.closest('[data-context-target]');
-    const canvas = !itemEl ? e.target.closest('[data-canvas="true"]') : null;
-    if (!itemEl && !canvas) return;
-    longPressed = false;
-    const t = e.touches[0];
-    touchStart = { x: t.clientX, y: t.clientY };
-    itemEl?.classList.add('sv-touch-active');
-    touchTimer = setTimeout(() => {
-      longPressed = true;
-      itemEl?.classList.remove('sv-touch-active');
+  cleanups.push(installPressMenu(host, {
+    resolve: target => target.closest('[data-context-target], [data-canvas="true"]'),
+    onActive: (target, active) => target.classList.toggle('sv-touch-active', active),
+    open: (target, x, y) => {
       try { navigator.vibrate?.(20); } catch {}
-      if (itemEl) {
-        selectForMenu(itemEl.dataset.path);
-        openItemMenu(touchStart.x, touchStart.y, itemEl.dataset.path);
+      if (target.matches('[data-context-target]')) {
+        selectForMenu(target.dataset.path);
+        openItemMenu(x, y, target.dataset.path);
       } else {
-        openCanvasContextMenu(touchStart.x, touchStart.y);
+        openCanvasContextMenu(x, y);
       }
-    }, 450);
-  }, { passive: true });
-  on(host, 'touchmove', (e) => {
-    if (!touchStart || !e.touches?.[0]) return;
-    if (Math.hypot(e.touches[0].clientX - touchStart.x, e.touches[0].clientY - touchStart.y) > 8) {
-      clearTimeout(touchTimer);
-      host.querySelectorAll('.sv-touch-active').forEach(el => el.classList.remove('sv-touch-active'));
-    }
-  }, { passive: true });
-  on(host, 'touchend', (e) => {
-    clearTimeout(touchTimer);
-    host.querySelectorAll('.sv-touch-active').forEach(el => el.classList.remove('sv-touch-active'));
-    if (longPressed && e.cancelable) e.preventDefault();
-  }, { passive: false });
+    },
+  }));
 
   /* ---------- Drag a box over files to select them ---------- */
 
@@ -2584,7 +2569,6 @@ imageTools.push(...media);
 
     const itemEl = e.target.closest('[data-context-target]');
     if (itemEl && !e.target.closest('button, input, a, select')) {
-      if (longPressed) { longPressed = false; return; }
       const path = itemEl.dataset.path;
       const isDir = itemEl.dataset.isDir === 'true';
 
@@ -2924,7 +2908,6 @@ imageTools.push(...media);
   return () => {
     if (filesActions === actions) filesActions = null;
     clearTimeout(fadeTimer);
-    clearTimeout(touchTimer);
     closeDragDesk();
     cleanups.forEach(fn => fn());
   };

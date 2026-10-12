@@ -19,6 +19,7 @@ import { getSetting } from '../lib/settings.js';
 import { tbConfirm, tbPrompt, tbAlert } from '../lib/dialog.js';
 import { showToast, isDangerousUri } from '../utils.js';
 import { openContextMenu, openMenuFromButton } from '../lib/context-menu.js';
+import { installPressMenu } from '../lib/press-menu.js';
 import { streamChatCompletion, getActiveAiMode, setActiveAiMode, AI_MODES, prewarmAssistant } from '../lib/ai-provider.js';
 import { warmGateway } from '../lib/model-gateway.js';
 import { QuotaManager } from '../lib/quota-manager.js';
@@ -2009,31 +2010,10 @@ function mountAssistant(container, state) {
     const fromKeyboard = e.button !== 2 && e.clientX === 0 && e.clientY === 0;
     openConvContextMenu(row.dataset.id, fromKeyboard ? r.left + 24 : e.clientX, fromKeyboard ? r.bottom : e.clientY);
   });
-  let pressTimer = null, pressStart = null;
-  on(convList, 'touchstart', (e) => {
-    const row = e.target.closest('.ast-conv');
-    if (!row || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    pressStart = { x: t.clientX, y: t.clientY };
-    pressTimer = setTimeout(() => {
-      pressTimer = null;
-      navigator.vibrate?.(10);
-      row.dataset.longpress = '1';
-      openConvContextMenu(row.dataset.id, pressStart.x, pressStart.y);
-    }, 500);
-  }, { passive: true });
-  const cancelPress = () => { clearTimeout(pressTimer); pressTimer = null; };
-  on(convList, 'touchmove', (e) => {
-    const t = e.touches[0];
-    if (pressStart && t && Math.hypot(t.clientX - pressStart.x, t.clientY - pressStart.y) > 10) cancelPress();
-  }, { passive: true });
-  on(convList, 'touchend', (e) => {
-    cancelPress();
-    // The long-press opened a menu: don't also open the chat.
-    const row = e.target.closest('.ast-conv');
-    if (row?.dataset.longpress) { e.preventDefault(); delete row.dataset.longpress; }
-  });
-  on(convList, 'touchcancel', cancelPress);
+  disposers.push(installPressMenu(convList, {
+    resolve: target => target.closest('.ast-conv'),
+    open: (row, x, y) => { navigator.vibrate?.(10); openConvContextMenu(row.dataset.id, x, y); },
+  }));
 
   on(root, 'click', async (e) => {
     if (handleMarkdownClick(e)) return;

@@ -16,7 +16,7 @@
 .cx-project { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .cx-project-main { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; flex: 1; }
 .cx-name {
-  width: 100%; min-width: 0; margin-left: -8px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-sm);
+  width: 100%; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-sm);
   background: transparent; color: var(--text); font: 650 22px/1.25 var(--font-sans); letter-spacing: -.02em;
   transition: background-color .15s ease, border-color .15s ease;
 }
@@ -57,7 +57,7 @@
 @keyframes cx-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 /* tabs */
-.cx-tabbar { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.cx-tabbar { display: flex; overflow-x: auto; scrollbar-width: none; padding: var(--control-inset); }
 .cx-tabbar::-webkit-scrollbar { display: none; }
 .cx-tabs { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--radius-control); flex: none; }
 .cx-tabs button {

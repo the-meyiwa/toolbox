@@ -93,7 +93,7 @@
 #viewport-content :is(.kit-pre) { border-radius: var(--radius-md); }
 #viewport-content .kit-table-wrap { border-radius: var(--radius-md); }
 #viewport-content .kit-badge { border-radius: var(--radius-control-sm); }
-#viewport-content .tool-split { gap: 20px; }
+#viewport-content .tool-split { gap: var(--space-5); }
 
 @keyframes tk-settle { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes tk-pop { from { transform: scale(.94); opacity: .6; } to { transform: none; opacity: 1; } }

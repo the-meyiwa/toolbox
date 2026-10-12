@@ -7,6 +7,7 @@ import { pushBack } from './back-stack.js';
    ============================================================ */
 
 import { removeMenu } from './menu-motion.js';
+import { viewportBounds } from './viewport.js';
 let activeMenu = null;
 
 /* ---- Native menu guard ----------------------------------------------
@@ -121,6 +122,8 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   if (releasedAt == null) {
     window.addEventListener('touchend', onRelease, { capture: true, once: true });
     window.addEventListener('pointerup', onRelease, { capture: true, once: true });
+    window.addEventListener('touchcancel', onRelease, { capture: true, once: true });
+    window.addEventListener('pointercancel', onRelease, { capture: true, once: true });
   }
   const armed = () => {
     if (!byTouch) return true;
@@ -203,6 +206,8 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   menu.innerHTML = html;
   menu.style.visibility = 'hidden';
   document.body.appendChild(menu);
+  const viewport = viewportBounds();
+  menu.style.maxHeight = `${Math.max(44, viewport.height - 20)}px`;
 
   // Smart Viewport Collision Detection
   // Layout size, not getBoundingClientRect: the open animation starts the
@@ -215,14 +220,14 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   let left = px;
   let top = py;
 
-  if (left + width > window.innerWidth - margin) {
-    left = parent ? parent.getBoundingClientRect().left - width - 3 : window.innerWidth - width - margin;
+  if (left + width > viewport.left + viewport.width - margin) {
+    left = parent ? parent.getBoundingClientRect().left - width - 3 : viewport.left + viewport.width - width - margin;
   }
-  if (top + rect.height > window.innerHeight - margin) {
-    top = window.innerHeight - rect.height - margin;
+  if (top + rect.height > viewport.top + viewport.height - margin) {
+    top = viewport.top + viewport.height - rect.height - margin;
   }
-  if (left < margin) left = margin;
-  if (top < margin) top = margin;
+  if (left < viewport.left + margin) left = viewport.left + margin;
+  if (top < viewport.top + margin) top = viewport.top + margin;
 
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
@@ -280,6 +285,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   const onGlobalContextMenu = (e) => {
     const el = eventElement(e);
     if (el && contains(el)) return;
+    if (byTouch && !armed()) return;
     if (performance.now() - lastMenuOpenedAt < SAME_GESTURE_MS && el && !isEditableTarget(el)) return;
     closeContextMenu();
   };
@@ -322,7 +328,12 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
     window.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('keydown', onKeyDown, true);
   }, 10);
-  function onScroll(e) { if (byTouch && fingerDown) return; if (!contains(e.target)) closeContextMenu(); }
+  function onScroll(e) {
+    // Selection/keyboard settling can scroll the background as the opening
+    // finger lifts. Ignore that gesture's tail, but dismiss on later scrolling.
+    if (byTouch && (!armed() || fingerDown)) return;
+    if (!contains(e.target)) closeContextMenu();
+  }
 
   // Back (the phone's button or gesture, the browser's) closes the menu first, not the page under it.
   // The selection bar is the exception: it comes and goes as text is selected, and closes on Back itself.
@@ -334,6 +345,8 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
       if (holdGuard) window.removeEventListener('touchmove', holdGuard, true);
       window.removeEventListener('touchend', onRelease, true);
       window.removeEventListener('pointerup', onRelease, true);
+      window.removeEventListener('touchcancel', onRelease, true);
+      window.removeEventListener('pointercancel', onRelease, true);
       clearTimeout(listenerTimer);
       clearTimeout(hoverTimer);
       window.removeEventListener('pointerdown', onGlobalPointerDown, true);

@@ -20,6 +20,8 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: 3000,
       open: false,
+      // Isolated browser profiles contain locked databases, not application source.
+      watch: { ignored: ['**/.chrome/**'] },
       fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.toolbox-mail*.json', '**/.workspaces/**'] },
     },
     plugins: [

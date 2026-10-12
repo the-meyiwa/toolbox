@@ -70,8 +70,8 @@ html.tb-touch img, html.tb-touch a { -webkit-user-drag: none; }
 /* Touch screens: holding a file or a menu brings up its menu, never a text
    selection (and the text bar) or the system callout. */
 @media (hover: none), (pointer: coarse) {
-  :is([data-context-target], [data-tb-file], .finder-context-menu, .fv-dock, .sv-grid-item, .sv-list-row, .sv-split-item),
-  :is([data-context-target], [data-tb-file], .finder-context-menu) * {
+  :is([data-context-target], [data-tb-file], [data-long-press], [data-tool], .ast-conv, .nt-item, .mind-object, [data-map-focus], .msx-row[data-msg], .cpg-tree-row, .cal-ev, .cal-block, .finder-context-menu, .fv-dock, .sv-grid-item, .sv-list-row, .sv-split-item),
+  :is([data-context-target], [data-tb-file], [data-long-press], [data-tool], .ast-conv, .nt-item, .mind-object, [data-map-focus], .msx-row[data-msg], .cpg-tree-row, .cal-ev, .cal-block, .finder-context-menu) * {
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
 }
