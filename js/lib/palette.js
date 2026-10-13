@@ -356,6 +356,7 @@ export function close() {
   if (!root || !open) return;
   open = false;
   searchGen++;
+  input.value = ''; pasted = null; pastedShown = '';
   if (root.contains(document.activeElement)) {
     document.activeElement.blur();
     if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });

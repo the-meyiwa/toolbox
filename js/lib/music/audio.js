@@ -4,18 +4,15 @@
    AudioContext, created on the first user gesture.
    ============================================================ */
 
+import { audioCore } from './engine/audio-core.js';
 let ctx = null, master = null;
 const active = new Set();
 
 function audio() {
   if (!ctx) {
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-    if (!AC) return null;
-    ctx = new AC();
-    master = ctx.createDynamicsCompressor();
-    master.threshold.value = -14; master.ratio.value = 3;
-    const out = ctx.createGain(); out.gain.value = 0.7;
-    master.connect(out).connect(ctx.destination);
+    if (!isPlayable()) return null;
+    ctx = audioCore().getContext();
+    master = audioCore().master;
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;

@@ -93,6 +93,7 @@ export function installMusicShortcut() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
   document.addEventListener('keydown', (e) => {
+    if(document.querySelector('.music-full-player'))return;
     if (pop && e.key === 'Escape' && !document.querySelector('#toolbox-context-menu, .custom-dialog-backdrop')) {
       e.preventDefault(); e.stopPropagation(); closeMusicPopup(); return;
     }

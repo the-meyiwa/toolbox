@@ -29,7 +29,8 @@ test('library demos yield valid playable scores', () => {
 test('stopping during sample download prevents scheduled sound', async () => {
   let release, started=0;
   const originalFetch=globalThis.fetch, originalAudio=globalThis.AudioContext;
-  globalThis.AudioContext=class { state='running'; currentTime=0; createDynamicsCompressor(){return {threshold:{},ratio:{},connect(){}}} async resume(){} async decodeAudioData(){return {}} createBufferSource(){started++;throw new Error('Should not schedule after stop');} };
+  const node=()=>({gain:{value:1},threshold:{},ratio:{},attack:{},release:{},connect(){return this;},disconnect(){}});
+  globalThis.AudioContext=class { state='running'; currentTime=0; createGain(){return node();} createDynamicsCompressor(){return node();} async resume(){} async decodeAudioData(){return {}} createBufferSource(){started++;throw new Error('Should not schedule after stop');} };
   globalThis.fetch=()=>new Promise(resolve=>{release=()=>resolve({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)});});
   try { const p=createSamplePlayer(); const pending=p.play([{note:'C4',beat:0,duration:1}]); await Promise.resolve(); p.stop(); release(); await pending; assert.equal(started,0); }
   finally { globalThis.fetch=originalFetch; globalThis.AudioContext=originalAudio; }

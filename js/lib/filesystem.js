@@ -85,6 +85,9 @@ export function getMimeType(filename = '') {
     'zip': 'application/zip',
     'mp3': 'audio/mpeg',
     'wav': 'audio/wav',
+    'mid': 'audio/midi',
+    'midi': 'audio/midi',
+    'tbmusic': 'application/vnd.toolbox.music+json',
     'mp4': 'video/mp4',
     'webm': 'video/webm'
   };

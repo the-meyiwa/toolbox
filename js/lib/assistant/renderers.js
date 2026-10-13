@@ -13,6 +13,7 @@
    ============================================================ */
 
 import { registerResultRenderer } from '../assistant-result-renderer.js';
+import './music-project-card.js';
 import { pieceSvg } from '../chess/pieces.js';
 import { sanitizeSvg } from './extra-tools.js';
 import { renderContainerDesign } from './container-design-card.js';

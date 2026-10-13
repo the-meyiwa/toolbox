@@ -1,4 +1,5 @@
 import { openEngine } from './engine.js';
+import { waveformPeaks } from '../music/engine/analysis.js';
 
 export const videoExtensions = ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'mpeg', 'mpg', 'mts', 'm2ts', 'ts', 'mxf', '3gp', '3g2', 'ogv', 'wmv', 'flv', 'vob'];
 export const audioExtensions = ['mp3', 'wav', 'm4a', 'ogg', 'flac', 'aac', 'opus', 'aiff', 'aif', 'wma', 'amr', 'ac3', 'caf'];
@@ -161,10 +162,7 @@ export async function readMedia(file, { signal, id, progress = () => {}, cached 
   if (type === 'audio' && OfflineAudio && file.size < 40 * 1024 * 1024 && asset.duration < 1200) {
     try {
       const decoded = await new OfflineAudio(1, 1, 48000).decodeAudioData(await (asset.previewFile || file).arrayBuffer());
-      const samples = decoded.getChannelData(0), bins = 1000, stride = Math.max(1, Math.floor(samples.length / bins));
-      asset.peaks = Array.from({ length: bins }, (_, i) => {
-        let peak = 0; for (let j = i * stride; j < Math.min(samples.length, (i + 1) * stride); j += Math.max(1, Math.floor(stride / 100))) peak = Math.max(peak, Math.abs(samples[j])); return peak;
-      });
+      asset.peaks = waveformPeaks(decoded.getChannelData(0));
     } catch { /* A waveform is optional; decoding errors do not discard playable media. */ }
   }
   if (signal.aborted) { URL.revokeObjectURL(asset.url); throw new DOMException('Import cancelled', 'AbortError'); }

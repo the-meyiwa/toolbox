@@ -265,6 +265,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
     providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, isSaved, playbackDevices, setPlaybackDevice, play, control, request,
     tracks: (item) => providers[item.provider].tracks(item),
     now: snapshot,
+    async queue(){const id=currentId;if(!id)return {items:[],index:0};if(!providers[id].queue)throw new MusicError('The current service does not expose its queue.');const result=await providers[id].queue();if(id!==currentId)throw new MusicError('Playback changed while the queue was loading.');return result;},
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     setDockHost(fn) { setHost(fn); },
     reset() { clearLibraryCache(); favoriteCache.clear(); currentId = null; for (const [id,p] of Object.entries(providers)) { if(id!=='spotify'||!p.reset)p.stop?.();p.reset?.(); } emit(); },

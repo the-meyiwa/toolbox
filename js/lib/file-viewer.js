@@ -71,8 +71,9 @@ const loadTool = (id) => (TOOL_MODULES[id] ? TOOL_MODULES[id]() : import(`../too
 /* ---- Doing more with a file: actions, not "Open in…" ----
    Every other tool that takes this file is offered as what it does. Most run right
    here, in the viewer's side panel; the big workspaces take the file to their page. */
-const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview']);
+const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview', 'beat-maker', 'composition-studio', 'instruments', 'audio-analysis']);
 const ACTION_LABELS = {
+  'beat-maker':'Add to Beat Maker', 'composition-studio':'Open in Composition Studio', 'instruments':'Show on virtual keyboard', 'audio-analysis':'Inspect and process audio',
   'video-editor': 'Add to Video Editor workspace', 'code-playground': 'Run it in Code Playground', 'study': 'Study it with quizzes',
   'scribe': 'Edit as a document', 'ledger': 'Edit as a spreadsheet', 'podium': 'Edit as slides', 'markdown-preview': 'Preview as a page',
   'file-hash': 'Check its checksum', 'file-compressor': 'Compress into a ZIP', 'lossless-archiver': 'Archive it losslessly', 'file-decompressor': 'Extract its files',
@@ -464,6 +465,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
     const processed=view.ref?.metadata || view.ref?.processedMetadata;
     if(processed) {
       rows.push(['Search index',processed.text?(processed.partial?'Partial text indexed':'Text indexed'):'File metadata indexed']);
+      if(processed.kind==='music-project'||processed.kind==='midi'){for(const [key,label]of [['tempo','Tempo BPM'],['meter','Time signature'],['tracks','Tracks'],['notes','Notes']])if(processed.details?.[key]!=null)rows.push([label,String(processed.details[key])]);}
       if(processed.warning)rows.push(['Processing',processed.warning]);
     }
     $('.fv-specs').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');

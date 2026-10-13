@@ -24,6 +24,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /** The artifact kind for a file name and/or MIME type. */
 export function kindOf(name = '', type = '') {
   const t = String(type).toLowerCase();
+  if (t === 'application/vnd.toolbox.music+json') return 'music-project';
+  if (['audio/midi','audio/x-midi'].includes(t) || /\.midi?$/i.test(name)) return 'midi';
   if (t === 'application/pdf') return 'pdf';
   if (t.startsWith('image/svg')) return 'svg';
   if (t.startsWith('image/')) return 'image';
@@ -32,7 +34,7 @@ export function kindOf(name = '', type = '') {
   return kindFromFilename(name);
 }
 
-const isText = (kind) => !['pdf', 'image', 'video', 'audio', 'docx', 'binary', 'archive'].includes(kind);
+const isText = (kind) => !['pdf', 'image', 'video', 'audio', 'midi', 'docx', 'binary', 'archive'].includes(kind);
 
 /** Normalise anything (File, Blob, {name, data}, {text}) into a work item. */
 export async function toItem(x, { from = null } = {}) {
@@ -153,9 +155,9 @@ export function actionsFor(item, { exclude = null, download = null, notify = () 
   return out;
 }
 
-export function toolActionItems(kind, { exclude = null, open = id => {}, preferred = [] } = {}) {
+export function toolActionItems(kind, { exclude = null, open = id => {}, preferred = [], omit = [] } = {}) {
   const seen = new Set();
-  const targets = [...preferred.map(id=>BY_ID.get(id)).filter(t=>t&&!t.hidden), ...targetsFor(kind,{exclude})].filter(t=>t.id!==exclude&&!seen.has(t.id)&&seen.add(t.id));
+  const targets = [...preferred.map(id=>BY_ID.get(id)).filter(t=>t&&!t.hidden), ...targetsFor(kind,{exclude})].filter(t=>t.id!==exclude&&!omit.includes(t.id)&&!seen.has(t.id)&&seen.add(t.id));
   const rows = targets.slice(0,4).map(t=>({label:actionLabel(t),icon:t.icon,action:()=>open(t.id)}));
   if(targets.length>4)rows.push({label:'More actions…',action:async()=>{
     const {pickTool}=await import('./tool-picker.js');

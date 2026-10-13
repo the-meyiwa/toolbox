@@ -65,6 +65,7 @@ export function mountMusicDock(service) {
   const video = dock.querySelector('[data-video]');
   const stage = dock.querySelector('[data-stage]');
   const bar = dock.querySelector('.music-dock-bar');
+  bar.setAttribute('data-morph-keep','');
   const info = bar.querySelector('.music-dock-info');
   const controls = bar.querySelector('.music-dock-controls');
   const reveal = bar.querySelector('.music-dock-reveal');
@@ -87,11 +88,14 @@ export function mountMusicDock(service) {
     if (!bar.classList.contains('is-header-player') || !bar.classList.contains('has-controls')) return;
     controlsTimer = setTimeout(() => {
       // Never remove a keyboard target or the anchor of an open menu.
+      if (!bar.classList.contains('is-header-player')) return;
       if (scrubbing || controls.querySelector(':focus-visible, [aria-expanded="true"]')) { controlsIdle(); return; }
       setControls(false);
     }, 8000);
   };
   const setControls = shown => {
+    // Floating and in-tool players always keep their controls available.
+    shown = shown || !bar.classList.contains('is-header-player');
     const entering = shown && !bar.classList.contains('has-controls');
     clearTimeout(controlsTimer);
     controlsFade?.cancel(); controlsFade = null;
@@ -175,7 +179,9 @@ export function mountMusicDock(service) {
   const header = document.getElementById('app-header');
   const headerMode = () => header && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
   function place() {
-    const inHeader = !!headerMode();
+    const mini = inMusic() ? [...document.querySelectorAll('[data-music-mini-slot]')].reverse().find(el=>el.offsetWidth>0&&el.offsetHeight>0) : null;
+    const inHeader = !mini && !!headerMode();
+    bar.classList.toggle('is-tool-player',!!mini);
     dock.classList.toggle('is-header', inHeader);
     dock.style.setProperty('--music-header-bottom', `${header?.getBoundingClientRect().bottom || 64}px`);
     // Move only the controls: moving an iframe restarts YouTube playback.
@@ -183,15 +189,15 @@ export function mountMusicDock(service) {
     bar.classList.toggle('is-header-player', inHeader);
     if (changed) { collapseSeek(); setControls(!inHeader); }
     const actions = document.getElementById('header-actions');
-    const parent = inHeader ? (actions || header) : dock;
+    const parent = mini || (inHeader ? (actions || header) : dock);
     if (bar.parentElement !== parent) {
       if (inHeader) parent.insertBefore(bar, document.getElementById('header-search-btn') || parent.firstChild);
       else parent.appendChild(bar);
     }
     bar.title = inHeader ? 'Left: seek · Right: playback controls' : wide() ? 'Drag to a corner' : 'Now playing';
-    bar.hidden = dock.hidden || dock.classList.contains('is-away');
+    bar.hidden = dock.hidden || (!mini && dock.classList.contains('is-away'));
     if (bar.hidden) collapseSeek();
-    info.title = inHeader ? 'Show song seek control' : 'Open Music';
+    info.title = mini ? 'Open full-screen player' : inHeader ? 'Show song seek control' : 'Open Music';
     document.body.classList.toggle('has-floating-music', !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
   }
   const bounds = () => {
@@ -228,7 +234,7 @@ export function mountMusicDock(service) {
   // Drag by the bar, on wide screens. The video's own frame would swallow the pointer, so it is shielded while dragging.
   let drag = null, moved = false;
   bar.addEventListener('pointerdown', (e) => {
-    if (!wide() || e.button || e.target.closest('button,input') || (e.target.closest('a') && !e.target.closest('.music-dock-info')) || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
+    if (!wide() || e.button || bar.classList.contains('is-tool-player') || e.target.closest('button,input') || (e.target.closest('a') && !e.target.closest('.music-dock-info')) || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
     const r = dock.getBoundingClientRect();
     if (snapAnimation) {
       snapAnimation.cancel(); snapAnimation = null;
@@ -270,6 +276,7 @@ export function mountMusicDock(service) {
   // A drag that started on the title must not also open Music.
   bar.querySelector('.music-dock-info').addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); moved = false; return; }
+    if(inMusic()){e.preventDefault();import('./full-player.js').then(m=>m.openFullPlayer(service));return;}
     if (bar.classList.contains('is-header-player')) {
       e.preventDefault();
       const r = bar.getBoundingClientRect();
@@ -287,7 +294,7 @@ export function mountMusicDock(service) {
   // YouTube's video sits in Music's own frame for it ([data-music-video-slot]), laid over it
   // here so the player is never reloaded.
   let raf = 0, lastRect = '';
-  const findSlot = () => [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
+  const findSlot = () => document.querySelector('[data-full-video]:not([hidden])') || [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
   const follow = () => {
     raf = 0;
     const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() && inMusic() ? findSlot() : null;
@@ -321,6 +328,7 @@ export function mountMusicDock(service) {
   new MutationObserver(watch).observe(document.body, { attributes: true, attributeFilter: ['data-tool-id'] });
   window.addEventListener('hashchange', watch);
   window.addEventListener('toolbox:music-popup', watch);
+  window.addEventListener('toolbox:music-layout', watch);
 
   /* ---- full screen ---- */
   const fsTarget = () => stage;

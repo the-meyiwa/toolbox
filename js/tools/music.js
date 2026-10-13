@@ -278,38 +278,12 @@ export default {
         ${!s.connected && id === 'youtube' && getCurrentUser() ? `<div class="mu-side-card"><strong>Bring your library</strong><p>Your YouTube playlists and liked songs, here and for the Assistant.</p><button type="button" class="btn btn-primary btn-sm" data-connect="youtube">${view.statuses.youtube?.googleEmail ? 'Continue with Google' : 'Connect YouTube'}</button></div>` : ''}
         ${id === 'preview' ? '<div class="mu-side-card"><strong>Whole songs</strong><p>Connect YouTube Music or Spotify for full songs and your library.</p><button type="button" class="btn btn-primary btn-sm" data-picker>Connect a service</button></div>' : ''}
         <div class="mu-side-spacer"></div>
-        ${now.item ? `<div class="mu-now">
-          ${now.provider === 'youtube' && videoOn() ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : ''}
-          ${art(now.item, 'is-now')}
-          <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
-          <div class="mu-now-controls">
-            <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
-            <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
-            <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
-            ${videoToggle(now)}
-          </div>
-        </div>` : ''}
         <button type="button" class="mu-side-prefs" data-prefs>${icon('more')}<span>Music preferences</span></button>
       </aside>`;
     }
 
     /* On phones the sidebar is gone; what is playing sits at the top instead of a floating player. */
-    function mobileNowHtml() {
-      const now = svc.now();
-      if (!now.item) return '';
-      const yt = now.provider === 'youtube' && videoOn();
-      return `<div class="mu-now mu-now-mobile${yt ? ' has-video' : ''}">
-        ${yt ? '<div class="mu-video-slot" data-music-video-slot aria-hidden="true"></div>' : art(now.item, 'is-now')}
-        <span class="mu-now-text"><strong>${esc(now.item.title)}</strong><small>${esc([now.item.artist, now.label].filter(Boolean).join(' · '))}</small></span>
-        <div class="mu-now-controls">
-          <button type="button" class="mu-icon-btn" data-control="previous" aria-label="Previous">${icon('skip-back')}</button>
-          <button type="button" class="mu-play-btn" data-control="${now.playing ? 'pause' : 'resume'}" aria-label="${now.playing ? 'Pause' : 'Play'}">${icon(now.playing ? 'pause' : 'play')}</button>
-          <button type="button" class="mu-icon-btn" data-control="next" aria-label="Next">${icon('skip-forward')}</button>
-          ${videoToggle(now)}
-          <button type="button" class="mu-icon-btn" data-control="stop" aria-label="Stop">${icon('x')}</button>
-        </div>
-      </div>`;
-    }
+    function mobileNowHtml() { return ""; }
 
     function homeHtml() {
       const id = view.service;
@@ -417,10 +391,12 @@ export default {
           ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
           <div class="mu-page">${main}</div>
         </main>
+        ${svc.now().item?`<footer class="mu-mini-container">${svc.now().provider==='youtube'&&videoOn()?'<div class="mu-listening-video" data-music-video-slot></div>':''}<div data-music-mini-slot style="min-height:52px"></div></footer>`:''}
       </div>`;
     }
 
     function paint() {
+      if(!root.isConnected)return;
       root.setAttribute('aria-busy', String(view.busy || view.mode === 'loading'));
       root.dataset.mode = view.mode;
       const active = document.activeElement;
@@ -432,6 +408,7 @@ export default {
       if (root.firstElementChild && root.dataset.painted === view.mode) morphHtml(root, html);
       else root.innerHTML = html;
       root.dataset.painted = view.mode;
+      window.dispatchEvent(new Event('toolbox:music-layout'));
       const main = root.querySelector('.mu-main');
       if (main) main.scrollTop = scroll;
       if (typing != null) { const q = root.querySelector('input[name="q"]'); q?.focus(); q?.setSelectionRange(typing, typing); }
@@ -447,6 +424,9 @@ export default {
     };
 
     let typingTimer = 0;
+    const resetSearch=()=>{clearTimeout(typingTimer);view.searchSeq++;view.query='';view.results=null;view.busy=false;if(view.section==='search')view.section='home';root.querySelectorAll('input[name=q]').forEach(input=>input.value='');paint();};
+    window.addEventListener('pageshow',resetSearch);cleanup.push(()=>window.removeEventListener('pageshow',resetSearch));
+    cleanup.push(()=>{clearTimeout(typingTimer);view.searchSeq++;view.query='';view.results=null;root.querySelectorAll('input[name=q]').forEach(input=>input.value='');window.dispatchEvent(new Event('toolbox:music-layout'));});
     root.addEventListener('input', (e) => {
       if (e.target.name !== 'q') return;
       clearTimeout(typingTimer);

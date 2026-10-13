@@ -345,14 +345,16 @@ export async function fileMenuItems(ref, extra = []) {
   const { IMAGE_TOOLS, PDF_TOOLS, viewKind, actionLabel, isWorkspaceTool } = await import('./file-viewer.js');
   const kind = viewKind(ref.name || '', ref.type || '');
   const isImage = kind === 'image';
+  const { musicMenuItems, MUSIC_FILE_TOOLS } = await import('./music/file-actions.js');
   return [
     { label: 'Open', icon: icon('maximize'), action: () => viewFile(ref) },
     ...(isImage ? [{ label: 'Image tools', icon: icon('image'), children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     ...(kind === 'pdf' ? [{ label: 'PDF tools', icon: icon('file'), children: PDF_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
     ...(await import('./file-processing.js')).flowchartMenuItems(ref),
+    ...musicMenuItems(ref,id=>openFileIn(ref,id)),
     // Each other tool as the action it performs; most run in the viewer's side panel.
-    ...toolActionItems(kindOf(ref.name,ref.type||''), { preferred:tools.map(t=>t.id), open:id=>isWorkspaceTool(id)?openFileIn(ref,id):viewFile(ref,{tool:id}) }),
+    ...toolActionItems(kindOf(ref.name,ref.type||''), { preferred:tools.map(t=>t.id), omit:kind==='audio'?[...MUSIC_FILE_TOOLS]:[], open:id=>isWorkspaceTool(id)?openFileIn(ref,id):viewFile(ref,{tool:id}) }),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
     { separator: true },
     ...(ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => saveFileToFiles(ref) }]),

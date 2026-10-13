@@ -125,6 +125,7 @@ export function openHeaderSearch(button) {
 export function closeHeaderSearch(returnFocus = false) {
   if (!root || !isOpenNow) return;
   isOpenNow = false;
+  input.value = ''; rows = []; cursor = 0;
   collapse(panel);
   root.classList.remove('is-open');
   input.setAttribute('aria-expanded', 'false');

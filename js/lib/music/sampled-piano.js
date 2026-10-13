@@ -1,4 +1,5 @@
 import { midi, parseNote } from './theory.js';
+import { audioCore } from './engine/audio-core.js';
 
 // Recordings, not oscillator approximations. Pitch shifts never exceed one semitone.
 export const PIANO_SOURCE = {
@@ -45,10 +46,8 @@ export function createSamplePlayer() {
       const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AC) throw new Error('Audio playback is unavailable in this browser.');
       if (!context) {
-        context = new AC();
-        output = context.createDynamicsCompressor();
-        output.threshold.value = -12; output.ratio.value = 4;
-        output.connect(context.destination);
+        context = audioCore().getContext();
+        output = audioCore().master;
       }
       // Resume before fetching so the click retains its browser gesture authorization.
       await context.resume();

@@ -9,6 +9,13 @@ const { createYouTube } = await import('../../js/lib/music/youtube.js');
 const { writeStored } = await import('../../js/lib/music/util.js');
 const { uniqueMusicItems } = await import('../../js/lib/music/util.js');
 
+test('Spotify full player controls use the actual queue and all repeat API states',async()=>{
+  const calls=[],song={type:'track',id:'one',name:'First',artists:[{name:'Artist'}],duration_ms:180000};
+  writeStored('spotify',{access_token:'test',expires_at:Date.now()+3600000});
+  const sp=createSpotify({fetcher:async(url,options)=>{const parsed=new URL(url);calls.push({url:parsed,options});return parsed.pathname.endsWith('/devices')?Response.json({devices:[{id:'test-device',name:'Test device',is_restricted:false}]}):parsed.pathname.endsWith('/queue')?Response.json({currently_playing:song,queue:[{...song,id:'two',name:'Second'}]}):new Response(null,{status:204});}});
+  try{await sp.chooseDevice('test-device');const queue=await sp.queue();assert.deepEqual(queue.items.map(i=>i.title),['First','Second']);for(const state of ['off','all','one']){await sp.control('repeat',state);assert.equal(sp.state().repeat,state);}assert.deepEqual(calls.filter(c=>c.url.pathname.endsWith('/repeat')).map(c=>c.url.searchParams.get('state')),['off','context','track']);assert.ok(calls.filter(c=>c.url.pathname.endsWith('/repeat')).every(c=>c.options.method==='PUT'));await assert.rejects(sp.control('repeat','invalid'),/supported/);}finally{writeStored('spotify',null);}
+});
+
 test('Repeated recordings collapse but live and remix versions remain distinct', () => {
   const song = { provider: 'spotify', kind: 'track', title: 'Song', artist: 'Artist', id: 'one' };
   assert.deepEqual(uniqueMusicItems([song, { ...song, id: 'two', title: ' SONG ' }, { ...song, id: 'live', title: 'Song (Live)' }, { ...song, id: 'remix', title: 'Song (Remix)' }]).map(item => item.id), ['one', 'live', 'remix']);

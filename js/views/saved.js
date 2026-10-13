@@ -30,6 +30,7 @@ import { createZip } from '../lib/archive-engine.js';
 import * as store from '../lib/artifacts.js';
 import { pushBack } from '../lib/back-stack.js';
 import { kindFromFilename } from '../registry/kinds.js';
+import { musicMenuItems, MUSIC_FILE_TOOLS, verifiedAudio } from '../lib/music/file-actions.js';
 import { hasRichPreview, editorFor, docFamily, mimeFor } from '../lib/docs/formats.js';
 import { askAssistant, ASK_ICON } from '../lib/ask-assistant.js';
 import { BY_ID, toolsAccepting, resolveId } from '../registry/index.js';
@@ -1039,6 +1040,7 @@ export function getToolsForFile(file) {
 
   // 2. Include all registry tools that accept this kind
   for (const t of toolsAccepting(kind)) {
+    if(kind==='audio'&&MUSIC_FILE_TOOLS.has(t.id)&&!verifiedAudio(file))continue;
     add(t);
   }
 
@@ -1480,6 +1482,7 @@ function wire(host, ctx, refresh, ui) {
     const item = lookup(path);
     if (!item) return;
     if (item.isDirectory) return navigate(item.path);
+    if(kindFromFilename(item.name)==='music-project'||kindFromFilename(item.name)==='midi')return openFileInTool(item,'composition-studio');
     openViewer(item);
   }
 
@@ -1954,6 +1957,7 @@ function wire(host, ctx, refresh, ui) {
         rows.push(['Search indexing',metadata.text ? (metadata.partial?'Partial text indexed':'Text indexed') : metadata.status==='deferred'?'Deferred for this file size':'Metadata indexed']);
         if(metadata.width&&metadata.height)rows.push(['Dimensions',`${metadata.width} × ${metadata.height}`]);
         if(metadata.duration!=null)rows.push(['Duration',`${Math.round(metadata.duration)} seconds`]);
+        if(metadata.kind==='music-project'||metadata.kind==='midi'){for(const [key,label]of [['tempo','Tempo BPM'],['meter','Time signature'],['tracks','Tracks'],['notes','Notes'],['version','Project format version']])if(metadata.details?.[key]!=null)rows.push([label,String(metadata.details[key])]);}
         if(metadata.warning)rows.push(['Processing note',metadata.warning]);
       }
     } else {
@@ -2194,6 +2198,7 @@ imageTools.push(...media);
 
     const menuItems = multi ? [
       ...imageTools,
+      ...(paths.every(path=>verifiedAudio(lookup(path)))?[{label:'Add audio to Composition Studio',icon:toolIcon('music'),action:async()=>{try{await (await import('../lib/music/file-actions.js')).addAudioBatch(paths.map(path=>({...lookup(path),storage:currentStorage})));}catch(error){tbAlert(error.message,'Music');}}}]:[]),
       ...(isDir ? [] : flowchartMenuItems({ ...item, type:item.mimeType, version:item.contentVersion, metadata:item.processedMetadata })),
       ...(imageTools.length ? [{ separator: true }] : []),
       { label: `Compress ${paths.length} items`, icon: ICONS.zip, action: () => compressPaths(paths) },
@@ -2210,11 +2215,12 @@ imageTools.push(...media);
     ] : [
       isDir
         ? { label: 'Open', icon: ICONS.folderOpen, shortcut: 'Enter', action: () => navigate(path) }
-        : { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', action: () => openViewer(item) },
+        : { label: 'Open', icon: ICONS.expand, shortcut: 'Enter', action: () => openItem(path) },
       ...(isDir ? [] : [{ label: 'Quick Look', icon: ICONS.eye, shortcut: 'Space', action: () => openQuickLook(path) }]),
       ...imageTools,
       // What else can be done with it: each tool as the action it performs, run in the viewer.
-      ...(isDir ? [] : getToolsForFile(item).slice(0, 6).map((t) => ({ label: actionLabel(t), icon: t.icon || ICONS.external, action: () => runFileAction(item, t.id) }))),
+      ...(isDir ? [] : musicMenuItems(item,id=>runFileAction(item,id))),
+      ...(isDir ? [] : getToolsForFile(item).filter(t=>!(kindFromFilename(item.name)==='audio'&&MUSIC_FILE_TOOLS.has(t.id))).slice(0, 6).map((t) => ({ label: actionLabel(t), icon: t.icon || ICONS.external, action: () => runFileAction(item, t.id) }))),
       ...(isDir ? [] : [{ label: 'Ask Assistant', icon: ASK_ICON, action: () => askAboutFile(path) }]),
       ...(['pending','failed'].includes(item.syncStatus) ? [{label:'Retry online save',icon:ICONS.cloud,action:async()=>{try{await fs.retryOnline(path);refresh();flash('Saved online.');}catch(error){flash(error.message);}}}] : []),
       ...(item.syncStatus==='conflict' ? [{label:'Online conflict — local copy preserved',disabled:true}] : []),

@@ -17,7 +17,7 @@ export function mapPreview(r) {
 }
 
 export function createPreview({ fetcher = (...a) => fetch(...a) } = {}) {
-  let audio = null, queue = [], index = 0;
+  let audio = null, queue = [], index = 0, repeat = 'off';
   let state = { playing: false, item: null, position: 0, duration: 0, preview: true };
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
@@ -28,7 +28,7 @@ export function createPreview({ fetcher = (...a) => fetch(...a) } = {}) {
     audio.preload = 'auto';
     const sync = () => { state = { ...state, playing: !audio.paused && !audio.ended, position: audio.currentTime * 1000, duration: (audio.duration || 30) * 1000 }; emit(); };
     for (const e of ['play', 'pause', 'timeupdate', 'loadedmetadata']) audio.addEventListener(e, sync);
-    audio.addEventListener('ended', () => { if (index < queue.length - 1) start(index + 1); else sync(); });
+    audio.addEventListener('ended', () => { if(repeat==='one')start(index);else if(index<queue.length-1)start(index+1);else if(repeat==='all'&&queue.length)start(0);else sync(); });
     return audio;
   }
 
@@ -67,8 +67,9 @@ export function createPreview({ fetcher = (...a) => fetch(...a) } = {}) {
       else if (action === 'previous') { if (a.currentTime > 3 || index === 0) a.currentTime = 0; else await start(index - 1); }
       else if (action === 'volume') a.volume = Math.max(0, Math.min(1, Number(value)));
       else if (action === 'seek') a.currentTime = Math.max(0, Number(value));
+      else if(action==='repeat'){if(!['off','all','one'].includes(value))throw new MusicError('Choose a supported repeat state.');repeat=value;emit();}
     },
-    state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    state: () => ({...state,repeat}), queue:async()=>({items:[...queue],index}),onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => { try { audio?.pause(); } catch { /* idle */ } },
   };
 }

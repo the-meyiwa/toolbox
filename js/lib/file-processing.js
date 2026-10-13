@@ -116,6 +116,11 @@ export async function processFile(ref, {forceVision=false}={}) {
         }finally{canvas.width=canvas.height=0;}
       } else if(['audio','video'].includes(metadata.kind)) {
         Object.assign(metadata,await mediaMetadata(blob,metadata.kind));metadata.methods.push('media-decoder');
+        if(metadata.kind==='audio'){const {detectAudio}=await import('./music/engine/analysis.js');metadata.audioValidated=await detectAudio(blob)&&metadata.duration>0;metadata.methods.push('audio-signature');}
+      } else if(metadata.kind==='music-project') {
+        const {parseProject}=await import('./music/engine/model.js');const p=parseProject(await blob.text());metadata.details={projectId:p.id,format:p.format,version:p.version,tempo:p.tempoMap[0].bpm,meter:`${p.meters[0].numerator}/${p.meters[0].denominator}`,tracks:p.tracks.length,notes:p.tracks.reduce((sum,t)=>sum+t.clips.reduce((sum,c)=>sum+c.notes.length,0),0)};metadata.text=[p.name,...p.tracks.map(t=>t.name)].join(' ');metadata.methods.push('music-project-parser');
+      } else if(metadata.kind==='midi') {
+        const {importMidi}=await import('./music/engine/midi.js');const p=importMidi(await blob.arrayBuffer());metadata.details={tempo:p.tempoMap[0].bpm,tracks:p.tracks.length};metadata.text=p.tracks.map(t=>t.name).join(' ');metadata.methods.push('midi-parser');
       } else {
         const result=await extract(blob,ref);metadata.methods.push('format-parser');metadata.text=result.text||'';
         metadata.partial=!!(result.truncated||result.needsSelection);metadata.unsupported=!!result.unsupported;

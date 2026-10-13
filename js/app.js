@@ -454,6 +454,9 @@ function arriveView(view, page) {
 /* --------------- routing --------------- */
 
 function showPage(page) {
+  // Queries are a transient interaction, never restored when returning to a page.
+  if(searchInput)searchInput.value='';
+  const heroSearch=document.querySelector('#home-hero-input');if(heroSearch)heroSearch.value='';
   if (page !== currentPage) departView(VIEWS[page]);
   teardownTool();
 
@@ -967,6 +970,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 searchInput?.addEventListener('input', runSearch);
+window.addEventListener('pageshow',()=>{if(searchInput)searchInput.value='';const hero=document.querySelector('#home-hero-input');if(hero)hero.value='';if(currentPage==='tools')runSearch();});
 grid.addEventListener('click', (e) => {
   const card = e.target.closest('.tool-card');
   if (card && searchInput?.value.trim()) {

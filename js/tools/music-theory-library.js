@@ -380,6 +380,7 @@ export default {
           ${this.rootSelect(d.tonic)}
           ${scales ? `<select class="mtl-select" data-k="scale" aria-label="Scale">${scales.map(([k, v]) => `<option value="${k}"${k === d.scale ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select>` : `<strong>${esc(s.name)}</strong>`}
           <button type="button" class="mtl-play" data-act="play-scale">${icon('play')}Play</button>
+          <button type="button" class="mtl-play mtl-play-soft" data-act="send-piano">Piano</button><button type="button" class="mtl-play mtl-play-soft" data-act="send-studio">Compose</button>
           <button type="button" class="mtl-play mtl-play-soft" data-act="play-scale-updown" aria-label="Play up and down">${icon('arrow-up')}${icon('arrow-down')}</button>
         </div>
         ${d.compare ? `<div class="mtl-chips">${[d.scale, ...d.compare.filter(c => c !== d.scale), ...(d._orig && !d.compare.includes(d._orig) && d._orig !== d.scale ? [d._orig] : [])].map(k => `<button type="button" class="mtl-chip${k === d.scale ? ' is-on' : ''}" data-set="scale" data-v="${k}">${esc(T.SCALES[k].name)}</button>`).join('')}</div>` : ''}
@@ -403,7 +404,7 @@ export default {
       const lo = Math.min(...sorted.map(mid)), from = lo - (lo % 12);
       const symbol = `${nn(root)}${d.quality}${inv ? '/' + nn(sorted[0]) : ''}`;
       return `<div class="mtl-demo-bar">${this.rootSelect(d.root)}<strong class="mtl-sym">${esc(symbol)}</strong>
-          <button type="button" class="mtl-play" data-act="play-chord">${icon('play')}Play</button><button type="button" class="mtl-play mtl-play-soft" data-act="play-arp">Arpeggio</button></div>
+          <button type="button" class="mtl-play" data-act="play-chord">${icon('play')}Play</button><button type="button" class="mtl-play mtl-play-soft" data-act="play-arp">Arpeggio</button><button type="button" class="mtl-play mtl-play-soft" data-act="send-piano">Piano</button><button type="button" class="mtl-play mtl-play-soft" data-act="send-studio">Compose</button></div>
         ${d.choose ? `<div class="mtl-chips">${d.choose.map(q => `<button type="button" class="mtl-chip${q === d.quality ? ' is-on' : ''}" data-set="quality" data-v="${esc(q)}">${esc(nn(root) + q)}</button>`).join('')}</div>` : ''}
         ${d.inversions ? `<div class="mtl-seg">${['Root position', '1st inversion', '2nd inversion', '3rd inversion'].slice(0, base.length).map((l, i) => `<button type="button" data-set="inv" data-v="${i}" aria-pressed="${i === inv}">${l}</button>`).join('')}</div>` : ''}
         <div class="mtl-scroll">${staffSvg([sorted])}</div>
@@ -664,6 +665,14 @@ export default {
     const el = btn.closest('[data-demo]');
     const d = el && this.demos.get(el.dataset.demo);
     const a = btn.dataset.act;
+    if (a === 'send-piano' || a === 'send-studio') {
+      const root = T.parseNote(d.type === 'scale' ? d.tonic : d.root);
+      const pitches = d.type === 'scale' ? T.scaleNotes(root,d.scale).map(mid) : T.chordNotes(root,d.quality).map((n,i)=>mid(i<(d.inv||0)?{...n,oct:n.oct+1}:n)).sort((a,b)=>a-b);
+      const notes = pitches.map((pitch,i)=>({pitch,tick:d.type==='scale'?i*240:0,duration:d.type==='scale'?240:1920}));
+      btn.disabled=true;
+      import('../lib/music/engine/projects.js').then(({transferNotes})=>transferNotes(notes,{name:d.type==='scale'?`${d.tonic} ${d.scale}`:`${d.root}${d.quality}`,destination:a==='send-piano'?'instruments':'composition-studio'})).catch(async error=>(await import('../lib/dialog.js')).tbAlert(error.message,'Music')).finally(()=>{btn.disabled=false;});
+      return;
+    }
     const midis = (s) => String(s || '').split(',').filter(Boolean).map(Number);
     if (a.startsWith('play') || a === 'metro' || a.startsWith('ear')) this.motion.flash(btn, 420);
     if (a === 'play-midis') {

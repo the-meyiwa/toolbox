@@ -10,7 +10,7 @@ import { loadScript, MusicError, openPopup, awaitPopupMessage } from './util.js'
 export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {}) {
   let player = null, ready = null, cachedStatus = null;
   let state = { playing: false, item: null, position: 0, duration: 0 };
-  let current = null;   // what was asked to play: a track, or the album/playlist
+  let current = null, repeat='off', queueItems=[];   // what was asked to play: a track, or the album/playlist
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
 
@@ -91,6 +91,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
 
   function sync() {
     if (!player?.getPlayerState) return;
+    if(player.getPlayerState()===0&&(repeat==='one'||repeat==='all'&&!player.getPlaylist?.()?.length)){player.seekTo(0,true);player.playVideo();return;}
     const data = player.getVideoData?.() || {};
     const id = data.video_id;
     const known = current?.kind === 'track' && current.id === id ? current : null;
@@ -105,6 +106,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
 
   async function play(item) {
     await ensurePlayer();
+    queueItems=Array.isArray(item)?item:item.kind==='track'?[item]:await tracks(item).catch(()=>[]);
     if (Array.isArray(item)) {
       current = { kind: 'queue', title: 'Your music' };
       player.loadPlaylist(item.map(t => t.id).slice(0, 200), 0);
@@ -122,6 +124,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
     else if (action === 'previous') player.previousVideo();
     else if (action === 'volume') player.setVolume(Math.round(Math.max(0, Math.min(1, Number(value))) * 100));
     else if (action === 'seek') player.seekTo(Math.max(0, Number(value)), true);
+    else if(action==='repeat'){if(!['off','all','one'].includes(value))throw new MusicError('Choose a supported repeat state.');repeat=value;player.setLoop?.(repeat==='all');sync();}
     setTimeout(sync, 300);
   }
 
@@ -168,7 +171,7 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
   return {
     id: 'youtube', label: 'YouTube Music', libraryKinds: ['playlists', 'songs'],
     connect, disconnect, status, search, library, setLibrary, tracks, play, control, suggestions,
-    state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    state: () => ({...state,repeat}),queue:async()=>({items:[...queueItems],index:Math.max(0,queueItems.findIndex(i=>i.id===state.item?.id))}),onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => { try { player?.pauseVideo(); } catch { /* not ready */ } },
     reset: () => { cachedStatus = null; },
     refresh: sync,

@@ -12,6 +12,7 @@ export const LONG_CONTENT_TOOL_IDS = new Set([
 
 /* Tools that bring their own full-screen chrome: no panel around them. */
 export const BARE_TOOL_IDS = new Set([
+  'beat-maker','composition-studio','instruments','audio-analysis','ear-training',
   'video-editor',
   'assistant', 'code-playground', 'container-planner', 'mail', 'messaging', 'calendar',
   'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'music', '3d-lab', 'mind', 'study', 'code-tutor',

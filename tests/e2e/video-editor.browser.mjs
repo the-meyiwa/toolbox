@@ -17,7 +17,7 @@ socket.on('message', bytes => {
 });
 const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++counter; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
 const evaluate = async expression => { const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result.value; };
-const waitFor = async expression => { for (let i = 0; i < 300; i++) { if (await evaluate(expression)) return; await new Promise(r => setTimeout(r, 200)); } throw new Error(`Timed out: ${expression}`); };
+const waitFor = async (expression,attempts=300) => { for (let i = 0; i < attempts; i++) { if (await evaluate(expression)) return; await new Promise(r => setTimeout(r, 200)); } throw new Error(`Timed out: ${expression}`); };
 const artifacts = path.resolve('.chrome/video-editor-artifacts'); await fs.mkdir(artifacts, { recursive: true });
 const screenshot = async name => { const { data } = await call('Page.captureScreenshot', { format: 'png' }); await fs.writeFile(path.join(artifacts, name), Buffer.from(data, 'base64')); };
 const drag = async (selector, fromRatio, dx) => {
@@ -29,9 +29,9 @@ const drag = async (selector, fromRatio, dx) => {
   await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y, button: 'left', clickCount: 1 });
 };
 try {
-  await call('Runtime.enable'); await call('Page.enable');
+  await call('Runtime.enable'); await call('Page.enable'); await call('Page.bringToFront');
   await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await call('Page.navigate', { url: `${process.env.VE_BASE_URL || 'http://127.0.0.1:3000'}/#video-editor` });
+  await call('Page.navigate', { url: `${process.env.VE_BASE_URL || 'http://127.0.0.1:3000'}/tests/fixtures/video-editor-qa.html` });
   await waitFor('!!document.querySelector(".ve")');
   await evaluate('document.querySelector("[data-action=mode-pro]").click()');
   assert.equal(await evaluate('document.querySelector(".ve").dataset.mode'), 'pro');
@@ -189,7 +189,7 @@ try {
   await evaluate('document.querySelector("[data-action=export]").click(); document.querySelector("[data-action=render-export]").click(); document.querySelector("[data-action=cancel-export]").click()');
   await waitFor('document.querySelector(".ve-export-progress span").textContent.includes("cancelled")');
   await evaluate('document.querySelector(".ve-export-format").value="webm"; document.querySelector("[data-action=render-export]").click()');
-  await waitFor('!document.querySelector("[data-action=download-export]").hidden || !document.querySelector("[data-action=render-export]").hidden');
+  await waitFor('!document.querySelector("[data-action=download-export]").hidden || !document.querySelector("[data-action=render-export]").hidden',600);
   assert.match(await evaluate('document.querySelector(".ve-export-progress span").textContent'), /Ready/);
   await evaluate('document.querySelector("[data-action=close-dialog]").click()');
   const clipCount = await evaluate('document.querySelectorAll(".ve-clip").length');

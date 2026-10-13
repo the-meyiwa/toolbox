@@ -173,7 +173,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
         if (!current() || !s || selectedDevice) return;
         const t = s.track_window?.current_track;
         const item = t ? mapSpotify({ ...t, type: 'track' }) : null;
-        state = { playing: !s.paused, item, position: s.position, duration: s.duration, context: state.context };
+        state = { playing: !s.paused, item, position: s.position, duration: s.duration, context: state.context, repeat:({0:'off',1:'all',2:'one'})[s.repeat_mode]||state.repeat||'off' };
         emit();
       });
       // Observe early errors even when connect() has not resolved yet.
@@ -218,7 +218,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     const ownerGeneration=generation,target=selectedDevice;
     const s = await api('/me/player').catch(() => null);
     if (!s || generation!==ownerGeneration || selectedDevice!==target || (target && s.device?.id!==target)) return;
-    state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name, context: state.context };
+    state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name, context: state.context, repeat:({off:'off',context:'all',track:'one'})[s.repeat_state]||state.repeat||'off' };
     emit();
   }
   function startPolling() { if (!poll && (!sdk || selectedDevice)) poll = setInterval(refreshState, 5000); }
@@ -259,6 +259,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   async function control(action, value) {
+    if(action==='repeat'){if(!['off','all','one'].includes(value))throw new MusicError('Choose a supported repeat state.');await api('/me/player/repeat',{method:'PUT',query:{device_id:await targetDevice(),state:{off:'off',all:'context',one:'track'}[value]}});state={...state,repeat:value};emit();return;}
     // Keep activation in the user's gesture, before any asynchronous work.
     if(action==='resume'&&!selectedDevice)sdk?.activateElement?.();
     if (sdk && deviceId && !selectedDevice) {
@@ -340,6 +341,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   return {
     id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
     connect, disconnect, status, search, library, setLibrary, isSaved, tracks, play, control, suggestions, prepare, devices:refreshDevices,chooseDevice,reset,
+    queue:async()=>{const q=await api('/me/player/queue');return {items:[q?.currently_playing,...(q?.queue||[])].map(i=>mapSpotify(i)).filter(Boolean),index:0};},
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => control('pause').catch(() => {}),
   };
