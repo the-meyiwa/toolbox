@@ -8,6 +8,8 @@ setupDOMEnvironment();
 window.location.hostname = 'localhost';
 window.location.origin = 'http://localhost:3000';
 const { streamChatCompletion, setConfirmOverride } = await import('../../js/lib/ai-provider.js');
+const { BROWSER_TOOL_DECLARATIONS } = await import('../../js/lib/assistant/browser-agent.js');
+const { TOOL_GROUPS } = await import('../../js/lib/assistant/tool-groups.js');
 
 const declaration = (name, properties = {}, required = []) => ({
   name, description: name, parameters: { type: 'object', properties, required },
@@ -24,7 +26,7 @@ function turn({ text, calls = [] }) {
   return new Response(events.join(''), { headers: { 'content-type': 'text/event-stream' } });
 }
 
-async function scenario({ prompt, declarations, turns, executor, verify, maxSteps = 12 }) {
+async function scenario({ prompt, declarations, turns, executor, verify, maxSteps = 12, scope = 'test', useBrowser = false }) {
   const original = globalThis.fetch;
   const requests = [];
   let count = 0;
@@ -37,14 +39,16 @@ async function scenario({ prompt, declarations, turns, executor, verify, maxStep
   };
   try {
     const events = [];
+    const tokens = [];
     const result = await streamChatCompletion({
-      scope: 'test', history: [{ role: 'user', content: prompt }],
+      scope, useBrowser, personalContext: false, history: [{ role: 'user', content: prompt }],
       toolDeclarations: declarations, toolExecutor: executor,
       turnId: 'turn_offline_stress', maxSteps,
       onToolCallResult: (name, value) => events.push([name, value]),
+      onToken: token => tokens.push(token),
     });
     assert.equal(count, turns.length);
-    await verify({ result, requests, events });
+    await verify({ result, requests, events, tokens });
   } finally {
     globalThis.fetch = original;
     setConfirmOverride(null);
@@ -81,6 +85,105 @@ test('hardest: vague multi-step request recovers from a failed write and verifie
       assert.match(requests[3].messages.at(-1).content, /Temporary storage error/);
       assert.equal(result.toolResults.length, 5);
       assert.match(result.text, /saved and verified/i);
+    },
+  });
+});
+
+const fallbackNames = TOOL_GROUPS.web.tools.filter(name => name !== 'knowledge_library');
+const browserDeclarations = [...BROWSER_TOOL_DECLARATIONS, ...fallbackNames.map(name => declaration(name))];
+const chromiumCall = ['browser_act', { actions: [{ do: 'open', url: 'https://example.com' }] }];
+const chromiumResult = { status: 'success', url: 'https://example.com', page: 'A verified page.' };
+
+test('Use Browser withholds a premature answer and requires Chromium before streaming', async () => {
+  await scenario({
+    scope: 'global', useBrowser: true, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ text: 'UNVERIFIED answer from memory.' }, { text: 'UNVERIFIED progress.', calls: [chromiumCall] }, { text: 'Verified answer from Chromium.' }],
+    executor: async name => { assert.equal(name, 'browser_act'); return { ...chromiumResult }; },
+    verify: ({ result, requests, tokens }) => {
+      assert.equal(result.browserUsed, true);
+      assert.equal(tokens.join(''), 'Verified answer from Chromium.');
+      assert.equal(result.text, tokens.join(''));
+      for (const request of requests) {
+        assert.ok(request.tools.some(t => t.function.name === 'browser_act'));
+        assert.ok(request.tools.every(t => !fallbackNames.includes(t.function.name)));
+        assert.equal(request.turnId, requests[0].turnId);
+      }
+    },
+  });
+});
+
+test('Use Browser blocks every fetch/scrape fallback even when the model calls an unlisted tool', async () => {
+  const ran = [];
+  await scenario({
+    scope: 'global', useBrowser: true, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ calls: fallbackNames.map(name => [name, {}]) }, { calls: [chromiumCall] }, { text: 'Checked in Chromium.' }],
+    executor: async name => { ran.push(name); return { ...chromiumResult }; },
+    verify: ({ result, events }) => {
+      assert.deepEqual(ran, ['browser_act']);
+      for (const name of fallbackNames) assert.equal(events.find(([tool]) => tool === name)[1].error, 'chromium_required');
+      assert.equal(result.browserUsed, true);
+    },
+  });
+});
+
+test('Use Browser reports failure instead of showing a claimed answer after Chromium fails', async () => {
+  await scenario({
+    scope: 'global', useBrowser: true, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ calls: [chromiumCall] }, { text: 'UNVERIFIED: found everything.' }, { text: 'UNVERIFIED: checked it.' }],
+    executor: async () => ({ status: 'error', success: false, message: 'Browser unavailable.' }),
+    verify: ({ result, tokens }) => {
+      assert.equal(result.browserUsed, false);
+      assert.match(result.text, /Chromium could not complete/);
+      assert.equal(tokens.join(''), result.text);
+      assert.doesNotMatch(result.text, /UNVERIFIED/);
+    },
+  });
+});
+
+test('Use Browser gives only one correction when the model never opens Chromium', async () => {
+  await scenario({
+    scope: 'global', useBrowser: true, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ text: 'UNVERIFIED answer.' }, { text: 'UNVERIFIED again.' }],
+    executor: async () => { throw new Error('No tool requested'); },
+    verify: ({ result, tokens }) => {
+      assert.equal(result.browserUsed, false);
+      assert.match(tokens.join(''), /required Chromium browser step/);
+      assert.doesNotMatch(tokens.join(''), /UNVERIFIED/);
+    },
+  });
+});
+
+test('Use Browser cannot bypass Chromium through a step-limit summary or a blank browser page', async () => {
+  await scenario({
+    scope: 'global', useBrowser: true, maxSteps: 1, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ text: 'UNVERIFIED answer.', calls: [['browser_act', { actions: [{ do: 'wait' }] }]] }],
+    executor: async () => ({ status: 'success', url: 'about:blank', message: 'Waited.' }),
+    verify: ({ result, tokens }) => {
+      assert.equal(result.browserUsed, false);
+      assert.match(tokens.join(''), /required Chromium browser step/);
+      assert.doesNotMatch(tokens.join(''), /UNVERIFIED|Waited/);
+    },
+  });
+});
+
+test('Use Browser permits the final step-limit summary after a successful Chromium visit', async () => {
+  await scenario({
+    scope: 'global', useBrowser: true, maxSteps: 1, prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ calls: [chromiumCall] }, { text: 'Verified final summary.' }],
+    executor: async () => ({ ...chromiumResult }),
+    verify: ({ result, tokens }) => { assert.equal(result.browserUsed, true); assert.equal(tokens.join(''), 'Verified final summary.'); },
+  });
+});
+
+test('An unchecked Browser button keeps ordinary web fetching available', async () => {
+  await scenario({
+    scope: 'global', prompt: 'Check this page.', declarations: browserDeclarations,
+    turns: [{ calls: [['browse_web', {}]] }, { text: 'Fetched answer.' }],
+    executor: async name => { assert.equal(name, 'browse_web'); return { status: 'success', message: 'Fetched page.' }; },
+    verify: ({ result, requests, tokens }) => {
+      assert.ok(requests[0].tools.some(t => t.function.name === 'browse_web'));
+      assert.equal(result.browserRequired, undefined);
+      assert.equal(tokens.join(''), 'Fetched answer.');
     },
   });
 });

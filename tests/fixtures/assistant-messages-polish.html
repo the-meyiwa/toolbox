@@ -14,6 +14,7 @@ window.fetch=async(url,options={})=>{
   const question=Array.isArray(content)?content.filter(part=>part.type==='text').map(part=>part.text).join('\n'):content;
   if(last.role==='tool'){if(window.fixtureHold)await new Promise(resolve=>{window.fixtureRelease=resolve;});return sse({content:'Done. The result was checked and is ready.'});}
   const browser=body.tools?.some(t=>t.function.name==='browser_act') && body.messages[0].content.includes('explicitly selected Use Browser');
+  if(browser && window.fixtureSkipBrowserOnce){window.fixtureSkipBrowserOnce=false;return sse({content:'UNVERIFIED answer without Chromium.'});}
   const name=browser?'browser_act':String(question).includes('Create a note')?'create_note':String(question).includes('Create a file')?'create_file':null;
   if(name){const args=name==='browser_act'?{actions:[{do:'open',url:'https://example.com'}]}:name==='create_note'?{title:'Preview plan',content:'Created through the same shared Assistant engine.'}:{filename:owner+'.txt',content:'Verified file created from Messages.'};return sse({content:'I will perform the task now.',tool_calls:[{index:0,id:crypto.randomUUID(),type:'function',function:{name,arguments:JSON.stringify(args)}}]});}
   return sse({content:'Ready to help. Try “Create a note” or “Create a file”, or select Use Browser.'});

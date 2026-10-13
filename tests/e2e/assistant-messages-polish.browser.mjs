@@ -30,9 +30,11 @@ try{
   }
   await text('.ast-input','Create a n');await evaluate(`import('/js/lib/settings.js').then(m=>m.updateSettings({usageLearning:false}))`);assert.equal(await evaluate('document.querySelector(".ast-prompt-ghost").hidden'),true);
   await evaluate(`import('/js/lib/settings.js').then(m=>m.updateSettings({usageLearning:true}))`);
-  await click('.ast-browser');await text('.ast-input','Find an example page');await click('.ast-send');await wait(`document.querySelector('.ast-thread')?.textContent.includes('Done.') || document.querySelector('.ast')?.textContent.includes('Done.')`);
+  await evaluate('window.fixtureSkipBrowserOnce=true');await click('.ast-browser');await text('.ast-input','Find an example page');await click('.ast-send');await wait(`document.querySelector('.ast-thread')?.textContent.includes('Done.') || document.querySelector('.ast')?.textContent.includes('Done.')`);
   const browserRequest=await evaluate('window.fixtureRequests.find(r=>r.tools?.some(t=>t.function.name==="browser_act"))');assert.ok(browserRequest);assert.ok(browserRequest.messages[0].content.includes('explicitly selected Use Browser'));
   assert.ok(await evaluate('window.fixtureRequests.some(r=>r.messages.some(m=>m.role==="tool"&&m.content.includes("verified fixture page")))'),'the browser result feeds back into the same tool loop');
+  assert.equal(await evaluate('document.querySelector(".ast").textContent.includes("UNVERIFIED")'),false,'an answer without Chromium is withheld');
+  assert.ok(browserRequest.tools.every(t=>!['browse_web','browser_navigate','browser_scrape'].includes(t.function.name)),'selected browser mode excludes lighter fetch tools');
   await click('#show-messages');await wait('!!document.querySelector("#msx-input") && !document.querySelector("#msx-head").hidden');
   await text('#msx-input','Create a file');await click('.msx-send');await wait('!!document.querySelector(".msx-row.is-assistant:not(.is-pending)")');
   const bubbles=await evaluate('[...document.querySelectorAll(".msx-row.is-assistant:not(.is-pending)")].map(el=>el.textContent)');assert.ok(bubbles.some(t=>t.includes('Done.')));assert.ok(bubbles.every(t=>!t.includes('I will perform')),'Messages displays only the final response');
