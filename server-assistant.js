@@ -1,5 +1,6 @@
 import { accountAssistantModels, accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 import { assistantUnavailable } from './server-assistant-availability.js';
+import { handleImageContext } from './server-image-context.js';
 /* ============================================================
    Toolbox Assistant — model gateway
 
@@ -595,6 +596,10 @@ async function diagnose(request, response) {
 /* ---------------- chat ---------------- */
 
 export async function handleAssistantGateway(request, response, url) {
+  if (url.pathname === '/api/assistant/v2/image-context' && request.method === 'POST') {
+    const user = await authenticatedUser(request).catch(() => null);
+    return handleImageContext(request, response, user);
+  }
   if (url.pathname === '/api/assistant/v2/quota' && request.method === 'GET') {
     let user;
     let status = 200; let body;

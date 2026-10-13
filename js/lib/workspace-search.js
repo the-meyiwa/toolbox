@@ -35,6 +35,7 @@ export async function searchWorkspaceRows(query) {
   const mind = [...(graph.rooms || []), ...(graph.entities || [])].filter(e => matches(query, `${e.name} ${e.content || ''} ${e.type || ''}`)).map(e => row('Mind', e.id, e.name, e.type || 'Room', () => openSurface('mind', e.name, '.mind-find input')));
   const results = [...notes, ...events, ...mind];
   const extra = await Promise.allSettled([
+    import('./file-processing.js').then(async({searchProcessedAttachments})=>(await searchProcessedAttachments(query)).map(file=>row(file.from==='mail'?'Mail':'Messages',file.key,file.name,'Attachment contents indexed on this device',()=>{location.hash=file.from==='mail'?'#mail':'#messaging';}))),
     import('./study/store.js').then(async ({ createStudyStore }) => {
       if (!allowed('study')) return [];
       const sessions = await createStudyStore(getCurrentUser()?.id || 'local').list();
@@ -61,6 +62,6 @@ export async function searchWorkspaceRows(query) {
     const files = await fs.search(query);
     results.push(...files.map(f => row('Files', f.path, f.name, f.path, () => f.isDirectory ? openSurface('saved', f.name, '#sv-search-box') : import('./file-viewer.js').then(m => m.openFileViewer(f)))));
   } catch { /* Other local sources remain available if file storage is unavailable. */ }
-  const sourceTools = { Notes: 'notes', Calendar: 'calendar', Mind: 'mind', Study: 'study', Invoices: 'invoice-generator', 'Music theory': 'music-theory-library' };
+  const sourceTools = { Notes: 'notes', Calendar: 'calendar', Mind: 'mind', Study: 'study', Invoices: 'invoice-generator', 'Music theory': 'music-theory-library', Mail:'mail', Messages:'messaging' };
   return results.filter(hit => !sourceTools[hit.group] || allowed(sourceTools[hit.group])).slice(0, 24);
 }

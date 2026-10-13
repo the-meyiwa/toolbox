@@ -11,6 +11,8 @@ import { TASKS, byTask, taskOf } from './kinds.js';
 import {getCurrentUser} from '../lib/supabase.js';
 import { TOOL_MERGES } from './merges.js';
 import { interfaceAvailable } from './mobile.js';
+import { listedTool } from './contextual.js';
+export { listedTool, CONTEXTUAL_CONVERTERS } from './contextual.js';
 
 export { TOOLS, CATEGORIES, ALIASES, TASKS, byTask, taskOf };
 
@@ -36,7 +38,7 @@ export const CATEGORY_LABELS = Object.fromEntries(CATEGORIES.map(c => [c.id, c.l
 
 /** Categories in display order, each with the tools whose primary home it is. */
 export function categorised(tools = TOOLS) {
-  const visible = tools.filter(t => !t.hidden);
+  const visible = tools.filter(listedTool);
   const byCat = new Map();
   for (const t of visible) {
     if (!byCat.has(t.category)) byCat.set(t.category, []);
@@ -54,12 +56,12 @@ export function categorised(tools = TOOLS) {
 
 /** Tools listing a category as primary or secondary. */
 export function inCategory(categoryId) {
-  return TOOLS.filter(t => !t.hidden && (t.category === categoryId || (t.secondary ?? []).includes(categoryId)));
+  return TOOLS.filter(t => listedTool(t) && (t.category === categoryId || (t.secondary ?? []).includes(categoryId)));
 }
 
 /** The most-used tools, for the home page shortcut row. */
 export function popular(n = 8) {
-  return [...TOOLS].filter(t => !t.hidden).sort((a, b) => (b.weight ?? 50) - (a.weight ?? 50)).slice(0, n);
+  return [...TOOLS].filter(listedTool).sort((a, b) => (b.weight ?? 50) - (a.weight ?? 50)).slice(0, n);
 }
 
 /**

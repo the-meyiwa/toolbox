@@ -610,7 +610,7 @@ export default {
             </div>
             <label class="nt-search">
               ${ICON.search}
-              <input type="search" data-el="search" placeholder="Search" aria-label="Search notes" autocomplete="off" spellcheck="false">
+              <input type="search" data-el="search" aria-label="Search notes" autocomplete="off" spellcheck="false">
               <kbd aria-hidden="true">/</kbd>
             </label>
           </header>
@@ -656,10 +656,10 @@ export default {
               <button type="button" class="nt-btn nt-btn-danger" data-act="delete-forever">Delete</button>
             </div>
             <article class="nt-page">
-              <textarea class="nt-title" data-el="title" rows="1" placeholder="Title" aria-label="Title"></textarea>
+              <textarea class="nt-title" data-el="title" rows="1" aria-label="Title"></textarea>
               <div class="nt-meta" data-el="meta"></div>
               <div class="nt-tags" data-el="tags-row"></div>
-              <div class="nt-body" data-el="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note" data-placeholder="Start writing…"></div>
+              <div class="nt-body" data-el="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note"></div>
             </article>
           </div>
           <footer class="nt-ed-foot" data-el="foot"><span data-el="wc"></span><span data-el="wc2"></span></footer>
@@ -932,7 +932,7 @@ export default {
       const ro = !!n.trashed;
       el.tagsRow.innerHTML = ex.map((t) => `<span class="nt-tag">#${esc(t)}${ro ? '' : `<button type="button" data-untag="${esc(t)}" title="Remove tag" aria-label="Remove tag ${esc(t)}">${ICON.close}</button>`}</span>`).join('')
         + inl.map((t) => `<span class="nt-tag is-inline" title="Tagged in the text">#${esc(t)}</span>`).join('')
-        + (ro ? '' : `<input class="nt-tag-input" data-el="tag-input" placeholder="${ex.length || inl.length ? 'Add tag' : 'Add a tag'}" aria-label="Add tag" maxlength="40" spellcheck="false">`);
+        + (ro ? '' : `<input class="nt-tag-input" data-el="tag-input" aria-label="Add tag" maxlength="40" spellcheck="false">`);
     }
     function updateCounts() {
       const text = mdToPlain(htmlToMd(el.body));
@@ -1248,7 +1248,7 @@ export default {
 
     /* ---------- folders ---------- */
     async function newFolder({ thenMove } = {}) {
-      const name = await tbPrompt('Name the new folder.', '', { title: 'New folder', confirmText: 'Create', placeholder: 'Folder name' });
+      const name = await tbPrompt('Name the new folder.', '', { title: 'New folder', confirmText: 'Create' });
       const clean = String(name || '').trim().slice(0, 60);
       if (!clean) return;
       folders = readFolders(); syncFolders();
@@ -1266,7 +1266,7 @@ export default {
     }
     async function renameFolder(id) {
       const f = folders.find((x) => x.id === id); if (!f) return;
-      const name = await tbPrompt('Rename this folder.', f.name, { title: 'Rename folder', confirmText: 'Rename', placeholder: 'Folder name' });
+      const name = await tbPrompt('Rename this folder.', f.name, { title: 'Rename folder', confirmText: 'Rename' });
       const clean = String(name || '').trim().slice(0, 60);
       if (!clean || clean === f.name) return;
       f.name = clean; writeFolders(folders);
@@ -1617,7 +1617,7 @@ export default {
       const s = getSelection();
       const range = s.rangeCount && inBody(s.anchorNode) ? s.getRangeAt(0).cloneRange() : lastRange;
       const existing = closestIn(range?.startContainer, 'a');
-      const url = await tbPrompt(existing ? 'Edit the link address. Leave it empty to remove the link.' : 'Paste or type a link address.', existing?.getAttribute('href') || 'https://', { title: existing ? 'Edit link' : 'Add link', confirmText: existing ? 'Save' : 'Add link', placeholder: 'https://example.com' });
+      const url = await tbPrompt(existing ? 'Edit the link address. Leave it empty to remove the link.' : 'Paste or type a link address.', existing?.getAttribute('href') || 'https://', { title: existing ? 'Edit link' : 'Add link', confirmText: existing ? 'Save' : 'Add link' });
       if (url === null || url === undefined || url === false) return;
       el.body.focus({ preventScroll: true });
       if (range) { s.removeAllRanges(); s.addRange(range); }

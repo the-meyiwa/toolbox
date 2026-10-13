@@ -54,8 +54,13 @@ export function registerFile(ref) {
   REG.delete(id);
   // Keep a loaded body across re-renders of the same file.
   const version = ref.version || ref.contentVersion || ref.remoteVersion;
-  REG.set(id, { ...ref, sourceId: ref.sourceId || ref.id || prev?.sourceId, version, id, blob: ref.blob || (version === prev?.version ? prev?.blob : null) || null });
+  const changed = !prev || version !== prev.version || (ref.blob && ref.blob !== prev.blob) || ref.url !== prev.url || ref.date !== prev.date || ref.size !== prev.size;
+  REG.set(id, { ...ref, _processingRevision: changed ? ++seq : prev?._processingRevision, sourceId: ref.sourceId || ref.id || prev?.sourceId, version, id, blob: ref.blob || (version === prev?.version ? prev?.blob : null) || null });
   while (REG.size > MAX) REG.delete(REG.keys().next().value);
+  if (typeof window !== 'undefined' && changed) {
+    const registered=REG.get(id);
+    void import('./file-processing.js').then(({queueFileProcessing})=>queueFileProcessing(registered)).catch(()=>{});
+  }
   return id;
 }
 
@@ -345,6 +350,7 @@ export async function fileMenuItems(ref, extra = []) {
     ...(isImage ? [{ label: 'Image tools', icon: icon('image'), children: IMAGE_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     ...(kind === 'pdf' ? [{ label: 'PDF tools', icon: icon('file'), children: PDF_TOOLS.map((t) => ({ label: t.label, icon: icon(t.icon), action: () => viewFile(ref, { tool: t.id }) })) }] : []),
     { label: 'Quick Look', icon: icon('eye'), shortcut: 'Space', action: () => quickLook(ref) },
+    ...(await import('./file-processing.js')).flowchartMenuItems(ref),
     // Each other tool as the action it performs; most run in the viewer's side panel.
     ...toolActionItems(kindOf(ref.name,ref.type||''), { preferred:tools.map(t=>t.id), open:id=>isWorkspaceTool(id)?openFileIn(ref,id):viewFile(ref,{tool:id}) }),
     { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },

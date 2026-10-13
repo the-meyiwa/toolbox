@@ -25,7 +25,7 @@ try {
   assert.ok(await evaluate('parseFloat(getComputedStyle(document.querySelector(".music-dock-progress")).height)>30'),'progress fills the player height');
   await evaluate('document.querySelector(".nt-body").focus();const r=document.createRange();r.selectNodeContents(document.querySelector(".nt-body"));r.collapse(false);getSelection().removeAllRanges();getSelection().addRange(r)');
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'k',code:'KeyK',modifiers:2});
-  assert.equal(await evaluate('document.querySelector(".nt-assistant-query").dataset.placeholder'),'What can I do for you?');
+  assert.equal(await evaluate('document.querySelector(".nt-assistant-query").dataset.placeholder'),undefined);
   assert.equal(await evaluate('document.querySelector(".nt-assistant-tag").closest(".nt-body")!==null'),true);
   await call('Page.navigate',{url:base+'/tests/fixtures/player-notes-preview.html'});
   await waitFor('!!document.querySelector(".nt-body details") && !!document.querySelector(".music-dock-bar").style.getPropertyValue("--music-art-0")');

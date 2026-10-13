@@ -1,6 +1,7 @@
 import { actions } from './workspace.js';
 import './files.js';
 import './catalog.js';
+import './image-context.js';
 import { referenceSchema, readResource, previewResult } from './resources.js';
 import { ActionError } from './runtime.js';
 import { extractFileText } from '../file-text.js';

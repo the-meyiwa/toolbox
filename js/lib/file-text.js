@@ -24,7 +24,14 @@ export async function extractFileText(item, options = {}) {
     const {readWorkbook}=await import('./docs/sheets.js');
     const book=await readWorkbook(item.blob,item.name);
     details.sheets=book.sheets.map(sheet=>({name:sheet.name,rows:sheet.rows,columns:sheet.cols}));
-    if(book.sheets.length>1&&!options.sheet) return {text:'',sections:[],format:'spreadsheet',truncated:false,needsSelection:true,...details,message:'Choose a sheet by name before reading its cells.'};
+    if(book.sheets.length>1&&!options.sheet&&!options.allSheets) return {text:'',sections:[],format:'spreadsheet',truncated:false,needsSelection:true,...details,message:'Choose a sheet by name before reading its cells.'};
+    if(options.allSheets) {
+      for(const sheet of book.sheets) {
+        const end=Math.min(sheet.rows,options.rowCount??100),columns=Math.min(sheet.cols,80);
+        for(let row=0;row<end;row++)sections.push({location:{sheet:sheet.name,row:row+1},text:`${sheet.name}: `+Array.from({length:columns},(_,column)=>String(sheet.cells.get(`${row}:${column}`)?.v??'')).join(',')});
+        more ||= end<sheet.rows||columns<sheet.cols;
+      }
+    } else {
     const sheet=options.sheet?book.sheets.find(sheet=>sheet.name===options.sheet):book.sheets[0];
     if(!sheet) throw new Error('That sheet does not exist.');
     const first=options.row??1, end=Math.min(sheet.rows,first+(options.rowCount??100)-1), columns=Math.min(sheet.cols,80);
@@ -36,6 +43,12 @@ export async function extractFileText(item, options = {}) {
     more=first>1||end<sheet.rows||columns<sheet.cols;
     Object.assign(details,{sheet:sheet.name,totalRows:sheet.rows,firstRow:first,lastRow:end,nextRow:end<sheet.rows?end+1:null,columnsRead:columns});
     if(columns<sheet.cols) details.warning='Only the first 80 columns are included. Use the spreadsheet editor for the remaining columns.';
+    }
+  } else if(ext==='pptx') {
+    const {pptxToDeck}=await import('./docs/pptx.js');
+    const deck=await pptxToDeck(new Uint8Array(await item.blob.arrayBuffer()));
+    sections=deck.slides.map((slide,index)=>({location:{slide:index+1},text:[...slide.elements.flatMap(element=>(element.paragraphs||[]).map(paragraph=>(paragraph.runs||[]).map(run=>run.text||'').join(''))),slide.notes||''].join('\n')}));
+    details.totalSlides=deck.slides.length;
   } else if(['docx','odt','rtf','doc'].includes(ext)) {
     const bytes=new Uint8Array(await item.blob.arrayBuffer()); let text;
     if(ext==='doc') text=await (await import('./docs/legacy.js')).docToText(bytes);

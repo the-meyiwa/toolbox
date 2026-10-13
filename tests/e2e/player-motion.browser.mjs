@@ -57,7 +57,7 @@ for(const width of [320,390,1280]) {
  const geometry=await evaluate('(()=>{const b=document.querySelector(".music-dock-bar").getBoundingClientRect(),p=document.querySelector(".music-dock-progress").getBoundingClientRect(),s=document.querySelector(".music-dock-seek input").getBoundingClientRect();return{bar:b.toJSON(),progress:p.toJSON(),seek:s.toJSON(),overflow:document.documentElement.scrollWidth>innerWidth}})()');
  assert.ok(geometry.seek.height>15&&!geometry.overflow);assert.ok(Math.abs(geometry.bar.height-geometry.progress.height)<=2.1,'artwork field extends across expanded seek space');
  const x=geometry.bar.left+geometry.bar.width*.75,y=geometry.seek.top+geometry.seek.height/2;
- if(width<=768) assert.ok(geometry.bar.height>=71&&geometry.bar.height<=73&&geometry.bar.top>=0,'compact phone seek extends downward while controls retain their header position');
+ if(width<=768) assert.ok(geometry.bar.height>=75&&geometry.bar.height<=77&&geometry.bar.top>=0,'compact phone seek extends downward while controls retain their header position');
  assert.equal(await evaluate(`document.elementFromPoint(${x},${y})?.matches('.music-dock-seek input')`),true,'the expanded space receives seeking touches');
  await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:0}]});
  assert.ok(await evaluate('(()=>{const p=document.querySelector("[data-progress]").getBoundingClientRect(),b=document.querySelector(".music-dock-progress").getBoundingClientRect();return Math.abs(p.width/b.width-.75)<.01})()'),'artwork progress follows the seek point without lag');

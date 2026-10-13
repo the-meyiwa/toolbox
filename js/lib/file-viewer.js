@@ -27,6 +27,7 @@ heard and seen live on the file before Save writes them.
 import { icon } from './icons.js';
 import { createMenubar } from './app-menubar.js';
 import { pushBack } from './back-stack.js';
+import { flowchartMenuItems, queueFileProcessing } from './file-processing.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
@@ -316,6 +317,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => show(at, { force: true }) },
     ] : view.kind === 'image' ? [
       { label: 'Copy image', icon: icon('copy'), action: () => copyImage() },
+      ...flowchartMenuItems(view.ref),
       { separator: true },
       ...IMAGE_TOOLS.map((t) => ({ label: `${t.label}…`, icon: icon(t.icon), action: () => openTool(t.id) })),
     ] : view.kind === 'pdf' ? [
@@ -459,6 +461,11 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       ['Modified', fmtDate(r.updatedAt || r.modified)],
       ['Created', fmtDate(r.createdAt)],
     ].filter(([, v]) => v !== '' && v != null);
+    const processed=view.ref?.metadata || view.ref?.processedMetadata;
+    if(processed) {
+      rows.push(['Search index',processed.text?(processed.partial?'Partial text indexed':'Text indexed'):'File metadata indexed']);
+      if(processed.warning)rows.push(['Processing',processed.warning]);
+    }
     $('.fv-specs').innerHTML = rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
   }
   const setSpecs = (next) => { specs = { ...specs, ...next }; paintSpecs(); };
@@ -546,6 +553,7 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
     teardownView();
     at = i;
     view = { ref: files[at], kind: viewKind(files[at].name, files[at].type), blob: null, editor: null, editing: false, dirty: false, cleanup: [] };
+    queueFileProcessing(view.ref);
     const token = ++loadToken;
     zoom = 'fit';
     specs = {};

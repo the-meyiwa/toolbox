@@ -464,13 +464,13 @@ body.in-tool .music-dock.is-header { bottom: auto; }
 .is-header-player:not(.has-controls) { gap: 0; }
 .is-header-player:not(.has-controls) .music-dock-controls { max-width: 0; opacity: 0; visibility: hidden; border-width: 0; pointer-events: none; transition: opacity 250ms ease, max-width 320ms ease, visibility 0s linear 320ms; }
 @media (max-width: 768px) {
-  /* A 50px player centered in the 60px header leaves five-pixel gutters,
-     while its unboxed control group retains 44px touch targets. */
-  #app-header .music-dock-bar.is-header-player { --player-inset: 1px; height: 48px; }
+  /* Equal three-pixel gutters preserve the full 44px control targets. */
+  #app-header .music-dock-bar.is-header-player { --player-inset: 3px; height: 52px; gap: 0; }
+  .music-dock-bar .music-dock-info { padding-inline: 12px; box-sizing: border-box; }
   .is-header-player .music-dock-controls { border: 0; background: transparent; }
-  #app-header .music-dock-bar.is-header-player.is-seeking { height: 72px; padding-bottom: 25px; margin-bottom: -24px; }
+  #app-header .music-dock-bar.is-header-player.is-seeking { height: 76px; padding-bottom: 27px; margin-bottom: -24px; }
   .is-seeking .music-dock-seek { height: 28px; opacity: 1; pointer-events: auto; transform: none; }
-  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar { --player-inset: 1px; flex-wrap: nowrap; min-height: 48px; padding: 1px; gap: 4px; }
+  .music-dock:not(.is-header):not(.is-slotted) .music-dock-bar { --player-inset: 3px; flex-wrap: nowrap; min-height: 50px; padding: 3px; gap: 0; }
   .music-dock:not(.is-header):not(.is-slotted) .music-dock-info { flex: 1; min-width: 0; }
   .music-dock:not(.is-header):not(.is-slotted) .music-dock-controls { margin-left: auto; }
   .music-dock:not(.is-header) .music-dock-bar [data-act="close"] { display: grid; }

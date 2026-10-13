@@ -190,10 +190,11 @@ export function mountMusicDock(service) {
     const b = bounds();
     return { x: p.x < (b.left + b.right) / 2 ? b.left : b.right, y: p.y < (b.top + b.bottom) / 2 ? b.top : b.bottom };
   };
+  let snapAnimation = null;
   const applyPos = () => {
     if (dock.classList.contains('is-slotted')) return;
     place();
-    if (dock.classList.contains('is-header') || !wide()) { dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
+    if (dock.classList.contains('is-header') || !wide()) { snapAnimation?.cancel(); snapAnimation = null; dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
     const p = drag ? clamp(pos) : snap(pos || { x: innerWidth, y: innerHeight });
     Object.assign(dock.style, { left: `${p.x}px`, top: `${p.y}px`, right: 'auto', bottom: 'auto' });
   };
@@ -201,8 +202,12 @@ export function mountMusicDock(service) {
   // Drag by the bar, on wide screens. The video's own frame would swallow the pointer, so it is shielded while dragging.
   let drag = null, moved = false;
   bar.addEventListener('pointerdown', (e) => {
-    if (!wide() || e.button || e.target.closest('button,input,a') || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
+    if (!wide() || e.button || e.target.closest('button,input') || (e.target.closest('a') && !e.target.closest('.music-dock-info')) || dock.classList.contains('is-slotted') || dock.classList.contains('is-header')) return;
     const r = dock.getBoundingClientRect();
+    if (snapAnimation) {
+      snapAnimation.cancel(); snapAnimation = null;
+      Object.assign(dock.style, { left: `${r.left}px`, top: `${r.top}px` });
+    }
     drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, x0: e.clientX, y0: e.clientY, id: e.pointerId };
     moved = false;
     e.preventDefault();   // no text selection, no native drag of the title link
@@ -218,9 +223,21 @@ export function mountMusicDock(service) {
   });
   const endDrag = () => {
     if (!drag) return;
+    const from = dock.getBoundingClientRect();
     drag = null;
     dock.classList.remove('is-dragging');
-    if (moved) { pos = snap(pos); writePos(pos); applyPos(); }
+    if (moved) {
+      pos = snap(pos); writePos(pos); applyPos();
+      const to = dock.getBoundingClientRect();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && dock.animate && (from.left !== to.left || from.top !== to.top)) {
+        snapAnimation = dock.animate([
+          { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
+          { transform: 'translate(0, 0)' },
+        ], { duration: 360, easing: 'cubic-bezier(.22,1,.36,1)' });
+        const animation = snapAnimation;
+        animation.finished.then(() => { if (snapAnimation === animation) snapAnimation = null; }).catch(() => {});
+      }
+    }
   };
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);

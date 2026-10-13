@@ -9,7 +9,7 @@
 import { LONG_CONTENT_TOOL_IDS, BARE_TOOL_IDS, WIDE_TOOL_IDS, FILL_TOOL_IDS, toolScrollOwner } from './registry/layout.js';
 import './lib/tempo.js';   // one animation speed for the whole app (first, before anything animates)
 import {isUploadOnlyEntry} from './lib/tool-layout.js';
-import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool } from './registry/index.js';
+import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool, listedTool } from './registry/index.js';
 import { interfaceAvailable } from './registry/mobile.js';
 import { icon } from './lib/icons.js';
 import { installPlaceholderLearning, rankForUser, suggestionReason, dismissSuggestion } from './lib/personalization.js';
@@ -190,7 +190,7 @@ export function isFitScreenTool(id) {
 export function getVisibleTools({ isMobile = (typeof window !== 'undefined' && window.innerWidth <= 768) } = {}) {
   const user = getCurrentUser();
   return TOOLS.filter(t => {
-    if (t.hidden) return false;
+    if (!listedTool(t)) return false;
     if (!user && t.account) return false;   // the Assistant and tools built on it need an account
     if (user && t.id === 'file-drop') return false;
     return true;
@@ -202,7 +202,7 @@ function renderGrid(originalList, { query = '', noResult = false } = {}) {
   const user = getCurrentUser();
   const source = originalList || getVisibleTools({ isMobile });
   const list = source.filter(t => {
-    if (t.hidden) return false;
+    if (!listedTool(t)) return false;
     if (!user && t.account) return false;   // the Assistant and tools built on it need an account
     if (user && t.id === 'file-drop') return false;
     return true;

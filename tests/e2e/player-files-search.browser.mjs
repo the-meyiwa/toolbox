@@ -73,7 +73,7 @@ try {
     const titleWidth=await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().width');
     if(width<=768) assert.ok(await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().height')>=44,'left-side title target fills the player height');
     const gutters=await evaluate('(()=>{const p=document.querySelector(".music-dock-bar").getBoundingClientRect(),h=document.querySelector("#app-header").getBoundingClientRect();return{top:p.top-h.top,bottom:h.bottom-p.bottom}})()');
-    assert.ok(gutters.top>=4&&Math.abs(gutters.top-gutters.bottom)<=1.1,JSON.stringify(gutters));
+    assert.ok(gutters.top>=(width<=768?3:4)&&Math.abs(gutters.top-gutters.bottom)<=1.1,JSON.stringify(gutters));
     await click('.music-dock-reveal');assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),false);
     assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false);
     assert.ok(await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().width')<titleWidth);

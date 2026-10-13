@@ -17,6 +17,7 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
    ============================================================ */
 
 import { morphHtml } from '../lib/dom-morph.js';
+import { flowchartMenuItems, queueFileProcessing } from '../lib/file-processing.js';
 import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { installPressMenu } from '../lib/press-menu.js';
@@ -591,8 +592,9 @@ function paint(host, state, refresh, ui) {
   }
 
   const inDir = listDir(currentPath);
+  for(const file of inDir) if(!file.isDirectory&&!file.processedMetadata)queueFileProcessing({...file,key:file.id,type:file.mimeType,version:file.contentVersion||file.remoteVersion,from:'files'});
   const q = currentSearch.toLowerCase();
-  let items = q ? walk(currentPath).filter(i => i.name.toLowerCase().includes(q)) : inDir;
+  let items = q ? walk(currentPath).filter(i => `${i.name} ${i.processedMetadata?.text || ''} ${i.processedMetadata?.kind || ''}`.toLowerCase().includes(q)) : inDir;
   if (currentTagFilter) items = items.filter(i => i.tags?.includes(currentTagFilter));
   items = sortItems(items);
 
@@ -1947,6 +1949,13 @@ function wire(host, ctx, refresh, ui) {
       rows.push(['Kind', kindOf(item)], ['Size', size(item.size || 0)], ['Location', location]);
       if (item.createdAt) rows.push(['Created', when(item.createdAt, { long: true })]);
       if (item.updatedAt) rows.push(['Modified', when(item.updatedAt, { long: true })]);
+      if (item.processedMetadata) {
+        const metadata=item.processedMetadata;
+        rows.push(['Search indexing',metadata.text ? (metadata.partial?'Partial text indexed':'Text indexed') : metadata.status==='deferred'?'Deferred for this file size':'Metadata indexed']);
+        if(metadata.width&&metadata.height)rows.push(['Dimensions',`${metadata.width} × ${metadata.height}`]);
+        if(metadata.duration!=null)rows.push(['Duration',`${Math.round(metadata.duration)} seconds`]);
+        if(metadata.warning)rows.push(['Processing note',metadata.warning]);
+      }
     } else {
       rows.push(['Location', location], ['Contains', `${plural(fileCount, 'file')}, ${plural(folderCount, 'folder')}`], ['Total Size', size(totalBytes)]);
     }
@@ -2185,6 +2194,7 @@ imageTools.push(...media);
 
     const menuItems = multi ? [
       ...imageTools,
+      ...(isDir ? [] : flowchartMenuItems({ ...item, type:item.mimeType, version:item.contentVersion, metadata:item.processedMetadata })),
       ...(imageTools.length ? [{ separator: true }] : []),
       { label: `Compress ${paths.length} items`, icon: ICONS.zip, action: () => compressPaths(paths) },
       { label: `Download ${paths.length} items as ZIP`, icon: ICONS.download, action: () => downloadPaths(paths) },

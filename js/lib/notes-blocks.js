@@ -27,7 +27,7 @@ export function installNoteBlocks({ body, runCommand, changed, currentNote, appl
     range.collapse(false);
     const wrapper = document.createElement('span'); wrapper.dataset.noteAssistant = ''; wrapper.contentEditable = 'false';
     const chip = document.createElement('span'); chip.className = 'nt-assistant-tag'; chip.contentEditable = 'false'; chip.textContent = '@assistant';
-    const query = document.createElement('span'); query.className = 'nt-assistant-query'; query.contentEditable = 'true'; query.dataset.placeholder = 'What can I do for you?'; query.setAttribute('role', 'textbox'); query.setAttribute('aria-label', 'Ask Assistant in this note');
+    const query = document.createElement('span'); query.className = 'nt-assistant-query'; query.contentEditable = 'true'; query.setAttribute('role', 'textbox'); query.setAttribute('aria-label', 'Ask Assistant in this note');
     query.textContent = detail?.text || ''; wrapper.append(chip, document.createTextNode(' '), query); range.insertNode(wrapper); active = wrapper;
     range.selectNodeContents(query); range.collapse(false); selection.removeAllRanges(); selection.addRange(range); query.focus(); changed();
   }

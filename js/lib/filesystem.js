@@ -138,10 +138,10 @@ class IndexedDBDriver {
 
     return new Promise((resolve) => {
       try {
-        const tx = db.transaction([STORE_FILES], 'readonly');
-        const req = tx.objectStore(STORE_FILES).get(path);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
+        const tx = db.transaction([STORE_FILES, STORE_META], 'readonly');
+        const req = tx.objectStore(STORE_FILES).get(path), meta = tx.objectStore(STORE_META).get(path);
+        tx.oncomplete = () => resolve(req.result ? { ...req.result, ...(meta.result?.processedMetadata ? {processedMetadata:meta.result.processedMetadata} : {}) } : null);
+        tx.onerror = tx.onabort = () => resolve(null);
       } catch {
         resolve(null);
       }
@@ -164,6 +164,29 @@ class IndexedDBDriver {
       } catch (err) {
         reject(err);
       }
+    });
+  }
+
+  async attachProcessed(path, metadata, { owner, version }) {
+    const db = await this.getDB();
+    const valid = record => record && !record.isDirectory && canReadFile(record, owner) && (!version || fileVersion(record) === version) && (getCurrentUser()?.id || 'anonymous') === owner;
+    if (!db) {
+      const record = this.getFallback(path);
+      if (!valid(record)) return false;
+      return this.putFallback({ ...record, processedMetadata: metadata });
+    }
+    // Derived text belongs in the metadata index; never rewrite the file's bytes.
+    return new Promise(resolve => {
+      const tx = db.transaction([STORE_META], 'readwrite'), store = tx.objectStore(STORE_META);
+      let applied = false, updated;
+      const request = store.get(path);
+      request.onsuccess = () => {
+        if (!valid(request.result)) return;
+        updated = { ...request.result, processedMetadata: metadata };
+        store.put(updated); applied = true;
+      };
+      tx.oncomplete = () => { if (updated) this.mirrorMeta(updated); resolve(applied); };
+      tx.onerror = tx.onabort = () => resolve(false);
     });
   }
 
@@ -384,6 +407,13 @@ export class ToolboxFilesystem {
   onChange(fn) {
     this._listeners.add(fn);
     return () => this._listeners.delete(fn);
+  }
+
+  async attachProcessedMetadata(path, metadata, { storage = 'offline', owner, version } = {}) {
+    if (!owner || owner !== (getCurrentUser()?.id || 'anonymous')) return false;
+    const applied = await dbDriver.attachProcessed(normalizePath(path), metadata, { owner, version });
+    if (applied) this._notify();
+    return applied;
   }
 
   _notify() {
@@ -657,11 +687,12 @@ export class ToolboxFilesystem {
    * @param {{encoding?: 'utf-8'|'binary'|'blob'|'dataurl', storage?: 'offline'|'online'}} options
    * @returns {Promise<string|Uint8Array|Blob>}
    */
-  async readFile(filePath, { encoding = 'utf-8', storage = 'offline', onProgress } = {}) {
+  async readFile(filePath, { encoding = 'utf-8', storage = 'offline', onProgress, expectedVersion } = {}) {
     await this.init();
     const norm = normalizePath(filePath);
     const cached = await dbDriver.get(norm);
-    let rec = storage === 'online' ? (await this._listOnline('/Online',{id:cached?.id})).find(item => item.path === norm) : cached;
+    if(expectedVersion && (!cached || fileVersion(cached)!==expectedVersion))throw new Error('The file changed before it could be processed.');
+    let rec = storage === 'online' && !expectedVersion ? (await this._listOnline('/Online',{id:cached?.id})).find(item => item.path === norm) : cached;
 
     if (!rec || !canReadFile(rec, getCurrentUser()?.id)) throw new Error(`File not found: ${norm}`);
     if (rec.isDirectory) throw new Error(`Cannot read directory as file: ${norm}`);
@@ -824,6 +855,9 @@ export class ToolboxFilesystem {
 
     this._notify();
     const { content: c, binaryData: b, ...meta } = record;
+    if (typeof window !== 'undefined') {
+      void import('./file-processing.js').then(({ queueFileProcessing }) => queueFileProcessing({ ...meta, key:record.id, version:fileVersion(record), type:record.mimeType, from:'files' })).catch(() => {});
+    }
     return meta;
   }
 
@@ -1176,7 +1210,8 @@ export class ToolboxFilesystem {
     const root = normalizePath(rootPath);
 
     const all = await dbDriver.listAllMeta();
-    const inRoot = all.filter(m => root === '/' || m.path.startsWith(root + '/') || m.path === root);
+    const owner = getCurrentUser()?.id;
+    const inRoot = all.filter(m => canReadFile(m,owner) && (m.storage !== 'online' || m.onlineOwner === owner) && (root === '/' || m.path.startsWith(root + '/') || m.path === root));
 
     const results = [];
     for (const meta of inRoot) {
@@ -1184,7 +1219,8 @@ export class ToolboxFilesystem {
         results.push(meta);
         continue;
       }
-      if (!meta.isDirectory && (meta.size || 0) < 500_000) {
+      if (meta.processedMetadata?.text?.toLowerCase().includes(q)) { results.push({...meta,matchedContent:true}); continue; }
+      if (!meta.isDirectory && (meta.size || 0) < 500_000 && (/^text\//.test(meta.mimeType||'') || ['text','code','json','csv','markdown'].includes(kindFromFilename(meta.name)))) {
         try {
           const content = await this.readFile(meta.path, { encoding: 'utf-8' });
           if (content.toLowerCase().includes(q)) {
@@ -1399,6 +1435,11 @@ export class ToolboxFilesystem {
       if (getCurrentUser()?.id !== user.id) throw new Error('The account changed while loading files.');
       // Reconcile the cached view, including renamed/deleted files and newer metadata.
       const cached = (await dbDriver.listAllMeta()).filter(record => record.storage === 'online' && record.onlineOwner === user.id && (!id||record.id===id));
+      const priorById = new Map(cached.map(record => [record.id,record]));
+      for (const record of records) {
+        const prior = priorById.get(record.id);
+        if (prior && fileVersion(prior) === fileVersion(record) && prior.processedMetadata) record.processedMetadata = prior.processedMetadata;
+      }
       // Unacknowledged local writes must survive refreshes and remote deletions.
       for (const pending of cached.filter(record => ['pending','failed','conflict'].includes(record.syncStatus))) {
         const at = records.findIndex(record => record.id === pending.id);
