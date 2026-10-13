@@ -1814,6 +1814,8 @@ export function projectFilesFrom(files) {
 }
 
 export async function executeAssistantTool(name, args, { currentFile, taskState, actionContext, sharedAction = false } = {}) {
+  if(name==='delete_file' && args?.confirmed!==true && !actionContext?.reviewed)throw new Error('Permission denied: The Assistant is strictly prohibited from deleting files without user confirmation.');
+  if(name==='request_file_deletion' && taskState?.surface==='messages')return executeWorkspaceTool('delete_file',args,actionContext);
   if (!sharedAction && name === 'create_file') {
     const raw = args.filename || args.name || args.path;
     if (!String(raw || '').trim()) return { status: 'error', success: false, message: 'Give the file a name or path.' };
@@ -1837,7 +1839,7 @@ export async function executeAssistantTool(name, args, { currentFile, taskState,
     if (input.csvData === undefined) delete input.csvData;
     return actions.execute(integrated, input, actionContext);
   }
-  if (WORKSPACE_TOOL_NAMES.has(name)) return executeWorkspaceTool(name, args, actionContext);
+  if (WORKSPACE_TOOL_NAMES.has(name)) return executeWorkspaceTool(name, args, name==='delete_file' && args.confirmed===true?{...actionContext,reviewed:true}:actionContext);
   if (['create_chat_tool', 'list_chat_tools', 'run_chat_tool'].includes(name)) return executeChatTool(name, args || {}, taskState);
   if (['list_conversations', 'read_messages', 'search_messages'].includes(name)) return executeMessagesTool(name, args || {});
   // STRICT FILE SAFETY CHECK: Only confirmed deletions or confirmation requests are permitted.

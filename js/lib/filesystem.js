@@ -743,7 +743,7 @@ export class ToolboxFilesystem {
    * @param {{encoding?: string, mimeType?: string, storage?: 'offline'|'online'}} options
    * @returns {Promise<Object>} File metadata
    */
-  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline', onProgress, sourcePreviewId, identity, contentVersion } = {}) {
+  async writeFile(filePath, content, { encoding = 'utf-8', mimeType = '', storage = 'offline', onProgress, sourcePreviewId, identity, contentVersion, expectedVersion } = {}) {
     const writingOwner=getCurrentUser()?.id||'anonymous';
     await this.init();
     let norm = normalizePath(filePath);
@@ -768,6 +768,7 @@ export class ToolboxFilesystem {
     }
 
     const existing = await dbDriver.get(norm);
+    if(expectedVersion && (!existing || fileVersion(existing)!==expectedVersion))throw new Error('This file changed. Read its current version before editing.');
     if (existing && !canReadFile(existing, getCurrentUser()?.id)) throw new Error('This location belongs to another account. Choose another location.');
     if (existing && existing.isDirectory) {
       throw new Error(`A directory already exists at ${norm}`);
@@ -879,6 +880,7 @@ export class ToolboxFilesystem {
 
     const existing = await dbDriver.get(norm);
     if (existing) {
+      if (!canReadFile(existing, getCurrentUser()?.id)) throw new Error('This folder belongs to another account.');
       if (existing.isDirectory) return existing;
       throw new Error(`A file already exists at ${norm}`);
     }
@@ -901,6 +903,7 @@ export class ToolboxFilesystem {
       mimeType: 'inode/directory',
       createdAt: now,
       updatedAt: now,
+      fileOwner: getCurrentUser()?.id || 'anonymous',
       storage
     };
 
@@ -915,13 +918,14 @@ export class ToolboxFilesystem {
    * @param {string} newPath
    * @returns {Promise<Object>}
    */
-  async rename(oldPath, newPath) {
+  async rename(oldPath, newPath, { expectedVersion, owner = getCurrentUser()?.id || 'anonymous' } = {}) {
     await this.init();
     const src = normalizePath(oldPath);
     const targetDst = newPath.includes('/') ? newPath : `${getParentPath(src)}/${newPath}`;
     const dst = normalizePath(targetDst);
     const record = await dbDriver.get(src);
     if (!record || !canReadFile(record, getCurrentUser()?.id)) throw new Error(`Not found: ${src}`);
+    if (owner !== (getCurrentUser()?.id || 'anonymous') || (expectedVersion && fileVersion(record) !== expectedVersion)) throw new Error('This item changed. Select its current version first.');
     if (src === dst) return await this.stat(src);
     // Refuse moves that would orphan the item or silently replace another one.
     const dstParent = getParentPath(dst);
@@ -936,6 +940,7 @@ export class ToolboxFilesystem {
       // Move directory and all descendants
       const all = await dbDriver.listAllMeta();
       const descendants = all.filter(m => m.path === src || m.path.startsWith(src + '/'));
+      if(descendants.some(item=>!canReadFile(item,getCurrentUser()?.id)))throw new Error('This folder contains work from another account.');
 
       // Write the destination before removing anything from the source. A
       // failed write must leave the original folder intact.
@@ -994,12 +999,13 @@ export class ToolboxFilesystem {
    * @param {string} srcPath
    * @param {string} dstPath
    */
-  async copy(srcPath, dstPath) {
+  async copy(srcPath, dstPath, { expectedVersion } = {}) {
     await this.init();
     const src = normalizePath(srcPath);
     const dst = normalizePath(dstPath);
     const record = await dbDriver.get(src);
     if (!record || !canReadFile(record, getCurrentUser()?.id)) throw new Error(`Source not found: ${src}`);
+    if (expectedVersion && fileVersion(record) !== expectedVersion) throw new Error('This item changed. Select its current version first.');
     if (src === dst || (record.isDirectory && dst.startsWith(src + '/'))) throw new Error('A folder cannot be copied into itself.');
     if (await dbDriver.get(dst)) throw new Error(`Something already exists at ${dst}`);
 
@@ -1007,6 +1013,7 @@ export class ToolboxFilesystem {
       await this.mkdir(dst);
       const all = await dbDriver.listAllMeta();
       const descendants = all.filter(m => m.path.startsWith(src + '/'));
+      if(descendants.some(item=>!canReadFile(item,getCurrentUser()?.id)))throw new Error('This folder contains work from another account.');
       for (const item of descendants) {
         const full = await dbDriver.get(item.path);
         const suffix = item.path.slice(src.length);
@@ -1034,7 +1041,7 @@ export class ToolboxFilesystem {
    * @param {string} targetPath
    * @returns {Promise<boolean>}
    */
-  async delete(targetPath) {
+  async delete(targetPath, { expectedVersion, owner = getCurrentUser()?.id || 'anonymous' } = {}) {
     await this.init();
     const norm = normalizePath(targetPath);
     if (norm === '/' || DEFAULT_FOLDERS.some(f => f.path === norm)) {
@@ -1043,10 +1050,12 @@ export class ToolboxFilesystem {
 
     const record = await dbDriver.get(norm);
     if (!record || !canReadFile(record, getCurrentUser()?.id)) return false;
+    if (owner !== (getCurrentUser()?.id || 'anonymous') || (expectedVersion && fileVersion(record) !== expectedVersion)) throw new Error('This item changed. Select its current version first.');
 
     if (record.isDirectory) {
       const all = await dbDriver.listAllMeta();
       const targets = all.filter(m => m.path === norm || m.path.startsWith(norm + '/'));
+      if(targets.some(item=>!canReadFile(item,getCurrentUser()?.id)))throw new Error('This folder contains work from another account.');
       for (const t of targets) {
         if (!t.isDirectory && t.storage === 'online' && t.id) await this._deleteOnline(t.id);
         await dbDriver.delete(t.path);
@@ -1222,7 +1231,7 @@ export class ToolboxFilesystem {
       if (meta.processedMetadata?.text?.toLowerCase().includes(q)) { results.push({...meta,matchedContent:true}); continue; }
       if (!meta.isDirectory && (meta.size || 0) < 500_000 && (/^text\//.test(meta.mimeType||'') || ['text','code','json','csv','markdown'].includes(kindFromFilename(meta.name)))) {
         try {
-          const content = await this.readFile(meta.path, { encoding: 'utf-8' });
+          const content = await this.readFile(meta.path, { encoding: 'utf-8', storage:meta.storage || 'offline' });
           if (content.toLowerCase().includes(q)) {
             results.push({ ...meta, matchedContent: true });
           }
@@ -1397,6 +1406,7 @@ export class ToolboxFilesystem {
       const seen = new Set();
       for (let offset = 0; ; offset += 1000) {
       const res = await fetch(`${config.url}/rest/v1/saved_artifacts?user_id=eq.${encodeURIComponent(user.id)}${id?`&id=eq.${encodeURIComponent(id)}`:''}&order=id&limit=1000&offset=${offset}`, {
+        signal:AbortSignal.timeout(10000),
         headers: {
           'apikey': config.anonKey,
           'Authorization': `Bearer ${user.token}`

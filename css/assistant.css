@@ -988,7 +988,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 /* Composer: attachments pop in; the send button turns into stop with a small spring. */
 .ast-file.is-new { animation: ast-chip-in .4s var(--ast-spring) both; }
 .ast-composer { transition: box-shadow .3s var(--ast-glide), border-color .2s ease; }
-.ast-composer:focus-within { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent), var(--shadow-2); }
+.ast-composer:focus-within { box-shadow: var(--shadow-2); }
 .ast-jump:not([hidden]) { animation: ast-chip-in .32s var(--ast-spring) both; }
 /* Chats list: a new chat slides into its group. */
 .ast-conv.is-new { animation: ast-in-left .42s var(--ast-glide) both; }
@@ -1440,3 +1440,19 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   --radius-xs: var(--radius-ui);
   --radius-control-sm: var(--radius-ui);
 }
+.ast-composer { position: relative; isolation: isolate; transition: border-color 700ms ease, box-shadow 700ms ease; }
+.ast-composer:focus-within { border-color: var(--line-strong); outline: none; box-shadow: var(--shadow-2); }
+.ast-composer::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; box-shadow: -7px 0 17px rgb(112 135 230 / .12), 7px 0 17px rgb(216 133 173 / .11), 0 5px 15px rgb(123 198 172 / .09); transition: opacity 900ms ease; }
+.ast-composer:focus-within::after { opacity: 1; }
+.ast-composer:has(.ast-input:focus-visible)::after { box-shadow: -7px 0 17px rgb(112 135 230 / .18), 7px 0 17px rgb(216 133 173 / .16), 0 5px 15px rgb(123 198 172 / .13); }
+.ast-prompt-field { position: relative; min-width: 0; }
+.ast-prompt-ghost { position: absolute; inset: 0; overflow: hidden; padding: var(--space-2) var(--space-1) var(--space-1); font: inherit; font-size: 15px; line-height: 24px; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text-3); opacity: .65; pointer-events: none; }
+.ast-ghost-prefix { visibility: hidden; }
+.ast-prompt-field .ast-input { position: relative; z-index: 1; background: transparent; }
+.ast-browser.is-on { background: var(--tint); color: var(--text); }
+.ast-bar { flex-wrap: wrap; margin-left: 0; }
+.ast-bar :is(.ast-ib,.ast-mode,.ast-send) { min-height: var(--control-md); }
+.ast-bar :is(.ast-ib,.ast-send) { width: var(--control-md); flex: none; }
+.ast-bar svg { display: block; flex: none; }
+@media (max-width:768px) { .ast-bar :is(.ast-ib,.ast-mode,.ast-send) { min-height: var(--control-touch); } .ast-bar :is(.ast-ib,.ast-send) { width: var(--control-touch); } .ast-input,.ast-prompt-ghost { font-size:16px; } }
+@media (prefers-reduced-motion:reduce) { .ast-composer,.ast-composer::after { transition: none; } }

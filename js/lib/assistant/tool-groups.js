@@ -21,7 +21,7 @@ export const TOOL_GROUPS = {
   web: {
     label: 'Web research: read pages, crawl sites, find images',
     tools: ['browse_web', 'browser_navigate', 'browser_scrape', 'browser_extract_images', 'browser_crawl', 'search_images', 'save_scraped_images', 'knowledge_library'],
-    match: /\b(search|google|look ?up|research|online|internet|news|latest|today|current|price[sd]?|review|url|https?:|www\.|\.com|\.ng|scrape|crawl|source|cite|article|image[s]? of|picture[s]? of|photo[s]? of|what does .* look like)\b|https?:\/\/|\bwww\./i,
+    match: /\b(search|google|look ?up|look for|research|online|internet|news|latest|today|current|price[sd]?|review|url|https?:|www\.|\.com|\.ng|scrape|crawl|source|cite|article|image[s]? of|picture[s]? of|photo[s]? of|what does .* look like)\b|https?:\/\/|\bwww\./i,
   },
   browser: {
     label: 'Live browser: a real Chromium the Assistant drives (search sites, click, type, fill forms, compare prices on store pages)',

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { fs, ToolboxFilesystem } from '../../js/lib/filesystem.js';
 import { executeAssistantTool, ASSISTANT_TOOL_DECLARATIONS } from '../../js/lib/assistant-tools.js';
 import { FileDeletionConfirmationRenderer, selectRenderer } from '../../js/lib/assistant-result-renderer.js';
+import { setupDOMEnvironment } from '../helpers/dom-env.js';
+setupDOMEnvironment();
 
 test('Assistant File Deletion: request_file_deletion requires explicit user confirmation', async () => {
   // Setup files in filesystem

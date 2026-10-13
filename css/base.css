@@ -68,7 +68,7 @@ svg { flex-shrink: 0; }
   white-space: nowrap; text-decoration: none; user-select: none; cursor: pointer;
   transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease;
 }
-.btn svg { width: 16px; height: 16px; }
+.btn svg { display: block; flex: none; width: 16px; height: 16px; }
 .btn:active:not(:disabled) { transform: scale(0.98); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .4; cursor: not-allowed; }
 
@@ -95,6 +95,7 @@ svg { flex-shrink: 0; }
 /* Icon-only: the old .btn-circle and header buttons share one shape */
 .btn-icon, .btn-circle, .header-avatar-btn {
   display: inline-grid; place-items: center;
+  flex: none;
   width: var(--control-md); height: var(--control-md); padding: 0;
   border-radius: var(--radius-control);
   color: var(--text-2);
@@ -109,7 +110,7 @@ svg { flex-shrink: 0; }
 .btn-icon.btn-danger, .btn-circle.btn-danger { color: var(--danger); background: transparent; }
 .btn-icon.btn-danger:hover, .btn-circle.btn-danger:hover { background: var(--danger-soft); }
 
-.btn-group { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 
 /* ---------- Fields ---------- */
 .field { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
@@ -296,6 +297,7 @@ svg { flex-shrink: 0; }
 .tool-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-bottom: var(--space-5); }
 .tool-controls:last-child { margin-bottom: 0; }
 .tool-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tool-row > *, .tool-controls > * { min-width: 0; }
 .tool-row > .tool-input { flex: 1 1 160px; }
 .tool-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-bottom: var(--space-6); }
 .tool-split > * { min-width: 0; }
@@ -615,6 +617,7 @@ kbd {
   .hide-mobile { display: none !important; }
   .tool-split { grid-template-columns: minmax(0, 1fr); }
   .btn, .tool-input, .tool-select { min-height: 44px; }
+  .btn-icon, .btn-circle, .header-avatar-btn { min-width: var(--control-touch); min-height: var(--control-touch); }
   .btn-sm { min-height: 36px; }
   .fz { min-height: 180px; padding: var(--space-6) var(--space-4); }
   #toolbox-toast-container { top: auto; bottom: calc(76px + env(safe-area-inset-bottom)); flex-direction: column-reverse; }

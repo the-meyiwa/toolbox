@@ -45,6 +45,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
   };
   let currentId = null;
   const libraryCache = new Map();
+  const favoriteCache = new Map();
   let libraryGeneration = 0;
   const clearLibraryCache = () => { libraryGeneration++; libraryCache.clear(); };
   const listeners = new Set();
@@ -184,9 +185,29 @@ export function createMusicService({ providers, settings = () => getToolSettings
     try { result = await p.setLibrary(item, saved); }
     finally { if ((user()?.id || 'guest') === account) clearLibraryCache(); }
     if ((user()?.id || 'guest') !== account) return result;
+    favoriteCache.set(`${account}:${item.provider}:${item.kind}:${item.id}`,{value:!!saved,at:Date.now()});
     globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:music-library', { detail: { item: result, saved } }));
     return result;
   }
+  async function isSaved(item) {
+    const p=providers[item?.provider];if(!p?.setLibrary)return false;
+    const account=user()?.id||'guest',generation=libraryGeneration,key=`${account}:${item.provider}:${item.kind}:${item.id}`;
+    const cached=favoriteCache.get(key);if(cached&&Date.now()-cached.at<60000)return cached.value;
+    const status=await p.status();if(!status.connected)return false;
+    let value;
+    if(p.isSaved)value=await p.isSaved(item);
+    else {
+      const libraryKey=`${account}:${item.provider}:${status.account || ''}:songs`;
+      let entry=libraryCache.get(libraryKey);
+      if(!entry || entry.expires<Date.now()){entry={expires:Infinity,job:null};const pending=entry;entry.job=Promise.resolve().then(()=>p.library('songs',{all:true})).then(items=>{pending.expires=Date.now()+60000;return items;}).catch(error=>{if(libraryCache.get(libraryKey)===pending)libraryCache.delete(libraryKey);throw error;});libraryCache.set(libraryKey,entry);}
+      value=(await entry.job).some(track=>track.id===item.id);
+    }
+    if((user()?.id||'guest')!==account)return false;
+    if(generation!==libraryGeneration)return favoriteCache.get(key)?.value || false;
+    favoriteCache.set(key,{value,at:Date.now()});while(favoriteCache.size>100)favoriteCache.delete(favoriteCache.keys().next().value);return value;
+  }
+  const playbackDevices=()=>providers[currentId]?.devices?.()||Promise.resolve([]);
+  const setPlaybackDevice=id=>providers[currentId]?.chooseDevice?.(id);
 
   async function control(action, value) {
     if (!currentId) throw new MusicError('Nothing is playing.', 'idle');
@@ -239,12 +260,12 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   return {
-    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, play, control, request,
+    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, isSaved, playbackDevices, setPlaybackDevice, play, control, request,
     tracks: (item) => providers[item.provider].tracks(item),
     now: snapshot,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     setDockHost(fn) { setHost(fn); },
-    reset() { clearLibraryCache(); for (const p of Object.values(providers)) p.stop?.(); currentId = null; providers.youtube.reset?.(); emit(); },
+    reset() { clearLibraryCache(); favoriteCache.clear(); currentId = null; for (const [id,p] of Object.entries(providers)) { if(id!=='spotify'||!p.reset)p.stop?.();p.reset?.(); } emit(); },
   };
 }
 

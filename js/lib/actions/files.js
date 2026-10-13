@@ -1,8 +1,8 @@
 import { actions } from './workspace.js';
 import { ActionError } from './runtime.js';
 import { fs, normalizePath } from '../filesystem.js';
-import { fileVersion } from '../file-identity.js';
-import { fileReference, referenceSchema, readResource, previewReference } from './resources.js';
+import { fileVersion, canReadFile } from '../file-identity.js';
+import { fileReference, referenceSchema, readResource, previewReference, resourceOwner } from './resources.js';
 import { extractFileText } from '../file-text.js';
 
 const pathSchema = { type: 'string', minLength: 2, maxLength: 1000 };
@@ -21,7 +21,7 @@ const location = input => {
 };
 const output = record => ({ type: 'file-saved', renderer: 'file-saved', id: record.id, name: record.name, path: record.path, size: record.size, mimeType: record.mimeType, artifactRef: fileReference(record), message: `Saved “${record.name}” to Files.` });
 const verify = async (_input, result) => {
-  const item = await fs.statById(result.id, { storage: result.artifactRef.storage });
+  const item = result.id ? await fs.statById(result.id, { storage: result.artifactRef.storage }) : await fs.stat(result.path, {storage:result.artifactRef.storage});
   return { passed: !!item && fileVersion(item) === result.artifactRef.version && (item.storage !== 'online' || item.syncStatus === 'synced'), resource: { type: 'file', id: item?.id, version: item ? fileVersion(item) : null } };
 };
 const fields = { path: pathSchema, storage: storageSchema, content: { type: 'string', maxLength: 1000000 }, mimeType: { type: 'string', maxLength: 150 } };
@@ -43,6 +43,50 @@ actions.register({ name: 'files.update', domain: 'files', description: 'Update a
 }, execute: async (input, { before }) => {
   const item = await fs.statById(before.id, { storage: before.storage });
   if (!item || fileVersion(item) !== before.version) fail('conflict', 'This file changed. Read it again before editing.');
-  return output(await fs.writeFile(item.path, input.content, { storage: before.storage, mimeType: input.mimeType || item.mimeType }));
+  return output(await fs.writeFile(item.path, input.content, { storage: before.storage, mimeType: input.mimeType || item.mimeType, expectedVersion:before.version }));
 }, verify });
 actions.register({ name: 'files.save_preview', domain: 'files', description: 'Save a generated preview to Files only when the person asks to save it or uses Save to Files. A preview is not saved automatically.', inputSchema: schema({ path: pathSchema, storage: storageSchema, source: referenceSchema }, ['path', 'source']), effects: ['writes:files'], prepare: async input => { if (await fs.stat(pathOf(input), location(input))) fail('conflict', 'A file already exists here. Choose another name.'); }, execute: async input => { const item = await readResource(input.source); return output(await fs.writeFile(pathOf(input), item.blob, { ...location(input), mimeType: item.blob.type, sourcePreviewId:input.source.id })); }, verify });
+
+async function selectedRecord(source) {
+  const owner = resourceOwner();
+  if (source.kind !== 'file' || source.owner !== owner) fail('forbidden', 'Select a file from your account.');
+  const item = source.id ? await fs.statById(source.id, {storage:source.storage || 'offline'}) : await fs.stat(source.path, {storage:source.storage || 'offline'});
+  if (!item) fail('not_found', 'That item was not found.');
+  if (resourceOwner() !== owner || !canReadFile(item, owner)) fail('forbidden', 'This work belongs to another account.');
+  if (!source.version || fileVersion(item) !== source.version) fail('conflict', 'This item changed. Select its current version first.');
+  return item;
+}
+async function prepareChange(input, options) {
+  if (!options.expectedVersion) fail('invalid_input', 'Read the item first and supply expectedVersion.');
+  const item = await selectedRecord(input.source);
+  return {version:fileVersion(item), path:item.path, storage:item.storage || 'offline', owner:resourceOwner()};
+}
+async function currentRecord(input, before) {
+  const item = await selectedRecord(input.source);
+  if (item.path !== before.path || resourceOwner() !== before.owner) fail('conflict', 'This item moved. Select it again.');
+  return item;
+}
+const summary = item => ({name:item.name,path:item.path,directory:!!item.isDirectory,size:item.size,matchedContent:!!item.matchedContent,artifactRef:fileReference(item)});
+actions.register({name:'files.search',domain:'files',description:'Search file names, paths and available extracted text, OCR and content indexes. Returns exact source references for reading or organizing work.',inputSchema:schema({query:{type:'string',minLength:1,maxLength:200},path:pathSchema},['query']),effects:['reads:files'],execute:async input=>{
+  let onlineError=null;try{await fs.list('/Online',{storage:'online'});}catch{onlineError='Online files could not be checked.';}
+  return {files:(await fs.search(input.query,input.path || '/')).slice(0,50).map(summary),onlineError};
+},verify:()=>({passed:true})});
+actions.register({name:'files.create_folder',domain:'files',description:'Create a folder in Files.',inputSchema:schema({path:pathSchema,storage:storageSchema},['path']),effects:['writes:files'],execute:async input=>{const item=await fs.mkdir(pathOf(input),location(input));return {path:item.path,artifactRef:fileReference(item),message:`Created “${item.name}”.`};},verify:async(_input,result)=>({passed:!!(await fs.stat(result.path,{storage:result.artifactRef.storage}))?.isDirectory})});
+for (const name of ['rename','move','copy']) actions.register({name:`files.${name}`,domain:'files',description:`${name==='copy'?'Copy':name==='move'?'Move':'Rename'} a selected file or folder to an exact destination path. Refuses overwrites and stale sources. Moving between Online and Offline verifies the saved copy before removing the source.`,inputSchema:schema({source:referenceSchema,path:pathSchema,storage:storageSchema},['source','path']),effects:['writes:files'],prepare:prepareChange,execute:async(input,{before})=>{
+  const item=await currentRecord(input,before), destination=pathOf(input), target=location(input);
+  if(await fs.stat(destination,target))fail('conflict','An item already exists at this destination.');
+  if(item.isDirectory && target.storage!==before.storage)fail('invalid_input','Transfer the files inside this folder individually, then organize them in the destination.');
+  if(name==='copy' || target.storage!==before.storage){
+    if(item.isDirectory)return output(await fs.copy(item.path,destination,{expectedVersion:before.version}));
+    const source=await readResource(input.source);
+    await currentRecord(input,before);
+    const saved=await fs.writeFile(destination,source.blob,{...target,mimeType:item.mimeType,...(name!=='copy'?{identity:item.id,contentVersion:before.version}:{})});
+    const checked=await verify({},output(saved));
+    if(!checked.passed)fail('verification_failed','The destination save could not be verified. The source was kept.');
+    if(name!=='copy')await fs.delete(item.path,{expectedVersion:before.version,owner:before.owner});
+    return {...output(saved),message:`${name==='copy'?'Copied':'Moved'} “${saved.name}”.`};
+  }
+  const saved=await fs.rename(item.path,destination,{expectedVersion:before.version,owner:before.owner});
+  return {...output(saved),message:`${name==='rename'?'Renamed':'Moved'} “${saved.name}”.`};
+},verify:async(input,result)=>result.artifactRef && result.id?verify(input,result):{passed:!!(await fs.stat(result.path))}});
+actions.register({name:'files.delete',domain:'files',description:'Permanently delete the selected file or folder and its contents after confirmation.',inputSchema:schema({source:referenceSchema},['source']),effects:['writes:files'],review:true,prepare:prepareChange,execute:async(input,{before})=>{const item=await currentRecord(input,before);if(!await fs.delete(item.path,{expectedVersion:before.version,owner:before.owner}))fail('not_found','That item was not found.');return {path:item.path,message:`Deleted “${item.name}”.`};},verify:async(_input,result)=>({passed:!(await fs.stat(result.path))})});

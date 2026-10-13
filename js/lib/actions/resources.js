@@ -11,7 +11,7 @@ export const referenceSchema = { type: 'object', properties: {
   kind: { type: 'string', enum: ['file', 'recent'] }, path: { type: 'string', maxLength: 1000 }, id: { type: 'string', maxLength: 200 },
   storage: { type: 'string', enum: ['offline', 'online'] }, owner: { type: 'string' }, version: { type: 'string' },
 }, required: ['kind', 'owner'], additionalProperties: false };
-export function fileReference(record) { return { kind: 'file', id: record.id, path: record.path, storage: record.storage || 'offline', owner: fileOwner(record) || resourceOwner(), version: fileVersion(record) }; }
+export function fileReference(record) { return { kind: 'file', ...(record.id?{id:record.id}:{}), path: record.path, storage: record.storage || 'offline', owner: fileOwner(record) || resourceOwner(), version: fileVersion(record) }; }
 export async function previewReference(item) {
   const entry = remember({ ...item, owner: resourceOwner() });
   if (!entry) throw new ActionError('invalid_result', 'The tool did not produce usable work.');

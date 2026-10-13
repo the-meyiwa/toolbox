@@ -151,19 +151,22 @@ test('Spotify waits for a device Spotify has only just met, and says why when th
       assert.deepEqual(JSON.parse(opts.body), { uris: ['spotify:track:1'] });
       return new Response(null, { status: 204 });
     }
-    if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null });
+    if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null,device:{id:'phone',name:'Phone'} });
     return Response.json({});
   };
   const spotify = createSpotify({ getConfig: async () => ({ spotify: { clientId: 'c'.repeat(32) } }), fetcher });
+  await spotify.chooseDevice('phone');
   await spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1', title: 'Danse Macabre' });
   assert.equal(plays, 3, 'two "device not found" answers, then it plays');
+  assert.equal(spotify.state().playing, false,'an accepted command is not playback confirmation');
+  await new Promise(resolve=>setTimeout(resolve,900));
   assert.equal(spotify.state().playing, true);
   devices = [];
-  await assert.rejects(spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1' }), /Open the Spotify app/);
+  await assert.rejects(spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1' }), /device is unavailable/);
   await spotify.disconnect();
 });
 
-test('On a phone, Spotify opens the app when it is asleep and plays there once the person is back', async () => {
+test('On an unsupported phone, Spotify keeps Toolbox open and requires an explicit device selection', async () => {
   const saved = { navigator: Object.getOwnPropertyDescriptor(globalThis, 'navigator'), window: globalThis.window, document: globalThis.document };
   const handlers = [];
   const doc = { visibilityState: 'hidden', addEventListener: (type, fn) => { if (type === 'visibilitychange') handlers.push(fn); } };
@@ -180,21 +183,23 @@ test('On a phone, Spotify opens the app when it is asleep and plays there once t
       const u = new URL(url);
       if (u.pathname === '/v1/me/player/devices') return Response.json({ devices });
       if (u.pathname === '/v1/me/player/play') { played.push(u.searchParams.get('device_id')); return new Response(null, { status: 204 }); }
-      if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null });
+      if (u.pathname === '/v1/me/player') return Response.json({ is_playing: true, item: null,device:{id:'my-phone',name:'Phone'} });
       return Response.json({});
     };
     const spotify = createSpotify({ getConfig: async () => ({ spotify: { clientId: 'c'.repeat(32) } }), fetcher });
     await spotify.prepare();
-    // Nothing awake: the tap opens the Spotify app on the song, and nothing is sent yet.
-    await spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1', title: 'Song' });
-    assert.equal(win.location.href, 'spotify:track:1');
+    await assert.rejects(spotify.play({ provider: 'spotify', kind: 'track', id: '1', uri: 'spotify:track:1', title: 'Song' }),error=>error.code==='browser_unavailable');
+    assert.equal(win.location.href, 'http://localhost/#music');
     assert.equal(played.length, 0);
-    // Back in Toolbox with the app awake: the song starts on the phone.
     devices = [{ id: 'my-phone', type: 'Smartphone', is_active: false }];
     doc.visibilityState = 'visible';
     handlers.forEach((fn) => fn());
-    for (let i = 0; i < 50 && !played.length; i++) await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(played,[],'returning to Toolbox must not trigger playback elsewhere');
+    await spotify.chooseDevice('my-phone');
+    await spotify.play({ provider:'spotify',kind:'track',id:'1',uri:'spotify:track:1' });
     assert.deepEqual(played, ['my-phone']);
+    assert.equal(spotify.state().playing,false);
+    await new Promise(resolve=>setTimeout(resolve,900));
     assert.equal(spotify.state().playing, true);
     // Awake from now on: the next tap plays straight away.
     await spotify.play({ provider: 'spotify', kind: 'track', id: '2', uri: 'spotify:track:2' });

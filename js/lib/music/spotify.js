@@ -1,7 +1,7 @@
 /* Spotify: Authorization Code with PKCE in the browser (no secret on the
    server), the Web API for search and the library, and playback through
-   the Web Playback SDK. Phones cannot run the SDK, so there Toolbox
-   plays on the person's Spotify app instead (Spotify Connect).
+   the Web Playback SDK. Mobile and desktop browsers try the SDK.
+   Spotify Connect remains an explicitly selected playback target.
    Playback needs Spotify Premium; search and the library do not. */
 
 import { loadScript, readStored, writeStored, MusicError, openPopup, awaitPopupMessage } from './util.js';
@@ -35,6 +35,7 @@ export function mapSpotify(o, library = false) {
 
 export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {}) {
   let me = null, sdk = null, deviceId = null, sdkFailed = false, sdkError = '', transferred = false, starting = null;
+  let selectedDevice=null, generation=0;
   let state = { playing: false, item: null, position: 0, duration: 0 };
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
@@ -53,12 +54,14 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     if (!t?.access_token) return null;
     if (t.expires_at > Date.now() + 60_000) return t;
     if (!t.refresh_token) return null;
-    refreshing ||= refresh(t).finally(() => { refreshing = null; });
+    if(!refreshing){const attempt=refresh(t).finally(()=>{if(refreshing===attempt)refreshing=null;});refreshing=attempt;}
     return refreshing;
   }
   async function refresh(t) {
+    const ownerGeneration=generation;
     const res = await fetcher(`${AUTH}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: await clientId() }) });
     const data = await res.json().catch(() => ({}));
+    if(ownerGeneration!==generation)return null;
     if (!res.ok || !data.access_token) { writeStored(STORE, null); me = null; return null; }
     const next = { ...t, access_token: data.access_token, refresh_token: data.refresh_token || t.refresh_token, expires_at: Date.now() + data.expires_in * 1000 };
     writeStored(STORE, next);
@@ -66,14 +69,18 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   async function api(path, { method = 'GET', body, query } = {}) {
+    const ownerGeneration=generation;
     const t = await tokens();
+    if(ownerGeneration!==generation)throw new MusicError('Your account changed. Try again.','account_changed');
     if (!t) throw new MusicError('Connect Spotify first.', 'not_connected');
     const url = new URL(path.startsWith('http') ? path : `${API}${path}`);
     if (url.origin !== new URL(API).origin) throw new MusicError('Spotify returned an unexpected address.');
     for (const [k, v] of Object.entries(query || {})) if (v != null) url.searchParams.set(k, v);
     const res = await fetcher(url.href, { method, headers: { Authorization: `Bearer ${t.access_token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    if(ownerGeneration!==generation)throw new MusicError('Your account changed. Try again.','account_changed');
     if (res.status === 204 || res.status === 202) return null;
     const data = await res.json().catch(() => null);
+    if(ownerGeneration!==generation)throw new MusicError('Your account changed. Try again.','account_changed');
     if (res.ok) return data;
     const msg = data?.error?.message || '';
     if (res.status === 401) { writeStored(STORE, null); me = null; throw new MusicError('Spotify signed you out. Connect it again.', 'reauth'); }
@@ -84,6 +91,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   async function connect() {
+    const ownerGeneration=generation;
     const popup = openPopup('toolbox-spotify');   // first, while the click still counts
     try {
       const id = await clientId();
@@ -94,10 +102,12 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       if (!popup) throw new MusicError('Allow pop-ups for Toolbox to connect Spotify.', 'popup');
       popup.location.href = url;
       const reply = await awaitPopupMessage(popup, 'toolbox:spotify-auth');
+      if(ownerGeneration!==generation)throw new MusicError('Your account changed. Connect Spotify again.','account_changed');
       if (reply.state !== stateToken) throw new MusicError('Spotify sign-in did not match. Try again.');
       if (reply.error || !reply.code) throw new MusicError(reply.error === 'access_denied' ? 'Spotify access was not allowed.' : 'Spotify sign-in did not finish.', 'cancelled');
       const res = await fetcher(`${AUTH}/api/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: reply.code, redirect_uri: redirectUri(), client_id: id, code_verifier: verifier }) });
       const data = await res.json().catch(() => ({}));
+      if(ownerGeneration!==generation)throw new MusicError('Your account changed. Connect Spotify again.','account_changed');
       if (!res.ok || !data.access_token) throw new MusicError('Spotify did not finish signing you in.');
       writeStored(STORE, { access_token: data.access_token, refresh_token: data.refresh_token, expires_at: Date.now() + data.expires_in * 1000, scope: data.scope });
       me = null;
@@ -105,9 +115,12 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     } catch (error) { try { popup?.close(); } catch { /* gone */ } throw error; }
   }
 
+  function reset(){generation++;try{sdk?.disconnect();}catch{}sdk=null;deviceId=null;me=null;starting=null;refreshing=null;transferred=false;sdkFailed=false;sdkError='';selectedDevice=null;stopPolling();state={playing:false,item:null,position:0,duration:0};emit();}
   async function disconnect() {
+    reset();
     try { sdk?.disconnect(); } catch { /* not loaded */ }
     sdk = null; deviceId = null; me = null; transferred = false; sdkFailed = false; sdkError = '';
+    selectedDevice=null;try{sessionStorage.removeItem(FAILED_KEY);}catch{}
     writeStored(STORE, null);
     stopPolling();
     state = { playing: false, item: null, position: 0, duration: 0 }; emit();
@@ -124,134 +137,103 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   /* -------- playback -------- */
-  const mobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
-
   const FAILED_KEY = 'toolbox_spotify_player_failed';
   const failedBefore = () => { try { return sessionStorage.getItem(FAILED_KEY) || ''; } catch { return ''; } };
   async function browserDevice() {
     if (!sdkFailed && failedBefore()) { sdkFailed = true; sdkError = failedBefore(); }
-    if (sdkFailed || mobile()) return null;
+    if (sdkFailed) return null;
     if (deviceId) return deviceId;
     // One start at a time: a warm-up and a click must not make two players.
-    starting ||= startPlayer().finally(() => { starting = null; });
+    if(!starting){const attempt=startPlayer().finally(()=>{if(starting===attempt)starting=null;});starting=attempt;}
     return starting;
   }
   async function startPlayer() {
+    let readyTimer, player;const initialGeneration=generation;
     try {
       await loadScript('https://sdk.scdn.co/spotify-player.js', { ready: (done) => {
         if (window.Spotify?.Player) { done(); return; }
         window.onSpotifyWebPlaybackSDKReady = () => done();
       } });
-      sdk = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, getOAuthToken: (cb) => { tokens().then(t => cb(t?.access_token || '')); } });
+      if(initialGeneration!==generation)return null;
+      sdk?.disconnect();
+      player = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, enableMediaSession:true, getOAuthToken: (cb) => { if(initialGeneration!==generation){cb('');return;}tokens().then(t => cb(initialGeneration===generation?t?.access_token || '':'')).catch(()=>cb('')); } });
+      sdk=player;
+      const current=()=>initialGeneration===generation && sdk===player;
       const ready = new Promise((resolve, reject) => {
-        sdk.addListener('ready', ({ device_id }) => resolve(device_id));
-        for (const e of ['initialization_error', 'authentication_error', 'account_error']) sdk.addListener(e, ({ message }) => reject(new MusicError(message)));
-        setTimeout(() => reject(new MusicError('The Spotify player did not start.')), 8000);
+        player.addListener('ready', ({ device_id }) => resolve(device_id));
+        for (const e of ['initialization_error', 'authentication_error', 'account_error']) player.addListener(e, ({ message }) => reject(new MusicError(message,e)));
+        readyTimer=setTimeout(() => reject(new MusicError('The Spotify player did not start.','timeout')), 12000);
+        player.addListener('ready',()=>clearTimeout(readyTimer));
       });
       // A dropped connection gives the player a new device id; Spotify must be pointed at it again.
-      sdk.addListener('not_ready', () => { transferred = false; });
-      sdk.addListener('ready', ({ device_id }) => { if (deviceId && device_id !== deviceId) { deviceId = device_id; transferred = false; } });
-      sdk.addListener('player_state_changed', (s) => {
-        if (!s) return;
+      player.addListener('not_ready', () => {if(!current())return;deviceId=null;transferred=false;if(!selectedDevice){state={...state,playing:false,error:'Reconnecting to Spotify…'};emit();} });
+      player.addListener('ready', ({ device_id }) => {if(!current())return;if(deviceId!==device_id)transferred=false;deviceId=device_id;if(!selectedDevice){state={...state,error:'',device:'This browser'};emit();} });
+      player.addListener('autoplay_failed',()=>{if(current()&&!selectedDevice){state={...state,playing:false,error:'Tap Play to start audio in this browser.'};emit();}});
+      player.addListener('player_state_changed', (s) => {
+        if (!current() || !s || selectedDevice) return;
         const t = s.track_window?.current_track;
         const item = t ? mapSpotify({ ...t, type: 'track' }) : null;
         state = { playing: !s.paused, item, position: s.position, duration: s.duration, context: state.context };
         emit();
       });
-      if (!(await sdk.connect())) throw new MusicError('The Spotify player could not connect.');
-      deviceId = await ready;
+      // Observe early errors even when connect() has not resolved yet.
+      ready.catch(()=>{});
+      if (!(await player.connect())) throw new MusicError('The Spotify player could not connect.');
+      const readyId = await ready;
+      if(!current()){player.disconnect();return null;}
+      deviceId = readyId;
       return deviceId;
     } catch (error) {
       // Fall back to the person's own Spotify app, and remember why for the message.
-      try { sdk?.disconnect(); } catch { /* not started */ }
+      try { player?.disconnect(); } catch { /* not started */ }
+      if(initialGeneration!==generation || (player && sdk!==player))return null;
       sdk = null;
-      sdkFailed = true;
+      sdkFailed = error.code==='initialization_error';
       sdkError = error?.message || '';
       // This browser cannot run it (often missing DRM support): go straight to the Spotify app from now on.
-      try { sessionStorage.setItem(FAILED_KEY, sdkError || 'unavailable'); } catch { /* private window */ }
+      try { if(sdkFailed)sessionStorage.setItem(FAILED_KEY, sdkError || 'unavailable'); } catch { /* private window */ }
       return null;
-    }
+    } finally {clearTimeout(readyTimer);}
   }
 
-  /* Phones cannot run Spotify's in-browser player, so Toolbox plays on the Spotify app (Spotify
-     Connect). The app is only reachable while it is awake: when it is not, a tap on a song opens
-     it (still inside the tap, which the browser requires), and the song starts on the phone as
-     soon as the person comes back to Toolbox. */
-  let known = [];             // Spotify devices last seen, so a tap can decide without waiting
-  let pending = null;         // { item, offset } waiting for the app to wake
-  const usable = (list) => list.filter(d => !d.is_restricted);
-  const pickDevice = (list) => { const ok = usable(list); return ok.find(d => d.is_active) || ok.find(d => d.type === 'Smartphone') || ok[0] || null; };
-  async function refreshDevices() {
-    if (!readStored(STORE)) return known = [];
-    try { known = ((await api('/me/player/devices')) || {}).devices || []; } catch { /* keep what we had */ }
-    return known;
-  }
-  const appUri = (item) => { const first = Array.isArray(item) ? item[0] : item; return /^spotify:/.test(first?.uri || '') ? first.uri : 'spotify:'; };
-  function wakeApp(item, offset) {
-    pending = { item, offset, at: Date.now() };
-    try { window.location.href = appUri(item); } catch { /* no app */ }
-  }
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState !== 'visible' || !mobile() || !readStored(STORE)) return;
-      await refreshDevices();
-      if (!pending) return;
-      const job = pending;
-      if (Date.now() - job.at > 10 * 60 * 1000) { pending = null; return; }
-      // The app may take a moment to register with Spotify after it wakes.
-      for (let i = 0; i < 6 && pending === job; i++) {
-        if (!pickDevice(known)) { await new Promise(r => setTimeout(r, 1000)); await refreshDevices(); continue; }
-        pending = null;
-        try { await startPlayback(job.item, job.offset); } catch (error) { state = { ...state, playing: false, error: error.message }; emit(); }
-        return;
-      }
-    });
-  }
+  let known=[];
+  const usable=list=>list.filter(device=>!device.is_restricted);
+  async function refreshDevices(){if(!readStored(STORE))return known=[];known=((await api('/me/player/devices'))||{}).devices||[];return known;}
 
   /** Starts the in-browser player ahead of the first click, so that click can start sound. */
   async function prepare() {
     if (!readStored(STORE)) return;
-    if (mobile()) { await refreshDevices(); return; }
     const st = await status();
     if (st.connected && st.premium !== false) await browserDevice();
   }
 
   async function targetDevice() {
+    if(selectedDevice){const device=usable(await refreshDevices()).find(d=>d.id===selectedDevice);if(!device)throw new MusicError('That Spotify device is unavailable. Choose another device.','no_device');return selectedDevice;}
     const own = await browserDevice();
     if (own) return own;
-    const pick = pickDevice(await refreshDevices());
-    if (!pick) {
-      const why = sdkError ? `Spotify could not play in this browser (${sdkError}). ` : '';
-      throw new MusicError(`${why}Open the Spotify app on your phone or computer, then try again. Toolbox will play there.`, 'no_device');
-    }
-    return pick.id;
+    throw new MusicError(`${sdkError || 'Spotify could not start in this browser.'} Choose a Spotify device from playback actions, or try this browser again.`, 'browser_unavailable');
   }
 
   async function refreshState() {
+    const ownerGeneration=generation,target=selectedDevice;
     const s = await api('/me/player').catch(() => null);
-    if (!s) return;
+    if (!s || generation!==ownerGeneration || selectedDevice!==target || (target && s.device?.id!==target)) return;
     state = { playing: !!s.is_playing, item: mapSpotify(s.item), position: s.progress_ms || 0, duration: s.item?.duration_ms || 0, device: s.device?.name, context: state.context };
     emit();
   }
-  function startPolling() { if (!poll && !sdk) poll = setInterval(refreshState, 5000); }
+  function startPolling() { if (!poll && (!sdk || selectedDevice)) poll = setInterval(refreshState, 5000); }
   function stopPolling() { clearInterval(poll); poll = 0; }
+  function scheduleRefresh(delay){const current=generation;setTimeout(()=>{if(current===generation && selectedDevice)void refreshState();},delay);}
 
   async function play(item, { offset = 0 } = {}) {
     sdk?.activateElement?.();   // lets the browser start sound from this click
-    // On a phone with no Spotify app awake: open it now, while the tap still counts.
-    if (mobile() && !pickDevice(known)) {
-      const first = Array.isArray(item) ? item[0] : item;
-      state = { ...state, playing: false, item: first?.kind === 'track' ? first : state.item, context: first, device: 'Spotify app', error: '' };
-      emit();
-      wakeApp(item, offset);
-      return;
-    }
-    // Show it as playing at once; Spotify confirms (or this is undone) a moment later.
+    // Keep playback paused until the SDK or selected device confirms it.
+    const ownerGeneration=generation;
     const before = state;
     const first = Array.isArray(item) ? item[0] : item;
-    state = { ...state, playing: true, item: first?.kind === 'track' ? first : state.item, context: first, position: 0 };
+    state = { ...state, playing: false, error:'',device:selectedDevice?'Spotify device':'This browser',item: first?.kind === 'track' ? first : state.item, context: first, position: 0 };
     emit();
-    try { await startPlayback(item, offset); } catch (error) { state = before; emit(); throw error; }
+    try { await startPlayback(item, offset); } catch (error) { if(ownerGeneration===generation){state = {...before,error:error.message};emit();}throw error; }
   }
 
   async function startPlayback(item, offset) {
@@ -261,26 +243,25 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     if (Array.isArray(item)) item = item[0];
     // Point Spotify at the browser player first; a brand-new player is not always known yet.
     if (device === deviceId && !transferred) {
-      await api('/me/player', { method: 'PUT', body: { device_ids: [device], play: false } }).catch(() => {});
+      await api('/me/player', { method: 'PUT', body: { device_ids: [device], play: false } });
       transferred = true;
     }
     for (let attempt = 0; ; attempt++) {
       try { await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body }); break; } catch (error) {
         if (error.code === 'no_device' && attempt < 3) { await new Promise(r => setTimeout(r, 700 * (attempt + 1))); continue; }
         // The app went to sleep since it was last seen: wake it and play when the person is back.
-        if (error.code === 'no_device' && mobile()) { known = []; wakeApp(item, offset); return; }
         throw error;
       }
     }
-    state = { ...state, playing: true, item: item.kind === 'track' ? item : state.item, context: item };
+    state = { ...state, item: item.kind === 'track' ? item : state.item, context: item };
     emit();
-    if (!sdk) { startPolling(); setTimeout(refreshState, 800); }
+    if (selectedDevice) { startPolling(); scheduleRefresh(800); }
   }
 
   async function control(action, value) {
-    // Pause and play answer at once; Spotify's own state follows.
-    if (action === 'pause' || action === 'resume') { state = { ...state, playing: action === 'resume' }; emit(); }
-    if (sdk && deviceId) {
+    // Keep activation in the user's gesture, before any asynchronous work.
+    if(action==='resume'&&!selectedDevice)sdk?.activateElement?.();
+    if (sdk && deviceId && !selectedDevice) {
       if (action === 'pause') return sdk.pause();
       if (action === 'resume') return sdk.resume();
       if (action === 'next') return sdk.nextTrack();
@@ -288,11 +269,12 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       if (action === 'volume') return sdk.setVolume(Math.max(0, Math.min(1, Number(value))));
       if (action === 'seek') return sdk.seek(Math.max(0, Number(value) * 1000));
     }
+    const target=await targetDevice();
     const paths = { pause: ['PUT', '/me/player/pause'], resume: ['PUT', '/me/player/play'], next: ['POST', '/me/player/next'], previous: ['POST', '/me/player/previous'] };
-    if (paths[action]) await api(paths[action][1], { method: paths[action][0] });
-    else if (action === 'volume') await api('/me/player/volume', { method: 'PUT', query: { volume_percent: Math.round(Math.max(0, Math.min(1, Number(value))) * 100) } });
-    else if (action === 'seek') await api('/me/player/seek', { method: 'PUT', query: { position_ms: Math.round(Number(value) * 1000) } });
-    setTimeout(refreshState, 500);
+    if (paths[action]) await api(paths[action][1], { method: paths[action][0],query:{device_id:target} });
+    else if (action === 'volume') await api('/me/player/volume', { method: 'PUT', query: { device_id:target,volume_percent: Math.round(Math.max(0, Math.min(1, Number(value))) * 100) } });
+    else if (action === 'seek') await api('/me/player/seek', { method: 'PUT', query: { device_id:target,position_ms: Math.round(Number(value) * 1000) } });
+    if(selectedDevice)scheduleRefresh(500);
   }
 
   /* -------- catalogue and library -------- */
@@ -344,6 +326,8 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     return { ...item, library: saved };
   }
 
+  async function isSaved(item){const result=await api('/me/library/contains',{query:{uris:`spotify:${item.kind}:${item.id}`}});return Array.isArray(result)?result[0]===true:result?.[`spotify:${item.kind}:${item.id}`]===true;}
+  async function chooseDevice(id){sdk?.activateElement?.();if(id){if(!usable(await refreshDevices()).some(d=>d.id===id))throw new MusicError('That Spotify device is not available.');selectedDevice=id;}else{selectedDevice=null;sdkFailed=false;sdkError='';try{sessionStorage.removeItem(FAILED_KEY);}catch{}await prepare();}state={...state,playing:false,device:id?'Spotify device':'This browser'};emit();}
   /** "Play some music": what the person has been listening to lately. */
   async function suggestions() {
     for (const kind of ['top', 'recent', 'songs']) {
@@ -355,7 +339,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   return {
     id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
-    connect, disconnect, status, search, library, setLibrary, tracks, play, control, suggestions, prepare,
+    connect, disconnect, status, search, library, setLibrary, isSaved, tracks, play, control, suggestions, prepare, devices:refreshDevices,chooseDevice,reset,
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop: () => control('pause').catch(() => {}),
   };

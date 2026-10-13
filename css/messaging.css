@@ -21,6 +21,7 @@
   background: var(--surface);
   color: var(--text);
   overflow: hidden;
+  overflow: clip; /* Sliding panes must not become horizontal scroll targets on focus. */
 }
 :root[data-theme="dark"] .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; --msx-ai-on-mine: #6d28d9; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .msx { --msx-link: #7aa7ff; --msx-ai: #a78bfa; --msx-ai-on-mine: #6d28d9; } }
@@ -288,7 +289,7 @@
 /* ---------------- phones ---------------- */
 
 @media (max-width: 760px) {
-  .msx { grid-template-columns: 100% 100%; height: calc(100dvh - 58px); overflow: hidden; }
+  .msx { grid-template-columns: 100% 100%; height: 100%; overflow: clip; }
   .msx-side, .msx-chat { grid-row: 1; transition: transform var(--dur-4) var(--ease-spring); }
   .msx-side { grid-column: 1; border-right: 0; }
   .msx-chat { grid-column: 2; }
@@ -322,3 +323,8 @@
 .msx-code .tok-s { opacity: .78; }
 .msx-code .tok-c { opacity: .55; font-style: italic; }
 .msx-inline-code { font-family: var(--font-mono, ui-monospace, Menlo, monospace); font-size: .9em; padding: 1px 5px; border-radius: var(--radius-ui); background: color-mix(in srgb, currentColor 10%, transparent); }
+.msx-conv > .msx-ai-avatar { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.msx-head .msx-keep:disabled { opacity: .65; cursor: default; }
+.msx-compose-row { align-items: flex-end; gap: var(--space-2); }
+.msx-plus,.msx-send { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.msx-field textarea { box-sizing: border-box; min-height: 44px; }

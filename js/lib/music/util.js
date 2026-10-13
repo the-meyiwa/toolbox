@@ -22,6 +22,7 @@ export function loadScript(src, { ready, timeout = 20000 } = {}) {
     document.head.appendChild(el);
   });
   scripts.set(src, job);
+  job.catch(()=>{if(scripts.get(src)===job)scripts.delete(src);});
   return job;
 }
 

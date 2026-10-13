@@ -30,7 +30,8 @@ import { showToast } from '../utils.js';
 import { smartHtml, firstLink, mentionsAssistant } from '../lib/messaging/smart-text.js';
 import { previewFor } from '../lib/messaging/link-preview.js';
 import { RETENTION, retentionFor, setRetention, expiresAtFor, archiveMessages, archivedMessages, archiveFile, archivedFile, forgetArchive, mergeMessages } from '../lib/messaging/archive.js';
-import { askAssistantInChat, ASSISTANT_TAG } from '../lib/messaging/chat-assistant.js';
+import { askAssistantInChat, assistantChatJobs, ASSISTANT_TAG } from '../lib/messaging/chat-assistant.js';
+import { fs } from '../lib/filesystem.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clock = (v) => new Date(v).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
@@ -59,6 +60,7 @@ const I = {
 };
 
 const sparkle = icon('sparkle');
+const ASSISTANT_CONVERSATION={conversation_id:'toolbox-assistant',other_name:'Assistant',other_username:'assistant',assistant:true};
 
 export default {
   _cleanup: null,
@@ -66,7 +68,7 @@ export default {
   render(container, { conversationId = null } = {}) {
     this.destroy();
     const user = getCurrentUser();
-    if (!user || !user.username) {
+    if (!user) {
       container.innerHTML = `<div class="msx-gate"><span class="msx-gate-icon">${user ? '@' : icon('message')}</span>
         <h2>${user ? 'Choose your Messages name' : 'Messages needs your Toolbox account'}</h2>
         <p>${user ? 'Add a unique username and a picture so people can find you.' : 'Sign in and finish your profile to message other Toolbox users and share files.'}</p>
@@ -78,6 +80,7 @@ export default {
     let active = null, conversations = [], live = [], archived = [], stopped = false, typingSession = null;
     let names = new Map([[user.id, user.displayName || user.username || 'You']]);
     let fingerprint = '', convFingerprint = '', retention = '24h', asking = false, composeLink = null, dismissedLink = null;
+    const assistantJobs=assistantChatJobs(user.id);
     const archivedFiles = new Set();
     const cards = new Map();   // link → preview card HTML ('' when it has none)
     let stuck = true;          // the reader is at the newest message
@@ -124,24 +127,24 @@ export default {
     const grew = typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => { if (stuck) stream.scrollTop = stream.scrollHeight; })
       : { observe() {}, disconnect() {} };
-    const person = (p) => ({ id: p.other_id || p.id, email: p.other_email || p.email, username: p.other_username || p.username, name: p.other_name || p.name, avatarUrl: p.other_avatar_url || p.avatarUrl, profilePicture: p.other_profile_picture || p.profilePicture });
+    const person = (p) => p.assistant ? {id:'assistant',name:'Assistant',username:'assistant'} : ({ id: p.other_id || p.id, email: p.other_email || p.email, username: p.other_username || p.username, name: p.other_name || p.name, avatarUrl: p.other_avatar_url || p.avatarUrl, profilePicture: p.other_profile_picture || p.profilePicture });
     const merged = () => mergeMessages(RETENTION[retention].local ? archived : [], live).filter(m => m.kind !== 'game');
 
     /* ---------------- conversations ---------------- */
 
     const renderList = () => {
-      $('#msx-list').innerHTML = conversations.length ? conversations.map((c) => {
+      $('#msx-list').innerHTML = [ASSISTANT_CONVERSATION,...conversations].map((c) => {
         const p = person(c);
         const keep = retentionFor(user.id, c.conversation_id);
         return `<button type="button" class="msx-conv${active?.conversation_id === c.conversation_id ? ' is-active' : ''}" data-conversation="${esc(c.conversation_id)}">
-          ${avatarMarkup(p, 44)}
-          <span class="msx-conv-text"><strong>${esc(p.name || p.username)}</strong><small>@${esc(p.username || 'toolbox-user')}${keep === 'forever' ? ` · ${svg(I.device, 11)} kept` : ''}</small></span>
+          ${c.assistant?`<span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span>`:avatarMarkup(p, 44)}
+          <span class="msx-conv-text"><strong>${esc(p.name || p.username)}</strong><small>${c.assistant?'Private · This device':`@${esc(p.username || 'toolbox-user')}${keep === 'forever' ? ` · ${svg(I.device, 11)} kept` : ''}`}</small></span>
           <time>${esc(ago(c.last_message_at))}</time></button>`;
-      }).join('') : '<div class="msx-list-empty">No chats yet.<br>Search above to find someone.</div>';
+      }).join('');
     };
     $('#msx-list').addEventListener('click', (e) => {
       const b = e.target.closest('[data-conversation]');
-      if (b) openConversation(conversations.find(c => c.conversation_id === b.dataset.conversation));
+      if (b) openConversation(b.dataset.conversation===ASSISTANT_CONVERSATION.conversation_id?ASSISTANT_CONVERSATION:conversations.find(c => c.conversation_id === b.dataset.conversation));
     });
 
     const refreshConversations = async () => {
@@ -150,7 +153,7 @@ export default {
         const fp = JSON.stringify(next);
         if (fp !== convFingerprint) { conversations = next; convFingerprint = fp; renderList(); }
         if (active) active = conversations.find(c => c.conversation_id === active.conversation_id) || active;
-      } catch (err) { if (!conversations.length) $('#msx-list').innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+      } catch { renderList(); }
     };
 
     /* ---------------- messages ---------------- */
@@ -163,7 +166,7 @@ export default {
       let body;
       if (m.kind === 'file') {
         const pl = m.payload || {};
-        body = `<a class="msx-file" href="#" data-file="${esc(m.id)}"${pl.packed ? ` data-packed="1" data-name="${esc(pl.name)}" data-type="${esc(pl.type || '')}"` : ''} ${fileAttrs({ key: `msg:${m.id}`, name: pl.name || m.body || 'file', type: pl.type || '', size: pl.size || 0, url: pl.url, packed: !!pl.packed, from: 'messaging', fromLabel: 'Messages', date: m.created_at })}>
+        body = `<a class="msx-file" href="#" data-file="${esc(m.id)}"${pl.packed ? ` data-packed="1" data-name="${esc(pl.name)}" data-type="${esc(pl.type || '')}"` : ''} ${fileAttrs({ key: `msg:${m.id}`, name: pl.name || m.body || 'file', type: pl.type || '', size: pl.size || 0, url: pl.url, load:async()=>await archivedFile(user.id,m.id) || await loadMessageFile(pl), packed: !!pl.packed, from: 'messaging', fromLabel: 'Messages', date: m.created_at })}>
           <span class="msx-file-icon">${getFileTypeIcon(pl.name || m.body || 'file', pl.type || '', 24)}</span><span><strong>${esc(pl.name || m.body || 'file')}</strong><small>${fileSize(pl.size || 0)}${onlyHere ? ' · on this device' : ''}</small></span>${icon('download')}</a>`;
       } else if (m.kind === 'poll') body = pollHtml(m);
       else if (m.kind === 'participant_request') body = requestHtml(m);
@@ -207,13 +210,15 @@ export default {
         prev = m;
       }
       if (asking) html += `<div class="msx-row is-assistant is-pending"><span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span><div class="msx-bubble"><span class="msx-from">${sparkle} Assistant</span><span class="msx-dots"><i></i><i></i><i></i></span></div></div>`;
-      stream.innerHTML = html ? `<div class="msx-log">${html}</div>` : this.emptyHtml(true, RETENTION[retention]);
+      stream.innerHTML = html ? `<div class="msx-log">${html}</div>` : this.emptyHtml(true, RETENTION[retention],!!active?.assistant);
       // At the bottom: stay there. Reading further up: stay on the same messages (new ones arrive below).
       if (initial || near) { stuck = true; stream.scrollTop = stream.scrollHeight; } else stream.scrollTop = prevTop;
       grew.disconnect();
       const log = stream.querySelector('.msx-log');
       if (log) grew.observe(log);
       hydratePreviews(stream);
+      form.querySelector('.msx-send').disabled=!!active?.assistant && asking;
+      form.setAttribute('aria-busy',String(asking));
       if (initial) stream.querySelectorAll('.msx-row').forEach((r, i, all) => { if (i >= all.length - 8) r.animate?.([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: (i - all.length + 8) * 30, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }); });
     };
 
@@ -239,6 +244,7 @@ export default {
 
     const refreshMessages = async ({ initial = false } = {}) => {
       if (!active || stopped) return;
+      if(active.assistant)return;
       const id = active.conversation_id;
       try {
         const next = await listMessages(id);
@@ -270,14 +276,17 @@ export default {
       const changed = active?.conversation_id !== c.conversation_id;
       window.dispatchEvent(new CustomEvent('toolbox:conversation-open', { detail: { id: c.conversation_id } }));
       active = c;
-      if (changed) { live = []; archived = []; fingerprint = ''; asking = false; }
-      retention = retentionFor(user.id, c.conversation_id);
+      if (changed) { live = []; archived = []; fingerprint = ''; asking = assistantJobs.has(c.conversation_id); }
+      retention = c.assistant?'forever':retentionFor(user.id, c.conversation_id);
       const p = person(c);
-      $('#msx-who').innerHTML = `${avatarMarkup(p, 38)}<span><strong>${esc(p.name || p.username)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span>`;
+      $('#msx-who').innerHTML = `${c.assistant?`<span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span>`:avatarMarkup(p, 38)}<span><strong>${esc(p.name || p.username)}</strong><small>${c.assistant?'Private conversation':`@${esc(p.username || 'toolbox-user')}`}</small></span>`;
       paintKeep();
+      $('#msx-keep').disabled=!!c.assistant;
       $('#msx-head').hidden = false; form.hidden = false;
       root.classList.add('has-chat');
       renderList();
+      if(c.assistant){typingSession?.close();typingSession=null;live=await archivedMessages(user.id,c.conversation_id).catch(()=>[]);if(active?.conversation_id!==c.conversation_id||stopped)return;render({initial:true});input.placeholder='Message Assistant';return;}
+      input.placeholder='Message or @assistant';
       listConversationParticipants(c.conversation_id).then((ps) => { for (const x of ps || []) names.set(x.id, x.name || x.username || 'Someone'); }).catch(() => {});
       if (RETENTION[retention].local) archived = await archivedMessages(user.id, c.conversation_id).catch(() => []);
       await NotificationEngine.clearConversation(c.conversation_id);
@@ -292,7 +301,7 @@ export default {
       const r = RETENTION[retention];
       const b = $('#msx-keep');
       b.innerHTML = `${svg(r.local ? I.infinity : I.clock, 14)}<span>${esc(r.short)}</span>`;
-      b.title = r.note;
+      b.title = active?.assistant?'Private conversation kept on this device.':r.note;
       b.classList.toggle('is-forever', r.local);
     };
     $('#msx-keep').addEventListener('click', (e) => {
@@ -413,41 +422,54 @@ export default {
 
     /* ---------------- sending, and the Assistant ---------------- */
 
-    const post = async (body, kind = 'text', payload = {}) => {
+    const post = async (body, kind = 'text', payload = {}, target = active, blob = null) => {
       stuck = true;   // what you send (or ask the Assistant) is shown at the bottom
-      const sent = await sendMessage(active.conversation_id, body, kind, payload, { expiresAt: expiresAtFor(retention) });
+      if((stopped&&!target.assistant)||getCurrentUser()?.id!==user.id)throw new Error('Your account changed.');
+      const sent = target.assistant ? {id:crypto.randomUUID(),sender_id:user.id,body,kind,payload,created_at:new Date().toISOString()} : await sendMessage(target.conversation_id, body, kind, payload, { expiresAt: expiresAtFor(retentionFor(user.id,target.conversation_id)) });
+      if((stopped&&!target.assistant)||getCurrentUser()?.id!==user.id)throw new Error('Your account changed.');
+      if(target.assistant){if(blob && !await archiveFile(user.id,sent.id,blob))throw new Error('Attachments kept on this device must be 50 MB or smaller.');await archiveMessages(user.id,target.conversation_id,[sent]);}
+      if(getCurrentUser()?.id!==user.id)throw new Error('Your account changed.');
+      if(stopped||active?.conversation_id!==target.conversation_id)return sent;
       live.push(sent);
-      if (RETENTION[retention].local) keepOnDevice(active.conversation_id);
+      if (RETENTION[retention].local && !target.assistant) keepOnDevice(active.conversation_id);
       render();
       return sent;
     };
 
-    const callAssistant = async (question) => {
-      if (asking || !active) return;
-      asking = true; render();
-      const convId = active.conversation_id;
+    const callAssistant = async (question,target,chatMessages) => {
+      if (!target || assistantJobs.has(target.conversation_id)) return;
+      const controller=new AbortController();assistantJobs.set(target.conversation_id,controller);
+      let chatTools=[...(chatMessages.findLast(message=>message.payload?.chatTools)?.payload.chatTools || [])];
+      const available=()=>!controller.signal.aborted && (!stopped||target.assistant) && getCurrentUser()?.id===user.id;
+      const chatScope={conversationId:target.conversation_id,ownerId:user.id,isActive:available,getTools:()=>chatTools,saveTool:tool=>{if(!available())throw new Error('This conversation is no longer available.');chatTools=[...chatTools.filter(item=>item.id!==tool.id),tool];}};
+      asking = active?.conversation_id===target.conversation_id; if(!stopped)render();
+      const convId = target.conversation_id;
       try {
-        const reply = await askAssistantInChat({ messages: merged(), names, askerId: user.id, question });
-        if (active?.conversation_id !== convId) return;
+        const result = await askAssistantInChat({ messages:chatMessages, names, askerId: user.id, question, signal:controller.signal,privateChat:!!target.assistant,returnResult:true,chatScope });
+        if(!available())return;
         asking = false;
-        await post(reply, 'text', { from: ASSISTANT_TAG, asked_by: user.id });
-        refreshConversations();
+        await post(result.reply, 'text', { from: ASSISTANT_TAG, asked_by: user.id,...(chatTools.length?{chatTools}:{}) },target);
+        if(target.assistant)for(const item of result.toolResults.filter(r=>(r.artifactRef || (r.filename && /^(data:|blob:)/.test(r.dataUrl || ''))) && r.success!==false && r.status!=='error' && r.action!=='files.read' && r.toolName!=='read_file')){try{const {readResource}=await import('../lib/actions/resources.js');const file=item.artifactRef?await readResource(item.artifactRef):{name:item.filename,blob:await(await fetch(item.dataUrl)).blob()};await post(file.name,'file',{from:ASSISTANT_TAG,name:file.name,type:file.blob.type,size:file.blob.size},target,file.blob);}catch{}}
+        if(!stopped)refreshConversations();
       } catch (err) {
-        asking = false; render();
+        asking = false; if(!stopped)render();
+        if(err.name==='AbortError')return;
         showToast(/quota|limit/i.test(err.message) ? err.message : `The Assistant could not answer: ${err.message}`, 'error');
-      }
+      } finally {assistantJobs.delete(convId);asking=!!active&&assistantJobs.has(active.conversation_id);if(!stopped)render();window.dispatchEvent(new CustomEvent('toolbox:messages-assistant-done',{detail:{owner:user.id,conversationId:convId}}));}
     };
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const value = input.value.trim();
       if (!active || !value) return;
+      const target=active,chatMessages=merged();
+      if(target.assistant&&assistantJobs.has(target.conversation_id))return;
       input.value = ''; grow(); clearExtra();
       try {
-        await post(value);
-        await NotificationEngine.clearConversation(active.conversation_id);
+        const sent=await post(value,'text',{},target);
+        if(!target.assistant)await NotificationEngine.clearConversation(target.conversation_id);
         refreshConversations();
-        if (mentionsAssistant(value)) callAssistant(value);
+        if (target.assistant || mentionsAssistant(value)) callAssistant(value,target,[...chatMessages,sent]);
       } catch (err) { input.value = value; grow(); showToast(err.message, 'error'); }
     });
     input.addEventListener('keydown', (e) => {
@@ -512,22 +534,25 @@ export default {
       if (!active) return;
       const r = e.currentTarget.getBoundingClientRect();
       openContextMenu({ x: r.left, y: r.top - 8, title: 'Add to the chat', label: 'Add to the chat', items: [
-        { label: 'Ask the Assistant', hint: 'It answers for everyone here', icon: sparkle, action: askHere },
-        { label: 'Poll', icon: icon('chart'), action: pollSheet },
+        ...(assistantJobs.has(active.conversation_id)?[{label:'Stop Assistant',icon:icon('x'),action:()=>assistantJobs.get(active.conversation_id)?.abort()}]:[]),
+        { label: 'Ask the Assistant', hint: active.assistant?'Private conversation':'It answers for everyone here', icon: sparkle, action: askHere },
+        ...(!active.assistant?[{ label: 'Poll', icon: icon('chart'), action: pollSheet }]:[]),
         { label: 'Photo, video or audio', icon: icon('image'), action: () => $('#msx-media').click() },
         { label: 'File from this device', icon: icon('paperclip'), action: () => $('#msx-file').click() },
         { label: 'Toolbox file', icon: icon('file'), children: [
           { label: 'Online files', action: () => filesSheet('online') },
           { label: 'Offline files', action: () => filesSheet('offline') },
         ] },
-        { label: 'Add a person', hint: 'Everyone here must agree', icon: icon('plus'), action: peopleSheet },
+        ...(!active.assistant?[{ label: 'Add a person', hint: 'Everyone here must agree', icon: icon('plus'), action: peopleSheet }]:[]),
       ] });
     });
 
     const sendFile = async (file) => {
       if (!file || !active) return;
-      const pl = await uploadMessageFile(file, active.conversation_id);
-      const sent = await post(file.name, 'file', pl);
+      const target=active;
+      if(target.assistant){await post(file.name,'file',{name:file.name,type:file.type,size:file.size},target,file);return;}
+      const pl = await uploadMessageFile(file, target.conversation_id);
+      const sent = await post(file.name, 'file', pl,target);
       if (RETENTION[retention].local) archiveFile(user.id, sent.id, file).catch(() => {});
     };
     for (const id of ['#msx-file', '#msx-media']) $(id).addEventListener('change', async (e) => { try { await sendFile(e.target.files[0]); } catch (err) { showToast(err.message, 'error'); } e.target.value = ''; });
@@ -545,18 +570,15 @@ export default {
       const card = openSheet(`<div class="msx-sheet-head"><strong>${mode === 'online' ? 'Online' : 'Offline'} Toolbox files</strong><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div><div class="msx-sheet-list">Loading…</div>`);
       const listEl = card.querySelector('.msx-sheet-list');
       try {
-        const files = mode === 'online' ? await listOnlineToolboxFiles() : listOfflineFiles();
+        const files = mode === 'online' ? (await fs.list('/Online',{storage:'online'})).filter(f=>!f.isDirectory) : (await fs.listAllMeta()).filter(f=>!f.isDirectory && f.storage!=='online');
         listEl.innerHTML = files.length ? files.map(f => `<button type="button" data-pick="${esc(f.id)}"><span class="msx-file-icon">${icon('file')}</span><span><strong>${esc(f.name)}</strong><small>${esc(f.kind || 'Toolbox file')}</small></span></button>`).join('') : `<p class="msx-muted">No ${mode} Toolbox files yet.</p>`;
         listEl.addEventListener('click', async (e) => {
           const b = e.target.closest('[data-pick]');
           if (!b) return;
           const meta = files.find(f => f.id === b.dataset.pick);
           try {
-            if (mode === 'online') {
-              const url = meta.storage_url || meta.payload?.url;
-              if (!url) throw new Error('This online file has no downloadable copy.');
-              await post(meta.name, 'file', { name: meta.name, size: meta.payload?.size || 0, type: meta.payload?.mimeType || meta.kind, url, ...(meta.payload?.packed ? { packed: true } : {}) });
-            } else await sendFile(new File([getOfflineFile(meta.id)?.text || ''], meta.name, { type: 'text/plain' }));
+            const blob=await fs.readFile(meta.path,{storage:mode,encoding:'blob'});
+            await sendFile(new File([blob],meta.name,{type:meta.mimeType || blob.type}));
             sheet.hidden = true;
           } catch (err) { showToast(err.message, 'error'); }
         });
@@ -642,7 +664,7 @@ export default {
         } catch (err) { results.innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
       }, 260);
     });
-    $('#msx-new').onclick = () => $('#msx-search').focus();
+    $('#msx-new').onclick = () => user.username?$('#msx-search').focus():openSettings('profile');
     $('#msx-back').onclick = () => { root.classList.remove('has-chat'); };
 
     const renderTyping = (ids) => {
@@ -660,14 +682,18 @@ export default {
       });
     };
 
+    renderList();
     refreshConversations().then(() => {
-      if (conversationId) openConversation(conversations.find(c => c.conversation_id === conversationId));
+      if (conversationId) openConversation(conversationId===ASSISTANT_CONVERSATION.conversation_id?ASSISTANT_CONVERSATION:conversations.find(c => c.conversation_id === conversationId));
     });
     const poll = setInterval(() => { refreshConversations(); refreshMessages(); }, 5000);
-    this._cleanup = () => { stopped = true; grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
+    const assistantDone=async event=>{if(event.detail?.owner!==user.id||active?.conversation_id!==event.detail.conversationId||!active.assistant||stopped)return;const id=active.conversation_id;const rows=await archivedMessages(user.id,id);if(stopped||active?.conversation_id!==id)return;live=rows;asking=assistantJobs.has(id);render();};
+    window.addEventListener('toolbox:messages-assistant-done',assistantDone);
+    this._cleanup = () => { stopped = true; for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
   },
 
-  emptyHtml(inChat = false, keep = null) {
+  emptyHtml(inChat = false, keep = null, assistant = false) {
+    if(assistant)return `<div class="msx-empty"><span>${sparkle}</span><h3>Assistant</h3><p>Ask a question, work with your files, or hand me a task. This conversation stays on this device.</p></div>`;
     return inChat
       ? `<div class="msx-empty"><span>${icon('message')}</span><h3>Say hello</h3><p>${esc(keep?.note || '')} Type @assistant to bring the Assistant in.</p></div>`
       : `<div class="msx-empty"><span>${icon('message')}</span><h3>Your chats</h3><p>Pick a chat, or search for anyone on Toolbox. Links, numbers and emails become tappable, and the Assistant can join any chat.</p></div>`;

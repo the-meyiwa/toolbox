@@ -6,8 +6,10 @@ import { readArtworkColors, paletteText } from './artwork-colors.js';
 import { esc, videoOn, setVideoOn } from './util.js';
 import { getToolSettings, onToolSettings } from '../tool-settings.js';
 import { openMenuFromButton } from '../context-menu.js';
+import { showToast } from '../../utils.js';
 
 const ICON = {
+  heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
   pause: '<path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none"/>',
   next: '<path d="M6 6l9 6-9 6zM17 6v12"/>',
@@ -48,6 +50,7 @@ export function mountMusicDock(service) {
       </a>
       <button type="button" class="music-dock-reveal" aria-label="Show playback controls" aria-expanded="false">${icon('play')}</button>
       <div class="music-dock-controls">
+        <button type="button" class="music-dock-btn music-dock-favorite" data-act="favorite" aria-label="Add song to favorites" aria-pressed="false">${icon('heart')}</button>
         <button type="button" class="music-dock-btn" data-act="previous" aria-label="Previous">${icon('prev')}</button>
         <button type="button" class="music-dock-btn music-dock-main" data-act="toggle" aria-label="Play">${icon('play')}</button>
         <button type="button" class="music-dock-btn" data-act="next" aria-label="Next">${icon('next')}</button>
@@ -65,10 +68,20 @@ export function mountMusicDock(service) {
   const info = bar.querySelector('.music-dock-info');
   const controls = bar.querySelector('.music-dock-controls');
   const reveal = bar.querySelector('.music-dock-reveal');
+  const favorite=bar.querySelector('[data-act="favorite"]');
+  let favoriteKey='',favoriteRevision=0,favoriteBusy='';
+  const paintFavorite=saved=>{favorite.setAttribute('aria-pressed',String(saved));favorite.setAttribute('aria-label',saved?'Remove song from favorites':'Add song to favorites');};
+  const updateFavorite=now=>{
+    const item=now.item,key=`${now.provider}:${item?.kind}:${item?.id}`;
+    favorite.disabled=!item || !service.setLibrary || !service.providers[now.provider]?.setLibrary || favoriteBusy===key;
+    if(key===favoriteKey)return;
+    favoriteKey=key;const revision=++favoriteRevision;paintFavorite(item?.library===true);
+    service.isSaved?.(item).then(saved=>{if(revision===favoriteRevision)paintFavorite(saved);}).catch(()=>{});
+  };
   new ResizeObserver(() => {
     document.body.style.setProperty('--music-floating-height', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
   }).observe(dock);
-  let controlsTimer = 0, controlsFade = null;
+  let controlsTimer = 0, controlsFade = null, controlsLayoutTimer=0;
   const controlsIdle = () => {
     clearTimeout(controlsTimer);
     if (!bar.classList.contains('is-header-player') || !bar.classList.contains('has-controls')) return;
@@ -83,6 +96,10 @@ export function mountMusicDock(service) {
     clearTimeout(controlsTimer);
     controlsFade?.cancel(); controlsFade = null;
     bar.classList.toggle('has-controls', shown);
+    clearTimeout(controlsLayoutTimer);
+    if(bar.classList.contains('is-header-player') && shown)header?.classList.add('has-visible-player-controls');
+    else if(bar.classList.contains('is-header-player'))controlsLayoutTimer=setTimeout(()=>header?.classList.remove('has-visible-player-controls'),matchMedia('(prefers-reduced-motion: reduce)').matches?0:320);
+    else header?.classList.remove('has-visible-player-controls');
     controls.inert = !shown;
     reveal.hidden = shown || !bar.classList.contains('is-header-player');
     reveal.setAttribute('aria-expanded', String(shown));
@@ -192,6 +209,15 @@ export function mountMusicDock(service) {
   };
   let snapAnimation = null;
   const applyPos = () => {
+    if(!wide() && typeof getComputedStyle==='function'){
+      const nav=document.querySelector('#mobile-nav'),rect=nav?.getBoundingClientRect();
+      const heightValue=getComputedStyle(document.documentElement).getPropertyValue('--app-height').trim();
+      const appHeight=/^\d+(?:\.\d+)?px$/.test(heightValue)?parseFloat(heightValue):innerHeight;
+      const visibleBottom=Math.min(innerHeight,appHeight,window.visualViewport?window.visualViewport.height+window.visualViewport.offsetTop:innerHeight);
+      const navVisible=rect&&rect.height>0&&rect.bottom<=visibleBottom+1;
+      dock.style.setProperty('--music-mobile-bottom',`${Math.max(8,innerHeight-(navVisible?rect.top:visibleBottom)+8)}px`);
+      if(navVisible||visibleBottom<innerHeight-60)dock.style.setProperty('--music-mobile-safe','0px');else dock.style.removeProperty('--music-mobile-safe');
+    }
     if (dock.classList.contains('is-slotted')) return;
     place();
     if (dock.classList.contains('is-header') || !wide()) { snapAnimation?.cancel(); snapAnimation = null; dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
@@ -253,6 +279,7 @@ export function mountMusicDock(service) {
   });
   bar.addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
+  const bottomNav=document.querySelector('#mobile-nav');if(bottomNav)new ResizeObserver(applyPos).observe(bottomNav);
   window.visualViewport?.addEventListener('resize', applyPos);
   onToolSettings('music', () => { applyPos(); watch(); });
 
@@ -419,6 +446,7 @@ export function mountMusicDock(service) {
     if (last.provider !== 'youtube' && last.duration) paint({ ...last, position: Math.min(last.duration, (last.position || 0) + 1000) });
   };
   service.onChange((now) => {
+    updateFavorite(now);
     paint(now);
     if (now.playing && !ticker) ticker = setInterval(tick, 1000);
   });
@@ -428,11 +456,21 @@ export function mountMusicDock(service) {
     if (!btn) return;
     const act = btn.dataset.act;
     try {
+      if(act==='favorite'){
+        const item=last?.item,key=favoriteKey;if(!item||favorite.disabled)return;
+        const next=favorite.getAttribute('aria-pressed')!=='true';favoriteBusy=key;favorite.disabled=true;try{await service.setLibrary(item,next);if(key===favoriteKey)paintFavorite(next);}finally{favoriteBusy='';if(key===favoriteKey)favorite.disabled=false;}return;
+      }
       if (act === 'more') {
+        const headerAction=id=>()=>{setControls(false);clearTimeout(controlsLayoutTimer);header?.classList.remove('has-visible-player-controls');info.focus({preventScroll:true});document.getElementById(id)?.click();};
         openMenuFromButton(btn, { label: 'Playback actions', items: [
           { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
           { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
+          ...(last?.provider==='spotify'?[{label:'Playback device…',action:async()=>{try{const {tbChoose}=await import('../dialog.js');const devices=await service.playbackDevices();const chosen=await tbChoose('Choose where Spotify plays.',{title:'Playback device',choices:[{id:'browser',label:'This browser'},...devices.filter(d=>!d.is_restricted).map(d=>({id:d.id,label:d.name}))]});if(chosen){await service.setPlaybackDevice(chosen==='browser'?null:chosen);if(last?.item)await service.play(last.item);}}catch(error){showToast(error.message,'error');}}}]:[]),
           ...(last?.provider === 'youtube' ? [{ label: videoOn() ? 'Hide video' : 'Show video', action: () => bar.querySelector('[data-act="video"]').click() }] : []),
+          ...(!wide() && innerWidth<=560 && bar.classList.contains('is-header-player') ? [
+            ...(document.getElementById('header-search-btn')?[{label:'Search Toolbox',action:headerAction('header-search-btn')}]:[]),
+            ...(document.getElementById('header-notif-btn')?[{label:'Notifications',action:headerAction('header-notif-btn')}]:[]),
+          ] : []),
           { label: 'Stop and close', action: () => bar.querySelector('[data-act="close"]').click() },
         ] });
         return;
@@ -445,12 +483,14 @@ export function mountMusicDock(service) {
       }
       await service.control(act === 'toggle' ? (last?.playing ? 'pause' : 'resume') : act);
     } catch (error) {
+      showToast(error.message,'error');
       const sub = bar.querySelector('[data-sub]');
       sub.textContent = error.message;
       setTimeout(() => last && paint(last), 4000);
     }
   };
   dock.addEventListener('click', onControl);
+  window.addEventListener('toolbox:music-library',event=>{const item=event.detail?.item;if(item&&`${item.provider}:${item.kind}:${item.id}`===favoriteKey){favoriteRevision++;paintFavorite(event.detail.saved===true);}});
   bar.addEventListener('click', (e) => { if (header?.contains(bar)) onControl(e); });
 
   // The Assistant's sound cards and Toolbox Music never play over each other.

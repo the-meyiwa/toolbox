@@ -58,9 +58,13 @@ try {
       assert.ok(geometry.nestedRadius < geometry.outerRadius);
       assert.ok(geometry.page <= width, `${width}px player overflow`);
       if (width <= 768) {
-        assert.deepEqual(geometry.buttons.map(b => b.act), width <= 380 ? ['toggle', 'more'] : ['toggle', 'next', 'more']);
+        assert.deepEqual(geometry.buttons.map(b => b.act), width <= 380 ? ['favorite', 'toggle', 'more'] : ['favorite', 'toggle', 'next', 'more']);
         assert.ok(geometry.buttons.every(b => b.width >= 44 && b.height >= 44));
+        assert.equal(geometry.outerRadius,20);
       }
+      const before=await evaluate('document.querySelector(".music-dock-favorite").getAttribute("aria-pressed")');
+      await evaluate('document.querySelector(".music-dock-favorite").click()');await pause(30);
+      assert.equal(await evaluate('document.querySelector(".music-dock-favorite").getAttribute("aria-pressed")'),String(before!=='true'),'favorites use the shared library action');
       const screenshot = await call('Page.captureScreenshot', { format: 'png' });
       await fs.writeFile(`.chrome/mobile-audit/player-spacing-${theme}-${width}.png`, Buffer.from(screenshot.data, 'base64'));
     }
@@ -70,7 +74,7 @@ try {
       await click('.music-dock-more');
       await waitFor('!!document.querySelector("#toolbox-context-menu")');
       assert.match(await evaluate('document.querySelector("#toolbox-context-menu").textContent'), /Previous track/);
-      await click('#toolbox-context-menu [data-item-index="2"]');
+      await click('#toolbox-context-menu [aria-label="Stop and close"]');
       assert.equal(await evaluate('document.querySelector(".music-dock-bar").hidden'), true, 'overflow stop action works');
     }
   }
@@ -122,6 +126,11 @@ try {
     assert.ok(fit.inside && fit.width <= width, JSON.stringify(fit));
     assert.ok(fit.title >= 56, 'the complete header preserves useful song-title space: ' + JSON.stringify(fit));
   }
+  await evaluate(`(()=>{const nav=document.querySelector('#mobile-nav');nav.style.setProperty('display','flex','important');})()`);
+  await evaluate(`import('/js/lib/tool-settings.js').then(m=>m.setToolSetting('music','playerPlacement','floating'))`);await pause(350);
+  const floating=await evaluate(`(()=>{const d=document.querySelector('.music-dock').getBoundingClientRect(),n=document.querySelector('#mobile-nav').getBoundingClientRect();return {height:d.height,gap:n.top-d.bottom}})()`);
+  assert.ok(Math.abs(floating.height-52)<1 && Math.abs(floating.gap-8)<1,JSON.stringify(floating));
+  console.log('PASS: matching 52px mobile player height and 8px gap above the actual bottom navigation');
   console.log('PASS: player actions and useful title space fit the complete app header');
   assert.deepEqual(errors, []);
 } finally { ws.close(); await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(() => {}); }

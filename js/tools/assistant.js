@@ -33,6 +33,7 @@ import { isPlainTextResult } from '../lib/assistant-result-renderer.js';
 import { ToolboxFilesystem, fs } from '../lib/filesystem.js';
 import { renderMarkdown, patchHtml, handleMarkdownClick, cleanReplyText, renderStreamingInto, resetStreaming } from '../lib/assistant/markdown.js';
 import { ConversationStore, newId } from '../lib/assistant/conversations.js';
+import { installPromptCompletion, recentPromptCandidates } from '../lib/assistant/prompt-completion.js';
 import '../lib/assistant/renderers.js';
 import { gatherLifeContext, shortIntro, lifeSuggestions } from '../lib/assistant/life-context.js';
 import { fileAttrs } from '../lib/file-surface.js';
@@ -536,7 +537,7 @@ function mountAssistant(container, state) {
           <form class="ast-composer" autocomplete="off">
             <div class="ast-using" hidden></div>
             <div class="ast-files" hidden></div>
-            <textarea class="ast-input" rows="1" placeholder="Message Assistant" aria-label="Message Assistant"></textarea>
+            <div class="ast-prompt-field"><div class="ast-prompt-ghost" aria-hidden="true" hidden></div><textarea class="ast-input" rows="1" placeholder="Message Assistant" aria-label="Message Assistant"></textarea></div>
             <div class="ast-bar">
               <div class="ast-pop-wrap">
                 <button type="button" class="ast-ib ast-attach" data-act="attach-menu" aria-label="Add files" aria-haspopup="menu" aria-expanded="false" title="Add files">${icon('plus', 19, 2)}</button>
@@ -545,11 +546,12 @@ function mountAssistant(container, state) {
                   <button type="button" role="menuitem" data-act="pick-toolbox">${icon('folder', 17)}<span><strong>From Toolbox Files</strong><small>Your saved work</small></span></button>
                 </div>
               </div>
+              <button type="button" class="ast-ib ast-browser" data-act="use-browser" aria-label="Use Browser" aria-pressed="false" title="Use Browser">${icon('globe',18)}</button>
               <div class="ast-pop-wrap">
                 <button type="button" class="ast-mode" data-act="mode-menu" aria-haspopup="menu" aria-expanded="false"><span class="ast-mode-name"></span>${icon('chevDown', 14, 2)}</button>
                 <div class="ast-pop ast-mode-pop" role="menu" hidden></div>
               </div>
-              <span class="tb-model-picker" hidden></span><span class="ast-bar-space"></span>
+              <span class="tb-model-picker" hidden></span><span class="ast-bar-space"></span><button type="button" class="ast-ib ast-complete" aria-label="Accept suggestion" title="Accept suggestion" hidden>${icon('chev',18)}</button>
               <button type="submit" class="ast-send" aria-label="Send" title="Send">${icon('up', 18, 2.2)}</button>
             </div>
           </form>
@@ -573,6 +575,11 @@ function mountAssistant(container, state) {
   const jumpBtn = $('.ast-jump');
   const form = $('.ast-composer');
   const input = $('.ast-input');
+  let useBrowser=false;
+  const stopCompletion=installPromptCompletion(input,{ghost:$('.ast-prompt-ghost'),accept:$('.ast-complete'),candidates:()=>[
+    ...recentPromptCandidates(store.conversations),
+    ...(useBrowser?['Search the web for ','Find the latest news about ']:['Find files named ','Create a note about ','Summarize this file','Help me with ']),
+  ]});
   // Wake the model service while the person is still typing, and load the lookup tables the
   // first message would otherwise wait for.
   warmGateway();
@@ -1756,7 +1763,7 @@ function mountAssistant(container, state) {
     if (!conv) startNewChat();
     const turnId = `turn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     const msg = {
-      id: newId('m'), turnId, role: 'user', content: modelContent, displayText: text,
+      id: newId('m'), turnId, role: 'user', content: modelContent, displayText: text, useBrowser,
       fileData: primary ? asFile(primary) : null,
       moreFiles: binaries.slice(1).map(asFile),
       attachments: attachments.map(a => ({ name: a.name, size: a.size, type: a.type, thumb: a.thumb || null })),
@@ -1891,6 +1898,7 @@ function mountAssistant(container, state) {
       const result = await streamChatCompletion({
         mode,
         history,
+        useBrowser:userMsg.useBrowser===true,
         turnId: userMsg.turnId,
         idempotencyKey: `${userMsg.turnId}_${msg.id}`,
         systemInstruction: `The person is using the Toolbox Assistant. Active tool: ${taskState.activeToolId || 'Assistant'}.`,
@@ -2045,6 +2053,7 @@ function mountAssistant(container, state) {
     const turn = t.closest('.ast-turn');
     const msg = turn ? messages.find(m => m.id === turn.dataset.id) : null;
     switch (act) {
+      case 'use-browser': useBrowser=!useBrowser;t.setAttribute('aria-pressed',String(useBrowser));t.classList.toggle('is-on',useBrowser);input.focus();break;
       case 'new': startNewChat(); break;
       case 'side-open': setSidebar(true); break;
       case 'side-close': setSidebar(false); break;
@@ -2256,7 +2265,7 @@ function mountAssistant(container, state) {
       return true;
     },
     teardown() {
-      dead = true; disposeModelPicker();
+      dead = true; disposeModelPicker(); stopCompletion();
       // A reply that is still streaming keeps going and is saved when it ends.
       disposers.forEach(fn => { try { fn(); } catch { /* ignore */ } });
     },

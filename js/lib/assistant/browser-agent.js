@@ -20,9 +20,11 @@
    ============================================================ */
 
 import { authHeader } from '../model-gateway.js';
+import { getCurrentUser } from '../supabase.js';
 
 const API = '/api/browser';
 let session = null;          // { id }
+let sessionOwner = null;
 let lastResult = null;       // the newest card keeps the screenshot; earlier ones let it go
 
 export const BROWSER_TOOL_DECLARATIONS = [
@@ -79,6 +81,7 @@ export const BROWSER_TOOL_DECLARATIONS = [
 export const BROWSER_TOOL_NAMES = new Set(BROWSER_TOOL_DECLARATIONS.map(d => d.name));
 
 async function call(path, body, method = 'POST') {
+  const owner=getCurrentUser()?.id;
   const res = await fetch(`${API}${path}`, {
     method,
     headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
@@ -86,12 +89,15 @@ async function call(path, body, method = 'POST') {
   });
   let data = {};
   try { data = await res.json(); } catch { /* not JSON */ }
+  if(owner!==getCurrentUser()?.id)throw new Error('Your account changed. Open the browser again.');
   if (res.status === 410) { session = null; const e = new Error(data.error || 'The browser closed.'); e.gone = true; throw e; }
   if (!res.ok && !data.steps) throw new Error(data.error || `The browser could not do that (${res.status}).`);
   return data;
 }
 
 async function ensureSession() {
+  const owner=getCurrentUser()?.id;
+  if(sessionOwner!==owner){session=null;lastResult=null;sessionOwner=owner;}
   if (session) return session;
   const data = await call('/session', {});
   session = { id: data.id };
@@ -99,10 +105,10 @@ async function ensureSession() {
 }
 
 /** The live browser session open now (the result card watches it). */
-export const currentBrowserSession = () => session;
+export const currentBrowserSession = () => sessionOwner===getCurrentUser()?.id?session:null;
 
 export async function closeBrowser() {
-  const s = session;
+  const s = currentBrowserSession();
   session = null;
   if (s) await fetch(`${API}/session?id=${encodeURIComponent(s.id)}`, { method: 'DELETE', headers: await authHeader() }).catch(() => {});
 }
@@ -116,6 +122,7 @@ function card(extra) {
 
 export async function executeBrowserTool(name, args = {}) {
   try {
+    if(sessionOwner!==getCurrentUser()?.id){session=null;lastResult=null;sessionOwner=getCurrentUser()?.id;}
     if (name === 'browser_act') {
       const actions = (Array.isArray(args.actions) ? args.actions : [args.actions]).filter(Boolean);
       if (!actions.length) return { status: 'error', message: 'Give at least one action, e.g. {"do":"search","text":"…"}.' };
