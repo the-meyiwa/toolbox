@@ -333,8 +333,9 @@ export class PlaygroundIDE {
     if (this.isMobile()) {
       this.root.dataset.mobView = 'assistant';
       if (this.o.signedIn) this.toggleAssistant(true);
-      else this.root.insertAdjacentHTML('beforeend', '<div class="cpg-mobile-signin"><p>Sign in to use the Code Playground assistant.</p><button type="button" class="btn btn-primary" data-cpg-signin>Sign in</button></div>');
+      else this.root.insertAdjacentHTML('beforeend', `<section class="cpg-mobile-signin" aria-labelledby="cpg-signin-title"><div><h2 id="cpg-signin-title">Continue with Assistant</h2><p>Sign in to build and improve this workspace with the coding assistant.</p><button type="button" class="btn btn-primary cpg-mobile-primary" data-cpg-signin>${uiIcon('arrow-right',18)}<span>Sign in to continue</span></button><button type="button" class="btn btn-secondary cpg-mobile-secondary" data-cpg-workspaces>Back to workspaces</button></div></section>`);
       this.root.querySelector('[data-cpg-signin]')?.addEventListener('click', async () => (await import('../../views/account-modal.js')).openAccountModal());
+      this.root.querySelector('[data-cpg-workspaces]')?.addEventListener('click', () => this.o.onExit?.());
     }
 
     this.newTerminal();

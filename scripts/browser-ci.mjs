@@ -14,6 +14,8 @@ let server, browser;
 const suites = ['player-snap.browser.mjs', 'file-processing.browser.mjs', 'admin-transfer-stress.browser.mjs', 'mobile-ecosystem.browser.mjs', 'tool-shell.browser.mjs', 'storage-safety.browser.mjs', 'mind-storage.browser.mjs', 'tile-hover.browser.mjs', 'assistant-chess.browser.mjs', 'assistant-performance.browser.mjs', 'notes-player.browser.mjs', 'player-files-search.browser.mjs', 'player-motion.browser.mjs', 'mobile-polish.browser.mjs', 'mobile-gestures.browser.mjs', 'mobile-layout.browser.mjs', 'mobile-interactions.browser.mjs', 'video-editor.browser.mjs'];
 const requested = process.argv.slice(2);
 suites.push('assistant-messages-polish.browser.mjs');
+suites.push('playground-landing.browser.mjs');
+suites.push('background-music.browser.mjs');
 for (const file of requested) if (!suites.includes(file)) throw new Error(`Unknown browser suite: ${file}`);
 try {
   if (process.env.BROWSER_CI_REUSE_SERVER !== '1') {

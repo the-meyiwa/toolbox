@@ -99,7 +99,7 @@ export default {
           <button type="button" class="msx-keep" id="msx-keep" aria-haspopup="menu"></button>
         </header>
         <div class="msx-stream" id="msx-stream" aria-live="polite">${this.emptyHtml()}</div>
-        <div class="msx-typing" id="msx-typing" hidden><span class="msx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="msx-typing-label"></span></div>
+        <div class="msx-typing" id="msx-typing" role="status" aria-live="polite" aria-atomic="true" hidden><span class="msx-dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="msx-typing-label"></span></div>
         <form class="msx-compose" id="msx-compose" hidden>
           <div class="msx-compose-extra" id="msx-compose-extra" hidden></div>
           <div class="msx-compose-row">
@@ -274,23 +274,26 @@ export default {
     const openConversation = async (c) => {
       if (!c) return;
       const changed = active?.conversation_id !== c.conversation_id;
+      if (changed) endTyping();
       window.dispatchEvent(new CustomEvent('toolbox:conversation-open', { detail: { id: c.conversation_id } }));
       active = c;
       if (changed) { live = []; archived = []; fingerprint = ''; asking = assistantJobs.has(c.conversation_id); }
       retention = c.assistant?'forever':retentionFor(user.id, c.conversation_id);
       const p = person(c);
+      if (p.id && !c.assistant) names.set(p.id, p.name || p.username || 'Someone');
       $('#msx-who').innerHTML = `${c.assistant?`<span class="msx-ai-avatar" aria-hidden="true">${sparkle}</span>`:avatarMarkup(p, 38)}<span><strong>${esc(p.name || p.username)}</strong><small>${c.assistant?'Private conversation':`@${esc(p.username || 'toolbox-user')}`}</small></span>`;
       paintKeep();
       $('#msx-keep').disabled=!!c.assistant;
       $('#msx-head').hidden = false; form.hidden = false;
       root.classList.add('has-chat');
       renderList();
-      if(c.assistant){typingSession?.close();typingSession=null;live=await archivedMessages(user.id,c.conversation_id).catch(()=>[]);if(active?.conversation_id!==c.conversation_id||stopped)return;render({initial:true});input.placeholder='Message Assistant';return;}
+      if(c.assistant){endTyping();live=await archivedMessages(user.id,c.conversation_id).catch(()=>[]);if(active?.conversation_id!==c.conversation_id||stopped)return;render({initial:true});input.placeholder='Message Assistant';return;}
       input.placeholder='Message or @assistant';
+      beginTyping(c.conversation_id);
       listConversationParticipants(c.conversation_id).then((ps) => { for (const x of ps || []) names.set(x.id, x.name || x.username || 'Someone'); }).catch(() => {});
       if (RETENTION[retention].local) archived = await archivedMessages(user.id, c.conversation_id).catch(() => []);
       await NotificationEngine.clearConversation(c.conversation_id);
-      beginTyping(c.conversation_id);
+      if (stopped || active?.conversation_id !== c.conversation_id || getCurrentUser()?.id !== user.id) return;
       await refreshMessages({ initial: true });
       if (matchMedia('(pointer: fine)').matches) input.focus();
     };
@@ -464,6 +467,7 @@ export default {
       if (!active || !value) return;
       const target=active,chatMessages=merged();
       if(target.assistant&&assistantJobs.has(target.conversation_id))return;
+      typingSession?.stop();
       input.value = ''; grow(); clearExtra();
       try {
         const sent=await post(value,'text',{},target);
@@ -496,6 +500,7 @@ export default {
     };
     input.addEventListener('input', () => {
       grow();
+      typingSession?.input(Boolean(input.value.trim()));
       clearTimeout(typeTimer);
       const v = input.value;
       if (/(^|\s)@(a(s(s(i(s(t(a(nt?)?)?)?)?)?)?)?|ai?)?$/i.test(v) && !/@assistant\s*$/i.test(v)) {
@@ -665,22 +670,28 @@ export default {
       }, 260);
     });
     $('#msx-new').onclick = () => user.username?$('#msx-search').focus():openSettings('profile');
-    $('#msx-back').onclick = () => { root.classList.remove('has-chat'); };
+    $('#msx-back').onclick = () => { endTyping(); root.classList.remove('has-chat'); };
 
     const renderTyping = (ids) => {
       $('#msx-typing').hidden = !ids.length;
       $('#msx-typing-label').textContent = ids.length ? `${ids.slice(0, 2).map(id => names.get(id) || 'Someone').join(' and ')}${ids.length > 2 ? ' and others' : ''} ${ids.length === 1 ? 'is' : 'are'} typing…` : '';
     };
+    const endTyping = () => { typingSession?.close(); typingSession = null; renderTyping([]); };
     const beginTyping = (id) => {
-      typingSession?.close();
+      endTyping();
       typingSession = createTypingSession({
         ownId: user.id,
-        isVisible: () => !document.hidden && !stopped && getCurrentUser()?.id === user.id,
+        isVisible: () => !document.hidden && !stopped && root.classList.contains('has-chat') && active?.conversation_id === id && getCurrentUser()?.id === user.id,
         publish: (typing) => (getCurrentUser()?.id === user.id ? setMessageTyping(id, typing) : Promise.resolve()),
         read: () => listMessageTyping(id),
         onChange: (ids) => { if (!stopped && active?.conversation_id === id) renderTyping(ids); },
       });
     };
+    const stopTyping = () => typingSession?.stop();
+    const visibilityChanged = () => { if (document.hidden) { stopTyping(); renderTyping([]); } };
+    input.addEventListener('blur', stopTyping);
+    document.addEventListener('visibilitychange', visibilityChanged);
+    window.addEventListener('pagehide', stopTyping);
 
     renderList();
     refreshConversations().then(() => {
@@ -689,7 +700,7 @@ export default {
     const poll = setInterval(() => { refreshConversations(); refreshMessages(); }, 5000);
     const assistantDone=async event=>{if(event.detail?.owner!==user.id||active?.conversation_id!==event.detail.conversationId||!active.assistant||stopped)return;const id=active.conversation_id;const rows=await archivedMessages(user.id,id);if(stopped||active?.conversation_id!==id)return;live=rows;asking=assistantJobs.has(id);render();};
     window.addEventListener('toolbox:messages-assistant-done',assistantDone);
-    this._cleanup = () => { stopped = true; for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); typingSession?.close(); sheet.hidden = true; };
+    this._cleanup = () => { stopped = true; for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone);document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('pagehide',stopTyping); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); endTyping(); sheet.hidden = true; };
   },
 
   emptyHtml(inChat = false, keep = null, assistant = false) {

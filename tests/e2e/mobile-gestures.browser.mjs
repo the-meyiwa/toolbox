@@ -12,7 +12,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const touch=(type,x=100,y=40)=>call('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y,id:0}]});
 const failures=[];
 const check=async(name,run)=>{try{await run();console.log('PASS: '+name)}catch(e){failures.push(name+': '+e.message);console.error('FAIL: '+name+': '+e.message)}};
-async function reset(){await call('Page.navigate',{url:base+'/tests/fixtures/mobile-gestures.html'});for(let i=0;i<60;i++){await pause(100);if(await evaluate('window.ready===true'))return;}throw Error('Fixture did not load');}
+async function reset(compact=false){await call('Page.navigate',{url:base+'/tests/fixtures/mobile-gestures.html'+(compact?'?compact=1':'')});for(let i=0;i<60;i++){await pause(100);if(await evaluate('window.ready===true'))return;}throw Error('Fixture did not load');}
 async function hold(){await touch('touchStart',65,34);await pause(600);assert.ok(await evaluate('!!document.querySelector("#toolbox-context-menu")'),'hold opens item menu');}
 try{
  await call('Page.enable');await call('Runtime.enable');await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
@@ -20,6 +20,18 @@ try{
  await call('Emulation.setUserAgentOverride',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1'});
  await check('release scroll does not immediately dismiss held menu',async()=>{await reset();await hold();await touch('touchEnd');await evaluate('document.querySelector("#scroller").dispatchEvent(new Event("scroll"))');assert.ok(await evaluate('!!document.querySelector("#toolbox-context-menu")'));await pause(320);await evaluate('document.querySelector("#scroller").dispatchEvent(new Event("scroll"))');assert.equal(await evaluate('!!document.querySelector("#toolbox-context-menu")'),false,'later background scrolling dismisses');});
  await check('cancelled opener releases menu for deliberate taps',async()=>{await reset();await hold();await touch('touchCancel');await pause(350);await evaluate('document.querySelector("#toolbox-context-menu [role=menuitem]").click()');assert.equal(await evaluate('window.chosen'),1);});
+ await check('outside dismissal consumes the touch, its click and label default action',async()=>{
+  for(const selector of ['#outside-action','#outside-toggle-label']){
+   await reset(true);await hold();await touch('touchEnd');await pause(350);
+   const r=await evaluate(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().toJSON()`),x=r.left+r.width/2,y=r.top+r.height/2;
+   assert.equal(await evaluate(`!!document.elementFromPoint(${x},${y})?.closest('.finder-context-menu')`),false,'target is outside the menu: '+JSON.stringify(await evaluate(`({target:${JSON.stringify(selector)},point:[${x},${y}],menu:document.querySelector('#toolbox-context-menu').getBoundingClientRect().toJSON(),text:document.querySelector('#toolbox-context-menu').textContent.slice(0,250)})`)));
+   await touch('touchStart',x,y);await touch('touchEnd');await pause(80);
+   assert.equal(await evaluate('!!document.querySelector("#toolbox-context-menu")'),false);assert.equal(await evaluate('window.outsideActivated'),0);assert.equal(await evaluate('document.querySelector("#outside-toggle").checked'),false);
+   await touch('touchStart',x,y);await touch('touchEnd');await pause(80);
+   if(selector==='#outside-action')assert.ok(await evaluate('window.outsideActivated>0'),'the next deliberate tap works immediately');else assert.equal(await evaluate('document.querySelector("#outside-toggle").checked'),true);
+  }
+ });
+ await check('menu items still activate after outside-dismissal safety',async()=>{await reset();await hold();await touch('touchEnd');await pause(350);const r=await evaluate('document.querySelector("#toolbox-context-menu [role=menuitem]").getBoundingClientRect().toJSON()');await touch('touchStart',r.left+40,r.top+r.height/2);await touch('touchEnd');assert.equal(await evaluate('window.chosen'),1);});
  await check('scrolling menu does not navigate the page underneath',async()=>{await reset();await hold();await touch('touchEnd');await pause(350);const r=await evaluate('document.querySelector("#toolbox-context-menu").getBoundingClientRect().toJSON()');const x=r.left+30,y=r.top+60;await touch('touchStart',x,y);await touch('touchMove',x+100,y+10);await touch('touchEnd');assert.equal(await evaluate('window.navigated'),0);assert.ok(await evaluate('!!document.querySelector("#toolbox-context-menu")'));});
  await check('cancelled hold cannot open a menu later',async()=>{await reset();await touch('touchStart',65,34);await pause(100);await touch('touchCancel');await pause(600);assert.equal(await evaluate('!!document.querySelector("#toolbox-context-menu")'),false);});
  await check('ordinary vertical drag still scrolls',async()=>{await reset();await touch('touchStart',150,240);for(let i=0;i<6;i++){await touch('touchMove',150,240-i*22);await pause(25);}await touch('touchEnd');await pause(300);assert.ok(await evaluate('document.querySelector("#scroller").scrollTop>0'));assert.equal(await evaluate('window.navigated'),0);});

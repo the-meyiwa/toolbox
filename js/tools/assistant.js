@@ -473,7 +473,7 @@ export default {
   render(container, state = {}) {
     // The full-page view can adopt the popup's live DOM and controller. A
     // request may still be streaming, so remounting here would abandon it.
-    if (!state.compact && active?.isInPopup?.() && active.moveTo(container)) return;
+    if (!state.compact && !state.researchTaskId && active?.isInPopup?.() && active.moveTo(container)) return;
     active?.teardown?.();
     active = mountAssistant(container, state);
   },
@@ -2198,6 +2198,28 @@ function mountAssistant(container, state) {
     if (send && text && !artifact?.file && getCurrentUser()) handleSubmit();
     else input.focus({ preventScroll: true });
   }
+  async function openResearchReport(taskId) {
+    const owner = getCurrentUser()?.id;
+    if (!owner) { showToast('Sign in to open your saved research.', 'info'); return; }
+    const { executeWorkspaceTool } = await import('../lib/assistant/workspace-tools.js');
+    if (dead || getCurrentUser()?.id !== owner) return;
+    const result = await executeWorkspaceTool('list_background_research', { taskId });
+    if (dead || getCurrentUser()?.id !== owner) return;
+    const task = result.tasks?.[0];
+    if (result.status === 'error' || !task) { showToast(result.message || 'That research task could not be opened.', 'error'); return; }
+    if (task.status !== 'completed' || typeof result.report?.report !== 'string') {
+      showToast(task.status === 'failed' ? 'This research task could not finish. Ask the Assistant to check your saved tasks.' : task.progress || 'Research is still running.', 'info'); return;
+    }
+    const existing = store.conversations.find(c => c.messages?.some(m => m.researchTaskId === taskId));
+    if (existing) { openConversation(existing.id); return; }
+    guardSwitch();
+    const question = result.report.question || task.prompt || 'Saved research';
+    conv = { id: newId(), title: String(question).slice(0, 60), createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+    messages = [{ role: 'user', content: question, researchTaskId: taskId }, { role: 'assistant', content: result.report.report, researchTaskId: taskId }];
+    store.activeId = conv.id;
+    taskState = { activeToolId: ctxToolId(), attachedFiles: [] };
+    persist(); renderThread(); renderConvList(); renderTitle(); scrollToBottom(true);
+  }
   on(window, 'toolbox:assistant-ask', (e) => { if (e.detail?.context !== undefined) setWorkContext(e.detail.context); ask(e.detail || {}); });
   on(window, 'toolbox:assistant-context', (e) => { if (!dead) setWorkContext(e.detail?.context || null); });
   on(window, 'toolbox:assistant-resume-last', () => {
@@ -2234,7 +2256,8 @@ function mountAssistant(container, state) {
       note.textContent = 'Finishing your last reply…';
       thread.appendChild(note);
     }
-    if (pendingAsk) ask(pendingAsk);
+    if (state.researchTaskId) await openResearchReport(state.researchTaskId);
+    else if (pendingAsk) ask(pendingAsk);
     else if (!state.compact) {
       // Opened in a new tab by "Ask Assistant" with the pop-up off: fetch the question.
       import('../lib/assistant-popup.js').then(m => m.claimHandoff()).then(a => { if (a && !dead) ask(a); }).catch(() => {});

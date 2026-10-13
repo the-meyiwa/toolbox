@@ -94,10 +94,12 @@ export default {
       const was = this._user?.id;
       this._user = user;
       // The assistant is only for signed-in users: remount so it appears/disappears.
-      if (was !== user?.id && this.ide && this._alive) {
-        const id=this.ide.meta.id;
-        this.disposeIde();
-        void this.openWorkspace(id);
+      if (was !== user?.id && this._alive) {
+        if (this.ide) {
+          const id=this.ide.meta.id;
+          this.disposeIde();
+          void this.openWorkspace(id);
+        } else void this.renderLanding();
       }
     });
 
@@ -125,11 +127,31 @@ export default {
     if (!this._alive || this.ide) return;
     const signedIn = Boolean(getCurrentUser());
     if (window.innerWidth <= 768) {
-      container.innerHTML = `<div class="cpg-landing cpg-mode-${mode}"><header class="cpg-landing-head"><div><h1>Code Playground</h1><p>Build and improve a workspace with the coding assistant.</p></div></header><div class="cpg-actions"><button type="button" class="btn btn-primary" data-mobile-start>${signedIn ? 'Start with Assistant' : 'Sign in to build'}</button></div>${signedIn ? `<div class="cpg-section-head"><h2>Your workspaces</h2></div><div class="cpg-workspaces">${list.map(w=>`<button type="button" class="btn btn-secondary" data-mobile-workspace="${esc(w.id)}">${esc(w.name)}</button>`).join('')}</div>` : ''}</div>`;
+      container.innerHTML = `
+<div class="cpg-landing cpg-mobile-landing cpg-mode-${mode}" id="cpg-landing">
+  <header class="cpg-landing-head">
+    <div><h1>Code Playground</h1><h2 class="cpg-mobile-heading">Build with Assistant</h2>
+      <p>Describe an idea, build a project, or improve something you've already started.</p></div>
+  </header>
+  <div class="cpg-landing-actions">
+    <button type="button" class="btn btn-primary cpg-mobile-primary" data-mobile-start>${icon(signedIn ? 'plus' : 'arrow-right',18)}<span>${signedIn ? 'Start with Assistant' : 'Sign in to build'}</span></button>
+  </div>
+  ${signedIn ? `<section class="cpg-landing-section cpg-mobile-workspaces" aria-labelledby="cpg-workspaces-title">
+    <div class="cpg-section-head"><h2 id="cpg-workspaces-title">Your workspaces${list.length ? ` <span class="cpg-dim">${list.length}</span>` : ''}</h2></div>
+    <div class="cpg-ws-list">${list.length ? list.map(w => this.workspaceCard(w, true)).join('') : '<div class="cpg-mobile-empty"><b>No workspaces yet</b><p>Start with Assistant to create your first project.</p></div>'}</div>
+    <p class="cpg-dim cpg-landing-foot">Your work saves automatically.</p>
+  </section>` : '<p class="cpg-dim cpg-landing-foot">Sign in to create a project or continue your saved work.</p>'}
+</div>`;
       container.querySelector('[data-mobile-start]').onclick = async () => {
-        if (!signedIn) { (await import('../views/account-modal.js')).openAccountModal(); return; }
-        const meta=await this.createWorkspace({name:'New project',files:{}});
-        await this.openWorkspace(meta.id);
+        if (!getCurrentUser()) { (await import('../views/account-modal.js')).openAccountModal(); return; }
+        const button = container.querySelector('[data-mobile-start]');
+        button.disabled = true;
+        try {
+          const meta=await this.createWorkspace({name:'New project',files:{}});
+          await this.openWorkspace(meta.id);
+        } catch {
+          if (this._alive) await tbAlert('The workspace could not be opened. Please try again.', 'Code Playground');
+        } finally { button.disabled = false; }
       };
       container.querySelectorAll('[data-mobile-workspace]').forEach(button=>button.onclick=()=>this.openWorkspace(button.dataset.mobileWorkspace));
       return;
@@ -199,9 +221,14 @@ export default {
     });
   },
 
-  workspaceCard(w) {
+  workspaceCard(w, mobile = false) {
     const tpl = TEMPLATES[w.template];
     const [abbr, color] = TEMPLATE_BADGE[tpl?.icon] || (w.activePath ? [langInfo(languageOf(w.activePath)).abbr || '</>', langInfo(languageOf(w.activePath)).color || '#6b7280'] : ['</>', '#6b7280']);
+    if (mobile) return `<button type="button" class="cpg-ws-card cpg-mobile-workspace" data-mobile-workspace="${esc(w.id)}" aria-label="Open ${esc(w.name)}">
+      <span class="cpg-tpl-badge">${icon('folder',20)}</span>
+      <span class="cpg-ws-text"><b>${esc(w.name)}</b><span class="cpg-dim">${esc(tpl?.name || 'Workspace')} · edited ${esc(timeAgo(w.updatedAt))}</span></span>
+      <span class="cpg-mobile-row-end">${icon('chevron-right',18)}</span>
+    </button>`;
     return `<div class="cpg-ws-card" data-id="${esc(w.id)}" data-name="${esc(w.name)}">
       <button type="button" class="cpg-ws-open" data-ws="open" title="Open ${esc(w.name)}">
         <span class="cpg-tpl-badge" style="--c:${color}">${esc(String(abbr).slice(0, 4))}</span>

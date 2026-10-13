@@ -98,7 +98,7 @@ async function refreshContinuations() {
   }
   if (request !== continuityRequest) return;
   const merged=new Map(); for(const r of [...localActivities(),...continuityRows].sort((a,b)=>b.at-a.at)) if(!merged.has(r.toolId))merged.set(r.toolId,r);
-  const rows=[...merged.values()].filter(r=>BY_ID.has(r.toolId)&&canUseTool(BY_ID.get(r.toolId))).slice(0,3);
+  const rows=[...merged.values()].filter(r=>BY_ID.has(r.toolId)&&canUseTool(BY_ID.get(r.toolId))).slice(0,4);
   row.hidden = !rows.length || getSetting('keepToolWork')===false;
   row.innerHTML = row.hidden ? '' : rows.map(r=>`<a class="home-quick-item" data-tool="${escapeHtml(r.toolId)}" href="${escapeHtml(r.route)}" title="Continue ${escapeHtml(r.title)} · ${escapeHtml(r.device)}">${icon('arrow-right',14)}<span>Continue ${escapeHtml(r.title)}</span></a>`).join('');
 }
@@ -893,6 +893,14 @@ function handleHash() {
     }
     openTool('messaging', { conversationId: /^[0-9a-f-]{36}$/i.test(conversationId || '') ? conversationId : null });
     return;
+  }
+
+  if (raw.startsWith('assistant?')) {
+    const researchTaskId = new URLSearchParams(raw.slice(raw.indexOf('?') + 1)).get('research');
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(researchTaskId || '')) {
+      openTool('assistant', { researchTaskId });
+      return;
+    }
   }
 
   const { id, redirected, query } = resolveRoute(raw);

@@ -52,6 +52,28 @@ test('Durable queue is private, skips senders, leases jobs and rejects transferr
   } finally {await db.close();}
 });
 
+test('Research completion and failure enqueue private, deduplicated owner alerts in the same transaction',async()=>{
+  const db=await PGlite.create();
+  try{
+    await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key);
+      create table toolbox_conversation_members(conversation_id uuid,user_id uuid);create table toolbox_messages(id uuid primary key,conversation_id uuid,sender_id uuid);
+      create table assistant_tasks(id uuid primary key,user_id uuid,status text,prompt text);`);
+    await db.exec(await readFile(new URL('../../supabase/web-push.sql',import.meta.url),'utf8'));
+    const migration=await readFile(new URL('../../supabase/assistant-task-notifications.sql',import.meta.url),'utf8');await db.exec(migration);await db.exec(migration);
+    const owner='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002',task='00000000-0000-4000-8000-000000000003';
+    await db.query('insert into auth.users values($1),($2)',[owner,other]);
+    await db.query('insert into toolbox_push_subscriptions(user_id,endpoint,subscription) values($1,$2,$3),($4,$5,$3)',[owner,'https://web.push.apple.com/owner',subscription,other,'https://web.push.apple.com/other']);
+    await db.query("insert into assistant_tasks values($1,$2,'queued','Private research question')",[task,owner]);
+    await db.query("update assistant_tasks set status='running' where id=$1",[task]);assert.equal((await db.query('select * from toolbox_push_jobs')).rows.length,0);
+    await db.query("update assistant_tasks set status='completed' where id=$1",[task]);await db.query("update assistant_tasks set status='completed' where id=$1",[task]);
+    const rows=(await db.query('select * from toolbox_push_jobs')).rows;assert.equal(rows.length,1);assert.equal(rows[0].user_id,owner);assert.equal(rows[0].payload.link,'#assistant?research='+task);assert.ok(!JSON.stringify(rows[0].payload).includes('Private research question'));
+    await db.query("update assistant_tasks set status='failed' where id=$1",[task]);assert.equal((await db.query('select * from toolbox_push_jobs')).rows.length,2);
+    await db.query("update assistant_tasks set status='cancelled' where id=$1",[task]);assert.equal((await db.query('select * from toolbox_push_jobs')).rows.length,2);
+    await assert.rejects(db.transaction(async tx=>{const next='00000000-0000-4000-8000-000000000004';await tx.query("insert into assistant_tasks values($1,$2,'running','Private research question')",[next,owner]);await tx.query("update assistant_tasks set status='completed' where id=$1",[next]);throw Error('Rollback');}),/Rollback/);assert.equal((await db.query('select * from toolbox_push_jobs')).rows.length,2);
+    assert.equal((await db.query("select has_function_privilege('authenticated','enqueue_assistant_task_push()','EXECUTE') as allowed")).rows[0].allowed,false);
+  }finally{await db.close();}
+});
+
 test('Service-worker push works with no open page and hides alerts for another account',async()=>{
   const handlers={},alerts=[];let owner={userId:'owner'};
   const context={self:{location:{origin:'https://toolbox.example.test'},addEventListener:(name,fn)=>handlers[name]=fn,registration:{showNotification:async(title,options)=>alerts.push({title,...options})}},caches:{open:async()=>({match:async()=>({json:async()=>owner})})},URL,Map,setTimeout,Response};

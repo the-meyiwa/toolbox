@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/css/style.css"></head>
-<body><main class="page-view" style="padding:24px"><a href="#calculator" data-tool="calculator" id="hold">Calculator</a><p id="reading">Readable words remain available for selection.</p><div id="scroller" style="height:240px;overflow:auto;margin-top:24px"><div style="height:1200px">Scroll this content</div></div><textarea id="editor">Native editing remains available</textarea><button class="ast-conv" id="local-hold">A conversation title</button></main>
+<body><main class="page-view" style="padding:24px"><a href="#calculator" data-tool="calculator" id="hold">Calculator</a><p id="reading">Readable words remain available for selection.</p><div id="scroller" style="height:240px;overflow:auto;margin-top:24px"><div style="height:1200px">Scroll this content</div></div><textarea id="editor">Native editing remains available</textarea><button class="ast-conv" id="local-hold">A conversation title</button><button id="outside-action" style="position:fixed;left:8px;top:150px;width:44px;height:44px">Other</button><label id="outside-toggle-label" style="position:fixed;left:8px;top:206px;width:44px;height:44px"><input id="outside-toggle" type="checkbox" aria-label="Outside setting"></label></main>
 <script type="module">
 import { openContextMenu } from '/js/lib/context-menu.js';
 import { installGestures } from '/js/lib/gestures.js';
@@ -8,9 +8,11 @@ import { installLongPress } from '/js/lib/global-menus.js';
 import { installTouchSelection } from '/js/lib/touch-selection.js';
 import { installTextActions } from '/js/lib/text-actions.js';
 import { installPressMenu } from '/js/lib/press-menu.js';
-window.chosen = 0; window.navigated = 0; window.localOpened = 0;
+window.chosen = 0; window.navigated = 0; window.localOpened = 0;window.outsideActivated=0;
+document.querySelector('#outside-action').addEventListener('pointerdown',()=>window.outsideActivated++);
+document.querySelector('#outside-action').addEventListener('click',()=>window.outsideActivated++);
 document.querySelector('#hold').addEventListener('contextmenu', e => {
-  e.preventDefault(); openContextMenu({x:e.clientX,y:e.clientY,items:Array.from({length:20},(_,i)=>({label:`Action ${i}`,action:()=>window.chosen++}))});
+  e.preventDefault(); openContextMenu({x:e.clientX,y:e.clientY,items:Array.from({length:new URLSearchParams(location.search).has('compact')?3:20},(_,i)=>({label:`Action ${i}`,action:()=>window.chosen++}))});
 });
 installLongPress(); installTouchSelection(); installTextActions();
 installPressMenu(document.querySelector('main'), {resolve:target=>target.closest('#local-hold'),open:(target,x,y)=>{window.localOpened++;openContextMenu({x,y,items:[{label:'Rename conversation',action:()=>window.chosen++}]});}});

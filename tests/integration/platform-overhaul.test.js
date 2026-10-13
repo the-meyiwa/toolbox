@@ -20,7 +20,7 @@ import { calculateMath, calculateCollatz } from '../../js/lib/math-engine.js';
 import { detectFileCategory, getFileTypeIcon } from '../../js/lib/file-icons.js';
 import { parseWebPage } from '../../js/lib/web-scraper-engine.js';
 import { executeAssistantTool } from '../../js/lib/assistant-tools.js';
-import { list as listArtifacts } from '../../js/lib/artifacts.js';
+import { setupDOMEnvironment } from '../helpers/dom-env.js';
 
 test('Platform Overhaul: Assistant Output Sanitization & Zero Emojis', async (t) => {
   await t.test('cleanAssistantOutput strips [Completed Actions: ...]', () => {
@@ -216,9 +216,9 @@ test('Platform Overhaul: Web Scraper Engine & Image Extraction', async (t) => {
 });
 
 test('Platform Overhaul: CSV Generation & Artifact System Integration', async (t) => {
-  await t.test('executeAssistantTool("generate_csv") saves CSV directly to workspace artifacts', async () => {
+  await t.test('executeAssistantTool("generate_csv") returns an owned CSV preview for reuse and explicit saving', async () => {
+    setupDOMEnvironment();
     const csvResult = await executeAssistantTool('generate_csv', {
-      title: 'Apple Products in Nigeria',
       filename: 'apple_nigeria_products.csv',
       headers: ['Product Name', 'Category', 'Product Type', 'Price (NGN)', 'Source URL'],
       rows: [
@@ -231,12 +231,11 @@ test('Platform Overhaul: CSV Generation & Artifact System Integration', async (t
     assert.equal(csvResult.status, 'success');
     assert.ok(csvResult.csv.includes('iPhone 15 Pro Max'), 'CSV content contains product name');
     assert.ok(csvResult.csv.includes('₦1,850,000'), 'CSV content contains price');
-    assert.ok(csvResult.artifact, 'Returns artifact metadata');
-
-    // Verify artifact is registered in listArtifacts()
-    const stored = listArtifacts();
-    const found = stored.find(a => a.id === csvResult.artifact.id || a.name === 'apple_nigeria_products.csv');
-    assert.ok(found, 'CSV file must be registered in workspace artifacts');
-    assert.equal(found.kind, 'csv');
+    assert.equal(csvResult.artifactRef.kind, 'recent');
+    const { readResource } = await import('../../js/lib/actions/resources.js');
+    const preview = await readResource(csvResult.artifactRef);
+    assert.equal(preview.name, 'apple_nigeria_products.csv');
+    assert.equal(await preview.blob.text(), csvResult.csv);
+    await assert.rejects(readResource({ ...csvResult.artifactRef, owner: 'another-account' }), /another account/);
   });
 });

@@ -1841,6 +1841,38 @@ body[data-tool-id="code-playground"] .cpg-tpl-grid { gap: 8px; }
 @media (max-width: 768px) {
   #cpg-root :is(.cpg-mobile-tabs, .cpg-mob-tabs, .cpg-editor-col, .cpg-sidebar, .cpg-bottom-drawer, .cpg-menu-bar, .cpg-menubar, .cpg-statusbar) { display: none !important; }
   #cpg-root :is(.cpg-mob-tab, .cpg-mobile-nav, .cpg-topbar, .cpg-activity, .cpg-status, .cpg-toolbar, .cpg-header-controls, #cpg-assistant-close-btn) { display: none !important; }
-  #cpg-root .cpg-mobile-signin { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; padding: 24px; background: var(--bg); z-index: 30; text-align: center; }
+  #cpg-root .cpg-mobile-signin { position: absolute; inset: 0; display: grid; align-content: start; padding: 28px 20px; overflow-y: auto; background: var(--bg); z-index: 30; text-align: left; }
+  #cpg-root .cpg-mobile-signin > div { width: 100%; max-width: 520px; margin-inline: auto; }
+  #cpg-root .cpg-mobile-signin h2 { margin: 0 0 10px; font-size: 22px; line-height: 1.2; font-weight: 650; letter-spacing: -.025em; }
+  #cpg-root .cpg-mobile-signin p { margin: 0 0 24px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
   #cpg-root .cpg-assistant-close { display: none; }
+
+  /* The phone start page uses the same rows, tokens and touch targets as Toolbox. */
+  body[data-tool-id="code-playground"] .cpg-mobile-landing { width: 100%; max-width: 560px; min-height: 0; padding: 24px 20px 32px; margin-inline: auto; }
+  body[data-tool-id="code-playground"] #viewport-content > .cpg-landing.cpg-mobile-landing { padding-top: 24px !important; }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing h1 { display: none; }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing .cpg-landing-head { margin-bottom: 22px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing .cpg-mobile-heading { margin: 0 0 10px; font-size: 22px; line-height: 1.2; letter-spacing: -.025em; font-weight: 650; }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing .cpg-landing-head p { max-width: 440px; font-size: 15px; line-height: 1.55; }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing .cpg-landing-actions { margin-bottom: 32px; }
+  body[data-tool-id="code-playground"] :is(.cpg-mobile-landing,#cpg-root .cpg-mobile-signin) .cpg-mobile-primary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+    width: 100%; min-height: 48px; padding: 12px 16px; border-radius: var(--radius-control);
+    border: 1px solid var(--ink); background: var(--ink) !important; color: var(--text-inverse) !important;
+    font-size: 14px; line-height: 1.4; font-weight: 600;
+    transition: background-color .3s ease, opacity .3s ease;
+  }
+  body[data-tool-id="code-playground"] :is(.cpg-mobile-landing,#cpg-root .cpg-mobile-signin) .cpg-mobile-primary:hover { background: var(--ink-hover) !important; }
+  body[data-tool-id="code-playground"] :is(.cpg-mobile-landing,#cpg-root .cpg-mobile-signin) .cpg-mobile-primary:disabled { opacity: .55; cursor: wait; }
+  #cpg-root .cpg-mobile-signin .cpg-mobile-secondary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; padding: 10px 16px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius-control); color: var(--text-2); background: var(--surface); font-size: 14px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-workspaces { margin-bottom: 0; }
+  body[data-tool-id="code-playground"] .cpg-mobile-workspaces .cpg-section-head { margin-bottom: 12px; padding-bottom: 14px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-workspaces .cpg-ws-list { grid-template-columns: minmax(0,1fr); gap: 10px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-workspace { width: 100%; min-height: 76px; padding: 14px; gap: 12px; text-align: left; }
+  body[data-tool-id="code-playground"] .cpg-mobile-workspace .cpg-ws-text { flex: 1; gap: 4px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-row-end { display: flex; flex: none; color: var(--text-3); }
+  body[data-tool-id="code-playground"] .cpg-mobile-empty { padding: 8px 0 16px; }
+  body[data-tool-id="code-playground"] .cpg-mobile-empty b { font-size: 14px; font-weight: 500; }
+  body[data-tool-id="code-playground"] .cpg-mobile-empty p { margin-top: 6px; font-size: 14px; color: var(--text-2); }
+  body[data-tool-id="code-playground"] .cpg-mobile-landing .cpg-landing-foot { margin-top: 18px !important; font-size: 12px; line-height: 1.5; }
 }

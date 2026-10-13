@@ -45,6 +45,9 @@ assert.equal(await evaluate('!!document.querySelector("#home-assistant-banner")'
 assert.equal(await evaluate('document.querySelector(".home-footer").hidden'),true);
 assert.equal(await evaluate('!!document.querySelector("#desktop-nav-links a[href=\\"#about\\"]")'),false);
 assert.equal(await evaluate('getComputedStyle(document.querySelector("#header-about-link")).display'),'none');
+await evaluate(`localStorage.setItem('toolbox_activities_v1:anon',JSON.stringify(['calculator','notes','word-counter','calendar','music','json-formatter'].map((toolId,i)=>({toolId,title:toolId,route:'#'+toolId,at:Date.now()-i*1000,device:'This device'}))));window.dispatchEvent(new Event('toolbox:usagechange'));`);
+await waitFor('document.querySelectorAll("#home-continuations a").length===4');
+assert.deepEqual(await evaluate('[...document.querySelectorAll("#home-continuations a")].map(el=>el.dataset.tool)'),['calculator','notes','word-counter','calendar'],'Continue working shows just the four most recent tools');
 await call('Input.dispatchKeyEvent',{type:'keyDown',key:'End',code:'End',windowsVirtualKeyCode:35});
 await waitFor('!document.querySelector(".home-footer").hidden');
 await call('Input.dispatchKeyEvent',{type:'keyUp',key:'End',code:'End',windowsVirtualKeyCode:35});

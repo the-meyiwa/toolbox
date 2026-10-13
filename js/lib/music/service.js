@@ -21,6 +21,7 @@ import { createSpotify } from './spotify.js';
 import { createYouTube } from './youtube.js';
 import { createPreview } from './preview.js';
 import { MusicError, matchScore, uniqueMusicItems } from './util.js';
+import { installMediaSession, preparePlaybackSession } from './media-session.js';
 
 export const SERVICES = ['youtube', 'spotify'];
 export const SERVICE_LABEL = { youtube: 'YouTube Music', spotify: 'Spotify', preview: 'Previews' };
@@ -168,6 +169,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
     if (!first) throw new MusicError('Nothing to play.');
     const id = first.provider;
     if (!providers[id]) throw new MusicError('That music service is not available.');
+    if (id !== 'youtube') preparePlaybackSession();
     // One thing plays at a time, across services and the Assistant's preview cards.
     for (const [other, p] of Object.entries(providers)) if (other !== id) p.stop?.();
     globalThis.window?.dispatchEvent?.(new CustomEvent('toolbox:music-start'));
@@ -280,6 +282,7 @@ let shared = null;
 export function music() {
   if (shared) return shared;
   shared = createMusicService();
+  installMediaSession(shared, { onError: error => import('../../utils.js').then(m => m.showToast(error?.message || 'The music control could not be completed.', 'error')).catch(() => {}) });
   let lastUser = getCurrentUser()?.id || null;
   onAuthChange(() => {
     const id = getCurrentUser()?.id || null;

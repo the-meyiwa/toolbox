@@ -17,7 +17,7 @@
 
 Sources: new messages, reminders, Spaces, automations, and the Assistant (when a reply that took more than a few seconds finishes while the person is elsewhere).
 
-Messages can use server Web Push while Toolbox is closed. Local reminders, automations, Spaces and Assistant completion alerts still require Toolbox to be open; their schedules and execution are browser-local.
+Messages and saved background research can use server Web Push while Toolbox is closed. Local reminders, automations and ordinary Assistant completion alerts still require Toolbox to be open; their schedules and execution are browser-local.
 
 ### Closed-app message delivery setup
 
@@ -29,6 +29,16 @@ Messages can use server Web Push while Toolbox is closed. Local reminders, autom
 The toggle stays unavailable with a clear explanation until the server and browser are ready. Notification permission alone no longer claims that closed-app delivery is enabled. Sign-out/account changes clear device consent and unsubscribe; the service worker checks the current device owner before showing or opening account-specific alerts. Message notifications use generic text, so no message body appears on a shared phone's lock screen. The Code Playground service-worker input bridge is preserved.
 
 Apple documentation: https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers
+
+### Background research and music
+
+The existing research worker uses `supabase/assistant-tasks.sql` for durable, account-owned tasks and R2 for reports. Follow [the infrastructure setup](infrastructure-upgrade.md), then run `supabase/assistant-task-notifications.sql` **after** both `assistant-tasks.sql` and `web-push.sql`. This connects completed/failed tasks to the same private push queue without sending the research question to the lock screen. Tapping a completed research notification opens the saved report in Assistant directly; it does not make a new model request. Reopening it reuses the same conversation.
+
+On Render, enable `ASSISTANT_JOBS_ENABLED=1`, set `TOOLBOX_PUBLIC_URL` to the Cloudflare app origin and `STORAGE_SERVICE_SECRET` to the same secret configured on Cloudflare. Existing Supabase service-role credentials, AI provider settings and Chromium/CDP access are required. The current worker performs read-only public-web research. It leases tasks, retries at most twice, and can recover after a server restart. An always-running Render instance is needed for timely processing and push dispatch.
+
+The shared Music service stays mounted across Toolbox navigation. Spotify and native audio previews now expose confirmed track information, playback state and media controls through Media Session; supported browsers also receive the playback audio-session type. This improves system/lock-screen integration, but cannot guarantee that a mobile browser or provider permits continuous playback. YouTube retains its provider restrictions. The bridge adds no fake audio, hidden-video workaround or background polling loop.
+
+Other browser-local work (including conversions, OCR and Playground execution) can still be suspended by the phone. Durable background execution for those tasks needs server executors for the existing capabilities, explicit file transfer where required, saved job progress and completion notifications. Existing workspace-action receipts preserve completed steps for safe resumption; they do not make local work execute while the page is closed.
 
 ## Automations
 

@@ -45,6 +45,38 @@ function justOpenedMenu() {
   return performance.now() - lastMenuOpenedAt < SAME_GESTURE_MS && document.querySelector(TOOLBOX_MENU_SELECTOR);
 }
 
+// Closing a phone menu owns the entire outside tap, including the browser's
+// later compatibility click. This guard survives menu cleanup, but a new
+// pointerdown ends it so the person's next deliberate tap works normally.
+function consumeDismissGesture(openingEvent) {
+  const types = ['pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousedown', 'mouseup', 'click', 'contextmenu'];
+  let timer;
+  const options = { capture: true, passive: false };
+  const cleanup = () => {
+    clearTimeout(timer);
+    for (const type of types) window.removeEventListener(type, consume, true);
+    window.removeEventListener('pointerdown', cleanup, true);
+    window.removeEventListener('pagehide', cleanup, true);
+  };
+  const consume = (e) => {
+    if (e.type.startsWith('pointer') && e.pointerId !== openingEvent.pointerId) return;
+    // Keyboard activation is a separate action, not a touch compatibility click.
+    if (e.type === 'click' && e.detail === 0 && !e.pointerType && !e.sourceCapabilities?.firesTouchEvents) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === 'click') cleanup();
+    else if (['pointerup', 'pointercancel', 'touchend', 'touchcancel'].includes(e.type)) {
+      clearTimeout(timer);
+      timer = setTimeout(cleanup, 500);
+    }
+  };
+  if (openingEvent.cancelable) openingEvent.preventDefault();
+  openingEvent.stopImmediatePropagation();
+  for (const type of types) window.addEventListener(type, consume, options);
+  window.addEventListener('pointerdown', cleanup, true);
+  window.addEventListener('pagehide', cleanup, true);
+}
+
 /* ---- Long-press safety --------------------------------------------------
    A menu opened by holding a finger down appears under that finger. Lifting
    it must not choose whatever item is there, so such a menu ignores taps
@@ -279,6 +311,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
 
   const onGlobalPointerDown = (e) => {
     if (!contains(e.target)) {
+      if (e.pointerType === 'touch' || window.innerWidth <= 768) consumeDismissGesture(e);
       closeContextMenu();
     }
   };
