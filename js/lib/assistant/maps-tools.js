@@ -54,7 +54,7 @@ export const MAPS_TOOL_DECLARATIONS = [
   },
   {
     name: 'get_directions',
-    description: 'Directions between two places by car, on foot, by bicycle, or by local/public transport ("transit": buses, shared taxis, tricycles, trains...). Draws the route on a map. For transit it returns the roads in order with the stops and area names on each, which side of the road to board on, transit lines serving both ends, and landmarks near the destination; write the directions from those. Set analyse to study any route (stops, areas, landmarks along it).',
+    description: 'Directions to a destination, starting from current location when from is omitted. Call this before asking for a starting point; ask only if it returns needs_location. Defaults to driving; use walking, cycling or transit when requested. Draws the route on a map. For transit it returns the roads, stops, areas, boarding side, transit lines and destination landmarks; write directions from those. Set analyse to study any route.',
     parameters: {
       type: 'OBJECT',
       properties: {
@@ -115,7 +115,7 @@ const round = (n) => (Number.isFinite(n) ? Math.round(n * 1e5) / 1e5 : n);
 const needLocation = (what) => ({
   status: 'needs_location',
   success: false,
-  message: `Location is off or was refused, so ${what}. Ask which area or address to use.`,
+  message: `Current location is unavailable, so ${what}. Ask which area or address to use.`,
 });
 
 function failed(err) {
