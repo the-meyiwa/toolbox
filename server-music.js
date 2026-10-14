@@ -234,6 +234,13 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
     return { items: (data.items || []).map(mapPlaylist).filter(Boolean).map(item => ({ ...item, owned: true })), nextPageToken: data.nextPageToken || null };
   }
 
+  async function addToPlaylist(userId, account, { id, videoId }) {
+    if (!/^[\w-]{10,64}$/.test(String(id || '')) || !/^[\w-]{11}$/.test(String(videoId || ''))) throw new MusicError('Choose a valid playlist and song.', 400);
+    if (!String(account.tokens.scope || '').split(' ').includes('https://www.googleapis.com/auth/youtube.force-ssl')) throw new MusicError('Reconnect YouTube Music in Settings → Music to allow playlist changes.', 403, 'scope');
+    await youtube('playlistItems?part=snippet', { userId, account }, { method: 'POST', body: { snippet: { playlistId: id, resourceId: { kind: 'youtube#video', videoId } } } });
+    return { provider: 'youtube', kind: 'playlist', id };
+  }
+
   async function setLibrary(userId, account, { id, kind, title, saved }) {
     if (!['track', 'album', 'playlist'].includes(kind) || typeof saved !== 'boolean' || !/^[\w-]{6,64}$/.test(String(id || ''))) throw new MusicError('That library change is not valid.', 400);
     if (!String(account.tokens.scope || '').split(' ').includes('https://www.googleapis.com/auth/youtube.force-ssl')) throw new MusicError('Reconnect YouTube Music in Settings → Music to allow library changes.', 403, 'scope');
@@ -354,7 +361,7 @@ export function createMusicService({ env = process.env, fetcher = (...a) => fetc
     youtube: { search: Boolean(env.YOUTUBE_API_KEY || googleReady()), connect: googleReady() },
   });
 
-  return { config, userOf, search, library, setLibrary, playlist, oauthInit, oauthCallback, disconnect, store };
+  return { config, userOf, search, library, setLibrary, addToPlaylist, playlist, oauthInit, oauthCallback, disconnect, store };
 }
 
 /* ---------------- HTTP ---------------- */
@@ -393,6 +400,11 @@ export async function handleMusic(request, response, url, service = (shared ||= 
     if (route === 'youtube/disconnect' && method === 'POST') { await service.disconnect(user.id); sendJson(response, 200, { success: true }); return true; }
     const account = await service.store.get(user.id);
     if (!account) throw new MusicError('YouTube Music is not connected. Connect it in Music.', 409, 'not_connected');
+    if (route === 'youtube/playlist/add' && method === 'POST') {
+      if (!isAllowedRequestOrigin(request.headers.origin || '', request)) throw new MusicError('Change your playlists from Toolbox itself.', 403);
+      const item = await service.addToPlaylist(user.id, account, { id: q.get('id'), videoId: q.get('videoId') });
+      sendJson(response, 200, { success: true, item }); return true;
+    }
     if (route === 'youtube/library' && (method === 'PUT' || method === 'DELETE')) {
       if (!isAllowedRequestOrigin(request.headers.origin || '', request)) throw new MusicError('Change your library from Toolbox itself.', 403);
       const item = await service.setLibrary(user.id, account, { id: q.get('id'), kind: q.get('kind'), title: q.get('title'), saved: method === 'PUT' });

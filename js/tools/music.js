@@ -52,6 +52,7 @@ const STARTERS = ['Afrobeats', 'Lo-fi beats', 'Classical piano', 'Jazz standards
 const fmt = (ms) => { if (!ms) return ''; const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const shuffle = (list) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const requiresDoubleClick=event=>event.detail>0&&event.pointerType!=='touch'&&!event.sourceCapabilities?.firesTouchEvents&&matchMedia('(min-width: 769px)').matches;
 /* Video on or off (YouTube only): off, the song plays on and the artwork shows instead. */
 const VIDEO_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>';
 const VIDEO_OFF_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.7 6H14a2 2 0 0 1 2 2v3.3l1 1 4-3v10"/><path d="M16 16a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h1"/><path d="m2 2 20 20"/></svg>';
@@ -87,8 +88,8 @@ export default {
       } else if (view.mode !== 'app' || view.service !== 'preview') view.mode = 'picker';
       paint();
       if (view.mode === 'app') loadHome();
-      // Spotify's in-browser player starts now, so the first click on a song can make sound.
-      if (view.mode === 'app' && view.service === 'spotify') svc.providers?.spotify?.prepare?.().catch(() => {});
+      // Prepare the selected player without loading or starting a song.
+      if (view.mode === 'app') p()?.prepare?.().catch(() => {});
     }
 
     async function list(kind) {
@@ -158,9 +159,13 @@ export default {
     window.addEventListener('toolbox:music-open', onOpenItem);
     cleanup.push(() => window.removeEventListener('toolbox:music-open', onOpenItem));
 
+    let playRevision=0;
     const play = async (target) => {
-      try { view.message = ''; await svc.play(target); }
-      catch (error) { view.message = error.message; paint(); }
+      const revision=++playRevision;
+      view.starting=Array.isArray(target)?target[0]:target;view.message='';paint();
+      try { await svc.play(target); }
+      catch (error) { if(revision===playRevision){view.message = error.message;paint();} }
+      finally { if(revision===playRevision){view.starting=null;paint();} }
     };
 
     /* -------- pieces -------- */
@@ -179,17 +184,18 @@ export default {
 
     function trackRows(tracks, { numbered = true, showAlbum = true } = {}) {
       if (!tracks?.length) return '';
+      const indices=new Map(visibleTracks().map((item,index)=>[`${item.provider}:${item.id}`,index]));
       const now = playingId();
       return `<ol class="mu-tracks${showAlbum ? '' : ' no-album'}" role="list">${tracks.map((t, i) => `
         <li class="mu-track${t.id === now ? ' is-playing' : ''}">
-          <button type="button" class="mu-track-main" data-play-track="${visibleTracks().findIndex(item => item.id === t.id && item.provider === t.provider)}" aria-label="Play ${esc(t.title)}">
+          <button type="button" class="mu-track-main" data-play-track="${indices.get(`${t.provider}:${t.id}`) ?? -1}" aria-label="Play ${esc(t.title)}" aria-busy="${view.starting?.id===t.id&&view.starting?.provider===t.provider}">
             <span class="mu-track-n"><span class="mu-track-i">${t.id === now ? svg('wave', 15) : numbered ? i + 1 : ''}</span><span class="mu-track-go">${icon('play')}</span></span>
             ${art(t, 'is-sm')}
             <span class="mu-track-text"><strong>${esc(t.title)}</strong><small>${esc(t.artist || '')}${t.preview ? ' · preview' : ''}</small></span>
           </button>
           ${showAlbum ? `<span class="mu-track-album">${esc(t.album || '')}</span>` : ''}
           <span class="mu-track-time">${fmt(t.duration)}</span>
-          ${libraryButton(t, `data-library-track="${visibleTracks().findIndex(item => item.id === t.id && item.provider === t.provider)}"`)}
+          ${libraryButton(t, `data-library-track="${indices.get(`${t.provider}:${t.id}`) ?? -1}"`)}
         </li>`).join('')}</ol>`;
     }
 
@@ -490,6 +496,7 @@ export default {
       if (d.playList) { const l = view.lists[d.playList] || []; if (l.length) play(l); return; }
       if (d.shuffleList) { const l = view.lists[d.shuffleList] || await list(d.shuffleList).catch(() => []); if (l.length) play(shuffle(l)); return; }
       if (d.playTrack != null) {
+        if(requiresDoubleClick(e))return;
         // A song plays with what follows it in the list, like any music app.
         const tracks = visibleTracks();
         const i = Number(d.playTrack);
@@ -499,18 +506,26 @@ export default {
       if (d.openResult != null || d.playResult != null) {
         const item = view.results?.[Number(d.openResult ?? d.playResult)];
         if (!item) return;
-        if (d.playResult != null) play(item); else openDetail(item);
+        if(item.kind==='track'&&d.playResult==null&&requiresDoubleClick(e))return;
+        if (d.playResult != null || item.kind==='track') play(item); else openDetail(item);
         return;
       }
       if (d.open != null || d.playCard != null) {
         const items = listFor(d.list);
         const item = items[Number(d.open ?? d.playCard)];
         if (!item) return;
+        if(item.kind==='track'&&d.playCard==null&&requiresDoubleClick(e))return;
         if (item.kind === 'track') { const tracks = items.filter(x => x.kind === 'track'); play(tracks.slice(tracks.indexOf(item))); }
         else if (d.playCard != null) play(item);
         else openDetail(item);
       }
     });
+
+    root.addEventListener('dblclick',event=>{
+      if(!matchMedia('(min-width: 769px)').matches)return;
+      event.target.closest('[data-play-track],[data-open-result],[data-open][data-list]')?.click();
+    });
+    cleanup.push(()=>{++playRevision;});
 
     // Video on/off repaints the now-playing card, here and wherever else it is open.
     const onVideo = () => { if (view.mode === 'app') paint(); };

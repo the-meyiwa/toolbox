@@ -44,6 +44,7 @@ function enhanceGroup(group) {
   ind.setAttribute('aria-hidden', 'true');
 
   const measure = (first = false) => {
+    if(!group.isConnected)return;
     const active = items().find(isActive);
     for (const el of items()) el.classList.toggle('mo-active', el === active);
     if (!active || !active.offsetParent) { group.classList.remove('mo-ready'); return; }
@@ -82,10 +83,14 @@ function enhanceGroup(group) {
 
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); }); };
-  new MutationObserver(schedule).observe(group, { subtree: true, attributes: true, attributeFilter: ['class', 'aria-checked', 'aria-selected', 'aria-pressed', 'hidden'], childList: true });
+  const withoutMotionClasses=value=>String(value||'').split(/\s+/).filter(name=>name&&!name.startsWith('mo-')).sort().join(' ');
+  new MutationObserver(records=>{
+    // Our own mo-ready/mo-active classes must not trigger another measurement.
+    if(records.some(record=>record.type!=='attributes'||record.attributeName!=='class'||withoutMotionClasses(record.oldValue)!==withoutMotionClasses(record.target.getAttribute('class'))))schedule();
+  }).observe(group, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-selected', 'aria-pressed', 'hidden'], childList: true });
   if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(group);
   // Clicks settle before the component updates its state, so measure after.
-  group.addEventListener('click', () => requestAnimationFrame(schedule));
+  group.addEventListener('click', schedule);
   requestAnimationFrame(() => measure(true));
 }
 
@@ -138,10 +143,18 @@ export function installMotion(root = document.body) {
   document.addEventListener('input', (e) => { if (e.target?.type === 'range') fillRange(e.target); }, true);
   document.addEventListener('change', (e) => { if (e.target?.type === 'range') fillRange(e.target); }, true);
   scan(root);
-  let pending = [];
+  let pending = new Set();
   let frame = 0;
   new MutationObserver((records) => {
-    for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1) pending.push(n);
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; const list = pending; pending = []; list.forEach(scan); });
+    for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1) pending.add(n);
+    if (!pending.size||frame)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;const list=pending;pending=new Set();
+      for(const node of list){
+        if(!node.isConnected)continue;
+        let ancestor=node.parentElement;while(ancestor&&!list.has(ancestor))ancestor=ancestor.parentElement;
+        if(!ancestor)scan(node);
+      }
+    });
   }).observe(root, { childList: true, subtree: true });
 }

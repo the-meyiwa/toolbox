@@ -113,4 +113,4 @@ try {
   assert.equal(await evaluate(`[...document.querySelectorAll('.stg-link[data-page="assistant"],.stg-link[data-page="mail"]')].some(el=>el.getClientRects().length)`),false,'guest settings hidden');
   assert.deepEqual(errors,[]);
   console.log('Tool menus, unframed search, dropdown actions, aliases, upload exceptions, guest catalogue and mobile restoration passed.');
-} finally {ws.close();await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`);}
+} catch(error) {console.error(await evaluate('JSON.stringify({hash:location.hash,palette:[...document.querySelectorAll(".cpg-palette")].map(el=>({id:el.id,parent:el.parentElement.className,html:el.innerHTML.slice(0,300)})),inputs:[...document.querySelectorAll("input")].map(el=>el.id).filter(id=>id.includes("palette"))})'));throw error;} finally {ws.close();await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`);}

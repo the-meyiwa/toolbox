@@ -30,12 +30,13 @@ export function mapSpotify(o, library = false) {
     title: o.name || '', artist: (o.artists || []).map(a => a.name).join(', ') || o.owner?.display_name || '',
     album: o.album?.name || '', artwork: big(o.images || o.album?.images), duration: o.duration_ms || undefined,
     count: o.tracks?.total ?? o.items?.total ?? o.total_tracks ?? undefined, explicit: !!o.explicit,
+    ...(type === 'playlist' ? { ownerId: o.owner?.id, collaborative: !!o.collaborative } : {}),
   };
 }
 
 export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {}) {
   let me = null, sdk = null, deviceId = null, sdkFailed = false, sdkError = '', transferred = false, starting = null;
-  let selectedDevice=null, generation=0;
+  let selectedDevice=null, generation=0, playRevision=0, playbackJob=Promise.resolve();
   let state = { playing: false, item: null, position: 0, duration: 0 };
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
@@ -115,7 +116,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     } catch (error) { try { popup?.close(); } catch { /* gone */ } throw error; }
   }
 
-  function reset(){generation++;try{sdk?.disconnect();}catch{}sdk=null;deviceId=null;me=null;starting=null;refreshing=null;transferred=false;sdkFailed=false;sdkError='';selectedDevice=null;stopPolling();state={playing:false,item:null,position:0,duration:0};emit();}
+  function reset(){generation++;playRevision++;playbackJob=Promise.resolve();try{sdk?.disconnect();}catch{}sdk=null;deviceId=null;me=null;starting=null;refreshing=null;transferred=false;sdkFailed=false;sdkError='';selectedDevice=null;stopPolling();state={playing:false,item:null,position:0,duration:0};emit();}
   async function disconnect() {
     reset();
     try { sdk?.disconnect(); } catch { /* not loaded */ }
@@ -227,17 +228,25 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   async function play(item, { offset = 0 } = {}) {
     sdk?.activateElement?.();   // lets the browser start sound from this click
+    const revision=++playRevision;
     // Keep playback paused until the SDK or selected device confirms it.
     const ownerGeneration=generation;
     const before = state;
     const first = Array.isArray(item) ? item[0] : item;
     state = { ...state, playing: false, error:'',device:selectedDevice?'Spotify device':'This browser',item: first?.kind === 'track' ? first : state.item, context: first, position: 0 };
     emit();
-    try { await startPlayback(item, offset); } catch (error) { if(ownerGeneration===generation){state = {...before,error:error.message};emit();}throw error; }
+    // Serialize writes; an older response must never replace the latest tap.
+    const job=playbackJob.catch(()=>{}).then(()=>{
+      if(revision!==playRevision||ownerGeneration!==generation)return;
+      return startPlayback(item,offset,revision);
+    });
+    playbackJob=job;
+    try { await job; } catch (error) { if(ownerGeneration===generation&&revision===playRevision){state = {...before,error:error.message};emit();throw error;} }
   }
 
-  async function startPlayback(item, offset) {
+  async function startPlayback(item, offset, revision) {
     const device = await targetDevice();
+    if(revision!==playRevision)return;
     const body = Array.isArray(item) ? { uris: item.map(t => t.uri).slice(0, 50) }
       : item.kind === 'track' ? { uris: [item.uri] } : { context_uri: item.uri, ...(offset ? { offset: { position: offset } } : {}) };
     if (Array.isArray(item)) item = item[0];
@@ -247,12 +256,14 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       transferred = true;
     }
     for (let attempt = 0; ; attempt++) {
+      if(revision!==playRevision)return;
       try { await api('/me/player/play', { method: 'PUT', query: { device_id: device }, body }); break; } catch (error) {
         if (error.code === 'no_device' && attempt < 3) { await new Promise(r => setTimeout(r, 700 * (attempt + 1))); continue; }
         // The app went to sleep since it was last seen: wake it and play when the person is back.
         throw error;
       }
     }
+    if(revision!==playRevision)return;
     state = { ...state, item: item.kind === 'track' ? item : state.item, context: item };
     emit();
     if (selectedDevice) { startPolling(); scheduleRefresh(800); }
@@ -319,12 +330,34 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
   }
 
   async function setLibrary(item, saved) {
+    const ownerGeneration=generation;
     if (!['track', 'album', 'playlist'].includes(item.kind) || !/^[a-zA-Z0-9]+$/.test(item.id)) throw new MusicError('That music item cannot be saved.');
     const t = await tokens();
+    if(generation!==ownerGeneration)throw new MusicError('Your account changed. Try again.','account_changed');
     const required = item.kind === 'playlist' ? 'playlist-modify-public' : 'user-library-modify';
     if (!String(t?.scope || '').split(' ').includes(required)) throw new MusicError('Reconnect Spotify in Settings → Music to allow library changes.', 'scope');
     await api('/me/library', { method: saved ? 'PUT' : 'DELETE', query: { uris: `spotify:${item.kind}:${item.id}` } });
     return { ...item, library: saved };
+  }
+
+  async function editablePlaylists() {
+    const ownerGeneration = generation;
+    if (!(await status()).connected) throw new MusicError('Connect Spotify to add songs to playlists.', 'not_connected');
+    if(generation!==ownerGeneration)throw new MusicError('Your account changed. Try again.','account_changed');
+    const owner = me.id;
+    const playlists = await library('playlists', { all: true });
+    if (generation !== ownerGeneration) throw new MusicError('Your account changed. Try again.', 'account_changed');
+    return playlists.filter(playlist => playlist.ownerId === owner || playlist.collaborative);
+  }
+
+  async function addToPlaylist(item, playlist) {
+    const ownerGeneration=generation;
+    if (item?.provider !== 'spotify' || item.kind !== 'track' || !/^[a-zA-Z0-9]+$/.test(item.id || '') || playlist?.provider !== 'spotify' || playlist.kind !== 'playlist' || !/^[a-zA-Z0-9]+$/.test(playlist.id || '')) throw new MusicError('Choose a Spotify song and playlist.');
+    const scopes = String((await tokens())?.scope || '').split(' ');
+    if(generation!==ownerGeneration)throw new MusicError('Your account changed. Try again.','account_changed');
+    if (!scopes.includes('playlist-modify-public') || !scopes.includes('playlist-modify-private')) throw new MusicError('Reconnect Spotify in Settings → Music to allow playlist changes.', 'scope');
+    await api(`/playlists/${encodeURIComponent(playlist.id)}/items`, { method: 'POST', body: { uris: [`spotify:track:${item.id}`] } });
+    return playlist;
   }
 
   async function isSaved(item){const result=await api('/me/library/contains',{query:{uris:`spotify:${item.kind}:${item.id}`}});return Array.isArray(result)?result[0]===true:result?.[`spotify:${item.kind}:${item.id}`]===true;}
@@ -340,9 +373,9 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
 
   return {
     id: 'spotify', label: 'Spotify', libraryKinds: ['playlists', 'albums', 'songs', 'recent'],
-    connect, disconnect, status, search, library, setLibrary, isSaved, tracks, play, control, suggestions, prepare, devices:refreshDevices,chooseDevice,reset,
+    connect, disconnect, status, search, library, setLibrary, isSaved, editablePlaylists, addToPlaylist, tracks, play, control, suggestions, prepare, devices:refreshDevices,chooseDevice,reset,
     queue:async()=>{const q=await api('/me/player/queue');return {items:[q?.currently_playing,...(q?.queue||[])].map(i=>mapSpotify(i)).filter(Boolean),index:0};},
     state: () => state, onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    stop: () => control('pause').catch(() => {}),
+    stop: () => { ++playRevision; return state.playing ? control('pause').catch(() => {}) : Promise.resolve(); },
   };
 }

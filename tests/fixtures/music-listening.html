@@ -6,6 +6,11 @@ const {encodeWav}=await import('/js/lib/music/engine/export.js');const samples=F
 const artwork='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#8c536e"/><circle cx="230" cy="85" r="125" fill="#497d83"/><circle cx="50" cy="260" r="125" fill="#bc985d"/></svg>');
 const items=['First recording','Second recording','Third recording'].map((title,i)=>({provider:'preview',kind:'track',id:'fixture-'+i,uri,title,artist:'Toolbox test recording',artwork,duration:12000,preview:true}));
 const {music}=await import('/js/lib/music/service.js');const service=music();window.fixtureMusic=service;service.providers.preview.search=async query=>items.map(i=>({...i,title:query+' · '+i.title}));
+if(new URLSearchParams(location.search).has('library')){
+  let saved=false;service.providers.preview.setLibrary=async(item,value)=>{saved=value;return {...item,library:value};};service.providers.preview.isSaved=async()=>saved;
+  service.providers.preview.editablePlaylists=async()=>[{provider:'preview',kind:'playlist',id:'fixture-playlist',title:'Test playlist',artist:'Local test account'}];
+  service.providers.preview.addToPlaylist=async(item,playlist)=>{window.fixturePlaylistAddition={item,playlist};return playlist;};
+}
 const {default:tool}=await import('/js/tools/music.js');window.fixtureTool=tool;
 async function mount(){document.body.dataset.toolId='music';await tool.render(document.querySelector('#music-listening-host'));document.querySelector('[data-preview]')?.click();window.fixtureReady=true;}
 document.querySelector('#fixture-play').onclick=()=>service.play(items);document.querySelector('#fixture-leave').onclick=()=>{tool.destroy();document.body.dataset.toolId='calculator';document.querySelector('#music-listening-host').innerHTML='<button class="btn btn-secondary" id="fixture-return">Return to Music</button>';document.querySelector('#fixture-return').onclick=mount;window.dispatchEvent(new Event('toolbox:music-layout'));};document.querySelector('#fixture-theme').onclick=()=>applyTheme(getResolvedTheme()==='dark'?'light':'dark');await mount();

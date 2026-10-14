@@ -7,8 +7,11 @@ import { esc, videoOn, setVideoOn } from './util.js';
 import { getToolSettings, onToolSettings } from '../tool-settings.js';
 import { openMenuFromButton } from '../context-menu.js';
 import { showToast } from '../../utils.js';
+import { choosePlaylist } from './playlist-picker.js';
+import { installPressMenu } from '../press-menu.js';
 
 const ICON = {
+  playlist:'<path d="M4 5h12M4 10h12M4 15h7M17 13v8M13 17h8"/>',
   heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>',
   play: '<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
   pause: '<path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor" stroke="none"/>',
@@ -50,10 +53,13 @@ export function mountMusicDock(service) {
       </a>
       <button type="button" class="music-dock-reveal" aria-label="Show playback controls" aria-expanded="false">${icon('play')}</button>
       <div class="music-dock-controls">
-        <button type="button" class="music-dock-btn music-dock-favorite" data-act="favorite" aria-label="Add song to favorites" aria-pressed="false">${icon('heart')}</button>
         <button type="button" class="music-dock-btn" data-act="previous" aria-label="Previous">${icon('prev')}</button>
         <button type="button" class="music-dock-btn music-dock-main" data-act="toggle" aria-label="Play">${icon('play')}</button>
         <button type="button" class="music-dock-btn" data-act="next" aria-label="Next">${icon('next')}</button>
+        <div class="music-library-pill" role="group" aria-label="Song library actions">
+          <button type="button" class="music-dock-btn music-dock-favorite" data-act="favorite" aria-label="Add song to favorites" aria-pressed="false">${icon('heart')}</button>
+          <button type="button" class="music-dock-btn" data-act="playlist" aria-label="Add to playlist" aria-haspopup="dialog" aria-expanded="false">${icon('playlist')}</button>
+        </div>
         <button type="button" class="music-dock-btn music-dock-video-btn" data-act="video" aria-label="Turn video off" title="Video off: keep the music, hide the video">${icon('video')}</button>
         <button type="button" class="music-dock-btn" data-act="close" aria-label="Stop and close">${icon('close')}</button>
         <button type="button" class="music-dock-btn music-dock-more" data-act="more" aria-label="Playback actions" aria-haspopup="menu" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>
@@ -70,11 +76,14 @@ export function mountMusicDock(service) {
   const controls = bar.querySelector('.music-dock-controls');
   const reveal = bar.querySelector('.music-dock-reveal');
   const favorite=bar.querySelector('[data-act="favorite"]');
-  let favoriteKey='',favoriteRevision=0,favoriteBusy='';
+  const playlistButton=bar.querySelector('[data-act="playlist"]');
+  let favoriteKey='',favoriteRevision=0,favoriteBusy='',playlistBusy=false;
   const paintFavorite=saved=>{favorite.setAttribute('aria-pressed',String(saved));favorite.setAttribute('aria-label',saved?'Remove song from favorites':'Add song to favorites');};
   const updateFavorite=now=>{
     const item=now.item,key=`${now.provider}:${item?.kind}:${item?.id}`;
     favorite.disabled=!item || !service.setLibrary || !service.providers[now.provider]?.setLibrary || favoriteBusy===key;
+    playlistButton.disabled=playlistBusy || item?.kind!=='track' || !service.providers[now.provider]?.addToPlaylist;
+    playlistButton.title=playlistButton.disabled&&!playlistBusy?'Play a song from a connected service to add it to a playlist':'Add to playlist';
     if(key===favoriteKey)return;
     favoriteKey=key;const revision=++favoriteRevision;paintFavorite(item?.library===true);
     service.isSaved?.(item).then(saved=>{if(revision===favoriteRevision)paintFavorite(saved);}).catch(()=>{});
@@ -89,7 +98,7 @@ export function mountMusicDock(service) {
     controlsTimer = setTimeout(() => {
       // Never remove a keyboard target or the anchor of an open menu.
       if (!bar.classList.contains('is-header-player')) return;
-      if (scrubbing || controls.querySelector(':focus-visible, [aria-expanded="true"]')) { controlsIdle(); return; }
+      if (scrubbing || bar.getAttribute('aria-expanded')==='true' || controls.querySelector(':focus-visible, [aria-expanded="true"]')) { controlsIdle(); return; }
       setControls(false);
     }, 8000);
   };
@@ -198,7 +207,7 @@ export function mountMusicDock(service) {
     bar.hidden = dock.hidden || (!mini && dock.classList.contains('is-away'));
     if (bar.hidden) collapseSeek();
     info.title = mini ? 'Open full-screen player' : inHeader ? 'Show song seek control' : 'Open Music';
-    document.body.classList.toggle('has-floating-music', !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
+    document.body.classList.toggle('has-floating-music', !mini && !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
   }
   const bounds = () => {
     const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
@@ -295,9 +304,19 @@ export function mountMusicDock(service) {
   // here so the player is never reloaded.
   let raf = 0, lastRect = '';
   const findSlot = () => document.querySelector('[data-full-video]:not([hidden])') || [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
+  let observedSlot=null,observedScroller=null,followUntil=0;
+  const slotResize=new ResizeObserver(()=>watch());
   const follow = () => {
     raf = 0;
+    if(document.hidden)return;
     const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() && inMusic() ? findSlot() : null;
+    if(slot!==observedSlot){
+      if(observedSlot)slotResize.unobserve(observedSlot);
+      if(observedScroller)slotResize.unobserve(observedScroller);
+      observedSlot=slot;observedScroller=slot?.closest('.mu-side,.mu-main')||null;
+      if(slot)slotResize.observe(slot);
+      if(observedScroller)slotResize.observe(observedScroller);
+    }
     const slotted = !!slot && !document.fullscreenElement && !dock.classList.contains('is-expanded');
     dock.classList.toggle('is-slotted', slotted);
     place();
@@ -316,19 +335,23 @@ export function mountMusicDock(service) {
         const clipTop = Math.max(0, top - r.top), clipBottom = Math.max(0, r.bottom - bottom);
         dock.style.clipPath = clipTop || clipBottom ? `inset(${clipTop}px 0 ${clipBottom}px 0 round 12px)` : '';
       }
-      raf = requestAnimationFrame(follow);
+      if(performance.now()<followUntil)raf=requestAnimationFrame(follow);
       return;
     }
     if (lastRect) { lastRect = ''; dock.style.width = dock.style.height = dock.style.clipPath = ''; }
     applyPos();
-    // Keep watching while in Music, in case it draws its frame a moment later.
-    if (inMusic() && !dock.hidden && dock.dataset.provider === 'youtube') raf = requestAnimationFrame(follow);
+    // Music announces new layout; stationary video needs no frame-by-frame work.
+    if(performance.now()<followUntil)raf=requestAnimationFrame(follow);
   };
   const watch = () => { if (!raf) raf = requestAnimationFrame(follow); };
   new MutationObserver(watch).observe(document.body, { attributes: true, attributeFilter: ['data-tool-id'] });
   window.addEventListener('hashchange', watch);
-  window.addEventListener('toolbox:music-popup', watch);
+  window.addEventListener('toolbox:music-popup',()=>{followUntil=performance.now()+450;watch();});
   window.addEventListener('toolbox:music-layout', watch);
+  window.addEventListener('resize',watch,{passive:true});
+  document.addEventListener('visibilitychange',watch);
+  window.addEventListener('scroll',event=>{if(observedSlot&&(event.target===document||event.target.contains?.(observedSlot)))watch();},{capture:true,passive:true});
+  if(header)slotResize.observe(header);
 
   /* ---- full screen ---- */
   const fsTarget = () => stage;
@@ -459,18 +482,10 @@ export function mountMusicDock(service) {
     if (now.playing && !ticker) ticker = setInterval(tick, 1000);
   });
 
-  const onControl = async (e) => {
-    const btn = e.target.closest('[data-act]');
-    if (!btn) return;
-    const act = btn.dataset.act;
-    try {
-      if(act==='favorite'){
-        const item=last?.item,key=favoriteKey;if(!item||favorite.disabled)return;
-        const next=favorite.getAttribute('aria-pressed')!=='true';favoriteBusy=key;favorite.disabled=true;try{await service.setLibrary(item,next);if(key===favoriteKey)paintFavorite(next);}finally{favoriteBusy='';if(key===favoriteKey)favorite.disabled=false;}return;
-      }
-      if (act === 'more') {
+  const openPlaybackMenu = anchor => {
+    setControls(true);
         const headerAction=id=>()=>{setControls(false);clearTimeout(controlsLayoutTimer);header?.classList.remove('has-visible-player-controls');info.focus({preventScroll:true});document.getElementById(id)?.click();};
-        openMenuFromButton(btn, { label: 'Playback actions', items: [
+        openMenuFromButton(anchor, { label: 'Playback actions', items: [
           { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
           { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
           ...(last?.provider==='spotify'?[{label:'Playback device…',action:async()=>{try{const {tbChoose}=await import('../dialog.js');const devices=await service.playbackDevices();const chosen=await tbChoose('Choose where Spotify plays.',{title:'Playback device',choices:[{id:'browser',label:'This browser'},...devices.filter(d=>!d.is_restricted).map(d=>({id:d.id,label:d.name}))]});if(chosen){await service.setPlaybackDevice(chosen==='browser'?null:chosen);if(last?.item)await service.play(last.item);}}catch(error){showToast(error.message,'error');}}}]:[]),
@@ -481,6 +496,29 @@ export function mountMusicDock(service) {
           ] : []),
           { label: 'Stop and close', action: () => bar.querySelector('[data-act="close"]').click() },
         ] });
+  };
+  bar.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();openPlaybackMenu(bar);});
+  bar.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();openPlaybackMenu(bar);}});
+  installPressMenu(bar,{resolve:target=>target.closest('.music-dock-info')?bar:null,open:()=>openPlaybackMenu(bar)});
+  info.setAttribute('aria-description','Hold or right-click for playback actions.');
+
+  const onControl = async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    try {
+      if(act==='playlist'){
+        if(playlistButton.disabled||!last?.item)return;
+        const item=last.item;playlistBusy=true;playlistButton.disabled=true;playlistButton.setAttribute('aria-expanded','true');
+        try{const playlist=await choosePlaylist(service,item);if(playlist)showToast(`Added to ${playlist.title}`);}
+        finally{playlistBusy=false;playlistButton.setAttribute('aria-expanded','false');updateFavorite(last);controlsIdle();}return;
+      }
+      if(act==='favorite'){
+        const item=last?.item,key=favoriteKey;if(!item||favorite.disabled)return;
+        const next=favorite.getAttribute('aria-pressed')!=='true';++favoriteRevision;favoriteBusy=key;favorite.disabled=true;try{await service.setLibrary(item,next);if(key===favoriteKey)paintFavorite(next);}finally{favoriteBusy='';updateFavorite(last);}return;
+      }
+      if (act === 'more') {
+        openPlaybackMenu(btn);
         return;
       }
       if (act === 'fullscreen') { await toggleFull(); return; }
@@ -497,9 +535,9 @@ export function mountMusicDock(service) {
       setTimeout(() => last && paint(last), 4000);
     }
   };
-  dock.addEventListener('click', onControl);
+  dock.addEventListener('click', event => { if (!bar.contains(event.target)) onControl(event); });
   window.addEventListener('toolbox:music-library',event=>{const item=event.detail?.item;if(item&&`${item.provider}:${item.kind}:${item.id}`===favoriteKey){favoriteRevision++;paintFavorite(event.detail.saved===true);}});
-  bar.addEventListener('click', (e) => { if (header?.contains(bar)) onControl(e); });
+  bar.addEventListener('click', onControl);
 
   // The Assistant's sound cards and Toolbox Music never play over each other.
   window.addEventListener('toolbox:assistant-audio', (e) => { if (e.detail?.event === 'play' && last?.playing) service.control('pause').catch(() => {}); });

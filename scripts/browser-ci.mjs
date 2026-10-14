@@ -17,6 +17,7 @@ suites.push('assistant-messages-polish.browser.mjs');
 suites.push('playground-landing.browser.mjs');
 suites.push('background-music.browser.mjs');
 suites.push('music-subsystem.browser.mjs');
+suites.push('mobile-native-performance.browser.mjs');
 for (const file of requested) if (!suites.includes(file)) throw new Error(`Unknown browser suite: ${file}`);
 try {
   if (process.env.BROWSER_CI_REUSE_SERVER !== '1') {

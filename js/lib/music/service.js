@@ -208,6 +208,23 @@ export function createMusicService({ providers, settings = () => getToolSettings
     if(generation!==libraryGeneration)return favoriteCache.get(key)?.value || false;
     favoriteCache.set(key,{value,at:Date.now()});while(favoriteCache.size>100)favoriteCache.delete(favoriteCache.keys().next().value);return value;
   }
+  const playlistOwners = new WeakMap();
+  async function editablePlaylists(item) {
+    const p = providers[item?.provider], account = user()?.id || 'guest', generation = libraryGeneration;
+    if (item?.kind !== 'track' || !p?.editablePlaylists || !p.addToPlaylist) throw new MusicError('This service does not support adding songs to playlists.');
+    const playlists = await p.editablePlaylists();
+    if ((user()?.id || 'guest') !== account || generation !== libraryGeneration) throw new MusicError('Your music account changed. Open the playlist picker again.', 'account_changed');
+    for (const playlist of playlists) playlistOwners.set(playlist, { account, generation, provider: item.provider });
+    return playlists;
+  }
+  async function addToPlaylist(item, playlist) {
+    const owner = playlistOwners.get(playlist), account = user()?.id || 'guest';
+    if (!owner || owner.account !== account || owner.generation !== libraryGeneration || owner.provider !== item?.provider) throw new MusicError('Your music account changed. Open the playlist picker again.', 'account_changed');
+    const result = await providers[item.provider].addToPlaylist(item, playlist);
+    if ((user()?.id || 'guest') !== account) throw new MusicError('Your account changed while adding the song.', 'account_changed');
+    clearLibraryCache();
+    return result;
+  }
   const playbackDevices=()=>providers[currentId]?.devices?.()||Promise.resolve([]);
   const setPlaybackDevice=id=>providers[currentId]?.chooseDevice?.(id);
 
@@ -262,7 +279,7 @@ export function createMusicService({ providers, settings = () => getToolSettings
   }
 
   return {
-    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, isSaved, playbackDevices, setPlaybackDevice, play, control, request,
+    providers, statuses, resolve, choose, connect, disconnect, search, library, searchLibraries, setLibrary, isSaved, editablePlaylists, addToPlaylist, playbackDevices, setPlaybackDevice, play, control, request,
     tracks: (item) => providers[item.provider].tracks(item),
     now: snapshot,
     async queue(){const id=currentId;if(!id)return {items:[],index:0};if(!providers[id].queue)throw new MusicError('The current service does not expose its queue.');const result=await providers[id].queue();if(id!==currentId)throw new MusicError('Playback changed while the queue was loading.');return result;},

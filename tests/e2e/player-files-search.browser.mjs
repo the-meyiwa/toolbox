@@ -96,7 +96,7 @@ try {
     await evaluate('(async()=>{const {setToolSetting}=await import("/js/lib/tool-settings.js");setToolSetting("music","playerPlacement","header")})()');await pause(150);
     assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),true,'return to header starts collapsed');
     if(width===390) {
-      await click('.music-dock-reveal');await click('.music-dock-more');await pause(8300);
+      await click('.music-dock-reveal');const held=await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().toJSON()');await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:held.left+held.width/3,y:held.top+held.height/2,id:0}]});await pause(600);await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await pause(8300);
       assert.equal(await evaluate('!!document.querySelector("#toolbox-context-menu")'),true);
       assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),false,'idle cannot hide an open menu anchor');
       await evaluate('(async()=>{const {closeContextMenu}=await import("/js/lib/context-menu.js");closeContextMenu()})()');

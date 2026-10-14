@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/style.css"><style>body{height:auto!important;overflow:auto!important}#app-header{height:56px;position:relative}.fixture-video{width:220px;height:220px;margin:24px auto}#spacer{height:1200px}</style></head><body data-tool-id="music"><header id="app-header"><div class="header-actions"></div></header><div class="fixture-video" data-music-video-slot></div><div data-music-mini-slot style="height:52px"></div><div id="spacer"></div><script type="module">
+const stored=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>stored.get(k)||null,setItem:(k,v)=>stored.set(k,String(v)),removeItem:k=>stored.delete(k)}});
+const frame=requestAnimationFrame;window.fixtureFrameRequests=0;window.requestAnimationFrame=callback=>{window.fixtureFrameRequests++;return frame(callback);};
+const {mountMusicDock}=await import('/js/lib/music/dock.js');
+const state={provider:'youtube',playing:false,item:{provider:'youtube',kind:'track',id:'fixture',title:'Video layout test'},position:0,duration:0};
+mountMusicDock({providers:{youtube:{}},setDockHost(getHost){getHost().appendChild(document.createElement('span'));},now:()=>state,onChange(fn){fn(state);},control:async()=>{}});window.fixtureReady=true;
+</script></body></html>

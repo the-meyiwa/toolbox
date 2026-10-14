@@ -29,6 +29,7 @@ import { renderSaved } from './views/saved.js';
 import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
 import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
 import { showDialog } from './lib/dialog.js';
+import { openToolSurface } from './lib/tool-opening.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
 import { installSquircleSelection } from './lib/squircle-selection.js';
@@ -149,6 +150,24 @@ const donateView = $('donate-view');
 const VIEWS = { home: homeView, tools: toolsView, about: supportView, support: supportView, saved: savedView, files: savedView, donate: supportView, tool: viewport };
 
 const toolModules = import.meta.glob('./tools/*.js');
+const moduleJobs=new Map();
+const loadToolModule=id=>{
+  const key=`./tools/${id}.js`,loader=toolModules[key];
+  if(!loader)return Promise.reject(new Error(`No module for "${id}"`));
+  if(!moduleJobs.has(id)){
+    const job=loader().catch(error=>{if(moduleJobs.get(id)===job)moduleJobs.delete(id);throw error;});
+    job.catch(()=>{});moduleJobs.set(id,job);
+  }
+  return moduleJobs.get(id);
+};
+let openingSource=null;
+document.addEventListener('pointerdown',event=>{
+  if(event.button!==0||event.isPrimary===false)return;
+  const source=event.target.closest?.('a[href^="#"]'),id=source?.getAttribute('href')?.slice(1).split('?')[0],tool=BY_ID.get(id);
+  if(!tool||tool.external||!interfaceAvailable(id)||tool.account&&!getCurrentUser()||tool.admin&&!canUseTool(tool))return;
+  openingSource={source,id,at:performance.now()};
+  loadToolModule(id).catch(()=>{});
+},{passive:true});
 // Warm the large 3D modules only when someone approaches Container Builder.
 // The blank initial canvas then needs no unit mesh on its first frame.
 let containerWarmup = null;
@@ -392,21 +411,14 @@ function renderRelated(tool) {
 const TOOL_GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 const motionOk = () => typeof Element.prototype.animate === 'function' && !matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function animateToolHeader(viewport) {
-  if (!motionOk() || currentToolId === 'code-playground') return;
+  if (!motionOk() || matchMedia('(max-width: 768px)').matches || currentToolId === 'code-playground') return;
   viewport.querySelectorAll(':scope .viewport-crumbs, :scope .viewport-header').forEach((el, i) => {
-    el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: i * 50, easing: TOOL_GLIDE, fill: 'backwards' });
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 0, easing: 'ease-out', fill: 'backwards' });
   });
 }
 function animateToolBody(el) {
-  if (!motionOk() || !el?.isConnected || currentToolId === 'code-playground') return;
-  // A tool made of the shared parts (sections, controls, drop zones, outputs) arrives part by
-  // part; any other tool rises in as one piece.
-  const parts = [...el.children].filter(c => c.matches?.('.tool-section, .tool-controls, .tool-split, .tool-row, .fz, .tool-output, .tool-stats-grid, .stat-grid, .result-hero, .kit-note'));
-  if (parts.length >= 2 && parts.length === el.children.length) {
-    parts.slice(0, 10).forEach((c, i) => c.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 480, delay: i * 45, easing: TOOL_GLIDE, fill: 'backwards' }));
-    return;
-  }
-  el.animate([{ opacity: 0, transform: 'translateY(14px) scale(.992)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: TOOL_GLIDE });
+  if (!motionOk() || matchMedia('(max-width: 768px)').matches || !el?.isConnected || currentToolId === 'code-playground') return;
+  el.animate([{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});
 }
 
 /* --------------- page transitions ---------------
@@ -418,7 +430,7 @@ function animateToolBody(el) {
 const PAGE_OUT = 'cubic-bezier(.4, 0, .2, 1)';
 let lastDeparture = 0;
 function departView(next) {
-  if (!motionOk()) return;
+  if (!motionOk() || matchMedia('(min-width: 769px)').matches) return;
   const leaving = [...new Set(Object.values(VIEWS))].find(v => v && !v.classList.contains('hidden'));
   if (!leaving || leaving === next) return;
   const now = performance.now();
@@ -578,6 +590,7 @@ function teardownTool() {
 }
 
 async function openTool(id, routeState = {}) {
+  const requestVersion=++toolNavigationVersion;
   const tool = BY_ID.get(id);
   
   // The Assistant, and the tools built on it (Messages, Mind, Automations), need an account:
@@ -610,11 +623,18 @@ async function openTool(id, routeState = {}) {
     }
   }
 
+  if(toolNavigationVersion!==requestVersion)return;
+  const moduleJob=loadToolModule(id);moduleJob.catch(()=>{});
+  const source=openingSource?.id===id&&performance.now()-openingSource.at<800?openingSource.source:null;
+  openingSource=null;
+  let navigationVersion,session,incoming,freshContent;
+  const finishOpening=await openToolSurface(source,viewport,()=>{
+    if(toolNavigationVersion!==requestVersion)return;
   // Leaving a page (or another tool) for this tool: the old one lifts away as this one arrives.
-  if (currentPage !== 'tool' || currentToolId !== id) departView(viewport);
+  if (!matchMedia('(max-width: 768px)').matches && (currentPage !== 'tool' || currentToolId !== id)) departView(viewport);
   teardownTool();
 
-  const navigationVersion = toolNavigationVersion;
+  navigationVersion = toolNavigationVersion;
 
   for (const v of Object.values(VIEWS)) {
     if (!v) continue;
@@ -637,7 +657,7 @@ async function openTool(id, routeState = {}) {
   // while leaving those listeners attached. They then fired on the *next*
   // tool's inputs and threw on elements that no longer existed. Replacing
   // the node drops every listener bound to it, for every tool at once.
-  const freshContent = document.createElement('div');
+  freshContent = document.createElement('div');
   freshContent.id = 'viewport-content';
   freshContent.setAttribute('aria-busy', 'true');
   viewportContent.replaceWith(freshContent);
@@ -668,22 +688,24 @@ async function openTool(id, routeState = {}) {
 
   // Give the tool its own instrumentation handle. Success is the tool's
   // to declare; the shell only records that it was opened.
-  const session = toolSession(tool.id, tool.category);
+  session = toolSession(tool.id, tool.category);
   currentSession = session;
   session.viewed();
   rememberActivity(tool);
 
   // Anything another tool (or the saved list) handed over, collected once.
-  const incoming = artifacts.takeHandoff(id);
+  incoming = artifacts.takeHandoff(id);
+
+  },tool.name);
+  if(navigationVersion!==toolNavigationVersion||currentToolId!==id){finishOpening();return;}
 
   try {
-    const loader = toolModules[`./tools/${id}.js`];
-    if (!loader) throw new Error(`No module for "${id}"`);
-    const module = await loader();
+    const module = await moduleJob;
     // Guard against a fast back-navigation resolving into a dead viewport.
     if (toolNavigationVersion !== navigationVersion) return;
     currentToolInstance = module.default;
     await currentToolInstance.render(viewportContent, { ...routeState, analytics: session, tool, artifact: incoming });
+    finishOpening();
     if (toolNavigationVersion !== navigationVersion) return;
     document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id) || !isUploadOnlyEntry(viewportContent));
     unmountToolMenubar = mountToolMenubar(viewportContent, tool);
@@ -718,6 +740,7 @@ async function openTool(id, routeState = {}) {
     outputObserver.observe(viewportContent, { childList: true, subtree: true });
     freshContent.setAttribute('aria-busy', 'false');
   } catch (err) {
+    finishOpening();
     if (toolNavigationVersion !== navigationVersion) return;
     console.error(err);
     session.error('load_failed');

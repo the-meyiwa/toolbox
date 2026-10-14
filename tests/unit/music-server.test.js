@@ -14,6 +14,19 @@ const ENV = {
   SPOTIFY_CLIENT_ID: 'a'.repeat(32),
 };
 
+test('YouTube playlist additions authenticate, check consent and send one playlist item', async () => {
+  const account={tokens:{access_token:'test',expires_at:Date.now()+3600000,scope:'https://www.googleapis.com/auth/youtube.force-ssl'}};
+  const net=fakeNet(),store=memoryStore({'user-1':account}),svc=createMusicService({env:ENV,fetcher:net.fetcher,store});
+  await svc.addToPlaylist('user-1',account,{id:'PLoriginal12345',videoId:'abcDEF12345'});
+  const call=net.calls.at(-1);assert.equal(new URL(call.url).pathname,'/youtube/v3/playlistItems');assert.equal(call.options.method,'POST');
+  assert.deepEqual(JSON.parse(call.options.body),{snippet:{playlistId:'PLoriginal12345',resourceId:{kind:'youtube#video',videoId:'abcDEF12345'}}});
+  await assert.rejects(svc.addToPlaylist('user-1',{tokens:{...account.tokens,scope:'readonly'}},{id:'PLoriginal12345',videoId:'abcDEF12345'}),/Reconnect/);
+  await assert.rejects(svc.addToPlaylist('user-1',account,{id:'bad?id',videoId:'abcDEF12345'}),/valid/);
+  const path='/api/music/youtube/playlist/add?id=PLoriginal12345&videoId=abcDEF12345',response=fakeResponse();
+  await handleMusic(request(path,{method:'POST',headers:{authorization:'Bearer good.session.token',origin:'https://evil.example'}}),response,new URL('https://toolbox.example'+path),svc);
+  assert.equal(response.status,403);assert.equal(net.calls.filter(c=>c.url.includes('/youtube/v3/')).length,1);
+});
+
 test('YouTube library edits require editing consent and never delete a song video', async () => {
   const account = { tokens: { access_token: 'a', expires_at: Date.now() + 3600000, scope: 'https://www.googleapis.com/auth/youtube.force-ssl' } };
   const net = fakeNet();

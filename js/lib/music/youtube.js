@@ -8,9 +8,9 @@ import { getCurrentUser } from '../supabase.js';
 import { loadScript, MusicError, openPopup, awaitPopupMessage } from './util.js';
 
 export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {}) {
-  let player = null, ready = null, cachedStatus = null;
+  let player = null, ready = null, playerReady=false, cachedStatus = null;
   let state = { playing: false, item: null, position: 0, duration: 0 };
-  let current = null, repeat='off', queueItems=[];   // what was asked to play: a track, or the album/playlist
+  let current = null, repeat='off', queueItems=[], playRevision=0;   // what was asked to play: a track, or the album/playlist
   const listeners = new Set();
   const emit = () => listeners.forEach(fn => { try { fn(state); } catch { /* listener */ } });
 
@@ -70,11 +70,13 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
       const mount = document.createElement('div');
       host.replaceChildren(mount);
       await new Promise((resolve, reject) => {
+        const timeout=setTimeout(() => reject(new MusicError('The YouTube player did not start.')), 15000);
         player = new window.YT.Player(mount, {
           width: 200, height: 200,
-          playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 1, origin: window.location.origin },
+          playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, origin: window.location.origin },
           events: {
-            onReady: () => resolve(),
+            onReady: () => { playerReady=true;clearTimeout(timeout); resolve(); },
+            onAutoplayBlocked: () => { state={...state,playing:false,error:'Tap Play to start audio in this browser.'};emit(); },
             onStateChange: sync,
             onError: (e) => {
               // 101/150: the owner does not allow embedding. Skip to the next one in a list.
@@ -83,9 +85,8 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
             },
           },
         });
-        setTimeout(() => reject(new MusicError('The YouTube player did not start.')), 15000);
       });
-    })().catch((error) => { ready = null; throw error; });
+    })().catch((error) => { ready = null;playerReady=false;throw error; });
     return ready;
   }
 
@@ -105,8 +106,11 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
   }
 
   async function play(item) {
-    await ensurePlayer();
-    queueItems=Array.isArray(item)?item:item.kind==='track'?[item]:await tracks(item).catch(()=>[]);
+    const revision=++playRevision;
+    // A warm player receives the command in the original mobile tap gesture.
+    if(!playerReady)await ensurePlayer();
+    if(revision!==playRevision)return;
+    queueItems=Array.isArray(item)?item:item.kind==='track'?[item]:[];
     if (Array.isArray(item)) {
       current = { kind: 'queue', title: 'Your music' };
       player.loadPlaylist(item.map(t => t.id).slice(0, 200), 0);
@@ -114,6 +118,8 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
     else { current = item; player.loadPlaylist({ list: item.id, listType: 'playlist', index: 0 }); }
     state = { ...state, playing: true, item: Array.isArray(item) ? item[0] : item.kind === 'track' ? item : state.item, context: current };
     emit();
+    // Queue metadata must never delay YouTube's native playlist playback.
+    if(!Array.isArray(item)&&item.kind!=='track')void tracks(item).then(items=>{if(revision===playRevision){queueItems=items;emit();}}).catch(()=>{});
   }
 
   async function control(action, value) {
@@ -170,10 +176,16 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
 
   return {
     id: 'youtube', label: 'YouTube Music', libraryKinds: ['playlists', 'songs'],
-    connect, disconnect, status, search, library, setLibrary, tracks, play, control, suggestions,
+    connect, disconnect, status, search, library, setLibrary, prepare: ensurePlayer,
+    editablePlaylists: async () => (await library('playlists', { all: true })).filter(item => item.owned && item.kind === 'playlist'),
+    addToPlaylist: async (item, playlist) => {
+      if (item?.provider !== 'youtube' || item.kind !== 'track' || playlist?.provider !== 'youtube' || playlist.kind !== 'playlist') throw new MusicError('Choose a YouTube song and playlist.');
+      await api('playlist/add', { id: playlist.id, videoId: item.id }, { method: 'POST' });
+      return playlist;
+    }, tracks, play, control, suggestions,
     state: () => ({...state,repeat}),queue:async()=>({items:[...queueItems],index:Math.max(0,queueItems.findIndex(i=>i.id===state.item?.id))}),onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-    stop: () => { try { player?.pauseVideo(); } catch { /* not ready */ } },
-    reset: () => { cachedStatus = null; },
+    stop: () => { ++playRevision; try { player?.pauseVideo(); } catch { /* not ready */ } },
+    reset: () => { ++playRevision; cachedStatus = null; },
     refresh: sync,
   };
 }

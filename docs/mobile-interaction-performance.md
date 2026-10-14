@@ -1,0 +1,9 @@
+# Mobile interaction performance
+
+Mobile tool opening expands one lightweight surface from the tapped card into the full workspace. It does not copy or snapshot the entire Tools catalogue. Module loading starts on the primary pointer press and shares the pending import with navigation. The 380 ms opening uses transform and a shrinking corner radius; heavy tool markup renders after the opening. The temporary surface fades away once the tool is ready. Rapid navigation invalidates older openings. Direct links and reduced motion skip the effect; desktop uses restrained 160 ms fades.
+
+The shared tab indicator filters its own `mo-*` class mutations, stops measuring detached groups, and updates after one frame instead of scheduling a second frame. Discovery coalesces overlapping added subtrees and skips disconnected nodes. This prevents a styling change from feeding an endless measurement loop.
+
+Music video positioning follows resize, relevant scrolling, visibility and explicit tool layout events. A short frame loop follows the desktop popup entrance only. Stationary video no longer measures/repositions itself every animation frame; the iframe host stays intact. Music song switching, playlist writes, shared-player shape transitions and spacing are described in [music-engine.md](music-engine.md).
+
+`tests/e2e/mobile-native-performance.browser.mjs` measures native touch feedback at 390 px under 4x CPU throttling, opening frame intervals, idle indicator scheduling, stationary video frame requests, scroll alignment and rapid route changes. The local verification measured 112–148 ms to first visual feedback and a 33 ms largest sampled opening frame interval. Stationary video scheduled zero layout frames during the one-second observation. These are controlled browser measurements, not a guarantee for every phone or network. Heavy tool initialization and external playback service startup can still take longer than the initial feedback.

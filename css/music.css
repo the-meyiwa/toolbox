@@ -318,9 +318,17 @@
 .music-dock-text strong { background: linear-gradient(90deg,var(--music-played-text,#fff) 0 var(--music-title-fill,0%),var(--text) var(--music-title-fill,0%) 100%); background-clip: text; -webkit-background-clip: text; color: transparent; }
 .music-dock-bar .music-dock-text strong { transition: --music-played-text 1800ms ease, --music-title-fill 300ms linear; }
 .music-dock-text small { color: inherit; opacity: .8; }
-.music-dock-controls { flex: none; gap: 0; overflow: hidden; border: 1px solid color-mix(in srgb,var(--text) 6%,transparent); border-radius: max(0px, calc(var(--radius-ui) - var(--player-inset))); background: color-mix(in srgb,var(--surface) 68%,transparent); backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25); }
-.music-dock-controls .music-dock-btn { border-radius: 0; background: transparent; color: var(--text); }
-.music-dock-controls .music-dock-btn + .music-dock-btn { border-left: 1px solid color-mix(in srgb,var(--text) 4%,transparent); }
+.music-dock-controls { flex: none; gap: 0; overflow: hidden; border: 0; background: transparent; }
+.music-dock-controls .music-dock-btn { background: transparent; color: var(--text); }
+.music-library-pill { display: flex; align-items: center; flex: none; overflow: hidden; border: 0; border-radius: var(--radius-control); background: color-mix(in srgb,var(--surface) 48%,transparent); backdrop-filter: blur(16px) saturate(1.25); -webkit-backdrop-filter: blur(16px) saturate(1.25); }
+.music-dock-controls .music-library-pill { margin-left: 4px; }
+.music-library-pill button { border: 0; border-radius: 0; }
+.music-library-pill button:focus-visible { outline-offset: -3px; }
+.music-library-pill [aria-pressed="true"] svg { fill: currentColor; }
+.music-dock-btn:disabled { opacity: .4; cursor: default; }
+@media (min-width: 769px) {
+  .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded) { width: min(420px,calc(100vw - 2 * var(--space-4))); }
+}
 .music-dock-controls .music-dock-btn:hover { background: color-mix(in srgb,var(--text) 12%,transparent); }
 .music-dock-controls .music-dock-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 
@@ -433,8 +441,8 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   #app-header:has(.is-header-player:not([hidden])) .header-guide-btn { display: none; }
   #app-header.has-visible-player-controls:has(.is-header-player:not([hidden])) :is(#header-search-btn,#header-notif-btn) { display:none; }
 }
-@media (max-width: 380px) {
-  .is-header-player .music-dock-controls [data-act="next"] { display: none; }
+@media (max-width: 560px) {
+  .music-dock-bar .music-dock-controls .music-dock-more { display: none!important; }
 }
 
 /* Desktop: a temporary, quiet scrub area unfolds below the existing controls. */
@@ -461,7 +469,7 @@ body.in-tool .music-dock.is-header { bottom: auto; }
 .music-dock-reveal svg { opacity: 0; align-self: center; margin-right: 8px; }
 .music-dock-reveal:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; }
 .music-dock-reveal:focus-visible svg { opacity: 1; }
-.is-header-player .music-dock-controls { max-width: 260px; opacity: 1; transition: opacity 400ms ease, max-width 320ms ease, visibility 0s; }
+.is-header-player .music-dock-controls { max-width: 280px; opacity: 1; transition: opacity 400ms ease, max-width 320ms ease, visibility 0s; }
 .is-header-player:not(.has-controls) { gap: 0; }
 .is-header-player:not(.has-controls) .music-dock-controls { max-width: 0; opacity: 0; visibility: hidden; border-width: 0; pointer-events: none; transition: opacity 250ms ease, max-width 320ms ease, visibility 0s linear 320ms; }
 @media (max-width: 768px) {
@@ -490,3 +498,15 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   .music-dock:not(.is-header):not(.is-slotted) .music-dock-text small { display: none; }
 }
 .music-dock-favorite[aria-pressed="true"] svg { fill:currentColor; }
+
+/* Music reacts through color and opacity; playback taps never scale or bounce. */
+.mu button, .mu button:hover, .mu button:active,
+.music-dock-btn:active, .music-full-button:active { transform: none!important; }
+.mu-card:hover .mu-card-art .mu-art, .mu-service:hover { transform: none; }
+.mu-card-play { transform: none; transition: opacity .2s ease, background-color .2s ease; }
+.mu-track-main[aria-busy="true"] { background: var(--surface-2); }
+@media (max-width: 768px) {
+  .mu { flex: 1; min-height: 0; height: 100%; padding: 0; display: flex; flex-direction: column; }
+  .mu-frame { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+  .mu-main { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--space-4); scroll-behavior: auto; }
+}
