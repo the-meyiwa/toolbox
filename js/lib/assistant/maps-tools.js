@@ -98,10 +98,11 @@ export const MAPS_TOOL_NAMES = new Set(MAPS_TOOL_DECLARATIONS.map(d => d.name));
 
 /* ---------------- helpers ---------------- */
 
-async function userPoint(taskState, { precise = false } = {}) {
+async function userPoint(taskState, { precise = false, request = true } = {}) {
   const known = taskState?.userLocation;
   const knownOk = known && isLngLat([Number(known.lng), Number(known.lat)]) && (!precise || !(Number(known.accuracy) > 150));
   if (knownOk) return [Number(known.lng), Number(known.lat)];
+  if (!request) return null;
   const pos = await maps.deviceLocation({ precise });
   if (!pos) return null;
   if (taskState) taskState.userLocation = { ...(taskState.userLocation || {}), lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy };
@@ -221,8 +222,9 @@ async function getDirections(args, ctx) {
   let from = String(args.from || '').trim();
   const fromHere = !from || HERE_RE.test(from);
   // Routing from the person's position needs a precise fix (a Wi-Fi estimate can be off by a
-  // kilometre and start the route on the wrong street). A named start only uses it as a bias.
-  const here = await userPoint(ctx.taskState, { precise: fromHere }).catch(() => null);
+  // kilometre and start the route on the wrong street). A named start can reuse a known bias
+  // but must not request device location: the person has already supplied the origin.
+  const here = await userPoint(ctx.taskState, { precise: fromHere, request: fromHere }).catch(() => null);
   if (fromHere) {
     if (!here) return needLocation('the start of the route is unknown');
     from = { lat: here[1], lng: here[0], name: 'Your location' };

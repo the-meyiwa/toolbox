@@ -39,7 +39,7 @@ test('directions ask for an origin only after device location is unavailable', a
 });
 
 test('an explicit origin and travel mode work even when location is refused', async t => {
-  const { result, requests } = await routeWith(t, { getCurrentPosition(_success, failure) { failure({ code: 1 }); } }, { from: 'Ojota', to: 'Ketu bus stop', mode: 'transit' });
+  const { result, requests } = await routeWith(t, { getCurrentPosition() { assert.fail('explicit origin must not request GPS'); } }, { from: 'Ojota', to: 'Ketu bus stop', mode: 'transit' });
   assert.equal(result.status, 'success');
   assert.equal(requests[0].from, 'Ojota');
   assert.equal(requests[0].mode, 'transit');

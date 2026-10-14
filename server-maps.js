@@ -708,10 +708,16 @@ export async function resolvePlace(text, near) {
   const whole = await searchPlaces(raw, { near, limit: 4 }).catch(() => []);
   const parts = raw.split(SPLIT_RE).map(s => s.trim()).filter(Boolean);
   const headWords = (parts[0] || '').toLowerCase().split(/\W+/).filter(w => w.length > 2);
-  const named = (p) => headWords.filter(w => p.name.toLowerCase().includes(w)).length >= Math.min(2, headWords.length);
+  const named = (p) => {
+    const name = p.name.toLowerCase();
+    // Generic words such as "bus stop" must not outweigh the actual place name: "Ojota bus
+    // stop" cannot resolve to an unrelated "Bus Stop" merely because two words match.
+    return headWords.length > 0 && name.includes(headWords[0]) && headWords.filter(w => name.includes(w)).length >= Math.min(2, headWords.length);
+  };
   // With "X at Y", the whole-text result counts only when its name is X, not the street Y.
-  if (whole.length && (parts.length < 2 || named(whole[0]))) {
-    return { place: whole[0], alternatives: whole.slice(1, 3) };
+  const matching = parts.length < 2 ? whole : whole.filter(named);
+  if (matching.length) {
+    return { place: matching[0], alternatives: matching.slice(1, 3) };
   }
   if (parts.length >= 2) {
     const [head, ...rest] = parts;
@@ -722,14 +728,13 @@ export async function resolvePlace(text, near) {
       const hits = byName.places.filter(named);
       if (hits.length) return { place: { ...hits[0], country: ctx[0]?.country, countryCode: ctx[0]?.countryCode }, alternatives: hits.slice(1) };
       const biased = await searchPlaces(head, { near: anchor, limit: 3 }).catch(() => []);
-      const close = biased.filter(p => distanceM(anchor, [p.lng, p.lat]) < 5000);
+      const close = biased.filter(p => named(p) && distanceM(anchor, [p.lng, p.lat]) < 5000);
       if (close.length) return { place: close[0], alternatives: close.slice(1) };
     }
     if (ctx[0]) {
       return { place: ctx[0], alternatives: [], approximate: `"${head}" is not on OpenStreetMap, so the route ends at ${ctx[0].name}.` };
     }
   }
-  if (whole.length) return { place: whole[0], alternatives: whole.slice(1, 3) };
   return { place: null, alternatives: [] };
 }
 
