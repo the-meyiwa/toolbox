@@ -16,3 +16,8 @@ body:is([data-tool-id=beat-maker],[data-tool-id=composition-studio],[data-tool-i
 @media(max-width:768px){.mw-sequencer{min-width:calc(105px + var(--steps,16)*48px)}.mw-step{min-width:44px;height:44px}.mw-lane-name{position:sticky;left:0;z-index:2;background:var(--surface)}.mw-keyboard{min-width:660px}}
 
 .mw-timeline-scroll{max-height:440px}
+.mw-row > label { max-width: 100%; min-width: 0; }
+.mw-row select { max-width: 100%; min-width: 0; flex: 1 1 auto; }
+.mw-mixer-row label { min-width: 0; }
+.mw-mixer-row input { max-width: 100%; min-width: 0; }
+@media (max-width: 768px) { .mw-mixer-row label { display: flex; flex-direction: column; gap: 4px; } }

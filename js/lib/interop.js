@@ -17,7 +17,7 @@ import { BY_ID, toolsAccepting } from '../registry/index.js';
 import { kindFromFilename, kindExt, kindMime } from '../registry/kinds.js';
 import { handOff } from './artifacts.js';
 import { remember } from './recent.js';
-import { actionLabel } from './file-viewer.js';
+import { actionLabel } from './file-actions.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

@@ -1,6 +1,7 @@
 // Audit public tool routes in an isolated Chromium instance and the running app.
 import WebSocket from 'ws';
 import fs from 'node:fs/promises';
+import { PUBLIC_TOOLS, TOOLS } from '../../js/registry/index.js';
 const port = process.env.MOBILE_CDP_PORT || 9237;
 const base = process.env.MOBILE_BASE_URL || 'http://127.0.0.1:3001';
 const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {method:'PUT'})).json();
@@ -20,13 +21,14 @@ try{
  await call('Page.navigate',{url:base});await pause(1500);
  // This is an isolated test profile; previous interaction fixtures must not affect route layout.
  await evaluate('localStorage.clear(); location.reload()');await pause(1500);
- const tools=await evaluate(`(async()=>{const {PUBLIC_TOOLS}=await import('/js/registry/index.js');return PUBLIC_TOOLS.map(t=>t.id)})()`);
- const known=await evaluate(`(async()=>{const {TOOLS}=await import('/js/registry/index.js');return TOOLS.map(t=>t.id)})()`);
+ const tools=PUBLIC_TOOLS.map(t=>t.id);
+ const known=TOOLS.map(t=>t.id);
  const widths=(process.env.MOBILE_WIDTHS||'320,390').split(',').map(Number);
  const routes=process.env.MOBILE_ROUTES?.split(',')||['home','tools',...tools];
  for(const route of routes)if(!['home','tools','files','about',...known].includes(route))throw new Error('Unknown audit route: '+route);
  for(const width of widths){
-  await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+  await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<=768});
+  await call('Emulation.setTouchEmulationEnabled',{enabled:width<=768});
   for(const route of routes){
    const start=exceptions.length;
    await call('Page.bringToFront');
@@ -34,7 +36,7 @@ try{
    await pause(650);
    for(let i=0;i<30 && await evaluate(`!!document.querySelector('#viewport-content[aria-busy="true"]')`);i++)await pause(100);
    // Some unauthenticated tools request sign-in. Dismiss that overlay before measuring the route.
-   const login=await evaluate(`(async()=>{const modal=document.querySelector('#account-modal.is-open');if(!modal)return false;const {closeAccountModal}=await import('/js/views/account-modal.js');closeAccountModal();return true;})()`);
+   const login=await evaluate(`(()=>{const modal=document.querySelector('#account-modal.is-open');if(!modal)return false;modal.querySelector('#close-account-modal')?.click();return true;})()`);
    if(login)await pause(650);
    // Measure settled geometry. Other test tabs must not defer ResizeObserver or entry frames.
    await call('Page.captureScreenshot',{format:'png'});
@@ -42,7 +44,7 @@ try{
    await pause(150);
    const report=await evaluate(`(()=>{
     const root=document.body.classList.contains('in-tool')?document.querySelector('#tool-viewport'):document.querySelector('#main');
-    const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return !e.closest('[inert]')&&r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0';};
+    const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return e.getClientRects().length>0&&!e.closest('[inert]')&&r.width>1&&r.height>1&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0';};
     const scrollParent=e=>{for(let p=e.parentElement;p&&p!==root.parentElement;p=p.parentElement){if(p.id!=='viewport-content'&&/auto|scroll|hidden|clip/.test(getComputedStyle(p).overflowX))return true;}return false;};
     const outside=[...root.querySelectorAll('*')].filter(e=>visible(e)&&!scrollParent(e)).map(e=>{const r=e.getBoundingClientRect();return{tag:e.tagName,cls:e.className?.baseVal??e.className,text:e.textContent.trim().slice(0,60),left:Math.round(r.left),right:Math.round(r.right)}}).filter(r=>r.left< -1||r.right>innerWidth+1).slice(0,15);
     // Transformed, inert drawers and decorative art intentionally extend beyond their clip.

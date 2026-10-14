@@ -33,3 +33,30 @@ The audit covered the 181-tool registry and shared interaction/rendering paths, 
 ## Scope limits
 
 This audit does not claim measured field Core Web Vitals, physical iPhone/Safari behavior, battery savings, or live provider-account mutations. It verifies the shared paths and representative complex tools above; the all-tools component run checks lifecycle/render contracts rather than every possible workflow in every tool. Large authoring bundles and external provider startup remain distinct from immediate interaction feedback.
+
+## Deeper follow-up
+
+The second pass traced production imports, exercised 3,000 real files in isolated IndexedDB storage, and checked all 180 public routes at 320, 390 and 1280px. Account-gated and desktop-only routes include their sign-in/availability behavior; this does not imply every authenticated workflow was exercised by the catalogue sweep.
+
+| Area | Finding and implementation |
+| --- | --- |
+| Initial download | Home eagerly included the Notes editor, file viewer and Files view. Shared file capabilities now live in a small metadata module; Notes search uses the canonical Notes store; workspace search and Files UI load on demand. Existing capability exports remain compatible. |
+| Slow Files navigation | A Files module arriving after navigation must not mount over a newer page. Use the existing navigation revision, a brief accessible loading state, and guarded mounting/error recovery. Clear its obsolete loading DOM on departure. |
+| Large collections | Synchronous directory and stat calls rebuilt and scanned the entire file index. Derive directory/path/id/name maps once per metadata revision; invalidate on writes, deletions or changed fallback data. Ownership is checked on every lookup. |
+| Initialization | A second initialization call could finish while the first was still hydrating files. All concurrent callers now await the same initialization job. |
+| Files refresh | Add an accessible icon button beside folder navigation on mobile and desktop. Offline refresh rereads authoritative IndexedDB metadata, including external additions/deletions, while preserving concurrent writes. Online refresh retries the existing account listing. Preserve folder/search/selection/scroll, disable the button while loading, and coalesce repeated requests. |
+| PDF lifecycle | Closing a preview now aborts downloads/loading/rendering, disconnects its observer and releases canvases. Render visible pages sequentially rather than starting large concurrent canvases. Earlier pages can paint while later placeholders are still being prepared. |
+| Shared PDF cleanup | pdf.js 6 removed document-level disposal. Adapt the shared loader to its loading-task disposal API and preserve the document cleanup contract used by existing viewers/converters/workspaces. Cleanup is idempotent and failed opens also release their task. |
+| Document frames | Disconnect sizing observers for removed frames; ignore detached-frame sizing and avoid restyling documents on unrelated root-class changes. Theme changes still update their appearance. |
+| Desktop toolbar | Changes to unrelated streaming output or playback clocks no longer serialize and mirror a tool's menu. Discovery, command forwarding, selected state and menu removal continue to work. |
+| Narrow music authoring | Piano's scale selector and Composition Studio's mixer fields extended beyond their panels at 320px. Allow fields to shrink within their containers and stack mixer labels on mobile. |
+
+### Follow-up evidence
+
+- The production entry fell from 1,510.94kB to 1,154.61kB; gzip fell from 486.06kB to 370.85kB, about 24% less initial JavaScript. Browser network checks confirm Home does not download Files, file-viewer or Notes editor chunks before they are needed.
+- In the same isolated Chromium benchmark with 3,000 files, 120 directory reads fell from 950ms to 58ms (about 94% less time); 300 stat lookups fell from 1,570ms to 1.2ms. These are local measurements, not field/device speed guarantees.
+- The full catalogue sweep completed 540 route checks without browser exceptions. Its only final geometry flag concerned hidden source controls whose coordinates are mirrored into a scrollable desktop toolbar. Correcting the visibility check and rechecking the affected route plus changed shared routes produced 30 clean checks. The added refresh button subsequently passed three production layout checks at 320, 390 and 1280px.
+- Real-browser stress checks cover metadata/account invalidation, returned-metadata mutation protection, writes during refresh, external IndexedDB additions/deletions, online rename refresh without uploading, overlapping refresh presses, toolbar command forwarding, cancelled PDF downloads and actual multi-page PDF rendering/closing. Closing one document preserves another open document; reopening after an invalid document succeeds.
+- Production browser checks hold the Files module request to simulate a slow connection, navigate to Calculator, release the old request, and verify Calculator remains active. Repeated Files/Home navigation and phone-width geometry also pass.
+- The earlier interaction suite passes again at 320, 390, 768 and 1280px, including single-tap Files, fullscreen Music spacing, dialogs, search reading position, Messages races and idle authoring frames. Manual browser review confirms the narrow Piano and mixer layouts and one-tap folder/file opening in the large collection.
+- The final 252 focused/component/routing tests and production build passed, including the refresh addition. The all-tool lifecycle checks preserve existing render, input and teardown behavior.

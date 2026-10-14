@@ -1,0 +1,23 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Files · large collection audit</title><link rel="stylesheet" href="/css/style.css"></head><body class="in-files"><main id="main"></main><script type="module">
+// Dedicated database and private preferences: no personal files or account requests.
+const preferences=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>preferences.get(k)||null,setItem:(k,v)=>preferences.set(k,String(v)),removeItem:k=>preferences.delete(k),get length(){return preferences.size;},key:i=>[...preferences.keys()][i]||null}});
+const native=window.indexedDB,namespace='toolbox-large-files-audit:',databaseName=namespace+'toolbox_filesystem_db_v1';
+const database=await new Promise((resolve,reject)=>{const r=native.open(databaseName,1);r.onupgradeneeded=()=>{for(const name of ['files','metadata'])if(!r.result.objectStoreNames.contains(name))r.result.createObjectStore(name,{keyPath:'path'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+const records=[];
+for(let folder=0;folder<30;folder++){
+ const parentPath='/Home/Collection '+folder;
+ records.push({path:parentPath,parentPath:'/Home',name:'Collection '+folder,isDirectory:true,storage:'offline',fileOwner:'anonymous',size:0});
+ for(let file=0;file<100;file++)records.push({id:`audit-${folder}-${file}`,path:parentPath+'/Sample '+file+'.txt',parentPath,name:'Sample '+file+'.txt',isDirectory:false,storage:'offline',fileOwner:'anonymous',size:4,mimeType:'text/plain',content:'Data',processedMetadata:{schemaVersion:1,status:'ready',text:'Data'}});
+}
+await new Promise((resolve,reject)=>{const tx=database.transaction(['files','metadata'],'readwrite');for(const name of ['files','metadata'])tx.objectStore(name).clear();for(const record of records){tx.objectStore('files').put(record);const {content,...meta}=record;tx.objectStore('metadata').put(meta);}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});database.close();
+Object.defineProperty(window,'indexedDB',{value:{open:(name,version)=>{const request=native.open(namespace+name,version),proxy={get result(){return request.result;},get transaction(){return request.transaction;}};request.onupgradeneeded=e=>proxy.onupgradeneeded?.(e);request.onsuccess=e=>setTimeout(()=>proxy.onsuccess?.(e),150);request.onerror=e=>proxy.onerror?.(e);return proxy;}}});
+const baseline=new URLSearchParams(location.search).has('baseline');
+const {fs}=baseline?await import('/.chrome/depth-files-baseline.mjs'):await import('/js/lib/filesystem.js');
+const first=fs.init();let secondFinished=false;const second=fs.init().then(()=>secondFinished=true);await new Promise(r=>setTimeout(r,60));window.initResolvedTooSoon=secondFinished;await Promise.all([first,second]);
+preferences.set('toolbox.fs.index.v1',JSON.stringify(records.map(({content,...meta})=>meta)));
+window.fixtureFS=fs;
+window.measureFiles=()=>{const start=performance.now();let total=0;for(let i=0;i<120;i++)total+=fs.listSync('/Home/Collection '+(i%30)).length;return {elapsed:performance.now()-start,total};};
+window.measureStats=()=>{const start=performance.now();let total=0;for(let i=0;i<300;i++)if(fs.statSync('/Home/Collection '+(i%30)+'/Sample '+(i%100)+'.txt'))total++;return {elapsed:performance.now()-start,total};};
+if(!baseline){const {renderSaved}=await import('/js/views/saved.js');window.unmountFiles=renderSaved(document.querySelector('#main'));}
+window.ready=true;
+</script></body></html>

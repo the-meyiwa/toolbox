@@ -35,6 +35,7 @@ export function canvasToBlob(canvas, type = 'image/png', quality = 0.9) {
 export async function renderPage(pdfDoc, pageIndex, { scale = 1, rotation, canvas, signal, background = '#ffffff', maxPixels = 16e6 } = {}) {
   checkAbort(signal);
   const page = await pdfDoc.getPage(pageIndex + 1);
+  try { checkAbort(signal); } catch (error) { page.cleanup?.(); throw error; }
   const rot = rotation == null ? page.rotate : normRot(rotation);
   let viewport = page.getViewport({ scale, rotation: rot });
   // Keep huge pages within what browsers allow a canvas to be.
@@ -51,11 +52,15 @@ export async function renderPage(pdfDoc, pageIndex, { scale = 1, rotation, canva
   const task = page.render({ canvasContext: ctx, viewport, background });
   const onAbort = () => task.cancel();
   signal?.addEventListener('abort', onAbort, { once: true });
+  let completed = false;
   try {
     await task.promise;
+    checkAbort(signal);
+    completed = true;
   } finally {
     signal?.removeEventListener('abort', onAbort);
     page.cleanup?.();
+    if (!completed && !canvas) releaseCanvas(c);
   }
   checkAbort(signal);
   return { canvas: c, viewport, page };

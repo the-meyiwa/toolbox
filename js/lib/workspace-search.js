@@ -1,4 +1,4 @@
-import { searchNotes } from '../tools/notes.js';
+import { searchNotes } from './notes-store.js';
 import { searchEvents } from './calendar-store.js';
 import { readMind } from './mind-store.js';
 import { getCurrentUser } from './supabase.js';

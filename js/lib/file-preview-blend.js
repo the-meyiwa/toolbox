@@ -15,6 +15,18 @@
    ============================================================ */
 
 const VARS = [['--pv-text', '--text', 'color'], ['--pv-text-2', '--text-2'], ['--pv-text-3', '--text-3'], ['--pv-line', '--line'], ['--pv-surface', '--surface-2']];
+const previews = new Map(), frameObservers = new Set();
+
+function disposePreview(host) {
+  const job = previews.get(host);
+  if (!job) return;
+  previews.delete(host);
+  job.controller.abort();
+  job.io?.disconnect();
+  for (const canvas of host.querySelectorAll('canvas')) canvas.width = canvas.height = 0;
+  job.destroy?.().catch(() => {});
+  delete host.dataset.ready;
+}
 
 function themeVars() {
   const root = getComputedStyle(document.documentElement);
@@ -40,6 +52,7 @@ function blendFrame(frame) {
   doc.documentElement.style.colorScheme = isDark() ? 'dark' : 'light';
   frame.classList.add('is-blended');
   const fit = () => {
+    if (!frame.isConnected) return;
     const h = Math.ceil(doc.documentElement.scrollHeight);
     if (h > 0) frame.style.height = `${h}px`;
   };
@@ -57,17 +70,44 @@ async function drawPdf(host) {
   if (host.dataset.ready) return;
   host.dataset.ready = '1';
   const src = host.dataset.pdfSrc;
+  const job = { controller: new AbortController(), destroy: null, io: null, tail: Promise.resolve() };
+  previews.set(host, job);
+  const active = () => host.isConnected && previews.get(host) === job && !job.controller.signal.aborted;
   try {
     const [{ openPdfJs }, { renderPage }] = await Promise.all([import('./pdf/pdfjs-loader.js'), import('./pdf/raster.js')]);
-    const bytes = new Uint8Array(await (await fetch(src)).arrayBuffer());
-    const { doc } = await openPdfJs(bytes);
-    if (!host.isConnected) return;
+    if (!active()) return;
+    const response = await fetch(src, { signal: job.controller.signal });
+    if (!response.ok) throw new Error('PDF preview could not be loaded.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const { doc, destroy } = await openPdfJs(bytes, { signal: job.controller.signal });
+    job.destroy = destroy;
+    if (!active()) { await destroy(); return; }
     host.innerHTML = '';
     host.classList.add('is-drawn');
     const count = Math.min(doc.numPages, 200);
-    const sheets = [];
+    const draw = sheet => {
+      job.tail = job.tail.then(async () => {
+        if (!active() || !sheet.isConnected) return;
+        const width = sheet.clientWidth || host.clientWidth || 600;
+        const page = await doc.getPage(Number(sheet.dataset.page) + 1);
+        if (!active()) return;
+        const scale = (width * Math.min(2, devicePixelRatio || 1)) / page.getViewport({ scale: 1 }).width;
+        const { canvas } = await renderPage(doc, Number(sheet.dataset.page), { scale, signal: job.controller.signal });
+        if (!active() || !sheet.isConnected) { canvas.width = canvas.height = 0; return; }
+        canvas.className = 'sv-pdf-canvas';
+        sheet.appendChild(canvas);
+        requestAnimationFrame(() => { if (active()) canvas.classList.add('is-in'); });
+      }).catch(() => { if (active()) sheet.textContent = 'This page couldn’t be previewed.'; });
+    };
+    job.io = new IntersectionObserver(entries => {
+      for (const entry of entries) if (entry.isIntersecting && !entry.target.dataset.drawn) {
+        entry.target.dataset.drawn = '1'; job.io.unobserve(entry.target); draw(entry.target);
+      }
+    }, { rootMargin: '600px 0px' });
     for (let i = 0; i < count; i++) {
+      if (!active()) return;
       const page = await doc.getPage(i + 1);
+      if (!active()) return;
       const vp = page.getViewport({ scale: 1 });
       const sheet = document.createElement('div');
       sheet.className = 'sv-pdf-page';
@@ -75,28 +115,14 @@ async function drawPdf(host) {
       sheet.dataset.page = String(i);
       sheet.setAttribute('aria-label', `Page ${i + 1} of ${doc.numPages}`);
       host.appendChild(sheet);
-      sheets.push(sheet);
+      job.io.observe(sheet);
     }
     if (doc.numPages > count) host.insertAdjacentHTML('beforeend', `<p class="sv-pdf-more">Showing the first ${count} of ${doc.numPages} pages.</p>`);
-    // Draw pages as they come into view, at the size they are shown.
-    const draw = async (sheet) => {
-      if (sheet.dataset.drawn) return;
-      sheet.dataset.drawn = '1';
-      const width = sheet.clientWidth || host.clientWidth || 600;
-      const page = await doc.getPage(Number(sheet.dataset.page) + 1);
-      const scale = (width * Math.min(2, devicePixelRatio || 1)) / page.getViewport({ scale: 1 }).width;
-      const { canvas } = await renderPage(doc, Number(sheet.dataset.page), { scale });
-      canvas.className = 'sv-pdf-canvas';
-      sheet.appendChild(canvas);
-      requestAnimationFrame(() => canvas.classList.add('is-in'));
-    };
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); draw(e.target).catch(() => {}); }
-    }, { rootMargin: '600px 0px' });
-    sheets.forEach(s => io.observe(s));
   } catch (err) {
+    if (!active()) return;
     console.warn('PDF preview failed', err);
     if (host.isConnected) host.innerHTML = '<div class="sv-no-preview"><p>This PDF couldn’t be shown here. It may be password-protected or damaged.</p></div>';
+    disposePreview(host);
   }
 }
 
@@ -106,6 +132,7 @@ function scan(root) {
   for (const f of frames) {
     if (f._blendWired) continue;
     f._blendWired = true;
+    frameObservers.add(f);
     f.addEventListener('load', () => blendFrame(f));
     if (f.contentDocument?.readyState === 'complete' && f.contentDocument.body?.childElementCount) blendFrame(f);
   }
@@ -118,9 +145,16 @@ export function installPreviewBlend() {
   if (installed || typeof MutationObserver === 'undefined') return;
   installed = true;
   scan(document.body);
-  new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) scan(n); }).observe(document.body, { childList: true, subtree: true });
+  new MutationObserver(list => {
+    for (const mutation of list) for (const node of mutation.addedNodes) scan(node);
+    if (list.some(mutation => mutation.removedNodes.length)) {
+      for (const host of previews.keys()) if (!host.isConnected) disposePreview(host);
+      for (const frame of frameObservers) if (!frame.isConnected) { frame._fit?.disconnect(); frameObservers.delete(frame); }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
   // A theme switch restyles any document already showing.
   const restyle = () => document.querySelectorAll('.sv-doc-frame.is-blended').forEach(blendFrame);
-  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+  new MutationObserver(restyle).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  window.addEventListener('toolbox:themechange', restyle);
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', restyle);
 }

@@ -353,10 +353,7 @@ function readRaw() {
   } catch { return []; }
 }
 
-export function searchNotes(query) {
-  const words = query.toLowerCase().trim().split(/\s+/);
-  return (readRaw() || []).filter(n => !n.trashed && words.every(w => `${n.title || ''} ${n.body || ''} ${(n.tags || []).join(' ')}`.toLowerCase().includes(w)));
-}
+export { searchNotes } from '../lib/notes-store.js';
 function writeRaw(arr) {
   try { return writeNotes(arr, { notify: false }); } catch { return false; }
 }

@@ -21,7 +21,7 @@ import { getCurrentUser } from './supabase.js';
 import { openAssistant } from './assistant-popup.js';
 import { detect, looksLikeData } from './smart-detect.js';
 import { searchSettingsRows } from './settings-ui.js';
-import { searchWorkspaceRows } from './workspace-search.js';
+const searchWorkspaceRows = query => import('./workspace-search.js').then(module => module.searchWorkspaceRows(query));
 import { morph } from './morph.js';
 import { viewportBounds } from './viewport.js';
 

@@ -102,6 +102,7 @@ class IndexedDBDriver {
     this._pendingIndex = new Map();
     this._indexTimer = 0;
     this.dbPromise = null;
+    this._metaRevision = 0;
     this.isSupported = typeof indexedDB !== 'undefined';
   }
 
@@ -232,6 +233,7 @@ class IndexedDBDriver {
   }
 
   deleteManyFallback(paths) {
+    this.invalidateMetadata();
     try {
       const gone = new Set(paths);
       gone.forEach((p) => inMemoryStore.delete(p));
@@ -245,18 +247,18 @@ class IndexedDBDriver {
     }
   }
 
-  async listAllMeta() {
+  async listAllMeta({ strict = false } = {}) {
     const db = await this.getDB();
     if (!db) return this.listAllMetaFallback();
 
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       try {
         const tx = db.transaction([STORE_META], 'readonly');
         const req = tx.objectStore(STORE_META).getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => resolve([]);
-      } catch {
-        resolve([]);
+        tx.oncomplete = () => resolve(req.result || []);
+        tx.onerror = tx.onabort = () => strict ? reject(tx.error || new Error('Files could not be refreshed.')) : resolve([]);
+      } catch (error) {
+        strict ? reject(error) : resolve([]);
       }
     });
   }
@@ -278,6 +280,7 @@ class IndexedDBDriver {
   }
 
   putFallback(record) {
+    this.invalidateMetadata();
     try {
       inMemoryStore.set(record.path, record);
       if (typeof localStorage === 'undefined') {
@@ -304,6 +307,7 @@ class IndexedDBDriver {
    * few dozen pictures. The localStorage index is written once per burst of writes.
    */
   mirrorMeta(record) {
+    this.invalidateMetadata();
     const { content, binaryData, ...meta } = record;
     if (!binaryData && typeof content === 'string' && content.length <= MIRROR_TEXT_LIMIT) meta.content = content;
     inMemoryStore.set(record.path, meta);
@@ -328,6 +332,7 @@ class IndexedDBDriver {
   }
 
   deleteFallback(path) {
+    this.invalidateMetadata();
     try {
       inMemoryStore.delete(path);
       this._pendingIndex.delete(path);
@@ -344,6 +349,34 @@ class IndexedDBDriver {
   }
 
   listAllMetaFallback() {
+    return this.metadataIndex().items.map(item => ({ ...item }));
+  }
+
+  invalidateMetadata() { this._metaCache = null; this._metaRevision++; }
+
+  async reloadMetadata() {
+    if (!await this.getDB()) { this.invalidateMetadata(); return; }
+    // A write that commits while reading must not be replaced by an older snapshot.
+    let records, revision;
+    do { revision = this._metaRevision; records = await this.listAllMeta({ strict: true }); }
+    while (revision !== this._metaRevision);
+    const previous = new Map(inMemoryStore);
+    inMemoryStore.clear();
+    for (const record of records) {
+      const old = previous.get(record.path);
+      inMemoryStore.set(record.path, old?.content != null && fileVersion(old) === fileVersion(record) ? { ...record, content: old.content } : record);
+    }
+    this._pendingIndex.clear(); clearTimeout(this._indexTimer); this._indexTimer = 0;
+    try { localStorage.setItem(LOCAL_FALLBACK_INDEX, JSON.stringify(records)); } catch {}
+    this.invalidateMetadata();
+  }
+
+  // Derived from the existing metadata mirror. Directory reads and stat lookups
+  // share one index until a write or a changed fallback index invalidates it.
+  metadataIndex() {
+    let raw = null;
+    try { raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LOCAL_FALLBACK_INDEX) : null; } catch {}
+    if (this._metaCache?.raw === raw) return this._metaCache;
     const map = new Map();
     for (const [k, v] of inMemoryStore.entries()) {
       const { content, binaryData, ...m } = v;
@@ -351,18 +384,26 @@ class IndexedDBDriver {
     }
     try {
       if (typeof localStorage !== 'undefined') {
-        const raw = localStorage.getItem(LOCAL_FALLBACK_INDEX);
         if (raw) {
           const arr = JSON.parse(raw);
           if (Array.isArray(arr)) {
             for (const item of arr) {
-              if (!map.has(item.path)) map.set(item.path, item);
+              if (item && typeof item.path === 'string' && !map.has(item.path)) map.set(item.path, item);
             }
           }
         }
       }
     } catch {}
-    return Array.from(map.values());
+    const items = [...map.values()], parents = new Map(), names = new Map(), ids = new Map();
+    for (const item of items) {
+      const parent = normalizePath(item.parentPath || getParentPath(item.path));
+      if (!parents.has(parent)) parents.set(parent, []);
+      parents.get(parent).push(item);
+      if (!names.has(item.name)) names.set(item.name, []);
+      names.get(item.name).push(item);
+      if (item.id) ids.set(item.id, item);
+    }
+    return this._metaCache = { raw, items, parents, names, ids, paths: map };
   }
 }
 
@@ -428,9 +469,13 @@ export class ToolboxFilesystem {
   /**
    * Initializes standard folders and migrates legacy artifacts
    */
-  async init() {
-    if (this._initialized) return;
-    this._initialized = true;
+  init() {
+    if (this._initialized) return Promise.resolve();
+    if (!this._initJob) this._initJob = this._initialize().then(() => { this._initialized = true; }).finally(() => { this._initJob = null; });
+    return this._initJob;
+  }
+
+  async _initialize() {
 
     // 0. Hydrate in-memory and local fallback store from IndexedDB if available
     try {
@@ -518,20 +563,29 @@ export class ToolboxFilesystem {
     }
   }
 
+  /** Re-read authoritative metadata without changing file bytes or the current folder. */
+  async refresh({ storage = 'offline' } = {}) {
+    await this.init();
+    if (storage === 'online') return this._listOnline('/Online');
+    await dbDriver.reloadMetadata();
+    this._notify();
+  }
+
   /**
    * Synchronous listing for immediate DOM rendering & tests
    */
   listSync(dirPath = '/', { storage = 'offline' } = {}) {
     const target = normalizePath(dirPath);
-    let all = dbDriver.listAllMetaFallback() || [];
-    all = all.filter(item => canReadFile(item, getCurrentUser()?.id) && (item.storage !== 'online' || item.onlineOwner === getCurrentUser()?.id));
+    const index = dbDriver.metadataIndex(), userId = getCurrentUser()?.id;
+    const visible = item => canReadFile(item, userId) && (item.storage !== 'online' || item.onlineOwner === userId);
+    const all = [...(index.parents.get(target) || []), ...(target === '/Home' ? index.parents.get('/Documents') || [] : [])].filter(visible).map(item => ({ ...item }));
 
     // Include legacy artifacts if available
     try {
-      const legacy = legacyArtifacts.list ? legacyArtifacts.list() : [];
+      const legacy = (target === '/Home' || target === '/Documents') && legacyArtifacts.list ? legacyArtifacts.list() : [];
       for (const item of legacy) {
         if (item.from === 'filesystem') continue;   // a mirror of a file listed at its real path
-        if (!all.some(m => m.name === item.name || m.id === item.id)) {
+        if (!(index.names.get(item.name) || []).some(visible) && !(index.ids.has(item.id) && visible(index.ids.get(item.id))) && !all.some(m => m.name === item.name || m.id === item.id)) {
           all.push({
             id: item.id,
             path: `/Documents/${item.name}`,
@@ -566,9 +620,9 @@ export class ToolboxFilesystem {
    */
   statSync(filePath) {
     const norm = normalizePath(filePath);
-    const all = dbDriver.listAllMetaFallback() || [];
-    const match = all.find(m => m.path === norm || m.id === filePath);
-    if (match && canReadFile(match, getCurrentUser()?.id)) return match;
+    const index = dbDriver.metadataIndex();
+    const match = index.paths.get(norm) || index.ids.get(filePath);
+    if (match && canReadFile(match, getCurrentUser()?.id)) return { ...match };
     if (match) return null;
     try {
       const art = legacyArtifacts.get(filePath);

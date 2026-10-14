@@ -25,7 +25,7 @@ import { installPalette, openPalette, openSearch, searchRows, detectAiIntent } f
 import { openAssistant, openAssistantTab } from './lib/assistant-popup.js';
 import { getSetting, onSettingsChange } from './lib/settings.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
-import { renderSaved } from './views/saved.js';
+const loadSavedView = () => import('./views/saved.js');
 import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
 import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
 import { showDialog } from './lib/dialog.js';
@@ -165,6 +165,7 @@ let openingSource=null;
 document.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.isPrimary===false)return;
   const source=event.target.closest?.('a[href^="#"]'),id=source?.getAttribute('href')?.slice(1).split('?')[0],tool=BY_ID.get(id);
+  if (/^(files|saved)(\/|$)/.test(id || '')) { loadSavedView().catch(()=>{}); return; }
   if(!tool||tool.external||!interfaceAvailable(id)||tool.account&&!getCurrentUser()||tool.admin&&!canUseTool(tool))return;
   openingSource={source,id,at:performance.now()};
   loadToolModule(id).catch(()=>{});
@@ -555,6 +556,8 @@ function teardownTool() {
   unmountArtifacts = null;
   unmountSaved?.();
   unmountSaved = null;
+  savedView?.replaceChildren();
+  savedView?.removeAttribute('aria-busy');
     currentSession?.dispose();
   currentSession = null;
   // Saved before the tool tears down its page.
@@ -874,7 +877,19 @@ function handleHash() {
   if (raw === 'saved' || raw.startsWith('saved/') || raw === 'files' || raw.startsWith('files/')) {
     showPage('saved');
     const fileId = raw.startsWith('files/') ? raw.slice(6) : (raw.startsWith('saved/') ? raw.slice(6) : null);
-    unmountSaved = renderSaved(savedView, fileId || null);
+    const revision = toolNavigationVersion;
+    savedView.setAttribute('aria-busy', 'true');
+    savedView.innerHTML = '<div class="sv"><header class="sv-top"><div class="sv-top-text"><h1 class="sv-title">Files</h1><p class="sv-lede" role="status">Opening Files…</p></div></header></div>';
+    loadSavedView().then(({ renderSaved }) => {
+      if (revision !== toolNavigationVersion || currentPage !== 'saved') return;
+      unmountSaved = renderSaved(savedView, fileId || null);
+      savedView.setAttribute('aria-busy', 'false');
+    }).catch(() => {
+      if (revision !== toolNavigationVersion || currentPage !== 'saved') return;
+      savedView.setAttribute('aria-busy', 'false');
+      savedView.innerHTML = '<div class="no-results"><p class="no-results-title">Files couldn’t be opened</p><button type="button" class="btn btn-secondary" data-retry-files>Try again</button></div>';
+      savedView.querySelector('[data-retry-files]').onclick = handleHash;
+    });
     return;
   }
 

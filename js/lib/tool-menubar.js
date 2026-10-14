@@ -100,7 +100,14 @@ export function mountToolMenubar(root, tool) {
     const at = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (index + (e.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length;
     buttons[at]?.focus();
   });
-  const observer = new MutationObserver(schedule);
+  const observer = new MutationObserver(records => {
+    // Output clocks, streamed text and canvas updates do not change a tool's menu.
+    // Keep discovery until the menu exists, then watch its own subtree/lifecycle.
+    if (!source || !source.isConnected || records.some(record =>
+      record.target === source || source.contains(record.target) ||
+      (record.type === 'attributes' && record.target.contains?.(source) && ['hidden', 'class'].includes(record.attributeName))
+    )) schedule();
+  });
   observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
   desktop.addEventListener('change', paint);
   const resize = new ResizeObserver(positionIndicator); resize.observe(host);

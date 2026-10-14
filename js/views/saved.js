@@ -22,7 +22,7 @@ import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
 import { installPressMenu } from '../lib/press-menu.js';
 import { mountHeaderMenubar } from '../lib/app-menubar.js';
-import { IMAGE_TOOLS, PDF_TOOLS, AUDIO_TOOLS, VIDEO_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-viewer.js';
+import { IMAGE_TOOLS, PDF_TOOLS, AUDIO_TOOLS, VIDEO_TOOLS, actionLabel, isWorkspaceTool, viewKind } from '../lib/file-actions.js';
 import { openGoToFolder } from '../lib/files-go.js';
 import { icon as toolIcon } from '../lib/icons.js';
 import { fs, normalizePath, getParentPath, getBaseName, getMimeType } from '../lib/filesystem.js';
@@ -426,6 +426,15 @@ export function renderSaved(host, selectedId = null) {
     });
   };
   ui.reloadOnline = () => { if (onlineLoading) return; onlineAccount = null; refresh(); };
+  ui.reloadFiles = () => {
+    if (currentStorage === 'online') { ui.reloadOnline(); return; }
+    if (ui.refreshing) return;
+    const owner = getCurrentUser()?.id || null;
+    ui.refreshing = true; refresh();
+    fs.refresh().catch(error => {
+      if (!unmounted && (getCurrentUser()?.id || null) === owner) tbAlert(error.message || 'Files could not be refreshed.', 'Files');
+    }).finally(() => { ui.refreshing = false; if (!unmounted) refresh(); });
+  };
 
   const refresh = (selectPath = null) => {
     if (unmounted) return;
@@ -619,7 +628,7 @@ function paint(host, state, refresh, ui) {
   const selItems = items.filter(i => selectedPaths.has(i.path));
   const single = selItems.length === 1 ? withBody(selItems[0]) : null;
 
-  const ctx = { user, items, inDir, byPath, selItems, single, onlineState: ui.onlineState, onlineError: ui.onlineError };
+  const ctx = { user, items, inDir, byPath, selItems, single, refreshing: ui.refreshing || (currentStorage === 'online' && ui.onlineState === 'loading'), onlineState: ui.onlineState, onlineError: ui.onlineError };
   // Patch the window in place: icons, thumbnails and previews that did not change stay put
   // instead of being rebuilt (and re-animated) on every refresh.
   morphHtml(host, full(ctx));
@@ -652,7 +661,7 @@ function full(ctx) {
       </header>
 
       <section class="sv-window" aria-label="Files">
-        ${renderToolbar()}
+        ${renderToolbar(ctx)}
         ${renderSubbar(items, selItems)}
         ${renderExplorerBody(ctx, driveIsEmpty)}
         ${renderStatus(items, selItems)}
@@ -676,7 +685,7 @@ function renderStorageSwitch(user) {
 const storageRoot = () => (currentStorage === 'online' ? '/Online' : '/');
 const isStorageRoot = (path = currentPath) => path === storageRoot();
 
-function renderToolbar() {
+function renderToolbar({ refreshing = false } = {}) {
   const segments = currentPath.split('/').filter(Boolean);
   const atRoot = isStorageRoot();
   const crumbs = currentStorage === 'online'
@@ -687,6 +696,7 @@ function renderToolbar() {
     <div class="sv-head">
       <div class="sv-nav">
         <button type="button" class="sv-icon-btn" data-act="nav-up" title="Enclosing folder (Backspace)" aria-label="Go to enclosing folder" ${atRoot ? 'disabled' : ''}>${ICONS.arrowUp}</button>
+        <button type="button" class="sv-icon-btn" data-act="refresh-files" title="${refreshing ? 'Refreshing files…' : 'Refresh files'}" aria-label="Refresh files" aria-busy="${!!refreshing}" ${refreshing ? 'disabled' : ''}>${toolIcon('refresh')}</button>
         ${renderStorageSwitch(getCurrentUser())}
         <nav class="sv-breadcrumbs" aria-label="Folder path">
           ${crumbs.map((c, i) => {
@@ -2561,6 +2571,7 @@ imageTools.push(...media);
     }
 
     const storageBtn = e.target.closest('.sv-storage-btn');
+    if (e.target.closest('[data-act="refresh-files"]')) { ui.reloadFiles(); return; }
     if (e.target.closest('[data-act="reload-online"]')) { ui.reloadOnline(); return; }
     if (storageBtn) {
       const wanted = storageBtn.dataset.storage || 'offline';

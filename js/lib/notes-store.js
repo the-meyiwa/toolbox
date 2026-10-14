@@ -7,6 +7,11 @@ export function readNotes({ nullable = false } = {}) {
   if (!Array.isArray(value)) throw new Error('Notes could not be read. Nothing was changed.');
   return value.filter(note => note && typeof note === 'object' && note.id != null);
 }
+export function searchNotes(query) {
+  const words = query.toLowerCase().trim().split(/\s+/);
+  try { return readNotes().filter(note => !note.trashed && words.every(word => `${note.title || ''} ${note.body || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(word))); }
+  catch { return []; }
+}
 export function writeNotes(notes, { notify = true } = {}) {
   localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
   if (JSON.stringify(readNotes()) !== JSON.stringify(notes)) throw new Error('The note save could not be verified.');

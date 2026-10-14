@@ -120,11 +120,14 @@ export class PasswordCancelled extends Error {
  * Open bytes with pdf.js. The bytes are copied because pdf.js transfers
  * (detaches) the buffer it is given to its worker.
  * @param {Uint8Array} bytes
- * @param {{password?: string, onPassword?: (reason: 'need'|'incorrect') => Promise<string|null>}} o
- * @returns {Promise<{doc: any, password: string}>}
+ * @param {{password?: string, onPassword?: (reason: 'need'|'incorrect') => Promise<string|null>, signal?: AbortSignal}} o
+ * @returns {Promise<{doc: any, password: string, destroy: () => Promise<void>}>}
  */
-export async function openPdfJs(bytes, { password = '', onPassword } = {}) {
+export async function openPdfJs(bytes, { password = '', onPassword, signal } = {}) {
+  const checkSignal = () => { if (signal?.aborted) throw new DOMException('PDF opening cancelled', 'AbortError'); };
+  checkSignal();
   const pdfjs = await loadPdfJs();
+  checkSignal();
   let used = password;
   const task = pdfjs.getDocument({
     data: bytes.slice(),
@@ -134,19 +137,30 @@ export async function openPdfJs(bytes, { password = '', onPassword } = {}) {
     stopAtErrors: false,
   });
   let cancelled = false;
+  let destruction;
+  const destroy = () => destruction ||= task.destroy();
+  const abort = () => { destroy().catch(() => {}); };
+  signal?.addEventListener('abort', abort, { once: true });
   task.onPassword = async (update, reason) => {
     const why = reason === pdfjs.PasswordResponses?.INCORRECT_PASSWORD ? 'incorrect' : 'need';
     const answer = onPassword ? await onPassword(why) : null;
-    if (answer == null) { cancelled = true; task.destroy(); return; }
+    if (signal?.aborted) return;
+    if (answer == null) { cancelled = true; destroy().catch(() => {}); return; }
     used = answer;
     update(answer);
   };
   try {
     const doc = await task.promise;
-    return { doc, password: used };
+    checkSignal();
+    // pdf.js 6 moved disposal to its loading task. Keep the document-level
+    // cleanup contract used by viewers, workspaces and conversion tools.
+    if (typeof doc.destroy !== 'function') Object.defineProperty(doc, 'destroy', { value: destroy });
+    return { doc, password: used, destroy };
   } catch (err) {
+    await destroy().catch(() => {});
+    checkSignal();
     if (cancelled) throw new PasswordCancelled();
     if (/password/i.test(err?.message || '') || err?.name === 'PasswordException') throw new PasswordCancelled();
     throw err;
-  }
+  } finally { signal?.removeEventListener('abort', abort); }
 }
