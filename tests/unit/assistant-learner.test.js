@@ -19,6 +19,26 @@ test('only messages about the person are worth a look', () => {
   assert.ok(!L.worthLearning('convert 5 km to miles'));
   assert.ok(!L.worthLearning('my password is hunter2 and I live in Lagos'));
   assert.ok(!L.worthLearning('ok'));
+  assert.ok(!L.worthLearning('Give me directions from Ojota, Lagos to Ketu, Lagos.'));
+  assert.ok(!L.worthLearning('I need directions to Ketu bus stop'));
+  assert.ok(L.worthLearning('I live in Ojota. Give me directions to Ketu.'));
+});
+
+test('one-off directions cannot create a location or follow-up preference', async () => {
+  let calls = 0;
+  const kept = await L.learnFromTurn({ userText: 'Give me directions from Ojota, Lagos to Ketu, Lagos.', replyText: 'Would you like transit instead?', turn: async () => {
+    calls++;
+    return { text: '{"facts":[{"text":"Lives in Ojota."}],"style":["Prefers confirmation of alternative transport options."]}' };
+  } });
+  assert.equal(calls, 0);
+  assert.deepEqual(kept, []);
+  assert.deepEqual(memories(), []);
+});
+
+test('response preferences are discarded when only the assistant expressed them', async () => {
+  await L.learnFromTurn({ userText: 'Mango knocked my coffee over again, that cat of mine.', replyText: 'Would you like more details?', turn: async () => ({ text: '{"facts":[{"text":"Has a cat called Mango.","kind":"Pet","name":"Mango"}],"style":["Prefers optional follow-up questions."]}' }), now: 1e12 });
+  assert.ok(store.readMind().entities.some(e => e.type === 'Pet' && e.name === 'Mango'));
+  assert.deepEqual(memories(), []);
 });
 
 test('clear sentences are learned on the device with no model', async () => {

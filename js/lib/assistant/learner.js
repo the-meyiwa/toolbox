@@ -52,6 +52,8 @@ const DURABLE = /\b(am|was born|live|lives|living|moved|from|work|working|study|
 const STYLE = /\b(shorter|longer|brief|concise|detailed|more detail|less detail|bullet points?|no bullet|plain english|simpler|step by step|don'?t (use|say|add|give|explain)|stop (using|saying|adding)|always (use|answer|reply|give)|never (use|say|add)|in (british|american) english|use (naira|metric|imperial|celsius|fahrenheit)|call me|talk to me|reply in|answer in)\b/i;
 const QUESTION_ONLY = /^\s*(what|who|where|when|why|how|which|is|are|can|could|should|would|do|does|did)\b[^.!]*\?\s*$/i;
 const HYPOTHETICAL = /\b(if i|suppose|imagine|pretend|let'?s say|hypothetically|for a story|role ?play|a friend of mine|my friend|my client)\b/i;
+const ROUTE_REQUEST = /\b(directions?|route|navigate)\b|\bhow (?:do|can) i (?:get|go) to\b/i;
+const PERSONAL_LOCATION = /\bi (?:live|stay|work|am from|'m from)\b|\bmy (?:home|house|office) is\b/i;
 
 /** Cheap check: could this message hold something lasting about the person? */
 export function worthLearning(text) {
@@ -59,6 +61,8 @@ export function worthLearning(text) {
   if (t.length < 8 || t.length > 4000) return false;
   if (SECRET.test(t)) return false;
   if (STYLE.test(t)) return true;
+  // A route's origin is a task parameter, not evidence of residence or answer preferences.
+  if (ROUTE_REQUEST.test(t) && !PERSONAL_LOCATION.test(t)) return false;
   if (QUESTION_ONLY.test(t)) return false;
   if (HYPOTHETICAL.test(t) && !/\bmy\b/i.test(t.replace(HYPOTHETICAL, ''))) return false;
   return SELF.test(t) && DURABLE.test(t);
@@ -111,7 +115,7 @@ const SYSTEM = `You keep the long-term memory of a personal assistant. Read the 
 
 Keep: lasting facts about them (who they are, where they live, work, study, family and pets, what they own, health facts they volunteered such as allergies, beliefs, goals, routines, important dates), clear likes and dislikes, and how they want the assistant to answer (length, tone, format, units, language, what to avoid).
 Skip: questions, one-off tasks, moods, anything temporary ("I'm tired today"), hypotheticals, role-play, facts about the world, what a web page or tool said, other people's private details beyond their relation to the person, and anything already in "Already known". Never keep passwords, card, account or ID numbers.
-Only what the person actually said or plainly implied; never guess.
+Only what the person actually said or plainly implied; never guess. Never infer a response preference from the assistant's own wording, questions or offers. A route origin does not establish where the person lives.
 
 Reply with JSON only:
 {"facts":[{"text":"short third-person sentence, e.g. Lives in Ikeja, Lagos.","kind":"optional thing kind such as Song, Music artist, Composer, Book, Movie, Dish, Pet, Car, Person","name":"the thing's name when kind is set","favorite":false,"replaces":"optional: the Already-known line this updates"}],"style":["how they want answers, e.g. Prefers short answers without bullet points."]}
@@ -220,5 +224,8 @@ export async function learnFromTurn({ userText = '', replyText = '', toolNames =
     const r = await turn({ messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }], mode: 'quick', turnId: turnId || undefined, signal });
     reply = r?.text ?? r?.content ?? (typeof r === 'string' ? r : '');
   } catch { return kept; }
-  return [...kept, ...await withMindWrite(() => applyLearned(parseLearned(reply), { turnId }), { accountKey })];
+  const learned = parseLearned(reply);
+  // The model must not turn its own helpful-sounding offers into a preference feedback loop.
+  if (!STYLE.test(text)) learned.style = [];
+  return [...kept, ...await withMindWrite(() => applyLearned(learned, { turnId }), { accountKey })];
 }

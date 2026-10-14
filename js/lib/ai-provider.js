@@ -38,7 +38,7 @@ import { KNOWLEDGE_TOOL_DECLARATIONS, KNOWLEDGE_TOOL_NAMES, executeKnowledgeTool
 import { LIGHT_SYSTEM } from './assistant/light-turn.js';
 import { routeTurn, LANES, escalateFrom } from './assistant/lanes.js';
 import { QUICK_SYSTEM, FOCUSED_CORE, leanPromptFor, createEscalationGate } from './assistant/lane-prompts.js';
-import { REQUEST_GUIDANCE, DIRECTIONS_GUIDANCE } from './assistant/request-guidance.js';
+import { REQUEST_GUIDANCE, DIRECTIONS_GUIDANCE, COMPLETION_GUIDANCE } from './assistant/request-guidance.js';
 import { recordLane } from './assistant/lane-log.js';
 import { CORE_TOOLS, TOOL_GROUPS, LOAD_TOOLS_DECLARATION, selectGroups, groupOfTool, setGroupGate, groupAllowed } from './assistant/tool-groups.js';
 import { packDeclarations, packVersion, isPackTool, executePackTool } from './assistant/tool-packs.js';
@@ -1002,7 +1002,7 @@ export async function streamChatCompletion({
   const deepNote = `\nMode: Deep thinking. ${MODE_GUIDANCE.reasoning}\n`;
   const systemFor = () => (scope === 'global'
     ? `${lane === 'focused' ? leanPromptFor(activeGroups || [], GROUP_PROMPTS) : systemPromptFor(activeGroups || [])}${tail}${lane === 'deep' && selectedMode !== 'reasoning' ? deepNote : ''}`
-    : `${systemInstruction || ''}\n${REQUEST_GUIDANCE}${toolsForStep().some(t => t.function.name === 'get_directions') ? `\n${DIRECTIONS_GUIDANCE}` : ''}\n${environment}`);
+    : `${systemInstruction || ''}\n${REQUEST_GUIDANCE}${toolsForStep().some(t => t.function.name === 'get_directions') ? `\n${DIRECTIONS_GUIDANCE}` : ''}\n${environment}`) + `\n${COMPLETION_GUIDANCE}`;
   const system = systemFor();
   // Read attached PDFs (last two user messages) before building the request.
   await waitForWork(filesReady, signal);
@@ -1166,7 +1166,7 @@ export async function streamChatCompletion({
   // lane and carries on below; nothing of the quick attempt is shown.
   if (lane === 'quick') {
     onStatus({ type: 'thinking', step: 0 });
-    const quickSystem = `${QUICK_SYSTEM}\nFor workspace requests, a discover_actions tool is available in this turn. Use it when you need to inspect or change the person's work, even if their phrasing does not name a tool. Otherwise answer normally or escalate when needed.\n${environment}${mindBlock}${lifeBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}`;
+    const quickSystem = `${QUICK_SYSTEM}\nFor workspace requests, a discover_actions tool is available in this turn. Use it when you need to inspect or change the person's work, even if their phrasing does not name a tool. Otherwise answer normally or escalate when needed.\n${environment}${mindBlock}${lifeBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}\n${COMPLETION_GUIDANCE}`;
     const gate = createEscalationGate((t) => { fullText += t; emit(t); });
     const quickTurn = await modelStep({ messages: [{ role: 'system', content: quickSystem }, ...plainRecent(history, 8)], tools: [byName.get('discover_actions')].filter(Boolean), mode: 'quick', provider: chosenProvider, turnId, idempotencyKey }, {
       onText: (t) => gate.push(t),

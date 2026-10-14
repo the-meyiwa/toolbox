@@ -37,7 +37,7 @@ const { streamChatCompletion } = await import('../../js/lib/ai-provider.js');
 const { routeTurn, escalateFrom, ESCALATE_SENTINEL, laneRank, LANES } = await import('../../js/lib/assistant/lanes.js');
 const { instantAnswer } = await import('../../js/lib/assistant/instant.js');
 const { createEscalationGate, QUICK_SYSTEM, leanPromptFor, FOCUSED_CORE } = await import('../../js/lib/assistant/lane-prompts.js');
-const { REQUEST_GUIDANCE, DIRECTIONS_GUIDANCE } = await import('../../js/lib/assistant/request-guidance.js');
+const { REQUEST_GUIDANCE, DIRECTIONS_GUIDANCE, COMPLETION_GUIDANCE } = await import('../../js/lib/assistant/request-guidance.js');
 const { laneStats, recordLane, clearLaneLog, laneLog } = await import('../../js/lib/assistant/lane-log.js');
 
 const lane = (text, extra = {}) => routeTurn({ text, history: [{ role: 'user', content: text }], ...extra }).lane;
@@ -183,6 +183,7 @@ test('engine: a plain question stays small and offers only capability discovery 
   assert.equal(r.length, 1);
   assert.equal(r[0].mode, 'quick');
   assert.ok(r[0].messages[0].content.includes(REQUEST_GUIDANCE));
+  assert.ok(r[0].messages[0].content.endsWith(COMPLETION_GUIDANCE));
   assert.deepEqual(r[0].tools.map(tool => tool.function.name), ['discover_actions']);
   assert.ok(kb(r[0]) < 4, `quick request is ${kb(r[0]).toFixed(1)} KB (budget 4 KB)`);
   assert.equal(result.text, 'Abuja.');
@@ -203,6 +204,7 @@ test('engine: directions carry current-location defaults in focused and full age
     if (options.full) assert.equal(result.lane, 'agent');
     assert.ok(sent[0].messages[0].content.includes(REQUEST_GUIDANCE));
     assert.ok(sent[0].messages[0].content.includes(DIRECTIONS_GUIDANCE));
+    assert.ok(sent[0].messages[0].content.endsWith(COMPLETION_GUIDANCE));
     assert.ok(sent[0].tools.some(t => t.function.name === 'get_directions'));
     assert.match(result.text, /Here is the route/);
   }
