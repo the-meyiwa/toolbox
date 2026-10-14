@@ -45,6 +45,8 @@ try{
 
  await evaluate(`window.onlineReads=0;window.onlineRows=[{id:'online-refresh-test',name:'Before refresh.txt',payload:{content:'Online content'},created_at:'2026-10-01',updated_at:'2026-10-01'}];window.beforeOnlineFetch=window.fetch;window.fetch=(url,options)=>String(url).includes('/saved_artifacts?')?new Promise(resolve=>{window.onlineReads++;window.resolveOnline=()=>resolve(Response.json(window.onlineRows));}):new URL(url,location.href).origin===location.origin?window.beforeOnlineFetch(url,options):Promise.resolve(Response.json({}));localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'online-refresh-owner',token:'fixture'}));document.querySelector('[data-storage=online]').click();`);
  await wait('window.onlineReads===1');assert.equal(await evaluate('document.querySelector("[data-act=refresh-files]").disabled'),true);
+ assert.equal(await evaluate('document.querySelector(".sv-empty-icon").textContent.includes("undefined")'),false);
+ assert.ok(await evaluate('!!document.querySelector(".sv-empty-icon svg")'));
  await evaluate('window.resolveOnline()');await wait('!!document.querySelector("[data-context-target][data-path*=\\"Before%20refresh\\"]") || document.querySelector(".sv-items,.sv-explorer,.sv-window")?.textContent.includes("Before refresh.txt")');
  await wait('!document.querySelector("[data-act=refresh-files]").disabled');
  await evaluate(`window.onlineRows=[{id:'online-refresh-test',name:'After refresh.txt',payload:{content:'Changed online content'},created_at:'2026-10-01',updated_at:'2026-10-02'}];const button=document.querySelector('[data-act=refresh-files]');button.click();button.click();`);
