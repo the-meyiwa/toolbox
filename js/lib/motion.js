@@ -107,7 +107,7 @@ function fillRange(r) {
    lift away first. Only transform and opacity animate, so a long page never re-lays out per frame. */
 function animateDetails(d, summary) {
   summary.addEventListener('click', (e) => {
-    if (reduced() || typeof d.animate !== 'function') return;
+    if (summary.closest('.nt') || reduced() || typeof d.animate !== 'function') return;
     e.preventDefault();
     if (d.classList.contains('mo-animating')) return;
     const parts = [...d.children].filter(n => n !== summary);
@@ -131,6 +131,7 @@ function animateDetails(d, summary) {
 
 function scan(root) {
   if (!root.querySelectorAll) return;
+  if(root.closest?.('.page-ghost,.tool-opening-surface,.tool-opening-label'))return;
   if (root.matches?.(GROUP_SEL)) enhanceGroup(root);
   root.querySelectorAll(GROUP_SEL).forEach(enhanceGroup);
   root.querySelectorAll('input[type="range"]').forEach((r) => { if (!r.dataset.moRange) { r.dataset.moRange = '1'; fillRange(r); } });

@@ -17,6 +17,13 @@ test('legacy Notes calls use the same verified actions as direct callers', async
   const edited = await executeWorkspaceTool('update_note', { note: created.noteId, append: 'Next step' });
   assert.equal(edited.verification.passed, true); assert.match(readNotes()[0].body, /Edited elsewhere\n\nNext step/);
 });
+test('Notebook action records retain reminder and journal fields across verified edits', async()=>{
+  data.clear();
+  const created=await actions.execute('notes.create',{title:'Practice journal',body:'Today’s reflection',kind:'journal',journal:{date:'2026-10-14',mood:'Good'},reminders:[{text:'Practice piano',due:'2026-10-15T09:00',repeat:'daily',flagged:true}]},{requestId:'notebook-fields'});
+  assert.equal(created.success,true,created.message);assert.ok(created.note.reminders[0].id);assert.equal(created.note.journal.autoTitle,false);
+  const edited=await actions.execute('notes.update',{id:created.noteId,journal:{mood:'Great'}},{expectedVersion:created.resource.version});
+  assert.equal(edited.verification.passed,true);assert.equal(edited.note.journal.date,'2026-10-14');assert.equal(edited.note.journal.autoTitle,false);assert.equal(edited.note.reminders[0].text,'Practice piano');
+});
 test('dated Mind actions verify a single live Calendar link across corrections and forgetting', async () => {
   data.clear();
   const remembered = await actions.execute('mind.remember', { name: 'Ada', type: 'Person', content: "Ada's birthday", properties: { birthday: '2000-10-28' } }, { requestId: 'birthday' });

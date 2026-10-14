@@ -11,6 +11,7 @@
    ============================================================ */
 
 import { tempoDelay } from './lib/tempo.js';
+import { arriveMobilePage } from './lib/page-motion.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
@@ -50,6 +51,7 @@ export function initHomeScrollNarrative() {
 
   const play = () => {
     if (home.classList.contains('hidden')) return;
+    if(matchMedia('(max-width: 768px)').matches) { if(!played)arriveMobilePage(home);played=true;return; }
     running.forEach(a => a.cancel());
     running = [];
     if (reduced() || typeof Element.prototype.animate !== 'function') return;

@@ -29,7 +29,7 @@ const row = (group, id, title, hint, go) => ({ key: `${group}:${id}`, group, tit
 
 export async function searchWorkspaceRows(query) {
   if (!query.trim()) return [];
-  const notes = searchNotes(query).map(n => row('Notes', n.id, n.title || 'Untitled note', String(n.body || '').slice(0, 100), () => openSurface('notes', n.title || query, '.nt-search input')));
+  const notes = searchNotes(query).map(n => row('Notebook', n.id, n.title || n.reminders?.find(task=>task.text)?.text || 'Untitled item', String(n.body || n.reminders?.map(task=>task.text).join(' · ') || '').slice(0, 100), () => { location.hash=`#notes?note=${encodeURIComponent(n.id)}`; }));
   const events = searchEvents(query).map(e => row('Calendar', e.id, e.title, `${e.startDate || e.date || ''} · ${e.description || e.location || 'Calendar event'}`, () => openSurface('calendar', e.title, '#cal-search-input')));
   const graph = readMind();
   const mind = [...(graph.rooms || []), ...(graph.entities || [])].filter(e => matches(query, `${e.name} ${e.content || ''} ${e.type || ''}`)).map(e => row('Mind', e.id, e.name, e.type || 'Room', () => openSurface('mind', e.name, '.mind-find input')));
@@ -62,6 +62,6 @@ export async function searchWorkspaceRows(query) {
     const files = await fs.search(query);
     results.push(...files.map(f => row('Files', f.path, f.name, f.path, () => f.isDirectory ? openSurface('saved', f.name, '#sv-search-box') : import('./file-viewer.js').then(m => m.openFileViewer(f)))));
   } catch { /* Other local sources remain available if file storage is unavailable. */ }
-  const sourceTools = { Notes: 'notes', Calendar: 'calendar', Mind: 'mind', Study: 'study', Invoices: 'invoice-generator', 'Music theory': 'music-theory-library', Mail:'mail', Messages:'messaging' };
+  const sourceTools = { Notebook: 'notes', Calendar: 'calendar', Mind: 'mind', Study: 'study', Invoices: 'invoice-generator', 'Music theory': 'music-theory-library', Mail:'mail', Messages:'messaging' };
   return results.filter(hit => !sourceTools[hit.group] || allowed(sourceTools[hit.group])).slice(0, 24);
 }

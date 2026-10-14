@@ -158,7 +158,13 @@ export function createYouTube({ getHost, fetcher = (...a) => fetch(...a) } = {})
 
   async function tracks(item) {
     if (item.kind === 'track') return [item];
-    return (await api('playlist', { id: item.id })).items || [];
+    const items = [], seen = new Set(); let pageToken = '';
+    do {
+      seen.add(pageToken);
+      const page = await api('playlist', { id: item.id, pageToken });
+      items.push(...(page.items || [])); pageToken = page.nextPageToken || '';
+    } while (pageToken && !seen.has(pageToken));
+    return items;
   }
 
   async function setLibrary(item, saved) {

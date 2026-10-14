@@ -137,7 +137,7 @@ export function withoutAssistantWhenSignedOut(items) {
   return out.filter((it, i, a) => !it?.separator || (i > 0 && i < a.length - 1 && !a[i - 1]?.separator));
 }
 
-export function openContextMenu({ x, y, title = '', items = [], className = '', focusFirst = false, label = '', presentation = 'regular' }) {
+export function openContextMenu({ x, y, title = '', items = [], className = '', focusFirst = false, label = '', presentation = 'regular', trigger = 'context' }) {
   // One gesture, one menu. A long press can reach here twice (a tool's own touch timer, then
   // the system's contextmenu event) and a right-click can bubble to two listeners: the second
   // request at the same spot keeps the menu that is already open instead of flickering it.
@@ -146,7 +146,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   lastOpenPoint = { x, y, at: now };
   closeContextMenu();
   // Opened by a held finger: start below it, and stay inert until it lifts.
-  const byTouch = fingerDown || now - lastTouchAt < 900;
+  const byTouch = fingerDown || (trigger !== 'button' && now - lastTouchAt < 900);
   const openedAt = now;
   // The grace runs from the first lift after opening; later taps are deliberate.
   let releasedAt = byTouch && fingerDown ? null : openedAt;
@@ -420,7 +420,7 @@ export function closeContextMenu({ instant = false } = {}) {
 export function openMenuFromButton(button, options) {
   const r = button.getBoundingClientRect();
   button.setAttribute('aria-expanded', 'true');
-  openContextMenu({ ...options, x: r.left, y: r.bottom + 6, focusFirst: true });
+  openContextMenu({ ...options, trigger: 'button', x: r.left, y: r.bottom + 6, focusFirst: true });
   const menu = document.getElementById('toolbox-context-menu');
   if (!menu) return;
   // Right-align when the button sits at the right of its row.

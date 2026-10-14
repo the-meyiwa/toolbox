@@ -2,6 +2,7 @@ import { createActionRuntime, ActionError } from './runtime.js';
 import { getCurrentUser } from '../supabase.js';
 import { BY_ID, canUseTool } from '../../registry/index.js';
 import { readNotes, mutateNotes, noteVersion } from '../notes-store.js';
+import { NOTEBOOK_KINDS, newTask, notebookSearchText, localDate } from '../notebook.js';
 import { readMind, withMindWrite, forgetMindEntity, upsertMindEntity } from '../mind-store.js';
 import { fileInMind } from '../mind-organizer.js';
 import { loadEvents, loadStoredEvents, addEvent, updateEvent, deleteEvent } from '../calendar-store.js';
@@ -27,20 +28,24 @@ function register(name, domain, description, inputSchema, implementation, writes
   actions.register({ name, domain, description, inputSchema, effects: [writes ? `writes:${domain}` : `reads:${domain}`], requires: [`${domain}:${writes ? 'write' : 'read'}`], ...implementation });
 }
 register('notes.list', 'notes', 'Find notes by their title or content. Returns identifiers and versions for edits.', object({ query: text(500) }), {
-  execute: ({ query = '' }) => ({ notes: readNotes().filter(note => !note.trashed && `${note.title || ''} ${note.body || ''}`.toLowerCase().includes(query.toLowerCase())).slice(0, 30).map(note => ({ ...note, version: version(note) })) }),
+  execute: ({ query = '' }) => ({ notes: readNotes().filter(note => !note.trashed && notebookSearchText(note).toLowerCase().includes(query.toLowerCase())).slice(0, 30).map(note => ({ ...note, version: version(note) })) }),
   verify: () => ({ passed: true }),
 });
 register('notes.read', 'notes', 'Read a note and its current version.', object({ id: requiredText(200) }, ['id']), {
   execute: ({ id }) => { const note = getNote(id); if (!note) fail('not_found', 'That note was not found.'); return { ...noteOutput(note), message: `Read “${note.title || 'Untitled'}”.` }; },
   verify: (_input, output) => ({ passed: !!getNote(output.noteId), resource: resource('note', output.note) }),
 });
-const noteFields = { title: text(300), body: text(), folder: text(200), pinned: { type: 'boolean' } };
-register('notes.create', 'notes', 'Create a new note. Never use this to edit an existing note.', object(noteFields, ['title', 'body']), {
+const taskFields = { id: text(200), text: text(1000), completed: {type:'boolean'}, due:text(40), flagged:{type:'boolean'}, priority:{type:'string',enum:['none','low','medium','high']}, repeat:{type:'string',enum:['none','daily','weekly','monthly']} };
+const noteFields = { title: text(300), body: text(), folder: text(200), pinned: { type: 'boolean' }, kind:{type:'string',enum:NOTEBOOK_KINDS}, reminders:{type:'array',maxItems:1000,items:object(taskFields,['text'])}, journal:object({date:text(10),mood:text(40)}) };
+register('notes.create', 'notes', 'Create a Notebook note, checklist, reminder list, reminder or journal. Reminder due uses local ISO date-time. Progress blocks use :::progress with JSON mode auto/manual, value 0-100, display bar/ring/percentage. Never use this to edit an existing item.', object(noteFields, ['title', 'body']), {
   execute: (input, { requestId }) => mutateNotes(notes => {
     const id = `note-action-${requestId}`;
     const existing = notes.find(note => note.id === id);
     if (existing) return noteOutput(existing);
     const now = Date.now(), note = { id, title: input.title, body: input.body, folder: input.folder || 'quick', pinned: input.pinned || false, createdAt: now, updatedAt: now };
+    if(input.kind) note.kind=input.kind;
+    if(input.reminders) note.reminders=input.reminders.map(task=>({...newTask(),...task}));
+    if(input.journal||input.kind==='journal') note.journal={date:localDate(),mood:'',autoTitle:false,...input.journal};
     notes.unshift(note); return noteOutput(note);
   }),
   verify: (_input, output) => ({ passed: same(getNote(output.noteId), output.note), resource: resource('note', output.note) }),
@@ -48,7 +53,7 @@ register('notes.create', 'notes', 'Create a new note. Never use this to edit an 
 }, true);
 register('notes.update', 'notes', 'Edit an existing note by identifier. Read it first and supply its expectedVersion to avoid overwriting newer edits.', object({ id: requiredText(200), ...noteFields }, ['id']), {
   prepare: ({ id }, options) => { if (!options.expectedVersion) fail('invalid_input', 'Read the note first and supply its expectedVersion.'); const note = getNote(id); if (!note) fail('not_found', 'That note was not found.'); return prepared(note); },
-  execute: ({ id, ...patch }, { before }) => mutateNotes(notes => { const note = notes.find(item => item.id === id && !item.trashed); check(note, before); Object.assign(note, patch, { updatedAt: Math.max(Date.now(), (note.updatedAt || 0) + 1) }); return noteOutput(note); }),
+  execute: ({ id, ...patch }, { before }) => mutateNotes(notes => { const note = notes.find(item => item.id === id && !item.trashed); check(note, before); if(patch.reminders) patch.reminders=patch.reminders.map(task=>({...newTask(),...task})); if(patch.journal)patch.journal={...note.journal,...patch.journal}; Object.assign(note, patch, { updatedAt: Math.max(Date.now(), (note.updatedAt || 0) + 1) }); return noteOutput(note); }),
   verify: (_input, output) => ({ passed: same(getNote(output.noteId), output.note), resource: resource('note', output.note) }),
   undo: (before, result) => mutateNotes(notes => { const index = notes.findIndex(note => note.id === result.noteId); check(notes[index], { version: result.resource.version }); notes[index] = { ...before.item, updatedAt: Date.now() }; return { message: 'Restored the previous note.', verification: { passed: same(getNote(result.noteId), notes[index]) } }; }),
 }, true);

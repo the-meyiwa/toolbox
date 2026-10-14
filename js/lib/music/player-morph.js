@@ -1,5 +1,6 @@
 const duration = 420;
 let transition = null;
+let pendingRevision = 0;
 const mobileMotion = () => matchMedia('(max-width: 768px)').matches && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rect = element => element?.getBoundingClientRect();
 const inset = box => `inset(${Math.max(0,box.top)}px ${Math.max(0,innerWidth-box.right)}px ${Math.max(0,innerHeight-box.bottom)}px ${Math.max(0,box.left)}px round 20px)`;
@@ -7,11 +8,15 @@ const inset = box => `inset(${Math.max(0,box.top)}px ${Math.max(0,innerWidth-box
 /** Shared surface/content transition, with a geometry-based fallback for older browsers. */
 export function morphPlayer(change, { closing = false } = {}) {
   if (!mobileMotion()) { change(); return; }
+  if(transition){
+    const current=transition,revision=++pendingRevision;
+    current.finished.catch(()=>{}).then(()=>{ if(transition===current)transition=null;if(revision===pendingRevision)morphPlayer(change,{closing}); });
+    return;
+  }
   const mini = document.querySelector('.music-dock-bar:not([hidden])');
   const box = rect(mini);
   if (!box?.width) { change(); return; }
   if (typeof document.startViewTransition === 'function') {
-    transition?.skipTransition();
     let changed = false;
     const update = () => { if (!changed) { changed = true; change(); } };
     try {
@@ -19,7 +24,7 @@ export function morphPlayer(change, { closing = false } = {}) {
       transition = document.startViewTransition(update);
       const current=transition;
       transition.ready.catch(() => {});
-      transition.finished.catch(() => {}).finally(()=>{if(transition===current)delete document.documentElement.dataset.musicPlayerMorph;});
+      transition.finished.catch(() => {}).finally(()=>{if(transition===current){transition=null;delete document.documentElement.dataset.musicPlayerMorph;}});
     } catch { update(); }
     return;
   }
@@ -40,8 +45,10 @@ export function morphPlayer(change, { closing = false } = {}) {
     const to = { transformOrigin: '0 0', transform: 'none' };
     animations.push(element.animate(closing ? [to, from] : [from, to], { duration, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' }));
   }
-  Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+  const current=transition={finished:Promise.allSettled(animations.map(animation => animation.finished))};
+  current.finished.then(() => {
     animations.forEach(animation => animation.cancel());
+    if(transition===current)transition=null;
     if (closing) change();
   });
 }

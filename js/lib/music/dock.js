@@ -1,4 +1,4 @@
-import { readArtworkColors, paletteText } from './artwork-colors.js';
+import { readArtworkColors, paletteText, conicArtworkColor } from './artwork-colors.js';
 /* The mini player: what is playing, wherever the person is in Toolbox.
    It also holds YouTube's embedded player, which must stay visible while
    it plays, so it lives here rather than inside the Music tool. */
@@ -303,31 +303,31 @@ export function mountMusicDock(service) {
   // YouTube's video sits in Music's own frame for it ([data-music-video-slot]), laid over it
   // here so the player is never reloaded.
   let raf = 0, lastRect = '';
-  const findSlot = () => document.querySelector('[data-full-video]:not([hidden])') || [...document.querySelectorAll('[data-music-video-slot]')].find((el) => el.offsetWidth > 0 && el.offsetHeight > 0) || null;
+  const findSlot = () => document.querySelector('[data-full-video]:not([hidden])');
   let observedSlot=null,observedScroller=null,followUntil=0;
   const slotResize=new ResizeObserver(()=>watch());
   const follow = () => {
     raf = 0;
     if(document.hidden)return;
-    const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() && inMusic() ? findSlot() : null;
+    const slot = !dock.hidden && dock.dataset.provider === 'youtube' && videoOn() ? findSlot() : null;
+    dock.classList.toggle('is-audio-only', dock.dataset.provider === 'youtube' && !slot);
     if(slot!==observedSlot){
       if(observedSlot)slotResize.unobserve(observedSlot);
       if(observedScroller)slotResize.unobserve(observedScroller);
-      observedSlot=slot;observedScroller=slot?.closest('.mu-side,.mu-main')||null;
+      observedSlot=slot;observedScroller=slot?.closest('.music-full-player')||null;
       if(slot)slotResize.observe(slot);
       if(observedScroller)slotResize.observe(observedScroller);
     }
     const slotted = !!slot && !document.fullscreenElement && !dock.classList.contains('is-expanded');
     dock.classList.toggle('is-slotted', slotted);
     place();
-    // Not slotted inside Music: only YouTube stays (its video must remain visible), and only until Music offers a place.
-    dock.classList.toggle('is-away', inMusic() && !slotted && (dock.dataset.provider !== 'youtube' || !videoOn()));
+    // The provider stays mounted for audio; its visual surface belongs to the full player.
+    dock.classList.toggle('is-away', inMusic() && !slotted);
     if (slotted) {
       const r = slot.getBoundingClientRect();
-      const scroller = slot.closest('.mu-side, .mu-main');
+      const scroller = slot.closest('.music-full-player');
       const sr = scroller && getComputedStyle(scroller).overflowY !== 'visible' ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
-      const header = slot.closest('.mu-pop') ? 0 : document.getElementById('app-header')?.getBoundingClientRect().bottom || 0;
-      const top = Math.max(sr.top, header), bottom = Math.min(sr.bottom, innerHeight);
+      const top = Math.max(sr.top, 0), bottom = Math.min(sr.bottom, innerHeight);
       const key = `${r.left}|${r.top}|${r.width}|${r.height}|${top}|${bottom}`;
       if (key !== lastRect) {
         lastRect = key;
@@ -387,7 +387,7 @@ export function mountMusicDock(service) {
 
   // Video off: the song plays on and the bar is all that shows (the player stays loaded, out of sight).
   const paintVideo = () => {
-    const off = dock.dataset.provider === 'youtube' && !videoOn();
+    const off = dock.dataset.provider === 'youtube' && !(videoOn() && findSlot());
     dock.classList.toggle('is-audio-only', off);
     const b = bar.querySelector('[data-act="video"]');
     b.innerHTML = icon(off ? 'videoOff' : 'video');
@@ -399,35 +399,35 @@ export function mountMusicDock(service) {
 
   window.addEventListener('toolbox:themechange', () => { const url = artwork; artwork = null; void paintArtwork(url); });
   let last = null, artwork = null, artworkRevision = 0, artworkColors = [[128,128,128]];
-  let titleShade = null, shadeCandidate = null, shadeSince = 0;
+  let titleShade = null;
   // Sample the rotating conic field at the title. Unplayed glyphs retain the
   // theme's text color; played glyphs follow the moving artwork's luminance.
   const shadeTitle = () => {
     if (bar.hidden || document.hidden) return;
     if (!last?.duration) { bar.querySelector('[data-title]').style.setProperty('--music-title-fill', '0%'); return; }
-    const title = bar.querySelector('[data-title]'), r = bar.getBoundingClientRect(), t = title.getBoundingClientRect();
-    const fill = Math.max(0, Math.min(1, last.position / last.duration)) * r.width;
-    title.style.setProperty('--music-title-fill', `${Math.max(0,Math.min(100,(r.left + fill - t.left) / Math.max(1,t.width) * 100))}%`);
-    const time = bar.querySelector('.music-dock-progress b').getAnimations()[0]?.currentTime || 0;
-    const phase = (time % 12000) / 12000, wobble = 1 - Math.abs(phase * 2 - 1);
-    const x = Math.min(t.left + t.width / 2 - r.left, fill) - fill / 2 - 21 * wobble;
-    const y = t.top + t.height / 2 - r.top - r.height / 2 + 12.6 * wobble;
-    const angle = ((Math.atan2(x, -y) / (2*Math.PI) - phase - 20/360) % 1 + 1) % 1 * 6;
-    const stops = [0,1,2,0,2,1,0], left = artworkColors[stops[Math.floor(angle)] % artworkColors.length], right = artworkColors[stops[Math.floor(angle)+1] % artworkColors.length];
+    const title = bar.querySelector('[data-title]'), t = title.getBoundingClientRect();
+    const progress = bar.querySelector('[data-progress]').getBoundingClientRect();
+    title.style.setProperty('--music-title-fill', `${Math.max(0,Math.min(100,(progress.right - t.left) / Math.max(1,t.width) * 100))}%`);
+    const range = document.createRange?.(); range?.selectNodeContents(title);
+    const glyphs = range?.getBoundingClientRect?.() || t, right = Math.min(glyphs.right, t.right, progress.right);
+    if (right <= glyphs.left) return;
+    const field = bar.querySelector('.music-dock-progress b'), center = field.getBoundingClientRect();
+    const transform = getComputedStyle(field).transform;
+    const matrix = typeof DOMMatrixReadOnly === 'function' ? new DOMMatrixReadOnly(transform === 'none' ? undefined : transform) : { a: 1, b: 0 };
+    const color = conicArtworkColor(artworkColors, (glyphs.left + right) / 2 - (center.left + center.right) / 2, (glyphs.top + glyphs.bottom) / 2 - (center.top + center.bottom) / 2, Math.atan2(matrix.b, matrix.a));
     const surface = getComputedStyle(bar).backgroundColor.match(/[\d.]+/g)?.slice(0,3).map(Number) || [128,128,128];
-    const rgb = left.map((v,i) => (v + (right[i]-v)*(angle % 1))*.9 + surface[i]*.1);
+    const rgb = color.map((value,i) => value*.9 + surface[i]*.1);
     const shade = paletteText([rgb]).color;
-    if (shade === titleShade) { shadeCandidate = null; return; }
-    // Ignore brief threshold crossings while the artwork moves. CSS eases the
-    // accepted shade instead of switching the gradient's ink in one frame.
-    if (titleShade != null && last.playing) {
-      if (shadeCandidate !== shade) { shadeCandidate = shade; shadeSince = performance.now(); return; }
-      if (performance.now() - shadeSince < 1800) return;
-    }
-    titleShade = shade; shadeCandidate = null;
+    if (shade === titleShade) return;
+    // CSS owns the slow fade. An additional delay made the ink trail the
+    // moving field and turn dark just as its background became dark.
+    titleShade = shade;
     title.style.setProperty('--music-played-text', shade);
   };
   let shadeTimer = 0;
+  // A paused seek still animates the fill. Sample its final geometry once it
+  // settles instead of leaving the old ink until playback resumes.
+  bar.addEventListener('transitionend',event=>{if(event.propertyName==='width')shadeTitle();});
   const paintArtwork = async url => {
     if (url === artwork) return; artwork = url; const revision = ++artworkRevision;
     const colors = await readArtworkColors(url); if (revision !== artworkRevision) return;
@@ -489,7 +489,7 @@ export function mountMusicDock(service) {
           { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
           { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
           ...(last?.provider==='spotify'?[{label:'Playback device…',action:async()=>{try{const {tbChoose}=await import('../dialog.js');const devices=await service.playbackDevices();const chosen=await tbChoose('Choose where Spotify plays.',{title:'Playback device',choices:[{id:'browser',label:'This browser'},...devices.filter(d=>!d.is_restricted).map(d=>({id:d.id,label:d.name}))]});if(chosen){await service.setPlaybackDevice(chosen==='browser'?null:chosen);if(last?.item)await service.play(last.item);}}catch(error){showToast(error.message,'error');}}}]:[]),
-          ...(last?.provider === 'youtube' ? [{ label: videoOn() ? 'Hide video' : 'Show video', action: () => bar.querySelector('[data-act="video"]').click() }] : []),
+          ...(last?.provider === 'youtube' ? [{ label: 'Watch video in full player', action: async () => { setVideoOn(true); (await import('./full-player.js')).openFullPlayer(service); } }] : []),
           ...(!wide() && innerWidth<=560 && bar.classList.contains('is-header-player') ? [
             ...(document.getElementById('header-search-btn')?[{label:'Search Toolbox',action:headerAction('header-search-btn')}]:[]),
             ...(document.getElementById('header-notif-btn')?[{label:'Notifications',action:headerAction('header-notif-btn')}]:[]),

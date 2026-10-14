@@ -45,8 +45,10 @@ export function getResolvedTheme(pref = getStoredTheme()) {
 function paint(mode) {
   const root = document.documentElement;
   root.setAttribute('data-theme', mode);
+  root.style.colorScheme = mode;
   const meta = document.getElementById('meta-theme-color');
   if (meta) meta.setAttribute('content', mode === 'dark' ? '#0a0a0a' : '#f7f7f6');
+  document.getElementById('meta-status-bar-style')?.setAttribute('content', mode === 'dark' ? 'black' : 'default');
   const toggle = document.getElementById('theme-toggle');
   if (toggle) toggle.setAttribute('aria-label', mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode');
 }

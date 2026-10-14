@@ -1,15 +1,17 @@
-// Canonical Notes persistence, shared by the editor and action adapters.
+import { notebookSearchText } from './notebook.js';
+// Canonical Notebook persistence, shared by the editor and action adapters.
 export const NOTES_KEY = 'toolbox_notes_v1';
 export function readNotes({ nullable = false } = {}) {
   const raw = localStorage.getItem(NOTES_KEY);
   if (raw === null) return nullable ? null : [];
-  const value = JSON.parse(raw);
-  if (!Array.isArray(value)) throw new Error('Notes could not be read. Nothing was changed.');
+  let value;
+  try { value=JSON.parse(raw); } catch { throw new Error('Your Notebook could not be read. Nothing was changed.'); }
+  if (!Array.isArray(value)) throw new Error('Your Notebook could not be read. Nothing was changed.');
   return value.filter(note => note && typeof note === 'object' && note.id != null);
 }
 export function searchNotes(query) {
   const words = query.toLowerCase().trim().split(/\s+/);
-  try { return readNotes().filter(note => !note.trashed && words.every(word => `${note.title || ''} ${note.body || ''} ${(note.tags || []).join(' ')}`.toLowerCase().includes(word))); }
+  try { return readNotes().filter(note => !note.trashed && words.every(word => notebookSearchText(note).toLowerCase().includes(word))); }
   catch { return []; }
 }
 export function writeNotes(notes, { notify = true } = {}) {

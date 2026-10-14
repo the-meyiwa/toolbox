@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notebook preview</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/notes.css"><style>html,body{margin:0;height:100%;overflow:hidden}#notebook-preview{height:100dvh;display:flex;flex-direction:column;padding:0!important}</style></head><body><main id="notebook-preview"></main><script type="module">
+import notebook from '/js/tools/notes.js';
+import {readNotes} from '/js/lib/notes-store.js';
+import {loadReminders,fireDue} from '/js/lib/reminders.js';
+const store=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:key=>store.get(key)??null,setItem:(key,value)=>store.set(key,String(value)),removeItem:key=>store.delete(key)}});
+document.documentElement.dataset.theme=new URLSearchParams(location.search).get('theme')||'dark';
+notebook.render(document.querySelector('main'));window.notebookFixture={notebook,readNotes,loadReminders,fireDue,store};
+</script></body></html>

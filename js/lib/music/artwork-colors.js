@@ -10,8 +10,13 @@ export function artworkPalette(pixels) {
   return colors.length ? colors : [[128,128,128]];
 }
 function luminance(rgb) { return rgb.map(c => { const v = c / 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }).reduce((sum,v,i) => sum + v * [.2126,.7152,.0722][i],0); }
+export function conicArtworkColor(colors, x, y, rotation = 0) {
+  const angle = ((Math.atan2(x, -y) / (2 * Math.PI) - rotation / (2 * Math.PI) - 20 / 360) % 1 + 1) % 1 * 6;
+  const stops = [0,1,2,0,2,1,0], left = colors[stops[Math.floor(angle)] % colors.length], right = colors[stops[Math.floor(angle) + 1] % colors.length];
+  return left.map((value, i) => value + (right[i] - value) * (angle % 1));
+}
 export function paletteText(colors) {
-  const values = colors.map(luminance); const black = Math.min(...values.map(l => (l + .05) / .05)); const white = Math.min(...values.map(l => 1.05 / (l + .05)));
+  const values = colors.map(luminance), dark = luminance([17,17,17]); const black = Math.min(...values.map(l => (Math.max(l,dark) + .05) / (Math.min(l,dark) + .05))); const white = Math.min(...values.map(l => 1.05 / (l + .05)));
   return { color: black >= white ? '#111' : '#fff', glass: Math.max(black,white) < 4.5 };
 }
 const cache = new Map();

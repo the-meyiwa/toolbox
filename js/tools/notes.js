@@ -3,6 +3,8 @@ import { installNoteBlocks } from '../lib/notes-blocks.js';
 import { readNotes, writeNotes, noteVersion } from '../lib/notes-store.js';
 import { actions } from '../lib/actions/workspace.js';
 import { getCurrentUser } from '../lib/supabase.js';
+import { kindOf, kindLabel, localDate, journalTitle, newTask, parseProgress, progressLine, itemProgress, matchesNotebookView, notebookSearchText, notebookExportBody } from '../lib/notebook.js';
+import { installNotebookElements, progressElement, progressHtml } from '../lib/notebook-elements.js';
 /* ============================================================
    TOOLBOX — Notes
 
@@ -23,7 +25,7 @@ import { getCurrentUser } from '../lib/supabase.js';
    Preferences → Tools → Notes. This file never renders settings.
    ============================================================ */
 
-import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
+import { openContextMenu, closeContextMenu, openMenuFromButton } from '../lib/context-menu.js';
 import { tbConfirm, tbPrompt } from '../lib/dialog.js';
 import { getToolSettings, onToolSettings, setToolSetting } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
@@ -134,6 +136,8 @@ function mdToHtml(md) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    const progress = parseProgress(line);
+    if (progress) { root.append(progressElement(progress)); stack=[]; quote=null; continue; }
     const toggle = line.match(/^:::toggle\s*(.*)$/);
     if (toggle) {
       const contents = []; while (++i < lines.length && lines[i] !== ':::') contents.push(lines[i]);
@@ -296,7 +300,9 @@ function blockLines(el, out, opt) {
     const t = c.tagName;
     if (!BLOCK_TAGS.test(t)) { run.push(c); continue; }
     flush();
-    if (/^H[1-6]$/.test(t)) {
+    if (c.dataset.notebookProgress) {
+      out.push(progressLine(JSON.parse(c.dataset.notebookProgress)));
+    } else if (/^H[1-6]$/.test(t)) {
       out.push('#'.repeat(Math.min(+t[1], 3)) + ' ' + inlineMd(c.childNodes, opt).replace(/\s*\n\s*/g, ' ').trim());
     } else if (t === 'UL' || t === 'OL') {
       listLines(c, 0, out, opt);
@@ -332,7 +338,7 @@ function htmlToMd(root, opt = {}) {
 
 /* Markdown → one-line plain text for previews, search and .txt */
 function mdToPlain(md, { keepLines = false } = {}) {
-  const lines = String(md || '').split('\n').filter((l) => !/^\s*(?:```|:::\s*$)/.test(l)).map((l) => l
+  const lines = String(md || '').split('\n').filter((l) => !/^\s*(?:```|:::\s*$)/.test(l) && !parseProgress(l)).map((l) => l
     .replace(/^:::toggle\s*/, '')
     .replace(/^\s*#{1,6}\s+/, '')
     .replace(/^\s*>\s?/, '')
@@ -348,40 +354,12 @@ function mdToPlain(md, { keepLines = false } = {}) {
 
 /* ---------------- storage ---------------- */
 function readRaw() {
-  try {
-    return readNotes({ nullable: true });
-  } catch { return []; }
+  return readNotes({ nullable: true });
 }
 
 export { searchNotes } from '../lib/notes-store.js';
 function writeRaw(arr) {
   try { return writeNotes(arr, { notify: false }); } catch { return false; }
-}
-
-function welcomeNotes() {
-  const now = Date.now();
-  return [{
-    id: 'welcome-note',
-    title: 'Welcome to Notes',
-    body: [
-      'Everything you write here is saved on this device as you type.',
-      '',
-      '## Try it',
-      '- [x] Open this note',
-      '- [ ] Type `# ` at the start of a line for a heading',
-      '- [ ] Type `[] ` for a checklist, `- ` for a bullet, `> ` for a quote',
-      '- [ ] Select text and press **Ctrl B**, *Ctrl I* or <u>Ctrl U</u>',
-      '',
-      '> Tag a note by writing a word like #ideas anywhere in it.',
-      '',
-      'Folders, pinned notes, tags and the Trash are in the sidebar.',
-    ].join('\n'),
-    folder: 'quick',
-    pinned: true,
-    tags: ['welcome'],
-    createdAt: now,
-    updatedAt: now,
-  }];
 }
 
 function readFolders() {
@@ -418,21 +396,15 @@ function tagsOf(n) {
 }
 const createdOf = (n) => Number(n.createdAt) || Number(n.updatedAt) || 0;
 const editedOf = (n) => Number(n.updatedAt) || 0;
+const hasContent = n => String(n.title||'').trim() || String(n.body||'').trim() || (n.reminders||[]).some(task=>task.text?.trim()||task.due);
 
 function titleOf(n) {
   const t = String(n.title || '').trim();
   if (t) return t;
-  const first = mdToPlain(String(n.body || '').split('\n').find((l) => l.trim()) || '');
+  const reminderTitle = (n.reminders || []).find(task=>task.text?.trim())?.text;
+  if (['reminder','reminder-list'].includes(kindOf(n)) && reminderTitle) return reminderTitle.slice(0,80);
+  const first = mdToPlain(String(n.body || '').split('\n').find((l) => l.trim() && !parseProgress(l)) || '');
   return first.slice(0, 80);
-}
-
-function checklistStats(body) {
-  let done = 0, total = 0;
-  String(body || '').split('\n').forEach((l) => {
-    const m = l.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)?\[([ xX])\]/);
-    if (m) { total++; if (/x/i.test(m[1])) done++; }
-  });
-  return { done, total };
 }
 
 /* ---------------- dates ---------------- */
@@ -513,7 +485,7 @@ export default {
     let prefs = getToolSettings('notes');
 
     let notes = readRaw();
-    if (notes === null) { notes = welcomeNotes(); writeRaw(notes); }
+    if (notes === null) { notes = []; writeRaw(notes); }
     let folders = readFolders();
 
     const st = {
@@ -592,7 +564,7 @@ export default {
         </aside>
         <div class="nt-scrim" data-act="close-side"></div>
 
-        <section class="nt-list" aria-label="Notes">
+        <section class="nt-list" aria-label="Notebook items">
           <header class="nt-list-head">
             <div class="nt-list-bar">
               <button type="button" class="nt-ib nt-open-side" data-act="open-side" title="Folders" aria-label="Show folders">${ICON.sidebar}</button>
@@ -603,7 +575,7 @@ export default {
               </div>
               <button type="button" class="nt-ib" data-act="sort" title="Sort" aria-label="Sort notes">${ICON.sort}</button>
               <button type="button" class="nt-ib" data-act="empty-trash" title="Empty Trash" aria-label="Empty Trash" hidden>${ICON.trash}</button>
-              <button type="button" class="nt-ib nt-ib-ink" data-act="new" title="New note (${mod}${alt}N)" aria-label="New note">${ICON.compose}</button>
+              <button type="button" class="nt-btn nt-btn-ink nt-new" data-act="new" title="New…" aria-label="New…">${ICON.compose}<span>New…</span></button>
             </div>
             <label class="nt-search">
               ${ICON.search}
@@ -611,12 +583,12 @@ export default {
               <kbd aria-hidden="true">/</kbd>
             </label>
           </header>
-          <div class="nt-list-scroll" data-el="items" role="listbox" aria-label="Notes"></div>
+          <div class="nt-list-scroll" data-el="items" role="listbox" aria-label="Notebook items"></div>
         </section>
 
         <section class="nt-editor" aria-label="Editor">
           <header class="nt-ed-top">
-            <button type="button" class="nt-backlink nt-to-list" data-act="to-list">${ICON.back}<span data-el="back-label">Notes</span></button>
+            <button type="button" class="nt-backlink nt-to-list" data-act="to-list">${ICON.back}<span data-el="back-label">Notebook</span></button>
             <button type="button" class="nt-chip" data-act="move" title="Move to folder">${ICON.folder}<span data-el="folder-name"></span></button>
             <span class="nt-saved" data-el="saved" aria-live="polite"></span>
             <span class="nt-grow"></span>
@@ -638,6 +610,7 @@ export default {
               ${fmtBtn('ul', ICON.ul, 'Bulleted list', `${mod}${shift}8`)}
               ${fmtBtn('ol', ICON.ol, 'Numbered list', `${mod}${shift}7`)}
               ${fmtBtn('check', ICON.checklist, 'Checklist', `${mod}${shift}L`)}
+              <button type="button" class="nt-fb" data-act="insert" title="Insert element" aria-label="Insert element">${ICON.plus}</button>
               <span class="nt-fsep"></span>
               ${fmtBtn('quote', ICON.quote, 'Quote', `${mod}${shift}.`)}
               ${fmtBtn('pre', ICON.code, 'Code block', `${mod}${alt}C`)}
@@ -656,6 +629,7 @@ export default {
               <textarea class="nt-title" data-el="title" rows="1" aria-label="Title"></textarea>
               <div class="nt-meta" data-el="meta"></div>
               <div class="nt-tags" data-el="tags-row"></div>
+              <div data-el="notebook-fields"></div>
               <div class="nt-body" data-el="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note"></div>
             </article>
           </div>
@@ -678,6 +652,11 @@ export default {
       emptyTrashBtn: root.querySelector('[data-act="empty-trash"]'),
       sortBtn: root.querySelector('[data-act="sort"]'),
     };
+    const notebookFields = installNotebookElements({ host: $('notebook-fields'), body: el.body,
+      currentNote: () => ({ ...getNote(st.activeId), body: htmlToMd(el.body) }), changed: markDirty, flush: saveNow,
+      insertText: text => { if (getNote(st.activeId)?.trashed) return; const p=document.createElement('p'); p.textContent=text; el.body.append(p); focusEnd(); markDirty(); },
+    });
+    cleanups.push(()=>notebookFields.dispose());
 
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); document.execCommand('styleWithCSS', false, false); } catch { /* old engines */ }
 
@@ -731,7 +710,9 @@ export default {
     /* ---------- views ---------- */
     const viewKey = (v) => v.type === 'folder' ? `f:${v.id}` : v.type === 'tag' ? `t:${v.tag}` : v.type;
     function viewName(v = st.view) {
-      if (v.type === 'all') return 'All notes';
+      if (v.type === 'all') return 'Notebook';
+      const names = { journal:'Journal', checklists:'Checklists', reminders:'Reminders', today:'Today', scheduled:'Scheduled', flagged:'Flagged', completed:'Completed' };
+      if (names[v.type]) return names[v.type];
       if (v.type === 'pinned') return 'Pinned';
       if (v.type === 'trash') return 'Trash';
       if (v.type === 'folder') return folderName(v.id);
@@ -742,7 +723,7 @@ export default {
 
     function matchesQuery(n, q) {
       if (!q) return true;
-      const hay = `${titleOf(n)}\n${n.body || ''}\n${tagsOf(n).map((t) => '#' + t).join(' ')}\n${folderName(folderIdOf(n))}`.toLowerCase();
+      const hay = `${titleOf(n)}\n${notebookSearchText(n)}\n${tagsOf(n).map((t) => '#' + t).join(' ')}\n${folderName(folderIdOf(n))}`.toLowerCase();
       return q.split(/\s+/).every((w) => hay.includes(w));
     }
 
@@ -753,7 +734,9 @@ export default {
       if (v.type === 'pinned') arr = arr.filter((n) => n.pinned);
       else if (v.type === 'folder') arr = arr.filter((n) => folderIdOf(n) === v.id);
       else if (v.type === 'tag') arr = arr.filter((n) => tagsOf(n).includes(v.tag));
+      else arr = arr.filter(n => matchesNotebookView(n,v.type));
       arr = arr.filter((n) => matchesQuery(n, q));
+      if (v.type === 'journal') return arr.sort((a,b)=>(b.journal?.date||localDate(new Date(createdOf(b)))).localeCompare(a.journal?.date||localDate(new Date(createdOf(a)))) || editedOf(b)-editedOf(a));
       const sort = v.type === 'trash' ? 'trashed' : prefs.sort || 'edited';
       const cmp = {
         edited: (a, b) => editedOf(b) - editedOf(a),
@@ -773,7 +756,7 @@ export default {
       if (pinned.length) out.push({ label: 'Pinned', items: pinned });
       const sort = prefs.sort || 'edited';
       if (prefs.groupByDate !== false && sort !== 'title' && !st.query) {
-        const key = sort === 'created' ? createdOf : editedOf;
+        const key = v.type==='journal' ? n=>new Date(`${n.journal?.date||localDate(new Date(createdOf(n)))}T12:00:00`).getTime() : sort === 'created' ? createdOf : editedOf;
         rest.forEach((n) => {
           const label = dateBucket(key(n));
           const g = out[out.length - 1];
@@ -797,8 +780,9 @@ export default {
 
     function renderSidebar() {
       const lv = live();
-      el.lib.innerHTML = navItem('all', ICON.notes, 'All notes', lv.length, { drop: true })
-        + navItem('pinned', ICON.pin, 'Pinned', lv.filter((n) => n.pinned).length, { drop: true });
+      el.lib.innerHTML = navItem('all', ICON.notes, 'Notebook', lv.length, { drop: true })
+        + navItem('pinned', ICON.pin, 'Pinned', lv.filter((n) => n.pinned).length, { drop: true })
+        + [['checklists','Checklists',ICON.checklist],['reminders','Reminders',ICON.checklist],['today','Today',ICON.check],['scheduled','Scheduled',ICON.notes],['flagged','Flagged',ICON.pin],['completed','Completed',ICON.check],['journal','Journal',ICON.compose]].map(([key,label,icon])=>navItem(key,icon,label,lv.filter(n=>matchesNotebookView(n,key)).length)).join('');
       el.folders.innerHTML = folders.map((f) => navItem(`f:${f.id}`, ICON.folder, f.name, lv.filter((n) => folderIdOf(n) === f.id).length, { more: true, drop: true })).join('');
       const tagCounts = new Map();
       lv.forEach((n) => tagsOf(n).forEach((t) => tagCounts.set(t, (tagCounts.get(t) || 0) + 1)));
@@ -841,15 +825,19 @@ export default {
       const active = n.id === st.activeId;
       const date = st.view.type === 'trash' ? Number(n.trashedAt) || editedOf(n) : (prefs.sort === 'created' ? createdOf(n) : editedOf(n));
       const title = titleOf(n);
-      const snip = snippet(n, q);
-      const cl = checklistStats(n.body);
+      const snip = snippet(n, q) || esc((n.reminders||[]).filter(task=>task.text).map(task=>task.text).join(' · ').slice(0,220));
+      const progress = itemProgress(n);
       const meta = [];
+      if (kindOf(n)!=='note') meta.push(`<span>${esc(kindLabel(n))}</span>`);
+      const due = (n.reminders||[]).filter(task=>!task.completed&&task.due).sort((a,b)=>a.due.localeCompare(b.due))[0];
+      if (due) meta.push(`<time>${esc(new Date(due.due).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</time>`);
+      if (n.journal?.mood) meta.push(`<span>${esc(n.journal.mood)}</span>`);
       if (st.view.type !== 'folder') meta.push(`<span class="nt-item-folder">${ICON.folder}${esc(folderName(folderIdOf(n)))}</span>`);
-      if (cl.total) meta.push(`<span class="nt-item-check${cl.done === cl.total ? ' is-done' : ''}">${ICON.checklist}${cl.done}/${cl.total}</span>`);
       const tags = tagsOf(n).slice(0, 2);
       if (tags.length && st.view.type !== 'tag') meta.push(`<span class="nt-item-tags">${tags.map((t) => '#' + esc(t)).join(' ')}</span>`);
       return `<button type="button" class="nt-item${active ? ' is-active' : ''}" data-id="${esc(n.id)}" role="option" aria-selected="${active}" draggable="true" tabindex="${active ? 0 : -1}">
-        <span class="nt-item-top"><span class="nt-item-title${title ? '' : ' is-untitled'}">${title ? hl(title, q) : 'New note'}</span>${n.pinned && st.view.type !== 'trash' ? `<span class="nt-item-pin" title="Pinned">${ICON.pinFill}</span>` : ''}</span>
+        <span class="nt-item-top"><span class="nt-item-title${title ? '' : ' is-untitled'}">${title ? hl(title, q) : esc(kindLabel(n))}</span>${n.pinned && st.view.type !== 'trash' ? `<span class="nt-item-pin" title="Pinned">${ICON.pinFill}</span>` : ''}</span>
+        ${progressHtml(progress)}
         <span class="nt-item-sub"><time>${esc(relDate(date))}</time><span class="nt-item-snip">${snip || '<span class="nt-dim">No additional text</span>'}</span></span>
         ${meta.length ? `<span class="nt-item-meta">${meta.join('')}</span>` : ''}
       </button>`;
@@ -859,12 +847,12 @@ export default {
       const q = st.query.trim();
       const S = {
         search: [ICON.searchOff, 'No results', `Nothing matches “${esc(q)}”${st.view.type !== 'all' ? ` in ${esc(viewName())}` : ''}.`, st.view.type !== 'all' ? '<button type="button" class="nt-btn" data-act="search-all">Search all notes</button>' : ''],
-        all: [ICON.notes, 'No notes yet', 'Capture a thought, a list or a plan. Everything stays on this device.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New note</button>`],
+        all: [ICON.notes, 'No notes yet', 'Capture a thought, a list or a plan. Everything stays on this device.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
         pinned: [ICON.pin, 'Nothing pinned', 'Pin the notes you come back to and they stay at the top.', ''],
-        folder: [ICON.folder, 'This folder is empty', 'Create a note here, or drag notes onto the folder.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New note</button>`],
+        folder: [ICON.folder, 'This folder is empty', 'Create a note here, or drag notes onto the folder.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
         tag: [ICON.hash, 'No notes with this tag', 'Write the tag anywhere in a note to add it.', ''],
         trash: [ICON.trash, 'Trash is empty', `Deleted notes stay here for ${TRASH_DAYS} days, then disappear for good.`, ''],
-      }[kind];
+      }[kind] || [ICON.notes, `No ${viewName().toLowerCase()} items`, 'Create an item using New….', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`];
       return `<div class="nt-empty"><span class="nt-empty-ic">${S[0]}</span><strong>${S[1]}</strong><p>${S[2]}</p>${S[3]}</div>`;
     }
 
@@ -872,7 +860,7 @@ export default {
       const arr = visible();
       const q = st.query.trim();
       el.listTitle.textContent = viewName();
-      el.listCount.textContent = q ? `${arr.length} result${arr.length === 1 ? '' : 's'}` : `${arr.length} note${arr.length === 1 ? '' : 's'}`;
+      el.listCount.textContent = q ? `${arr.length} result${arr.length === 1 ? '' : 's'}` : `${arr.length} item${arr.length === 1 ? '' : 's'}`;
       el.emptyTrashBtn.hidden = !(st.view.type === 'trash' && arr.length);
       el.sortBtn.hidden = st.view.type === 'trash';
       root.dataset.view = st.view.type;
@@ -951,8 +939,9 @@ export default {
       const n = getNote(st.activeId);
       root.classList.toggle('has-note', !!n);
       if (!n) {
+        notebookFields.render(null);
         el.title.value = ''; el.body.innerHTML = '';
-        el.edEmpty.innerHTML = `<div class="nt-empty"><span class="nt-empty-ic">${ICON.notes}</span><strong>No note selected</strong><p>Pick a note from the list, or start a new one.</p><button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New note</button><span class="nt-empty-keys">${mod}${alt}N</span></div>`;
+        el.edEmpty.innerHTML = `<div class="nt-empty"><span class="nt-empty-ic">${ICON.notes}</span><strong>No note selected</strong><p>Pick a note from the list, or start a new one.</p><button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button><span class="nt-empty-keys">${mod}${alt}N</span></div>`;
         return;
       }
       const top = el.scroll.scrollTop;
@@ -960,6 +949,8 @@ export default {
       el.title.value = n.title || '';
       el.title.readOnly = ro;
       el.body.innerHTML = mdToHtml(n.body || '');
+      notebookFields.render(n);
+      el.body.querySelectorAll('[data-notebook-progress] :is(input,select)').forEach(input=>input.disabled=ro);
       el.body.querySelectorAll('a').forEach((a) => { a.title = `${a.getAttribute('href')} — ${mod}click to open`; });
       ensureBody();
       el.body.contentEditable = ro ? 'false' : 'true';
@@ -998,18 +989,26 @@ export default {
       const id = st.activeId;
       const n = getNote(id);
       if (!n || n.trashed) return;
-      const title = el.title.value.replace(/\s*\n\s*/g, ' ');
+      let title = el.title.value.replace(/\s*\n\s*/g, ' ');
       const body = htmlToMd(el.body);
-      if ((n.title || '') === title && (n.body || '') === body) { setSaved('saved'); return; }
+      const notebookPatch = notebookFields.read();
+      if(kindOf(n)==='journal'&&notebookPatch.journal){
+        if(title !== n.title) notebookPatch.journal.autoTitle=false;
+        else if(n.journal?.autoTitle!==false&&notebookPatch.journal.date!==n.journal?.date) { title=journalTitle(notebookPatch.journal.date);el.title.value=title;autosizeTitle(); }
+      }
+      if ((n.title || '') === title && (n.body || '') === body && Object.entries(notebookPatch).every(([key,value])=>JSON.stringify(n[key])===JSON.stringify(value))) { setSaved('saved'); return; }
       try { withNote(id, (x) => {
         if (!x.createdAt) x.createdAt = Number(x.updatedAt) || Date.now();
         x.title = title; x.body = body; x.updatedAt = Date.now();
+        Object.assign(x,notebookPatch);
       }); } catch (error) { st.pending = true; setSaved('error'); throw error; }
-      if (st.freshId === id && (title.trim() || body.trim())) st.freshId = null;
+      if (st.freshId === id && hasContent(getNote(id))) st.freshId = null;
       setSaved('saved');
       const cur = getNote(id);
       renderMeta(cur); renderTagsRow(cur);
       renderSidebar(); renderList();
+      notebookFields.refreshProgress();
+      updateCounts();
     }
 
     /* ---------- selection & navigation ---------- */
@@ -1018,7 +1017,7 @@ export default {
       if (!id || id === exceptId) return;
       st.freshId = null;
       const n = getNote(id);
-      if (n && !String(n.title || '').trim() && !String(n.body || '').trim()) commit((list) => { const i = list.findIndex((x) => x.id === id); if (i >= 0) list.splice(i, 1); });
+      if (n && !hasContent(n)) commit((list) => { const i = list.findIndex((x) => x.id === id); if (i >= 0) list.splice(i, 1); });
     }
 
     function openNote(id, { focus = false, pane = true } = {}) {
@@ -1027,7 +1026,7 @@ export default {
       st.activeId = id;
       if (id) {
         try { localStorage.setItem(`toolbox_notes_resume:${getCurrentUser()?.id || 'anon'}`, id); } catch {}
-        void import('../lib/continuity.js').then(m=>m.rememberActivity({id:'notes',name:'Notes'},{note:String(id)}));
+        void import('../lib/continuity.js').then(m=>m.rememberActivity({id:'notes',name:'Notebook'},{note:String(id)}));
       }
       renderEditor();
       if (changed && id) {
@@ -1064,7 +1063,7 @@ export default {
       const s = getSelection(); s.removeAllRanges(); s.addRange(r);
     }
 
-    function newNote() {
+    function newNote(kind = 'note') {
       saveNow();
       discardFresh();
       const now = Date.now();
@@ -1072,21 +1071,46 @@ export default {
       const n = {
         id: `note-${now}-${Math.random().toString(36).slice(2, 7)}`,
         title: '', body: '',
+        kind,
         folder: v.type === 'folder' ? v.id : 'quick',
         pinned: v.type === 'pinned',
         createdAt: now, updatedAt: now,
       };
+      if (kind==='checklist') n.body='- [ ] ';
+      if (kind==='reminder'||kind==='reminder-list') n.reminders=[newTask()];
+      if (kind==='journal') { n.journal={date:localDate(),mood:'',autoTitle:true}; n.title=journalTitle(n.journal.date); }
       if (v.type === 'tag') n.tags = [v.tag];
-      if (v.type === 'trash') st.view = { type: 'all' };
+      if (v.type !== 'folder'&&v.type !=='tag'&&v.type !=='pinned') st.view = { type: kind==='journal'?'journal':'all' };
       commit((list) => list.unshift(n));
       st.query = ''; el.search.value = '';
       st.activeId = n.id;
+      try { localStorage.setItem(`toolbox_notes_resume:${getCurrentUser()?.id || 'anon'}`, n.id); } catch {}
       renderAll();
       root.querySelector('.nt-page')?.classList.add('is-turning');
       st.freshId = n.id;
       setSide(false);
       if (st.layout === 1) setPane('editor');
       el.title.focus();
+      if (kind==='reminder'||kind==='reminder-list') root.querySelector('[data-task-field="text"]')?.focus();
+    }
+
+    function newMenu(anchor) {
+      openMenuFromButton(anchor,{label:'New…',items:[['note','Note',ICON.notes],['checklist','Checklist',ICON.checklist],['reminder-list','Reminder list',ICON.checklist],['reminder','Reminder',ICON.check],['journal','Journal entry',ICON.compose]].map(([kind,label,icon])=>({label,icon,action:()=>newNote(kind)}))});
+    }
+    function insertMenu(anchor) {
+      if (!st.activeId||getNote(st.activeId)?.trashed) return;
+      openMenuFromButton(anchor,{label:'Insert element',items:[
+        {label:'Checklist',icon:ICON.checklist,action:()=>{focusEnd();runCommand('check');markDirty();}},
+        {label:'Reminder',icon:ICON.check,action:()=>notebookFields.addReminder()},
+        {label:'Progress Bar',icon:ICON.divider,action:insertNotebookProgress},
+      ]});
+    }
+    function insertNotebookProgress(){
+      if(getNote(st.activeId)?.trashed)return;
+      const block=progressElement({mode:'auto',value:0,display:'bar'}),paragraph=document.createElement('p');paragraph.innerHTML='<br>';
+      let anchor=currentBlock();while(anchor&&anchor.parentElement!==el.body)anchor=anchor.parentElement;
+      if(anchor&&el.body.contains(anchor))anchor.after(block,paragraph);else el.body.append(block,paragraph);
+      placeCaret(paragraph);markDirty();notebookFields.refreshProgress();
     }
 
     /* ---------- note actions ---------- */
@@ -1118,7 +1142,7 @@ export default {
       saveNow();
       const n = getNote(id); if (!n) return;
       const next = neighbourAfterRemoval(id);
-      if (st.freshId === id && !String(n.title || '').trim() && !String(n.body || '').trim()) {
+      if (st.freshId === id && !hasContent(n)) {
         st.freshId = null;
         commit((list) => { const i = list.findIndex((x) => x.id === id); if (i >= 0) list.splice(i, 1); });
       } else {
@@ -1206,8 +1230,8 @@ export default {
       saveNow();
       const n = getNote(id); if (!n) return;
       const title = titleOf(n);
-      if (kind === 'md') download(`${fileName(n)}.md`, `${title ? `# ${title}\n\n` : ''}${n.body || ''}\n`, 'text/markdown;charset=utf-8');
-      else download(`${fileName(n)}.txt`, `${title ? `${title}\n\n` : ''}${mdToPlain(n.body || '', { keepLines: true })}\n`, 'text/plain;charset=utf-8');
+      if (kind === 'md') download(`${fileName(n)}.md`, `${title ? `# ${title}\n\n` : ''}${notebookExportBody(n)}\n`, 'text/markdown;charset=utf-8');
+      else download(`${fileName(n)}.txt`, `${title ? `${title}\n\n` : ''}${mdToPlain(notebookExportBody(n,{readableProgress:true}), { keepLines: true })}\n`, 'text/plain;charset=utf-8');
     }
 
     function printNote(id) {
@@ -1229,7 +1253,7 @@ export default {
         hr{border:0;border-top:1px solid #ddd;margin:1em 0}a{color:inherit}
         ul[data-type=check]{list-style:none;padding-left:0}ul[data-type=check] li::before{content:"";display:inline-block;width:11px;height:11px;border:1.5px solid #888;border-radius:var(--radius-ui);margin-right:8px;vertical-align:-1px}
         ul[data-type=check] li[data-checked=true]{color:#888;text-decoration:line-through}ul[data-type=check] li[data-checked=true]::before{background:#111;border-color:#111}
-      </style></head><body><h1 class="t">${esc(titleOf(n) || 'Untitled')}</h1><div class="m">${esc(new Date(editedOf(n)).toLocaleString())}</div>${mdToHtml(n.body || '')}</body></html>`);
+      </style></head><body><h1 class="t">${esc(titleOf(n) || 'Untitled')}</h1><div class="m">${esc(new Date(editedOf(n)).toLocaleString())}</div>${mdToHtml(notebookExportBody(n,{readableProgress:true}))}</body></html>`);
       doc.close();
       setTimeout(() => {
         try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch { /* blocked */ }
@@ -1240,7 +1264,7 @@ export default {
     async function copyMarkdown(id) {
       saveNow();
       const n = getNote(id); if (!n) return;
-      try { await navigator.clipboard.writeText(`${titleOf(n) ? `# ${titleOf(n)}\n\n` : ''}${n.body || ''}`); toast('Copied as Markdown'); } catch { toast('Couldn’t copy'); }
+      try { await navigator.clipboard.writeText(`${titleOf(n) ? `# ${titleOf(n)}\n\n` : ''}${notebookExportBody(n)}`); toast('Copied as Markdown'); } catch { toast('Couldn’t copy'); }
     }
 
     /* ---------- folders ---------- */
@@ -1342,7 +1366,7 @@ export default {
       if (!noteList.length) { el.toast.textContent = 'No notes to export.'; el.toast.hidden = false; setTimeout(() => el.toast.hidden = true, 3000); return; }
       const content = noteList.map(n => {
         const t = titleOf(n) || 'Untitled';
-        return `# ${t}\n\n${n.body || ''}`;
+        return `# ${t}\n\n${notebookExportBody(n)}`;
       }).join('\n\n---\n\n');
       download(`${filenamePrefix.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, '_').slice(0, 80)}.md`, content, 'text/markdown;charset=utf-8');
     }
@@ -1775,7 +1799,7 @@ export default {
       if (!el.body.firstChild) el.body.innerHTML = '<p><br></p>';
     }
 
-    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, changed: markDirty, currentNote: () => ({ id: st.activeId, title: el.title.value, body: htmlToMd(el.body), version: noteVersion(getNote(st.activeId)) }), applyAnswer: async (answer, original) => {
+    const noteBlocks = installNoteBlocks({ body: el.body, runCommand, notebookCommand: cmd => { if (cmd === 'reminder') notebookFields.addReminder(); else insertNotebookProgress(); }, changed: markDirty, currentNote: () => ({ id: st.activeId, title: el.title.value, body: htmlToMd(el.body), version: noteVersion(getNote(st.activeId)) }), applyAnswer: async (answer, original) => {
       if (st.activeId !== original.id || el.body.contentEditable === 'false') throw new Error('This note is no longer open.');
       if (answer.action === 'edit' && (el.title.value !== original.title || htmlToMd(el.body) !== original.body)) throw new Error('The note changed. Ask again using the latest version.');
       saveNow();
@@ -2037,7 +2061,8 @@ export default {
       const b = e.target.closest('[data-act]'); if (!b || !root.contains(b)) return;
       const id = st.activeId;
       switch (b.dataset.act) {
-        case 'new': newNote(); break;
+        case 'new': newMenu(b); break;
+        case 'insert': insertMenu(b); break;
         case 'open-side': if (st.layout === 1) setPane('nav'); else setSide(true); break;
         case 'close-side': setSide(false); break;
         case 'to-nav': setPane('nav'); break;

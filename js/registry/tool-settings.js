@@ -261,7 +261,7 @@ export const TOOL_SETTINGS = {
   },
 
   notes: {
-    title: 'Notes',
+    title: 'Notebook',
     hint: 'Typeface, page and note list',
     groups: [
       {

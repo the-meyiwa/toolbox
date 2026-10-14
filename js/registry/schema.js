@@ -141,6 +141,7 @@ export function validateRegistry(tools) {
  * @type {Record<string, string>}
  */
 export const ALIASES = {
+  'notebook': 'notes',
   ...Object.fromEntries(Object.entries(TOOL_MERGES).map(([id, value]) => [id, value.target])),
   // The old iTunes-preview "Spotify Player" became Music.
   'spotify':           'music',

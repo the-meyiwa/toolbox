@@ -10,6 +10,8 @@
    ============================================================ */
 
 import { loadEvents } from './calendar-store.js';
+import { readNotes, writeNotes } from './notes-store.js';
+import { nextReminderTime } from './notebook.js';
 
 export const STORAGE_KEY_REMINDERS = 'toolbox_reminders_v1';
 const LIMIT = 200;
@@ -17,7 +19,24 @@ const LIMIT = 200;
 export function loadReminders() {
   try {
     const v = JSON.parse(globalThis.localStorage?.getItem(STORAGE_KEY_REMINDERS) || '[]');
-    return Array.isArray(v) ? v : [];
+    const stored = Array.isArray(v) ? v : [];
+    let notes;
+    try { notes = readNotes(); } catch { return stored; }
+    const result = stored.filter(reminder => !reminder.notebookId);
+    const byId = new Map(stored.map(reminder=>[reminder.id,reminder]));
+    for (const note of notes) {
+      if (note.trashed) continue;
+      for (const task of note.reminders || []) {
+        const anchor = task.due ? new Date(task.due).getTime() : NaN;
+        if (task.completed || !task.text?.trim() || !Number.isFinite(anchor)) continue;
+        const id = `notebook:${note.id}:${task.id}`, prior = byId.get(id);
+        const previous = prior?.anchor===anchor&&prior?.repeat===task.repeat?prior:null;
+        const lastFired = previous?.lastFired || previous?.firedAt;
+        const next = lastFired ? nextReminderTime(anchor,task.repeat,lastFired) : null;
+        result.push({id,text:task.text,at:next||anchor,anchor,repeat:task.repeat,notebookId:note.id,taskId:task.id,createdAt:note.createdAt||Date.now(),eventId:null,firedAt:next?null:previous?.firedAt||null,lastFired:lastFired||null});
+      }
+    }
+    return result;
   } catch { return []; }
 }
 
@@ -95,6 +114,11 @@ export function cancelReminder(idOrText) {
   if (!key) return [];
   const list = loadReminders();
   const gone = list.filter(r => !r.firedAt && (r.id === idOrText || r.text.toLowerCase().includes(key)));
+  if (gone.some(reminder=>reminder.notebookId)) {
+    const notes = readNotes();
+    for (const reminder of gone) { const note=notes.find(note=>note.id===reminder.notebookId); const task=note?.reminders?.find(task=>task.id===reminder.taskId); if(task){task.completed=true;note.updatedAt=Date.now();} }
+    writeNotes(notes);
+  }
   if (gone.length) saveReminders(list.filter(r => !gone.includes(r)));
   return gone;
 }
@@ -117,7 +141,11 @@ export function followEvent(event, { deleted = false } = {}) {
 }
 
 /** Delivers due reminders. Returns the ones delivered. */
-export async function fireDue({ now = Date.now(), notify } = {}) {
+export async function fireDue(options = {}) {
+  const run = () => deliverDue(options);
+  return globalThis.navigator?.locks ? navigator.locks.request('toolbox-reminder-delivery',run) : run();
+}
+async function deliverDue({ now = Date.now(), notify } = {}) {
   let list = loadReminders();
   let due = list.filter(r => !r.firedAt && r.at <= now);
   if (!due.length) return [];
@@ -130,10 +158,10 @@ export async function fireDue({ now = Date.now(), notify } = {}) {
   }
   const send = notify || (async (r) => {
     const { NotificationEngine } = await import('./notifications.js');
-    await NotificationEngine.addNotification('Reminder', r.text, 'reminder', r.eventId ? '#calendar' : null, r.id);
+    await NotificationEngine.addNotification('Reminder', r.text, 'reminder', r.notebookId ? `#notes?note=${encodeURIComponent(r.notebookId)}` : r.eventId ? '#calendar' : null, `${r.id}:${r.at}`);
   });
   // Mark first and save, so a second tab ticking at the same moment does not deliver them again.
-  for (const r of due) r.firedAt = now;
+  for (const r of due) { r.firedAt = now; r.lastFired = now; }
   saveReminders(list);
   for (const r of due) {
     try { await send(r); } catch { /* the bell is best effort */ }

@@ -26,10 +26,16 @@ import { openAssistant, openAssistantTab } from './lib/assistant-popup.js';
 import { getSetting, onSettingsChange } from './lib/settings.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
 const loadSavedView = () => import('./views/saved.js');
+const offerModuleUpdate = error => import('./lib/app-update.js').then(module => module.offerModuleUpdate(error)).catch(() => false);
+const reloadCurrentApp = async event => {
+  if (event?.currentTarget) { event.currentTarget.disabled = true; event.currentTarget.textContent = 'Reloading…'; }
+  try { await (await import('./lib/app-update.js')).reloadApp(); } catch { location.reload(); }
+};
 import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
 import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
 import { showDialog } from './lib/dialog.js';
 import { openToolSurface } from './lib/tool-opening.js';
+import { arriveMobilePage } from './lib/page-motion.js';
 import { observeToolOutputs } from './lib/output-cleanup.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
@@ -419,7 +425,9 @@ function animateToolHeader(viewport) {
   });
 }
 function animateToolBody(el) {
-  if (!motionOk() || matchMedia('(max-width: 768px)').matches || !el?.isConnected || currentToolId === 'code-playground') return;
+  if (!motionOk() || !el?.isConnected) return;
+  if(matchMedia('(max-width: 768px)').matches) { arriveMobilePage(el,{content:true});return; }
+  if(currentToolId==='code-playground')return;
   el.animate([{opacity:0},{opacity:1}],{duration:160,easing:'ease-out'});
 }
 
@@ -439,6 +447,7 @@ function departView(next) {
   if (now - lastDeparture < 120) return;   // a redirect straight after a move is one move
   lastDeparture = now;
   const box = leaving.getBoundingClientRect();
+  const visibleOpacity = getComputedStyle(leaving).opacity;
   if (!box.width || !box.height) return;
   const ghost = leaving.cloneNode(true);
   ghost.removeAttribute('id');
@@ -451,18 +460,11 @@ function departView(next) {
   document.body.appendChild(ghost);
   // A sideways swipe between Home, Tools and Files carries the page off the way the finger went.
   const away = swipeDir ? `translateX(${-swipeDir * 44}px)` : 'translateY(-10px) scale(.994)';
-  ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: away }], { duration: 280, easing: PAGE_OUT, fill: 'forwards' })
+  ghost.animate([{ opacity: visibleOpacity, transform: 'none' }, { opacity: 0, transform: away }], { duration: 280, easing: PAGE_OUT, fill: 'forwards' })
     .finished.then(() => ghost.remove(), () => ghost.remove());
 }
 function arriveView(view, page) {
-  if (!motionOk() || !view) return;
-  if (swipeDir) {
-    view.animate([{ opacity: 0, transform: `translateX(${swipeDir * 44}px)` }, { opacity: 1, transform: 'none' }], { duration: 520, easing: TOOL_GLIDE, fill: 'backwards' });
-    return;
-  }
-  // Home and Tools choreograph their own entrance; the rest settle in.
-  if (page === 'home' || page === 'tools') return;
-  view.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 60, easing: TOOL_GLIDE, fill: 'backwards' });
+  arriveMobilePage(view,{direction:swipeDir});
 }
 
 /* --------------- routing --------------- */
@@ -690,7 +692,7 @@ async function openTool(id, routeState = {}) {
     if (toolNavigationVersion !== navigationVersion) return;
     document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id) || !isUploadOnlyEntry(viewportContent));
     unmountToolMenubar = mountToolMenubar(viewportContent, tool);
-    if (id !== 'notes') animateToolBody(viewportContent);
+    if (id !== 'notes' || matchMedia('(max-width: 768px)').matches) animateToolBody(viewportContent);
 
     /* The artifact layer wraps the tool rather than living inside it: a tool
        that declares neither hook gets nothing, sees nothing, and is
@@ -726,8 +728,15 @@ async function openTool(id, routeState = {}) {
     viewportContent.innerHTML = `
       <div class="no-results">
         <p class="no-results-title">This tool failed to load</p>
-        <p class="no-results-text">Please reopen the tool. If the problem continues, reload Toolbox and check your connection.</p>
+        <p class="no-results-text">Reload Toolbox to try again. Your current tool link is kept.</p>
+        <button type="button" class="btn btn-secondary" data-reload-app>Reload Toolbox</button>
       </div>`;
+    viewportContent.querySelector('[data-reload-app]').onclick = reloadCurrentApp;
+    offerModuleUpdate(err).then(outdated => {
+      if (!outdated || toolNavigationVersion !== navigationVersion) return;
+      viewportContent.querySelector('.no-results-title').textContent = 'Toolbox has been updated';
+      viewportContent.querySelector('.no-results-text').textContent = 'Reload to open this tool with the new version.';
+    });
     freshContent.setAttribute('aria-busy', 'false');
   }
 }
@@ -884,11 +893,12 @@ function handleHash() {
       if (revision !== toolNavigationVersion || currentPage !== 'saved') return;
       unmountSaved = renderSaved(savedView, fileId || null);
       savedView.setAttribute('aria-busy', 'false');
-    }).catch(() => {
+    }).catch(error => {
       if (revision !== toolNavigationVersion || currentPage !== 'saved') return;
       savedView.setAttribute('aria-busy', 'false');
-      savedView.innerHTML = '<div class="no-results"><p class="no-results-title">Files couldn’t be opened</p><button type="button" class="btn btn-secondary" data-retry-files>Try again</button></div>';
-      savedView.querySelector('[data-retry-files]').onclick = handleHash;
+      savedView.innerHTML = '<div class="no-results"><p class="no-results-title">Files couldn’t be opened</p><button type="button" class="btn btn-secondary" data-reload-app>Reload Toolbox</button></div>';
+      savedView.querySelector('[data-reload-app]').onclick = reloadCurrentApp;
+      offerModuleUpdate(error).then(outdated => { if (outdated && revision === toolNavigationVersion && currentPage === 'saved') savedView.querySelector('.no-results-title').textContent = 'Toolbox has been updated'; });
     });
     return;
   }

@@ -8,6 +8,7 @@ const socket = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise(resolve => socket.once('open', resolve));
 let sequence = 0;
 const pending = new Map(), errors = [], scripts = [], held = [];
+let failureMode = false;
 socket.on('message', bytes => {
   const message = JSON.parse(bytes);
   if (message.id) {
@@ -15,7 +16,13 @@ socket.on('message', bytes => {
     message.error ? job.reject(Error(message.error.message)) : job.resolve(message.result);
   } else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
   else if (message.method === 'Network.responseReceived' && message.params.type === 'Script') scripts.push(message.params.response.url);
-  else if (message.method === 'Fetch.requestPaused') held.push(message.params.requestId);
+  else if (message.method === 'Fetch.requestPaused') {
+    const {requestId,request}=message.params;
+    if(failureMode) {
+      if(request.url.includes('/version.json')) void call('Fetch.fulfillRequest',{requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'application/json'}],body:Buffer.from(JSON.stringify({build:'fixture-new-release'})).toString('base64')});
+      else void call('Fetch.failRequest',{requestId,errorReason:'Failed'});
+    } else held.push(requestId);
+  }
 });
 const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++sequence; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
 const evaluate = async expression => {
@@ -36,6 +43,20 @@ try {
   const eagerEditors = scripts.filter(url => /\/assets\/(?:notes|file-viewer|saved)-[^/]+\.js(?:\?|$)/.test(url));
   assert.deepEqual(eagerEditors, [], 'Home does not download the Files or Notes editor UI');
   console.log('PASS: production Home downloads no Files, file-viewer, or Notes editor chunks');
+
+  failureMode=true;
+  await call('Fetch.enable',{patterns:[{urlPattern:'*assets/saved-*.js',requestStage:'Request'},{urlPattern:'*/version.json*',requestStage:'Request'}]});
+  await evaluate(`location.hash='saved'`);
+  await wait('!!document.querySelector("#saved-view [data-reload-app]")');
+  await wait('!!document.querySelector(".tb-update")');
+  assert.equal(await evaluate('location.hash'),'#saved','a failed lazy chunk does not automatically reload or discard the route');
+  failureMode=false;await call('Fetch.disable');
+  await evaluate('document.querySelector("#saved-view [data-reload-app]").click()');
+  await wait('!!document.querySelector("#saved-view .sv-status")');
+  assert.equal(await evaluate('location.hash'),'#saved','explicit reload recovers the requested Files route');
+  console.log('PASS: stale lazy-module failure offers an update and explicit reload recovers Files');
+  // Begin a fresh document before holding a module that was cached by the recovery.
+  await call('Page.navigate',{url:base+'/?initial-load=slow#home'});await wait(`location.href===${JSON.stringify(base+'/?initial-load=slow#home')} && typeof window.toolboxEvalLoad==='function' && document.body.classList.contains("on-home")`);
 
   await call('Fetch.enable', { patterns: [{ urlPattern: '*assets/saved-*.js', requestStage: 'Request' }] });
   await evaluate(`location.hash='saved'`);

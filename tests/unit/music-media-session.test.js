@@ -27,3 +27,15 @@ test('unsupported APIs and YouTube restrictions preserve provider playback', () 
   const dispose=installMediaSession(service,{nav:{mediaSession:session}});assert.equal(session.metadata,'provider metadata');
   listener({provider:'spotify',item:{title:'Song'},duration:NaN,position:NaN});assert.equal(session.playbackState,'paused');dispose();
 });
+
+test('unknown/new duration clears stale system timing and corrected duration updates immediately', () => {
+  const positions=[],handlers=new Map();let listener;
+  let state={provider:'spotify',playing:true,item:{id:'one',title:'Song'},duration:180000,position:60000};
+  const service={now:()=>state,onChange:fn=>{listener=fn;return()=>{};},control:()=>{}};
+  const dispose=installMediaSession(service,{nav:{mediaSession:{setActionHandler:(key,fn)=>handlers.set(key,fn),setPositionState:value=>positions.push(value)}},Metadata:class{},now:()=>0});
+  assert.equal(positions.at(-1).duration,180);
+  state={...state,duration:0,position:0};listener(state);assert.equal(positions.at(-1),undefined);
+  state={...state,duration:240000,position:1000};listener(state);assert.deepEqual(positions.at(-1),{duration:240,position:1,playbackRate:1});
+  state={...state,playing:false,position:2000};listener(state);assert.equal(positions.at(-1).position,2);
+  dispose();
+});

@@ -1,7 +1,7 @@
 /* Update Toolbox: the live build is read from /version.json and compared with the running one. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { liveBuild, isNewer } from '../../js/lib/app-update.js';
+import { liveBuild, isNewer, newerBuildForModuleError } from '../../js/lib/app-update.js';
 
 const reply = (body, ok = true) => async () => ({ ok, json: async () => body });
 
@@ -24,4 +24,13 @@ test('Only a different build counts, and never in development', () => {
   assert.equal(isNewer('b1', 'b1'), false);
   assert.equal(isNewer('', 'b1'), false);
   assert.equal(isNewer('b2', ''), false);
+});
+test('A stale lazy-module failure checks the live release; ordinary render errors do not', async () => {
+  const error = new TypeError('Failed to fetch dynamically imported module: /assets/music-old.js');
+  assert.equal(await newerBuildForModuleError(error, { current: 'old', fetcher: reply({ build: 'new' }) }), 'new');
+  assert.equal(await newerBuildForModuleError(error, { current: 'new', fetcher: reply({ build: 'new' }) }), '');
+  assert.equal(await newerBuildForModuleError(error, { current: 'old', fetcher: async () => { throw Error('Offline'); } }), '');
+  const unexpected = () => { throw Error('Should not fetch'); };
+  assert.equal(await newerBuildForModuleError(Error('Render bug'), { current: 'old', fetcher: unexpected }), '');
+  assert.equal(await newerBuildForModuleError(error, { current: '', fetcher: unexpected }), '');
 });

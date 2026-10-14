@@ -46,7 +46,7 @@ try{
   await click('[data-act=favorite]');assert.equal(await evaluate('document.querySelector("[data-act=favorite]").getAttribute("aria-pressed")'),'true');
   await click('[data-act=playlist]');await wait('!!document.querySelector(".custom-dialog-choice")');await click('.custom-dialog-choice');await wait('window.fixturePlaylistAddition?.item.id==="fixture-0"');
   await click('.music-dock-info');await wait('!!document.querySelector(".music-full-player")');if(width<=768)await wait('!document.documentElement.dataset.musicPlayerMorph');await overflow();
-  assert.equal(await evaluate('document.querySelector(".music-full-controls .music-library-pill").children.length'),2);
+  assert.equal(await evaluate('document.querySelector(".music-full-title .music-library-pill").children.length'),2);
   assert.ok(await evaluate('document.querySelector("[data-full=toggle]").getBoundingClientRect().height')>=(width<=768?80:88));
   await click('[data-full=playlist]');await wait('!!document.querySelector(".custom-dialog-backdrop")');assert.equal(await evaluate('Number(getComputedStyle(document.querySelector(".custom-dialog-backdrop")).zIndex)>Number(getComputedStyle(document.querySelector(".music-full-player")).zIndex)'),true);
   await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await pause(200);assert.equal(await evaluate('!!document.querySelector(".music-full-player")'),true);assert.equal(await evaluate('!!document.querySelector(".custom-dialog-backdrop")'),false);

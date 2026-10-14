@@ -65,6 +65,7 @@ export default {
     this.destroy();
     // Per instance: Music can be open as a page and as the desktop pop-up.
     const cleanup = this._cleanup = [];
+    let disposed = false; cleanup.push(() => { disposed = true; });
     const svc = music();
     const view = {
       mode: 'loading', service: null, status: {}, statuses: {}, config: {},
@@ -136,11 +137,12 @@ export default {
     }
 
     async function openDetail(item) {
-      view.detail = { item, tracks: null, from: view.section };
+      const detail = view.detail = { item, tracks: null, from: view.section, error: '' };
+      view.message = '';
       paint();
       root.querySelector('.mu-main')?.scrollTo?.({ top: 0 });
-      try { view.detail.tracks = await svc.tracks(item); }
-      catch (error) { if (view.detail) view.detail.tracks = []; view.message = error.message; }
+      try { const tracks = await svc.tracks(item); if (disposed || view.detail !== detail) return; detail.tracks = tracks; }
+      catch (error) { if (disposed || view.detail !== detail) return; detail.error = error.message || 'Songs could not be loaded.'; }
       paint();
     }
 
@@ -354,7 +356,7 @@ export default {
     }
 
     function detailHtml() {
-      const { item, tracks, from } = view.detail;
+      const { item, tracks, from, error } = view.detail;
       const total = (tracks || []).reduce((n, t) => n + (t.duration || 0), 0);
       const count = tracks ? tracks.length : item.count;
       return `<button type="button" class="mu-back" data-back>${icon('chevron-left')}<span>${from === 'search' ? 'Search' : SECTION[from]?.label || 'Back'}</span></button>
@@ -367,7 +369,7 @@ export default {
             <div class="mu-hero-actions"><button type="button" class="btn btn-primary" data-play-detail>${icon('play')} Play</button><button type="button" class="btn btn-secondary" data-shuffle-detail ${tracks?.length > 1 ? '' : 'disabled'}>${svg('shuffle', 15)} Shuffle</button>${libraryButton(item, 'data-library-detail')}</div>
           </div>
         </header>
-        ${tracks ? (tracks.length ? trackRows(tracks, { showAlbum: item.kind !== 'album' }) : empty('Nothing to play', 'This list is empty or private.')) : skeleton(true)}`;
+        ${error ? `<div class="mu-empty" role="status"><h3>Songs couldn’t be loaded</h3><p>${esc(error)}</p><button type="button" class="btn btn-secondary" data-retry-detail>Try again</button></div>` : tracks ? (tracks.length ? trackRows(tracks, { showAlbum: item.kind !== 'album' }) : empty('Nothing to play', 'This list has no available songs.')) : skeleton(true)}`;
     }
 
     function banner() {
@@ -397,7 +399,7 @@ export default {
           ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
           <div class="mu-page">${main}</div>
         </main>
-        ${svc.now().item?`<footer class="mu-mini-container">${svc.now().provider==='youtube'&&videoOn()?'<div class="mu-listening-video" data-music-video-slot></div>':''}<div data-music-mini-slot style="min-height:52px"></div></footer>`:''}
+        ${svc.now().item?`<footer class="mu-mini-container"><div data-music-mini-slot style="min-height:52px"></div></footer>`:''}
       </div>`;
     }
 
@@ -422,6 +424,7 @@ export default {
 
     /* -------- events -------- */
     const listFor = (key) => key === 'results-lists' ? (view.results || []).filter(i => i.kind !== 'track') : view.lists[key] || [];
+    root.addEventListener('click', event => { if (event.target.closest('[data-retry-detail]') && view.detail) openDetail(view.detail.item); });
     const visibleTracks = () => {
       if (view.detail) return view.detail.tracks || [];
       if (view.section === 'search') return (view.results || []).filter(i => i.kind === 'track');

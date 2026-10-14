@@ -3,5 +3,8 @@ const stored=new Map();Object.defineProperty(window,'localStorage',{value:{getIt
 const frame=requestAnimationFrame;window.fixtureFrameRequests=0;window.requestAnimationFrame=callback=>{window.fixtureFrameRequests++;return frame(callback);};
 const {mountMusicDock}=await import('/js/lib/music/dock.js');
 const state={provider:'youtube',playing:false,item:{provider:'youtube',kind:'track',id:'fixture',title:'Video layout test'},position:0,duration:0};
-mountMusicDock({providers:{youtube:{}},setDockHost(getHost){getHost().appendChild(document.createElement('span'));},now:()=>state,onChange(fn){fn(state);},control:async()=>{}});window.fixtureReady=true;
+const service={providers:{youtube:{}},setDockHost(getHost){getHost().appendChild(document.createElement('span'));},now:()=>state,onChange(fn){fn(state);},control:async()=>{}};
+mountMusicDock(service);
+const {openFullPlayer}=await import('/js/lib/music/full-player.js');const {setVideoOn}=await import('/js/lib/music/util.js');
+window.fixtureOpenVideo=()=>{setVideoOn(true);openFullPlayer(service);};window.fixtureReady=true;
 </script></body></html>

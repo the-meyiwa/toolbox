@@ -26,11 +26,19 @@ test('Theme: light is the default token set and dark overrides it', () => {
 test('Theme: applyTheme updates DOM and localStorage', () => {
   setupDOMEnvironment();
 
+  const status = document.createElement('meta'); status.id = 'meta-status-bar-style'; document.head.appendChild(status);
+  const browserColor = document.createElement('meta'); browserColor.id = 'meta-theme-color'; document.head.appendChild(browserColor);
+
   applyTheme('dark');
+  assert.equal(status.getAttribute('content'), 'black');
+  assert.equal(browserColor.getAttribute('content'), '#0a0a0a');
+  assert.equal(document.documentElement.style.colorScheme, 'dark');
   assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
   assert.equal(getStoredTheme(), 'dark');
 
   applyTheme('light');
+  assert.equal(status.getAttribute('content'), 'default');
+  assert.equal(browserColor.getAttribute('content'), '#f7f7f6');
   assert.equal(document.documentElement.getAttribute('data-theme'), 'light');
   assert.equal(getStoredTheme(), 'light');
 

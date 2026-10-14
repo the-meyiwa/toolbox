@@ -2,7 +2,7 @@ import { openContextMenu, closeContextMenu } from './context-menu.js';
 import { styleCodeStrings } from './code-strings.js';
 import { askNoteAssistant } from './notes-assistant.js';
 
-export function installNoteBlocks({ body, runCommand, changed, currentNote, applyAnswer }) {
+export function installNoteBlocks({ body, runCommand, changed, currentNote, applyAnswer, notebookCommand }) {
   const listeners = []; const on = (host, event, fn) => { host.addEventListener(event, fn); listeners.push(() => host.removeEventListener(event, fn)); };
   let active = null, request = null;
   const dismiss = () => { request?.abort(); request = null; active?.remove(); active = null; };
@@ -58,8 +58,9 @@ export function installNoteBlocks({ body, runCommand, changed, currentNote, appl
       }).finally(() => { if (request === controller) request = null; wrapper.removeAttribute('aria-busy'); });
     }
   });
-  const commands = [['Text','p'],['Heading 1','h1'],['Heading 2','h2'],['Heading 3','h3'],['Bulleted list','ul'],['Numbered list','ol'],['Checklist','check'],['Quote','quote'],['Code block','pre'],['Divider','hr'],['Toggle section','toggle'],['Heading outline','outline'],['Assistant','assistant']];
+  const commands = [['Text','p'],['Heading 1','h1'],['Heading 2','h2'],['Heading 3','h3'],['Bulleted list','ul'],['Numbered list','ol'],['Checklist','check'],['Reminder','reminder'],['Progress Bar','progress'],['Quote','quote'],['Code block','pre'],['Divider','hr'],['Toggle section','toggle'],['Heading outline','outline'],['Assistant','assistant']];
   function command(cmd) {
+    if (cmd === 'reminder' || cmd === 'progress') { notebookCommand?.(cmd); return; }
     if (cmd === 'assistant') return mention();
     if (cmd === 'outline') {
       const headings = [...body.querySelectorAll('h1,h2,h3')]; const rect = body.getBoundingClientRect();

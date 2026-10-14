@@ -45,7 +45,8 @@ const thumb = (t = {}) => t.medium?.url || t.high?.url || t.default?.url || '';
 export const isAlbumId = (id) => /^OLAK5uy_/.test(String(id || ''));
 
 export function mapVideo(v) {
-  const id = typeof v.id === 'string' ? v.id : v.id?.videoId || v.snippet?.resourceId?.videoId || v.contentDetails?.videoId;
+  // playlistItems.id identifies the playlist entry, not the video it contains.
+  const id = v.snippet?.resourceId?.videoId || v.contentDetails?.videoId || (typeof v.id === 'string' ? v.id : v.id?.videoId);
   if (!id || !/^[\w-]{6,20}$/.test(id)) return null;
   const s = v.snippet || {};
   return {

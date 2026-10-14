@@ -80,6 +80,7 @@
 @keyframes tp-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes tp-rule { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes tp-card { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: none; } }
+@media(max-width:768px){.tools-page .grid-category :is(.tool-card,.grid-category-head,.category-blurb),.tools-page .grid-category-head::after {animation:none!important;opacity:1;} }
 
 /* KoreLearn link-out page (js/tools/korelearn.js) */
 .kl-out { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: clamp(32px, 8vh, 80px) 16px; }

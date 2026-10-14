@@ -12,6 +12,7 @@
    ============================================================ */
 
 import { pointerLight } from './lib/reveal-motion.js';
+import { arriveMobilePage } from './lib/page-motion.js';
 
 const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 let io = null;
@@ -22,6 +23,7 @@ export function animateToolGrid(grid, { query = '' } = {}) {
   if (!grid) return;
   io?.disconnect();
   const sections = [...grid.querySelectorAll('.grid-category')];
+  if(matchMedia('(max-width: 768px)').matches){sections.forEach(s=>s.classList.add('is-in'));if(query)arriveMobilePage(grid,{content:true});return;}
   if (reduced() || typeof IntersectionObserver !== 'function') { sections.forEach(s => s.classList.add('is-in')); return; }
   grid.classList.toggle('is-searching', !!query);
   if (query) {

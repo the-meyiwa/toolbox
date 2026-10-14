@@ -25,7 +25,7 @@ async function click(selector, touch = false, count = 1) {
   else { await call('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: count }); await call('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: count }); }
 }
 async function enter() { await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); }
-async function navigate(path, ready) { await call('Page.navigate', { url: base + path }); await wait(ready); }
+async function navigate(path, ready) { await call('Page.navigate', { url: base + path }); await wait(`location.href===${JSON.stringify(base+path)} && (${ready})`); }
 async function size(width, height = 844) { await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 768 }); }
 try {
   await call('Runtime.enable'); await call('Page.enable');
@@ -44,15 +44,16 @@ try {
       await click(item);
       if (width <= 768) { await wait('!!document.querySelector(".fv")'); assert.equal(await evaluate('!!document.querySelector("#sv-quicklook-modal")'), false); }
       else { assert.equal(await evaluate('!!document.querySelector(".fv")'), false); await click(item, false, 2); await wait('!!document.querySelector(".fv")'); }
-      await click('[data-fv=close]'); await wait('!document.querySelector(".fv")');
+      await click('[data-fv=close]'); await wait('!document.querySelector(".fv") && !history.state?.tbOverlay');
     }
     if (width <= 768) {
       await click('[data-context-target][data-path="/Home/held-file.txt"]', true); await wait('!!document.querySelector(".fv")');
       await click('[data-fv=close]'); await wait('!document.querySelector(".fv")');
-      await evaluate(`(async()=>{const {fs}=await import('/js/lib/filesystem.js');await fs.mkdir('/Home/UX audit folder');})()`);
-      await wait(`!!document.querySelector(${JSON.stringify('[data-context-target][data-path="/Home/UX audit folder"]')})`);
-      await click('[data-context-target][data-path="/Home/UX audit folder"]');
-      await wait(`!!document.querySelector(${JSON.stringify('[data-nav-path="/Home/UX audit folder"].is-current')})`);
+      const auditFolder=`/Home/UX audit folder ${width}-${Date.now()}`;
+      await evaluate(`window.fixtureFS.mkdir(${JSON.stringify(auditFolder)})`);
+      await wait(`!!document.querySelector(${JSON.stringify(`[data-context-target][data-path="${auditFolder}"]`)})`);
+      await click(`[data-context-target][data-path="${auditFolder}"]`);
+      await wait(`!!document.querySelector(${JSON.stringify(`[data-nav-path="${auditFolder}"].is-current`)})`);
     }
     console.log(`PASS: ${width}px spaced player, glass contrast, Files open behavior in all three views and folder navigation`);
   }

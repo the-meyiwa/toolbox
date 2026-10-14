@@ -6,6 +6,7 @@ Object.defineProperty(window, 'localStorage', { value: { getItem:key=>storage.ge
 const nativeDB=window.indexedDB;
 Object.defineProperty(window,'indexedDB',{value:{open:(name,version)=>nativeDB.open('toolbox-mobile-files-preview:'+name,version)}});
 const {fs}=await import('/js/lib/filesystem.js');
+window.fixtureFS=fs;
 await fs.writeFile('/Home/held-file.txt','A file used only by the touch regression.');
 const {renderSaved}=await import('/js/views/saved.js');
 const {installLongPress}=await import('/js/lib/global-menus.js');

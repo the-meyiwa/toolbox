@@ -309,7 +309,7 @@
 .music-dock-progress { position: absolute; inset: 0; pointer-events: none; z-index: 0; border-radius: inherit; }
 .music-dock-progress i { display: block; position: relative; height: 100%; width: 0; overflow: hidden; border-radius: inherit; filter: blur(3px); opacity: .9; transition: width 1s linear; box-shadow: 0 0 5px 1px var(--music-art-1, transparent); }
 .is-seeking .music-dock-progress i { transition: none; }
-.music-dock-progress b { position: absolute; left: 50%; top: 50%; width: 420px; height: 420px; background: conic-gradient(from 20deg,var(--music-art-0,#777),var(--music-art-1,#999),var(--music-art-2,#555),var(--music-art-0,#777),var(--music-art-2,#555),var(--music-art-1,#999),var(--music-art-0,#777)); filter: blur(14px); animation: music-art-rave 12s linear infinite paused; }
+.music-dock-progress b { position: absolute; left: 50%; top: 50%; width: 420px; height: 420px; background: conic-gradient(from 20deg,var(--music-art-0,#777),var(--music-art-1,#999),var(--music-art-2,#555),var(--music-art-0,#777),var(--music-art-2,#555),var(--music-art-1,#999),var(--music-art-0,#777)); filter: blur(14px); animation: music-art-rave 22s linear infinite paused; }
 .is-playing .music-dock-progress b { animation-play-state: running; }
 @keyframes music-art-rave { from { transform: translate(-50%,-50%) rotate(0deg) scale(1); } 50% { transform: translate(-45%,-53%) rotate(180deg) scale(1.12); } to { transform: translate(-50%,-50%) rotate(360deg) scale(1); } }
 .music-dock-info { color: var(--text); }
@@ -384,7 +384,7 @@ body.has-music-pop .music-dock.is-slotted { z-index: 1510; }
 
 /* Video off (YouTube): only the bar shows; the player stays loaded off to the side so the song plays on. */
 .music-dock-video-btn { display: none; }
-.music-dock[data-provider="youtube"] .music-dock-video-btn { display: grid; }
+.music-dock[data-provider="youtube"] .music-dock-video-btn { display: none; }
 .music-dock.is-audio-only .music-dock-video { position: fixed !important; left: -10000px; top: 0; width: 320px; height: 180px; visibility: hidden; pointer-events: none; }
 .music-dock.is-audio-only .music-dock-over { display: none; }
 .music-dock.is-away.is-audio-only { display: block !important; position: fixed !important; left: -10000px !important; top: 0 !important; visibility: hidden; pointer-events: none; }

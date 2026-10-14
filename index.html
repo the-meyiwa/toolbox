@@ -16,7 +16,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Toolbox">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" id="meta-status-bar-style">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <meta name="format-detection" content="telephone=no">
@@ -54,6 +54,9 @@
       document.documentElement.setAttribute('data-theme', mode);
       var m = document.getElementById('meta-theme-color');
       if (m) m.setAttribute('content', mode === 'dark' ? '#0a0a0a' : '#f7f7f6');
+      var status = document.getElementById('meta-status-bar-style');
+      if (status) status.setAttribute('content', mode === 'dark' ? 'black' : 'default');
+      document.documentElement.style.colorScheme = mode;
     })();
   </script>
 </head>

@@ -157,7 +157,9 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
       } });
       if(initialGeneration!==generation)return null;
       sdk?.disconnect();
-      player = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, enableMediaSession:true, getOAuthToken: (cb) => { if(initialGeneration!==generation){cb('');return;}tokens().then(t => cb(initialGeneration===generation?t?.access_token || '':'')).catch(()=>cb('')); } });
+      // Toolbox owns system metadata and converts milliseconds to seconds once.
+      // A second SDK media session can overwrite its duration/seek state on iOS.
+      player = new window.Spotify.Player({ name: 'Toolbox', volume: 0.8, enableMediaSession:false, getOAuthToken: (cb) => { if(initialGeneration!==generation){cb('');return;}tokens().then(t => cb(initialGeneration===generation?t?.access_token || '':'')).catch(()=>cb('')); } });
       sdk=player;
       const current=()=>initialGeneration===generation && sdk===player;
       const ready = new Promise((resolve, reject) => {
@@ -233,7 +235,7 @@ export function createSpotify({ getConfig, fetcher = (...a) => fetch(...a) } = {
     const ownerGeneration=generation;
     const before = state;
     const first = Array.isArray(item) ? item[0] : item;
-    state = { ...state, playing: false, error:'',device:selectedDevice?'Spotify device':'This browser',item: first?.kind === 'track' ? first : state.item, context: first, position: 0 };
+    state = { ...state, playing: false, error:'',device:selectedDevice?'Spotify device':'This browser',item: first?.kind === 'track' ? first : state.item, context: first, position: 0, duration: first?.kind === 'track' ? first.duration || 0 : 0 };
     emit();
     // Serialize writes; an older response must never replace the latest tap.
     const job=playbackJob.catch(()=>{}).then(()=>{

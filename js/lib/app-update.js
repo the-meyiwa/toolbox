@@ -19,7 +19,7 @@ let lastLook = 0, shownFor = '', card = null;
 /** The live build's id, or '' when it cannot be read. */
 export async function liveBuild(fetcher = globalThis.fetch) {
   try {
-    const res = await fetcher(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetcher(`/version.json?t=${Date.now()}`, { cache: 'no-store', signal: globalThis.AbortSignal?.timeout?.(4000) });
     if (!res.ok) return '';
     const { build } = await res.json();
     return typeof build === 'string' ? build : '';
@@ -28,6 +28,24 @@ export async function liveBuild(fetcher = globalThis.fetch) {
 
 /** Whether `live` is a different build from the running one. */
 export const isNewer = (live, current = CURRENT) => Boolean(live && current && live !== current);
+
+export async function newerBuildForModuleError(error, { current = CURRENT, fetcher = globalThis.fetch } = {}) {
+  if (!current || !/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS/i.test(error?.message || '')) return '';
+  const live = await liveBuild(fetcher);
+  return isNewer(live, current) ? live : '';
+}
+let recovery;
+export function offerModuleUpdate(error) {
+  if (!recovery) recovery = newerBuildForModuleError(error).then(live => {
+    if (live && (!card || shownFor !== live)) show(live);
+    return Boolean(live);
+  }).finally(() => { recovery = null; });
+  return recovery;
+}
+export async function reloadApp() {
+  try { await (await navigator.serviceWorker?.getRegistration?.('/'))?.update(); } catch {}
+  location.reload();
+}
 
 async function look() {
   if (document.hidden || !navigator.onLine) return;
@@ -59,8 +77,7 @@ function show(live) {
     e.currentTarget.disabled = true;
     e.currentTarget.textContent = 'Updating…';
     // The service worker is checked too, so the reload starts on the new one.
-    try { await (await navigator.serviceWorker?.getRegistration?.('/'))?.update(); } catch {}
-    location.reload();
+    await reloadApp();
   });
   el.querySelector('.tb-update-later').addEventListener('click', () => {
     try { sessionStorage.setItem(LATER_KEY, live); } catch {}
@@ -73,6 +90,7 @@ function show(live) {
 export function installAppUpdate() {
   if (typeof document === 'undefined' || !CURRENT || window.__toolboxAppUpdate) return;
   window.__toolboxAppUpdate = true;
+  window.addEventListener('vite:preloadError', event => { offerModuleUpdate(event.payload).catch(() => {}); });
   setTimeout(look, 20000);
   setInterval(() => { if (!document.hidden) look(); }, EVERY);
   const back = () => { if (!document.hidden && Date.now() - lastLook > MIN_GAP) look(); };

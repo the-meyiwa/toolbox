@@ -114,6 +114,17 @@ test('YouTube results map to songs, albums and playlists; the artist channel win
   assert.equal(mapPlaylist({ id: 'PLmyOwnList12345', snippet: { title: 'Gym' } }).kind, 'playlist');
 });
 
+test('Playlist entries use their video id rather than the longer playlist-item id', async () => {
+  const entry = { id: 'UExBbm90aGVyUGxheWxpc3RJdGVtVGhhdElzTm90QVZpZGVv', snippet: { title: 'A song', videoOwnerChannelTitle: 'Artist - Topic', resourceId: { videoId: 'abcDEF12345' } }, contentDetails: { videoId: 'abcDEF12345' } };
+  assert.equal(mapVideo(entry).id, 'abcDEF12345');
+  assert.equal(mapVideo({ ...entry, snippet: { title: 'A song' } }).id, 'abcDEF12345');
+  const net = fakeNet({ youtube: () => ({ items: [entry], nextPageToken: 'next' }) });
+  const svc = createMusicService({ env: ENV, fetcher: net.fetcher, store: memoryStore() });
+  const page = await svc.playlist('PLmyOwnList12345');
+  assert.deepEqual(page.items.map(item => item.id), ['abcDEF12345']);
+  assert.equal(page.nextPageToken, 'next');
+});
+
 test('Searches share the answer to save YouTube quota, and quota exhaustion is explained', async () => {
   let hits = 0, exhausted = false;
   const net = fakeNet({ youtube: (url) => {
