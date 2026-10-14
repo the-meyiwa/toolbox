@@ -70,7 +70,7 @@ export default {
     const view = {
       mode: 'loading', service: null, status: {}, statuses: {}, config: {},
       section: 'home', query: '', kind: 'any', results: null, lists: {}, detail: null,
-      busy: false, message: '', searchSeq: 0,
+      busy: false, libraryBusy: new Set(), message: '', searchSeq: 0,
     };
     container.innerHTML = '<div class="mu" aria-busy="true"></div>';
     const root = container.querySelector('.mu');
@@ -181,7 +181,8 @@ export default {
       if (view.service === 'youtube' && saved && item.kind !== 'track' && !item.owned) return '';
       const label = saved ? (view.service === 'youtube' && item.kind !== 'track' ? 'Delete playlist' : 'Remove from library')
         : view.service === 'youtube' && item.kind !== 'track' ? 'Save as playlist' : 'Add to library';
-      return `<button type="button" class="mu-library-btn" ${target} aria-label="${esc(label)}: ${esc(item.title)}" title="${esc(label)}" ${view.busy ? 'disabled' : ''}>${svg(saved ? 'heart' : 'plus', 16)}<span>${label}</span></button>`;
+      const busy = view.libraryBusy.has(`${item.provider}:${item.kind}:${item.id}`);
+      return `<button type="button" class="mu-library-btn" ${target} aria-label="${esc(label)}: ${esc(item.title)}" title="${esc(label)}" aria-busy="${busy}" ${busy ? 'disabled' : ''}>${svg(saved ? 'heart' : 'plus', 16)}<span>${label}</span></button>`;
     }
 
     function trackRows(tracks, { numbered = true, showAlbum = true } = {}) {
@@ -189,7 +190,7 @@ export default {
       const indices=new Map(visibleTracks().map((item,index)=>[`${item.provider}:${item.id}`,index]));
       const now = playingId();
       return `<ol class="mu-tracks${showAlbum ? '' : ' no-album'}" role="list">${tracks.map((t, i) => `
-        <li class="mu-track${t.id === now ? ' is-playing' : ''}">
+        <li data-key="${esc(`${t.provider}:${t.kind}:${t.id}`)}" class="mu-track${t.id === now ? ' is-playing' : ''}">
           <button type="button" class="mu-track-main" data-play-track="${indices.get(`${t.provider}:${t.id}`) ?? -1}" aria-label="Play ${esc(t.title)}" aria-busy="${view.starting?.id===t.id&&view.starting?.provider===t.provider}">
             <span class="mu-track-n"><span class="mu-track-i">${t.id === now ? svg('wave', 15) : numbered ? i + 1 : ''}</span><span class="mu-track-go">${icon('play')}</span></span>
             ${art(t, 'is-sm')}
@@ -205,7 +206,7 @@ export default {
       if (!items?.length) return '';
       const playing = contextId();
       return `<ul class="mu-cards" role="list">${items.map((it, i) => `
-        <li class="mu-card${it.id === playing ? ' is-current' : ''}">
+        <li data-key="${esc(`${it.provider}:${it.kind}:${it.id}`)}" class="mu-card${it.id === playing ? ' is-current' : ''}">
           <div class="mu-card-cover">
             <button type="button" class="mu-card-art" data-open="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}" tabindex="-1" aria-hidden="true">${art(it, 'is-square')}</button>
             <button type="button" class="mu-card-play" data-play-card="${listFor(key).findIndex(item => item.id === it.id && item.provider === it.provider)}" data-list="${esc(key)}" aria-label="Play ${esc(it.title)}">${icon('play')}</button>
@@ -396,8 +397,8 @@ export default {
           ${mobileNowHtml()}
           ${mobileTabs}
           ${banner()}
-          ${view.message ? `<p class="mu-message" role="status">${esc(view.message)}</p>` : ''}
-          <div class="mu-page">${main}</div>
+          <p class="mu-message" role="status" data-key="music-status" ${view.message ? '' : 'hidden'}>${esc(view.message)}</p>
+          <div class="mu-page" data-key="music-page">${main}</div>
         </main>
         ${svc.now().item?`<footer class="mu-mini-container"><div data-music-mini-slot style="min-height:52px"></div></footer>`:''}
       </div>`;
@@ -424,6 +425,24 @@ export default {
 
     /* -------- events -------- */
     const listFor = (key) => key === 'results-lists' ? (view.results || []).filter(i => i.kind !== 'track') : view.lists[key] || [];
+    const updateLibrary = ({ item, saved }) => {
+      if (!item || item.provider !== view.service) return;
+      const matches = entry => entry.id === item.id && entry.kind === item.kind && entry.provider === item.provider;
+      for (const entry of [...(view.results || []), ...(view.detail?.tracks || []), ...(view.detail?.item ? [view.detail.item] : [])]) {
+        if (matches(entry)) Object.assign(entry, item, { library: saved });
+      }
+      const kind = { track: 'songs', album: 'albums', playlist: 'playlists' }[item.kind];
+      if (view.lists[kind]) {
+        const found = view.lists[kind].find(matches);
+        if (!saved) view.lists[kind] = view.lists[kind].filter(entry => !matches(entry));
+        else if (found) Object.assign(found, item, { library: true });
+        else view.lists[kind].unshift({ ...item, library: true, section: kind });
+      }
+      if (!disposed) paint();
+    };
+    const onLibrary = event => updateLibrary(event.detail || {});
+    window.addEventListener('toolbox:music-library', onLibrary);
+    cleanup.push(() => window.removeEventListener('toolbox:music-library', onLibrary));
     root.addEventListener('click', event => { if (event.target.closest('[data-retry-detail]') && view.detail) openDetail(view.detail.item); });
     const visibleTracks = () => {
       if (view.detail) return view.detail.tracks || [];
@@ -450,22 +469,23 @@ export default {
       const d = t.dataset;
       if (d.libraryTrack != null || d.libraryCard != null || d.libraryDetail != null || d.libraryResult != null) {
         const item = d.libraryResult != null ? view.results?.[Number(d.libraryResult)] : d.libraryDetail != null ? view.detail?.item : d.libraryTrack != null ? visibleTracks()[Number(d.libraryTrack)] : listFor(d.list)[Number(d.libraryCard)];
-        if (!item || view.busy) return;
+        const key = item && `${item.provider}:${item.kind}:${item.id}`;
+        if (!item || view.libraryBusy.has(key)) return;
         const saved = savedItem(item), deleting = saved && item.provider === 'youtube' && item.kind !== 'track';
         if (saved && !await showDialog({ type: 'confirm', title: deleting ? 'Delete playlist?' : 'Remove from library?', message: deleting ? `Delete “${item.title}” from YouTube? This deletes your playlist and cannot be undone.` : `Remove “${item.title}” from your ${SERVICE_LABEL[item.provider]} library?`, confirmText: deleting ? 'Delete playlist' : 'Remove', destructive: true })) return;
         if (!saved && item.provider === 'youtube' && item.kind !== 'track' && !await showDialog({ type: 'confirm', title: 'Save as a private playlist?', message: `YouTube shares playlists rather than saved albums. Copy the songs from “${item.title}” into a private playlist in your account?`, confirmText: 'Save playlist' })) return;
         const serviceId = view.service;
-        view.busy = true; view.message = ''; paint();
+        view.libraryBusy.add(key); paint();
         try {
           const updated = await svc.setLibrary(item, !saved);
           if (!root.isConnected || view.service !== serviceId) return;
           // Copy operations return a new playlist; keep the original search result intact.
           if (updated.id === item.id) Object.assign(item, updated);
-          view.lists = {};
-          await loadHome();
-          view.message = saved ? 'Removed from your library.' : 'Added to your library.';
+          updateLibrary({ item: updated, saved: !saved });
+          const { showToast } = await import('../utils.js');
+          showToast(saved ? 'Removed from your library.' : 'Added to your library.');
         } catch (error) { view.message = error.message; }
-        finally { view.busy = false; if (root.isConnected) paint(); }
+        finally { view.libraryBusy.delete(key); if (root.isConnected) paint(); }
         return;
       }
       if (d.connect) {

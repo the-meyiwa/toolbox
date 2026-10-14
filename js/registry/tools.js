@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 /* ============================================================
    THE tool registry — single source of truth.
 
@@ -1869,7 +1870,7 @@ export const TOOLS = [
     related: ['data-bot', 'code-playground', 'notes', 'diseases-database'],
     weight: 99,
     offline: true,
-    icon: svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/>'),
+    icon: svg(ASSISTANT_MARK_PATH),
   },
   {
     id: 'messaging',

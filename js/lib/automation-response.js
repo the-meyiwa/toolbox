@@ -1,5 +1,6 @@
 import { renderMarkdown, handleMarkdownClick } from './assistant/markdown.js';
 import { icon } from './icons.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 
 export function openAutomationResponse(notification) {
   document.querySelector('.automation-response')?.close();
@@ -24,4 +25,6 @@ export function openAutomationResponse(notification) {
   dialog.addEventListener('close', () => dialog.remove(), { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  const offSwipe = installSheetDismiss(dialog, { handles: 'header', dismiss: () => dialog.close() });
+  dialog.addEventListener('close', offSwipe, { once: true });
 }

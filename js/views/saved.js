@@ -17,6 +17,7 @@ import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
    ============================================================ */
 
 import { morphHtml } from '../lib/dom-morph.js';
+import { installSheetDismiss } from '../lib/sheet-dismiss.js';
 import { flowchartMenuItems, queueFileProcessing } from '../lib/file-processing.js';
 import { tbConfirm, tbPrompt, tbAlert, tbChoose } from '../lib/dialog.js';
 import { openContextMenu, closeContextMenu } from '../lib/context-menu.js';
@@ -632,7 +633,11 @@ function paint(host, state, refresh, ui) {
   const ctx = { user, items, inDir, byPath, selItems, single, refreshing: ui.refreshing || (currentStorage === 'online' && ui.onlineState === 'loading'), onlineState: ui.onlineState, onlineError: ui.onlineError };
   // Patch the window in place: icons, thumbnails and previews that did not change stay put
   // instead of being rebuilt (and re-animated) on every refresh.
-  morphHtml(host, full(ctx));
+  const markup = full(ctx), preview = host.querySelector('.sv-preview');
+  const keepPreview = preview && preview.dataset.previewPath === single?.path && markup.includes('Loading preview');
+  if (keepPreview) preview.setAttribute('data-morph-retain-children', '');
+  morphHtml(host, markup);
+  if (keepPreview) preview.removeAttribute('data-morph-retain-children');
   return wire(host, ctx, refresh, ui);
 }
 
@@ -1160,7 +1165,7 @@ function renderDetailPane(selected) {
         </div>
       </div>
 
-      <div class="sv-preview" data-preview-type="${type}">
+      <div class="sv-preview" data-preview-type="${type}" data-preview-path="${escapeHtml(selected.path || '')}">
         ${renderContentBody(selected, type, view)}
       </div>
     </div>
@@ -1405,11 +1410,12 @@ function wire(host, ctx, refresh, ui) {
 
   if (current?.path) {
     const type = previewTypeOf(current);
+    const revision = ui.previewRevision = (ui.previewRevision || 0) + 1;
     const paintPreview = (patch) => {
       const pane = host.querySelector('.sv-preview');
-      if (pane && pane.isConnected !== false) {
+      if (pane && pane.isConnected !== false && revision === ui.previewRevision && pane.dataset.previewPath === current.path) {
         Object.assign(current, patch);
-        pane.innerHTML = renderContentBody(current, type, effectiveView(type));
+        morphHtml(pane, renderContentBody(current, type, effectiveView(type)));
       }
     };
     if (['image', 'pdf', 'audio', 'video'].includes(type)) {
@@ -2536,6 +2542,8 @@ imageTools.push(...media);
 
   const openMenu = host.querySelector('#sv-open-dropdown-menu');
   const openToggleBtn = host.querySelector('#sv-open-dropdown-toggle');
+  const slideMenu = host.querySelector('#sv-open-dropdown-menu');
+  if (slideMenu) cleanups.push(installSheetDismiss(slideMenu, { handles: '.sv-open-menu-title', dismiss: () => { setOpenMenu(false); openToggleBtn?.focus({ preventScroll: true }); }, enabled: () => !slideMenu.hidden }));
   const setOpenMenu = (open) => {
     if (!openMenu || !openToggleBtn) return;
     openMenu.hidden = !open;

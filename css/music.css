@@ -486,8 +486,16 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   .music-dock:not(.is-header):not(.is-slotted) .music-dock-controls { margin-left: auto; }
   .music-dock:not(.is-header) .music-dock-bar [data-act="close"] { display: grid; }
   .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded),body.in-tool .music-dock:not(.is-header):not(.is-slotted):not(.is-expanded) { bottom:calc(var(--music-mobile-bottom,8px) + var(--music-mobile-safe,env(safe-area-inset-bottom))); }
-  body.has-floating-music #main { padding-bottom: calc(var(--music-floating-height, 96px) + 100px + env(safe-area-inset-bottom)); }
-  body.in-tool.has-floating-music #main { padding-bottom: calc(var(--music-floating-height, 96px) + 24px + env(safe-area-inset-bottom)); }
+  body.has-floating-music #main { padding-bottom: var(--music-floating-clearance, calc(148px + env(safe-area-inset-bottom))); }
+  html.webapp body.has-floating-music:not(.in-tool) #main { padding-bottom: var(--music-floating-clearance, var(--mnav-space)); }
+  /* Keep the workspace full-height. Only scrolling content needs room to pass the overlay. */
+  body.in-tool.has-floating-music #main { padding-bottom: 0; }
+  body.in-tool.has-floating-music #viewport-content { scroll-padding-bottom: var(--music-floating-clearance, 68px); }
+  body.in-tool.has-floating-music:not(.tool-bare) #viewport-content { padding-bottom: var(--music-floating-clearance, 68px); }
+  body.has-floating-music .nt :is(.nt-list-scroll,.nt-ed-scroll) { scroll-padding-bottom: var(--music-floating-clearance, 68px); }
+  body.has-floating-music .nt .nt-list-scroll { padding-bottom: var(--music-floating-clearance, 68px); }
+  body.has-floating-music .nt .nt-page { padding-bottom: max(96px,var(--music-floating-clearance, 68px)); }
+  body.has-floating-music .nt[data-layout="1"] .nt-list-bar [data-act="new"] { bottom: calc(var(--music-floating-clearance, 68px) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) { .music-dock-bar.is-header-player .music-dock-controls, .music-dock-bar.is-header-player:not(.has-controls) .music-dock-controls, .music-dock-bar .music-dock-text strong { transition: none; } }
 @media (max-width: 768px) {

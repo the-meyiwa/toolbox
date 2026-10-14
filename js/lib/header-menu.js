@@ -1,4 +1,5 @@
 import { broadcastIconSvg } from './broadcast-icons.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 import { tbAlert } from './dialog.js';
 /* ============================================================
    TOOLBOX — Header Dropdown Menu & Quick Action Hub
@@ -307,6 +308,7 @@ async function renderNotificationPanel() {
     notifPanelEl.classList.add('notif-panel');
     notifPanelEl.style.cssText = 'top: calc(var(--header-h) - 2px); right: 16px; width: 384px; max-width: calc(100vw - 32px); max-height: min(560px, calc(100dvh - 88px));';
     document.body.appendChild(notifPanelEl);
+    installSheetDismiss(notifPanelEl, { handles: '.notif-head', dismiss: closeNotificationPanel, enabled: () => notifPanelEl.classList.contains('is-open') });
 
     // Close on outside click
     document.addEventListener('click', (e) => {

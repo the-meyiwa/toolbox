@@ -77,9 +77,7 @@ try {
     await click('.music-dock-reveal');assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),false);
     assert.equal(await evaluate('document.querySelector(".music-dock-bar").classList.contains("is-seeking")'),false);
     assert.ok(await evaluate('document.querySelector(".music-dock-info").getBoundingClientRect().width')<titleWidth);
-    const leftTap=await evaluate('document.querySelector(".music-dock-bar").getBoundingClientRect().toJSON()');
-    await call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:leftTap.left+leftTap.width/4,y:leftTap.top+10,id:0}]});
-    await call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await pause(350);assert.equal(await evaluate('document.querySelector(".music-dock-seek").inert'),false);
+    await evaluate('document.querySelector(".music-dock-bar").dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true}));[...document.querySelectorAll("#toolbox-context-menu [role=menuitem]")].find(b=>b.textContent.trim()==="Seek in mini player").click()');await pause(350);assert.equal(await evaluate('document.querySelector(".music-dock-seek").inert'),false);
     await evaluate('document.querySelector(".music-dock-seek input").value="42";document.querySelector(".music-dock-seek input").dispatchEvent(new Event("change"))');await waitFor('document.querySelector("#result").textContent==="Seeked to 42 seconds"');
     await evaluate('document.querySelector("[aria-label=Title]").focus()');await pause(8300);
     assert.equal(await evaluate('document.querySelector(".music-dock-controls").inert'),true,'eight seconds idle hides controls');

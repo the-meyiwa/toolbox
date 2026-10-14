@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 /* ============================================================
    TOOLBOX — Automations
 
@@ -32,6 +33,7 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
 /* ---------------- glyphs ---------------- */
 
 const G = {
+  assistant: ASSISTANT_MARK_PATH,
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   sparkles: '<path d="M12 3l1.7 4.8L18.5 9.5 13.7 11.2 12 16l-1.7-4.8L5.5 9.5l4.8-1.7z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
   brain: '<path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a2 2 0 0 0-3-1z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1"/>',
@@ -80,7 +82,7 @@ const svg = (name, size = 18) => `<svg viewBox="0 0 24 24" width="${size}" heigh
 /* ---------------- steps ---------------- */
 
 const STEPS = {
-  assistant: { label: 'Ask the Assistant', glyph: 'sparkles', cat: 'Think', desc: 'Write, summarise, decide or answer anything.' },
+  assistant: { label: 'Ask the Assistant', glyph: 'assistant', cat: 'Think', desc: 'Write, summarise, decide or answer anything.' },
   tool: { label: 'Run a tool', glyph: 'wrench', cat: 'Toolbox', desc: 'Any Toolbox tool that takes text: word counter, case converter, JSON formatter…' },
   open: { label: 'Open a tool', glyph: 'open', cat: 'Toolbox', desc: 'A notification that opens a tool when tapped.' },
   note: { label: 'Save a note', glyph: 'note', cat: 'Keep', desc: 'Create a note, or add to one, in Notes.' },
@@ -243,7 +245,7 @@ export default {
           </div>
         </div>
         <form class="au-describe" data-form="describe">
-          <span class="au-describe-ico">${svg('sparkles', 18)}</span>
+          <span class="au-describe-ico">${svg('assistant', 18)}</span>
           <input name="q" autocomplete="off" maxlength="400" placeholder="Describe one: “every weekday at 8, list today’s events and notify me”" aria-label="Describe an automation">
           <button type="submit" class="au-describe-go" aria-label="Draft it">${svg('arrow', 17)}</button>
         </form>

@@ -11,6 +11,13 @@ if(new URLSearchParams(location.search).has('library')){
   service.providers.preview.editablePlaylists=async()=>[{provider:'preview',kind:'playlist',id:'fixture-playlist',title:'Test playlist',artist:'Local test account'}];
   service.providers.preview.addToPlaylist=async(item,playlist)=>{window.fixturePlaylistAddition={item,playlist};return playlist;};
 }
+
+if(new URLSearchParams(location.search).has('tool-library')){
+ const {setToolSetting}=await import('/js/lib/tool-settings.js');setToolSetting('music','service','spotify');
+ const libraryItems=Array.from({length:40},(_,i)=>({provider:'spotify',kind:'track',id:'library-'+i,title:'Library song '+i,artist:'Local test',artwork,duration:180000,library:true}));
+ let library=libraryItems;window.fixtureLibraryReads=0;
+ Object.assign(service.providers.spotify,{status:async()=>({connected:true,premium:true}),prepare:async()=>{},library:async kind=>{window.fixtureLibraryReads++;return kind==='songs'?library:[];},search:async()=>libraryItems,setLibrary:async(item,saved)=>{await new Promise(r=>setTimeout(r,100));library=saved?[...library,item]:library.filter(i=>i.id!==item.id);return {...item,library:saved};},isSaved:async item=>library.some(i=>i.id===item.id)});
+}
 const {default:tool}=await import('/js/tools/music.js');window.fixtureTool=tool;
 async function mount(){document.body.dataset.toolId='music';await tool.render(document.querySelector('#music-listening-host'));document.querySelector('[data-preview]')?.click();window.fixtureReady=true;}
 document.querySelector('#fixture-play').onclick=()=>service.play(items);document.querySelector('#fixture-leave').onclick=()=>{tool.destroy();document.body.dataset.toolId='calculator';document.querySelector('#music-listening-host').innerHTML='<button class="btn btn-secondary" id="fixture-return">Return to Music</button>';document.querySelector('#fixture-return').onclick=mount;window.dispatchEvent(new Event('toolbox:music-layout'));};document.querySelector('#fixture-theme').onclick=()=>applyTheme(getResolvedTheme()==='dark'?'light':'dark');await mount();

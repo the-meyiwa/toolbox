@@ -538,7 +538,7 @@ export class PlaygroundIDE {
         <option value="interpreter">C++: In-browser (JSCPP)</option>
         <option value="compiler">C++: g++ 13 (Wandbox)</option>
       </select>
-      ${signedIn ? `<button type="button" class="cpg-status-btn cpg-ai-btn" id="cpg-status-ast-btn" title="AI assistant"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/></svg><span>Assistant</span></button>` : ''}
+      ${signedIn ? `<button type="button" class="cpg-status-btn cpg-ai-btn" id="cpg-status-ast-btn" title="AI assistant">${uiIcon('assistant', { size: 12 })}<span>Assistant</span></button>` : ''}
       <button type="button" class="cpg-status-btn" id="cpg-langs" aria-label="Language mode" aria-haspopup="menu" title="Language of the current file">Plain Text</button>
     </div>
   </footer>

@@ -13,7 +13,9 @@
    statusHtml('ok', message)     → escaped "✓ message" with a real icon
    ============================================================ */
 
+import { ASSISTANT_MARK_PATH } from './assistant-mark.js';
 const P = {
+  assistant: ASSISTANT_MARK_PATH,
   check: '<path d="m4.5 12.5 5 5 10-11"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',

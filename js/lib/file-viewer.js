@@ -224,7 +224,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         { label: 'Device', icon: icon('download'), action: () => surface.downloadFile(view.ref) },
         { label: 'Toolbox Offline Files', icon: icon('folder'), action: () => surface.downloadToOffline(view.ref) },
       ] },
-      { label: 'Ask Assistant', icon: icon('sparkle'), shortcut: 'Ctrl+K', action: () => askHere() },
+      { label: 'Ask Assistant', icon: icon('assistant'), shortcut: 'Ctrl+K', action: () => askHere() },
       { label: 'Chat about it', icon: icon('message'), action: () => continueInChat() },
       { separator: true },
       { label: 'Close', icon: icon('x'), shortcut: 'Esc', action: () => close() },
@@ -611,7 +611,7 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
       const textLayer = createPdfTextLayer({ doc, onChange: (n) => { view.dirty = n > 0; view.editing = n > 0; paintChrome(); } });
       view.textLayer = textLayer;
       view.cleanup.push(() => { textLayer.destroy(); if (view.textLayer === textLayer) view.textLayer = null; });
-      const first = await doc.getPage(1);
+      let first = await doc.getPage(1);
       const base = first.getViewport({ scale: 1 });
       natural = { w: base.width, h: base.height };
       stage.innerHTML = `<div class="fv-pages">${Array.from({ length: doc.numPages }, (_, i) => `<div class="fv-page" data-page="${i + 1}"><canvas></canvas><span class="fv-page-no">${i + 1}</span></div>`).join('')}</div>`;
@@ -627,8 +627,10 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
         }).catch(() => {});
       }
       const drawn = new Map();   // page → scale it was drawn at
+      let pdfRevision = 0;
       const pdfScale = () => (zoom === 'fit' ? Math.min(stage.clientWidth - (window.innerWidth <= 768 ? 16 : 64), 920) / natural.w : zoom);
       const draw = async (box) => {
+        const revision = pdfRevision;
         const n = Number(box.dataset.page);
         const s = pdfScale();
         if (drawn.get(n) === s) return;
@@ -636,13 +638,15 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
         const page = n === 1 ? first : await doc.getPage(n);
         const vp = page.getViewport({ scale: s });
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const canvas = box.querySelector('canvas');
+        const previousCanvas = box.querySelector('canvas'), canvas = document.createElement('canvas');
         canvas.width = Math.floor(vp.width * dpr);
         canvas.height = Math.floor(vp.height * dpr);
         try {
           await page.render({ canvasContext: canvas.getContext('2d', { willReadFrequently: true }), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null }).promise;
+          if (token !== loadToken || revision !== pdfRevision || drawn.get(n) !== s || !box.isConnected) return;
+          previousCanvas.replaceWith(canvas);
           if (drawn.get(n) === s) textLayer.attach(box, n, s).catch(() => {});
-        } catch { drawn.delete(n); }
+        } catch { if (revision === pdfRevision) drawn.delete(n); }
       };
       const sizeBoxes = () => {
         const s = pdfScale();
@@ -655,6 +659,19 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
       const seen = new IntersectionObserver((entries) => entries.forEach((e) => e.isIntersecting && draw(e.target)), { root: stage, rootMargin: '600px 0px' });
       stage.querySelectorAll('.fv-page').forEach((box) => seen.observe(box));
       view.repaintPdf = () => { sizeBoxes(); textLayer.layout(pdfScale()); stage.querySelectorAll('.fv-page').forEach((box) => { const r = box.getBoundingClientRect(); if (r.bottom > -600 && r.top < innerHeight + 600) draw(box); }); };
+      view.refreshSavedPdf = async (savedBlob, changes) => {
+        const current = view;
+        const loaded = await openPdfJs(new Uint8Array(await savedBlob.arrayBuffer()));
+        if (token !== loadToken) { loaded.doc.destroy?.(); return; }
+        const previous = doc; doc = loaded.doc; ++pdfRevision; current.pdfDoc = doc; first = await doc.getPage(1); drawn.clear();
+        if (token !== loadToken) return;
+        await textLayer.setDocument(doc);
+        // Render into buffers; each existing page remains visible until its replacement is ready.
+        await Promise.all([...stage.querySelectorAll('.fv-page')].filter(box => { const r=box.getBoundingClientRect(); return r.bottom > -600 && r.top < innerHeight+600; }).map(draw));
+        if (token !== loadToken) return;
+        textLayer.commit(changes); previous.destroy?.();
+        current.blob = savedBlob; setText('[data-fv-meta]', `${meta(savedBlob)} · ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`); paintChrome();
+      };
       view.cleanup.push(() => seen.disconnect());
       sizeBoxes();
     },
@@ -1174,28 +1191,29 @@ flash(err?.cancelled ? 'Stopped.' : err?.message || 'Could not make it.', err?.c
   }
 
   async function savePdfText() {
-    const changes = view.textLayer?.changes() || [];
-    if (!changes.length || !view.blob) return;
+    const current = view, index = at, changes = current.textLayer?.changes() || [];
+    if (!changes.length || !current.blob || current.savingPdf) return;
+    current.savingPdf = true;
     setText('[data-fv-meta]', 'Saving…');
     try {
       const { bakeTextEdits } = await import('./pdf/live-edit.js');
-      const bytes = await bakeTextEdits(new Uint8Array(await view.blob.arrayBuffer()), changes);
+      const bytes = await bakeTextEdits(new Uint8Array(await current.blob.arrayBuffer()), changes);
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      view.dirty = false;
-      if (view.ref.path) {
+      if (current.ref.path) {
         const { fs } = await import('./filesystem.js');
-        await fs.writeFile(view.ref.path, blob, { mimeType: 'application/pdf', storage: storageOf() });
-        files[at] = view.ref = { ...view.ref, blob: null, size: blob.size };
-        flash(`Saved ${view.ref.name}.`);
-        await show(at, { force: true });
+        await fs.writeFile(current.ref.path, blob, { mimeType: 'application/pdf', storage: current.ref.storage || 'offline' });
+        files[index] = current.ref = { ...current.ref, blob: null, size: blob.size };
+        current.blob = blob;
+        flash(`Saved ${current.ref.name}.`);
+        if (view === current) await current.refreshSavedPdf(blob, changes);
       } else {
-        addOutput(blob, view.ref.name || 'edited.pdf');
-        paintChrome();
+        addOutput(blob, current.ref.name || 'edited.pdf');
+        if (view === current) paintChrome();
       }
     } catch (err) {
-      setText('[data-fv-meta]', meta(view.blob));
+      if (view === current) setText('[data-fv-meta]', meta(current.blob));
       flash(err?.message || 'Could not save the PDF.');
-    }
+    } finally { current.savingPdf = false; }
   }
 
   async function flash(text, type = 'info') {

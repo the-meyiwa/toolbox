@@ -59,7 +59,7 @@ const I = {
   whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.7z"/><path d="M9.5 8.5c0 3 3 6 6 6l1-1.5-2-1-1 .8a4 4 0 0 1-2.3-2.3l.8-1-1-2z"/>',
 };
 
-const sparkle = icon('sparkle');
+const sparkle = icon('assistant');
 const ASSISTANT_CONVERSATION={conversation_id:'toolbox-assistant',other_name:'Assistant',other_username:'assistant',assistant:true};
 
 export default {

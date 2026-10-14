@@ -1,3 +1,5 @@
+import { ASSISTANT_MARK_PATH } from './assistant-mark.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 /* ============================================================
    TOOLBOX — Assistant pop-up
 
@@ -23,7 +25,7 @@ let mounted = false;
 let lastFocus = null;
 
 const ICONS = {
-  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/>',
+  spark: ASSISTANT_MARK_PATH,
   expand: '<path d="M14 4h6v6"/><path d="M20 4l-7 7"/><path d="M10 20H4v-6"/><path d="M4 20l7-7"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
@@ -48,6 +50,7 @@ function build() {
     </header>
     <div class="asp-body"></div>`;
   document.body.appendChild(panel);
+  installSheetDismiss(panel, { handles: '.asp-head', dismiss: closeAssistant, enabled: () => !panel.hidden });
   body = panel.querySelector('.asp-body');
 
   panel.addEventListener('click', (e) => {

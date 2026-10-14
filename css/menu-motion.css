@@ -1,5 +1,16 @@
 /* One quiet motion language across menus. Only transform and opacity move. */
 :root { --menu-ease: cubic-bezier(.2,.8,.2,1); }
+.tb-sheet-grip { display:none; }
+@media(max-width:768px) {
+  .tb-sheet-grip { display:flex;justify-content:center;align-items:center;height:24px;touch-action:none;user-select:none;-webkit-user-select:none; }
+  .tb-sheet-grip::after { content:'';width:36px;height:4px;border-radius:99px;background:var(--text-3);opacity:.55; }
+  #toolbox-context-menu:not(.tb-menu-horizontal) { animation:mobile-menu-arrive 300ms var(--menu-ease) both; }
+  :is(.stg-brand,.stg-head,.nt-ed-top,.custom-dialog-header,.notif-head,.sv-open-menu-title,.asp-head,.automation-response header,.music-full-content header,.music-full-stage) { touch-action:pan-x; }
+  .music-full-stage:has([data-full-video]:not([hidden])) { touch-action:auto; }
+  [data-sheet-dragging] { will-change:transform,opacity;transition:none!important;animation:none!important; }
+}
+@keyframes mobile-menu-arrive { from { opacity:0;transform:translate3d(0,18px,0); } to { opacity:1;transform:translate3d(0,0,0); } }
+@media(prefers-reduced-motion:reduce) { #toolbox-context-menu:not(.tb-menu-horizontal) { animation:none; } }
 
 :is(.finder-context-menu, .cpg-context-menu, #cpg-context-menu, .sv-open-dropdown-menu,
     .art-menu, .cpg-dropdown-menu, .ast-attach-popup, .ag-search-dropdown,

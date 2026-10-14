@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from './assistant-mark.js';
 import { codeStrings } from './code-strings.js';
 import { NATIVE_EDITING } from './press-menu.js';
 import { openContextMenu, closeContextMenu } from './context-menu.js';
@@ -22,7 +23,7 @@ export const TEXT_ICONS = {
   cut: svg('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/>'),
   paste: svg('<rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/>'),
   dictionary: svg('<path d="M12 5C8 2 4 3 2 4v15c3-2 7-1 10 1 3-2 7-3 10-1V4c-2-1-6-2-10 1v15"/>'),
-  assistant: svg('<path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>'),
+  assistant: svg(ASSISTANT_MARK_PATH),
   spelling: svg('<path d="m3 14 5-11 5 11M5 10h6m3 9 3 3 5-7"/>'),
   punctuation: svg('<path d="M7 5v6H4V5zm0 6c0 4-1 5-3 6M19 5v6h-3V5zm0 6c0 4-1 5-3 6"/>'),
   rewrite: svg('<path d="m4 16 12-12 4 4L8 20H4zm10-10 4 4M4 4h5M4 8h2"/>'),

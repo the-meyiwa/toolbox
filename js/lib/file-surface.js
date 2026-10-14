@@ -271,7 +271,7 @@ export async function quickLook(ref) {
       <div class="sv-modal-foot">
         <span class="sv-kbd-hint"><kbd>Space</kbd> or <kbd>Esc</kbd> to close</span>
         <span class="tb-ql-actions">
-          <button type="button" class="btn btn-secondary btn-sm" data-needs-account data-ql="ask">${icon('sparkle')}<span>Ask Assistant</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" data-needs-account data-ql="ask">${icon('assistant')}<span>Ask Assistant</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="save">${icon('save')}<span>Save to Files</span></button>
           <button type="button" class="btn btn-secondary btn-sm" data-ql="download">${icon('download')}<span>Download</span></button>
           <button type="button" class="btn btn-primary btn-sm" data-ql="view">${icon('maximize')}<span>Open</span></button>
@@ -355,7 +355,7 @@ export async function fileMenuItems(ref, extra = []) {
     ...musicMenuItems(ref,id=>openFileIn(ref,id)),
     // Each other tool as the action it performs; most run in the viewer's side panel.
     ...toolActionItems(kindOf(ref.name,ref.type||''), { preferred:tools.map(t=>t.id), omit:kind==='audio'?[...MUSIC_FILE_TOOLS]:[], open:id=>isWorkspaceTool(id)?openFileIn(ref,id):viewFile(ref,{tool:id}) }),
-    { label: 'Ask Assistant', icon: icon('sparkle'), action: () => askAboutFile(ref) },
+    { label: 'Ask Assistant', icon: icon('assistant'), action: () => askAboutFile(ref) },
     { separator: true },
     ...(ref.path ? [] : [{ label: 'Save to Files', icon: icon('save'), action: () => saveFileToFiles(ref) }]),
     { label: 'Download', icon: icon('download'), children: [

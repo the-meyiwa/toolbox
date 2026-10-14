@@ -169,7 +169,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
       ${g.takes || g.makes ? `<dl class="qs-io">${g.takes ? `<div><dt>Takes</dt><dd>${esc(g.takes)}</dd></div>` : ''}${g.makes ? `<div><dt>Makes</dt><dd>${esc(g.makes)}</dd></div>` : ''}</dl>` : ''}
       <section><h3>How to use it</h3><ol class="qs-steps">${g.steps.map((s, i) => `<li style="--i:${i}"><span class="qs-step-n">${i + 1}</span><span>${esc(s)}</span></li>`).join('')}</ol></section>
       ${g.goodFor.length ? `<section><h3>Good for</h3><ul class="qs-tags">${g.goodFor.map((x, i) => `<li style="--i:${i}">${esc(x)}</li>`).join('')}</ul></section>` : ''}
-      ${g.ask.length ? `<section><h3>Or just ask the Assistant</h3><ul class="qs-asks">${g.ask.map((x) => `<li>${icon('sparkle')}<span>${esc(x)}</span></li>`).join('')}</ul></section>` : ''}
+      ${g.ask.length ? `<section><h3>Or just ask the Assistant</h3><ul class="qs-asks">${g.ask.map((x) => `<li>${icon('assistant')}<span>${esc(x)}</span></li>`).join('')}</ul></section>` : ''}
       ${related.length ? `<section><h3>Works well with</h3><div class="qs-related">${related.map((t) => `<button type="button" data-tool="${t.id}"><span class="qs-ti">${t.icon || ''}</span><span>${esc(t.name)}</span></button>`).join('')}</div></section>` : ''}
       ${g.aka.length ? `<section><h3>Also known as</h3><p class="qs-aka">${g.aka.map(esc).join(' · ')}</p></section>` : ''}
       <section><h3>Tips</h3><ul class="qs-tips">${g.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>

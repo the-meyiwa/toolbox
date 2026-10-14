@@ -1,6 +1,9 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import { codeStringHtml } from '../lib/code-strings.js';
 import { installNoteBlocks } from '../lib/notes-blocks.js';
 import { readNotes, writeNotes, noteVersion } from '../lib/notes-store.js';
+import { installSheetDismiss } from '../lib/sheet-dismiss.js';
+import { arriveMobilePage } from '../lib/page-motion.js';
 import { actions } from '../lib/actions/workspace.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { kindOf, kindLabel, localDate, journalTitle, newTask, parseProgress, progressLine, itemProgress, matchesNotebookView, notebookSearchText, notebookExportBody } from '../lib/notebook.js';
@@ -633,20 +636,23 @@ export default {
               <div class="nt-body" data-el="body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note"></div>
             </article>
           </div>
-          <footer class="nt-ed-foot" data-el="foot"><span data-el="wc"></span><span data-el="wc2"></span></footer>
           <div class="nt-ed-empty" data-el="ed-empty"></div>
         </section>
         <div class="nt-toast" data-el="toast" role="status" hidden></div>
       </div>`;
 
     const root = container.querySelector('.nt');
+    cleanups.push(installSheetDismiss(root.querySelector('.nt-editor'), {
+      handles: '.nt-ed-top', enabled: () => root.dataset.layout === '1' && root.dataset.pane === 'editor',
+      dismiss: () => root.querySelector('[data-act="to-list"]')?.click(),
+    }));
     const $ = (name) => root.querySelector(`[data-el="${name}"]`);
     const el = {
       lib: $('lib'), folders: $('folders'), tags: $('tags'), tagsSec: $('tags-sec'), trash: $('trash'),
       items: $('items'), listTitle: $('list-title'), listCount: $('list-count'), search: $('search'),
       title: $('title'), body: $('body'), meta: $('meta'), tagsRow: $('tags-row'), scroll: $('scroll'),
       saved: $('saved'), folderName: $('folder-name'), backLabel: $('back-label'), trashbar: $('trashbar'),
-      wc: $('wc'), wc2: $('wc2'), foot: $('foot'), edEmpty: $('ed-empty'), toast: $('toast'),
+      edEmpty: $('ed-empty'), toast: $('toast'),
       fmt: root.querySelector('.nt-fmt'),
       pinBtn: root.querySelector('[data-act="pin"]'),
       emptyTrashBtn: root.querySelector('[data-act="empty-trash"]'),
@@ -685,7 +691,9 @@ export default {
       else if (st.pane !== 'list') setPane('list');
     };
     function setPane(p) {
+      const changed = st.pane !== p;
       st.pane = p; root.dataset.pane = p; if (p === 'editor') el.scroll.scrollTop = 0;
+      if (changed && st.layout === 1) arriveMobilePage(root.querySelector(p === 'editor' ? '.nt-editor' : p === 'list' ? '.nt-list' : '.nt-side'), { direction: p === 'editor' ? 1 : 0 });
       if (st.layout === 1 && p !== 'list' && !paneBack) paneBack = pushBack(upFromPane);
       else if (p === 'list' && paneBack) { const d = paneBack; paneBack = null; d(); }
     }
@@ -704,7 +712,6 @@ export default {
       root.classList.toggle('no-preview', prefs.showPreview === false);
       el.body.spellcheck = prefs.spellcheck !== false;
       el.title.spellcheck = prefs.spellcheck !== false;
-      el.foot.hidden = prefs.showWordCount === false;
     }
 
     /* ---------- views ---------- */
@@ -919,14 +926,6 @@ export default {
         + inl.map((t) => `<span class="nt-tag is-inline" title="Tagged in the text">#${esc(t)}</span>`).join('')
         + (ro ? '' : `<input class="nt-tag-input" data-el="tag-input" aria-label="Add tag" maxlength="40" spellcheck="false">`);
     }
-    function updateCounts() {
-      const text = mdToPlain(htmlToMd(el.body));
-      const words = (text.match(/[\p{L}\p{N}'’-]+/gu) || []).length;
-      const chars = text.replace(/\s/g, '').length;
-      const mins = Math.max(1, Math.round(words / 230));
-      el.wc.textContent = `${words.toLocaleString()} word${words === 1 ? '' : 's'}`;
-      el.wc2.textContent = `${chars.toLocaleString()} character${chars === 1 ? '' : 's'} · ${mins} min read`;
-    }
     function updateChrome(n) {
       el.pinBtn.setAttribute('aria-pressed', String(!!n?.pinned));
       el.pinBtn.innerHTML = n?.pinned ? ICON.pinFill : ICON.pin;
@@ -957,7 +956,7 @@ export default {
       el.body.querySelectorAll('.nt-assistant-query').forEach(query => query.contentEditable = ro ? 'false' : 'true');
       el.trashbar.hidden = !ro;
       root.classList.toggle('is-readonly', ro);
-      renderMeta(n); renderTagsRow(n); updateChrome(n); updateCounts(); updatePlaceholder();
+      renderMeta(n); renderTagsRow(n); updateChrome(n); updatePlaceholder();
       setSaved('idle');
       requestAnimationFrame(autosizeTitle);
       if (keepScroll) el.scroll.scrollTop = top; else el.scroll.scrollTop = 0;
@@ -1008,7 +1007,6 @@ export default {
       renderMeta(cur); renderTagsRow(cur);
       renderSidebar(); renderList();
       notebookFields.refreshProgress();
-      updateCounts();
     }
 
     /* ---------- selection & navigation ---------- */
@@ -1382,7 +1380,7 @@ export default {
       const label = type === 'all' ? 'All notes' : type === 'pinned' ? 'Pinned' : type === 'trash' ? 'Trash' : isFolder ? folderName(id) : `#${tag}`;
       
       const ask = () => import('../lib/assistant-popup.js').then(m => m.openAssistant({ prompt: `Help me organize or find something in my notes (${label}).`, send: false }));
-      items.push({ label: 'Ask assistant', icon: small(I('<path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>')), action: ask });
+      items.push({ label: 'Ask assistant', icon: small(I(ASSISTANT_MARK_PATH)), action: ask });
       
       items.push({ separator: true });
       
@@ -1849,7 +1847,6 @@ export default {
         if (li && closestIn(li, 'ul')?.dataset.type === 'check' && !li.textContent.trim()) li.dataset.checked = 'false';
       }
       markDirty();
-      updateCounts();
       updateToolbar();
     });
 

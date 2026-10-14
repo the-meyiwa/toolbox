@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 /* ============================================================
    TOOLBOX — 3D Lab
 
@@ -52,7 +53,7 @@ const I = {
   floor: '<path d="M3 20h18"/><path d="M12 4v11"/><path d="m8 11 4 4 4-4"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/>',
-  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>',
+  spark: ASSISTANT_MARK_PATH,
   side: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   insp: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   magnet: '<path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/>',

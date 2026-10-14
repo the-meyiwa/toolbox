@@ -1,4 +1,5 @@
 import { pushBack } from './back-stack.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 /* ============================================================
    TOOLBOX — Unified Context Menu Engine
    Shared between Files, Notes, and other Toolbox modules.
@@ -204,7 +205,7 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   menu.setAttribute('aria-label', parent?.getAttribute('aria-label') || label || title || 'Actions');
   if (mode === 'horizontal') menu.setAttribute('aria-orientation', 'horizontal');
 
-  let html = '';
+  let html = !level && mode === 'regular' ? '<div class="tb-sheet-grip" aria-hidden="true"></div>' : '';
   if (title && !level && mode === 'regular') {
     html += `<div class="finder-menu-title">${escapeHtml(title)}</div>`;
   }
@@ -374,9 +375,11 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   // Back (the phone's button or gesture, the browser's) closes the menu first, not the page under it.
   // The selection bar is the exception: it comes and goes as text is selected, and closes on Back itself.
   const offBack = String(className).includes('tb-selection-menu') ? null : pushBack(() => closeContextMenu({ instant: true }));
+  const offSwipe = installSheetDismiss(menu, { handles: '.tb-sheet-grip,.finder-menu-title', dismiss: () => closeContextMenu({ instant: true }) });
   activeMenu = {
     element: menu,
     cleanup: () => {
+      offSwipe();
       offBack?.();
       if (holdGuard) window.removeEventListener('touchmove', holdGuard, true);
       window.removeEventListener('touchend', onRelease, true);
@@ -409,7 +412,8 @@ export function closeContextMenu({ instant = false } = {}) {
     if (instant || reduce || typeof existing.animate !== 'function') existing.remove();
     else {
       const gone = () => existing.remove();
-      existing.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, easing: 'linear', fill: 'forwards' }).finished.then(gone, gone);
+      const mobile = window.innerWidth <= 768;
+      existing.animate([{ opacity: getComputedStyle(existing).opacity, transform: getComputedStyle(existing).transform }, { opacity: 0, transform: mobile ? 'translate3d(0,16px,0)' : 'none' }], { duration: mobile ? 180 : 70, easing: 'ease-out', fill: 'forwards' }).finished.then(gone, gone);
     }
   }
   const legacy = document.getElementById('sv-finder-menu');

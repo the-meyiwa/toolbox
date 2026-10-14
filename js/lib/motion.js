@@ -42,6 +42,7 @@ function enhanceGroup(group) {
   const ind = document.createElement('span');
   ind.className = 'mo-seg-ind';
   ind.setAttribute('aria-hidden', 'true');
+  let indicatorAnimation = null;
 
   const measure = (first = false) => {
     if(!group.isConnected)return;
@@ -72,11 +73,23 @@ function enhanceGroup(group) {
     }
     // offsetLeft/Top are relative to the group, which is the offset parent.
     const x = active.offsetLeft; const y = active.offsetTop;
+    const previous = group.classList.contains('mo-ready') ? ind.getBoundingClientRect() : null;
+    const bounds = group.getBoundingClientRect();
+    indicatorAnimation?.cancel();
     if (first || reduced()) group.classList.add('mo-instant');
     ind.style.setProperty('--mo-x', `${x}px`);
     ind.style.setProperty('--mo-y', `${y}px`);
     ind.style.setProperty('--mo-w', `${active.offsetWidth}px`);
     ind.style.setProperty('--mo-h', `${active.offsetHeight}px`);
+    const height = style === 'underline' ? 2 : active.offsetHeight;
+    const targetY = style === 'underline' ? 0 : y;
+    if (previous?.width && !first && !reduced() && typeof ind.animate === 'function') {
+      const animation = indicatorAnimation = ind.animate([
+        { transform: `translate3d(${previous.left-bounds.left-group.clientLeft}px,${previous.top-bounds.top-group.clientTop-(style === 'underline' ? ind.offsetTop : 0)}px,0) scale(${previous.width/active.offsetWidth},${previous.height/height})` },
+        { transform: `translate3d(${x}px,${targetY}px,0) scale(1,1)` },
+      ], { duration: 340, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      animation.finished.then(() => { if (indicatorAnimation === animation) indicatorAnimation = null; }, () => {});
+    }
     if (first || reduced()) { void ind.offsetWidth; requestAnimationFrame(() => group.classList.remove('mo-instant')); }
     group.classList.add('mo-ready');
   };

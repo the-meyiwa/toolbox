@@ -28,7 +28,7 @@ function fixture(){writeStored('spotify',{access_token:'test-only',expires_at:Da
 }});}
 test('mobile uses the SDK, activates before requests, and waits for playback confirmation',async()=>{
   mode='ready';events.length=0;const spotify=fixture();await spotify.prepare();const player=players.at(-1);
-  assert.equal(player.options.enableMediaSession,true);
+  assert.equal(player.options.enableMediaSession,false,'Toolbox owns Media Session timing in seconds');
   events.length=0;await spotify.play(track);assert.equal(events[0],'activate');assert.equal(spotify.state().playing,false);
   player.emit('player_state_changed',{paused:false,position:100,duration:1000,track_window:{current_track:{id:'song123',name:'Song'}}});assert.equal(spotify.state().playing,true);
   player.emit('autoplay_failed');assert.equal(spotify.state().playing,false);assert.match(spotify.state().error,/Tap Play/);

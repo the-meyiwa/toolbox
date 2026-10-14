@@ -223,6 +223,17 @@ export function createPdfTextLayer({ doc, onChange = () => {} }) {
     attach,
     layout(s) { scale = s; pages.forEach(place); },
     changes,
+    async setDocument(next) { doc = next; await Promise.all([...pages.values()].map(async entry => { entry.page = await doc.getPage(entry.n); })); },
+    commit(saved) {
+      for (const entry of pages.values()) for (const line of entry.lines) {
+        const written = saved.find(change => change.page === entry.n && change.x === line.x && change.y === line.y);
+        if (!written) continue;
+        line.original = written.text; line.added = false;
+        line.el.classList.remove('is-added');
+        line.el.classList.toggle('is-edited', changed(line));
+      }
+      onChange(changes().length);
+    },
     reset() {
       for (const entry of pages.values()) {
         entry.lines = entry.lines.filter((l) => { if (l.added) { l.el.remove(); return false; } l.el.textContent = l.original; l.el.classList.remove('is-edited'); return true; });

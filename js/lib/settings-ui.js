@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from './assistant-mark.js';
 import { tbAlert } from './dialog.js';
 import { clearLearning } from './personalization.js';
 /* ============================================================
@@ -31,6 +32,7 @@ import { renderContributionSettings } from './flutterwave-contribution.js';
 import { paintSupporterProfile } from './supporter.js';
 import { renderToolPreferences } from './tool-settings-ui.js';
 import { animateSettingsPanel } from './settings-motion.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 import { TOOLS } from '../registry/tools.js';
 import { search as searchTools } from './search.js';
 import { MAX_SHORTCUTS, isCustomShortcuts, editableShortcutIds, setShortcutIds } from './home-shortcuts.js';
@@ -48,13 +50,13 @@ const LAST_PAGE = 'toolbox_settings_page';
 const NARROW = '(max-width: 760px)';
 
 const ICONS = {
-  sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/>',
+  sparkles: ASSISTANT_MARK_PATH,
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   appearance: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z"/>',
   general: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   notifications: '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
   tools: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>',
-  assistant: '<path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z"/><path d="m19 15 .7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/>',
+  assistant: ASSISTANT_MARK_PATH,
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
   passkeys: '<circle cx="8" cy="8" r="4"/><path d="M2.5 20a5.5 5.5 0 0 1 9-4.2"/><path d="M15.5 13.5a2.5 2.5 0 1 1 3.5 2.3V18l1 1-1 1v1.5l-1.5 1-1-1v-4.7a2.5 2.5 0 0 1-1-2.3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -202,6 +204,7 @@ function createModal() {
   document.body.appendChild(modalEl);
 
   const win = modalEl.querySelector('.stg');
+  installSheetDismiss(win, { handles: '.stg-brand,.stg-head', dismiss: closeSettings, enabled: () => isOpen });
   modalEl.addEventListener('click', (e) => {
     if (e.target === modalEl) { closeSettings(); return; }
     const act = e.target.closest('[data-stg]')?.dataset.stg;

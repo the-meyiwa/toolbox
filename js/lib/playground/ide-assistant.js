@@ -33,7 +33,7 @@ export class AssistantPanel {
     el.innerHTML = `
       <div class="cpg-ast-head">
         <div class="cpg-ast-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z"/></svg>
+          ${uiIcon('assistant', { size: 14 })}
           <span>Code Assistant</span>
         </div>
         <div class="cpg-ast-head-actions">

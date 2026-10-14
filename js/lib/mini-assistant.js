@@ -81,18 +81,18 @@ export function openMiniAssistant({ host, context, onContinue, placeholder = 'As
     <div class="mini-ast-card" hidden>
       <div class="mini-ast-log" data-log></div>
       <div class="mini-ast-foot">
-        <span class="mini-ast-hint" data-hint hidden>${icon('sparkle')}<span>This is a bigger job: continue in chat to get it done.</span></span>
+        <span class="mini-ast-hint" data-hint hidden>${icon('assistant')}<span>This is a bigger job: continue in chat to get it done.</span></span>
         <button type="button" class="mini-ast-more" data-continue>Continue in chat ${icon('arrow-right')}</button>
       </div>
     </div>
     <form class="mini-ast-bar">
       <span class="mini-ast-glow" aria-hidden="true"><i></i></span>
-      <span class="mini-ast-mark" aria-hidden="true">${icon('sparkle')}</span>
+      <span class="mini-ast-mark" aria-hidden="true">${icon('assistant')}</span>
       <input type="text" name="q" autocomplete="off" spellcheck="true" enterkeyhint="send" aria-label="Ask about this file" placeholder="${esc(placeholder)}">
       <button type="submit" class="mini-ast-send" aria-label="Ask" title="Ask (Enter)">${icon('arrow-up')}</button>
       <button type="button" class="mini-ast-x" data-close aria-label="Close" title="Close (Esc)">${icon('x')}</button>
     </form>
-    <button type="button" class="mini-ast-fab" data-expand aria-label="Ask Assistant" title="Ask Assistant (Ctrl+K)"><span class="mini-ast-glow" aria-hidden="true"><i></i></span>${icon('sparkle')}<i class="mini-ast-fab-dot" aria-hidden="true"></i></button>`;
+    <button type="button" class="mini-ast-fab" data-expand aria-label="Ask Assistant" title="Ask Assistant (Ctrl+K)"><span class="mini-ast-glow" aria-hidden="true"><i></i></span>${icon('assistant')}<i class="mini-ast-fab-dot" aria-hidden="true"></i></button>`;
   host.appendChild(el);
   requestAnimationFrame(() => {
     el.classList.add('is-open');

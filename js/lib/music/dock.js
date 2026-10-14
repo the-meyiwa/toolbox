@@ -88,9 +88,16 @@ export function mountMusicDock(service) {
     favoriteKey=key;const revision=++favoriteRevision;paintFavorite(item?.library===true);
     service.isSaved?.(item).then(saved=>{if(revision===favoriteRevision)paintFavorite(saved);}).catch(()=>{});
   };
-  new ResizeObserver(() => {
-    document.body.style.setProperty('--music-floating-height', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
-  }).observe(dock);
+  const measureClearance = () => {
+    const box = bar.getBoundingClientRect();
+    document.body.style.setProperty('--music-floating-height', `${Math.ceil(box.height)}px`);
+    document.body.style.setProperty('--music-floating-clearance', `${Math.max(0, Math.ceil(innerHeight - box.top + 8))}px`);
+  };
+  new ResizeObserver(measureClearance).observe(bar);
+  // Fetch the small full-player module before a tap, rather than pausing the entrance for it.
+  const fullPlayer = import('./full-player.js');
+  fullPlayer.catch(() => {});
+  const openPlayer = () => fullPlayer.then(m => m.openFullPlayer(service)).catch(error => showToast(error.message, 'error'));
   let controlsTimer = 0, controlsFade = null, controlsLayoutTimer=0;
   const controlsIdle = () => {
     clearTimeout(controlsTimer);
@@ -203,10 +210,11 @@ export function mountMusicDock(service) {
       if (inHeader) parent.insertBefore(bar, document.getElementById('header-search-btn') || parent.firstChild);
       else parent.appendChild(bar);
     }
-    bar.title = inHeader ? 'Left: seek · Right: playback controls' : wide() ? 'Drag to a corner' : 'Now playing';
+    bar.title = inHeader ? 'Song: full player · Right: playback controls' : wide() ? 'Drag to a corner' : 'Now playing';
     bar.hidden = dock.hidden || (!mini && dock.classList.contains('is-away'));
     if (bar.hidden) collapseSeek();
-    info.title = mini ? 'Open full-screen player' : inHeader ? 'Show song seek control' : 'Open Music';
+    info.title = 'Open full-screen player';
+    info.setAttribute('aria-haspopup', 'dialog');
     document.body.classList.toggle('has-floating-music', !mini && !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
   }
   const bounds = () => {
@@ -235,7 +243,7 @@ export function mountMusicDock(service) {
     }
     if (dock.classList.contains('is-slotted')) return;
     place();
-    if (dock.classList.contains('is-header') || !wide()) { snapAnimation?.cancel(); snapAnimation = null; dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; return; }
+    if (dock.classList.contains('is-header') || !wide()) { snapAnimation?.cancel(); snapAnimation = null; dock.style.left = dock.style.top = dock.style.right = dock.style.bottom = ''; measureClearance(); return; }
     const p = drag ? clamp(pos) : snap(pos || { x: innerWidth, y: innerHeight });
     Object.assign(dock.style, { left: `${p.x}px`, top: `${p.y}px`, right: 'auto', bottom: 'auto' });
   };
@@ -282,16 +290,10 @@ export function mountMusicDock(service) {
   };
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
-  // A drag that started on the title must not also open Music.
+  // A drag that started on the title must not also open the full player.
   bar.querySelector('.music-dock-info').addEventListener('click', (e) => {
     if (moved) { e.preventDefault(); moved = false; return; }
-    if(inMusic()){e.preventDefault();import('./full-player.js').then(m=>m.openFullPlayer(service));return;}
-    if (bar.classList.contains('is-header-player')) {
-      e.preventDefault();
-      const r = bar.getBoundingClientRect();
-      if (e.detail && e.clientX >= r.left + r.width / 2) setControls(true);
-      else openSeek();
-    }
+    e.preventDefault(); openPlayer();
   });
   bar.addEventListener('dblclick', (e) => { if (e.target.closest('button, a') || !wide()) return; pos = null; writePos(null); applyPos(); });
   window.addEventListener('resize', applyPos);
@@ -486,6 +488,8 @@ export function mountMusicDock(service) {
     setControls(true);
         const headerAction=id=>()=>{setControls(false);clearTimeout(controlsLayoutTimer);header?.classList.remove('has-visible-player-controls');info.focus({preventScroll:true});document.getElementById(id)?.click();};
         openMenuFromButton(anchor, { label: 'Playback actions', items: [
+          { label: 'Open full-screen player', action: openPlayer },
+          ...(bar.classList.contains('is-header-player') && last?.duration ? [{ label: 'Seek in mini player', action: openSeek }] : []),
           { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
           { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
           ...(last?.provider==='spotify'?[{label:'Playback device…',action:async()=>{try{const {tbChoose}=await import('../dialog.js');const devices=await service.playbackDevices();const chosen=await tbChoose('Choose where Spotify plays.',{title:'Playback device',choices:[{id:'browser',label:'This browser'},...devices.filter(d=>!d.is_restricted).map(d=>({id:d.id,label:d.name}))]});if(chosen){await service.setPlaybackDevice(chosen==='browser'?null:chosen);if(last?.item)await service.play(last.item);}}catch(error){showToast(error.message,'error');}}}]:[]),

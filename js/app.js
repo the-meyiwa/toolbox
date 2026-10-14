@@ -55,7 +55,6 @@ import { initWorkspace } from './lib/workspace.js';
 import { initScrollNarrative } from './about-scroll.js';
 import { initSupporterProfile } from './lib/supporter.js';
 import './lib/dialog.js';
-import '../css/menu-motion.css';
 import '../css/automobile-viewer.css';
 import '../css/code-playground.css';
 import { initHomeScrollNarrative } from './home-scroll.js';
@@ -1071,7 +1070,7 @@ export function renderHomeAssistantBanner() {
 
   bannerEl.innerHTML = `
     <div class="lp-ask">
-      <span class="lp-ask-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/></svg></span>
+      <span class="lp-ask-mark" aria-hidden="true">${icon('assistant')}</span>
       <div class="lp-ask-text">
         <h3 class="home-assistant-title">${titleText}</h3>
         <p class="home-assistant-desc">${descText}</p>
@@ -1119,7 +1118,7 @@ if (homeHeroInput && homeHeroDropdown) {
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
   const firstKey = isMac ? '⌘ Enter' : 'Ctrl Enter';
   const homeView = $('home-view');
-  const ASK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M21 5h-4"/></svg>';
+  const ASK_ICON = icon('assistant');
   const DEVICE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="12" rx="1.5"/><rect x="13" y="8" width="7" height="12" rx="1.5"/><path d="M7.5 16v2M16.5 20v2"/></svg>';
   let heroTools = [];
   let heroDevice = null;   // quick device/compare match for the current query, once resolved
@@ -1516,3 +1515,6 @@ if (/assistant-eval/.test(window.location.search) || window.__TOOLBOX_EVAL__) {
   window.toolboxEvalLoad().then((m) => { window.toolboxEval = { run: m.run, cases: m.cases }; }).catch(() => {});
 }
 
+
+// Static Assistant references share the same identity as dynamic controls.
+document.querySelectorAll('[data-assistant-mark]').forEach(el => { el.innerHTML = icon('assistant'); });

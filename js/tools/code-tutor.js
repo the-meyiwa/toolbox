@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import {runWorkspace} from '../lib/code-tutor/workspace-runner.js';
 import {LANGS} from '../lib/playground/languages.js';
 import {PipelineState,renderPipeline} from '../lib/playground/ml-pipeline.js';
@@ -54,7 +55,7 @@ const I = {
   term: '<path d="M4 6l6 6-6 6M12 18h8"/>',
   book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5"/>',
   print: '<path d="M7 9V3h10v6"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
-  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  spark: ASSISTANT_MARK_PATH,
   send: '<path d="M12 19V5M5 12l7-7 7 7"/>',
 };
 // One glyph per path, drawn large on its card.

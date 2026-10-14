@@ -150,9 +150,9 @@ export function sceneHtml(id, ctx = {}) {
         <div class="qs-ast">
           <div class="qs-ans"><small>When is the draft due?</small><span class="qs-ans-text">Drafts are due on <b>1 March</b>; the final report on 14 March.</span>
             <span class="qs-think"><span class="qs-glyph"><i></i></span>Thinking</span></div>
-          <div class="qs-abar"><span class="qs-abar-glow"><i></i></span><span class="qs-abar-mark">${icon('sparkle')}</span><span class="qs-abar-words">${typed('When is the draft due?')}<span class="qs-ph">Ask about this page…</span><span class="qs-send">${icon('arrow-up')}</span><span class="qs-ax">${icon('x')}</span></span></div>
+          <div class="qs-abar"><span class="qs-abar-glow"><i></i></span><span class="qs-abar-mark">${icon('assistant')}</span><span class="qs-abar-words">${typed('When is the draft due?')}<span class="qs-ph">Ask about this page…</span><span class="qs-send">${icon('arrow-up')}</span><span class="qs-ax">${icon('x')}</span></span></div>
         </div>
-        <span class="qs-afab">${icon('sparkle')}</span>
+        <span class="qs-afab">${icon('assistant')}</span>
         ${CURSOR}
       </div>`;
     case 'together':
@@ -206,7 +206,7 @@ export function sceneHtml(id, ctx = {}) {
           <div class="qs-quiz"><small>Practice question · WAEC style</small><b>Which part of the cell releases energy?</b>
             ${['Nucleus', 'Mitochondrion', 'Ribosome'].map((o, i) => `<span class="qs-opt o${i}"><i>${'ABC'[i]}</i>${o}${i === 1 ? `<em class="qs-opt-ok"></em><b class="qs-tick-ok">${icon('check')}</b>` : ''}</span>`).join('')}
             <span class="qs-why">Correct: the mitochondrion turns food into energy (ATP).</span></div>
-          <div class="qs-plan">${icon('sparkle')}<span>Today’s plan: 20 minutes · exam in 6 weeks</span></div>
+          <div class="qs-plan">${icon('assistant')}<span>Today’s plan: 20 minutes · exam in 6 weeks</span></div>
         </div>
         ${CURSOR}
       </div>`;

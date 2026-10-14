@@ -12,15 +12,18 @@
 
 // Pieces that scripts add after rendering (a sliding pill, an indicator) are not in the markup;
 // they are left in place, so they keep gliding instead of being torn out on every update.
-const KEEP = '.segmented-slider-pill, [data-morph-keep]';
+const KEEP = '.segmented-slider-pill, .mo-seg-ind, [data-morph-keep]';
 const kept = (n) => n.nodeType === 1 && n.matches?.(KEEP);
 
 const keyOf = (n) => (n.nodeType === 1 ? (n.getAttribute('data-path') || n.getAttribute('data-key') || n.id || null) : null);
 
 function syncAttributes(from, to) {
   // Inline styles a script set (positions, sizes) stay unless the markup now sets its own.
-  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name) && name !== 'style') from.removeAttribute(name);
-  for (const { name, value } of [...to.attributes]) if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  for (const { name } of [...from.attributes]) if (!to.hasAttribute(name) && !['style','data-mo-range','data-mo-details'].includes(name)) from.removeAttribute(name);
+  for (const { name, value } of [...to.attributes]) {
+    const next = name === 'class' ? [...new Set([...value.split(/\s+/), ...(from.getAttribute('class') || '').split(/\s+/).filter(c => c.startsWith('mo-'))])].join(' ') : value;
+    if (from.getAttribute(name) !== next) from.setAttribute(name, next);
+  }
   // Form state lives in properties, not attributes.
   if (from.tagName === 'INPUT' || from.tagName === 'TEXTAREA') {
     if (from !== document.activeElement && from.value !== to.value) from.value = to.value;
@@ -39,7 +42,9 @@ function same(a, b) {
 function morphNode(from, to) {
   if (from.nodeType === 3 || from.nodeType === 8) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return; }
   if (from.isEqualNode(to)) return;
+  const retainChildren = from.hasAttribute('data-morph-retain-children');
   syncAttributes(from, to);
+  if (retainChildren) return;
   // An SVG or other leaf-ish subtree that changed is cheaper and safer to replace whole.
   if (from.namespaceURI === 'http://www.w3.org/2000/svg' && from.tagName.toLowerCase() === 'svg') {
     if (from.innerHTML !== to.innerHTML) from.innerHTML = to.innerHTML;

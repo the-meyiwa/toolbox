@@ -50,7 +50,9 @@ export function detectFileCategory(filename = '', kind = '') {
 }
 
 /* ---------------- emblems (32 × 32 grid, centred near 16,19) ---------------- */
+import { ASSISTANT_MARK_PATH } from './assistant-mark.js';
 const EMBLEM = {
+  assistant: `<g transform="translate(10 13) scale(.55)">${ASSISTANT_MARK_PATH}</g>`,
   sign: '<path d="M10.5 22c1.6-4.2 2.6-7.4 3.6-7.4 1.3 0 .4 6.1 2.3 6.1 1.3 0 1.6-2.2 2.9-2.2.8 0 1.1.9 1.7 1.5"/><path d="M10.5 24.6h11"/>',
   lines: '<path d="M11 15.5h10M11 19h10M11 22.5h6.5"/>',
   grid: '<rect x="10.5" y="14" width="11" height="10" rx="1.2"/><path d="M10.5 17.4h11M10.5 20.7h11M14.3 14v10"/>',
@@ -123,7 +125,7 @@ function fileIcon(cat, ext, size) {
 const FOLDER_EMBLEM = [
   [/^(home)$/i, 'house'], [/^(documents?|docs|papers)$/i, 'lines'], [/^(images?|pictures?|photos?|screenshots?)$/i, 'picture'],
   [/^(music|audio|sounds?|podcasts?)$/i, 'note'], [/^(videos?|movies?|clips?)$/i, 'play'], [/^(projects?|code|src|source|dev|repos?)$/i, 'code'],
-  [/^(downloads?)$/i, 'down'], [/^(assistant|ai)$/i, 'spark'], [/^(shared|public|team)$/i, 'share'], [/^(archives?|backups?|old)$/i, 'box'],
+  [/^(downloads?)$/i, 'down'], [/^(assistant|ai)$/i, 'assistant'], [/^(shared|public|team)$/i, 'share'], [/^(archives?|backups?|old)$/i, 'box'],
   [/^(spreadsheets?|sheets|data|finance|budgets?)$/i, 'grid'], [/^(presentations?|slides|decks?)$/i, 'slides'],
 ];
 const FOLDER_COLOR = '#4C82F7';

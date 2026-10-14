@@ -1,5 +1,6 @@
 import { pushBack } from './back-stack.js';
 import { viewportBounds } from './viewport.js';
+import { installSheetDismiss } from './sheet-dismiss.js';
 /* ============================================================
    TOOLBOX — Accessible Custom Dialog System
    Replaces browser-native alert(), confirm(), and prompt()
@@ -118,6 +119,8 @@ export function showDialog(options = {}) {
     };
 
     activeDialog = { backdrop, close };
+    const offSwipe = installSheetDismiss(dialogWindow, { handles: '.custom-dialog-header', dismiss: () => close(type === 'prompt' || type === 'choose' ? null : type === 'alert' ? true : false) });
+    new MutationObserver((_, observer) => { if (!backdrop.isConnected) { offSwipe(); observer.disconnect(); } }).observe(document.body, { childList: true });
     // Back (the phone's button or gesture) answers the dialog the way Escape does: Cancel.
     offBack = pushBack(() => { offBack = null; close(type === 'prompt' || type === 'choose' ? null : type === 'alert' ? true : false); });
 

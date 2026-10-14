@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import { uploadProgress,reportFileProgress } from '../lib/upload-progress.js';
 import { mountModelPicker } from '../lib/assistant/model-picker.js';
 import { suggestedTools, recordUsage } from '../lib/personalization.js';
@@ -89,7 +90,7 @@ const ICON = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
-  spark: '<path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.9L12 18.5l-1.8-5.8-5.7-1.9L10.2 9z"/>',
+  spark: ASSISTANT_MARK_PATH,
   // tool icons
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   sigma: '<path d="M18 5H7l6 7-6 7h11"/>',
@@ -853,7 +854,7 @@ function mountAssistant(container, state) {
   // Starter chips: the person's own things first (from the live snapshot), then a few general ones.
   // Four is enough to suggest what is possible without crowding a blank page.
   let chips = SUGGESTIONS.slice(0, 4);
-  const learned = suggestedTools(SUGGESTION_TOOLS).map(t => ({ title: `Work with ${t.name}`, sub: 'Suggested from your use on this device', prompt: `Help me use ${t.name}. Ask what I want to do before making changes.`, icon: 'sparkle', toolId: t.id }));
+  const learned = suggestedTools(SUGGESTION_TOOLS).map(t => ({ title: `Work with ${t.name}`, sub: 'Suggested from your use on this device', prompt: `Help me use ${t.name}. Ask what I want to do before making changes.`, icon: 'spark', toolId: t.id }));
 
   function sugTile(s, i) {
     return `<button type="button" class="ast-sug ast-pill" data-sug="${i}" title="${esc(s.sub || '')}" style="--hue:${hueOf(s.icon)};--i:${i}">

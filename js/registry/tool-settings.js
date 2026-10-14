@@ -277,7 +277,6 @@ export const TOOL_SETTINGS = {
             options: [opt('blank', 'Blank'), opt('lined', 'Ruled lines'), opt('grid', 'Grid'), opt('dot', 'Dot grid')] },
           { key: 'readableWidth', label: 'Readable line length', help: 'Keep text in a comfortable column on wide screens.', type: 'toggle', default: true },
           { key: 'spellcheck', label: 'Check spelling', type: 'toggle', default: true },
-          { key: 'showWordCount', label: 'Show word count', type: 'toggle', default: true },
         ],
       },
       {

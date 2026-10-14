@@ -400,6 +400,7 @@ body.tool-wide #tool-viewport { max-width: 1480px; }
 #viewport-content[aria-busy="true"] { min-height: 240px; }
 .tool-opening-surface { position: fixed; inset: 0; background: var(--bg); transform-origin: 0 0; pointer-events: auto; z-index: 1100; will-change: transform; }
 .tool-opening-label { position: fixed; top: 16px; left: 48px; max-width: calc(100vw - 72px); overflow: hidden; white-space: nowrap; color: var(--text); font: 600 17px/24px var(--font-sans); transform-origin: 0 0; pointer-events: none; z-index: 1101; will-change: transform,opacity; }
+[data-mobile-entering] { will-change:transform,opacity; }
 .page-ghost, .page-ghost * { animation:none!important;transition:none!important; }
 #viewport-content[aria-busy="true"]::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: 20px; height: 20px; margin: -10px;

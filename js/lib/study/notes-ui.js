@@ -1,3 +1,4 @@
+import { ASSISTANT_MARK_PATH } from '../assistant-mark.js';
 /* ============================================================
    Study — Notes mode (mixed into the Study tool)
 
@@ -36,7 +37,7 @@ const I = {
   define: svg('<path d="M4 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4z"/><path d="M20 5h-4a3 3 0 0 0-3 3"/>'),
   teach: svg('<path d="M3 9.5 12 5l9 4.5-9 4.5z"/><path d="M7 12v4.2c0 1.2 2.2 2.3 5 2.3s5-1.1 5-2.3V12"/><path d="M21 9.5v5"/>'),
   quiz: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
-  ask: svg('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>'),
+  ask: svg(ASSISTANT_MARK_PATH),
   copy: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
   word: svg('<path d="M4 7h4M4 12h7M4 17h5"/><path d="M15 7h5v10h-5z"/>'),
   phrase: svg('<path d="M4 9h7M4 15h12"/><path d="M14 6l3 3-3 3"/>'),
