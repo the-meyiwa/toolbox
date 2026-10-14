@@ -16,6 +16,8 @@
 .music-full-seek.is-seeking,.music-full-seek:has(input:focus-visible){--seek-height:8px}
 
 .music-full-header-spacer { width: 48px; }
+.music-full-content { gap: clamp(20px, 2.8dvh, 32px); justify-content: space-between; }
+.music-full-status:empty { display: none; }
 .music-full-controls { gap: 16px; }
 .music-full-controls > .music-full-button { width: 64px; height: 64px; }
 .music-full-controls > .music-full-play { width: 88px; height: 88px; }
@@ -26,6 +28,7 @@
 .music-full-controls .music-library-pill .music-full-button:hover { background: color-mix(in srgb,currentColor 10%,transparent); }
 .has-music-full-player .custom-dialog-backdrop { z-index: 3100; }
 @media (max-width: 768px) {
+  .music-full-content { padding-top: max(16px,env(safe-area-inset-top)); }
   .music-full-controls { gap: 8px; }
   .music-full-controls .music-library-pill { margin-left: 0; }
   .music-full-controls > .music-full-button { width: 56px; height: 56px; }

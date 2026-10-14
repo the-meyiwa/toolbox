@@ -30,6 +30,7 @@ import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/ho
 import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
 import { showDialog } from './lib/dialog.js';
 import { openToolSurface } from './lib/tool-opening.js';
+import { observeToolOutputs } from './lib/output-cleanup.js';
 import { createSuggestionWeb, webSuits } from './lib/suggestion-web.js';
 import { createSuggestionThread } from './lib/suggestion-thread.js';
 import { installSquircleSelection } from './lib/squircle-selection.js';
@@ -540,29 +541,6 @@ function initAboutShowcase() {
   });
 }
 
-/* Templates indent their markup, and `.tool-output` renders whitespace as
-   written, so a result block would open with the template's own indentation.
-   Trimming the whitespace-only edges of every output well once per render
-   fixes it everywhere without touching 29 tool templates. */
-function tidyOutputs(root) {
-  if (!root) return;
-  for (const el of root.querySelectorAll('.tool-output')) {
-    // A well that mixes elements with template whitespace: drop the blank
-    // text nodes between them, they would render as gaps and indentation.
-    if (el.firstElementChild) {
-      for (const node of [...el.childNodes]) {
-        if (node.nodeType === 3 && !node.nodeValue.trim()) node.remove();
-      }
-    }
-    let first = el.firstChild;
-    while (first && first.nodeType === 3 && !first.nodeValue.trim()) { first.remove(); first = el.firstChild; }
-    let last = el.lastChild;
-    while (last && last.nodeType === 3 && !last.nodeValue.trim()) { last.remove(); last = el.lastChild; }
-    if (first && first.nodeType === 3) first.nodeValue = first.nodeValue.replace(/^\s*\n\s*/, '');
-    if (last && last.nodeType === 3) last.nodeValue = last.nodeValue.replace(/\s*\n\s*$/, '');
-  }
-}
-
 function teardownTool() {
   unmountToolMenubar?.();
   unmountToolMenubar = null;
@@ -734,10 +712,8 @@ async function openTool(id, routeState = {}) {
     toolWork = keepToolWork({ toolId: id, root: viewportContent, instance: currentToolInstance, mergedFrom: incoming ? null : new URLSearchParams(window.location.hash.split('?')[1] || '').get('mergedFrom'), skipRestore: !!incoming || window.location.hash.includes('?') || Object.keys(routeState).length > 0 });
 
     renderRelated(tool);
-    tidyOutputs(viewportContent);
     outputObserver?.disconnect();
-    outputObserver = new MutationObserver(() => tidyOutputs(viewportContent));
-    outputObserver.observe(viewportContent, { childList: true, subtree: true });
+    outputObserver = observeToolOutputs(viewportContent);
     freshContent.setAttribute('aria-busy', 'false');
   } catch (err) {
     finishOpening();
@@ -1283,6 +1259,7 @@ if (homeHeroInput && homeHeroDropdown) {
   });
   homeHeroInput.addEventListener('focus', () => closeSuggestions());
   homeHeroInput.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === 'Escape') {
       if (web.isOpen() || !homeHeroDropdown.hidden) { e.preventDefault(); closeSuggestions({ retract: true }); }
       return;

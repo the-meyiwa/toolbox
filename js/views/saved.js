@@ -403,7 +403,7 @@ export function renderSaved(host, selectedId = null) {
 
   if (currentStorage === 'online' && !getCurrentUser()) currentStorage = 'offline';
 
-  const ui = { focusItem: false, keepSearchFocus: null, animateNext: false };
+  const ui = { mounted: true, viewerRevision: 0, focusItem: false, keepSearchFocus: null, animateNext: false };
   let onlineAccount = null, onlineLoading = false, onlineRevision = 0;
   let accountId = getCurrentUser()?.id || null;
   const loadOnline = () => {
@@ -513,6 +513,7 @@ export function renderSaved(host, selectedId = null) {
 
   return () => {
     unmounted = true;
+    ui.mounted = false;
     unmountMenus();
     teardown();
     host.innerHTML = '';
@@ -763,7 +764,7 @@ function renderStatus(items, selItems) {
   const files = items.length - folders;
   const bytes = (selItems.length ? selItems : items).reduce((s, i) => s + (i.isDirectory ? 0 : (i.size || 0)), 0);
   const counts = [folders ? plural(folders, 'folder') : '', files ? plural(files, 'file') : ''].filter(Boolean).join(', ') || 'Empty';
-  const hint = isTouchOnly()
+  const hint = matches('(max-width: 768px)') || isTouchOnly()
     ? 'Tap to open, hold for more'
     : 'Double-click to open, Space to preview, right-click for more';
 
@@ -1494,12 +1495,15 @@ function wire(host, ctx, refresh, ui) {
 
   /** Full screen, just as it is; ← and → step through this folder's files. */
   function openViewer(item, { tool = null, batch = null } = {}) {
+    const revision = ++ui.viewerRevision;
     if (item?.path && !item.isDirectory) remember(RECENT_FILES, { path: item.path, storage: currentStorage });
     const files = items.filter(i => !i.isDirectory);
     const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files', updatedAt: f.updatedAt || f.modifiedAt || null, createdAt: f.createdAt || null });
     const list = files.map(refOf);
     const index = files.findIndex(f => f.path === item.path);
-    import('../lib/file-viewer.js').then(({ openFileViewer }) => openFileViewer(index >= 0 ? list[index] : refOf(item), {
+    import('../lib/file-viewer.js').then(({ openFileViewer }) => {
+      if (!ui.mounted || ui.viewerRevision !== revision) return;
+      return openFileViewer(index >= 0 ? list[index] : refOf(item), {
       list: index >= 0 ? list : null,
       index,
       tool,
@@ -1511,7 +1515,8 @@ function wire(host, ctx, refresh, ui) {
         selectionAnchor = cursorPath = ref.path;
         refresh();
       },
-    })).catch((err) => tbAlert(err?.message || 'That file could not be opened.', 'Files'));
+      });
+    }).catch((err) => { if (ui.mounted && ui.viewerRevision === revision) tbAlert(err?.message || 'That file could not be opened.', 'Files'); });
   }
 
   /* Inside a folder, Back goes up a level (as in any files app) before it leaves Files. */
@@ -2544,7 +2549,7 @@ imageTools.push(...media);
 
   /* ---------- Clicks ---------- */
 
-  const isTouchEvent = (e) => e.pointerType === 'touch' || (e.pointerType == null && isTouchOnly());
+  const isTouchEvent = (e) => e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents || matches('(max-width: 768px)') || (!e.pointerType && isTouchOnly());
 
   on(host, 'click', async (e) => {
     const tagBtn = e.target.closest('[data-filter-tag]');
@@ -2671,14 +2676,11 @@ imageTools.push(...media);
 
       // On touch there's no double-click: a tap opens.
       if (isTouchEvent(e)) {
-        if (isDir) { navigate(path); return; }
-        if (currentLayout !== 'split' || isNarrow()) {
-          selectedPaths = new Set([path]);
-          selectionAnchor = cursorPath = path;
-          refresh();
-          openQuickLook(path);
-          return;
-        }
+        lastClick = { path: null, at: 0 };
+        selectedPaths = new Set([path]);
+        selectionAnchor = cursorPath = path;
+        openItem(path);
+        return;
       }
 
       selectedPaths = new Set([path]);

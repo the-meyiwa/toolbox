@@ -3,6 +3,8 @@
 // Private fixture storage and offline files; no real account or network writes.
 const storage = new Map();
 Object.defineProperty(window, 'localStorage', { value: { getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value)),removeItem:key=>storage.delete(key) } });
+const nativeDB=window.indexedDB;
+Object.defineProperty(window,'indexedDB',{value:{open:(name,version)=>nativeDB.open('toolbox-mobile-files-preview:'+name,version)}});
 const {fs}=await import('/js/lib/filesystem.js');
 await fs.writeFile('/Home/held-file.txt','A file used only by the touch regression.');
 const {renderSaved}=await import('/js/views/saved.js');

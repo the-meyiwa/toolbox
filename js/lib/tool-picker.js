@@ -77,6 +77,7 @@ resolve(result);
 };
     const rows = () => [...list.querySelectorAll('.stg-sc-result')];
 function onKey(e) {
+if (e.isComposing || e.keyCode === 229) return;
 if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(null); return; }
 const all = rows();
 const i = all.indexOf(document.activeElement);

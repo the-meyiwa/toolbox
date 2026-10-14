@@ -5,6 +5,7 @@
 const data=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}});
 const owner='polish-fixture-'+crypto.randomUUID();localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:owner,token:'fixture-only',email:'preview@example.invalid',displayName:'Preview',username:'preview'}));localStorage.setItem('toolbox_settings',JSON.stringify({assistantOpenTo:'new',usageLearning:true}));
 const human=new URLSearchParams(location.search).has('human');window.fixtureOwner=owner;window.fixturePeerTyping=[];window.fixtureTypingWrites=[];const humanMessages=[];
+window.fixtureHumanMessages=humanMessages;window.fixtureMessageReads=[];window.fixtureMessageReleases=[];
 const researchTaskId=new URLSearchParams(location.search).get('research');window.fixtureResearchReads=[];
 const humanConversations=[{conversation_id:'fixture-human-chat',other_id:'fixture-recipient',other_name:'Tunde',other_username:'tunde'},{conversation_id:'fixture-second-chat',other_id:'fixture-other',other_name:'Zara',other_username:'zara'}];
 const realFetch=window.fetch.bind(window);window.fixtureRequests=[];
@@ -31,7 +32,7 @@ window.fetch=async(url,options={})=>{
  if(human && address.pathname.includes('/rest/v1/rpc/list_conversation_participants'))return Response.json([{id:owner,name:'Preview'},{id:'fixture-recipient',name:'Tunde'},{id:'fixture-other',name:'Zara'}]);
  if(human && address.pathname.includes('/rest/v1/rpc/set_message_typing')){window.fixtureTypingWrites.push(JSON.parse(options.body));return new Response(null,{status:204});}
  if(human && address.pathname.includes('/rest/v1/toolbox_message_typing'))return Response.json(window.fixturePeerTyping.filter(row=>row.conversation_id===address.searchParams.get('conversation_id')?.slice(3)));
- if(human && address.pathname.endsWith('/rest/v1/toolbox_messages')){if(options.method==='POST'){const row={...JSON.parse(options.body),id:crypto.randomUUID(),created_at:new Date().toISOString()};humanMessages.push(row);return Response.json([row]);}return Response.json(humanMessages.filter(row=>row.conversation_id===address.searchParams.get('conversation_id')?.slice(3)));}
+ if(human && address.pathname.endsWith('/rest/v1/toolbox_messages')){if(options.method==='POST'){const row={...JSON.parse(options.body),id:crypto.randomUUID(),created_at:new Date().toISOString()};humanMessages.push(row);return Response.json([row]);}const id=address.searchParams.get('conversation_id')?.slice(3);window.fixtureMessageReads.push(id);if(window.fixtureHoldMessageReads)await new Promise(resolve=>window.fixtureMessageReleases.push({id,resolve}));return Response.json(humanMessages.filter(row=>row.conversation_id===id));}
  if(address.pathname.includes('/rest/v1/'))return Response.json([]);
  if(address.pathname.startsWith('/api/') || address.origin!==location.origin && !String(url).startsWith('data:') && !String(url).startsWith('blob:'))return Response.json({});
  return realFetch(url,options);

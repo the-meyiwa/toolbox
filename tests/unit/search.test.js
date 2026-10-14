@@ -74,3 +74,16 @@ test('Search: relatedTools returns distinct relevant tools', () => {
   assert.ok(related.length > 0);
   assert.ok(!related.some(r => r.id === tool.id));
 });
+
+test('Search: cached metadata follows edits to names, lists and category labels', () => {
+  const tool = { id: 'editable', name: 'Alpha', keywords: ['first'], synonyms: [], intents: [], secondary: [], description: '' };
+  const q = parseQuery('beta');
+  const before = scoreTool(tool, q).score;
+  tool.name = 'Beta';
+  assert.ok(scoreTool(tool, q).score > before);
+  tool.name = 'Alpha'; tool.keywords.push('beta');
+  assert.ok(scoreTool(tool, q).score > before);
+  tool.keywords.pop();
+  assert.equal(scoreTool(tool, q).score, before);
+  assert.ok(scoreTool(tool, q, 'Beta').score > scoreTool(tool, q, 'Other').score);
+});

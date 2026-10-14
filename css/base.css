@@ -515,6 +515,7 @@ kbd {
 .custom-dialog-backdrop.is-open { opacity: 1; }
 .custom-dialog-backdrop.is-closing { opacity: 0; }
 .custom-dialog-window {
+  max-height: 100%; overflow: auto; overscroll-behavior: contain;
   width: min(440px, 100%);
   background: var(--overlay);
   border: 1px solid var(--line-strong);

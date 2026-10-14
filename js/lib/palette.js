@@ -108,7 +108,7 @@ function build() {
     if (row && Number(row.dataset.idx) !== cursor) {
       userNavigated = true;
       cursor = Number(row.dataset.idx);
-      paintCursor();
+      paintCursor({ scroll: false });
     }
   });
 }
@@ -241,6 +241,7 @@ function render() {
   rows = collect(input.value);
   cursor = 0;
   userNavigated = false;
+  listEl.scrollTop = 0;
   paint();
 
   const q = input.value.trim();
@@ -275,7 +276,9 @@ function render() {
 }
 
 function paint() {
+  const top = listEl.scrollTop;
   morph(listEl, paintList, { shape: false });
+  listEl.scrollTop = top;
   root.querySelector('.pal-ask').disabled = !input.value.trim();
 }
 
@@ -299,16 +302,16 @@ function paintList() {
       </button>${row.play ? `<button type="button" class="pal-play" data-play-idx="${i}" aria-label="Play ${escapeHtml(row.title)}"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></button>` : ''}</div>`;
   });
   listEl.innerHTML = html;
-  paintCursor();
+  paintCursor({ scroll: false });
 }
 
-function paintCursor() {
+function paintCursor({ scroll = true } = {}) {
   input.setAttribute('aria-activedescendant', rows.length ? `pal-option-${cursor}` : '');
   for (const el of listEl.querySelectorAll('.pal-row')) {
     const on = Number(el.dataset.idx) === cursor;
     el.classList.toggle('is-cursor', on);
     el.setAttribute('aria-selected', String(on));
-    if (on) el.scrollIntoView({ block: 'nearest' });
+    if (on && scroll) el.scrollIntoView({ block: 'nearest' });
   }
 }
 
@@ -327,6 +330,7 @@ function askAssistant() {
 }
 
 function onKeys(e) {
+  if (e.isComposing || e.keyCode === 229) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') userNavigated = true;
   if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); askAssistant(); return; }
   if (e.key === 'ArrowDown') { e.preventDefault(); cursor = Math.min(cursor + 1, rows.length - 1); paintCursor(); }

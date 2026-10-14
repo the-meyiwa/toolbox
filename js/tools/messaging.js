@@ -147,13 +147,20 @@ export default {
       if (b) openConversation(b.dataset.conversation===ASSISTANT_CONVERSATION.conversation_id?ASSISTANT_CONVERSATION:conversations.find(c => c.conversation_id === b.dataset.conversation));
     });
 
-    const refreshConversations = async () => {
-      try {
+    let conversationRefresh = null;
+    const messageRefreshes = new Map();
+    const refreshConversations = () => {
+      if (stopped || getCurrentUser()?.id !== user.id) return Promise.resolve();
+      if (conversationRefresh) return conversationRefresh;
+      conversationRefresh = (async () => { try {
         const next = await listConversations();
+        if (stopped || getCurrentUser()?.id !== user.id) return;
         const fp = JSON.stringify(next);
         if (fp !== convFingerprint) { conversations = next; convFingerprint = fp; renderList(); }
         if (active) active = conversations.find(c => c.conversation_id === active.conversation_id) || active;
-      } catch { renderList(); }
+      } catch { if (!stopped) renderList(); }
+      finally { conversationRefresh = null; } })();
+      return conversationRefresh;
     };
 
     /* ---------------- messages ---------------- */
@@ -242,27 +249,35 @@ export default {
       });
     };
 
-    const refreshMessages = async ({ initial = false } = {}) => {
-      if (!active || stopped) return;
+    const refreshMessages = ({ initial = false } = {}) => {
+      if (!active || stopped || getCurrentUser()?.id !== user.id) return;
       if(active.assistant)return;
       const id = active.conversation_id;
-      try {
+      const pending = messageRefreshes.get(id);
+      if (pending) { pending.initial ||= initial; return pending.job; }
+      const request = { initial, job: null };
+      messageRefreshes.set(id, request);
+      request.job = (async () => { try {
         const next = await listMessages(id);
-        if (active?.conversation_id !== id) return;
+        if (stopped || getCurrentUser()?.id !== user.id || active?.conversation_id !== id) return;
         const fp = JSON.stringify(next.map(m => [m.id, m.body, m.payload]));
-        if (fp === fingerprint && !initial) return;
+        if (fp === fingerprint && !request.initial) return;
         live = next; fingerprint = fp;
-        if (RETENTION[retention].local) await keepOnDevice(id);
-        render({ initial });
-      } catch (err) { if (initial) stream.innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+        if (RETENTION[retention].local) await keepOnDevice(id, next);
+        if (!stopped && active?.conversation_id === id) render({ initial: request.initial });
+      } catch (err) { if (!stopped && active?.conversation_id === id && request.initial) stream.innerHTML = `<div class="msx-error">${esc(err.message)}</div>`; }
+      finally { messageRefreshes.delete(id); } })();
+      return request.job;
     };
 
     /** Forever: every message and attachment is copied to this device as it arrives. */
-    const keepOnDevice = async (id) => {
+    const keepOnDevice = async (id, messages = live) => {
       try {
-        await archiveMessages(user.id, id, live);
-        archived = await archivedMessages(user.id, id);
-        for (const m of live.filter(x => x.kind === 'file' && !archivedFiles.has(x.id))) {
+        await archiveMessages(user.id, id, messages);
+        const saved = await archivedMessages(user.id, id);
+        if (stopped || getCurrentUser()?.id !== user.id) return;
+        if (active?.conversation_id === id) archived = saved;
+        for (const m of messages.filter(x => x.kind === 'file' && !archivedFiles.has(x.id))) {
           archivedFiles.add(m.id);
           if (await archivedFile(user.id, m.id)) continue;
           fetchFileBlob(m).then(blob => blob && archiveFile(user.id, m.id, blob)).catch(() => archivedFiles.delete(m.id));
@@ -272,7 +287,7 @@ export default {
     const fetchFileBlob = (m) => (m ? loadMessageFile(m.payload || {}) : null);
 
     const openConversation = async (c) => {
-      if (!c) return;
+      if (!c || stopped || getCurrentUser()?.id !== user.id) return;
       const changed = active?.conversation_id !== c.conversation_id;
       if (changed) endTyping();
       window.dispatchEvent(new CustomEvent('toolbox:conversation-open', { detail: { id: c.conversation_id } }));
@@ -688,7 +703,7 @@ export default {
       });
     };
     const stopTyping = () => typingSession?.stop();
-    const visibilityChanged = () => { if (document.hidden) { stopTyping(); renderTyping([]); } };
+    const visibilityChanged = () => { if (document.hidden) { stopTyping(); renderTyping([]); } else { void refreshConversations(); void refreshMessages(); } };
     input.addEventListener('blur', stopTyping);
     document.addEventListener('visibilitychange', visibilityChanged);
     window.addEventListener('pagehide', stopTyping);
@@ -697,7 +712,7 @@ export default {
     refreshConversations().then(() => {
       if (conversationId) openConversation(conversationId===ASSISTANT_CONVERSATION.conversation_id?ASSISTANT_CONVERSATION:conversations.find(c => c.conversation_id === conversationId));
     });
-    const poll = setInterval(() => { refreshConversations(); refreshMessages(); }, 5000);
+    const poll = setInterval(() => { if (!document.hidden) { void refreshConversations(); void refreshMessages(); } }, 5000);
     const assistantDone=async event=>{if(event.detail?.owner!==user.id||active?.conversation_id!==event.detail.conversationId||!active.assistant||stopped)return;const id=active.conversation_id;const rows=await archivedMessages(user.id,id);if(stopped||active?.conversation_id!==id)return;live=rows;asking=assistantJobs.has(id);render();};
     window.addEventListener('toolbox:messages-assistant-done',assistantDone);
     this._cleanup = () => { stopped = true; for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone);document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('pagehide',stopTyping); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); endTyping(); sheet.hidden = true; };

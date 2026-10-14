@@ -1,4 +1,5 @@
 import { pushBack } from './back-stack.js';
+import { viewportBounds } from './viewport.js';
 /* ============================================================
    TOOLBOX — Accessible Custom Dialog System
    Replaces browser-native alert(), confirm(), and prompt()
@@ -6,7 +7,6 @@ import { pushBack } from './back-stack.js';
    ============================================================ */
 
 let activeDialog = null;
-let lastFocusedElement = null;
 
 /**
  * Core dialog display function
@@ -39,7 +39,7 @@ export function showDialog(options = {}) {
     activeDialog.close(null);
   }
 
-  lastFocusedElement = document.activeElement;
+  const returnFocus = document.activeElement;
 
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');
@@ -83,6 +83,11 @@ export function showDialog(options = {}) {
     const inputEl = backdrop.querySelector('.custom-dialog-input');
     const confirmBtn = backdrop.querySelector('.custom-dialog-confirm');
     const cancelBtn = backdrop.querySelector('.custom-dialog-cancel');
+    const viewport = window.visualViewport;
+    const fitViewport = () => { const bounds = viewportBounds(); backdrop.style.top = `${bounds.top}px`; backdrop.style.height = `${bounds.height}px`; };
+    fitViewport();
+    viewport?.addEventListener('resize', fitViewport);
+    viewport?.addEventListener('scroll', fitViewport);
 
     // Trigger open animation
     requestAnimationFrame(() => {
@@ -96,6 +101,8 @@ export function showDialog(options = {}) {
       settled = true;
       offBack?.(); offBack = null;
       window.removeEventListener('keydown', onKeyDown, true);
+      viewport?.removeEventListener('resize', fitViewport);
+      viewport?.removeEventListener('scroll', fitViewport);
       backdrop.classList.remove('is-open');
       backdrop.classList.add('is-closing');
       setTimeout(() => {
@@ -103,8 +110,8 @@ export function showDialog(options = {}) {
         if (activeDialog?.backdrop === backdrop) {
           activeDialog = null;
         }
-        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
-          try { lastFocusedElement.focus(); } catch {}
+        if (!activeDialog && returnFocus?.isConnected && typeof returnFocus.focus === 'function') {
+          try { returnFocus.focus({ preventScroll: true }); } catch {}
         }
         resolve(result);
       }, 160);
@@ -128,6 +135,7 @@ export function showDialog(options = {}) {
 
     // Keyboard handlers (Escape, Enter, Tab focus trap)
     const onKeyDown = (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -145,6 +153,14 @@ export function showDialog(options = {}) {
 
       if (e.key === 'Enter') {
         if (e.target && e.target.tagName === 'TEXTAREA') return;
+        // A focused button owns Enter, including Cancel in destructive dialogs.
+        const button = e.target?.closest?.('button');
+        if (button && dialogWindow.contains(button)) {
+          e.preventDefault();
+          e.stopPropagation();
+          button.click();
+          return;
+        }
         // A choice answers with itself; Enter elsewhere (Cancel) is left to the button.
         if (type === 'choose') return;
         e.preventDefault();

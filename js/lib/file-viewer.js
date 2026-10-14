@@ -207,6 +207,7 @@ function editorIdFor(name) {
 }
 
 let current = null;
+let openRevision = 0;
 
 /** True while the viewer is open. */
 export const isViewerOpen = () => !!current;
@@ -217,11 +218,13 @@ export function askInViewer() { current?.ask(); }
 
 export async function openFileViewer(ref, { list = null, index = -1, onClose = null, tool: startTool = null, batch = null } = {}) {
   if (!ref) return null;
+  const revision = ++openRevision;
   if (current) await current.close({ silent: true });
   const files = Array.isArray(list) && list.length ? list : [ref];
   let at = index >= 0 && index < files.length ? index : Math.max(0, files.indexOf(ref));
   const returnFocus = document.activeElement;
   const surface = await import('./file-surface.js');
+  if (revision !== openRevision) return null;
 
   const root = document.createElement('div');
   root.className = 'fv';
@@ -1712,9 +1715,11 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
     root.classList.add('is-leaving');
     const finish = () => {
       root.remove();
-      document.documentElement.classList.remove('fv-open');
       if (current === handle) current = null;
-      if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });
+      if (!current) {
+        document.documentElement.classList.remove('fv-open');
+        if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });
+      }
     };
     if (matchMedia?.('(prefers-reduced-motion: reduce)').matches) finish(); else setTimeout(finish, 140);
     if (dropBack) { const d = dropBack; dropBack = null; d(); }
@@ -1726,6 +1731,7 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
   current = handle;
   stage.focus({ preventScroll: true });
   await show(at, { force: true });
+  if (closing || current !== handle || revision !== openRevision) return null;
   if (startTool) {
     if (!toolsFor_(view.kind).some((t) => t.id === mediaToolId(startTool, view.kind))) openWith = await toolsFor().catch(() => openWith);
     batchRefs = Array.isArray(batch) && batch.length > 1 ? batch : null;

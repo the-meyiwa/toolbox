@@ -155,6 +155,35 @@ const TIER = {
  * Score one tool against a parsed query.
  * @returns {{score:number, why:string[]}}
  */
+const toolIndex = new WeakMap();
+const queryDistances = new WeakMap();
+const TEXT_FIELDS = ['name', 'description', 'task', 'badge'];
+const LIST_FIELDS = ['keywords', 'synonyms', 'intents', 'secondary'];
+function indexTool(tool, label) {
+  const previous = toolIndex.get(tool);
+  const same = previous && previous.label === label && TEXT_FIELDS.every(key => previous.source[key] === tool[key]) &&
+    LIST_FIELDS.every(key => (tool[key] || []).length === previous.source[key].length && (tool[key] || []).every((value, i) => value === previous.source[key][i]));
+  if (same) return previous;
+  const source = Object.fromEntries([...TEXT_FIELDS.map(key => [key, tool[key]]), ...LIST_FIELDS.map(key => [key, [...(tool[key] || [])]])]);
+  const name = normalise(tool.name), desc = normalise(tool.description);
+  const keywords = (tool.keywords || []).map(normalise), synonyms = (tool.synonyms || []).map(normalise), intents = (tool.intents || []).map(normalise);
+  const indexed = { source, label, name, desc, keywords, synonyms, intents, cat: normalise(label),
+    keywordTokens: keywords.map(tokenise), synonymTokens: synonyms.map(tokenise), intentTokens: intents.map(tokenise),
+    secondary: (tool.secondary || []).map(normalise), task: normalise(tool.task), badge: normalise(tool.badge),
+    conversionText: [...keywords, ...synonyms, ...intents, name, desc].join(' '), formatText: [...keywords, ...synonyms, ...intents, name].join(' '),
+    words: new Set([name, ...keywords, ...synonyms].flatMap(text => text.split(' ')).filter(Boolean)) };
+  toolIndex.set(tool, indexed);
+  return indexed;
+}
+function querySimilarity(q, token, word) {
+  let distances = queryDistances.get(q);
+  if (!distances) queryDistances.set(q, distances = new Map());
+  let words = distances.get(token);
+  if (!words) distances.set(token, words = new Map());
+  if (!words.has(word)) words.set(word, similarity(token, word));
+  return words.get(word);
+}
+
 export function scoreTool(tool, q, categoryLabel = '') {
   if (!q.text) return { score: 1, why: [] };
 
@@ -162,12 +191,8 @@ export function scoreTool(tool, q, categoryLabel = '') {
   let score = 0;
   const add = (n, reason) => { score += n; if (n > 0) why.push(reason); };
 
-  const name = normalise(tool.name);
-  const keywords = (tool.keywords ?? []).map(normalise);
-  const synonyms = (tool.synonyms ?? []).map(normalise);
-  const intents  = (tool.intents ?? []).map(normalise);
-  const desc     = normalise(tool.description);
-  const cat      = normalise(categoryLabel);
+  const indexed = indexTool(tool, categoryLabel);
+  const { name, keywords, synonyms, intents, desc, cat } = indexed;
 
   /* 1 — name */
   if (name === q.text) add(TIER.nameExact, 'name');
@@ -179,10 +204,10 @@ export function scoreTool(tool, q, categoryLabel = '') {
      tool that matched the actual intent, because explaining half a query
      scored the same as explaining all of it. */
   let kw = 0;
-  for (const k of keywords) {
+  for (const [index, k] of keywords.entries()) {
     if (k === q.text) { kw = Math.max(kw, TIER.keywordExact); continue; }
     if (k.includes(q.text)) { kw = Math.max(kw, TIER.keywordExact - 40); continue; }
-    const kTokens = tokenise(k);
+    const kTokens = indexed.keywordTokens[index];
     if (!kTokens.length || !q.tokens.length) continue;
     const covered = q.tokens.filter(t => kTokens.includes(t)).length;
     if (covered === q.tokens.length) kw = Math.max(kw, TIER.keywordExact - 60);
@@ -197,10 +222,10 @@ export function scoreTool(tool, q, categoryLabel = '') {
      so a misspelt "comparse text" lost to tools that merely mention
      text in passing. */
   let syn = 0;
-  for (const s of synonyms) {
+  for (const [index, s] of synonyms.entries()) {
     if (s === q.text) { syn = Math.max(syn, TIER.synonymExact); continue; }
     if (s.includes(q.text)) { syn = Math.max(syn, TIER.synonymExact - 30); continue; }
-    const sTokens = tokenise(s);
+    const sTokens = indexed.synonymTokens[index];
     if (!sTokens.length || !q.tokens.length) continue;
     const covered = q.tokens.filter(t => sTokens.includes(t)).length;
     if (covered === q.tokens.length) syn = Math.max(syn, TIER.synonymExact - 45);
@@ -210,9 +235,9 @@ export function scoreTool(tool, q, categoryLabel = '') {
 
   /* 4 — intents: the natural-language layer */
   let intent = 0;
-  for (const i of intents) {
+  for (const [index, i] of intents.entries()) {
     if (i === q.text) { intent = Math.max(intent, TIER.intentExact); continue; }
-    const iTokens = tokenise(i);
+    const iTokens = indexed.intentTokens[index];
     if (!iTokens.length || !q.tokens.length) continue;
     const covered = q.tokens.filter(t => iTokens.includes(t)).length;
     if (covered === q.tokens.length) intent = Math.max(intent, TIER.intentAllTokens);
@@ -225,19 +250,19 @@ export function scoreTool(tool, q, categoryLabel = '') {
   if (desc.includes(q.text)) add(TIER.description, 'description');
   else if (q.tokens.length > 1 && q.tokens.every(t => desc.includes(t))) add(TIER.description - 25, 'description');
   if (cat && (cat.includes(q.text) || q.tokens.some(t => cat.includes(t)))) add(TIER.category, 'category');
-  if (tool.secondary?.some(sec => normalise(sec).includes(q.text))) add(TIER.category - 15, 'category');
-  if (tool.task && normalise(tool.task).includes(q.text)) add(TIER.category, 'task');
-  if (tool.badge && normalise(tool.badge).includes(q.text)) add(TIER.keywordPartial, 'badge');
+  if (indexed.secondary.some(sec => sec.includes(q.text))) add(TIER.category - 15, 'category');
+  if (tool.task && indexed.task.includes(q.text)) add(TIER.category, 'task');
+  if (tool.badge && indexed.badge.includes(q.text)) add(TIER.keywordPartial, 'badge');
 
   /* Conversion queries: "png to webp", "json to csv", "image to pdf" */
   if (q.conversion) {
-    const haystack = [...keywords, ...synonyms, ...intents, name, desc].join(' ');
+    const haystack = indexed.conversionText;
     const from = q.conversion.from, to = q.conversion.to;
     const hasFrom = haystack.includes(from), hasTo = haystack.includes(to);
     if (hasFrom && hasTo) add(TIER.conversion, 'conversion');
     else if (hasTo || hasFrom) add(Math.round(TIER.conversion * 0.45), 'conversion');
   } else if (q.formats.length) {
-    const haystack = [...keywords, ...synonyms, ...intents, name].join(' ');
+    const haystack = indexed.formatText;
     const hits = q.formats.filter(f => haystack.includes(f)).length;
     if (hits) add(TIER.formatMention * hits, 'format');
   }
@@ -249,14 +274,12 @@ export function scoreTool(tool, q, categoryLabel = '') {
      well on a different word. Gating this on the tool's total score
      instead meant "comparse text" ranked on "text" alone and never tried
      to recover the misspelt word. */
-  const haystackWords = new Set(
-    [name, ...keywords, ...synonyms].flatMap(t => t.split(' ')).filter(Boolean),
-  );
+  const haystackWords = indexed.words;
   for (const qt of q.tokens) {
     if (haystackWords.has(qt)) continue;              // matched literally
     let best = 0;
     for (const word of haystackWords) {
-      const s = similarity(qt, word);
+      const s = querySimilarity(q, qt, word);
       if (s > 0.72) best = Math.max(best, s);
     }
     if (best > 0) add(Math.round(TIER.fuzzyMax * best), 'fuzzy');

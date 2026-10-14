@@ -260,6 +260,7 @@ export default {
   },
 
   destroy() {
+    this.bootRevision = (this.bootRevision || 0) + 1;
     for (const p of this.pendingSends.splice(0)) { clearTimeout(p.timer); void this.deliver(p, { quiet: true }); }
     this.saveDraft();
     this.offPrefs?.();
@@ -285,19 +286,21 @@ export default {
   /* ================= boot / connect ================= */
   async boot() {
     if (!this.container) return;
+    const revision = this.bootRevision = (this.bootRevision || 0) + 1;
     this.teardownApp();
     const user = getCurrentUser();
+    const isCurrent = () => !!this.container && this.bootRevision === revision && getCurrentUser()?.id === user?.id;
     if (!user) { this.renderConnect(); return; }
     this.container.innerHTML = `<div class="ml ml-booting"><div class="ml-boot"><span class="ml-spinner"></span></div></div>`;
     let status;
     try { status = await mailApi.status(); }
     catch (err) {
-      if (!this.container) return;
+      if (!isCurrent()) return;
       if (err.code === 'signin') { this.renderConnect(); return; }
       this.renderFatal(err);
       return;
     }
-    if (!this.container) return;
+    if (!isCurrent()) return;
     const accounts = status.accounts || [];
     if (!accounts.length) { this.renderConnect(); return; }
     const saved = mailApi.activeAccountId;
@@ -318,7 +321,9 @@ export default {
     this.renderApp();
     this.restoreDraft();
     await this.loadFolders();
+    if (!isCurrent()) return;
     await this.loadList();
+    if (!isCurrent()) return;
     void this.applyIntent();
     this.refreshTimer = setInterval(() => { if (document.visibilityState === 'visible') void this.refresh({ silent: true }); }, REFRESH_MS);
   },
