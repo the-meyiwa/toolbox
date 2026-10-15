@@ -17,10 +17,10 @@ export const CHAPTERS = [
   {
     id: 'welcome', scene: 'welcome', kicker: 'Welcome',
     title: 'Every tool you reach for, in one place',
-    lead: 'Toolbox is a collection of small, focused tools that run right here in your browser: for files, PDFs, pictures, writing, numbers, code, music, law, science and everyday life.',
+    lead: 'Toolbox brings focused tools into your browser: for files, PDFs, pictures, writing, numbers, code, music, law, science and everyday life. Many utilities run locally; account features, connected services and AI also use servers.',
     points: [
-      ['Private by default', 'Most tools work on your device. Your files are not uploaded to do the work.'],
-      ['Works offline', 'Once a tool has loaded, it keeps working without a connection.'],
+      ['Private by default', 'Many utilities process files on your device. Online Files, sharing, connected accounts and Assistant tasks use the services and permissions needed for that feature.'],
+      ['Works offline', 'Tools marked Offline can work after their required resources are available. Account sync, current information, streaming and AI need a connection.'],
       ['Nothing to install', 'Open a tool, use it, and come back to where you were. Install Toolbox as an app if you like.'],
     ],
   },

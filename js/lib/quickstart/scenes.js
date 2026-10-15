@@ -53,7 +53,7 @@ export function sceneHtml(id, ctx = {}) {
       return `<div class="qs-sc qs-sc-welcome">
         <div class="qs-home">
           <div class="qs-topbar"><span class="qs-logo">${icon('grid')}<b>Toolbox</b></span><span class="qs-nav"><i class="is-on">Home</i><i>Tools</i><i>Files</i></span></div>
-          <small class="qs-eyebrow">Everything runs in your browser</small>
+          <small class="qs-eyebrow">Local tools, connected work</small>
           <strong class="qs-hero">What do you need to do?</strong>
           <div class="qs-sbox">${icon('search')}<span>Describe the job, not the tool</span></div>
           <div class="qs-tiles">${tiles.map((t, i) => `<span class="qs-tile${i === 1 ? ' qs-pick' : ''}">${i === 1 ? '<em class="qs-tile-hl"></em>' : ''}<span class="qs-tile-ico">${t.icon || icon('grid')}</span><small>${esc(t.name)}</small></span>`).join('')}</div>
@@ -64,7 +64,7 @@ export function sceneHtml(id, ctx = {}) {
       </div>`;
     case 'find':
       return `<div class="qs-sc qs-sc-find">
-        <small class="qs-eyebrow">Everything runs in your browser</small>
+        <small class="qs-eyebrow">Local tools, connected work</small>
         <strong class="qs-hero">What do you need to do?</strong>
         <div class="qs-sbox qs-sbox-live">${icon('search')}${typed('count words')}<span class="qs-go">${icon('arrow-right')}</span></div>
         <svg class="qs-wires" viewBox="0 0 480 360" aria-hidden="true">${[[240, 150, 240, 182], [150, 150, 96, 222], [190, 150, 170, 262], [300, 150, 330, 224], [350, 150, 404, 266]].map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`).join('')}</svg>
