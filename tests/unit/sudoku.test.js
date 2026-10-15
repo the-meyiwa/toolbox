@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dailyPuzzle, dayKey, solutionCount, conflicts, restorePuzzle } from '../../js/lib/sudoku.js';
+import { dailyPuzzle, dayKey, solutionCount, conflicts, restorePuzzle, validDailyPuzzle } from '../../js/lib/sudoku.js';
 test('Daily Sudoku is stable for the local day and changes on the next day',()=>{
   assert.equal(dayKey(new Date(2026,9,14,0,1)),'2026-10-14');
   const a=dailyPuzzle('2026-10-14');assert.deepEqual(a,dailyPuzzle('2026-10-14'));assert.notDeepEqual(a.givens,dailyPuzzle('2026-10-15').givens);
@@ -20,3 +20,5 @@ test('Saved games preserve mistakes/notes but cannot change a given or leak anot
   const changed={...fresh,board:fresh.board.slice()};changed.board[j]=0;assert.deepEqual(restorePuzzle(puzzle,changed).board,puzzle.givens);
   assert.deepEqual(restorePuzzle(puzzle,{...fresh,day:'2026-10-13'}).board,puzzle.givens);
 });
+
+test('cached daily boards are verified before restoring without worker startup',()=>{const p=dailyPuzzle('2026-10-15');assert.equal(validDailyPuzzle(p,p.day,p.difficulty),true);assert.equal(validDailyPuzzle(p,'2026-10-16',p.difficulty),false);assert.equal(validDailyPuzzle({...p,solution:Array(81).fill(1)},p.day,p.difficulty),false);assert.equal(validDailyPuzzle({...p,givens:Array(81).fill(0)},p.day,p.difficulty),false);});

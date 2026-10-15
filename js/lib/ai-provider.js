@@ -1180,7 +1180,12 @@ export async function streamChatCompletion({
     onStatus({ type: 'thinking', step: 0 });
     const quickSystem = `${QUICK_SYSTEM}\nFor workspace requests, a discover_actions tool is available in this turn. Use it when you need to inspect or change the person's work, even if their phrasing does not name a tool. Otherwise answer normally or escalate when needed.\n${environment}${mindBlock}${lifeBlock}${persona}${systemInstruction ? `\n${systemInstruction}` : ''}\n${COMPLETION_GUIDANCE}`;
     const gate = createEscalationGate((t) => { fullText += t; emit(t); });
-    const quickTurn = await modelStep({ messages: [{ role: 'system', content: quickSystem }, ...plainRecent(history, 8)], tools: [byName.get('discover_actions')].filter(Boolean), mode: 'quick', provider: chosenProvider, turnId, idempotencyKey }, {
+    // Plain turns deliberately omit binary data; a visual turn must keep the
+    // actual attachments on its FIRST request, including image follow-ups.
+    const visual = messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'));
+    const quickMessages = visual ? buildMessages(history.slice(-8), currentFile, quickSystem)
+      : [{ role: 'system', content: quickSystem }, ...plainRecent(history, 8)];
+    const quickTurn = await modelStep({ messages: quickMessages, tools: visual ? undefined : [byName.get('discover_actions')].filter(Boolean), mode: 'quick', provider: chosenProvider, turnId, idempotencyKey }, {
       onText: (t) => gate.push(t),
       onThinking: (t) => { fullThinking += t; onThinking(t); },
       onProvider: (p) => { providerInfo = p; onProvider(p); },

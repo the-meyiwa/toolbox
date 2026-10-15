@@ -2108,7 +2108,7 @@ input[type="date"] {
     border-bottom: none !important;
     padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 14px !important;
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.35) !important;
-    animation: sheetSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    /* Entrance motion is owned by menu-motion.css. */
   }
   .finder-context-menu:not(.tb-menu-horizontal) .finder-menu-item {
       min-height: 44px !important;

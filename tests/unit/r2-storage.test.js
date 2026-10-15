@@ -5,8 +5,8 @@ import { publicCacheKey } from '../../worker/public-cache.js';
 const uid = '00000000-0000-4000-8000-000000000001';
 const files = new Map();
 const env = { SUPABASE_URL: 'https://auth.example.test', SUPABASE_ANON_KEY: 'anon', STORAGE_SIGNING_SECRET: 's'.repeat(40), STORAGE_SERVICE_SECRET: 'j'.repeat(40), FILES: {
-  async put(key, body) { const blob = await new Response(body).blob(); files.set(key, { body: blob, size: blob.size, httpEtag: '"v1"' }); },
-  async get(key) { return files.get(key); }, async head(key) { return files.get(key); }, async delete(key) { files.delete(key); },
+  async put(key, body, options) { const blob = await new Response(body).blob(); files.set(key, { body: blob, size: blob.size, httpEtag: '"v1"', httpMetadata: options?.httpMetadata }); },
+  async get(key, options) { const object = files.get(key); return object && options?.range ? { ...object, body: object.body.slice(options.range.offset, options.range.offset + options.range.length) } : object; }, async head(key) { return files.get(key); }, async delete(key) { files.delete(key); },
 } };
 globalThis.fetch = async (url, options) => options.headers.Authorization === 'Bearer valid' ? Response.json({ id: uid, email_confirmed_at: '2026-01-01' }) : Response.json({}, { status: 401 });
 const url = `https://toolbox.test/api/storage/objects/toolbox-files/${uid}/file.txt`;
@@ -37,6 +37,38 @@ test('background service can only upload to its dedicated report prefix', async 
   assert.equal((await handleStorage(new Request(address, { method: 'PUT', headers, body: '{}' }), env)).status, 200);
   assert.equal((await handleStorage(new Request(url, { method: 'PUT', headers, body: '{}' }), env)).status, 401);
   assert.equal((await handleStorage(new Request(address, { headers }), env)).status, 401);
+});
+
+test('private media supports signed byte ranges and seeking without buffering the file', async () => {
+  const address = url.replace('file.txt', 'clip.mp4');
+  await handleStorage(new Request(address, { method: 'PUT', headers: { Authorization: 'Bearer valid', 'Content-Length': '10', 'Content-Type': 'video/mp4' }, body: '0123456789' }), env);
+  const signed = (await (await handleStorage(request(address + '?sign', 'POST'), env)).json()).url;
+  for (const [range, expected, contentRange] of [['bytes=2-5','2345','bytes 2-5/10'],['bytes=-3','789','bytes 7-9/10'],['bytes=7-','789','bytes 7-9/10'],['bytes=8-999','89','bytes 8-9/10']]) {
+    const res = await handleStorage(new Request(signed, { headers: { Range: range } }), env);
+    assert.equal(res.status, 206); assert.equal(await res.text(), expected);
+    assert.equal(res.headers.get('Content-Range'), contentRange);
+    assert.equal(res.headers.get('Content-Length'), String(expected.length));
+    assert.equal(res.headers.get('Content-Type'), 'video/mp4');
+    assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+  }
+  for (const range of ['bytes=10-', 'bytes=5-2', 'bytes=-0', 'bytes=0-1,4-5', 'bytes=wat']) {
+    const res = await handleStorage(new Request(signed, { headers: { Range: range } }), env);
+    assert.equal(res.status, 416); assert.equal(res.headers.get('Content-Range'), 'bytes */10');
+  }
+  const changed = await handleStorage(new Request(signed, { headers: { Range: 'bytes=2-3', 'If-Range': '"old"' } }), env);
+  assert.equal(changed.status, 200); assert.equal(await changed.text(), '0123456789');
+  const head = await handleStorage(new Request(signed, { method: 'HEAD' }), env);
+  assert.equal(head.status, 200); assert.equal(head.headers.get('Content-Length'), '10'); assert.equal(await head.text(), '');
+  assert.equal((await handleStorage(new Request(address, { headers: { Range: 'bytes=0-1' } }), env)).status, 401);
+});
+
+test('active uploads cannot execute as same-origin inline pages', async () => {
+  const address = url.replace('file.txt', 'unsafe.html');
+  await handleStorage(new Request(address, { method: 'PUT', headers: { Authorization: 'Bearer valid', 'Content-Length': '2', 'Content-Type': 'text/html' }, body: '<>' }), env);
+  const res = await handleStorage(request(address), env);
+  assert.equal(res.headers.get('Content-Type'), 'application/octet-stream');
+  assert.match(res.headers.get('Content-Disposition'), /^attachment/);
+  assert.match(res.headers.get('Content-Security-Policy'), /sandbox/);
 });
 test('edge cache only accepts anonymous public device lookup GETs', () => {
   const publicUrl = 'https://toolbox.test/api/devices/lookup?model=X&brand=Y';

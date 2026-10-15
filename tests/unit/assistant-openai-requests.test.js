@@ -2,10 +2,22 @@
 process.env.ASSISTANT_CREDITS_ENABLED = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startAssistantProviderStream} from '../../server-assistant.js';
+import {startAssistantProviderStream,providerStartupTimeout} from '../../server-assistant.js';
 
 const candidate=model=>({provider:{id:'openai',label:'OpenAI',url:'https://api.openai.com/v1/chat/completions',key:()=> 'offline-key'},model});
 const sse=text=>new Response(`data: ${JSON.stringify({choices:[{delta:{content:text}}]})}\n\ndata: [DONE]\n\n`);
+test('visual startup deadlines fail over sooner without truncating explicit deep work',()=>{
+  const messages=[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/png;base64,eA=='}}]}];
+  assert.equal(providerStartupTimeout({mode:'quick',messages}),12000);
+  assert.equal(providerStartupTimeout({mode:'auto',messages}),18000);
+  assert.equal(providerStartupTimeout({mode:'reasoning',messages}),90000);
+  assert.equal(providerStartupTimeout({mode:'auto',messages:[{role:'user',content:'hi'}]}),40000);
+});
+test('Luna quick visual answers do not wait for hidden reasoning',async()=>{
+  const original=globalThis.fetch;let body;
+  globalThis.fetch=async(_url,options)=>{body=JSON.parse(options.body);return sse('A heading');};
+  try{const result=await startAssistantProviderStream(candidate('gpt-6-luna'),{mode:'quick',messages:[{role:'user',content:[{type:'image_url',image_url:{url:'data:image/png;base64,eA=='}}]}]},new AbortController().signal,1000);assert.equal(body.reasoning_effort,'none');await result.reader.cancel();}finally{globalThis.fetch=original;}
+});
 
 test('GPT-5 mini greetings leave room for visible text and use minimal reasoning',async()=>{
   const original=globalThis.fetch; let body;

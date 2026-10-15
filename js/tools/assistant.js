@@ -489,6 +489,7 @@ function mountAssistant(container, state) {
         <header class="ast-top">
           <button type="button" class="ast-ib ast-side-open" data-act="side-open" aria-label="Show chats" title="Show chats">${icon('sidebar', 18)}</button>
           <div class="ast-top-title" aria-live="polite"></div>
+          <div class="ast-player-slot" data-music-assistant-slot></div>
           <button type="button" class="ast-ib ast-top-new" data-act="new" aria-label="New chat" title="New chat">${icon('compose', 18)}</button>
         </header>
         <div class="ast-scroll">
@@ -913,7 +914,12 @@ function mountAssistant(container, state) {
     el.className = 'ast-turn ast-turn-user';
     el.dataset.id = m.id;
     const text = m.displayText ?? m.content ?? '';
-    const atts = m.attachments?.length ? m.attachments : (m.filePreview ? [{ name: m.filePreview.name, size: m.filePreview.size }] : []);
+    const bodies = [m.fileData, ...(m.moreFiles || [])].filter(Boolean), used = new Set();
+    const atts = (m.attachments?.length ? m.attachments : (m.filePreview ? [{ name: m.filePreview.name, size: m.filePreview.size }] : [])).map((a, index) => {
+      const body = bodies.find(b => !used.has(b) && (a.id && b.id ? a.id === b.id : a.name === b.name));
+      if (body) used.add(body);
+      return { ...body, ...a, id: a.id || body?.id || m.id + ':' + index };
+    });
     el.innerHTML = `
       <div class="ast-user">
         ${m.contextLabel ? `<span class="ast-user-ctx">${icon('spark', 12)}${esc(m.contextLabel)}</span>` : ''}
@@ -1715,7 +1721,7 @@ function mountAssistant(container, state) {
     const binaries = attachments.filter(a => !a.isText);
     const primary = binaries[0] || attachments[0] || null;
     const inlined = attachments.filter(a => a !== primary && a.isText);
-    const asFile = (a) => ({ name: a.name, type: a.type, size: a.size,width:a.width,height:a.height,detail:a.detail,base64: a.base64, text: a.text || null });
+    const asFile = (a) => ({ id: a.id, name: a.name, type: a.type, size: a.size,width:a.width,height:a.height,detail:a.detail,base64: a.base64, text: a.text || null });
     let modelContent = text || (binaries.length > 1 ? `Please look at the attached files: ${binaries.map(a => `"${a.name}"`).join(', ')}.` : primary ? `Please look at the attached file "${primary.name}".` : '');
     for (const a of inlined) modelContent += `\n\nAttached file "${a.name}":\n\`\`\`\n${String(a.text || '').slice(0, 60000)}\n\`\`\``;
     const withContext = workContext && !contextSent ? workContext : null;
@@ -1727,7 +1733,7 @@ function mountAssistant(container, state) {
       id: newId('m'), turnId, role: 'user', content: modelContent, displayText: text, useBrowser,
       fileData: primary ? asFile(primary) : null,
       moreFiles: binaries.slice(1).map(asFile),
-      attachments: attachments.map(a => ({ name: a.name, size: a.size, type: a.type, thumb: a.thumb || null })),
+      attachments: attachments.map(a => ({ id: a.id, name: a.name, size: a.size, type: a.type, thumb: a.thumb || null })),
       ...(withContext ? { contextLabel: withContext.label || withContext.toolId } : {}),
       timestamp: Date.now(),
     };
@@ -1988,6 +1994,7 @@ function mountAssistant(container, state) {
   }));
 
   on(root, 'click', async (e) => {
+    if (e.target.closest('.music-dock-bar')) return;
     if (handleMarkdownClick(e)) return;
     const t = e.target.closest('[data-act], [data-sug], [data-mode], [data-remove]');
     if (!t) {
@@ -2233,6 +2240,7 @@ function mountAssistant(container, state) {
   })();
   setTimeout(() => { if (!dead && window.innerWidth >= 768) input.focus({ preventScroll: true }); }, 60);
 
+  window.dispatchEvent(new Event('toolbox:music-layout'));
   return {
     isInPopup() { return root.closest('.asp-body') !== null; },
     moveTo(destination) {

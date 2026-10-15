@@ -91,7 +91,8 @@ export async function processFile(ref, {forceVision=false}={}) {
     if(ref.path && (ref.version||ref.contentVersion)){const {fs}=await import('./filesystem.js');return fs.readFile(ref.path,{encoding:'blob',storage:ref.storage||'offline',expectedVersion:ref.version||ref.contentVersion});}
     return blobOf(ref);
   };
-  const blob=ref.size>20*1024*1024?null:await loadBody();
+  const streamingMedia = ref.storage === 'online' && ref.storageUrl && !ref.packed && ['audio','video'].includes(metadata.kind);
+  const blob=ref.size>20*1024*1024 || streamingMedia ? null : await loadBody();
   if(owner()!==account)throw new Error('Your account changed during file processing.');
   metadata.size=blob?.size ?? ref.size;metadata.mimeType ||= blob?.type || '';
   const hash=blob&&blob.size<=20*1024*1024?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join(''):null;
@@ -102,7 +103,7 @@ export async function processFile(ref, {forceVision=false}={}) {
     metadata.hash=hash;metadata.methods.push('file-metadata');
     if(hash)metadata.methods.push('sha256');
     try {
-      if(!blob||blob.size>20*1024*1024){metadata.status='deferred';metadata.warning='Content processing is limited to 20 MB. Metadata and tool associations are available.';}
+      if(!blob||blob.size>20*1024*1024){metadata.status='deferred';metadata.warning=streamingMedia ? 'Media content is streamed on demand. Metadata and tool associations are available.' : 'Content processing is limited to 20 MB. Metadata and tool associations are available.';}
       else if(isImageFile(ref)) {
         const {canvas,width,height}=await imageCanvas(blob);metadata.width=width;metadata.height=height;
         try {

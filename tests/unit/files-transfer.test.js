@@ -5,6 +5,12 @@ import { setupDOMEnvironment } from '../helpers/dom-env.js';
 setupDOMEnvironment();
 const { fs } = await import('../../js/lib/filesystem.js');
 
+test('small uploaded source files retain synchronous text compatibility', async () => {
+  const record = await fs.writeFile('/Home/source-upload.txt', new Blob(['Readable source'], { type: 'text/plain' }), { mimeType: 'text/plain' });
+  assert.equal(fs.readFileSync(record.path), 'Readable source');
+  assert.equal(await fs.readFile(record.path), 'Readable source');
+});
+
 test('moving to Offline Files copies first, then removes the source', async () => {
   await fs.init();
   await fs.writeFile('/Online/report.txt', 'quarterly numbers', { storage: 'offline' });

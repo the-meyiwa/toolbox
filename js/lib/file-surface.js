@@ -208,7 +208,7 @@ async function toolsFor(ref) {
 
 /** Full screen, just as it is (js/lib/file-viewer.js). */
 export async function viewFile(ref, options = {}) {
-  try { (await import('./file-viewer.js')).openFileViewer(ref, options); } catch (err) { fail(err); }
+  try { return await (await import('./file-viewer.js')).openFileViewer(ref, options); } catch (err) { fail(err); }
 }
 
 /* ---------------- Quick Look ---------------- */
@@ -501,9 +501,24 @@ export function installFileSurface(root = document) {
     openFileMenu(ref, e.clientX, e.clientY, ref.menu || []);
   }, true);
 
+  // Attachments open on one tap. Tool-owned click handlers (Mail/Messages) can
+  // load their own bodies first; the shared delegate covers composer chips too.
+  const attachment = target => target.closest?.('.ast-file[data-tb-file], .ml-att[data-tb-file], .msx-file[data-tb-file]');
+  root.addEventListener('click', e => {
+    if (e.defaultPrevented || e.target.closest?.('[data-remove], .ml-att-remove, [data-file-actions]')) return;
+    const el = attachment(e.target), ref = el && fileRefOf(el);
+    if (!ref || el.closest('.fv, .sv-modal')) return;
+    e.preventDefault(); void viewFile(ref);
+  });
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.repeat || e.defaultPrevented || e.target.closest?.('button, input, textarea')) return;
+    const el=attachment(e.target), ref=el&&fileRefOf(el);
+    if(ref){e.preventDefault();e.stopPropagation();void viewFile(ref);}
+  });
+
   // Double click opens the file full screen, unless the place it sits in has its own idea.
   root.addEventListener('dblclick', (e) => {
-    if (e.defaultPrevented || editable(e.target)) return;
+    if (e.defaultPrevented || editable(e.target) || attachment(e.target)) return;
     const el = e.target.closest?.('[data-tb-file]');
     const ref = el && REG.get(el.dataset.tbFile);
     if (!ref || el.closest('.fv, .sv-modal')) return;

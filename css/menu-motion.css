@@ -4,7 +4,7 @@
 @media(max-width:768px) {
   .tb-sheet-grip { display:flex;justify-content:center;align-items:center;height:24px;touch-action:none;user-select:none;-webkit-user-select:none; }
   .tb-sheet-grip::after { content:'';width:36px;height:4px;border-radius:99px;background:var(--text-3);opacity:.55; }
-  #toolbox-context-menu:not(.tb-menu-horizontal) { animation:mobile-menu-arrive 300ms var(--menu-ease) both; }
+  #toolbox-context-menu:not(.tb-menu-horizontal) { animation:mobile-menu-arrive 320ms var(--menu-ease) both; }
   :is(.stg-brand,.stg-head,.nt-ed-top,.custom-dialog-header,.notif-head,.sv-open-menu-title,.asp-head,.automation-response header,.music-full-content header,.music-full-stage) { touch-action:pan-x; }
   .music-full-stage:has([data-full-video]:not([hidden])) { touch-action:auto; }
   [data-sheet-dragging] { will-change:transform,opacity;transition:none!important;animation:none!important; }
@@ -125,4 +125,13 @@ for the menus and the viewer that already read them. */
 
 @media (prefers-reduced-transparency: reduce) {
   .finder-context-menu { background: var(--glass-solid) !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+@media(max-width:768px) {
+ .finder-context-menu { will-change:transform,opacity; }
+ .finder-menu-title { touch-action:none; }
+ .finder-context-menu { background:var(--glass-solid,var(--surface))!important; -webkit-backdrop-filter:none!important; backdrop-filter:none!important; }
+ :is(.ast-attach-popup,.sv-open-dropdown-menu,.art-menu,.cpg-dropdown-menu,.ag-search-dropdown,[role="menu"]):not([data-sheet-dragging]) { animation:mobile-menu-arrive 280ms var(--menu-ease) both; }
+ .header-dropdown-menu:is(.is-open,:not(.is-open)) { transition-duration:220ms,280ms,0s!important; }
+ .settings-modal-window,.custom-dialog-window { transition-duration:320ms; will-change:transform; }
 }

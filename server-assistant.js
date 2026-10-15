@@ -119,6 +119,13 @@ const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 
 const HEDGE_MAX_BYTES = 24_000;
 // How long any one model gets to start answering at all.
 const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:90_000 };
+export function providerStartupTimeout(payload) {
+  const normal = FIRST_TOKEN_TIMEOUT_MS[payload.mode] || FIRST_TOKEN_TIMEOUT_MS.auto;
+  // Images cannot use the small-payload hedge. Fail over sequentially rather
+  // than duplicating paid image input or waiting through every model at a slow host.
+  return hasImages(payload.messages) && ['quick','fast','auto'].includes(payload.mode)
+    ? Math.min(normal, payload.mode === 'quick' ? 12000 : 18000) : normal;
+}
 
 const MAX_BODY = 12_000_000;           // images arrive as data URLs
 const authCache = new Map();           // hashed token → verified user and expiry
@@ -241,7 +248,7 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   const body = { model, messages, stream: true };
   // Luna's Chat Completions function calling requires explicit no-reasoning mode.
   // Keep this compatibility field even on a schema retry.
-  if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' ? 'none' : mode === 'reasoning' ? 'high' : 'low';
+  if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' || mode === 'quick' ? 'none' : mode === 'reasoning' ? 'high' : 'low';
   if (provider.id === 'openai' && model === 'gpt-6.1-sol') body.reasoning_effort = 'low';
   if (provider.id === 'gemini' && model === 'gemini-3.8-flash') body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
   if (Array.isArray(tools) && tools.length) {
@@ -297,6 +304,7 @@ async function open(provider, model, payload, signal) {
       const unavailable=new Error('This provider is unavailable for this request.'); unavailable.policy=true; unavailable.code='provider_allowance_exhausted'; throw unavailable;
     }
     const credit=payload.creditSession ? await payload.creditSession.reserve(provider.id,model,body) : null;
+    if (signal.aborted) { await credit?.settle(null,{rejected:true}); throw new DOMException('Stopped before sending.', 'AbortError'); }
     let res;
     try { res = await fetch(provider.url, {
       method: 'POST',
@@ -451,7 +459,7 @@ function race(candidates, payload, { signal, hedgeMs, timeoutMs, bytes, onError 
         signal.removeEventListener('abort', onAbort);
         if (winner || ctrl.signal.aborted && !/no answer within/.test(err.message)) { settleIfDone(); return; }
         if(!err.policy) remember(c.provider, c.model, err, { tools: Boolean(payload.tools?.length), bytes });
-        if (err.code === 'provider_allowance_exhausted') blockedProviders.add(c.provider.id);
+        if (err.code === 'provider_allowance_exhausted' || err.code === 'startup_timeout') blockedProviders.add(c.provider.id);
         onError(err);
         if (!running.size) launch();
         settleIfDone();
@@ -479,7 +487,7 @@ function candidatesFor(payload, bytes) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) { skipped.push({ provider, why: 'api_key_missing' }); continue; }
     if(payload.policy?.legacyPolicy && !payload.creditSession && (id==='openai'||id==='deepseek')) { skipped.push({ provider, why: 'policy_migration_required' }); continue; }
-    if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted || (needsVision && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted))) continue;
+    if(payload.policy && !payload.creditSession && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted || (needsVision && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted))) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
     const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
@@ -791,7 +799,7 @@ export async function handleAssistantGateway(request, response, url) {
   const winner = await race(list, payload, {
     signal: controller.signal,
     hedgeMs: HEDGE_MS[mode],
-    timeoutMs: FIRST_TOKEN_TIMEOUT_MS[mode],
+    timeoutMs: providerStartupTimeout(payload),
     bytes,
     onError: (err) => {
       failureCodes.push(err.code || 'upstream_error');

@@ -451,6 +451,36 @@ export default {
       return view.lists[view.section] || [];
     };
 
+    const songTarget = button => {
+      const d=button?.dataset;if(!d)return null;
+      if(d.playTrack!=null){const tracks=visibleTracks(),index=Number(d.playTrack);return tracks[index]?.kind==='track'?(tracks.length>1?tracks.slice(index):tracks[index]):null;}
+      if(d.openResult!=null||d.playResult!=null){const item=view.results?.[Number(d.openResult??d.playResult)];return item?.kind==='track'?item:null;}
+      if(d.open!=null||d.playCard!=null){const items=listFor(d.list),item=items[Number(d.open??d.playCard)];if(item?.kind==='track'){const tracks=items.filter(t=>t.kind==='track');return tracks.slice(tracks.indexOf(item));}}
+      return null;
+    };
+    // Touch playback runs on the release itself, while Safari still grants the
+    // gesture. Scrolling/holding cancels it; its synthetic click is consumed once.
+    let songTap=null,compatibilityTap=null;
+    root.addEventListener('pointerdown',event=>{
+      compatibilityTap=null;
+      if(event.isPrimary===false){songTap=null;return;}
+      if(event.pointerType!=='touch'&&event.pointerType!=='pen')return;
+      const button=event.target.closest('button');
+      songTap=button&&!button.disabled&&songTarget(button)?{button,id:event.pointerId,x:event.clientX,y:event.clientY,at:performance.now()}:null;
+    });
+    root.addEventListener('pointermove',event=>{if(songTap?.id===event.pointerId&&Math.hypot(event.clientX-songTap.x,event.clientY-songTap.y)>10)songTap=null;},{passive:true});
+    root.addEventListener('pointercancel',()=>{songTap=null;});
+    root.addEventListener('pointerup',event=>{
+      const tap=songTap;songTap=null;
+      if(!tap||tap.id!==event.pointerId||!tap.button.isConnected||performance.now()-tap.at>650||Math.hypot(event.clientX-tap.x,event.clientY-tap.y)>10)return;
+      const target=songTarget(tap.button);if(!target)return;
+      event.preventDefault();compatibilityTap={button:tap.button,at:performance.now()};void play(target);
+    });
+    root.addEventListener('click',event=>{
+      if(compatibilityTap&&performance.now()-compatibilityTap.at<700&&event.detail>0&&(event.target===compatibilityTap.button||compatibilityTap.button.contains(event.target))){event.preventDefault();event.stopImmediatePropagation();compatibilityTap=null;}
+    },true);
+    cleanup.push(()=>{songTap=null;compatibilityTap=null;});
+
     let typingTimer = 0;
     const resetSearch=()=>{clearTimeout(typingTimer);view.searchSeq++;view.query='';view.results=null;view.busy=false;if(view.section==='search')view.section='home';root.querySelectorAll('input[name=q]').forEach(input=>input.value='');paint();};
     window.addEventListener('pageshow',resetSearch);cleanup.push(()=>window.removeEventListener('pageshow',resetSearch));

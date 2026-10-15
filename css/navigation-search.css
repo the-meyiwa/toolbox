@@ -39,6 +39,7 @@
 .pal-close:hover, .pal-ask:hover { background: var(--tint); color: var(--text); }
 .pal:not([hidden]) :is(.pal-panel, .pal-scrim) { animation: motion-fade 120ms ease both; }
 .pal.is-closing :is(.pal-panel, .pal-scrim) { animation: motion-fade-out 100ms ease both; }
+.pal.is-closing { pointer-events:none; }
 @media (max-width: 768px) {
   .pal:not(.pal-web) .pal-panel { width: calc(100vw - 20px); margin-top: max(10px, env(safe-area-inset-top)); max-height: calc(var(--pal-height, 100dvh) - 20px); }
   .pal:not(.pal-web) .pal-field { flex: none; min-height: 52px; padding: 8px 12px; gap: 8px; }

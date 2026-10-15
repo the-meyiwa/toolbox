@@ -321,3 +321,14 @@ test('A question about a picture is a quick look; doing something with it is not
   assert.notEqual(routeTurn({ text: 'save this to my files', hasFile: true, fileType: 'image/png' }).lane, 'quick');
   assert.notEqual(routeTurn({ text: 'summarise this', hasFile: true, fileType: 'application/pdf' }).lane, 'quick');
 });
+
+test('quick image questions send their pixels on the first and only model request', async () => {
+  const image={name:'screen.png',type:'image/png',base64:'cGl4ZWxz',detail:'auto'};
+  const history=[{role:'user',content:'Read the heading in this screenshot',fileData:image,moreFiles:[{...image,name:'second.png',base64:'c2Vjb25k'}]}];
+  const {requests,result}=await run(history,[{text:'The heading is Toolbox.'}],{currentFile:image});
+  assert.equal(result.lane,'quick');assert.equal(requests.length,1);
+  const parts=requests[0].messages.flatMap(m=>Array.isArray(m.content)?m.content:[]);
+  assert.equal(parts.filter(p=>p.type==='image_url').length,2);
+  assert.ok(parts.some(p=>p.image_url?.url==='data:image/png;base64,cGl4ZWxz'));
+  assert.equal(requests[0].tools,undefined);
+});

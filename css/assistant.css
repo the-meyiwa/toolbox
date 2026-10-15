@@ -1456,3 +1456,9 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-bar svg { display: block; flex: none; }
 @media (max-width:768px) { .ast-bar :is(.ast-ib,.ast-mode,.ast-send) { min-height: var(--control-touch); } .ast-bar :is(.ast-ib,.ast-send) { width: var(--control-touch); } .ast-input,.ast-prompt-ghost { font-size:16px; } }
 @media (prefers-reduced-motion:reduce) { .ast-composer,.ast-composer::after { transition: none; } }
+
+/* A compact now-playing surface shares the New chat button's exact height. */
+.ast-player-slot { --assistant-player-height:36px; display:flex; flex:0 1 240px; min-width:0; max-width:240px; height:var(--assistant-player-height); pointer-events:auto; }
+.ast-player-slot:empty,.ast-player-slot:has(>.music-dock-bar[hidden]) { display:none; }
+.ast:not(.is-compact)[data-side="open"]:has(.is-assistant-player:not([hidden])) .ast-top-new { display:grid; }
+@media(max-width:768px) { .ast-player-slot { --assistant-player-height:44px; flex-basis:220px; } .ast-top>.ast-ib { width:44px; height:44px; } }

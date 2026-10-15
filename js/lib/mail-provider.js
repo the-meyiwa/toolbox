@@ -20,8 +20,12 @@ function authHeaders() {
 }
 
 async function request(path, { method = 'GET', params, body, blob = false, retried = false, signal, onProgress } = {}) {
+  const owner = getCurrentUser()?.id;
   if (!getCurrentUser()?.token) throw new MailApiError('Sign in to Toolbox to use Mail.', 401, 'signin');
   const qs = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)]))}` : '';
+  const timeout = AbortSignal.timeout(blob || method !== 'GET' ? 90_000 : 25_000);
+  signal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const checkOwner = () => { if (getCurrentUser()?.id !== owner) throw new DOMException('Account changed.', 'AbortError'); };
   let res;
   try {
     res = await fetch(`/api/mail/${path}${qs}`, {
@@ -31,14 +35,17 @@ async function request(path, { method = 'GET', params, body, blob = false, retri
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   } catch (err) {
+    if (timeout.aborted) throw new MailApiError('Mail is taking too long to respond. Try refreshing your inbox.', 0, 'timeout');
     if (err?.name === 'AbortError') throw err;
     throw new MailApiError('Could not reach the Mail service. Check your connection.', 0, 'network');
   }
+  checkOwner();
   if (res.status === 401 && !retried) {
     const data = await res.clone().json().catch(() => ({}));
     if (data.code === 'signin') {
       const before = getCurrentUser()?.token;
       const after = (await refreshUserSession())?.token;
+      checkOwner();
       if (after && after !== before) return request(path, { method, params, body, blob, retried: true, signal, onProgress });
     }
   }
@@ -47,9 +54,12 @@ async function request(path, { method = 'GET', params, body, blob = false, retri
       const data = await res.json().catch(() => ({}));
       throw new MailApiError(data.error || 'Download failed.', res.status, data.code);
     }
-    return responseBlob(res, onProgress);
+    const result = await responseBlob(res, onProgress);
+    checkOwner();
+    return result;
   }
   const data = await res.json().catch(() => ({}));
+  checkOwner();
   if (!res.ok || data.success === false) {
     const fallback = res.status === 404 ? 'The Mail service is not available on this deployment.' : 'Mail request failed.';
     throw new MailApiError(data.error || fallback, res.status, data.code || '');
@@ -61,11 +71,11 @@ export const mailApi = {
   get activeAccountId() { try { return localStorage.getItem(ACTIVE_KEY) || ''; } catch { return ''; } },
   set activeAccountId(id) { try { id ? localStorage.setItem(ACTIVE_KEY, id) : localStorage.removeItem(ACTIVE_KEY); } catch { /* storage blocked */ } },
 
-  status() { return request('status'); },
+  status(signal) { return request('status', { signal }); },
   // The page's own address goes along: browsers leave out the Origin header on same-site GETs,
   // and without it the server guessed from proxy headers (sometimes localhost).
   oauthInit(provider, hint = '') { return request('oauth/init', { params: { provider, hint, origin: typeof window !== 'undefined' ? window.location.origin : '' } }); },
-  folders(accountId) { return request('folders', { params: { accountId } }); },
+  folders(accountId, signal) { return request('folders', { params: { accountId }, signal }); },
 
   /** { accountId, folder, q, pageToken, limit, threads } → { messages, nextPageToken } */
   messages({ accountId, folder, q, pageToken, limit = 30, threads = false, signal } = {}) {

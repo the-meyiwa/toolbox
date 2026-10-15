@@ -534,3 +534,11 @@ body.in-tool .music-dock.is-header { bottom: auto; }
 .music-dock-favorite svg,.music-library-pill svg { transition:fill 220ms ease,opacity 220ms ease; }
 @media (hover:none) { .music-dock-main:hover { background:var(--music-control-fill) !important; } }
 @media (prefers-reduced-motion:reduce) { .music-play-glyph i { transition:none; } }
+
+@media(hover:none),(pointer:coarse) {
+ .mu-track:hover .mu-track-i { opacity:1; } .mu-track:hover .mu-track-go { opacity:0; }
+ .mu-card-play { opacity:1; transform:none; }
+ .mu-card:hover .mu-card-art .mu-art { transform:none; }
+}
+
+@media(max-width:768px) { .music-dock-info { touch-action:none; } }

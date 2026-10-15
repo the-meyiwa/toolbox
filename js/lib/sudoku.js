@@ -50,3 +50,11 @@ export function restorePuzzle(puzzle, saved) {
   const notes=Array.isArray(saved.notes)&&saved.notes.length===81?saved.notes.map((n,i)=>saved.board[i]?0:(Number(n)||0)&1022):fresh.notes;
   return {...fresh,board:saved.board.slice(),notes,elapsed:Math.max(0,Math.min(31_536_000,Number(saved.elapsed)||0)),hints:Math.max(0,Math.min(81,Number(saved.hints)||0))};
 }
+
+/** Validate a cached daily board without rerunning generation on tool reopen. */
+export function validDailyPuzzle(puzzle,day,difficulty) {
+ if(!puzzle || puzzle.version!==1 || puzzle.day!==day || puzzle.difficulty!==difficulty || !Object.hasOwn(DIFFICULTIES,difficulty))return false;
+ if(!Array.isArray(puzzle.solution)||puzzle.solution.length!==81||puzzle.solution.some(n=>!Number.isInteger(n)||n<1||n>9)||solutionCount(puzzle.solution)!==1)return false;
+ if(!Array.isArray(puzzle.givens)||puzzle.givens.length!==81||puzzle.givens.some((n,i)=>!Number.isInteger(n)||n<0||n>9||n&&n!==puzzle.solution[i]))return false;
+ return puzzle.givens.filter(Boolean).length>=DIFFICULTIES[difficulty]&&solutionCount(puzzle.givens)===1;
+}

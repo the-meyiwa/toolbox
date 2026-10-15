@@ -6,6 +6,13 @@
 
 import { getCurrentUser } from '../supabase.js';
 
+/** Canonical provider links also let a person continue in its native app. */
+export function providerItemUrl(item) {
+  if (item?.provider === 'spotify' && ['track','album','playlist'].includes(item.kind) && /^[a-zA-Z0-9]+$/.test(item.id || '')) return `https://open.spotify.com/${item.kind}/${item.id}`;
+  if (item?.provider === 'youtube' && /^[a-zA-Z0-9_-]+$/.test(item.id || '')) return item.kind === 'playlist' || item.kind === 'album' ? `https://music.youtube.com/playlist?list=${item.id}` : `https://music.youtube.com/watch?v=${item.id}`;
+  return null;
+}
+
 const scripts = new Map();
 /** Loads a third-party SDK once. */
 export function loadScript(src, { ready, timeout = 20000 } = {}) {

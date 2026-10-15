@@ -1,4 +1,3 @@
-import {readBlob} from './upload-progress.js';
 /* ============================================================
    TOOLBOX — Authoritative Hierarchical Filesystem (ToolboxFilesystem)
    Standardized browser-based filesystem abstraction with nested folders,
@@ -152,9 +151,17 @@ class IndexedDBDriver {
     });
   }
 
-  async put(fileRecord) {
+  async put(fileRecord, {owner} = {}) {
     const db = await this.getDB();
-    if (!db) return this.putFallback(fileRecord);
+    if (!db) {
+      if(fileRecord.binaryData instanceof Blob){
+        if(fileRecord.binaryData.size>1024*1024)throw new Error('Device file storage is unavailable. Enable website storage and try again.');
+        fileRecord={...fileRecord,binaryData:new Uint8Array(await fileRecord.binaryData.arrayBuffer())};
+      }
+      if(owner && (getCurrentUser()?.id||'anonymous')!==owner)throw new Error('The account changed during save. Nothing was written.');
+      return this.putFallback(fileRecord);
+    }
+    if(owner && (getCurrentUser()?.id||'anonymous')!==owner)throw new Error('The account changed during save. Nothing was written.');
 
     return new Promise((resolve, reject) => {
       try {
@@ -270,7 +277,7 @@ class IndexedDBDriver {
       const raw = localStorage.getItem(LOCAL_FALLBACK_PREFIX + path);
       if (!raw) return inMemoryStore.get(path) || null;
       const rec = JSON.parse(raw);
-      if (rec && rec.binaryData && !(rec.binaryData instanceof Uint8Array)) {
+      if (rec && rec.binaryData && !(rec.binaryData instanceof Uint8Array) && !(rec.binaryData instanceof Blob)) {
         rec.binaryData = new Uint8Array(Object.values(rec.binaryData));
       }
       return rec;
@@ -280,6 +287,7 @@ class IndexedDBDriver {
   }
 
   putFallback(record) {
+    if(typeof localStorage !== 'undefined' && record.binaryData && record.size>1024*1024)throw new Error('Device file storage is unavailable. Enable website storage and try again.');
     this.invalidateMetadata();
     try {
       inMemoryStore.set(record.path, record);
@@ -657,6 +665,7 @@ export class ToolboxFilesystem {
       } catch {}
       return null;
     }
+    if (rec.binaryData instanceof Blob) return encoding === 'blob' ? rec.binaryData : null;
     if (rec.binaryData) {
       const bytes = rec.binaryData instanceof Uint8Array ? rec.binaryData : new Uint8Array(Object.values(rec.binaryData));
       if (encoding === 'utf8' || encoding === 'utf-8') {
@@ -761,9 +770,19 @@ export class ToolboxFilesystem {
         if (!response.ok) throw new Error('Could not download this file.');
         return new Blob([await (await import('./file-transfer.js')).responseBlob(response, onProgress)], { type: rec.mimeType });
       })();
-      rec = { ...rec, binaryData: new Uint8Array(await blob.arrayBuffer()) };
+      rec = { ...rec, binaryData: blob };
     }
 
+    if (rec.binaryData instanceof Blob) {
+      const blob=rec.binaryData.type ? rec.binaryData : rec.binaryData.slice(0,rec.binaryData.size,rec.mimeType||'application/octet-stream');
+      if (encoding === 'blob') return blob;
+      if (encoding === 'binary') return new Uint8Array(await blob.arrayBuffer());
+      if (encoding === 'dataurl') {
+        if(blob.size>20*1024*1024)throw new Error('This file is too large for an inline preview. Open or download it instead.');
+        return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+      }
+      return blob.text();
+    }
     if (rec.binaryData) {
       let bytes;
       if (rec.binaryData instanceof Uint8Array) {
@@ -842,13 +861,16 @@ export class ToolboxFilesystem {
     if (content instanceof Uint8Array || content instanceof ArrayBuffer || (typeof Blob !== 'undefined' && content instanceof Blob)) {
       isBinary = true;
       if (content instanceof Blob) {
-        binaryData = new Uint8Array(await readBlob(content, 'arrayBuffer', storage === 'online' ? undefined : onProgress));
+        // Preserve synchronous reads for small source/text files; large media
+        // stays a Blob so uploading it never duplicates the full JS heap.
+        binaryData = content.size <= 1_000_000 && /^(text\/|application\/(json|xml|javascript|x-javascript|yaml))/.test(calculatedMime)
+          ? new Uint8Array(await content.arrayBuffer()) : content;
       } else if (content instanceof ArrayBuffer) {
         binaryData = new Uint8Array(content);
       } else {
         binaryData = content;
       }
-      size = binaryData.length;
+      size = binaryData instanceof Blob ? binaryData.size : binaryData.length;
     } else if (typeof content === 'string') {
       if (content.startsWith('data:') && content.includes(';base64,')) {
         // Base64 Data URL to binary
@@ -889,8 +911,13 @@ export class ToolboxFilesystem {
       binaryData: isBinary ? binaryData : null
     };
 
+    if (storage === 'offline' && size > 16*1024*1024 && typeof navigator !== 'undefined' && navigator.storage?.estimate) {
+      const estimate=await navigator.storage.estimate().catch(()=>null);
+      if(estimate?.quota && size>estimate.quota-(estimate.usage||0))throw new Error('There is not enough device storage for this file. Free some space or save it online.');
+    }
     if((getCurrentUser()?.id||'anonymous')!==writingOwner) throw new Error('The account changed during save. Nothing was written.');
-    await dbDriver.put(record);
+    try { await dbDriver.put(record,{owner:writingOwner}); } catch(error) { if(error?.name==='QuotaExceededError')throw new Error('Device storage is full. Free some space or save the file online.'); throw error; }
+    if(storage==='offline')onProgress?.(size,size);
 
     // Mirror to legacy artifacts if text-based and within limit
     if (!isBinary && size < 1_000_000) {
@@ -1029,7 +1056,7 @@ export class ToolboxFilesystem {
       if (record.storage === 'online') {
         updated.syncStatus = 'pending';
         updated.metadataOnly = !!record.storageUrl;
-        updated.binaryData = new Uint8Array(await (await this.readFile(src,{encoding:'blob',storage:'online'})).arrayBuffer());
+        updated.binaryData = await this.readFile(src,{encoding:'blob',storage:'online'});
         await dbDriver.put(updated);
         try { await this._syncOnline(updated); }
         catch (error) { updated.syncStatus = error.conflict ? 'conflict' : 'failed'; updated.syncError = error.message; await dbDriver.put(updated); throw error; }

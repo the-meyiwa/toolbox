@@ -31,7 +31,7 @@ export async function handleStorage(request, env) {
   try { parts = partsOf(url.pathname); } catch { return json({ error: 'Invalid file address.' }, 400); }
   const key = parts.join('/');
   try {
-    if (request.method === 'GET' && url.searchParams.has('signature')) {
+    if (['GET', 'HEAD'].includes(request.method) && url.searchParams.has('signature')) {
       const expires = url.searchParams.get('expires'), signature = url.searchParams.get('signature');
       if (!/^\d+$/.test(expires || '') || Number(expires) < Date.now() || Number(expires) > Date.now() + 65_000 || !/^[a-f0-9]{64}$/.test(signature || '')) return json({ error: 'This file link expired.' }, 403);
       const bytes = new Uint8Array(signature.match(/../g).map(x => parseInt(x, 16)));
@@ -61,9 +61,28 @@ export async function handleStorage(request, env) {
     }
     if (request.method === 'DELETE') { await env.FILES.delete(key); return json({ success: true }); }
     if (request.method !== 'GET' && request.method !== 'HEAD') return json({ error: 'Method not allowed.' }, 405);
-    const object = request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key);
+    let range = null;
+    if (request.method === 'GET' && request.headers.has('Range')) {
+      const info = await env.FILES.head(key);
+      if (!info) return json({ error: 'File not found.' }, 404);
+      const ifRange = request.headers.get('If-Range');
+      if (!ifRange || ifRange === info.httpEtag) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range'));
+        let start, end;
+        if (match && (match[1] || match[2])) {
+          start = match[1] ? Number(match[1]) : Math.max(0, info.size - Number(match[2]));
+          end = match[1] && match[2] ? Math.min(info.size - 1, Number(match[2])) : info.size - 1;
+        }
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= info.size || end < start) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${info.size}`, 'Accept-Ranges': 'bytes' } });
+        range = { offset: start, length: end - start + 1 };
+      }
+    }
+    const object = request.method === 'HEAD' ? await env.FILES.head(key) : await env.FILES.get(key, range ? { range } : undefined);
     if (!object) return json({ error: 'File not found.' }, 404);
-    // Serve arbitrary uploads as downloads: active HTML must not execute on the app origin.
-    return new Response(request.method === 'HEAD' ? null : object.body, { headers: { ...headers, 'Content-Type': 'application/octet-stream', 'Content-Length': String(object.size), 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(parts.at(-1))}`, 'Content-Security-Policy': "sandbox; default-src 'none'", ETag: object.httpEtag } });
+    // Only inert, browser-decodable media gets a native MIME type. Arbitrary
+    // uploads remain downloads with scripts forbidden on the application origin.
+    const mime = (object.httpMetadata?.contentType || '').split(';')[0].toLowerCase();
+    const media = /^(video\/(mp4|webm|quicktime|x-m4v)|audio\/(mpeg|mp4|aac|ogg|wav|x-wav|flac|webm))$/.test(mime);
+    return new Response(request.method === 'HEAD' ? null : object.body, { status: range ? 206 : 200, headers: { ...headers, 'Content-Type': media ? mime : 'application/octet-stream', 'Content-Length': String(range?.length ?? object.size), 'Accept-Ranges': 'bytes', ...(range ? { 'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${object.size}` } : {}), 'Content-Disposition': `${media ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(parts.at(-1))}`, 'Content-Security-Policy': "sandbox; default-src 'none'", ETag: object.httpEtag } });
   } catch { return json({ error: 'Online files are temporarily unavailable.' }, 503); }
 }

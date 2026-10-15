@@ -29,6 +29,12 @@ export function installPressMenu(root, { resolve, open, delay = 480, onActive = 
     const t = e.touches[0];
     if (press && (e.touches.length !== 1 || !t || Math.hypot(t.clientX - press.x, t.clientY - press.y) > 10) && !press.fired) cancel();
   };
+  // A sheet takes pointer capture and prevents native touch scrolling once it
+  // starts dragging. Cancel its held-menu timer on that pointer path too;
+  // waiting only for touchmove can open a menu after the drag was cancelled.
+  const pointerMove = e => {
+    if (press && e.pointerType === 'touch' && (e.target.closest?.('[data-sheet-dragging]') || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10)) cancel();
+  };
   const end = e => { const fired = press?.fired; cancel(); if (fired) { consumeUntil = performance.now() + 350; if (e.cancelable) e.preventDefault(); } };
   const click = e => {
     if (!consumed || performance.now() > consumeUntil) return;
@@ -39,6 +45,7 @@ export function installPressMenu(root, { resolve, open, delay = 480, onActive = 
   const cancelled = () => { cancel(); consumed = null; };
   root.addEventListener('touchstart', start, { passive: true });
   root.addEventListener('touchmove', move, { passive: true });
+  root.addEventListener('pointermove', pointerMove, { passive: true });
   root.addEventListener('touchend', end, { passive: false });
   root.addEventListener('touchcancel', cancelled, { passive: true });
   root.addEventListener('click', click, true);
@@ -47,6 +54,7 @@ export function installPressMenu(root, { resolve, open, delay = 480, onActive = 
     cancel(); consumed = null;
     root.removeEventListener('touchstart', start);
     root.removeEventListener('touchmove', move);
+    root.removeEventListener('pointermove', pointerMove);
     root.removeEventListener('touchend', end);
     root.removeEventListener('touchcancel', cancelled);
     root.removeEventListener('click', click, true);

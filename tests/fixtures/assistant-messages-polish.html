@@ -42,5 +42,12 @@ await fs.mkdir('/Documents/'+owner);await fs.writeFile('/Documents/'+owner+'/Pre
 const work=document.querySelector('#viewport-content');let current;
 function show(tool){current?.destroy?.();current=tool;document.body.dataset.toolId=tool===assistant?'assistant':'messaging';tool.render(work,tool===assistant?{tool:{id:'assistant',name:'Assistant'},researchTaskId}:{conversationId:human?'fixture-human-chat':'toolbox-assistant'});}
 document.querySelector('#show-assistant').onclick=()=>show(assistant);document.querySelector('#show-messages').onclick=()=>show(messages);document.querySelector('#fixture-theme').onclick=()=>{document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark';window.dispatchEvent(new Event('toolbox:themechange'));};
-show(human?messages:assistant);window.fixtureReady=true;
+const surface=await import('/js/lib/file-surface.js');surface.installFileSurface();window.fixtureSurface=surface;
+show(human?messages:assistant);if(new URLSearchParams(location.search).has('player')){
+ const {music}=await import('/js/lib/music/service.js');const svc=music();let state={playing:false};
+ const track={provider:'preview',kind:'track',id:'assistant-player',title:'A quiet recording',artist:'Local preview',duration:180000,artwork:'/profile-pictures/Lara.jpg'};
+ Object.assign(svc.providers.preview,{state:()=>state,play:async()=>{state={playing:true,item:track,position:0,duration:180000};},control:async action=>{if(action==='pause')state.playing=false;else if(action==='resume')state.playing=true;}});
+ await svc.play(track);window.fixtureMusic=svc;
+}
+window.fixtureReady=true;
 </script></body></html>

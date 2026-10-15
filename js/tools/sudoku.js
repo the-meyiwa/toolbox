@@ -1,19 +1,18 @@
-import { dayKey, DIFFICULTIES, peers, conflicts, restorePuzzle } from '../lib/sudoku.js';
+import { dayKey, DIFFICULTIES, peers, conflicts, restorePuzzle, validDailyPuzzle } from '../lib/sudoku.js';
 import { icon } from '../lib/icons.js';
 import { getCurrentUser } from '../lib/supabase.js';
-import { tbConfirm } from '../lib/dialog.js';
 
 export default {
   render(container) {
     this.destroy();
     const lifetime=new AbortController(),{signal}=lifetime,owner=getCurrentUser()?.id||'guest',key=`toolbox.sudoku.v1:${owner}`;
-    let game=null,selected=0,pencil=false,checking=false,paused=false,revision=0,tick=0,midnight=0,lastAt=performance.now(),worker=null,alive=true;
+    let game=null,selected=0,pencil=false,checking=true,paused=false,revision=0,tick=0,midnight=0,lastAt=performance.now(),worker=null,alive=true;
     let records={};try{records=JSON.parse(localStorage.getItem(key)||'{}');if(!records||typeof records!=='object'||Array.isArray(records))records={};}catch{}
     container.innerHTML=`<section class="sudoku"><header class="sdk-head"><div><h2>Sudoku</h2><p data-day>One quiet challenge, every day.</p></div><label class="sdk-difficulty"><span>Difficulty</span><select aria-label="Difficulty"><option value="easy">Easy</option><option value="normal" selected>Normal</option><option value="hard">Hard</option></select></label></header>
       <div class="sdk-new-day" hidden><span>Today’s puzzle is ready.</span><button class="btn btn-secondary" data-action="today">Play today</button></div>
       <div class="sdk-meta"><span data-progress>Preparing today’s puzzle…</span><button data-action="pause" class="sdk-clock" aria-label="Pause puzzle"><span data-time>0:00</span> ${icon('pause')}</button></div>
       <div class="sdk-stage"><div class="sdk-board" role="grid" aria-label="Sudoku board" aria-rowcount="9" aria-colcount="9">${Array.from({length:9},(_,r)=>`<div class="sdk-row" role="row">${Array.from({length:9},(_,c)=>`<button class="sdk-cell" role="gridcell" tabindex="-1" data-cell="${r*9+c}" aria-rowindex="${r+1}" aria-colindex="${c+1}"><span class="sdk-value"></span><span class="sdk-notes" aria-hidden="true">${Array.from({length:9},(_,i)=>`<i>${i+1}</i>`).join('')}</span></button>`).join('')}</div>`).join('')}</div><div class="sdk-pause" hidden><h3>Take your time.</h3><button class="btn btn-primary" data-action="pause">Resume puzzle</button></div></div>
-      <div class="sdk-actions"><button class="btn btn-ghost" data-action="undo" aria-label="Undo last move">${icon('undo')}<span>Undo</span></button><button class="btn btn-ghost" data-action="erase">${icon('x')}<span>Erase</span></button><button class="btn btn-ghost" data-action="pencil" aria-pressed="false">${icon('pencil')}<span>Notes</span></button><button class="btn btn-ghost" data-action="check" aria-pressed="false">${icon('check')}<span>Check</span></button><button class="btn btn-ghost" data-action="hint">${icon('info')}<span>Hint</span></button></div>
+      <div class="sdk-actions"><button class="btn btn-ghost" data-action="undo" aria-label="Undo last move">${icon('undo')}<span>Undo</span></button><button class="btn btn-ghost" data-action="erase">${icon('x')}<span>Erase</span></button><button class="btn btn-ghost" data-action="pencil" aria-pressed="false">${icon('pencil')}<span>Notes</span></button><button class="btn btn-ghost" data-action="check" aria-pressed="true" title="Highlight mistakes as you play">${icon('check')}<span>Check</span></button><button class="btn btn-ghost" data-action="hint">${icon('info')}<span>Hint</span></button></div>
       <div class="sdk-numbers" role="group" aria-label="Enter a number">${Array.from({length:9},(_,i)=>`<button data-number="${i+1}" aria-label="Enter ${i+1}"><strong>${i+1}</strong><small></small></button>`).join('')}</div>
       <p class="sdk-status" role="status" aria-live="polite"></p><footer class="sdk-foot"><p>Fill every row, column and box with 1–9. One solution. A new puzzle each day.</p><button class="btn btn-ghost" data-action="restart">Restart today’s puzzle</button><p class="sdk-keys">Arrow keys move · 1–9 enter · Backspace erases · N toggles notes · Ctrl/⌘ Z undoes</p></footer></section>`;
     const root=container.querySelector('.sudoku'),cells=[...root.querySelectorAll('[data-cell]')],difficulty=root.querySelector('select'),status=root.querySelector('[role=status]');
@@ -31,6 +30,7 @@ export default {
         cell.querySelector('.sdk-value').textContent=game.board[i]||'';
         cell.querySelectorAll('i').forEach((mark,n)=>{mark.style.visibility=!game.board[i]&&(game.notes[i]&(1<<(n+1)))?'visible':'hidden';});
         const notes=Array.from({length:9},(_,n)=>game.notes[i]&(1<<(n+1))?n+1:0).filter(Boolean);
+        cell.setAttribute('aria-invalid', String(checking && !game.givens[i] && !!game.board[i] && game.board[i] !== game.solution[i]));
         cell.setAttribute('aria-label',`Row ${Math.floor(i/9)+1}, column ${i%9+1}, ${game.board[i]||'empty'}${game.givens[i]?', given':notes.length?', notes '+notes.join(', '):''}`);
       });
       root.querySelector('[data-progress]').textContent=solved?`Completed · ${game.hints} hint${game.hints===1?'':'s'}`:`${81-finished} cells to go`;
@@ -49,13 +49,15 @@ export default {
       accountTime();game.history.push({board:game.board.slice(),notes:game.notes.slice()});if(game.history.length>80)game.history.shift();
       if(pencil&&number&&!hint){if(game.board[selected])game.board[selected]=0;game.notes[selected]^=1<<number;}
       else{game.board[selected]=number;game.notes[selected]=0;if(number)game.notes=game.notes.map((mask,i)=>peers(i,selected)?mask&~(1<<number):mask);}
-      if(hint)game.hints++;status.textContent=hint?'A number has been revealed.':'';save();paint();
+      if(hint)game.hints++;status.textContent=hint?'A number has been revealed.':checking&&!pencil&&number&&number!==game.solution[selected]?'That number is not correct for this cell. Try another number.':'';save();paint();
     };
     const load=async(day=dayKey(),level=difficulty.value)=>{
-      accountTime();save();const id=++revision;worker?.terminate();game=null;paused=false;checking=false;status.textContent='Preparing your daily puzzle…';root.setAttribute('aria-busy','true');root.querySelector('.sdk-board').inert=true;
+      accountTime();save();const id=++revision;worker?.terminate();game=null;paused=false;checking=true;status.textContent='Preparing your daily puzzle…';root.setAttribute('aria-busy','true');root.querySelector('.sdk-board').inert=true;
       try{
-        const puzzle=await new Promise((resolve,reject)=>{worker=new Worker(new URL('../lib/sudoku-worker.js',import.meta.url),{type:'module'});worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.puzzle);worker.onerror=()=>reject(Error('The puzzle could not be prepared. Reload to try again.'));worker.postMessage({id,day,difficulty:level});});
+        let puzzle; try { const cached=JSON.parse(localStorage.getItem('toolbox.sudoku.puzzles.v1')||'[]'); puzzle=Array.isArray(cached)?cached.find(p=>validDailyPuzzle(p,day,level)):null; } catch {}
+        if(!puzzle) puzzle=await new Promise((resolve,reject)=>{worker=new Worker(new URL('../lib/sudoku-worker.js',import.meta.url),{type:'module'});worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data.puzzle);worker.onerror=()=>reject(Error('The puzzle could not be prepared. Reload to try again.'));worker.postMessage({id,day,difficulty:level});});
         if(id!==revision||!current())return;worker?.terminate();worker=null;
+        try { let cached=JSON.parse(localStorage.getItem('toolbox.sudoku.puzzles.v1')||'[]'); if(!Array.isArray(cached))cached=[]; cached=cached.filter(p=>p?.day===day&&p.difficulty!==level); cached.push(puzzle);localStorage.setItem('toolbox.sudoku.puzzles.v1',JSON.stringify(cached.slice(-3))); } catch {}
         game=restorePuzzle(puzzle,records[`${day}:${level}`]);selected=game.givens.findIndex(n=>!n);if(selected<0)selected=0;lastAt=performance.now();status.textContent='';difficulty.value=level;root.querySelector('.sdk-new-day').hidden=day===dayKey();save();paint();
       }catch(error){if(id===revision){worker?.terminate();worker=null;if(current())status.textContent=error.message;}}
       finally{if(current()&&id===revision)root.removeAttribute('aria-busy');}
@@ -72,7 +74,7 @@ export default {
       if(action==='check'){checking=!checking;status.textContent=checking?(game.board.some((n,i)=>n&&!game.givens[i]&&n!==game.solution[i])?'Highlighted entries need another look.':'No incorrect entries so far.'):'Checking is off.';}
       if(action==='pause'){accountTime();paused=!paused;lastAt=performance.now();save();}
       if(action==='hint'&&!paused&&!complete()){if(game.givens[selected]||game.board[selected]===game.solution[selected])selected=game.board.findIndex((n,i)=>!game.givens[i]&&n!==game.solution[i]);if(selected>=0)enter(game.solution[selected],true);}
-      if(action==='restart'){const original=game;if(await tbConfirm('Clear your entries and restart this daily puzzle?',{title:'Restart puzzle',confirmText:'Restart'})&&current()&&game===original){accountTime();game=restorePuzzle(game,null);paused=false;status.textContent='';lastAt=performance.now();save();}}
+      if(action==='restart'){const {tbConfirm}=await import('../lib/dialog.js');const original=game;if(await tbConfirm('Clear your entries and restart this daily puzzle?',{title:'Restart puzzle',confirmText:'Restart'})&&current()&&game===original){accountTime();game=restorePuzzle(game,null);paused=false;status.textContent='';lastAt=performance.now();save();}}
       paint();
     },{signal});
     difficulty.addEventListener('change',()=>void load(dayKey(),difficulty.value),{signal});

@@ -263,6 +263,7 @@ export const TOOLS = [
   },
   {
     id: 'korelearn',
+    hidden: true,
     name: 'KoreLearn',
     description: 'Courses, practice questions and study plans on KoreLearn, opens in a new tab',
     category: 'reference',

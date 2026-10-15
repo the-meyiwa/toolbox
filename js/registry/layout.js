@@ -13,7 +13,7 @@ export const LONG_CONTENT_TOOL_IDS = new Set([
 /* Tools that bring their own full-screen chrome: no panel around them. */
 export const BARE_TOOL_IDS = new Set([
   'beat-maker','composition-studio','instruments','audio-analysis','ear-training',
-  'video-editor', 'books-library',
+  'video-editor', 'books-library', 'sudoku',
   'assistant', 'code-playground', 'container-planner', 'mail', 'messaging', 'calendar',
   'notes', 'browser', 'automobile-guide', 'anatomy-explorer', 'interactive-map', 'music', '3d-lab', 'mind', 'study', 'code-tutor',
 ]);
@@ -35,5 +35,5 @@ export const FILL_TOOL_IDS = new Set([
 ]);
 
 
-const INTERNAL_SCROLL_TOOLS = new Set(['assistant', 'notes', 'code-playground', 'video-editor', 'books-library']);
+const INTERNAL_SCROLL_TOOLS = new Set(['assistant', 'notes', 'code-playground', 'video-editor', 'books-library', 'sudoku']);
 export function toolScrollOwner(id) { return INTERNAL_SCROLL_TOOLS.has(id) ? 'tool' : 'shell'; }

@@ -82,7 +82,7 @@ const isMediaKind = (kind) => kind === 'audio' || kind === 'video';
 /* The phone dock: the few things people do most with each kind of file; the rest sit under More.
    '@name' entries are viewer actions rather than tools. */
 const DOCK_PRIMARY = {
-  image: [['colour-filters', 'Filters', 'filters'], ['image-cropper', 'Crop', 'crop'], ['image-resizer', 'Resize', 'maximize'], ['image-compressor', 'Compress', 'collapse']],
+  image: [['@annotate-image', 'Annotate', 'pencil'], ['@comment-image', 'Comment', 'message'], ['image-cropper', 'Crop', 'crop'], ['colour-filters', 'Filters', 'filters']],
     pdf: [['@edit-text', 'Edit', 'type'], ['colour-filters', 'Filters', 'filters'], ['@edit-pdf', 'Sign', 'sign'], ['pdf-page-tools', 'Pages', 'pages']],
 audio: [['media-trim', 'Trim', 'scissors'], ['media-sound', 'Volume', 'volume'], ['media-speed', 'Speed', 'gauge'], ['media-convert', 'Convert', 'swap']],
 video: [['media-trim', 'Trim', 'scissors'], ['media-size', 'Compress', 'collapse'], ['media-speed', 'Speed', 'gauge'], ['media-gif', 'GIF', 'gif']],
@@ -164,6 +164,7 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
         </span>
         <button type="button" class="btn btn-secondary btn-sm fv-edit" data-fv="edit" hidden>${icon('pencil')}<span>Edit</span></button>
         <button type="button" class="btn btn-primary btn-sm fv-save" data-fv="save" hidden>${icon('save')}<span>Save</span></button>
+        <button type="button" class="fv-icon" data-fv="download" title="Download" aria-label="Download file">${icon('download')}</button>
         <button type="button" class="fv-icon" data-fv="more" title="More" aria-label="More actions">${icon('more')}</button>
       </div>
     </header>
@@ -235,6 +236,8 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
       { separator: true },
       { label: 'Discard changes', icon: icon('refresh'), disabled: !view.dirty, destructive: true, action: () => show(at, { force: true }) },
     ] : view.kind === 'image' ? [
+      { label: 'Annotate image', icon: icon('pencil'), action: () => openImageReview('annotate') },
+      { label: 'Comment on image', icon: icon('message'), action: () => openImageReview('comment') },
       { label: 'Copy image', icon: icon('copy'), action: () => copyImage() },
       ...flowchartMenuItems(view.ref),
       { separator: true },
@@ -484,7 +487,14 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
     stage.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span>Opening…</div>';
     toolsFor().then((t) => { if (token === loadToken) { openWith = t; menubar.refresh(); } }).catch(() => {});
     try {
-      const blob = await surface.blobOf(view.ref);
+      const current = view;
+      if (isMediaKind(view.kind)) {
+        const { openMediaSource } = await import('./media-source.js');
+        current.mediaSource = await openMediaSource(current.ref);
+        if (token !== loadToken) return false;
+        if (current.mediaSource) { await RENDER[current.kind](null, token); paintChrome(); return true; }
+      }
+      const blob = await surface.blobOf(current.ref);
       if (token !== loadToken) return false;
       view.blob = blob;
       setText('[data-fv-meta]', meta(blob));
@@ -495,6 +505,18 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
       stage.innerHTML = `<div class="fv-empty">${icon('alert')}<p>${esc(err?.message || 'This file could not be opened.')}</p></div>`;
     }
     if (token === loadToken) paintChrome();
+    return true;
+  }
+
+  async function ensureBody() {
+    const current = view;
+    if (current.blob) return true;
+    current.bodyPromise ||= surface.blobOf(current.ref).finally(() => { current.bodyPromise = null; });
+    let blob;
+    try { blob = await current.bodyPromise; }
+    catch (error) { if (current === view) await flash(error.message || 'This file could not be downloaded.', 'error'); return false; }
+    if (current !== view || !root.isConnected) return false;
+    current.blob = blob;
     return true;
   }
 
@@ -750,11 +772,11 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
     },
         async audio(blob) {
 // The bar under the player shows the part kept by Trim (with the waveform) while there is an edit.
-stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('music')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay src="${objectUrl(blob)}"></audio><div class="fv-media-bar" hidden></div></div>`;
+stage.innerHTML = `<div class="fv-media fv-audio"><span class="fv-audio-art">${icon('music')}</span><strong>${esc(view.ref.name)}</strong><audio controls autoplay preload="metadata" src="${esc(view.mediaSource?.url || objectUrl(blob))}"></audio><div class="fv-media-bar" hidden></div></div>`;
 mediaSpecs(stage.querySelector('audio'));
 },
 async video(blob) {
-stage.innerHTML = `<div class="fv-media fv-video"><video controls autoplay playsinline src="${objectUrl(blob)}"></video><div class="fv-media-bar" hidden></div></div>`;
+stage.innerHTML = `<div class="fv-media fv-video"><video controls autoplay playsinline preload="metadata" src="${esc(view.mediaSource?.url || objectUrl(blob))}"></video><div class="fv-media-bar" hidden></div></div>`;
 mediaSpecs(stage.querySelector('video'));
 },
     async binary(blob) {
@@ -793,6 +815,8 @@ mediaSpecs(stage.querySelector('video'));
   };
 
   function mediaSpecs(el) {
+    if (el && view.mediaSource) view.cleanup.push(view.mediaSource.attach(el));
+    if(el)view.cleanup.push(()=>{el.pause();el.removeAttribute('src');el.load();});
     el?.addEventListener('loadedmetadata', () => {
       const d = el.duration;
       const len = Number.isFinite(d) ? `${Math.floor(d / 3600) ? `${Math.floor(d / 3600)}:` : ''}${String(Math.floor(d / 60) % 60).padStart(Math.floor(d / 3600) ? 2 : 1, '0')}:${String(Math.floor(d % 60)).padStart(2, '0')}` : '';
@@ -982,7 +1006,7 @@ return ed;
 
 async function openMediaTool(id) {
 
-if (!isMediaKind(view.kind) || !view.blob) return;
+if (!isMediaKind(view.kind) || !await ensureBody()) return;
 
 if (tool?.id === id) { closeTool(); return; }
 
@@ -1297,6 +1321,25 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
     }
   }
 
+  async function openImageReview(mode) {
+    const image = stage.querySelector('.fv-image'), currentView = view;
+    if (view.kind !== 'image' || !view.blob || !image?.naturalWidth) return;
+    await closeTool();
+    panel.hidden = false; root.classList.add('has-panel'); holdPanelBack();
+    setText('[data-fv-panel-title]', mode === 'comment' ? 'Image comments' : 'Annotate image');
+    setText('[data-fv-panel-note]', 'Private on this device');
+    const reviewHost = document.createElement('div'); panelBody.replaceChildren(reviewHost);
+    const pending = { id: 'image-review', instance: {} }; tool = pending;
+    try {
+      const { mountImageReview } = await import('./image-review.js');
+      if (tool !== pending || view !== currentView || !root.isConnected) return;
+      const instance = await mountImageReview(reviewHost, { ref: view.ref, blob: view.blob, image, mode, onOutput: (blob, name) => { addOutput(blob, name); downloadOutputs([{ blob, name }]); } });
+      if (tool !== pending || view !== currentView || !root.isConnected) { instance.destroy(); return; }
+      pending.instance = instance;
+    } catch (error) { if (tool === pending) { panelBody.textContent = 'Image review could not open. Please try again.'; } }
+    requestAnimationFrame(applyZoom);
+  }
+
   function closeTool({ keepBatch = false } = {}) {
     if (!keepBatch) dropPanelBack();
     releaseSink?.(); releaseSink = null;
@@ -1459,7 +1502,7 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
   const miniSessions = new Map();
   async function askHere() {
     if (mini?.open) { if (mini.collapsed) mini.expand(); else mini.close(); return; }
-    if (!view.blob) return;
+    if (!await ensureBody()) return;
     const { openMiniAssistant } = await import('./mini-assistant.js');
     const ref = view.ref, blob = view.blob, kind = view.kind, editor = view.editor;
     mini = openMiniAssistant({
@@ -1511,7 +1554,7 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
 
   /** The full Assistant, beside the document, with the file and the question. */
   async function continueInChat(question = '') {
-    if (!view.blob) return;
+    if (!await ensureBody()) return;
     const { openAssistant, closeAssistant } = await import('./assistant-popup.js');
     root.classList.add('has-assistant');
     document.documentElement.classList.add('fv-assistant');
@@ -1589,6 +1632,8 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
     else if (act === 'panel-close') closeTool();
     else if (act === 'details-close') toggleDetails(false);
     else if (act === 'details') toggleDetails();
+    else if (act === 'annotate-image') openImageReview('annotate');
+    else if (act === 'comment-image') openImageReview('comment');
     else if (act === 'edit-pdf') openPdfEditor();
     else if (act === 'edit-text') editPdfText();
     else if (act === 'dock-more') dockMore(e.target.closest('button'));

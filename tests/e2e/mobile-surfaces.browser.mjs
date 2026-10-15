@@ -31,7 +31,12 @@ try {
   await touchDrag('.nt-ed-top',160);assert.equal(await evaluate('document.querySelector(".nt").dataset.pane'),'list');}
   await click('.nt-list-bar [data-act=new]');await pause(350);assert.ok(await evaluate('!!document.querySelector(".tb-sheet-grip")'));
   await touchDrag('.tb-sheet-grip',18);assert.ok(await evaluate('!!document.querySelector("#toolbox-context-menu")'));
+  await evaluate('window.swipedMenu=document.querySelector("#toolbox-context-menu");window.swipeFrames=[];const sample=t=>{if(window.swipedMenu.isConnected){const transform=getComputedStyle(window.swipedMenu).transform;window.swipeFrames.push({t,y:transform==="none"?0:new DOMMatrixReadOnly(transform).m42});requestAnimationFrame(sample)}};requestAnimationFrame(sample)');
+  if(width===390)await fs.writeFile('.chrome/mobile-surfaces/menu-390.png',Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64'));
   await touchDrag('.tb-sheet-grip',150);assert.equal(await evaluate('!!document.querySelector("#toolbox-context-menu")'),false);
+  assert.equal(await evaluate('window.swipedMenu.isConnected'),false,'dismissed sheet is detached before gesture cleanup can flash it');
+  const motion=await evaluate('window.swipeFrames');assert.ok(motion.length>4);assert.ok(motion.every((f,i)=>i===0||f.y>=motion[i-1].y-1),'the sheet moves down without jumping back to its resting position');
+  console.log('Menu swipe',width,motion.length,'compositor frames; no reverse movement or reappearance');
   const route=await evaluate('location.hash');
   await evaluate('window.motionTimes=[];window.motionLast=0;const measure=t=>{if(document.documentElement.dataset.musicPlayerMorph){if(window.motionLast)window.motionTimes.push(t-window.motionLast);window.motionLast=t;requestAnimationFrame(measure);}};requestAnimationFrame(measure)');
   await click('.music-dock-info');await wait('!document.documentElement.dataset.musicPlayerMorph&&!!document.querySelector(".music-full-player")');assert.equal(await evaluate('location.hash'),route);

@@ -3,7 +3,7 @@ import { readArtworkColors, paletteText, conicArtworkColor } from './artwork-col
    It also holds YouTube's embedded player, which must stay visible while
    it plays, so it lives here rather than inside the Music tool. */
 
-import { esc, videoOn, setVideoOn } from './util.js';
+import { providerItemUrl, esc, videoOn, setVideoOn } from './util.js';
 import { getToolSettings, onToolSettings } from '../tool-settings.js';
 import { openMenuFromButton } from '../context-menu.js';
 import { showToast } from '../../utils.js';
@@ -199,9 +199,11 @@ export function mountMusicDock(service) {
   const header = document.getElementById('app-header');
   const headerMode = () => header && (wide() || !document.body.classList.contains('in-tool')) && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
   function place() {
-    const mini = inMusic() ? [...document.querySelectorAll('[data-music-mini-slot]')].reverse().find(el=>el.offsetWidth>0&&el.offsetHeight>0) : null;
+    const assistantMini=document.body.dataset.toolId==='assistant'?[...document.querySelectorAll('.ast:not(.is-compact) [data-music-assistant-slot]')].find(el=>el.closest('.ast-top')?.offsetHeight>0):null;
+    const mini = assistantMini || (inMusic() ? [...document.querySelectorAll('[data-music-mini-slot]')].reverse().find(el=>el.closest('.mu')?.offsetWidth>0) : null);
     const inHeader = !mini && !!headerMode();
     bar.classList.toggle('is-tool-player',!!mini);
+    bar.classList.toggle('is-assistant-player',!!assistantMini);
     dock.classList.toggle('is-header', inHeader);
     dock.style.setProperty('--music-header-bottom', `${header?.getBoundingClientRect().bottom || 64}px`);
     // Move only the controls: moving an iframe restarts YouTube playback.
@@ -484,14 +486,16 @@ export function mountMusicDock(service) {
     service.providers[last.provider]?.refresh?.();
     if (last.provider !== 'youtube' && last.duration) paint({ ...last, position: Math.min(last.duration, (last.position || 0) + 1000) });
   };
-  service.onChange((now) => {
+  const onPlayback = now => {
     updateFavorite(now);
     paint(now);
     if (now.playing && !ticker) ticker = setInterval(tick, 1000);
-  });
+  };
+  service.onChange(onPlayback);
+  onPlayback(service.now());
   // A bottom-aligned compact player has little travel left below the title.
-  installSheetDismiss(bar, { handles: '.music-dock-info', allowHandleLink: true, threshold: 24,
-    exitDistance: gesture => gesture.dy + 70,
+  installSheetDismiss(bar, { handles: '.music-dock-info,.music-dock-bar', allowHandleLink: true, axes:'both', threshold: 24,
+    exitDistance: gesture => gesture.axis==='x'?Math.abs(gesture.dx)+bar.offsetWidth:gesture.dy+70,
     enabled: () => !bar.hidden && !scrubbing && !document.querySelector('.music-full-player'),
     dismiss: async () => {
       try { await service.control('pause'); dismissed = true; paint(service.now()); applyPos(); return true; }
@@ -505,6 +509,7 @@ export function mountMusicDock(service) {
         const headerAction=id=>()=>{setControls(false);clearTimeout(controlsLayoutTimer);header?.classList.remove('has-visible-player-controls');info.focus({preventScroll:true});document.getElementById(id)?.click();};
         openMenuFromButton(anchor, { label: 'Playback actions', items: [
           { label: 'Open full-screen player', action: openPlayer },
+          ...(providerItemUrl(last?.item) ? [{ label: `Open in ${last.provider==='spotify'?'Spotify':'YouTube Music'}`, action: () => window.open(providerItemUrl(last.item), '_blank', 'noopener,noreferrer') }] : []),
           ...(bar.classList.contains('is-header-player') && last?.duration ? [{ label: 'Seek in mini player', action: openSeek }] : []),
           { label: 'Previous track', action: () => bar.querySelector('[data-act="previous"]').click() },
           { label: 'Next track', action: () => bar.querySelector('[data-act="next"]').click() },
@@ -517,7 +522,7 @@ export function mountMusicDock(service) {
           { label: 'Stop and close', action: () => bar.querySelector('[data-act="close"]').click() },
         ] });
   };
-  bar.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();openPlaybackMenu(bar);});
+  bar.addEventListener('contextmenu',event=>{event.preventDefault();event.stopPropagation();if(!bar.hasAttribute('data-sheet-dragging'))openPlaybackMenu(bar);});
   bar.addEventListener('keydown',event=>{if(event.key==='ContextMenu'||event.shiftKey&&event.key==='F10'){event.preventDefault();openPlaybackMenu(bar);}});
   installPressMenu(bar,{resolve:target=>target.closest('.music-dock-info')?bar:null,open:()=>openPlaybackMenu(bar)});
   info.setAttribute('aria-description','Hold or right-click for playback actions.');

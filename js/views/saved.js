@@ -1,4 +1,5 @@
 import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
+import { ownElementResource } from '../lib/element-lifetime.js';
 import { createThumbnailPool } from '../lib/image-thumbnails.js';
 /* ============================================================
    TOOLBOX — Files (Browser File Explorer)
@@ -1187,7 +1188,7 @@ function renderContentBody(file, type = previewTypeOf(file), view = effectiveVie
   }
   if (type === 'audio' || type === 'video') {
     if (!src) return '<div class="sv-media"><span class="sv-loading">Loading preview</span></div>';
-    return `<div class="sv-media">${type === 'audio' ? `<audio controls src="${escapeHtml(src)}"></audio>` : `<video controls src="${escapeHtml(src)}"></video>`}</div>`;
+    return `<div class="sv-media">${type === 'audio' ? `<audio controls preload="metadata" src="${escapeHtml(src)}"></audio>` : `<video controls preload="metadata" playsinline src="${escapeHtml(src)}"></video>`}</div>`;
   }
   if (type === 'document') {
     const cached = docPreviewCache.get(file.path);
@@ -1371,7 +1372,17 @@ function wire(host, ctx, refresh, ui) {
 
   const loadBlobUrl = async (item) => {
     const cached = blobUrlCache.get(item.path);
-    if (cached && cached.stamp === stampOf(item)) return cached.url;
+    if (cached && cached.stamp === stampOf(item) && (!cached.source || cached.source.fresh)) return cached.url;
+    if (currentStorage === 'online') {
+      const { openMediaSource } = await import('../lib/media-source.js');
+      const source = await openMediaSource({ ...item, storage: currentStorage });
+      if (source) {
+        if (!currentPreview()) return null;
+        if (cached) URL.revokeObjectURL(cached.url);
+        blobUrlCache.set(item.path, { stamp: stampOf(item), url: source.url, source });
+        return source.url;
+      }
+    }
     const blob = await fs.readFile(item.path, { encoding: 'blob', storage: currentStorage });
     if (!blob || !currentPreview()) return null;
     if (cached) { try { URL.revokeObjectURL(cached.url); } catch {} }
@@ -1423,10 +1434,11 @@ function wire(host, ctx, refresh, ui) {
       if (pane && pane.isConnected !== false && revision === ui.previewRevision && pane.dataset.previewPath === current.path) {
         Object.assign(current, patch);
         morphHtml(pane, renderContentBody(current, type, effectiveView(type)));
+        bindPreviewMedia();
       }
     };
     if (['image', 'pdf', 'audio', 'video'].includes(type)) {
-      if (!blobUrlCache.get(current.path) || blobUrlCache.get(current.path).stamp !== stampOf(current)) {
+      if (!blobUrlCache.get(current.path) || blobUrlCache.get(current.path).stamp !== stampOf(current) || blobUrlCache.get(current.path).source?.fresh === false) {
         loadBlobUrl(current).then(url => url && paintPreview({})).catch(() => {});
       }
     } else if (type === 'document') {
@@ -1436,6 +1448,15 @@ function wire(host, ctx, refresh, ui) {
       loadText(current).then(text => paintPreview({ text: text ?? '' })).catch(() => paintPreview({ text: '' }));
     }
   }
+
+  function bindPreviewMedia() {
+  host.querySelectorAll('.sv-media audio:not([data-tb-resource]),.sv-media video:not([data-tb-resource])').forEach(media=>{
+    const offSource = blobUrlCache.get(current?.path)?.source?.attach(media);
+    ownElementResource(media,()=>{offSource?.();});
+    ownElementResource(media,()=>{media.pause();media.removeAttribute('src');media.load();});
+  });
+  }
+  bindPreviewMedia();
 
   // Thumbnails in the icon view.
   host.querySelectorAll('img[data-thumb-path]').forEach((img, i) => {
@@ -1523,7 +1544,7 @@ function wire(host, ctx, refresh, ui) {
     const revision = ++ui.viewerRevision;
     if (item?.path && !item.isDirectory) remember(RECENT_FILES, { path: item.path, storage: currentStorage });
     const files = items.filter(i => !i.isDirectory);
-    const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files', updatedAt: f.updatedAt || f.modifiedAt || null, createdAt: f.createdAt || null });
+    const refOf = (f) => ({ name: f.name, path: f.path, storage: currentStorage, storageUrl: f.storageUrl, packed: f.packed, version: f.contentVersion || f.remoteVersion, sourceId: f.id, size: f.size ?? f.bytes ?? 0, type: mimeFor(f.name), fromLabel: currentStorage === 'online' ? 'Online Files' : 'Files', updatedAt: f.updatedAt || f.modifiedAt || null, createdAt: f.createdAt || null });
     const list = files.map(refOf);
     const index = files.findIndex(f => f.path === item.path);
     import('../lib/file-viewer.js').then(({ openFileViewer }) => {
@@ -1790,7 +1811,7 @@ function wire(host, ctx, refresh, ui) {
   }
 
   async function saveUploads(files, destDir = currentPath) {
-    const added = [], storage = currentStorage;
+    const added = [], failures = [], storage = currentStorage;
     // Reserve every name before reading bytes, so the complete batch appears at once.
     const batch = files.map(f => {
       const dest = uniquePath(destDir, f.name);
@@ -1803,6 +1824,7 @@ function wire(host, ctx, refresh, ui) {
         added.push(saved.path);progress.complete();
       } catch (err) {
         progress.fail();
+        failures.push(err.message);
         console.warn(`Failed to save ${f.name}:`, err);
       }
     }
@@ -1815,7 +1837,7 @@ function wire(host, ctx, refresh, ui) {
       }
       refresh();
     } else if (files.length) {
-      flash('Those files could not be added.', 'bad');
+      flash(failures[0] || 'Those files could not be added.', 'bad');
     }
   }
 

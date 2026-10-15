@@ -375,10 +375,14 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
   // Back (the phone's button or gesture, the browser's) closes the menu first, not the page under it.
   // The selection bar is the exception: it comes and goes as text is selected, and closes on Back itself.
   const offBack = String(className).includes('tb-selection-menu') ? null : pushBack(() => closeContextMenu({ instant: true }));
-  const offSwipe = installSheetDismiss(menu, { handles: '.tb-sheet-grip,.finder-menu-title', dismiss: () => closeContextMenu({ instant: true }) });
+  const offSwipe = installSheetDismiss(menu, { handles: '.tb-sheet-grip,.finder-menu-title', exitDistance: gesture => gesture.height + 32, dismiss: () => closeContextMenu({ instant: true }) });
   activeMenu = {
     element: menu,
-    cleanup: () => {
+    cleanup: ({instant=false}={}) => {
+      // A completed drag already owns the exit animation. Detach before its
+      // gesture cleanup clears transforms; another fade would flash it at rest.
+      instant ||= menu.hasAttribute('data-sheet-dragging');
+      if(instant)panels.forEach(p=>p.element.remove());
       offSwipe();
       offBack?.();
       if (holdGuard) window.removeEventListener('touchmove', holdGuard, true);
@@ -392,14 +396,14 @@ export function openContextMenu({ x, y, title = '', items = [], className = '', 
       window.removeEventListener('contextmenu', onGlobalContextMenu, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('keydown', onKeyDown, true);
-      panels.forEach(p => removeMenu(p.element));
+      if(!instant)panels.forEach(p => removeMenu(p.element));
     }
   };
 }
 
 export function closeContextMenu({ instant = false } = {}) {
   if (activeMenu) {
-    activeMenu.cleanup();
+    activeMenu.cleanup({instant});
     activeMenu = null;
   }
   const existing = document.getElementById('toolbox-context-menu');

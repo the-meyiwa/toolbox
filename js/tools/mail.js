@@ -16,7 +16,7 @@
    ============================================================ */
 
 import { mailApi, takeMailIntent } from '../lib/mail-provider.js';
-import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
+import { fileAttrs, fileRefOf, openDownloadMenu, viewFile } from '../lib/file-surface.js';
 import { getFileTypeIcon } from '../lib/file-icons.js';
 import { createMailSetupUI, connectMailbox } from '../views/mail-setup.js';
 import { getCurrentUser } from '../lib/supabase.js';
@@ -232,11 +232,20 @@ export default {
     this.cleanup = [];
     this.pendingSends = [];
     this.offPrefs = onToolSettings('mail', (p) => this.applyPrefs(p));
-    const reinit = () => { if (!this.S?.compose?.dirty) this.boot(); };
+    this.authOwner = getCurrentUser()?.id || null;
+    const reinit = () => { if (!this.S?.compose?.dirty) void this.boot(); };
+    const onAuth = () => {
+      const user = getCurrentUser();
+      // Token/profile refreshes are not mailbox changes. In particular a 401 retry
+      // refreshes auth while boot is still waiting for Mail's status response.
+      if ((user?.id || null) === this.authOwner) { if (this.S) this.S.user = user; return; }
+      this.authOwner = user?.id || null;
+      void this.boot();
+    };
     const onConfig = (e) => { if (e.detail?.accountId) mailApi.activeAccountId = e.detail.accountId; reinit(); };
     window.addEventListener('toolbox:mailconfigchange', onConfig);
-    window.addEventListener('toolbox:authchange', reinit);
-    this.cleanup.push(() => { window.removeEventListener('toolbox:mailconfigchange', onConfig); window.removeEventListener('toolbox:authchange', reinit); });
+    window.addEventListener('toolbox:authchange', onAuth);
+    this.cleanup.push(() => { window.removeEventListener('toolbox:mailconfigchange', onConfig); window.removeEventListener('toolbox:authchange', onAuth); });
     // The Assistant handed something over while Mail was already open.
     const onIntent = () => { if (this.S && !this.S.listLoading) void this.applyIntent(); };
     window.addEventListener('toolbox:mail-intent', onIntent);
@@ -281,6 +290,9 @@ export default {
     this.frameCleanups = [];
     this.closeMenu();
     this.readerAbort?.abort();
+    this.bootAbort?.abort();
+    this.listAbort?.abort();
+    this.refreshPromise = null;
   },
 
   /* ================= boot / connect ================= */
@@ -289,11 +301,14 @@ export default {
     const revision = this.bootRevision = (this.bootRevision || 0) + 1;
     this.teardownApp();
     const user = getCurrentUser();
+    this.authOwner = user?.id || null;
+    this.S = null;
+    this.bootAbort = new AbortController();
     const isCurrent = () => !!this.container && this.bootRevision === revision && getCurrentUser()?.id === user?.id;
     if (!user) { this.renderConnect(); return; }
     this.container.innerHTML = `<div class="ml ml-booting"><div class="ml-boot"><span class="ml-spinner"></span></div></div>`;
     let status;
-    try { status = await mailApi.status(); }
+    try { status = await mailApi.status(this.bootAbort.signal); }
     catch (err) {
       if (!isCurrent()) return;
       if (err.code === 'signin') { this.renderConnect(); return; }
@@ -474,7 +489,7 @@ export default {
   async loadFolders() {
     const S = this.S;
     try {
-      const data = await mailApi.folders(S.accountId);
+      const data = await mailApi.folders(S.accountId, this.bootAbort?.signal);
       if (this.S !== S) return;
       S.folders = data.folders || [];
       if (!S.folders.some(f => f.id === S.folderId)) S.folderId = (this.folderByRole('inbox') || S.folders[0])?.id || '';
@@ -586,13 +601,16 @@ export default {
 
   async loadList({ append = false, silent = false } = {}) {
     const S = this.S;
+    if (!S) return;
+    this.listAbort?.abort();
+    const listAbort = this.listAbort = new AbortController();
     const token = (this.listToken = (this.listToken || 0) + 1);
     const threads = this.useThreads();
     if (!append && !silent) { S.listLoading = true; S.listError = null; S.rows = []; S.nextPageToken = null; S.selected.clear(); S.cursor = -1; this.renderHead(); this.renderRows(); }
     if (append) { S.loadingMore = true; this.renderMore(); }
     try {
       const folder = S.searching ? (this.provider === 'microsoft' ? '' : 'ALL') : S.folderId;
-      const data = await mailApi.messages({ accountId: S.accountId, folder, q: S.q, pageToken: append ? S.nextPageToken : '', limit: PAGE_SIZE, threads });
+      const data = await mailApi.messages({ accountId: S.accountId, folder, q: S.q, pageToken: append ? S.nextPageToken : '', limit: PAGE_SIZE, threads, signal: listAbort.signal });
       if (this.S !== S || token !== this.listToken) return;
       S.threadList = threads;
       const incoming = data.messages || [];
@@ -624,10 +642,17 @@ export default {
   },
 
   async refresh({ silent = false } = {}) {
-    if (!this.S) return;
+    if (!this.S || this.S.listLoading) return;
+    if (this.refreshPromise) return this.refreshPromise;
+    const S = this.S;
     if (!silent) this.root?.querySelector('[data-act="refresh"]')?.classList.add('is-spinning');
-    await Promise.all([this.loadFolders(), this.loadList({ silent: true })]);
-    this.root?.querySelector('[data-act="refresh"]')?.classList.remove('is-spinning');
+    const pending = Promise.all([this.loadFolders(), this.loadList({ silent: true })]);
+    this.refreshPromise = pending;
+    try { await pending; }
+    finally {
+      if (this.refreshPromise === pending) this.refreshPromise = null;
+      if (this.S === S) this.root?.querySelector('[data-act="refresh"]')?.classList.remove('is-spinning');
+    }
   },
 
   rememberContact(a) {
@@ -898,7 +923,7 @@ export default {
       <div class="ml-msg-banner" hidden></div>
       <div class="ml-msg-body"></div>
       ${files.length ? `<div class="ml-atts">${files.map(a => `
-        <button type="button" class="ml-att" data-act="download" data-mid="${esc(m.id)}" data-aid="${esc(a.id)}" title="Download ${esc(a.filename)}" ${this.attachmentFile(m, a)}>
+        <button type="button" class="ml-att" data-act="preview" data-mid="${esc(m.id)}" data-aid="${esc(a.id)}" title="Preview ${esc(a.filename)}" ${this.attachmentFile(m, a)}>
           <span class="ml-att-icon">${getFileTypeIcon(a.filename || 'attachment', a.mimeType || '', 24)}</span>
           <span class="ml-att-text"><strong>${esc(a.filename)}</strong><small>${esc(fmtSize(a.size) || a.mimeType || '')}</small></span>
           <span class="ml-att-dl">${icon('download')}</span>
@@ -1130,6 +1155,7 @@ export default {
       }
       case 'expand-thread': S.showAllInThread = true; S.reader?.messages.forEach(m => S.expanded.add(m.id)); this.renderPane(); S.showAllInThread = false; return;
       case 'show-images': S.imagesFor.add(t.dataset.mid); this.renderPane(); return;
+      case 'preview': e.preventDefault(); void viewFile(fileRefOf(t)); return;
       case 'download': void openDownloadMenu(fileRefOf(t), t); return;
       case 'account-menu': this.accountMenu(t); return;
       case 'move-menu': this.moveMenu(t, t.dataset.scope === 'selection' ? [...S.selected] : [S.openKey]); return;

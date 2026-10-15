@@ -76,6 +76,9 @@ function build() {
   window.visualViewport?.addEventListener('resize', fitViewport);
   window.visualViewport?.addEventListener('scroll', fitViewport);
   window.addEventListener('resize', fitViewport);
+  // Route changes can originate outside the palette (Assistant handoffs,
+  // tool navigation). Do not leave its scrim covering the new page/header.
+  window.addEventListener('hashchange', () => close());
   fitViewport();
 
   input = root.querySelector('#pal-input');
@@ -348,12 +351,13 @@ export function openPalette(prefill = '', { data = null } = {}) {
   open = true;
   clearTimeout(root._closeTimer);
   root.classList.remove('is-closing');
+  root.inert = false;
   root.hidden = false;
   pasted = data;
   input.value = data != null ? flat(data).slice(0, 500) : prefill;
   pastedShown = input.value;
   render();
-  requestAnimationFrame(() => input.focus());
+  requestAnimationFrame(() => { if (open) input.focus(); });
 }
 
 export function close() {
@@ -368,6 +372,7 @@ export function close() {
   offBack?.(); offBack = null;
   // Fade out, then hide; reopening during the fade cancels it.
   root.classList.add('is-closing');
+  root.inert = true;
   clearTimeout(root._closeTimer);
   root._closeTimer = setTimeout(() => { if (!open) root.hidden = true; root.classList.remove('is-closing'); }, 150);
 }

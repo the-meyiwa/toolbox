@@ -22,7 +22,7 @@ import { createTypingSession } from '../lib/messaging-presence.js';
 import { list as listOfflineFiles, get as getOfflineFile } from '../lib/artifacts.js';
 import { NotificationEngine } from '../lib/notifications.js';
 import { icon } from '../lib/icons.js';
-import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
+import { fileAttrs, fileRefOf, viewFile } from '../lib/file-surface.js';
 import { getFileTypeIcon } from '../lib/file-icons.js';
 import { openContextMenu } from '../lib/context-menu.js';
 import { pushBack } from '../lib/back-stack.js';
@@ -425,7 +425,7 @@ export default {
         const local = onlyHere || RETENTION[retention].local ? await archivedFile(user.id, id) : null;
         return local || await loadMessageFile(merged().find(m => m.id === id)?.payload || {}, onProgress);
       };
-      await openDownloadMenu(ref, link);
+      await viewFile(ref);
     };
 
     const vote = async (button) => {
