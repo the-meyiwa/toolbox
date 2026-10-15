@@ -48,3 +48,4 @@
   .music-full-content { padding-inline: 16px; }
   .music-dock-bar.is-tool-player .music-dock-art { display: none!important; }
 }
+.music-dock-bar.is-tool-player[hidden]{display:none!important}

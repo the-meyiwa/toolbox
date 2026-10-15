@@ -1,3 +1,4 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 /* Text Diff — a real line diff, not a line-by-line line-up.
 
    Comparing position for position looked right until someone inserted a
@@ -60,6 +61,7 @@ function middle(a, b) {
 }
 
 export default {
+  ...textCapability([['compare','Compare lines']], (text, _mode, options) => diffLines(text.split('\n'), String(options.other ?? '').split('\n')).map(line => (line.type === 'add' ? '+ ' : line.type === 'del' ? '- ' : '  ') + line.text).join('\n'), [{key:'other',type:'text',label:'Second text'}]),
   render(container) {
     container.innerHTML = `
       <div class="tool-split">

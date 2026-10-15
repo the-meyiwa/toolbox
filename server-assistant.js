@@ -1,5 +1,6 @@
-import { accountAssistantModels, accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
+import { accountAssistantModels, accountAssistantProviders, assistantPrivileges, reserveProviderCall, reserveLegacyFreeCall, isComplexTask, paidRequestFits, OPENAI_MODELS, OPENAI_MAX_BYTES, OPENAI_MAX_OUTPUT } from './server-assistant-policy.js';
 import { assistantUnavailable } from './server-assistant-availability.js';
+import { creditsEnabled, creditSummary, createCreditSession, meteredResponse } from './server-assistant-credits.js';
 import { handleImageContext } from './server-image-context.js';
 /* ============================================================
    Toolbox Assistant — model gateway
@@ -51,10 +52,10 @@ const PROVIDERS = [
     label: 'Gemini',
     key: () => process.env.GEMINI_API_KEY,
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    models: () => [process.env.ASSISTANT_GEMINI_MODEL, 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-flash-lite-latest'].filter(Boolean),
-    lightModels: () => ['gemini-flash-lite-latest'],
+    models: () => [process.env.ASSISTANT_GEMINI_MODEL, 'gemini-3.8-flash', 'gemini-flash-latest'].filter(Boolean),
+    lightModels: () => [process.env.ASSISTANT_GEMINI_MODEL || 'gemini-3.8-flash'],
     // Plain questions and writing: a quick model is plenty, and answers in a fraction of the time.
-    quickModels: () => [process.env.ASSISTANT_GEMINI_QUICK_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter(Boolean),
+    quickModels: () => [process.env.ASSISTANT_GEMINI_QUICK_MODEL, 'gemini-3.8-flash'].filter(Boolean),
     vision: true,
   },
   {
@@ -62,9 +63,9 @@ const PROVIDERS = [
     label: 'OpenAI',
     key: () => process.env.OPENAI_API_KEY,
     url: 'https://api.openai.com/v1/chat/completions',
-    models: () => [process.env.ASSISTANT_OPENAI_MODEL, 'gpt-5-mini', 'gpt-4.1-mini'].filter(Boolean),
-    lightModels: () => ['gpt-4.1-nano'],
-    quickModels: () => [process.env.ASSISTANT_OPENAI_QUICK_MODEL, 'gpt-4.1-mini', 'gpt-4.1-nano'].filter(Boolean),
+    models: () => [process.env.ASSISTANT_OPENAI_MODEL, 'gpt-6-luna'].filter(Boolean),
+    lightModels: () => [process.env.ASSISTANT_OPENAI_MODEL || 'gpt-6-luna'],
+    quickModels: () => [process.env.ASSISTANT_OPENAI_QUICK_MODEL, 'gpt-6-luna'].filter(Boolean),
     vision: true,
   },
   {
@@ -102,21 +103,22 @@ const PROVIDERS = [
 // Which provider to try first for each kind of job.
 const ORDER = {
   // Greetings and small talk: smallest, fastest models only, no tools, short replies.
-  light: ['groq', 'gemini', 'openrouter', 'deepseek', 'openai'],
+  light: ['gemini', 'openai', 'groq', 'openrouter', 'deepseek'],
   // Plain questions and writing from knowledge: no tools, short replies, quick models first.
-  quick: ['groq', 'gemini', 'openrouter', 'openai', 'deepseek'],
+  quick: ['gemini', 'openai', 'groq', 'openrouter', 'deepseek'],
   // Groq leads everyday chat: it is the fastest and its free tier is the most generous.
-  fast: ['groq', 'gemini', 'openrouter', 'openai', 'deepseek'],
-  auto: ['groq', 'gemini', 'openrouter', 'openai', 'deepseek'],
-  reasoning: ['gemini', 'groq', 'openai', 'deepseek', 'openrouter'],
+  fast: ['gemini', 'openai', 'groq', 'openrouter', 'deepseek'],
+  auto: ['gemini', 'openai', 'groq', 'openrouter', 'deepseek'],
+  reasoning: ['gemini', 'openai', 'groq', 'deepseek', 'openrouter'],
   // Code Playground agent: long tool-calling runs; OpenRouter is the first fallback when Gemini runs out.
-  code: ['gemini', 'openrouter', 'openai', 'groq', 'deepseek'],
+  code: ['gemini', 'openrouter'],
+  study: ['openai', 'gemini'],
 };
 // How long the first model gets to start answering before a second one is started alongside it.
-const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 9000, code: 8000 };
+const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 9000, code: 8000, study: 9000 };
 const HEDGE_MAX_BYTES = 24_000;
 // How long any one model gets to start answering at all.
-const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000 };
+const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:90_000 };
 
 const MAX_BODY = 12_000_000;           // images arrive as data URLs
 const authCache = new Map();           // hashed token → verified user and expiry
@@ -237,6 +239,11 @@ const wantsNone = (provider, mode) => provider.id === 'gemini' && (mode === 'fas
 
 function providerBody(provider, model, { messages, tools, mode }, plain = false, low = false) {
   const body = { model, messages, stream: true };
+  // Luna's Chat Completions function calling requires explicit no-reasoning mode.
+  // Keep this compatibility field even on a schema retry.
+  if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' ? 'none' : mode === 'reasoning' ? 'high' : 'low';
+  if (provider.id === 'openai' && model === 'gpt-6.1-sol') body.reasoning_effort = 'low';
+  if (provider.id === 'gemini' && model === 'gemini-3.8-flash') body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
   if (Array.isArray(tools) && tools.length) {
     body.tools = tools;
     body.tool_choice = 'auto';
@@ -280,23 +287,28 @@ async function open(provider, model, payload, signal) {
   let plain = variants.get(vkey) === 'plain';
   let low = noneRejected.has(vkey);
   for (;;) {
-    const serialized=JSON.stringify(providerBody(provider,model,payload,plain,low));
-    if(payload.policy && provider.id==='openai' && (!OPENAI_MODELS.includes(model)||Buffer.byteLength(serialized,'utf8')>OPENAI_MAX_BYTES)) {
+    const body=providerBody(provider,model,payload,plain,low);
+    if(payload.creditSession && (!plain||provider.id==='openai'))body.stream_options={include_usage:true};
+    const serialized=JSON.stringify(body);
+    if(payload.policy && provider.id==='openai' && (!OPENAI_MODELS.includes(model)||!paidRequestFits(body,!!payload.creditSession))) {
       const oversized=new Error('This request uses another provider.');oversized.policy=true;oversized.code='request_size_limit';throw oversized;
     }
     if(payload.reserveCall && !await payload.reserveCall(provider.id)) {
       const unavailable=new Error('This provider is unavailable for this request.'); unavailable.policy=true; unavailable.code='provider_allowance_exhausted'; throw unavailable;
     }
-    const res = await fetch(provider.url, {
+    const credit=payload.creditSession ? await payload.creditSession.reserve(provider.id,model,body) : null;
+    let res;
+    try { res = await fetch(provider.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${provider.key()}`, ...(provider.headers || {}) },
       body: serialized,
       signal,
-    });
+    }); } catch(error) { await credit?.settle(null);throw error; }
     if (res.ok && res.body) {
       if (!variants.has(vkey)) variants.set(vkey, plain ? 'plain' : 'full');
-      return res;
+      return credit ? meteredResponse(res,credit) : res;
     }
+    await credit?.settle(null,{rejected:res.status>=400&&res.status<500});
     const text = await res.text().catch(() => '');
     let message = text.slice(0, 400);
     let errorCode;
@@ -454,6 +466,7 @@ function candidatesFor(payload, bytes) {
   const needsVision = hasImages(payload.messages);
   const tools = Boolean(payload.tools?.length);
   let ids = ORDER[mode].slice();
+  if (mode !== 'code' && payload.policy?.accountModels) ids = [...Object.keys(payload.policy.accountModels), ...ids.filter(id => !payload.policy.accountModels[id])];
   if (payload.policy?.allowedProviders) ids = payload.policy.allowedProviders.slice();
   // A user-selected provider stays fixed. The provider that answered an earlier
   // step is only an affinity hint: tool follow-ups still need working fallbacks.
@@ -465,17 +478,17 @@ function candidatesFor(payload, bytes) {
   for (const id of ids) {
     const provider = PROVIDERS.find(p => p.id === id);
     if (!provider?.key()) { skipped.push({ provider, why: 'api_key_missing' }); continue; }
-    if(payload.policy?.legacyPolicy && (id==='openai'||id==='deepseek')) { skipped.push({ provider, why: 'policy_migration_required' }); continue; }
+    if(payload.policy?.legacyPolicy && !payload.creditSession && (id==='openai'||id==='deepseek')) { skipped.push({ provider, why: 'policy_migration_required' }); continue; }
     if(payload.policy && id==='openai' && (!payload.policy.complex && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted || (needsVision && !payload.policy.allowedProviders && !payload.policy.owner && !payload.policy.trusted))) continue;
     if(payload.policy && id==='deepseek' && !payload.policy.owner && !payload.policy.trusted) continue;
     if (needsVision && !provider.vision) continue;
     const selected=payload.model && (payload.policy?.owner||payload.policy?.trusted) && assistantProviders().find(p=>p.id===id)?.models.includes(payload.model);
-    const models = payload.policy?.accountModels?.[id] ? [payload.policy.accountModels[id]] : selected ? [payload.model] : payload.policy && id==='openai' ? [payload.policy.model || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-5-mini')] : mode === 'light' && provider.lightModels ? provider.lightModels()
+    const models = payload.policy?.accountModels?.[id] ? [payload.policy.accountModels[id]] : selected ? [payload.model] : payload.policy && id==='openai' ? [(!payload.creditSession&&payload.policy.model) || (OPENAI_MODELS.includes(process.env.ASSISTANT_OPENAI_MODEL)?process.env.ASSISTANT_OPENAI_MODEL:'gpt-6-luna')] : mode === 'light' && provider.lightModels ? provider.lightModels()
       : mode === 'quick' && provider.quickModels ? [...provider.quickModels(), ...provider.models()] : provider.models();
     for (const model of [...new Set(models)]) {
       // The paid limit applies to the actual upstream body, not UI metadata,
       // mode flags or the caller's turn identifier.
-      if (id === 'openai' && Buffer.byteLength(JSON.stringify(providerBody(provider, model, payload, false, false)), 'utf8') > OPENAI_MAX_BYTES) { skipped.push({ provider, model, why: 'request_size_limit' }); continue; }
+      if (id === 'openai' && !paidRequestFits(providerBody(provider, model, payload, false, false),!!payload.creditSession)) { skipped.push({ provider, model, why: 'request_size_limit' }); continue; }
       const why = cooling(provider, model, tools, bytes);
       (why ? skipped : all).push({ provider, model, why });
     }
@@ -491,6 +504,7 @@ function candidatesFor(payload, bytes) {
 export async function answerResearch(user, messages, owner, signal) {
   const request = { headers: { authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` } };
   const payload = { messages, mode: 'auto', policy: { owner, trusted: false, complex: true, allowedProviders: accountAssistantProviders(user), accountModels: accountAssistantModels(user) }, reserveCall: id => reserveProviderCall(user, request, id) };
+  if(creditsEnabled()){payload.creditSession=createCreditSession(user,request);payload.reserveCall=()=>true;}
   const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
   const { list, skipped } = candidatesFor(payload, bytes);
   const codes = [];
@@ -574,7 +588,7 @@ async function diagnose(request, response) {
           const started = Date.now();
           const row = { provider: provider.id, model, tools: withTools };
           try {
-            const res = await open(provider, model, { messages, tools: withTools ? [tool] : undefined, mode: 'fast', policy:{owner:true}, reserveCall:id=>reserveProviderCall(diagnosticUser,request,id) }, AbortSignal.timeout(50_000));
+            const res = await open(provider, model, { messages, tools: withTools ? [tool] : undefined, mode: 'fast', policy:{owner:true}, creditSession:creditsEnabled()?createCreditSession(diagnosticUser,request):null, reserveCall:id=>creditsEnabled()?true:reserveProviderCall(diagnosticUser,request,id) }, AbortSignal.timeout(50_000));
             Object.assign(row, await probeStream(res));
           } catch (err) {
             Object.assign(row, { ok: false, status: err.status, error: err.message });
@@ -606,7 +620,7 @@ export async function handleAssistantGateway(request, response, url) {
     try {
       user = await authenticatedUser(request);
       status = user ? 200 : 401;
-      body = user ? await assistantQuotaSummary(user, request) : { error: 'Sign in to Toolbox first.' };
+      body = user ? await (creditsEnabled()?creditSummary(user,request):assistantQuotaSummary(user, request)) : { error: 'Sign in to Toolbox first.' };
     } catch (error) {
       status = error.status || 503;
       body = { error: status === 401 ? 'Your Toolbox session expired. Sign in again.' : 'Assistant usage could not be checked. Please try again shortly.' };
@@ -637,7 +651,7 @@ export async function handleAssistantGateway(request, response, url) {
     return send(200, { policyReady: !permissions.legacyPolicy, accountProviders: allowed, accountModels: accountAssistantModels(user), paidRequestMaxBytes: OPENAI_MAX_BYTES,
       providers: PROVIDERS.filter(p => !allowed || allowed.includes(p.id)).map(p => ({ id: p.id, configured: Boolean(p.key()), models: p.models() })),
       cooldowns: [...health.entries()].filter(([, value]) => value.until > now).map(([key, value]) => ({ key, retryAfterSeconds: Math.ceil((value.until - now) / 1000) })),
-      usage: await assistantQuotaSummary(user, request).catch(() => null) });
+      usage: await (creditsEnabled()?creditSummary(user,request):assistantQuotaSummary(user, request)).catch(() => null) });
   }
   if (url.pathname === '/api/assistant/v2/warm' && (request.method === 'GET' || request.method === 'POST')) {
     // Called when the person opens the Assistant or starts typing: wakes this server, checks and
@@ -687,6 +701,7 @@ export async function handleAssistantGateway(request, response, url) {
   if (payload.tools !== undefined && (!Array.isArray(payload.tools) || payload.tools.length > 128)) {
     return fail(400, 'The tool list is invalid or too large.');
   }
+  if (payload.mode === 'study' && payload.tools?.length) return fail(400, 'Study requests do not accept tool calls.');
   if (!payload.messages.some(message => message.role === 'user' && (typeof message.content === 'string' ? message.content.trim() : Array.isArray(message.content) && message.content.length))) return fail(400, 'A user message is required.');
   if (!PROVIDERS.some(p => p.key())) return fail(503, 'The Assistant is temporarily unavailable. Please try again shortly.');
   // A light turn is honoured only when the server agrees the latest message is small talk, and
@@ -713,15 +728,16 @@ export async function handleAssistantGateway(request, response, url) {
   let privileges;
   try { privileges=await assistantPrivileges(user,request); }
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
-  payload.policy={...privileges,allowedProviders:accountAssistantProviders(user),accountModels:accountAssistantModels(user),complex:isComplexTask(payload)};
+  payload.policy={...privileges,allowedProviders:accountAssistantProviders(user,mode),accountModels:accountAssistantModels(user,mode),complex:isComplexTask(payload)};
   delete payload.provider; delete payload.preferredProvider; delete payload.model;
   payload.messages.unshift({role:'system',content:"Toolbox public context: its founder, madselkie (Meyiwa-Meyigbene Nifemi Edun), was born on 26 October 2007. Their birthday appears annually on everyone's Toolbox Calendar. On 26 October Home shows a birthday banner with Send a gift linking to Toolbox's Flutterwave contribution page. Dated active Mind entries appear automatically in Calendar; birthday memories recur yearly. Save known dates in Mind properties.date (YYYY-MM-DD), or properties.birthday for birthdays; never invent a date from vague wording such as soon. Date suggestions outside Mind are offered only on right-click."});
   if(privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.
-  payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges) : reserveProviderCall(user,request,id);
+  payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges,mode) : reserveProviderCall(user,request,id,mode);
+  if(creditsEnabled()){payload.creditSession=createCreditSession(user,request);payload.reserveCall=()=>true;}
   if(payload.policy.allowedProviders?.includes('openai')) {
     const reason=privileges.legacyPolicy?'policy_migration_required':!process.env.OPENAI_API_KEY?'api_key_missing':bytes>OPENAI_MAX_BYTES?'request_size_limit':null;
-    if(reason) console.warn('[assistant-provider]',JSON.stringify({provider:'openai',model:'gpt-5-mini',code:reason}));
+    if(reason) console.warn('[assistant-provider]',JSON.stringify({provider:'openai',model:payload.policy.accountModels?.openai || 'gpt-6-luna',code:reason}));
   }
   const { list, skipped } = candidatesFor(payload, bytes);
   if (!list.length) {
@@ -735,7 +751,7 @@ export async function handleAssistantGateway(request, response, url) {
   response.on?.('close', onClose);
   let reservation;
   try {
-    reservation = await reserveAssistantTurn(user, payload, request);
+    reservation = creditsEnabled()?{allowed:true,creditMode:true}:await reserveAssistantTurn(user, payload, request);
     // Unlimited accounts are never stopped mid-task. A database that still applies the
     // per-task step cap to them (its SQL predates the exemption) gets a continuation key.
     if (!reservation.allowed && /used its available steps/.test(reservation.reason || '') && typeof payload.turnId === 'string'
@@ -750,12 +766,12 @@ export async function handleAssistantGateway(request, response, url) {
     response.setHeader?.('Retry-After', String(Math.max(0, reservation.retryAfter || 0)));
     return fail(reservation.status, reservation.reason);
   }
-  if (controller.signal.aborted) { await releaseAssistantTurn(user, reservation, request); response.off?.('close', onClose); return true; }
+  if (controller.signal.aborted) { if(!reservation.creditMode)await releaseAssistantTurn(user, reservation, request); response.off?.('close', onClose); return true; }
   // A bounded reply finishes before the database's 15-minute crash-recovery lease.
   replyTimeout = setTimeout(() => controller.abort(new Error('Reply timed out')), 10 * 60_000);
   const refund = async () => {
     clearInterval(heartbeat); clearTimeout(replyTimeout);
-    await releaseAssistantTurn(user, reservation, request);
+    if(!reservation.creditMode)await releaseAssistantTurn(user, reservation, request);
     response.off?.('close', onClose);
   };
 
@@ -824,7 +840,7 @@ export async function handleAssistantGateway(request, response, url) {
   }
   clearTimeout(replyTimeout);
   controller.signal.removeEventListener('abort', abortUpstream);
-  if (completed && !streamFailed && !controller.signal.aborted) await commitAssistantTurn(user, reservation, request);
+  if (completed && !streamFailed && !controller.signal.aborted) {if(!reservation.creditMode)await commitAssistantTurn(user, reservation, request);}
   else {
     await refund();
     if (!controller.signal.aborted && !response.destroyed) response.write(`event: error\ndata: ${JSON.stringify({ error: 'The model connection dropped. Please try again.' })}\n\n`);

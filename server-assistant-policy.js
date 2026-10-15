@@ -2,21 +2,33 @@ import {randomUUID} from 'node:crypto';
 import { isLocalDevelopmentRequest } from './server-security.js';
 import { usesPinnedAssistantProviders } from './js/lib/account-policy.js';
 
-export const OPENAI_MODELS = ['gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'];
+export const OPENAI_MODELS = ['gpt-6-luna','gpt-6.1-sol','gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'];
 export const OPENAI_CALL_USD = .05;
 export const OPENAI_MAX_BYTES = 64_000;
 export const OPENAI_MAX_OUTPUT = 4096;
+export function paidRequestFits(body,creditMode=false){
+  const serialized=JSON.stringify(body);
+  if(!creditMode)return Buffer.byteLength(serialized,'utf8')<=OPENAI_MAX_BYTES;
+  if(Buffer.byteLength(serialized,'utf8')>4_000_000)return false;
+  let images=0;
+  const text={...body,messages:(body.messages||[]).map(message=>({...message,content:Array.isArray(message.content)?message.content.map(part=>{
+    if(part.type!=='image_url')return part;images++;return {type:'text',text:'[image]'};
+  }):message.content}))};
+  return images<=4&&Buffer.byteLength(JSON.stringify(text),'utf8')<=OPENAI_MAX_BYTES;
+}
 const localUsage = new Map();
 let localSpend = {month:'',calls:0};
 const owners = ['meyigbenee@gmail.com','meyigbenee@icloud.com','laoluwaabiodun1@gmail.com'];
 
 // Match only the identity returned by server-side session verification.
-export function accountAssistantProviders(user) {
-  const models = accountAssistantModels(user);
+export function accountAssistantProviders(user, mode) {
+  const models = accountAssistantModels(user, mode);
   return models ? Object.keys(models) : null;
 }
-export function accountAssistantModels(user) {
-  return usesPinnedAssistantProviders(user) ? {openai:OPENAI_MODELS.includes(process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL)?process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL:'gpt-5-mini',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'} : null;
+export function accountAssistantModels(user, mode) {
+  if (mode === 'study') return {openai:'gpt-6.1-sol',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'};
+  if (mode === 'code') return {gemini:process.env.ASSISTANT_CODE_GEMINI_MODEL || 'gemini-3.8-flash',openrouter:process.env.ASSISTANT_CODE_OPENROUTER_MODEL || 'openrouter/free'};
+  return usesPinnedAssistantProviders(user) ? {openai:OPENAI_MODELS.includes(process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL)?process.env.ASSISTANT_ACCOUNT_OPENAI_MODEL:'gpt-6-luna',gemini:process.env.ASSISTANT_ACCOUNT_GEMINI_MODEL || 'gemini-3.8-flash'} : null;
 }
 
 export function isComplexTask(payload) {
@@ -48,8 +60,8 @@ export async function assistantPrivileges(user,request) {
 }
 // Called immediately before EVERY upstream attempt, including schema retries and hedges.
 // A lost connection remains charged: an interrupted stream can still be billed upstream.
-export async function reserveProviderCall(user,request,provider) {
-  const allowed = accountAssistantProviders(user);
+export async function reserveProviderCall(user,request,provider,mode) {
+  const allowed = accountAssistantProviders(user,mode);
   if (allowed && !allowed.includes(provider)) return false;
   if(local(request)) {
     const now=new Date(), day=now.toISOString().slice(0,10), month=day.slice(0,7);
@@ -69,8 +81,8 @@ export function clearProviderPolicyForTests(){localUsage.clear();localSpend={mon
 // Only a missing new RPC permits compatibility mode. The gateway ALWAYS keeps
 // its existing general turn reservation. Additional atomic reservations count
 // every free upstream attempt, with a conservative five-attempt global cap.
-export async function reserveLegacyFreeCall(user,request,provider,privileges){
-  const providers = accountAssistantProviders(user);
+export async function reserveLegacyFreeCall(user,request,provider,privileges,mode){
+  const providers = accountAssistantProviders(user,mode);
   if (providers && !providers.includes(provider)) return false;
   if(!['groq','gemini','openrouter'].includes(provider))return false;
   if(privileges.owner)return true;

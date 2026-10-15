@@ -1,3 +1,5 @@
+// Legacy quota compatibility is tested separately from the credits ledger.
+process.env.ASSISTANT_CREDITS_ENABLED = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 process.env.SUPABASE_URL = 'https://account-policy.example.test';
@@ -45,32 +47,32 @@ test('account warm-up opens connections only to OpenAI and Gemini', async () => 
   assert.ok(upstream.every(p => /generativelanguage.googleapis.com|api.openai.com/.test(p.url)));
 });
 test('restricted account uses only direct OpenAI/Gemini for every lane and stale provider preference', async () => {
-  for (const mode of ['light','quick','fast','auto','reasoning','code']) {
+  for (const mode of ['light','quick','fast','auto','reasoning']) {
     const result = await chat({mode,provider:'groq',preferredProvider:'gemini',model:'deepseek-chat',policy:{allowedProviders:['groq'],accountModels:{openai:'gpt-4.1-nano'}}});
     assert.match(result.output,/Answer/);
     assert.ok(upstream.length);
     assert.ok(upstream.every(p => /generativelanguage.googleapis.com|api.openai.com/.test(p.url)));
     assert.ok(upstream.every(p => !/lite|nano/.test(p.body.model)));
     assert.match(upstream[0].url,/api.openai.com/);
-    assert.equal(upstream[0].body.model,'gpt-5-mini');
+    assert.equal(upstream[0].body.model,'gpt-6-luna');
     assert.ok(reservations.every(id => ['openai','gemini'].includes(id)));
   }
   assert.match((await chat({provider:'openai',model:'gpt-4.1-nano'})).output,/Answer/);
-  assert.equal(upstream[0].body.model,'gpt-5-mini', 'manual and shared model preferences cannot override the account model');
+  assert.equal(upstream[0].body.model,'gpt-6-luna', 'manual and shared model preferences cannot override the account model');
 });
 test('image requests prioritize OpenAI when they fit the existing paid payload limit', async () => {
   assert.match((await call('chat',{messages:[{role:'user',content:[{type:'text',text:'Describe this image'},{type:'image_url',image_url:{url:'data:image/png;base64,aGVsbG8='}}]}]})).output,/Answer/);
   assert.match(upstream[0].url,/api.openai.com/);
-  assert.equal(upstream[0].body.model,'gpt-5-mini');
+  assert.equal(upstream[0].body.model,'gpt-6-luna');
 });
 test('other owner accounts route automatically and ignore manual models and providers', async () => {
   email = 'meyigbenee@gmail.com';
   try {
     assert.match((await chat({mode:'quick'})).output,/Answer/);
-    assert.match(upstream[0].url,/api.groq.com/);
+    assert.match(upstream[0].url,/generativelanguage.googleapis.com/);
     assert.match((await chat({provider:'gemini'})).output,/Answer/);
     assert.notEqual(upstream[0].body.model,'deepseek-chat');
-    assert.match(upstream[0].url,/api.groq.com/);
+    assert.match(upstream[0].url,/generativelanguage.googleapis.com/);
   } finally { email = 'meyigbenee@icloud.com'; }
 });
 test('no account has model selection permission, including other owners', async () => {
@@ -123,8 +125,13 @@ test('missing policy migration still limits compatibility routing to Gemini', as
 test('an upstream OpenAI failure falls through sequentially to the pinned Gemini model', async () => {
   failOpenai = true;
   try {
-    assert.match((await chat({mode:'code'})).output,/Answer/);
-    assert.deepEqual(upstream.map(p=>p.body.model),['gpt-5-mini','gemini-3.8-flash']);
+    assert.match((await chat({mode:'auto'})).output,/Answer/);
+    assert.deepEqual(upstream.map(p=>p.body.model),['gpt-6-luna','gemini-3.8-flash']);
     assert.deepEqual(reservations,['openai','gemini']);
   } finally { failOpenai = false; }
 });
+
+test('Code Playground uses Gemini 3.8 Flash and restricts its fallback to OpenRouter', async()=>{
+ const result=await chat({mode:'code',model:'gpt-4.1-nano'});assert.match(result.output,/Answer/);assert.equal(upstream[0].body.model,'gemini-3.8-flash');assert.deepEqual(accountAssistantProviders({email},'code'),['gemini','openrouter']);
+});
+test('Study uses GPT-6.1 Sol without function calls',async()=>{assert.match((await chat({mode:'study'})).output,/Answer/);assert.equal(upstream[0].body.model,'gpt-6.1-sol');assert.equal(upstream[0].body.reasoning_effort,'low');const invalid=await chat({mode:'study',tools:[{type:'function',function:{name:'test',parameters:{type:'object'}}}]});assert.equal(invalid.status,400);assert.equal(upstream.length,0);});

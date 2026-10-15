@@ -98,3 +98,33 @@ The second pass traced production imports, exercised 3,000 real files in isolate
 - Assistant uses one shared monochrome handyman mark across its tool, Messages, embedded assistants, files, menus, settings, Playground, study, automation actions and guide references. Generic stars unrelated to Assistant retain their own meaning.
 
 Validation: production build passed; the new browser suite passed at 320/390/768px plus desktop/reduced motion, including cancelled/committed drags, protected seeking, in-place library removal and two consecutive PDF saves. Existing music authoring/listening, mobile pages, long-press and player/search/keyboard regressions passed. Full automated run: 1,529 passed, four skipped, with an outdated Spotify expectation and a contended anatomy timing assertion subsequently resolved in a passing 38-test isolated run. The isolated 4x CPU check measured 173ms feedback and a 67ms maximum animation-frame callback gap; stationary video scheduled zero layout frames. These callback measurements are not a physical display FPS measurement.
+
+## Implemented: shared mobile viewport stability
+
+Status: implemented in the coordinated 15 October release. Browser simulations pass; physical iPhone Safari and Home Screen validation remains necessary.
+
+Treat this as a shared-shell and interaction audit across both ordinary Safari tabs and the installed Home Screen web app. Inspect existing viewport, focus, scrolling and gesture primitives before changing individual tools.
+
+- **Zoom:** remove accidental focus zoom and persistent zoom after closing inputs; check double-tap behavior, text sizing and focus restoration. Preserve intentional pinch zoom and accessibility text scaling.
+- **Keyboard:** keep active fields, carets, Send/Save actions and relevant controls visible. Test opening, closing, switching fields, dictation/composition, multiline input, restored focus and orientation changes. Eliminate page jumps, stale viewport heights and blank bands after dismissal.
+- **Browser chrome and safe areas:** account for expanding/collapsing Safari bars, the status bar, home indicator, landscape and installed-app differences. Navigation, mini players, full players, dialogs and sheets must use consistent visible-viewport geometry.
+- **Scrolling and touch:** audit nested scroll regions, scroll locking/restoration, overscroll backgrounds, long-press text selection, drag intent and outside-menu taps. Native content scrolling must coexist with sheet dismissal without ghost clicks or stuck surfaces.
+- **Continuity:** verify back/forward navigation, returning from another app, rotation and interrupted gestures retain drafts, reading positions, player state and usable focus without an obvious refresh.
+- **Physical-device validation:** reproduce and verify on a real iPhone in Safari and Home Screen mode, in light/dark themes and portrait/landscape. Prioritize Assistant/Messages composers, Notebook, Files, search, settings, menus and both music player surfaces. Responsive Chromium checks supplement this work; they do not establish Safari correctness or physical frame rate.
+
+Acceptance: repeated input focus and dismissal must leave the page at its intended scale and position; actions remain reachable with the keyboard open; closing it restores usable space; browser-bar changes leave no blank or overlapping layout; scroll and gestures remain usable after navigation or interruption.
+
+## Implemented: curated avatars restricted to the owner's two accounts
+
+Status: implemented and the approved production migration installed. Database tests enforce the exact two-account boundary, including exclusion of the third general owner.
+
+- Only the owner's two accounts may search/select users, upload avatar artwork, write/edit its caption, assign multiple avatars to a user, or revoke assignments. Use an explicit two-account avatar-manager allowlist with the existing authenticated identity; general owner, admin, trusted-user or private-tool status must not independently confer avatar management rights.
+- Confirmed avatar-manager accounts: `meyigbenee@gmail.com` and `meyigbenee@icloud.com`. The third account in the general owner configuration is excluded from avatar management.
+- Enforce the restriction in the backend/database and storage operations, as well as the admin interface, using the authenticated account identity. Hiding controls alone is insufficient. Resolve the confirmed accounts to verified identities when implementing the allowlist. Do not change unrelated owner/admin permissions as part of this restriction.
+- Assignments are manual and scoped to selected users. Each user may choose from existing default avatars and their own assigned library, with the owner's caption beneath each avatar. Assignment does not automatically change the user's selected avatar.
+- Other users cannot upload custom avatars, assign avatars to themselves or anyone else, edit owner captions, or browse another user's assigned library. Selecting an avatar must verify that it is a default or belongs to the caller's assigned library.
+- Books Library author attribution will resolve the author's current account avatar through the shared profile identity; it will not introduce a separate author-avatar upload path.
+
+## Coordinated implementation checkpoint — 15 October
+
+The registry now contains 183 tools, including Books Library and daily Sudoku. The [release checklist](release-plan-2026-10-14.md) records mobile gestures, Messages dismissal, memory ownership, model defaults, token-priced credits, image processing and production migration checks. The [Assistant execution audit](assistant-cost-audit-2026-10-15.md) lists every tool and its cheapest existing execution path. Full suite: 1,445 passed, four skipped, no failures. Mobile/desktop browser checks passed; no physical iPhone or 90fps claim is made.

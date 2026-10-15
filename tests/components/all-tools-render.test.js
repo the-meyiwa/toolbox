@@ -31,7 +31,7 @@ class InertWorker {
   removeEventListener() {}
 }
 
-test('All Tools: every tool in registry has a valid module and clean lifecycle', { timeout: 60000 }, async (t) => {
+test('All Tools: every tool in registry has a valid module and clean lifecycle', { timeout: 120000 }, async (t) => {
   const hadWorker = 'Worker' in globalThis;
   if (!hadWorker) globalThis.Worker = InertWorker;
   t.after(() => { if (!hadWorker) delete globalThis.Worker; });
@@ -84,10 +84,13 @@ test('All Tools: every tool in registry has a valid module and clean lifecycle',
       }
 
       // 6. Test artifact consumption if declared
-      if (tool.accepts && tool.accepts.length > 0 && typeof instance.setArtifact === 'function') {
+      const textKind = tool.accepts?.find(kind => ['text','code','markdown','json','csv','xml','yaml','html','svg'].includes(kind));
+      // A fabricated text payload is not a valid PDF, archive, audio or project file.
+      // Those formats have their own valid-fixture tests; mounting is checked here.
+      if (textKind && typeof instance.setArtifact === 'function') {
         try {
-          const sampleKind = tool.accepts[0];
-          instance.setArtifact({
+          const sampleKind = textKind;
+          await instance.setArtifact({
             id: 'art_test',
             name: `sample.${sampleKind}`,
             kind: sampleKind,

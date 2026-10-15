@@ -62,6 +62,18 @@ export function installGestures({ back, main, goMain }) {
   const ORDER = ['home', 'tools', 'saved'];
   let g = null;                  // the gesture in progress
   let bubble = null;
+  let frame = 0, latestY = 0;
+  const paintDrag = () => {
+    frame = 0;
+    if (!g || g.state !== 'drag') return;
+    if (g.kind === 'edge') paintBubble(Math.max(0, g.dx), latestY);
+    else if (g.view) {
+      const has = ORDER[ORDER.indexOf(g.main) + (g.dx < 0 ? 1 : -1)] !== undefined;
+      const follow = (has ? .34 : .12) * g.dx;
+      g.view.style.transform = `translate3d(${Math.max(-60, Math.min(60, follow))}px,0,0)`;
+      g.view.style.opacity = String(1 - Math.min(Math.abs(follow) / 260, .25));
+    }
+  };
 
   function makeBubble() {
     const el = document.createElement('div');
@@ -119,15 +131,8 @@ export function installGestures({ back, main, goMain }) {
       else return;
     }
     if (e.cancelable) e.preventDefault();
-    if (g.kind === 'edge') paintBubble(Math.max(0, dx), t.clientY);
-    else if (g.view) {
-      const i = ORDER.indexOf(g.main);
-      const dir = dx < 0 ? 1 : -1;
-      const has = ORDER[i + dir] !== undefined;
-      const follow = (has ? 0.34 : 0.12) * dx;                 // resistance at either end
-      g.view.style.transform = `translateX(${Math.max(-60, Math.min(60, follow))}px)`;
-      g.view.style.opacity = String(1 - Math.min(Math.abs(follow) / 260, 0.25));
-    }
+    latestY = t.clientY;
+    if (!frame) frame = requestAnimationFrame(paintDrag);
   }
 
   function settle(el, commit) {
@@ -141,6 +146,7 @@ export function installGestures({ back, main, goMain }) {
 
   function onEnd() {
     if (!g) return;
+    cancelAnimationFrame(frame); frame = 0; paintDrag();
     if (selectingText() || document.querySelector(MENU)) { onCancel(); return; }
     const cur = g; g = null;
     if (cur.state !== 'drag') return;
@@ -159,6 +165,7 @@ export function installGestures({ back, main, goMain }) {
   }
 
   function onCancel() {
+    cancelAnimationFrame(frame); frame = 0;
     if (!g) return;
     const cur = g; g = null;
     if (cur.kind === 'edge') endBubble(false); else settle(cur.view, false);
@@ -169,6 +176,7 @@ export function installGestures({ back, main, goMain }) {
   document.addEventListener('touchend', onEnd, { passive: true });
   document.addEventListener('touchcancel', onCancel, { passive: true });
   return () => {
+    onCancel(); bubble?.remove(); bubble = null;
     document.removeEventListener('touchstart', onStart);
     document.removeEventListener('touchmove', onMove);
     document.removeEventListener('touchend', onEnd);

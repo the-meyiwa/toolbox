@@ -1014,18 +1014,10 @@ export async function runTool({ tool_id: id, input = '', options = {} }, ctx = {
       return fileResult(tool, res || {}, ctx);
     }
 
-    if (!ctx.headlessOnly && instance?.setArtifact && instance?.getArtifact) {
-      const host = document.createElement('div');
-      host.style.cssText = 'position:fixed;left:-99999px;top:0;width:800px;visibility:hidden';
-      document.body.appendChild(host);
-      try {
-        await instance.render(host, {});
-        instance.setArtifact({ kind: 'text', text: String(input), name: 'input', ...options });
-        await new Promise(r => setTimeout(r, 60));
-        const out = instance.getArtifact();
-        if (out) return { status: 'success', renderer: 'transform', type: 'transform', operation: tool.name, output: out.text ?? JSON.stringify(out), resultText: out.text ?? JSON.stringify(out), message: `Ran ${tool.name}.` };
-      } finally { try { instance.destroy?.(); } catch { /* ignore */ } host.remove(); }
-    }
+    // Rendering a hidden tool and reading its artifact can echo the input without
+    // doing any work, and can destroy the currently mounted singleton interface.
+    // Only explicit runHeadless contracts count as execution.
+
   } catch (e) {
     if (ctx.headlessOnly) return { status: 'error', success: false, message: e.message };
     console.warn('Headless run failed', e);

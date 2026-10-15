@@ -5,6 +5,7 @@ import { authHeader } from '../model-gateway.js';
 
 const cache = new Map();   // href → Promise<preview|null>
 const KEY = 'toolbox.messages.previews';
+const remember = (href, promise) => { cache.delete(href); cache.set(href, promise); while (cache.size > 64) cache.delete(cache.keys().next().value); return promise; };
 
 function stored() { try { return JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch { return {}; } }
 function store(href, data) {
@@ -14,9 +15,9 @@ function store(href, data) {
 /** A preview for a link, or null when the page has none (or cannot be read). */
 export function previewFor(href) {
   if (!href) return Promise.resolve(null);
-  if (cache.has(href)) return cache.get(href);
+  if (cache.has(href)) return remember(href, cache.get(href));
   const saved = stored()[href];
-  if (saved !== undefined) { const p = Promise.resolve(saved); cache.set(href, p); return p; }
+  if (saved !== undefined) return remember(href, Promise.resolve(saved));
   const p = (async () => {
     try {
       const res = await fetch(`/api/link-preview?url=${encodeURIComponent(href)}`, { headers: await authHeader() });
@@ -26,6 +27,5 @@ export function previewFor(href) {
       return ok;
     } catch { return null; }
   })();
-  cache.set(href, p);
-  return p;
+  return remember(href, p);
 }

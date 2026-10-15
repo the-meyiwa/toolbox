@@ -1,0 +1,1379 @@
+[
+  {
+    "id": "word-counter",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "analyze"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "case-converter",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "UPPER",
+      "lower",
+      "Title",
+      "Sentence",
+      "camelCase",
+      "snake_case",
+      "kebab-case"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "find-replace",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "literal"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "slug-generator",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "slug"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "lorem-ipsum",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "markdown-preview",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "text-diff",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "compare"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "base64-codec",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "encode",
+      "decode"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "url-codec",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "encode",
+      "component",
+      "decode"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "html-entity-codec",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "jwt-decoder",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "korelearn",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "regex-tester",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "hash-generator",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "SHA-1",
+      "SHA-256",
+      "SHA-384",
+      "SHA-512"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "uuid-generator",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "v4"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "cron-parser",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "timestamp-converter",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "number-base-converter",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "code-playground",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "image-compressor",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "image_compress"
+    ]
+  },
+  {
+    "id": "image-converter",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "image_convert_and_resize"
+    ]
+  },
+  {
+    "id": "image-resizer",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "image_convert_and_resize"
+    ]
+  },
+  {
+    "id": "image-cropper",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "image_crop"
+    ]
+  },
+  {
+    "id": "image-metadata",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "watermark-remover",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "image-to-pdf",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-merge",
+    "category": "pdf",
+    "execution": "interface",
+    "specialistTools": [
+      "pdf_process"
+    ]
+  },
+  {
+    "id": "pdf-split",
+    "category": "pdf",
+    "execution": "interface",
+    "specialistTools": [
+      "pdf_process"
+    ]
+  },
+  {
+    "id": "scribe",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "ledger",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "podium",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-editor",
+    "category": "pdf",
+    "execution": "interface",
+    "specialistTools": [
+      "annotate_pdf"
+    ]
+  },
+  {
+    "id": "math-utility",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": [
+      "calculate_math"
+    ]
+  },
+  {
+    "id": "calculator",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": [
+      "evaluate_math_expression"
+    ]
+  },
+  {
+    "id": "percentage-calculator",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": [
+      "evaluate_math_expression"
+    ]
+  },
+  {
+    "id": "unit-converter",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": [
+      "unit_converter"
+    ]
+  },
+  {
+    "id": "random-number",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "business-days",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "color-converter",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "color-palette-generator",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "aspect-ratio",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "qr-generator",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": [
+      "generate_qr_code"
+    ]
+  },
+  {
+    "id": "password-generator",
+    "category": "security",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "invoice-generator",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "vat-calculator",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "margin-markup",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "break-even",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "amortization-schedule",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "compound-interest",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "npv-irr",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "depreciation-calculator",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "cap-table",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "runway-calculator",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "unit-economics",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "payroll-cost",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "salary-converter",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "meeting-cost",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "timesheet",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "pto-accrual",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "subscription-analyzer",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "business_calc"
+    ]
+  },
+  {
+    "id": "financial-analyzer",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "email-signature",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "currency-exchange",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-subnet",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "ip-lookup",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-dns-lookup",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-whois",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-domain-availability",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-ssl-viewer",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-url-analyzer",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-sitemap",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "net-mac-lookup",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "anatomy-explorer",
+    "category": "modeling",
+    "execution": "interface",
+    "specialistTools": [
+      "anatomy_lookup"
+    ]
+  },
+  {
+    "id": "3d-lab",
+    "category": "modeling",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "container-planner",
+    "category": "modeling",
+    "execution": "interface",
+    "specialistTools": [
+      "design_container"
+    ]
+  },
+  {
+    "id": "architecture-editor",
+    "category": "modeling",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "file-hash",
+    "category": "security",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "contrast-checker",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "timer",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "automations",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "case-digest",
+    "category": "law",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "case-comparator",
+    "category": "law",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "legal-document-analyzer",
+    "category": "law",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "legal-research",
+    "category": "law",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "legal-pdf",
+    "category": "law",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "music",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "automobile-guide",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": [
+      "vehicle_part",
+      "vehicle_controls",
+      "vehicle_lookup"
+    ]
+  },
+  {
+    "id": "mail",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "text-cleaner",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": [
+      "clean_text"
+    ]
+  },
+  {
+    "id": "algorithm-lab",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "uml-diagram",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "logic-lab",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "ohms-law",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "resistor-code",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "voltage-drop",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "beam-calculator",
+    "category": "numbers",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "concrete-estimator",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": [
+      "estimate_construction"
+    ]
+  },
+  {
+    "id": "metronome",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "tuner",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "music-theory-library",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": [
+      "music_library"
+    ]
+  },
+  {
+    "id": "chord-finder",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": [
+      "music_theory"
+    ]
+  },
+  {
+    "id": "tempo-delay",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "wiki",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "dictionary",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "bible",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "quran",
+    "category": "reference",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "flowchart",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "speed-test",
+    "category": "networking",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "weather-forecast",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "interactive-map",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "periodic-table",
+    "category": "science",
+    "execution": "interface",
+    "specialistTools": [
+      "lookup_element"
+    ]
+  },
+  {
+    "id": "chemical-equation-balancer",
+    "category": "science",
+    "execution": "interface",
+    "specialistTools": [
+      "calculate_chemistry"
+    ]
+  },
+  {
+    "id": "stoichiometry-calculator",
+    "category": "science",
+    "execution": "interface",
+    "specialistTools": [
+      "calculate_chemistry"
+    ]
+  },
+  {
+    "id": "compound-database",
+    "category": "science",
+    "execution": "interface",
+    "specialistTools": [
+      "lookup_compound"
+    ]
+  },
+  {
+    "id": "cosmetics-database",
+    "category": "science",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "file-compressor",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "compress_files"
+    ]
+  },
+  {
+    "id": "file-decompressor",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": [
+      "extract_archive"
+    ]
+  },
+  {
+    "id": "audio-tag-editor",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "video-player",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "data-bot",
+    "category": "business",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "speaker-cleaner",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "notes",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": [
+      "execute_action"
+    ]
+  },
+  {
+    "id": "books-library",
+    "category": "text",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "calendar",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": [
+      "execute_action"
+    ]
+  },
+  {
+    "id": "sound-effects",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "file-drop",
+    "category": "images-files",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "diseases-database",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": [
+      "search_diseases"
+    ]
+  },
+  {
+    "id": "assistant",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "messaging",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "browser",
+    "category": "developer",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "mind",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": [
+      "execute_action"
+    ]
+  },
+  {
+    "id": "tech-device-comparisons",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": [
+      "device_specs",
+      "device_compare"
+    ]
+  },
+  {
+    "id": "chess",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": [
+      "chess_analyze",
+      "chess_play"
+    ]
+  },
+  {
+    "id": "sudoku",
+    "category": "everyday",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "data-converter",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "convert",
+      "csv"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "json-tools",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "format",
+      "minify",
+      "validate",
+      "compare",
+      "sort",
+      "types",
+      "flatten",
+      "string"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "jsonpath-tester",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "xml-tools",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "format",
+      "minify",
+      "validate",
+      "xpath",
+      "json"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "sql-formatter",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "gzip-codec",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "compress",
+      "decompress"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "string-escaper",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "escape",
+      "unescape"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "csv-tools",
+    "category": "developer",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "sort",
+      "filter",
+      "dedupe",
+      "columns",
+      "transpose",
+      "check",
+      "stats",
+      "delimiter"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "list-tools",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "sort",
+      "clean",
+      "shuffle",
+      "count",
+      "unique",
+      "group",
+      "rotate",
+      "wrap",
+      "number",
+      "sample"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "text-transformer",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "cipher",
+      "reverse",
+      "case",
+      "repeat",
+      "truncate",
+      "censor",
+      "palindrome"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "text-extractor",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "hidden-characters",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "find",
+      "clean",
+      "inspect"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "morse-code",
+    "category": "text",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "number-to-words",
+    "category": "numbers",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "date-calculator",
+    "category": "numbers",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "between",
+      "add",
+      "day",
+      "duration",
+      "leap",
+      "discord"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "cert-decoder",
+    "category": "security",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "run"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "bcrypt-tool",
+    "category": "security",
+    "execution": "headless",
+    "kind": "text",
+    "modes": [
+      "hash",
+      "verify"
+    ],
+    "specialistTools": []
+  },
+  {
+    "id": "color-blindness-simulator",
+    "category": "design",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-to-image",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-ocr",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-compare",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-nup",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-page-tools",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-colour",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-crop",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-attachments",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-tables",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-protect",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-repair",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "pdf-workflow",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "lossless-archiver",
+    "category": "pdf",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-compressor",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-trimmer",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-to-gif",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-editor",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-speed",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "video-merger",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "add-audio-to-video",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "audio-converter",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "audio-editor",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "audio-merger",
+    "category": "media",
+    "execution": "headless",
+    "kind": "files",
+    "specialistTools": []
+  },
+  {
+    "id": "beat-maker",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "instruments",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "composition-studio",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "ear-training",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "audio-analysis",
+    "category": "music",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "toolbox-admin",
+    "category": "private",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "study",
+    "category": "private",
+    "execution": "interface",
+    "specialistTools": []
+  },
+  {
+    "id": "code-tutor",
+    "category": "private",
+    "execution": "interface",
+    "specialistTools": []
+  }
+]

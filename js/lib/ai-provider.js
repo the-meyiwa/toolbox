@@ -544,7 +544,7 @@ function fileParts(file) {
     if (parts.length) return parts;
   }
   if (type.startsWith('image/')) {
-    return [{ type: 'image_url', image_url: { url: `data:${type};base64,${file.base64}`, detail: 'high' } }];
+    return [{ type: 'image_url', image_url: { url: `data:${type};base64,${file.base64}`, detail: file.detail==='auto'?'auto':'high' } }];
   }
   if (TEXT_TYPES.test(type) || /\.(txt|md|csv|json|js|ts|py|html|css|xml|yml|yaml|sql|log)$/i.test(name)) {
     const text = decodeBase64Text(file.base64);
@@ -927,6 +927,18 @@ export async function streamChatCompletion({
 
   // Sums, percentages, VAT, unit conversions and the date or time have one exact answer: no model.
   if (lane === 'instant') {
+    if (route.answer.localTool) {
+      const { runTool } = await import('./assistant/extra-tools.js');
+      const args = route.answer.localTool, id = `local_${Date.now()}`;
+      onToolCallStart('run_toolbox_tool', args, id);
+      const data = await runTool(args, { headlessOnly: true });
+      onToolCallResult('run_toolbox_tool', data, id);
+      const text = data.status === 'success' ? data.resultText : `Could not complete this operation: ${data.message}`;
+      emit(text);
+      onStatus({ type:'done' });
+      recordLane({lane,trail:laneTrail,firstMs:0,totalMs:Date.now()-startedAt,steps:0,tools:1,provider:'Toolbox',model:'local'});
+      return {fixes:[],text,thinking:'',taskState,toolResults:[data],provider:'Toolbox',model:'local',lane,laneTrail};
+    }
     if(route.answer.example) {
       const data={status:'success',renderer:'music-theory',type:'music-theory',mode:'example',...route.answer.example};
       const id='music_'+Date.now();
@@ -1015,7 +1027,7 @@ export async function streamChatCompletion({
   const unlimited = QuotaManager.isUserUnlimited?.() === true;
   const limit = maxSteps || (unlimited ? 60 : selectedMode === 'fast' ? 8 : selectedMode === 'auto' || selectedMode === 'files' ? 20 : 30);
   // What the gateway is asked for: the focused lane runs on the fast models, deep on the strongest.
-  const gatewayMode = () => (lane === 'focused' ? 'fast' : lane === 'deep' ? 'reasoning' : (MODE_EFFORT[selectedMode] || 'auto'));
+  const gatewayMode = () => scope === 'study' ? 'study' : (lane === 'focused' ? 'fast' : lane === 'deep' ? 'reasoning' : (MODE_EFFORT[selectedMode] || 'auto'));
 
   // A dropped connection or a briefly unavailable model should not end the reply. A step is
   // retried only while nothing from it has been shown, so text is never repeated.

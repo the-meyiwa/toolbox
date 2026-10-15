@@ -1,6 +1,8 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 
 export default {
+  ...textCapability([['encode','Encode URI'],['component','Encode component'],['decode','Decode component']], (text, mode) => mode === 'encode' ? encodeURI(text) : mode === 'component' ? encodeURIComponent(text) : decodeURIComponent(text)),
   render(container) {
     container.innerHTML = `
       <div class="tool-split">

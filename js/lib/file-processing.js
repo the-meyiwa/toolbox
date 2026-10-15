@@ -1,3 +1,4 @@
+import { hasFlowchartSignals } from './flowchart-signals.js';
 import { getCurrentUser } from './supabase.js';
 import { toolsAccepting } from '../registry/index.js';
 import { kindOf } from './interop.js';
@@ -109,7 +110,7 @@ export async function processFile(ref, {forceVision=false}={}) {
           catch {metadata.warning='Local OCR could not finish. Retry processing when language data is available.';}
           if(owner()!==account)throw new Error('Your account changed during file processing.');
           // Spend free-model quota only on likely logic diagrams, or explicit recognition.
-          if(getCurrentUser()&&(forceVision||/\b(start|end|input|output|while|then|else|flowchart)\b/i.test(metadata.text))) {
+          if(getCurrentUser()&&(forceVision||hasFlowchartSignals(metadata.text))) {
             try {metadata.imageContext=await recognize(canvas,account);metadata.methods.push('free-vision');}
             catch(error){metadata.visionError=error.message;}
           }

@@ -1,11 +1,16 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 import { setStatus } from '../lib/icons.js';
 
 /* btoa and atob only speak Latin-1, so text has to be carried through bytes
    to survive anything outside it — accents, Arabic, emoji. The old
    escape/unescape pair did the same job but has been deprecated for years. */
-const toBase64 = (text) =>
-  btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+const toBase64 = (text) => {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+};
 
 const fromBase64 = (b64) => {
   // Accept the URL-safe alphabet and missing padding as well as the strict form.
@@ -17,6 +22,7 @@ const fromBase64 = (b64) => {
 };
 
 export default {
+  ...textCapability([['encode','Encode UTF-8'],['decode','Decode UTF-8']], (text, mode) => mode === 'encode' ? toBase64(text) : fromBase64(text)),
   render(container) {
     container.innerHTML = `
       <div class="tool-split">

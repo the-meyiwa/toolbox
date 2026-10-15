@@ -262,3 +262,12 @@
 
 /* The global field style must not box or centre the search text. */
 .adm-search input { padding: 0 !important; margin: 0; text-align: left; border: 0 !important; box-shadow: none !important; background: transparent !important; height: 100%; }
+.adm-avatar-manager { grid-column:1/-1;flex-basis:100%;width:100%;margin-top:12px; }
+.adm-person:has(.adm-avatar-manager) { flex-wrap:wrap; }
+.adm-avatar-manager header { display:flex;align-items:flex-start;justify-content:space-between;gap:12px; }
+.adm-avatar-row { display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line); }
+.adm-avatar-row img { width:56px;height:56px;object-fit:cover;border-radius:50%;flex:none; }
+.adm-avatar-row>label,.adm-avatar-row>span { flex:1;min-width:0;display:grid;gap:6px; }
+.adm-avatar-row textarea { width:100%;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:8px;background:var(--surface);color:var(--text); }
+.adm-avatar-row>div { display:flex;flex-direction:column;gap:6px; }
+@media(max-width:560px) { .adm-avatar-row { flex-wrap:wrap; }.adm-avatar-row>div { flex-direction:row;flex-wrap:wrap;margin-left:68px; } }

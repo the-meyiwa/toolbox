@@ -1,3 +1,5 @@
+// Legacy quota compatibility is tested separately from the credits ledger.
+process.env.ASSISTANT_CREDITS_ENABLED = '0';
 /* ============================================================
    Gateway: "fast" asks Gemini not to think, and a model that
    rejects that steps down to "low" (remembered), not to no

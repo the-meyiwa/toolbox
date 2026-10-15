@@ -64,7 +64,10 @@ export async function askAssistantInChat({ messages, names, askerId, question, s
       const {previewReference}=await import('../actions/resources.js');
       checkOwner();
       refs.push({name,artifactRef:await previewReference({name,blob,kind:type.startsWith('image/')?'image':'file',from:'messaging'})});
-      if(blob.size<=8*1024*1024 && attached.length<3){const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));attached.push({name,type,base64:btoa(binary)});}
+      if(blob.size<=20*1024*1024 && attached.length<3){
+        if(type.startsWith('image/')){const {prepareAssistantImage}=await import('../assistant/images.js');attached.push({name,...await prepareAssistantImage(blob.type?blob:new Blob([blob],{type}),{signal})});}
+        else if(blob.size<=8*1024*1024){const bytes=new Uint8Array(await blob.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));attached.push({name,type,base64:btoa(binary)});}
+      }
     }catch(error){if(error.name==='AbortError')throw error;}
   }
   if(refs.length)prompt[1].content+='\nAttached file references (read their contents with files.read when relevant):\n'+JSON.stringify(refs);

@@ -24,6 +24,7 @@ import { QuotaManager } from './quota-manager.js';
 import { getCurrentUser, updateUserProfile, persistUserProfile, claimUsername, getUsernameChangeStatus, signOut, MADSELKIE_EMAILS, isPasskeySupported, getRegisteredPasskeys, registerPasskey, removeRegisteredPasskey } from './supabase.js';
 import { getSettings, updateSettings, exportSettings, importSettings } from './settings.js';
 import { PROFILE_PICTURES, getProfilePictureSrc, getUserAvatarHtml, warmProfilePictures } from './profile-pictures.js';
+import { listAssignedAvatars, selectAvatar } from './curated-avatars.js';
 import { personaChoices as PERSONA_CHOICES } from './assistant/personas.js';
 import { openAccountModal } from '../views/account-modal.js';
 import { NotificationEngine, prepareNotificationSound, chime } from './notifications.js';
@@ -479,29 +480,44 @@ export function showAvatarView() {
   setHeading('Choose your avatar', 'Shown across your tools, files and Spaces');
   modalEl.querySelector('.stg').dataset.view = 'page';
   modalEl.querySelector('.stg').dataset.sub = 'avatars';
-  renderAvatarGallery();
+  renderAvatarGallery(true);
   swapPanel('avatars', prev ? 1 : 0);
   placeIndicator();
 }
 
-function renderAvatarGallery() {
+let assignedGallery = { owner: null, items: [], loading: false };
+function renderAvatarGallery(refresh = false) {
   if (!modalEl) return;
   const gallery = modalEl.querySelector('#settings-avatar-gallery');
   if (!gallery) return;
   const user = getCurrentUser();
   const settings = getSettings();
+  if (assignedGallery.owner !== user?.id) assignedGallery = { owner: user?.id, items: [], loading: false };
+  const assignmentState = assignedGallery;
+  if (user && refresh && !assignmentState.loading) {
+    assignmentState.loading = true;
+    listAssignedAvatars(user.id).then(items => {
+      if (assignedGallery !== assignmentState || getCurrentUser()?.id !== user.id) return;
+      assignmentState.items = items;
+      if (modalEl?.contains(gallery) && currentPage === 'avatars') renderAvatarGallery();
+    }).catch(error => {
+      if (modalEl?.contains(gallery) && currentPage === 'avatars' && getCurrentUser()?.id === user.id) {
+        const note = document.createElement('p'); note.className = 'u-muted'; note.textContent = `Assigned avatars could not load. ${error.message}`; gallery.appendChild(note);
+      }
+    }).finally(() => { assignmentState.loading = false; });
+  }
   const activePicId = user?.profilePicture || user?.user_metadata?.profile_picture || settings.profilePicture || 'default';
 
-  gallery.innerHTML = PROFILE_PICTURES.map((pic, i) => {
+  gallery.innerHTML = [...PROFILE_PICTURES, ...assignmentState.items].map((pic, i) => {
     const isSelected = pic.id === activePicId;
-    const src = getProfilePictureSrc(pic.id);
+    const src = pic.src && pic.id.startsWith('assigned:') ? pic.src : getProfilePictureSrc(pic.id);
     return `
       <button type="button" class="avatar-story-card stg-avatar${isSelected ? ' is-active' : ''}" data-avatar-id="${escapeHtml(pic.id)}" aria-pressed="${isSelected}" style="--i:${Math.min(i, 14)}">
         <span class="avatar-story-header">
-          <span class="avatar-story-avatar-wrap">${src ? `<img src="${src}" alt="" width="48" height="48" decoding="async" fetchpriority="${i < 8 ? 'high' : 'auto'}">` : icon('profile', 26)}</span>
+          <span class="avatar-story-avatar-wrap">${src ? `<img src="${escapeHtml(src)}" alt="" width="48" height="48" decoding="async" loading="lazy">` : icon('profile', 26)}</span>
           <span><span class="avatar-story-name">${escapeHtml(pic.name)}</span>${isSelected ? '<span class="avatar-story-badge">Current</span>' : ''}</span>
         </span>
-        <span class="avatar-story-bio">${escapeHtml(pic.story || 'A profile avatar for Toolbox.')}</span>
+        <span class="avatar-story-bio">${escapeHtml(pic.id.startsWith('assigned:') ? pic.caption || 'Assigned to you' : pic.story || 'A profile avatar for Toolbox.')}</span>
       </button>`;
   }).join('');
 
@@ -511,7 +527,7 @@ function renderAvatarGallery() {
       if (!id || card.classList.contains('is-active')) return;
       card.classList.add('is-saving');
       try {
-        await persistUserProfile({ profilePicture: id, avatarUrl: getProfilePictureSrc(id) });
+        await selectAvatar(id);
         updateSettings({ profilePicture: id });
         renderAvatarGallery();
         renderMe();
@@ -551,7 +567,7 @@ function renderProfileSettings() {
   const currentUsername = isOwner ? 'madselkie' : (user.username || user.user_metadata?.username || settings.username || '');
   const status = getUsernameChangeStatus();
   const locked = isOwner || (!status.canChange && status.reason === 'cooldown');
-  const avatarName = PROFILE_PICTURES.find(p => p.id === activePicId)?.name || 'Minimal Silhouette';
+  const avatarName = PROFILE_PICTURES.find(p => p.id === activePicId)?.name || (activePicId.startsWith('assigned:') ? 'Assigned avatar' : 'Minimal Silhouette');
 
   container.innerHTML = `
     <div class="stg-identity">
@@ -795,7 +811,8 @@ function renderAiSettings(refreshQuota = true) {
   if (user && refreshQuota && quota?.source === 'local-estimate') {
     QuotaManager.refreshServerQuota().then(() => renderAiSettings(false)).catch(() => {});
   }
-  const pct = quota && quota.messagesLimit ? Math.min(100, Math.round((quota.messagesUsed / quota.messagesLimit) * 100)) : 0;
+  const used=quota?.kind==='credits'?quota.creditsUsed:quota?.messagesUsed,limit=quota?.kind==='credits'?quota.creditsLimit:quota?.messagesLimit;
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 
   const openTo = getSettings().assistantOpenTo === 'last' ? 'last' : 'new';
   const persona = getSettings().assistantPersona || '';
@@ -820,8 +837,8 @@ function renderAiSettings(refreshQuota = true) {
     ${row({ title: 'Conversation sync', hint: user ? 'Your chats are saved to your account and restored when you sign in.' : 'Sign in to keep your chats on every device.', tag: 'div',
       control: `<span class="stg-pill ${user ? 'is-on' : ''}">${user ? 'On' : 'Off'}</span>` })}
     ${user && quota ? `<div class="stg-row stg-row-stack">
-      <span class="stg-row-copy"><span class="stg-row-title">Messages today</span><span class="stg-row-hint">${isUnlimited ? 'Unlimited access' : `${quota.messagesUsed.toLocaleString()} of ${quota.messagesLimit.toLocaleString()} used`}${quota.source === 'local-estimate' ? ' · updating' : ''} · resets at midnight UTC</span></span>
-      ${isUnlimited ? '' : `<span class="stg-meter" role="meter" aria-valuemin="0" aria-valuemax="${quota.messagesLimit}" aria-valuenow="${quota.messagesUsed}" aria-label="Messages used today"><i style="--p:${pct}%"></i></span>`}
+      <span class="stg-row-copy"><span class="stg-row-title">Assistant credits</span><span class="stg-row-hint">${quota.source==='local-estimate'?'Checking your balance…':isUnlimited?'Owner access · shared spending guard still applies':`${Math.ceil(used).toLocaleString()} of ${Number(limit).toLocaleString()} used`}${quota.kind==='credits'?' · refills on the first of each month (UTC)':' · updating allowance'}</span><span class="stg-row-hint">Based on tokens and model cost, including context and tool steps. Luna output: 0.25 credits per token; Study’s Sol uses more. Free-provider tokens use the Luna-equivalent allowance. Interrupted requests without a final usage report keep a conservative charge.</span></span>
+      ${isUnlimited ? '' : `<span class="stg-meter" role="meter" aria-valuemin="0" aria-valuemax="${limit}" aria-valuenow="${used}" aria-label="Assistant credits used"><i style="--p:${pct}%"></i></span>`}
     </div>` : ''}
   </div>`);
 

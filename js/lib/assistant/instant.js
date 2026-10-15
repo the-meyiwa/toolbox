@@ -275,9 +275,30 @@ export function instantAnswer(text, { now = new Date() } = {}) {
   try {
     if (typeof text !== 'string') return null;
     const t = text.trim();
+    const local = localTextTask(t);
+    if (local) return local;
     if (!t || t.length > 120) return null;
     return clock(t, now) || vat(t) || percent(t) || units(t) || arithmetic(t);
   } catch {
     return null;
   }
+}
+
+// A deliberately small grammar: one explicit operation followed by literal data.
+// No pronouns, file selection, saves, or inferred multi-step instructions.
+export function localTextTask(text) {
+  if (typeof text !== 'string' || text.length > 100000) return null;
+  const match = /^(?:please\s+)?(base64 encode|base64 decode|url encode|url decode|encode url component|uppercase|lowercase|slugify|format json|minify json|validate json|sha-256|sha-512|count words):[ \t]*([\s\S]+)$/i.exec(text.trim());
+  if (!match) return null;
+  const operation = match[1].toLowerCase();
+  const [tool_id, mode] = ({
+    'base64 encode':['base64-codec','encode'], 'base64 decode':['base64-codec','decode'],
+    'url encode':['url-codec','encode'], 'url decode':['url-codec','decode'],
+    'encode url component':['url-codec','component'], 'uppercase':['case-converter','UPPER'],
+    'lowercase':['case-converter','lower'], 'slugify':['slug-generator','slug'],
+    'format json':['json-tools','format'], 'minify json':['json-tools','minify'],
+    'validate json':['json-tools','validate'], 'sha-256':['hash-generator','SHA-256'],
+    'sha-512':['hash-generator','SHA-512'], 'count words':['word-counter','analyze'],
+  })[operation];
+  return { kind:'local-tool', localTool:{tool_id,input:match[2],options:{mode}} };
 }

@@ -25,6 +25,8 @@ import { icon } from '../lib/icons.js';
 import { fileAttrs, fileRefOf, openDownloadMenu } from '../lib/file-surface.js';
 import { getFileTypeIcon } from '../lib/file-icons.js';
 import { openContextMenu } from '../lib/context-menu.js';
+import { pushBack } from '../lib/back-stack.js';
+import { installSheetDismiss } from '../lib/sheet-dismiss.js';
 import { tbConfirm } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
 import { smartHtml, firstLink, mentionsAssistant } from '../lib/messaging/smart-text.js';
@@ -553,7 +555,7 @@ export default {
     $('#msx-plus').addEventListener('click', (e) => {
       if (!active) return;
       const r = e.currentTarget.getBoundingClientRect();
-      openContextMenu({ x: r.left, y: r.top - 8, title: 'Add to the chat', label: 'Add to the chat', items: [
+      openContextMenu({ x: r.left, y: r.top - 8, trigger: 'button', title: 'Add to the chat', label: 'Add to the chat', items: [
         ...(assistantJobs.has(active.conversation_id)?[{label:'Stop Assistant',icon:icon('x'),action:()=>assistantJobs.get(active.conversation_id)?.abort()}]:[]),
         { label: 'Ask the Assistant', hint: active.assistant?'Private conversation':'It answers for everyone here', icon: sparkle, action: askHere },
         ...(!active.assistant?[{ label: 'Poll', icon: icon('chart'), action: pollSheet }]:[]),
@@ -577,20 +579,36 @@ export default {
     };
     for (const id of ['#msx-file', '#msx-media']) $(id).addEventListener('change', async (e) => { try { await sendFile(e.target.files[0]); } catch (err) { showToast(err.message, 'error'); } e.target.value = ''; });
 
+    let sheetLifetime = null, sheetBack = null;
+    const closeSheet = (restoreFocus = true) => {
+      sheetLifetime?.abort(); sheetLifetime = null;
+      sheetBack?.(); sheetBack = null;
+      if (sheet.contains(document.activeElement)) document.activeElement.blur();
+      sheet.hidden = true; sheet.innerHTML = '';
+      if (restoreFocus && !stopped && root.isConnected) $('#msx-plus').focus({ preventScroll: true });
+    };
     const openSheet = (html) => {
+      closeSheet(false); sheetLifetime = new AbortController();
       sheet.hidden = false;
       sheet.innerHTML = `<div class="msx-sheet-card">${html}</div>`;
-      sheet.querySelector('.msx-sheet-card').animate?.([{ opacity: 0, transform: 'translateY(16px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' });
-      sheet.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { sheet.hidden = true; }; });
-      return sheet.querySelector('.msx-sheet-card');
+      const card = sheet.querySelector('.msx-sheet-card');
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-label', card.querySelector('strong')?.textContent || 'Add to the chat'); card.tabIndex = -1;
+      card.animate?.([{ opacity: 0, transform: 'translate3d(0,16px,0)' }, { opacity: 1, transform: 'none' }], { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 300, easing: 'cubic-bezier(.22,1,.36,1)' });
+      card.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => closeSheet(); });
+      card.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeSheet(); } }, { signal: sheetLifetime.signal });
+      sheetBack = pushBack(() => closeSheet());
+      installSheetDismiss(card, { handles: '.msx-sheet-head', dismiss: closeSheet, signal: sheetLifetime.signal });
+      card.focus({ preventScroll: true });
+      return card;
     };
-    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.hidden = true; });
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) { e.preventDefault(); e.stopPropagation(); closeSheet(); } });
 
     const filesSheet = async (mode) => {
       const card = openSheet(`<div class="msx-sheet-head"><strong>${mode === 'online' ? 'Online' : 'Offline'} Toolbox files</strong><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div><div class="msx-sheet-list">Loading…</div>`);
       const listEl = card.querySelector('.msx-sheet-list');
       try {
         const files = mode === 'online' ? (await fs.list('/Online',{storage:'online'})).filter(f=>!f.isDirectory) : (await fs.listAllMeta()).filter(f=>!f.isDirectory && f.storage!=='online');
+        if (stopped || sheet.hidden || !card.isConnected) return;
         listEl.innerHTML = files.length ? files.map(f => `<button type="button" data-pick="${esc(f.id)}"><span class="msx-file-icon">${icon('file')}</span><span><strong>${esc(f.name)}</strong><small>${esc(f.kind || 'Toolbox file')}</small></span></button>`).join('') : `<p class="msx-muted">No ${mode} Toolbox files yet.</p>`;
         listEl.addEventListener('click', async (e) => {
           const b = e.target.closest('[data-pick]');
@@ -599,10 +617,10 @@ export default {
           try {
             const blob=await fs.readFile(meta.path,{storage:mode,encoding:'blob'});
             await sendFile(new File([blob],meta.name,{type:meta.mimeType || blob.type}));
-            sheet.hidden = true;
+            closeSheet();
           } catch (err) { showToast(err.message, 'error'); }
         });
-      } catch (err) { listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
+      } catch (err) { if (card.isConnected && !sheet.hidden) listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
     };
 
     const pollSheet = () => {
@@ -613,7 +631,7 @@ export default {
         <p class="msx-error" role="alert" hidden></p>
         <div class="msx-sheet-actions"><button type="button" class="btn btn-secondary" data-close>Cancel</button><button type="submit" class="btn btn-primary">Send poll</button></div></form>`);
       const f = card.querySelector('form'), opts = card.querySelector('.msx-poll-inputs'), err = card.querySelector('.msx-error'), add = card.querySelector('[data-add]');
-      card.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { sheet.hidden = true; }; });
+      card.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => closeSheet(); });
       f.question.focus();
       add.onclick = () => { const n = opts.children.length; if (n >= 6) return; opts.insertAdjacentHTML('beforeend', `<input name="option" maxlength="80" placeholder="Option ${n + 1}" autocomplete="off">`); opts.lastElementChild.focus(); add.hidden = opts.children.length >= 6; };
       f.onsubmit = async (e) => {
@@ -623,7 +641,7 @@ export default {
         if (!q) return fail('Write the question first.');
         if (options.length < 2) return fail('Add at least two options.');
         if (new Set(options.map(o => o.toLowerCase())).size !== options.length) return fail('Each option needs to be different.');
-        try { await post(q, 'poll', { question: q, options: options.map(text => ({ text, voters: [] })) }); sheet.hidden = true; refreshConversations(); }
+        try { await post(q, 'poll', { question: q, options: options.map(text => ({ text, voters: [] })) }); closeSheet(); refreshConversations(); }
         catch (e2) { fail(/kind_check|violates check/i.test(e2.message) ? 'Polls need the latest Messages database update (supabase/messaging.sql).' : e2.message); }
       };
     };
@@ -632,10 +650,13 @@ export default {
       const card = openSheet(`<div class="msx-sheet-head"><div><strong>Add a person</strong><small>Everyone in this chat must agree</small></div><button type="button" class="msx-icon-btn" data-close aria-label="Close">${icon('x')}</button></div>
         <label class="msx-search">${icon('search')}<input type="search" placeholder="Search people" autocomplete="off" aria-label="Search Toolbox users"></label><div class="msx-sheet-list"><p class="msx-muted">Start typing to find someone.</p></div>`);
       const search = card.querySelector('input'), listEl = card.querySelector('.msx-sheet-list');
+      const peopleLifetime = sheetLifetime;
       let members = [];
       try { members = await listConversationParticipants(active.conversation_id); } catch { members = [{ id: user.id }, person(active)]; }
+      if (stopped || peopleLifetime.signal.aborted || !card.isConnected) return;
       const have = new Set(members.map(m => m.id));
       let t = 0;
+      peopleLifetime.signal.addEventListener('abort', () => clearTimeout(t), { once: true });
       search.oninput = () => {
         clearTimeout(t);
         const q = search.value.trim();
@@ -643,19 +664,20 @@ export default {
         t = setTimeout(async () => {
           try {
             const people = (await searchToolboxUsers(q)).filter(p => !have.has(p.id));
+            if (stopped || !card.isConnected || sheet.hidden || search.value.trim() !== q) return;
             listEl.innerHTML = people.length ? people.map(p => `<button type="button" data-person="${esc(p.id)}">${avatarMarkup(p, 36)}<span><strong>${esc(p.name)}</strong><small>@${esc(p.username || 'toolbox-user')}</small></span></button>`).join('') : '<p class="msx-muted">No one else found.</p>';
             listEl.onclick = async (e) => {
               const b = e.target.closest('[data-person]');
               if (!b) return;
               const p = people.find(x => x.id === b.dataset.person);
               b.disabled = true;
-              try { await post(`Add ${p.name}`, 'participant_request', { target_id: p.id, target_name: p.name, approvals: [user.id], required_count: Math.max(2, members.length) }); sheet.hidden = true; }
+              try { await post(`Add ${p.name}`, 'participant_request', { target_id: p.id, target_name: p.name, approvals: [user.id], required_count: Math.max(2, members.length) }); closeSheet(); }
               catch (err) { b.disabled = false; showToast(err.message, 'error'); }
             };
-          } catch (err) { listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
+          } catch (err) { if (card.isConnected && !sheet.hidden) listEl.innerHTML = `<p class="msx-error">${esc(err.message)}</p>`; }
         }, 220);
       };
-      requestAnimationFrame(() => search.focus());
+      requestAnimationFrame(() => { if (card.isConnected && !sheet.hidden) search.focus({ preventScroll: true }); });
     };
 
     /* ---------------- search, typing, back ---------------- */
@@ -715,7 +737,7 @@ export default {
     const poll = setInterval(() => { if (!document.hidden) { void refreshConversations(); void refreshMessages(); } }, 5000);
     const assistantDone=async event=>{if(event.detail?.owner!==user.id||active?.conversation_id!==event.detail.conversationId||!active.assistant||stopped)return;const id=active.conversation_id;const rows=await archivedMessages(user.id,id);if(stopped||active?.conversation_id!==id)return;live=rows;asking=assistantJobs.has(id);render();};
     window.addEventListener('toolbox:messages-assistant-done',assistantDone);
-    this._cleanup = () => { stopped = true; for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone);document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('pagehide',stopTyping); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); endTyping(); sheet.hidden = true; };
+    this._cleanup = () => { stopped = true; closeSheet(false); for(const [id,job] of assistantJobs)if(id!==ASSISTANT_CONVERSATION.conversation_id)job.abort();grew.disconnect(); window.removeEventListener('toolbox:messages-ask-assistant', askHere);window.removeEventListener('toolbox:messages-assistant-done',assistantDone);document.removeEventListener('visibilitychange',visibilityChanged);window.removeEventListener('pagehide',stopTyping); clearInterval(poll); clearTimeout(searchTimer); clearTimeout(typeTimer); endTyping(); };
   },
 
   emptyHtml(inChat = false, keep = null, assistant = false) {

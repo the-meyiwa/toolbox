@@ -1,5 +1,5 @@
 // Only known read-only calls may overlap. Unknown tools and mutations are barriers.
-const READ_ONLY = new Set(['browse_web', 'find_toolbox_tools', 'lookup_compound', 'lookup_element', 'anatomy_lookup', 'medical_context', 'search_diseases', 'search_3d_models', 'read_document', 'list_files', 'search_files']);
+const READ_ONLY = new Set(['browse_web', 'find_toolbox_tools', 'discover_actions', 'lookup_compound', 'lookup_element', 'anatomy_lookup', 'medical_context', 'search_diseases', 'search_3d_models', 'read_document', 'list_files', 'search_files', 'business_calc', 'evaluate_math_expression', 'calculate_math', 'unit_converter', 'calculate_financial', 'calculate_chemistry']);
 export async function scheduleToolCalls(calls, execute, signal, concurrency = 4) {
   const results = new Array(calls.length);
   const run = async i => {

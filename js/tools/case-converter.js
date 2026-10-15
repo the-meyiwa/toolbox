@@ -1,3 +1,4 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 
 const CASES = [
@@ -31,6 +32,7 @@ const CASES = [
 ];
 
 export default {
+  ...textCapability(CASES.map(c => [c.label, c.label]), (text, mode) => CASES.find(c => c.label === mode).fn(text)),
   render(container) {
     container.innerHTML = `
       <div class="tool-section">

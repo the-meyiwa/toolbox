@@ -54,6 +54,9 @@
 @import url("./code-tutor.css");
 @import url("./messaging.css");
 @import url("./install-app.css");
+@import url("./mobile-viewport.css");
+@import url("./books-library.css");
+@import url("./sudoku.css");
 
 @import url("./shape.css");
 @import url("./video-editor.css");

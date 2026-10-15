@@ -1,3 +1,5 @@
+import { prepareAssistantImage } from '../lib/assistant/images.js';
+import { instantAnswer } from '../lib/assistant/instant.js';
 import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import { uploadProgress,reportFileProgress } from '../lib/upload-progress.js';
 import { mountModelPicker } from '../lib/assistant/model-picker.js';
@@ -304,30 +306,6 @@ const TEXT_EXT = /\.(txt|md|markdown|csv|tsv|json|js|mjs|ts|tsx|jsx|py|html|css|
 const isTextFile = (file) => /^text\//.test(file.type) || /json|xml|javascript|yaml|csv|sql/.test(file.type) || TEXT_EXT.test(file.name);
 const MAX_ATTACH = 20 * 1024 * 1024;
 const MAX_BINARY_FILES = 4;        // images and documents per message; text files are inlined
-const MAX_IMAGE_SIDE = 1536;       // text in a screenshot still reads at this size; bigger only slows the upload and the model
-
-/** Large photos are scaled down before sending: a 12 MB phone photo would exceed the request limit. */
-function shrinkImage(dataUrl, type) {
-  return new Promise((resolve) => {
-    if (typeof document === 'undefined' || /svg|gif/.test(type)) { resolve(null); return; }
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.width, img.height));
-      if (k === 1 && dataUrl.length < 1_600_000) { resolve(null); return; }
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      const ctx = c.getContext('2d');
-      if (type !== 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      try {
-        const out = type === 'image/png' && k === 1 ? null : c.toDataURL(type === 'image/png' ? 'image/png' : 'image/jpeg', 0.84);
-        resolve(out && out.length < dataUrl.length ? out : null);
-      } catch { resolve(null); }
-    };
-    img.onerror = () => resolve(null);
-    img.src = dataUrl;
-  });
-}
 
 function b64FromText(text) {
   const bytes = new TextEncoder().encode(text);
@@ -345,22 +323,11 @@ function fmtSize(n) {
 
 const extOf = (name) => (String(name || '').includes('.') ? name.split('.').pop().slice(0, 4).toUpperCase() : 'FILE');
 
-function makeThumb(dataUrl, max = 160) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const k = Math.min(1, max / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      try { resolve(c.toDataURL('image/jpeg', 0.8)); } catch { resolve(null); }
-    };
-    img.onerror = () => resolve(null);
-    img.src = dataUrl;
-  });
-}
-
-function readAttachment(file) {
+async function readAttachment(file, signal) {
+  if (/^image\//.test(file.type)) {
+    const result=await prepareAssistantImage(file,{signal});reportFileProgress(file,file.size,file.size);
+    return {id:newId('f'),name:file.name||'image',...result};
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onprogress=e=>reportFileProgress(file,e.loaded,e.total||file.size);
@@ -376,16 +343,8 @@ function readAttachment(file) {
         att.isText = true;
       } else {
         att.dataUrl = String(raw);
-        if (/^image\//.test(att.type)) {
-          const small = await shrinkImage(att.dataUrl, att.type);
-          if (small) {
-            att.dataUrl = small;
-            att.type = small.slice(5, small.indexOf(';'));
-            att.size = Math.round((small.length - small.indexOf(',') - 1) * 0.75);
-          }
-        }
         att.base64 = att.dataUrl.includes(',') ? att.dataUrl.split(',')[1] : null;
-        if (/^image\//.test(att.type)) att.thumb = await makeThumb(att.dataUrl);
+
       }
       resolve(att);
     };
@@ -503,9 +462,11 @@ function mountAssistant(container, state) {
   let attachments = [];
   let pendingAttachments = 0;
   let attachmentRevision = 0;
+  let attachmentController = new AbortController();
   const attachmentScope = () => {
     const revision = attachmentRevision, owner = getCurrentUser()?.id, conversation = conv;
-    return () => !dead && revision === attachmentRevision && owner === getCurrentUser()?.id && conversation === conv;
+    const active=()=>!dead&&revision===attachmentRevision&&owner===getCurrentUser()?.id&&conversation===conv;
+    active.signal=attachmentController.signal;return active;
   };
   let mode = getActiveAiMode();
   let running = null;       // { conv, abort, view }
@@ -1563,7 +1524,7 @@ function mountAssistant(container, state) {
       if (file.size > MAX_ATTACH) { progress.fail();tbAlert(`${file.name} is larger than 20 MB.`, 'File too large'); continue; }
       progress.start(file);
       try {
-        const att = await readAttachment(file);
+        const att = await readAttachment(file, active.signal);
         if (!active()) { progress.fail(); break; }
         if (attachments.length >= 10) { progress.fail(); tbAlert('You can attach up to 10 files in one message.', 'Attachment'); break; }
         progress.processing('Preparing '+file.name);
@@ -1600,14 +1561,12 @@ function mountAssistant(container, state) {
       const text = String(await fs.readFile(f.path, { encoding: 'utf-8', storage: f.storage === 'online' ? 'online' : 'offline', onProgress: progress.update }));
       att = { id: newId('f'), ...pseudo, size: pseudo.size || new Blob([text]).size, text, base64: b64FromText(text), isText: true, path: f.path };
     } else {
-      const bytes = await fs.readFile(f.path, { encoding: 'binary', storage: f.storage === 'online' ? 'online' : 'offline', onProgress: progress.update });
-      const base64 = bytesToBase64(bytes);
-      const dataUrl = `data:${type};base64,${base64}`;
-      att = { id: newId('f'), ...pseudo, size: pseudo.size || bytes.length, dataUrl, base64, path: f.path };
+      const blob=await fs.readFile(f.path,{encoding:'blob',storage:f.storage==='online'?'online':'offline',onProgress:progress.update});
       if (/^image\//.test(type)) {
-        const small = await shrinkImage(dataUrl, type);
-        if (small) { att.dataUrl = small; att.base64 = small.split(',')[1]; att.type = small.slice(5, small.indexOf(';')); }
-        att.thumb = await makeThumb(att.dataUrl);
+        att={id:newId('f'),name:f.name,path:f.path,...await prepareAssistantImage(blob.type?blob:new Blob([blob],{type}),{signal:active.signal})};
+      } else {
+        const bytes=new Uint8Array(await blob.arrayBuffer()),base64=bytesToBase64(bytes);
+        att={id:newId('f'),...pseudo,size:pseudo.size||bytes.length,base64,path:f.path};
       }
       if (attachments.filter(a => !a.isText).length >= MAX_BINARY_FILES) throw new Error(`up to ${MAX_BINARY_FILES} images or documents per message`);
     }
@@ -1750,12 +1709,13 @@ function mountAssistant(container, state) {
     const text = input.value.trim();
     if (pendingAttachments || (!text && !attachments.length)) return;
     const quota = QuotaManager.canSendMessage();
-    if (!quota.allowed) { tbAlert(quota.reason || 'You have reached your message limit.', 'Assistant'); return; }
+    const local = !attachments.length && !workContext && !useBrowser && instantAnswer(text);
+    if (!quota.allowed && !local) { tbAlert(quota.reason || 'You have reached your credit limit.', 'Assistant'); return; }
 
     const binaries = attachments.filter(a => !a.isText);
     const primary = binaries[0] || attachments[0] || null;
     const inlined = attachments.filter(a => a !== primary && a.isText);
-    const asFile = (a) => ({ name: a.name, type: a.type, size: a.size, base64: a.base64, text: a.text || null });
+    const asFile = (a) => ({ name: a.name, type: a.type, size: a.size,width:a.width,height:a.height,detail:a.detail,base64: a.base64, text: a.text || null });
     let modelContent = text || (binaries.length > 1 ? `Please look at the attached files: ${binaries.map(a => `"${a.name}"`).join(', ')}.` : primary ? `Please look at the attached file "${primary.name}".` : '');
     for (const a of inlined) modelContent += `\n\nAttached file "${a.name}":\n\`\`\`\n${String(a.text || '').slice(0, 60000)}\n\`\`\``;
     const withContext = workContext && !contextSent ? workContext : null;
@@ -1778,7 +1738,7 @@ function mountAssistant(container, state) {
     const sentEl = userView(msg);
     thread.appendChild(sentEl);
     input.value = '';
-    attachmentRevision++;
+    attachmentRevision++; attachmentController.abort(); attachmentController=new AbortController();
     attachments = [];
     renderFiles();
     grow();
@@ -2155,7 +2115,7 @@ function mountAssistant(container, state) {
     const nextId = getCurrentUser()?.id || null;
     if (nextId === ownerId) return;
     ownerId = nextId;
-    attachmentRevision++;
+    attachmentRevision++; attachmentController.abort(); attachmentController=new AbortController();
     running?.abort.abort();
     attachments = [];
     filesRow.querySelectorAll('.tb-transfer-files').forEach(group => group.remove());
@@ -2289,7 +2249,7 @@ function mountAssistant(container, state) {
       return true;
     },
     teardown() {
-      dead = true; disposeModelPicker(); stopCompletion();
+      dead = true; attachmentController.abort(); disposeModelPicker(); stopCompletion();
       // A reply that is still streaming keeps going and is saved when it ends.
       disposers.forEach(fn => { try { fn(); } catch { /* ignore */ } });
     },

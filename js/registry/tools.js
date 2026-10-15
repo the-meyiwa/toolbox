@@ -1800,6 +1800,13 @@ export const TOOLS = [
     icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'),
   },
   {
+    id: 'books-library', name: 'Books Library', description: 'Write and publish books a chapter at a time, discover authors and read together',
+    category: 'text', secondary: ['everyday'], keywords: ['books','library','chapters','author','stories','reading','writing','publish','community'],
+    synonyms: ['book library','community books'], intents: ['write a book','publish a chapter','read books','find an author'],
+    related: ['notes','assistant'], standalone: true, weight: 90, offline: false,
+    icon: svg('<path d="M12 6c-3-2-7-2-10-1v15c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1z"/><path d="M12 6v15"/>'),
+  },
+  {
     id: 'calendar',
     name: 'Calendar',
     description: 'Schedule events, set reminders, manage agenda, and export to iCalendar',
@@ -1945,6 +1952,14 @@ export const TOOLS = [
     weight: 80,
     offline: true,
     icon: svg('<path d="M6.5 20.5h11"/><path d="M8 20.5c0-3.4 2.9-4.6 3.8-7.3l-3 .8-2-1.6 3.8-5.6L11 3.5l2.1 1.4C16.4 5.8 18 8.6 18 12.6v7.9"/><path d="M12 8.2v.01"/>'),
+  },
+  {
+    id: 'sudoku', name: 'Sudoku', description: 'A new daily Sudoku with three difficulties, pencil notes, hints and saved progress',
+    category: 'everyday', secondary: ['reference'], offline: true,
+    keywords: ['sudoku','daily puzzle','number puzzle','logic','brain game','pencil marks'],
+    synonyms: ['daily sudoku','sudoku game'], intents: ['play sudoku','today’s sudoku','solve a daily puzzle'],
+    related: ['chess','timer'], weight: 75,
+    icon: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/>'),
   },
   {
     id: 'data-converter',

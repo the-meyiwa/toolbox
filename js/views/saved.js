@@ -1,4 +1,5 @@
 import { beginTransfer, pendingFiles } from '../lib/file-transfer.js';
+import { createThumbnailPool } from '../lib/image-thumbnails.js';
 /* ============================================================
    TOOLBOX — Files (Browser File Explorer)
    One window, three views (preview, icons, list) over the in-browser
@@ -148,6 +149,7 @@ let filesActions = null; // the current render's actions, for the header menus
 const textCache = new Map();
 const blobUrlCache = new Map();
 const docPreviewCache = new Map(); // path → { stamp, html } for documents rendered by lib/docs
+function clearPreviewCaches(){for(const {url} of blobUrlCache.values())try{URL.revokeObjectURL(url);}catch{}blobUrlCache.clear();textCache.clear();docPreviewCache.clear();}
 
 /* ---------------- Formatting helpers ---------------- */
 
@@ -405,7 +407,7 @@ export function renderSaved(host, selectedId = null) {
 
   if (currentStorage === 'online' && !getCurrentUser()) currentStorage = 'offline';
 
-  const ui = { mounted: true, viewerRevision: 0, focusItem: false, keepSearchFocus: null, animateNext: false };
+  const ui = { mounted: true, viewerRevision: 0, focusItem: false, keepSearchFocus: null, animateNext: false, thumbnails: createThumbnailPool() };
   let onlineAccount = null, onlineLoading = false, onlineRevision = 0;
   let accountId = getCurrentUser()?.id || null;
   const loadOnline = () => {
@@ -497,6 +499,7 @@ export function renderSaved(host, selectedId = null) {
     const nextAccount = getCurrentUser()?.id || null;
     if (nextAccount === accountId) return;
     accountId = nextAccount;
+    clearPreviewCaches();ui.thumbnails.dispose();ui.thumbnails=createThumbnailPool();
     ++onlineRevision; onlineLoading = false; ui.onlineState = null; ui.onlineError = '';
     if (!nextAccount && currentStorage === 'online') {
       currentStorage = 'offline'; currentPath = '/Home'; selectedPaths.clear();
@@ -532,9 +535,7 @@ export function renderSaved(host, selectedId = null) {
     window.removeEventListener('toolbox:filetransfers', transferHandler);
     window.removeEventListener('toolbox:authchange', authHandler);
     selectedPaths.clear();
-    for (const { url } of blobUrlCache.values()) { try { URL.revokeObjectURL(url); } catch {} }
-    blobUrlCache.clear();
-    docPreviewCache.clear();
+    clearPreviewCaches();ui.thumbnails.dispose();
     document.getElementById('sv-toast')?.remove();
     document.getElementById('sv-quicklook-modal')?.remove();
     document.getElementById('sv-properties-modal')?.remove();
@@ -1349,6 +1350,8 @@ function wire(host, ctx, refresh, ui) {
   const current = single && !single.isDirectory ? single : null;
   const flash = toast;
   const cleanups = [];
+  let previewAlive=true;
+  const currentPreview=()=>previewAlive&&ui.mounted&&host.isConnected;
   const on = (target, type, fn, opts) => {
     target.addEventListener(type, fn, opts);
     cleanups.push(() => target.removeEventListener(type, fn, opts));
@@ -1370,7 +1373,7 @@ function wire(host, ctx, refresh, ui) {
     const cached = blobUrlCache.get(item.path);
     if (cached && cached.stamp === stampOf(item)) return cached.url;
     const blob = await fs.readFile(item.path, { encoding: 'blob', storage: currentStorage });
-    if (!blob) return null;
+    if (!blob || !currentPreview()) return null;
     if (cached) { try { URL.revokeObjectURL(cached.url); } catch {} }
     const url = URL.createObjectURL(blob);
     blobUrlCache.set(item.path, { stamp: stampOf(item), url });
@@ -1386,7 +1389,10 @@ function wire(host, ctx, refresh, ui) {
       try { text = await fs.readFile(item.path, { encoding: 'utf8', storage: currentStorage }); } catch {}
     }
     if (text == null && item.id) text = store.get(item.id)?.text ?? null;
-    if (text != null) textCache.set(item.path, { stamp: stampOf(item), text });
+    if (text != null && currentPreview() && text.length<=2_000_000) {
+      textCache.set(item.path, { stamp: stampOf(item), text });
+      while(textCache.size>12 || [...textCache.values()].reduce((sum,entry)=>sum+entry.text.length,0)>4_000_000)textCache.delete(textCache.keys().next().value);
+    }
     return text;
   };
 
@@ -1403,7 +1409,8 @@ function wire(host, ctx, refresh, ui) {
       console.warn('Document preview failed', err);
       html = errorPage("This file couldn't be read. It may be damaged, password-protected, or not really the format its name says.");
     }
-    if (docPreviewCache.size > 24) docPreviewCache.delete(docPreviewCache.keys().next().value);
+    if(!currentPreview())return null;
+    if (docPreviewCache.size >= 12) docPreviewCache.delete(docPreviewCache.keys().next().value);
     docPreviewCache.set(item.path, { stamp: stampOf(item), html });
     return html;
   };
@@ -1435,7 +1442,8 @@ function wire(host, ctx, refresh, ui) {
     if (i > 80) return;
     const item = byPath.get(img.dataset.thumbPath);
     if (!item) return;
-    loadBlobUrl(item).then(url => {
+    const storage=currentStorage;
+    ui.thumbnails.load(`${storage}:${item.path}:${stampOf(item)}`,()=>fs.readFile(item.path,{encoding:'blob',storage}),img).then(url => {
       if (!url || !img.isConnected) return;
       if (img.getAttribute('src') === url) return;
       img.onload = () => { img.hidden = false; img.closest('.sv-grid-thumb')?.classList.add('has-thumb'); };
@@ -2992,6 +3000,7 @@ imageTools.push(...media);
   filesActions = actions;
 
   return () => {
+    previewAlive=false;
     if (filesActions === actions) filesActions = null;
     clearTimeout(fadeTimer);
     closeDragDesk();

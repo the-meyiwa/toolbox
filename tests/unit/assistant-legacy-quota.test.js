@@ -61,3 +61,5 @@ test('Legacy Assistant distinguishes an authentication outage from an invalid se
   }
   finally { globalThis.fetch=original; delete process.env.SUPABASE_URL; delete process.env.SUPABASE_ANON_KEY; }
 });
+// Exercise the explicit rollback path; the credits path has separate ledger coverage.
+process.env.ASSISTANT_CREDITS_ENABLED='0';

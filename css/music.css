@@ -419,12 +419,6 @@ body.in-tool .music-dock.is-header { bottom: auto; }
 
 /* On phones the same joined player occupies the top bar's available space. */
 @media (max-width: 768px) {
-  body.in-tool #app-header:has(.is-header-player:not([hidden])) { display: flex !important; padding-inline: 8px; gap: 4px; }
-  body.in-tool:has(#app-header .is-header-player:not([hidden])) .viewport-header { display: none; }
-  body.in-tool:has(#app-header .is-header-player:not([hidden])) #main { height: calc(var(--app-height) - var(--header-h)); }
-  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back { display: grid; flex: none; width: 28px; height: 40px; padding: 0; border: 0; background: transparent; color: var(--text); }
-  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back span { display: none; }
-  body.in-tool #app-header:has(.is-header-player:not([hidden])) .header-tool-back svg { width: 18px; }
   #app-header:has(.is-header-player:not([hidden])) .header-search-btn { display: inline-flex; }
   #app-header:has(.is-header-player:not([hidden])) .header-brand-group { display: none; }
   #app-header:has(.is-header-player:not([hidden])) .header-actions { flex: 1; min-width: 0; margin-left: 0; }
@@ -495,7 +489,6 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   body.has-floating-music .nt :is(.nt-list-scroll,.nt-ed-scroll) { scroll-padding-bottom: var(--music-floating-clearance, 68px); }
   body.has-floating-music .nt .nt-list-scroll { padding-bottom: var(--music-floating-clearance, 68px); }
   body.has-floating-music .nt .nt-page { padding-bottom: max(96px,var(--music-floating-clearance, 68px)); }
-  body.has-floating-music .nt[data-layout="1"] .nt-list-bar [data-act="new"] { bottom: calc(var(--music-floating-clearance, 68px) + 12px); }
 }
 @media (prefers-reduced-motion: reduce) { .music-dock-bar.is-header-player .music-dock-controls, .music-dock-bar.is-header-player:not(.has-controls) .music-dock-controls, .music-dock-bar .music-dock-text strong { transition: none; } }
 @media (max-width: 768px) {
@@ -518,3 +511,26 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   .mu-frame { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
   .mu-main { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--space-4); scroll-behavior: auto; }
 }
+@media (max-width:768px) {
+  .music-dock-info { touch-action: pan-x pinch-zoom; }
+  .music-dock-bar[data-sheet-dragging] { will-change: transform, opacity; user-select: none; }
+}
+/* Playback state uses icons, not a flash on touch. Keyboard focus stays visible. */
+:is(.music-dock-btn,.music-full-button,.mu-play-btn,.mu-icon-btn,.mu-card-play,.astc-music-controls button) { -webkit-tap-highlight-color: transparent; }
+:is(.music-dock-btn,.music-full-button,.mu-icon-btn,.astc-music-controls button):active { background: transparent !important; box-shadow: none !important; filter: none; transform: none !important; }
+@media (hover:none) {
+  :is(.music-dock-btn,.music-full-button,.mu-icon-btn,.astc-music-controls button):hover { background: transparent !important; }
+  :is(.mu-play-btn,.mu-card-play):is(:hover,:active) { background:var(--ink); }
+}
+.music-play-glyph { position:relative;display:inline-block;flex:none;width:var(--glyph-size,18px);height:var(--glyph-size,18px);pointer-events:none; }
+.music-play-glyph i { position:absolute;inset:0;display:block;background:currentColor;transition:clip-path 240ms cubic-bezier(.2,.8,.2,1); }
+.music-play-glyph i:first-child { clip-path:polygon(29% 17%,54% 31%,54% 69%,29% 83%); }
+.music-play-glyph i:last-child { clip-path:polygon(54% 31%,83% 50%,83% 50%,54% 69%); }
+.music-play-glyph[data-playing=true] i:first-child { clip-path:polygon(29% 17%,42% 17%,42% 83%,29% 83%); }
+.music-play-glyph[data-playing=true] i:last-child { clip-path:polygon(58% 17%,71% 17%,71% 83%,58% 83%); }
+.music-dock-main { --music-control-fill:var(--text); }
+:is(.music-dock-btn,.music-full-button):active { background:var(--music-control-fill,transparent) !important; }
+.music-full-play .music-play-glyph { --glyph-size:48px !important; }
+.music-dock-favorite svg,.music-library-pill svg { transition:fill 220ms ease,opacity 220ms ease; }
+@media (hover:none) { .music-dock-main:hover { background:var(--music-control-fill) !important; } }
+@media (prefers-reduced-motion:reduce) { .music-play-glyph i { transition:none; } }

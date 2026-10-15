@@ -1,7 +1,9 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 import { setStatus } from '../lib/icons.js';
 
 export default {
+  ...textCapability([['literal','Replace literal text']], (text, _mode, options) => { const find = options.find ?? ''; if (!find) throw Error('Supply nonempty find text.'); return text.split(find).join(options.replacement ?? ''); }, [{key:'find',type:'text',label:'Find (case sensitive literal)'},{key:'replacement',type:'text',label:'Replacement (literal)'}]),
   render(container) {
     container.innerHTML = `
       <div class="tool-section">

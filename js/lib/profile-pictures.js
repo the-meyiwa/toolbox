@@ -199,7 +199,8 @@ export const PROFILE_PICTURES = [
 export function getProfilePictureSrc(id) {
   if (!id || id === 'default') return null;
   const found = PROFILE_PICTURES.find(p => p.id === id);
-  const src = found?.src || `/profile-pictures/${id}`;
+  const src = found?.src;
+  if (!src) return null;
   // Presets are shown at avatar sizes, so they are served as small WebP files (a few KB each)
   // rather than the ~1 MB originals.
   const m = /^\/profile-pictures\/([^/]+)\.(?:jpe?g|png)$/i.exec(src);
@@ -217,16 +218,17 @@ export function warmProfilePictures() {
 
 /**
  * The one rule for which picture a person shows, used everywhere an avatar
- * appears: a chosen preset first, then an account photo (uploaded or from
- * Google), else none. Accepts app users, profile rows (snake_case) and
+ * appears: a chosen preset or an owner-assigned avatar, else the minimal
+ * silhouette. Accepts app users, profile rows (snake_case) and
  * Messages rows (other_*), so every surface resolves the same picture.
  */
 export function avatarSrcOf(p) {
   if (!p) return null;
   if (typeof p === 'string') return getProfilePictureSrc(p);
   const preset = p.profilePicture || p.profile_picture || p.other_profile_picture || p.user_metadata?.profile_picture;
+  if (preset?.startsWith('assigned:')) return p.avatarUrl || p.avatar_url || p.other_avatar_url || p.user_metadata?.avatar_url || null;
   if (preset && preset !== 'default') return getProfilePictureSrc(preset);
-  return p.avatarUrl || p.avatar_url || p.other_avatar_url || p.user_metadata?.avatar_url || p.user_metadata?.picture || null;
+  return null;
 }
 
 export function getUserAvatarHtml(userOrId, size = 32, className = '') {

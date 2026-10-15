@@ -1,3 +1,5 @@
+// Legacy quota compatibility is tested separately from the credits ledger.
+process.env.ASSISTANT_CREDITS_ENABLED = '0';
 import test from 'node:test';import assert from 'node:assert/strict';
 process.env.SUPABASE_URL='https://policy.example.test';process.env.SUPABASE_ANON_KEY='anon';process.env.SUPABASE_SERVICE_ROLE_KEY='service';
 process.env.OPENAI_API_KEY='offline-openai';process.env.OPENROUTER_API_KEY='offline-router';
@@ -41,7 +43,7 @@ test('exhausted providers never receive an upstream request or leak quota/paymen
 });
 test('owner overrides are ignored and automatic paid fallback keeps its request limit',async()=>{
  owner=true;blockedOpenai=false;blockedRouter=false;
- assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('openrouter.ai'));
+ assert.match(await chat('hello',{provider:'openai'}),/Answer/);assert.ok(upstream[0].url.includes('api.openai.com'));
  blockedRouter=true;
  const output=await chat('Debug '+'🎹'.repeat(20000),{provider:'openai'});
  assert.equal(upstream.length,0);assert.match(output,/request_size_limit|provider_allowance_exhausted/);
@@ -50,7 +52,7 @@ test('owner overrides are ignored and automatic paid fallback keeps its request 
 test('verified founder identity and birthday are server-injected and manual models are ignored',async()=>{
  owner=true;missingPolicy=false;blockedRouter=false;
  assert.match(await chat('Explain photosynthesis',{provider:'openai',model:'gpt-4.1-nano'}),/Answer/);
- assert.equal(upstream[0].body.model,'openrouter/free');
+ assert.equal(upstream[0].body.model,'gpt-4.1-mini');
  assert.match(JSON.stringify(upstream[0].body.messages),/26 October 2007/);
  assert.match(upstream[0].body.messages[0].content,/founder and owner of Toolbox/);
  owner=false;assert.match(await chat('Explain photosynthesis',{provider:'openai',model:'gpt-4.1-nano'}),/Answer/);

@@ -3,6 +3,7 @@ import { search } from '../search.js';
 import { actions } from './workspace.js';
 import { ActionError } from './runtime.js';
 import { referenceSchema, readResource, previewResult } from './resources.js';
+import { SPECIALIST_ROUTES } from '../assistant/capability-routes.js';
 
 export function capabilityCatalog({ query = '', scope, limit = 8 } = {}) {
   const visible = TOOLS.filter(tool => !tool.hidden && canUseTool(tool));
@@ -21,6 +22,30 @@ export async function inspectTool(id) {
   const loader = modules[`../../tools/${id}.js`];
   const instance = (loader ? await loader() : await import(`../../tools/${id}.js`)).default;
   return { tool, instance, description: instance?.describe?.() || null };
+}
+// Enrich only explicit headless contracts. UI describe() methods can read a live
+// workspace; discovery must not open it or execute a stateful inspection.
+export async function discoverCapabilities(input = {}) {
+  const catalog = capabilityCatalog(input);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(2, catalog.tools.length) }, async () => {
+    while (cursor < catalog.tools.length) {
+      const result = catalog.tools[cursor++];
+      try {
+        const tool = BY_ID.get(result.id);
+        if (!canUseTool(tool)) continue;
+        const modules = typeof import.meta.glob === 'function' ? import.meta.glob('../../tools/*.js') : {};
+        const loader = modules[`../../tools/${tool.id}.js`];
+        const instance = (loader ? await loader() : await import(`../../tools/${tool.id}.js`)).default;
+        if (!canUseTool(tool)) { result.execution = 'unavailable'; continue; }
+        result.execution = instance?.runHeadless ? 'headless' : 'interface';
+        if (SPECIALIST_ROUTES[tool.id]) result.specialistTools = SPECIALIST_ROUTES[tool.id];
+        if (instance?.runHeadless) result.capabilities = await instance.describe?.();
+      } catch { result.execution = 'inspect-required'; }
+    }
+  }));
+  catalog.message = 'Prefer existing local tools and structured actions to model-generated calculations or transformations. Headless capabilities include the modes/options needed to run immediately. Interface tools only open; they do not execute here.';
+  return catalog;
 }
 const schema = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
 const toolId = { type: 'string', minLength: 1, maxLength: 100 };

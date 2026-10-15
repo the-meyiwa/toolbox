@@ -9,6 +9,8 @@ import { openMenuFromButton } from '../context-menu.js';
 import { showToast } from '../../utils.js';
 import { choosePlaylist } from './playlist-picker.js';
 import { installPressMenu } from '../press-menu.js';
+import { installSheetDismiss } from '../sheet-dismiss.js';
+import { paintPlaybackGlyph, animateTransportGlyph } from './control-motion.js';
 
 const ICON = {
   playlist:'<path d="M4 5h12M4 10h12M4 15h7M17 13v8M13 17h8"/>',
@@ -77,6 +79,7 @@ export function mountMusicDock(service) {
   const reveal = bar.querySelector('.music-dock-reveal');
   const favorite=bar.querySelector('[data-act="favorite"]');
   const playlistButton=bar.querySelector('[data-act="playlist"]');
+  let dismissed = false;
   let favoriteKey='',favoriteRevision=0,favoriteBusy='',playlistBusy=false;
   const paintFavorite=saved=>{favorite.setAttribute('aria-pressed',String(saved));favorite.setAttribute('aria-label',saved?'Remove song from favorites':'Add song to favorites');};
   const updateFavorite=now=>{
@@ -89,9 +92,10 @@ export function mountMusicDock(service) {
     service.isSaved?.(item).then(saved=>{if(revision===favoriteRevision)paintFavorite(saved);}).catch(()=>{});
   };
   const measureClearance = () => {
+    if(bar.hidden || !document.body.classList.contains('has-floating-music'))return;
     const box = bar.getBoundingClientRect();
     document.body.style.setProperty('--music-floating-height', `${Math.ceil(box.height)}px`);
-    document.body.style.setProperty('--music-floating-clearance', `${Math.max(0, Math.ceil(innerHeight - box.top + 8))}px`);
+    document.body.style.setProperty('--music-floating-clearance', `${Math.max(0, Math.ceil(window.innerHeight - box.top + 8))}px`);
   };
   new ResizeObserver(measureClearance).observe(bar);
   // Fetch the small full-player module before a tap, rather than pausing the entrance for it.
@@ -193,7 +197,7 @@ export function mountMusicDock(service) {
   /* ---- where it sits: a corner, where it was dragged, or inside Music ---- */
   let pos = readPos();
   const header = document.getElementById('app-header');
-  const headerMode = () => header && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
+  const headerMode = () => header && (wide() || !document.body.classList.contains('in-tool')) && getToolSettings('music').playerPlacement !== 'floating' && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded');
   function place() {
     const mini = inMusic() ? [...document.querySelectorAll('[data-music-mini-slot]')].reverse().find(el=>el.offsetWidth>0&&el.offsetHeight>0) : null;
     const inHeader = !mini && !!headerMode();
@@ -211,11 +215,12 @@ export function mountMusicDock(service) {
       else parent.appendChild(bar);
     }
     bar.title = inHeader ? 'Song: full player · Right: playback controls' : wide() ? 'Drag to a corner' : 'Now playing';
-    bar.hidden = dock.hidden || (!mini && dock.classList.contains('is-away'));
+    bar.hidden = dismissed || dock.hidden || (!mini && dock.classList.contains('is-away'));
     if (bar.hidden) collapseSeek();
     info.title = 'Open full-screen player';
     info.setAttribute('aria-haspopup', 'dialog');
     document.body.classList.toggle('has-floating-music', !mini && !inHeader && !bar.hidden && !dock.classList.contains('is-slotted') && !dock.classList.contains('is-expanded'));
+    measureClearance();
   }
   const bounds = () => {
     const w = dock.offsetWidth || 360, h = dock.offsetHeight || 80, m = 8;
@@ -439,18 +444,19 @@ export function mountMusicDock(service) {
     shadeTitle();
   };
   const paint = (now) => {
+    if (now.playing && (!last?.playing || last?.item?.id !== now.item?.id)) dismissed = false;
     if (last?.item?.id !== now.item?.id || last?.item?.title !== now.item?.title || last?.provider !== now.provider) { collapseSeek(); setControls(!bar.classList.contains('is-header-player')); ++seekRevision; }
     if (scrubbing && now.duration) now = { ...now, position: Number(seek.value) * 1000 };
     last = now;
     const has = !!now.provider && (!!now.item || now.provider === 'youtube');
-    dock.hidden = !has;
-    bar.hidden = !has;
-    document.body.classList.toggle('has-music-dock', has);
+    dock.hidden = !has || dismissed;
+    bar.hidden = !has || dismissed;
+    document.body.classList.toggle('has-music-dock', has && !dismissed);
     video.hidden = now.provider !== 'youtube';
     dock.dataset.provider = now.provider || '';
     paintVideo();
     watch();
-    if (!has) { dock.classList.remove('is-expanded'); document.body.classList.remove('has-floating-music'); clearTimeout(controlsTimer); clearInterval(shadeTimer); shadeTimer = 0; return; }
+    if (!has || dismissed) { dock.classList.remove('is-expanded'); document.body.classList.remove('has-floating-music'); clearTimeout(controlsTimer); clearInterval(shadeTimer); shadeTimer = 0; return; }
     applyPos();
     const item = now.item || {};
     void paintArtwork(item.artwork || '');
@@ -459,7 +465,7 @@ export function mountMusicDock(service) {
     bar.querySelector('[data-sub]').textContent = [item.artist, now.preview || item.preview ? 'Preview' : now.label, now.device ? `on ${now.device}` : ''].filter(Boolean).join(' · ');
     if (bar.querySelector('[data-art]').dataset.url !== (item.artwork || '')) { bar.querySelector('[data-art]').dataset.url = item.artwork || ''; bar.querySelector('[data-art]').innerHTML = item.artwork ? `<img src="${esc(item.artwork)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''; }
     const main = bar.querySelector('[data-act="toggle"]');
-    main.innerHTML = icon(now.playing ? 'pause' : 'play');
+    paintPlaybackGlyph(main, now.playing);
     main.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
     const pct = now.duration ? Math.min(100, (now.position / now.duration) * 100) : 0;
     seek.max = String((now.duration || 0) / 1000);
@@ -483,6 +489,16 @@ export function mountMusicDock(service) {
     paint(now);
     if (now.playing && !ticker) ticker = setInterval(tick, 1000);
   });
+  // A bottom-aligned compact player has little travel left below the title.
+  installSheetDismiss(bar, { handles: '.music-dock-info', allowHandleLink: true, threshold: 24,
+    exitDistance: gesture => gesture.dy + 70,
+    enabled: () => !bar.hidden && !scrubbing && !document.querySelector('.music-full-player'),
+    dismiss: async () => {
+      try { await service.control('pause'); dismissed = true; paint(service.now()); applyPos(); return true; }
+      catch (error) { showToast(error.message, 'error'); return false; }
+    },
+  });
+  window.addEventListener('hashchange', () => { if (dismissed && inMusic()) { dismissed = false; paint(service.now()); } });
 
   const openPlaybackMenu = anchor => {
     setControls(true);
@@ -510,6 +526,7 @@ export function mountMusicDock(service) {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act;
+    if (act === 'next' || act === 'previous') animateTransportGlyph(btn, act === 'next' ? 1 : -1);
     try {
       if(act==='playlist'){
         if(playlistButton.disabled||!last?.item)return;

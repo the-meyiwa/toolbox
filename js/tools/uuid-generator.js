@@ -1,3 +1,4 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 
 function generateUUID() {
@@ -12,6 +13,7 @@ function generateUUID() {
 }
 
 export default {
+  ...textCapability([['v4','Generate UUID v4']], () => crypto.randomUUID()),
   render(container) {
     container.innerHTML = `
       <div class="tool-controls">

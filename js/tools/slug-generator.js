@@ -1,6 +1,9 @@
+import { textCapability } from '../lib/kit/text-capability.js';
+export const slugify = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/[\s_]+/g, '-').replace(/[^a-z0-9-]+/g, '').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '');
 import { copyText } from '../utils.js';
 
 export default {
+  ...textCapability([['slug','URL slug']], text => slugify(text)),
   render(container) {
     container.innerHTML = `
       <div class="tool-section">
@@ -21,15 +24,7 @@ export default {
 
     function generateSlug() {
       const text = input.value;
-      const slug = text
-        .normalize('NFD')          // split accented letters into letter + accent
-        .replace(/\p{M}/gu, '')    // drop the accent, so "café" becomes "cafe"
-        .toLowerCase()
-        .trim()
-        .replace(/[\s_]+/g, '-')   // spaces and underscores become hyphens
-        .replace(/[^a-z0-9-]+/g, '') // anything else is not URL-safe
-        .replace(/-{2,}/g, '-')    // collapse runs of hyphens
-        .replace(/^-+|-+$/g, '');  // and trim them off both ends
+      const slug = slugify(text);
       
       result.textContent = slug;
       result.style.color = slug ? 'var(--black)' : 'var(--g500)';

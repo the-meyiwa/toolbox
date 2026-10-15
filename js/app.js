@@ -1465,6 +1465,7 @@ initTheme();
 installMotion();
 
 installSettingsUI();
+import('./lib/policy-notice.js').then(m => m.installPolicyNotice()).catch(() => {});
 initSupporterProfile();
 installHeaderMenu();
 initMessageNotifications();

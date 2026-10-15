@@ -3,14 +3,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <script>
-    // iOS Safari zooms the whole page when a field under 16px is focused and
-    // leaves it zoomed. maximum-scale stops that auto-zoom; iOS still allows
-    // pinch zoom, so this is only applied there (Android would lose pinch zoom).
-    if (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
-      document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover');
-    }
-  </script>
   <meta name="theme-color" content="#f7f7f6" id="meta-theme-color">
   <meta name="color-scheme" content="light dark">
   <meta name="mobile-web-app-capable" content="yes">
@@ -21,7 +13,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <meta name="format-detection" content="telephone=no">
   <title>Toolbox — Practical Tools for Everyday Problems</title>
-  <meta name="description" content="Toolbox: 170+ pro-grade tools and an AI assistant that uses all of them, in one fast, private web app. PDFs, media, code, finance, law, science, maps, mail and automations. Created by Meyiwa-Meyigbene Nifemi Edun.">
+  <meta name="description" content="Toolbox brings browser tools, Files, Notebook, Music and connected services together with an AI assistant. Work locally or with your account. Created by Meyiwa-Meyigbene Nifemi Edun.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=JetBrains+Mono:wght@400;500&family=Pixelify+Sans:wght@500&family=VT323&family=Amiri:wght@400;700&display=swap" rel="stylesheet">
@@ -103,7 +95,7 @@
           <div id="home-birthday-banner" class="home-birthday-banner" hidden role="status">
             <span>It's madselkie's birthday</span><a class="btn btn-secondary btn-sm" href="#donate">Send a gift</a>
           </div>
-          <p class="lp-kicker">Everything runs in your browser</p>
+          <p class="lp-kicker">Your tools, connected</p>
           <h1 class="lp-title" id="lp-title">What do you need to do?</h1>
           <p class="lp-sub">Describe the job, not the tool.</p>
 
@@ -144,7 +136,7 @@
           <div class="tools-head">
             <div>
               <h1 class="page-title">Tools <span class="tools-count" id="tools-count"></span></h1>
-              <p class="page-desc">Everything runs in your browser. Browse by category, or search from the top corner.</p>
+              <p class="page-desc">Browser tools and connected services, together. Browse by category, or search from the top corner.</p>
             </div>
           </div>
           <nav class="category-chip-bar" id="category-chip-bar" aria-label="Categories"></nav>
@@ -200,7 +192,7 @@
             <div class="ab-hero-copy">
               <p class="ab-kicker"><span class="ab-dot"></span> The Toolbox story</p>
               <h1 id="about-title" class="ab-mega" data-split>Every tool.<br>One quiet place.</h1>
-              <p class="ab-hero-lead">Built by one person, to one standard: <strong data-count-to="176" id="about-tool-count">0</strong> pro-grade tools and an Assistant that can use all of them.</p>
+              <p class="ab-hero-lead">Built by one person, to one standard: <strong data-count-to="176" id="about-tool-count">0</strong> tools, with an Assistant that connects supported tools and your authorised services.</p>
               <div class="ab-hero-actions">
                 <a class="btn btn-primary btn-lg ab-magnet" href="#tools">Explore Toolbox
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -279,7 +271,7 @@
           <div class="ab-stat"><strong class="ab-odo" data-odo="176" id="about-odo-tools">176</strong><span>tools</span></div>
           <div class="ab-stat"><strong class="ab-odo" data-odo="12" id="about-cat-count">12</strong><span>categories</span></div>
           <div class="ab-stat"><strong class="ab-odo" data-odo="500">500</strong><span>kinds of thing Mind knows</span></div>
-          <div class="ab-stat"><strong class="ab-odo" data-odo="0">0</strong><span>uploads to process a file</span></div>
+          <div class="ab-stat"><strong>Offline + Online</strong><span>choose where your files live</span></div>
         </section>
         <!-- 3b. What's new: the latest of Toolbox, on glass -->
 <section class="ab-new" data-ab="new" aria-labelledby="about-new-title">
@@ -398,11 +390,11 @@
           </div>
           <div class="ab-cards">
             <article class="ab-card" style="--c:0">
-              <div class="ab-card-copy"><span class="ab-card-kicker">Assistant</span><h3>An agent that uses every tool.</h3><p>Ask in plain words. It reads your PDFs, Word files and email, runs the calculators, builds websites with a live preview, files what it learns about you in Mind, and shows its results as cards you can act on.</p></div>
+              <div class="ab-card-copy"><span class="ab-card-kicker">Assistant</span><h3>Tools that work together.</h3><p>Ask in plain words. With your permissions, the Assistant works with files and connected services, runs supported tools, builds previews and returns results you can use. AI requests and online tasks use server services.</p></div>
               <div class="ab-card-art ab-chat" aria-hidden="true"><span class="ab-q">Summarise the lease and remind me a week before renewal</span><span class="ab-typing"><b></b><b></b><b></b></span><span class="ab-a"><strong>Lease, 3 pages:</strong> ₦2.4M a year, renews 1 March, 3 months’ notice. <em>Reminder set for 22 February.</em></span></div>
             </article>
             <article class="ab-card" style="--c:1">
-              <div class="ab-card-copy"><span class="ab-card-kicker">Private</span><h3>Your files stay on your device.</h3><p>PDF, image, audio and video work runs in the browser. Nothing is uploaded to process it, and what you open here stays yours.</p></div>
+              <div class="ab-card-copy"><span class="ab-card-kicker">Your content</span><h3>Local when you choose. Connected when you need.</h3><p>Many PDF, image, audio and video utilities work in your browser. Online Files sync to your account; AI tasks and supported processing can use cloud services. Books Library shares only the chapters you publish. Your content remains yours.</p></div>
               <div class="ab-card-art ab-lock" aria-hidden="true"><svg viewBox="0 0 120 120"><path class="ab-shackle" d="M38 54V40a22 22 0 0 1 44 0v14"/><rect x="28" y="54" width="64" height="48" rx="12"/><circle cx="60" cy="76" r="6"/><path d="M60 82v8"/></svg><span class="ab-lock-file f1">contract.pdf</span><span class="ab-lock-file f2">scan.jpg</span><span class="ab-lock-file f3">voice.m4a</span></div>
             </article>
             <article class="ab-card" style="--c:2">

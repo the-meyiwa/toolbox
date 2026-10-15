@@ -97,14 +97,20 @@ function enhanceGroup(group) {
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; measure(); }); };
   const withoutMotionClasses=value=>String(value||'').split(/\s+/).filter(name=>name&&!name.startsWith('mo-')).sort().join(' ');
-  new MutationObserver(records=>{
+  const changes = new MutationObserver(records=>{
     // Our own mo-ready/mo-active classes must not trigger another measurement.
     if(records.some(record=>record.type!=='attributes'||record.attributeName!=='class'||withoutMotionClasses(record.oldValue)!==withoutMotionClasses(record.target.getAttribute('class'))))schedule();
-  }).observe(group, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-selected', 'aria-pressed', 'hidden'], childList: true });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(group);
+  });
+  changes.observe(group, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'aria-checked', 'aria-selected', 'aria-pressed', 'hidden'], childList: true });
+  const sizing = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+  sizing?.observe(group);
   // Clicks settle before the component updates its state, so measure after.
   group.addEventListener('click', schedule);
-  requestAnimationFrame(() => measure(true));
+  const initial = requestAnimationFrame(() => measure(true));
+  ownElementResource(group, () => {
+    changes.disconnect(); sizing?.disconnect(); cancelAnimationFrame(frame); cancelAnimationFrame(initial); indicatorAnimation?.cancel();
+    group.removeEventListener('click', schedule); enhanced.delete(group); ind.remove(); group.classList.remove('mo-ready');
+  });
 }
 
 /* ---------- sliders ---------- */
@@ -172,3 +178,4 @@ export function installMotion(root = document.body) {
     });
   }).observe(root, { childList: true, subtree: true });
 }
+import { ownElementResource } from './element-lifetime.js';

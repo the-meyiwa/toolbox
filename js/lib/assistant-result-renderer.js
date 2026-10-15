@@ -1569,7 +1569,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
     card.appendChild(controls);
 
     // Subscribe to live audio updates for this card
-    AssistantAudioManager.subscribe((event, inst) => {
+    const unsubscribeAudio = AssistantAudioManager.subscribe((event, inst) => {
       if (!inst || inst.id !== audioId) return;
       if (iconPlay && iconPause) {
         iconPlay.style.display = inst.isPlaying ? 'none' : 'block';
@@ -1583,6 +1583,7 @@ export class AudioPlayerResultRenderer extends ResultRenderer {
       if (durTimeEl && inst.duration) durTimeEl.textContent = formatTime(inst.duration);
       if (volInput && typeof inst.volume === 'number') volInput.value = String(inst.volume);
     });
+    ownElementResource(card, unsubscribeAudio);
 
     const currentInst = audioId ? AssistantAudioManager.instances.get(audioId) : null;
     // Not playing (or not loaded yet): the button offers Play.
@@ -4792,3 +4793,4 @@ export async function cleanupToolResult(result, container) {
     console.error('Failed to cleanup result:', err);
   }
 }
+import { ownElementResource } from './element-lifetime.js';

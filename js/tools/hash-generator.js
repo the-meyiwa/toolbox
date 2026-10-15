@@ -1,3 +1,4 @@
+import { textCapability } from '../lib/kit/text-capability.js';
 import { copyText } from '../utils.js';
 
 const ALGORITHMS = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'];
@@ -11,6 +12,7 @@ async function computeHash(algorithm, text) {
 }
 
 export default {
+  ...textCapability(ALGORITHMS.map(id => [id,id]), (text, mode) => computeHash(mode, text)),
   render(container) {
     container.innerHTML = `
       <div class="tool-section">

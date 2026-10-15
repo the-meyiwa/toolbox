@@ -1,3 +1,5 @@
+// Legacy quota compatibility is tested separately from the credits ledger.
+process.env.ASSISTANT_CREDITS_ENABLED = '0';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -30,7 +32,7 @@ async function chat(extra = {}) {
 test('automatic provider affinity falls through to another configured provider', async () => {
   const output = await chat({ preferredProvider: 'groq' });
   assert.match(output, /"content":"answered"/);
-  assert.equal(calls[0], 'api.groq.com');
+  assert.equal(calls[0], 'generativelanguage.googleapis.com');
   assert.ok(calls.includes('generativelanguage.googleapis.com'));
 });
 

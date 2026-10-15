@@ -1,3 +1,5 @@
+// Legacy quota compatibility is tested separately from the credits ledger.
+process.env.ASSISTANT_CREDITS_ENABLED = '0';
 import { beforeEach } from 'node:test';
 import { clearProviderPolicyForTests } from '../../server-assistant-policy.js';
 beforeEach(clearProviderPolicyForTests);
@@ -43,7 +45,7 @@ test('Gateway quick: no tools, a capped reply, the quick models, no deep reasoni
   const body = sent[0];
   assert.equal(body.tools, undefined, 'tools are stripped from a quick request');
   assert.ok(body.max_tokens > 0 && body.max_tokens <= 2000, `reply capped (${body.max_tokens})`);
-  assert.equal(body.model, 'gemini-flash-lite-latest', 'the quick model leads');
+  assert.equal(body.model, 'gemini-3.8-flash', 'the quick model leads');
   assert.notEqual(body.reasoning_effort, 'high');
 });
 
@@ -75,8 +77,8 @@ test('Gateway quick: a question about a picture stays quick, on a model that can
   const out = await chat({ mode: 'quick', messages: [{ role: 'user', content: [{ type: 'text', text: 'what is in this picture?' }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${big}` } }] }], tools: TOOL });
   const body = sent.at(-1);
   assert.equal(body.tools, undefined, 'no tools: a quick answer');
-  assert.equal(body.model, 'gemini-flash-lite-latest', 'the quick vision model leads');
-  assert.equal(body.reasoning_effort, 'none', 'no thinking for a quick look');
+  assert.equal(body.model, 'gemini-3.8-flash', 'the quick vision model leads');
+  assert.equal(body.reasoning_effort, 'low', 'no thinking for a quick look');
   assert.ok(out.ok !== false);
 });
 
@@ -85,5 +87,5 @@ test('Gateway quick: normal modes are unchanged', async () => {
   await chat({ mode: 'auto', messages: [user('Explain VAT briefly')], tools: TOOL });
   assert.ok(sent[0].tools, 'auto keeps its tools');
   assert.equal(sent[0].max_tokens, undefined);
-  assert.equal(sent[0].model, 'gemini-flash-latest');
+  assert.equal(sent[0].model, 'gemini-3.8-flash');
 });

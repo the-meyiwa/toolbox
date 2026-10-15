@@ -84,6 +84,7 @@ class AssistantAudioService {
           volume: 1
         };
     audio.crossOrigin = 'anonymous';
+    audio.preload = 'none';
     audio.volume = 1.0;
     audio.loop = !!loop;
 
@@ -143,6 +144,7 @@ class AssistantAudioService {
 
     this.instances.set(audioId, instanceData);
     this.currentActiveId = audioId;
+    this.trimInactive();
 
     try {
       await audio.play();
@@ -203,6 +205,7 @@ class AssistantAudioService {
           readyState: 0
         };
 
+    audio.preload = 'none';
     const instance = {
       id: data.audioId,
       audio,
@@ -272,7 +275,8 @@ class AssistantAudioService {
     });
 
     this.instances.set(instance.id, instance);
-    this.currentActiveId = instance.id;
+    if (!this.getInstance()?.isPlaying) this.currentActiveId = instance.id;
+    this.trimInactive();
     return instance;
   }
 
@@ -350,9 +354,13 @@ class AssistantAudioService {
       inst.isPlaying = false;
       inst.currentTime = 0;
     });
-    // Keep the 24 most recent; a card whose player was released restores it from its saved URL.
-    const ids = [...this.instances.keys()];
-    for (const id of ids.slice(0, Math.max(0, ids.length - 24))) {
+    this.trimInactive();
+  }
+
+  trimInactive() {
+    // Historical cards restore on demand. Never evict the active/playing sample.
+    const ids = [...this.instances.keys()].filter(id => id !== this.currentActiveId && !this.instances.get(id).isPlaying);
+    for (const id of ids.slice(0, Math.max(0, this.instances.size - 4))) {
       const inst = this.instances.get(id);
       try { inst.audio.src = ''; inst.audio.load(); } catch { /* ignore */ }
       this.instances.delete(id);

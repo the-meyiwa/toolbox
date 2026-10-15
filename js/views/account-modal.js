@@ -298,7 +298,7 @@ function renderAuthCard(user, authMode, recoveryContext, pendingConfirmationEmai
               ${typeof getUserAvatarHtml === 'function' ? getUserAvatarHtml(user, 48) : ''}
               <div>
                 <div style="font-size:0.84rem; font-weight:700; color:var(--black);">
-                  ${escapeHtml((Array.isArray(PROFILE_PICTURES) ? PROFILE_PICTURES.find(p => p.id === (user.profilePicture || user.user_metadata?.profile_picture || 'default'))?.name : null) || 'Minimal Silhouette')}
+                  ${escapeHtml((Array.isArray(PROFILE_PICTURES) ? PROFILE_PICTURES.find(p => p.id === (user.profilePicture || user.user_metadata?.profile_picture || 'default'))?.name : null) || ((user.profilePicture || '').startsWith('assigned:') ? 'Assigned avatar' : 'Minimal Silhouette'))}
                 </div>
                 <div style="font-size:0.72rem; color:var(--g600); margin-top:2px;">
                   Synced across all tools and collaborative Spaces
@@ -540,12 +540,12 @@ function renderModalContent() {
           
           <div style="display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="color:var(--g700);">Daily Messages</span>
-              <span id="account-assistant-quota" style="font-weight:700; font-family:monospace;">${quota.isUnlimited ? 'Unlimited' : `${quota.messagesUsed} / ${quota.messagesLimit} (${quota.messagesRemaining} remaining)`}</span>
+              <span style="color:var(--g700);">Assistant credits</span>
+              <span id="account-assistant-quota" style="font-weight:700; font-family:monospace;">${quota.source==='local-estimate'?'Checking…':quota.isUnlimited?'Owner access':`${Math.floor(quota.creditsRemaining??0).toLocaleString()} remaining`}</span>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="color:var(--g700);">Burst Rate Limit</span>
-              <span style="font-weight:700; font-family:monospace;">${quota.burstLimit} msgs / min</span>
+              <span style="color:var(--g700);">Monthly refill</span>
+              <span style="font-weight:700; font-family:monospace;">60,000 credits · 1st (UTC)</span>
             </div>
           </div>
         </div>
@@ -559,8 +559,8 @@ function renderModalContent() {
     const current = QuotaManager.getQuotaSummary();
     const label = modalEl?.querySelector('#account-assistant-quota');
     if (label) label.textContent = current.isUnlimited
-      ? 'Unlimited'
-      : `${current.messagesUsed} / ${current.messagesLimit} (${current.messagesRemaining} remaining)`;
+      ? 'Owner access · shared budget applies'
+      : current.kind==='credits'?`${Math.floor(current.creditsRemaining??0).toLocaleString()} remaining`:'Updating allowance…';
   }).catch(() => {});
 
   // Attach handlers

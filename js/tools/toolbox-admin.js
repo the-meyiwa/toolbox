@@ -24,6 +24,8 @@ import { showToast } from '../utils.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { usesAutomaticAssistant } from '../lib/account-policy.js';
 import { tbConfirm } from '../lib/dialog.js';
+import { canManageAvatars } from '../lib/curated-avatars.js';
+import { mountAvatarManager } from '../lib/avatar-manager.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 // No motion where the person asked for less, or where the page cannot animate at all.
@@ -156,6 +158,7 @@ export default {
   },
 
   destroy() {
+    this.avatarCleanup?.(); this.avatarCleanup = null;
     window.removeEventListener('resize', this.onResize);
     clearTimeout(this.searchTimer);
     this.dead = true;
@@ -183,6 +186,7 @@ export default {
 
   /** Switches section: the old one lifts away, the new one settles in from the side it lies on. */
   async show(tab, { first = false } = {}) {
+    this.avatarCleanup?.(); this.avatarCleanup = null;
     const mountId = this.mountId, showId = this.showId = (this.showId || 0) + 1;
     const from = TABS.findIndex(t => t[0] === this.tab), to = TABS.findIndex(t => t[0] === tab);
     this.tab = tab;
@@ -335,6 +339,7 @@ export default {
         <span>Joined ${esc(fmtDate(u.created_at))}</span>
         <span class="adm-muted">Seen ${esc(ago(u.last_sign_in_at))}</span>
         ${given.length ? `<span class="adm-given">${given.map(([c, v]) => esc(money(v, c))).join(' · ')}</span>` : ''}
+        ${canManageAvatars() ? '<button type="button" class="adm-btn" data-act="avatars">Manage avatars</button>' : ''}
       </div>
     </li>`;
   },
@@ -532,6 +537,10 @@ export default {
     const tab = e.target.closest('.adm-tab');
     if (tab && tab.dataset.tab !== this.tab) { this.show(tab.dataset.tab); return; }
     const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'avatars' && canManageAvatars()) {
+      const row = e.target.closest('.adm-person'), user = this.users.rows.find(user => user.id === row?.dataset.user);
+      if (user) { this.avatarCleanup?.(); this.avatarCleanup = mountAvatarManager(row, user); }
+    }
     if (act === 'reload') { refreshAdminAccess(); this.show(this.tab, { first: true }); }
     if (act === 'more') this.loadUsers();
     if (act === 'untrust') this.untrust(e.target.closest('[data-user]'));

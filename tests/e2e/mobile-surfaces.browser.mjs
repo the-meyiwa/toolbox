@@ -42,6 +42,13 @@ try {
   if(width===390){await click('.nt-item');await call('Page.captureScreenshot',{format:'png'}).then(s=>fs.writeFile('.chrome/mobile-surfaces/notebook-floating-390.png',Buffer.from(s.data,'base64')));}
   await evaluate('(async()=>{const {openSettings}=await import("/js/lib/settings-ui.js");openSettings("appearance");})()');await wait('document.querySelector("#settings-modal").classList.contains("is-open")');await pause(500);
   await touchDrag('.stg-head-copy',180);assert.equal(await evaluate('document.querySelector("#settings-modal").classList.contains("is-open")'),false);
+  await click('.music-dock-main');await wait('window.fixtureMusic.playing');
+  const occupied=await evaluate('getComputedStyle(document.body).getPropertyValue("--mobile-floating-offset").trim()');assert.notEqual(occupied,'0px');
+  await touchDrag('.music-dock-info',20,true);assert.equal(await evaluate('document.querySelector(".music-dock").hidden'),false);
+  await touchDrag('.music-dock-info',28);await wait('document.querySelector(".music-dock").hidden');
+  assert.equal(await evaluate('window.fixtureMusic.playing'),false);assert.ok(await evaluate('window.fixtureMusicCalls.includes("pause")'));
+  assert.equal(await evaluate('document.body.classList.contains("has-floating-music")'),false);
+  assert.equal(await evaluate('getComputedStyle(document.body).getPropertyValue("--mobile-floating-offset").trim()'),'0px');
   console.log('PASS '+width+'px: full workspace, no counts, cancelled and committed swipes, seek safety, universal player, focus and settings dismissal');
  }
 

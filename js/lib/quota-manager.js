@@ -49,7 +49,7 @@ export const QuotaManager = {
         const res = await fetch('/api/assistant/v2/quota', { headers: await authHeader(), cache: 'no-store' });
         if (!res.ok) return null;
         const data = await res.json();
-        if (userId() !== id || typeof data.messagesUsed !== 'number') return null;
+        if (userId() !== id || !(data.kind==='credits' && typeof data.creditsUsed==='number') && typeof data.messagesUsed !== 'number') return null;
         serverQuota.set(id, { at: Date.now(), day: today(), data });
         try { window.dispatchEvent(new CustomEvent('toolbox:quotachange', { detail: data })); } catch {}
         return data;
@@ -60,10 +60,11 @@ export const QuotaManager = {
     return job;
   },
   resetQuotas() {
-    throw new Error('Assistant message limits are managed by the server and cannot be reset in this browser.');
+    throw new Error('Assistant allowances are managed by the server and cannot be reset in this browser.');
   },
   canSendMessage() {
     const quota = currentServerQuota();
+    if(quota?.kind==='credits')return quota.isUnlimited||quota.creditsRemaining>0?{allowed:true,remaining:quota.creditsRemaining,isUnlimited:quota.isUnlimited}:{allowed:false,reason:'Your Assistant credits are used up. They refill next month.'};
     if (!quota || quota.isUnlimited) return { allowed: true, remaining: quota?.isUnlimited ? Infinity : undefined, isUnlimited: Boolean(quota?.isUnlimited) };
     if (quota.messagesRemaining <= 0) return { allowed: false, reason: 'Daily Assistant message limit reached. It resets at midnight UTC.' };
     return { allowed: true, remaining: quota.messagesRemaining };
@@ -98,6 +99,7 @@ export const QuotaManager = {
     const server = currentServerQuota();
     const unlimited = server?.isUnlimited === true;
     return {
+      kind:server?.kind||'credits',creditsUsed:server?.creditsUsed??0,creditsLimit:server?.creditsLimit??60000,creditsRemaining:server?.creditsRemaining,creditsReserved:server?.creditsReserved??0,resetsAt:server?.resetsAt,
       isUnlimited: unlimited,
       messagesUsed: server?.messagesUsed ?? state.messageCount,
       messagesLimit: unlimited ? 'Unlimited' : LIMITS.DAILY_MESSAGES,

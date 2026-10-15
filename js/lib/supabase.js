@@ -327,7 +327,7 @@ export async function syncProfileFromCloud({ force = false } = {}) {
     if (cloudPreset !== localPreset && (cloudPreset !== 'default' || row.avatar_url || localPreset !== 'default')) patch.profilePicture = cloudPreset;
     // A cloud row with no picture at all must not wipe an account photo (Google) kept locally.
     if (row.avatar_url && row.avatar_url !== localUrl) patch.avatarUrl = row.avatar_url;
-    else if (!row.avatar_url && cloudPreset === 'default' && localPreset !== 'default') patch.avatarUrl = '';
+    else if (!row.avatar_url && cloudPreset === 'default' && localUrl) patch.avatarUrl = '';
     if (row.display_name && row.display_name !== u.displayName) patch.displayName = row.display_name;
     return Object.keys(patch).length ? updateUserProfile(patch, { remote: false }) : u;
   } catch {
