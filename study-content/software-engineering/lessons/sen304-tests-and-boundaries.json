@@ -1,0 +1,118 @@
+{
+  "id": "sen304-tests-and-boundaries",
+  "courseId": "sen304",
+  "moduleId": "sen304-foundations",
+  "title": "Verification, validation and boundary tests",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "sen304-o1",
+    "sen304-o2",
+    "sen304-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Verification asks whether a work product satisfies its specification. Validation asks whether the system meets the intended need in its context. A program can implement the wrong requirement perfectly. Testing supplies evidence by comparing observed behaviour with an oracle: the rule that determines an expected result. An oracle must come from the requirement or an independently justified model, not simply repeat the implementation. Reviews and static analysis add evidence without running the program, while execution tests reveal behaviour for selected inputs."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Partition an input domain into classes expected to behave similarly, then inspect the boundaries between classes. Suppose a concession applies to ages 18 through 25 inclusive. The values 17,18,25,26 exercise both acceptance boundaries; a typical middle value checks an ordinary valid case. Include invalid representation, such as a missing value, as a separate requirement rather than letting language coercion decide. A branch-coverage number shows which branches ran, not whether assertions checked the right results. A test that merely asserts no exception can miss a wrong calculation."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Quality assurance includes the development process: reviews, clear acceptance criteria, versioned tests and investigation of defects. Product assurance evaluates the artefact itself. A failed regression test after a change should prompt diagnosis, not deletion of the assertion. Keep unit tests focused on a contract and add integration tests for boundaries between components, including failure responses. When reporting test evidence, distinguish passed, failed, skipped and unrun cases. Risk-based selection directs attention to failures with serious consequences without implying that low-risk areas need no checking."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "The faulty condition age > 18 && age < 25 rejects both legal boundary ages. Tests for 20 and 23 pass and hide the bug; tests for 18 and 25 expose it. The expected values are determined by the inclusive requirement.",
+      "code": "const eligible = age => Number.isInteger(age) && age >= 18 && age <= 25;\nfor (const [age, expected] of [[17,false],[18,true],[25,true],[26,false]]) {\n  if (eligible(age) !== expected) throw Error(`Mismatch at ${age}`);\n}\nconsole.log(\"Boundary assertions passed\");"
+    }
+  ],
+  "misconceptions": [
+    "100% branch coverage does not prove correctness. Validation is not just a later spelling of verification."
+  ],
+  "activities": [
+    {
+      "id": "sen304-tests-and-boundaries-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "const eligible = age => Number.isInteger(age) && age >= 18 && age <= 25;\nfor (const [age, expected] of [[17,false],[18,true],[25,true],[26,false]]) {\n  if (eligible(age) !== expected) throw Error(`Mismatch at ${age}`);\n}\nconsole.log(\"Boundary assertions passed\");"
+    },
+    {
+      "id": "sen304-tests-and-boundaries-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Repair the concession predicate and write assertions for missing values, non-integers, both boundaries and adjacent invalid values. Explain which checks are unit tests and which require a UI or API.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "sen304-tests-and-boundaries-check",
+      "type": "mcq",
+      "prompt": "For an inclusive valid range 18–25, which group is strongest for boundary testing?",
+      "choices": [
+        "20,21,22",
+        "17,18,25,26",
+        "0,100,1000"
+      ],
+      "answer": 1,
+      "feedback": "The values fall immediately outside and on each boundary, where comparison errors commonly occur.",
+      "objectiveIds": [
+        "sen304-o1"
+      ]
+    },
+    {
+      "id": "sen304-tests-and-boundaries-transfer",
+      "type": "exact",
+      "prompt": "In the worked inclusive-age rule, should age 18 be accepted? Answer yes or no.",
+      "accepted": [
+        "yes"
+      ],
+      "feedback": "18 is on the valid boundary. A strict greater-than comparison incorrectly excludes it.",
+      "objectiveIds": [
+        "sen304-o1"
+      ]
+    },
+    {
+      "id": "sen304-tests-and-boundaries-reason",
+      "type": "reasoning",
+      "prompt": "Repair the concession predicate and write assertions for missing values, non-integers, both boundaries and adjacent invalid values. Explain which checks are unit tests and which require a UI or API.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "sen304-o1",
+        "sen304-o2",
+        "sen304-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "sen306",
+    "sen401"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: SEN304 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

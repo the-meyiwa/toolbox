@@ -169,9 +169,9 @@ export const TOOL_GROUPS = {
     match: /\b((build|create|make|custom|own|mini|reuse|reusable|interactive|chat)[ -]+(\w+\s+){0,4}tools?|calculator|transformer|template|run (it|that|the tool)|this chat)\b/i,
   },
   study: {
-    label: 'Study: make a multiple-choice quiz in Study and read the open study session',
-    tools: ['study_create_quiz', 'study_session_info'],
-    match: /\b(quiz(z?es)?|test me|study(ing)?|revis(e|ion)|exams?|flash ?cards?|practice questions?|mcq|multiple[- ]choice|examine me)\b/i,
+    label: 'Private Study: quizzes, current learning context, Software Engineering curriculum search and lessons',
+    tools: ['study_create_quiz', 'study_session_info', 'study_curriculum_search', 'study_open_lesson'],
+    match: /\b(quiz(z?es)?|test me|study(ing)?|revis(e|ion)|exams?|flash ?cards?|practice questions?|mcq|multiple[- ]choice|examine me|curriculum|lessons?|software engineering|200l|300l|400l)\b/i,
     private: 'study',
   },
   modelling: {

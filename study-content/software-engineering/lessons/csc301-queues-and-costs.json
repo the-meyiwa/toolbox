@@ -1,0 +1,120 @@
+{
+  "id": "csc301-queues-and-costs",
+  "courseId": "csc301",
+  "moduleId": "csc301-foundations",
+  "title": "Choosing a queue and reasoning about cost",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "csc301-o1",
+    "csc301-o3",
+    "csc301-o4",
+    "csc301-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A data structure organises values so particular operations can be performed predictably. Start with the operation mix: how often do you search, insert, remove and traverse, and what ordering must be preserved? A queue removes items in first-in, first-out order. A stack removes the most recently added item. The same collection of values can therefore produce different behaviour depending on the abstraction. Distinguish the logical contract from an implementation such as an array, linked nodes or a circular buffer."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Consider implementing a queue with an array. Removing the first item by shifting every remaining element takes work proportional to the current length. Keeping an index for the next item avoids that repeated movement, although old storage eventually needs reclamation. A circular buffer reuses a bounded array by wrapping indices modulo its capacity, but must distinguish full and empty states. A linked queue offers constant-time end updates with suitable head and tail references, at the cost of per-node memory and pointer management. There is no universally best choice independent of constraints."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Big-O describes how a cost grows as input size increases under a stated model. It is not an elapsed-time measurement and does not remove constant factors or memory concerns. A breadth-first traversal uses a queue because processing the frontier in arrival order preserves levels in an unweighted graph. Using a stack changes the exploration order and the guarantees. Test empty removal, one element, repeated wrap-around and interleaved insertion/removal to expose representation mistakes. State whether an empty removal returns a sentinel or raises an error."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "After enqueue(A), enqueue(B), dequeue(), enqueue(C), the queue contains B then C. A stack under analogous push/pop operations would leave A then C because its removal rule differs.",
+      "code": "const values = []; let head = 0;\nconst enqueue = x => values.push(x);\nconst dequeue = () => head < values.length ? values[head++] : undefined;\nenqueue(\"A\"); enqueue(\"B\"); console.log(dequeue()); enqueue(\"C\");\nconsole.log(values.slice(head));"
+    }
+  ],
+  "misconceptions": [
+    "An array is a representation, not a promise of constant time for every operation. Big-O does not mean an operation takes exactly that many milliseconds."
+  ],
+  "activities": [
+    {
+      "id": "csc301-queues-and-costs-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "const values = []; let head = 0;\nconst enqueue = x => values.push(x);\nconst dequeue = () => head < values.length ? values[head++] : undefined;\nenqueue(\"A\"); enqueue(\"B\"); console.log(dequeue()); enqueue(\"C\");\nconsole.log(values.slice(head));"
+    },
+    {
+      "id": "csc301-queues-and-costs-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Implement a bounded circular queue. Write invariants for size, head and tail, then test wrap-around without overwriting an element that has not been removed.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "csc301-queues-and-costs-check",
+      "type": "mcq",
+      "prompt": "Which element is removed after enqueue(A), enqueue(B), then dequeue()?",
+      "choices": [
+        "A",
+        "B",
+        "Both"
+      ],
+      "answer": 0,
+      "feedback": "A arrived first, so first-in, first-out removes A before B.",
+      "objectiveIds": [
+        "csc301-o1"
+      ]
+    },
+    {
+      "id": "csc301-queues-and-costs-transfer",
+      "type": "exact",
+      "prompt": "After the worked operations, which item is at the front of the remaining queue?",
+      "accepted": [
+        "B"
+      ],
+      "feedback": "A has been removed; B remains before the newly appended C.",
+      "objectiveIds": [
+        "csc301-o1"
+      ]
+    },
+    {
+      "id": "csc301-queues-and-costs-reason",
+      "type": "reasoning",
+      "prompt": "Implement a bounded circular queue. Write invariants for size, head and tail, then test wrap-around without overwriting an element that has not been removed.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "csc301-o1",
+        "csc301-o3",
+        "csc301-o4",
+        "csc301-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "csc401",
+    "csc309"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: CSC301 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

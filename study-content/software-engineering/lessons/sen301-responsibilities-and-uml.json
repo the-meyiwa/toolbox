@@ -1,0 +1,115 @@
+{
+  "id": "sen301-responsibilities-and-uml",
+  "courseId": "sen301",
+  "moduleId": "sen301-foundations",
+  "title": "From use cases to object responsibilities",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "sen301-o1",
+    "sen301-o2",
+    "sen301-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Object-oriented analysis identifies the domain concepts and responsibilities needed to satisfy a problem. Design then chooses software structures that can implement those responsibilities. Begin a registration use case with an actor and an observable goal: a student requests an available offering. Do not start by declaring every noun a class. A noun may be an attribute, a temporary value or a concept outside the system boundary. Give each proposed object an identity, relevant state and behaviour that makes sense for that state."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A use-case description captures the interaction and alternatives; a class diagram captures structural relationships; a sequence diagram shows messages in one scenario. These views answer different questions and should agree. A RegistrationService may coordinate eligibility, capacity and persistence without becoming the owner of every domain rule. An Offering can know whether its capacity permits a reservation; a Registration records the accepted association. Assigning behaviour close to the information it requires reduces the number of objects that must know private details of one another. Multiplicity belongs to the business relationship, not to the drawing style."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use a state model when valid behaviour depends on lifecycle. A registration might move from requested to confirmed or rejected, and later from confirmed to withdrawn. Specify allowed transitions and what evidence permits each one. Distinguish overloading, which selects among signatures, from overriding, which supplies subtype behaviour for an inherited operation. Neither guarantees a sound design. Review whether a subtype preserves the expectations of callers and whether composition would make a responsibility clearer. Diagrams are tools for reasoning and communication, not substitutes for checking executable behaviour."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "For an over-capacity request, the sequence is Student → RegistrationService → Offering.capacityCheck → rejection response. There must be no persistence of a confirmed registration after the failed check. A sequence that saves first and checks later contradicts the capacity rule."
+    }
+  ],
+  "misconceptions": [
+    "Every database table need not become an object with identical fields. A class diagram is not a flowchart, and method overloading is not overriding."
+  ],
+  "activities": [
+    {
+      "id": "sen301-responsibilities-and-uml-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Model a cancelled registration. Write the alternative flow, identify the object responsible for releasing capacity, and explain how the class and sequence views remain consistent.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    },
+    {
+      "id": "sen301-responsibilities-and-uml-diagram",
+      "type": "tool",
+      "tool": "uml-diagram",
+      "kind": "uml",
+      "title": "Model the relationships",
+      "prompt": "Open the existing Toolbox UML Diagram editor. Extend the model with a registration entity, explicit keys and a duplicate-registration rule. Rendering may need its diagram engine on first use; the textual model remains a usable fallback.",
+      "text": "classDiagram\n  class Student {\n    +id\n    +name\n  }\n  class Offering {\n    +id\n    +capacity\n  }\n  Student \"many\" --> \"many\" Offering : requests registration"
+    }
+  ],
+  "questions": [
+    {
+      "id": "sen301-responsibilities-and-uml-check",
+      "type": "mcq",
+      "prompt": "Which diagram is most useful for showing the order of messages in one registration scenario?",
+      "choices": [
+        "Class diagram",
+        "Sequence diagram",
+        "A list of file names"
+      ],
+      "answer": 1,
+      "feedback": "Sequence diagrams express time-ordered interactions; class diagrams express structural relationships.",
+      "objectiveIds": [
+        "sen301-o1"
+      ]
+    },
+    {
+      "id": "sen301-responsibilities-and-uml-transfer",
+      "type": "exact",
+      "prompt": "What UML view is most useful for structural relationships and multiplicities?",
+      "accepted": [
+        "class diagram",
+        "class"
+      ],
+      "feedback": "A class diagram describes structure, while a sequence diagram describes an interaction scenario.",
+      "objectiveIds": [
+        "sen301-o1"
+      ]
+    },
+    {
+      "id": "sen301-responsibilities-and-uml-reason",
+      "type": "reasoning",
+      "prompt": "Model a cancelled registration. Write the alternative flow, identify the object responsible for releasing capacity, and explain how the class and sequence views remain consistent.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "sen301-o1",
+        "sen301-o2",
+        "sen301-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "cos202",
+    "sen410"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: SEN301 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    }
+  ]
+}

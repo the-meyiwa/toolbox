@@ -1,0 +1,119 @@
+{
+  "id": "ift211-bits-and-gates",
+  "courseId": "ift211",
+  "moduleId": "ift211-foundations",
+  "title": "Binary representation and combinational logic",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "ift211-o1",
+    "ift211-o2",
+    "ift211-o3",
+    "ift211-o5",
+    "ift211-o7"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A bit is a symbol with two possible values. A group of bits gains meaning only through an agreed representation: the same pattern can describe an unsigned number, a signed number or an instruction. With four unsigned bits, 1011 represents 8+2+1=11. With four-bit two’s-complement interpretation, it represents -8+2+1=-5. The bits did not change; their interpretation did. State the width and encoding whenever you convert or perform arithmetic, because fixed-width storage cannot represent every mathematical integer."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A combinational circuit computes an output from its current input. A sequential circuit also depends on stored state. For a half-adder, the sum output is XOR and the carry output is AND: adding 1 and 1 produces binary 10, so sum is zero and carry is one. A truth table lists every input combination, allowing two Boolean expressions to be compared exhaustively for a small number of inputs. Boolean simplification can reduce the number of gates, but a logically equivalent circuit can still differ in propagation delay and physical loading."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use truth tables to check a door sensor rule or a small arithmetic block before choosing gates. Distinguish the logical model, where changes appear instantaneous, from physical circuits where signals settle over time. A register stores bits across clock events, whereas a pure gate network has no intended memory. When designing a counter, specify its state transition and reset behaviour as well as its output encoding. These distinctions later explain why a processor needs both combinational datapaths and sequential storage elements."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "For A=1 and B=1, XOR gives 0 while AND gives 1. Treating the pair (carry,sum) as binary gives 10, which equals decimal 2. The half-adder therefore agrees with arithmetic for this input.",
+      "code": "for (const a of [0,1]) for (const b of [0,1]) console.log({a,b,sum:a^b,carry:a&b});"
+    }
+  ],
+  "misconceptions": [
+    "Binary 1011 is not inherently negative or positive. AND is not ordinary integer addition."
+  ],
+  "activities": [
+    {
+      "id": "ift211-bits-and-gates-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "for (const a of [0,1]) for (const b of [0,1]) console.log({a,b,sum:a^b,carry:a&b});"
+    },
+    {
+      "id": "ift211-bits-and-gates-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Extend the truth table with a carry-in bit to design a full adder. Explain how a register changes the circuit from a memoryless mapping into a stateful system.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "ift211-bits-and-gates-check",
+      "type": "mcq",
+      "prompt": "For a half-adder with inputs 1 and 1, what are carry and sum?",
+      "choices": [
+        "Carry 0, sum 1",
+        "Carry 1, sum 0",
+        "Carry 1, sum 1"
+      ],
+      "answer": 1,
+      "feedback": "1+1 is binary 10: the low bit is sum 0 and the high bit is carry 1.",
+      "objectiveIds": [
+        "ift211-o1"
+      ]
+    },
+    {
+      "id": "ift211-bits-and-gates-transfer",
+      "type": "exact",
+      "prompt": "What signed integer does 1011 represent in four-bit two’s-complement?",
+      "accepted": [
+        "-5"
+      ],
+      "feedback": "The weights are -8,4,2,1, giving -8+2+1=-5.",
+      "objectiveIds": [
+        "ift211-o1"
+      ]
+    },
+    {
+      "id": "ift211-bits-and-gates-reason",
+      "type": "reasoning",
+      "prompt": "Extend the truth table with a carry-in bit to design a full adder. Explain how a register changes the circuit from a memoryless mapping into a stateful system.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "ift211-o1",
+        "ift211-o2",
+        "ift211-o3",
+        "ift211-o5",
+        "ift211-o7"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: IFT211 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

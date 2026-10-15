@@ -1,0 +1,106 @@
+{
+  "id": "csc308-deadlock-and-memory",
+  "courseId": "csc308",
+  "moduleId": "csc308-foundations",
+  "title": "Resource ownership and deadlock",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "csc308-o3",
+    "csc308-o5",
+    "csc308-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Concurrency means that multiple execution paths can make progress during overlapping periods. An interleaving can expose a shared-state bug even on a single processor. A critical section protects an operation that must appear indivisible with respect to competing operations. A lock supplies mutual exclusion only when every relevant access follows the same locking discipline. Holding a lock does not by itself establish that it is the right lock, that the protected invariant is correct, or that the lock will eventually be released."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Deadlock occurs when a set of participants cannot proceed because each waits for an event that another in the set must cause. In a resource model, mutual exclusion, hold-and-wait, no forced preemption and circular wait are the classic necessary conditions. If A holds lock X while waiting for Y, and B holds Y while waiting for X, neither can finish. A consistent global lock order removes circular wait for locks that obey the order. A timeout may permit recovery but does not magically preserve application invariants after a partially completed operation."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Memory protection is another boundary of responsibility. Virtual addresses let each process use an address space mapped by the operating system and hardware. A page fault can mean a valid page must be loaded or that an access is invalid; it is not simply proof that physical memory is exhausted. Distinguish deadlock, starvation and a slow operation through observed dependencies rather than elapsed time alone. For debugging, draw who holds each resource and who is waiting, and identify the invariant that must survive cancellation or recovery."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "Initially A owns X and B owns Y. A requests Y and blocks; B requests X and blocks. Requiring both to acquire X before Y prevents the second participant from holding Y while waiting for X."
+    }
+  ],
+  "misconceptions": [
+    "A deadlock is not every long wait. Virtual memory is not an unlimited supply of physical RAM."
+  ],
+  "activities": [
+    {
+      "id": "csc308-deadlock-and-memory-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Draw a wait-for graph for three threads and three locks. Identify a cycle, propose an ordering, and explain what a cancellation handler must release.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "csc308-deadlock-and-memory-check",
+      "type": "mcq",
+      "prompt": "Which policy directly removes the circular-wait condition for two locks?",
+      "choices": [
+        "Acquire locks in a consistent global order",
+        "Give every thread a longer name",
+        "Wait without a timeout forever"
+      ],
+      "answer": 0,
+      "feedback": "A consistent order prevents one participant taking X→Y while another takes Y→X.",
+      "objectiveIds": [
+        "csc308-o3"
+      ]
+    },
+    {
+      "id": "csc308-deadlock-and-memory-transfer",
+      "type": "exact",
+      "prompt": "Name the condition removed by a consistent global lock-acquisition order.",
+      "accepted": [
+        "circular wait",
+        "circular-wait"
+      ],
+      "feedback": "A common order prevents opposing resource-acquisition cycles among compliant callers.",
+      "objectiveIds": [
+        "csc308-o3"
+      ]
+    },
+    {
+      "id": "csc308-deadlock-and-memory-reason",
+      "type": "reasoning",
+      "prompt": "Draw a wait-for graph for three threads and three locks. Identify a cycle, propose an ordering, and explain what a cancellation handler must release.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "csc308-o3",
+        "csc308-o5",
+        "csc308-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "ift212",
+    "bu-csc307"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: CSC308 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    }
+  ]
+}

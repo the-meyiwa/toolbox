@@ -1,0 +1,104 @@
+{
+  "id": "bu-sen411-contributing-and-licensing",
+  "courseId": "bu-sen411",
+  "moduleId": "bu-sen411-foundations",
+  "title": "A responsible open-source contribution",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-sen411-o2",
+    "bu-sen411-o3",
+    "bu-sen411-o4",
+    "bu-sen411-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Open-source development combines code, licensing and a community’s working practices. Publicly visible source is not automatically licensed for every use. Read the project’s actual licence and contribution instructions before copying code or submitting changes. A licence grants permissions under conditions; it does not tell you whether a dependency is suitable, secure or maintained. Preserve required attribution and distinguish legal permission from technical compatibility and community expectations."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A useful contribution begins with a reproducible problem and a scoped change. Inspect the current branch, existing tests and project conventions, then discuss consequential design changes through the project’s established process. Keep the patch focused so reviewers can understand its effect. A pull request should explain the trigger, previous behaviour, resulting behaviour and validation. Review comments are evidence and questions to evaluate, not a contest to win. If a change alters an interface, describe compatibility effects and migration needs rather than assuming all downstream users update together."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Long-term sustainability includes documentation, triage, release practices and respectful participation. Avoid publishing credentials or private issue data in a reproduction. Use a minimal synthetic example when possible. A maintainer may decline a technically valid patch because its support burden exceeds project capacity; understanding that trade-off helps you propose a smaller alternative. Hosting services provide different review and integration tools, but a tool cannot replace shared expectations about review, conduct and responsibility. Keep provenance for copied snippets and dependencies so later contributors can maintain compliance."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A failing test demonstrates that an empty input crashes a parser. The contribution adds a documented empty-input result, repairs the implementation and runs the relevant regression suite. The description links the behaviour to the test instead of listing every edited line."
+    }
+  ],
+  "misconceptions": [
+    "Public source is not necessarily open-source licensed. A merged patch is not the only form of valuable contribution."
+  ],
+  "activities": [
+    {
+      "id": "bu-sen411-contributing-and-licensing-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Prepare a contribution plan for a small defect: reproduction, scope, tests, compatibility note and review summary. Identify information that must be removed from a public example.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-sen411-contributing-and-licensing-check",
+      "type": "mcq",
+      "prompt": "What should you check before reusing code from a public repository?",
+      "choices": [
+        "Only the star count",
+        "Its licence and applicable conditions",
+        "Whether the file name is short"
+      ],
+      "answer": 1,
+      "feedback": "Visibility does not establish reuse permissions; the licence sets the relevant conditions.",
+      "objectiveIds": [
+        "bu-sen411-o2"
+      ]
+    },
+    {
+      "id": "bu-sen411-contributing-and-licensing-transfer",
+      "type": "exact",
+      "prompt": "Does public visibility alone grant unrestricted reuse permission? Answer yes or no.",
+      "accepted": [
+        "no"
+      ],
+      "feedback": "Reuse permissions and conditions come from the applicable licence, not visibility.",
+      "objectiveIds": [
+        "bu-sen411-o2"
+      ]
+    },
+    {
+      "id": "bu-sen411-contributing-and-licensing-reason",
+      "type": "reasoning",
+      "prompt": "Prepare a contribution plan for a small defect: reproduction, scope, tests, compatibility note and review summary. Identify information that must be removed from a public example.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-sen411-o2",
+        "bu-sen411-o3",
+        "bu-sen411-o4",
+        "bu-sen411-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-SEN411 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

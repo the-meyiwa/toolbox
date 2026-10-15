@@ -22,7 +22,7 @@ export default defineConfig(({ command, mode }) => {
       open: false,
       // Isolated browser profiles contain locked databases, not application source.
       watch: { ignored: ['**/.chrome/**'] },
-      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.toolbox-mail*.json', '**/.workspaces/**'] },
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.toolbox-mail*.json', '**/.workspaces/**', '**/study-content/**', '**/scripts/study-*.mjs', '**/scripts/study-extract.py'] },
     },
     plugins: [
       {

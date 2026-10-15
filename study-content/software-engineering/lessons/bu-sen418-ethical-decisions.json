@@ -1,0 +1,106 @@
+{
+  "id": "bu-sen418-ethical-decisions",
+  "courseId": "bu-sen418",
+  "moduleId": "bu-sen418-foundations",
+  "title": "Reasoning through an engineering dilemma",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-sen418-o1",
+    "bu-sen418-o2",
+    "bu-sen418-o3",
+    "bu-sen418-o5",
+    "bu-sen418-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "An ethical dilemma involves competing values, duties or interests that cannot be resolved by looking only at technical feasibility. Start by separating established facts, uncertain claims and assumptions. Identify stakeholders who benefit, bear risks or lack a voice in the decision. A request from a manager does not by itself settle professional responsibility, and legal compliance alone may not settle every ethical concern. Clarifying the actual decision prevents discussion from drifting into abstract opinions disconnected from the system."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Compare options through more than one framework. A consequence-based analysis asks about likely benefits, harms and their distribution. A duty- or rights-based analysis asks whether an action violates obligations or treats people merely as means. A virtue-oriented analysis asks what responsible professional conduct requires. These approaches can disagree, which is a reason to explain the tension rather than hide it. Consider alternatives that change the design constraints, such as collecting less data, asking for meaningful consent or refusing a misleading presentation."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Document the choice, reasons, residual risks and conditions that would require review. Avoid pretending uncertainty disappears because a decision is needed. For a student-monitoring feature, examine necessity, proportionality, access, retention, error correction and the effect of false accusations. Seek appropriate oversight when the consequences exceed your authority. An ethical review should lead to observable design or process changes, not just a statement of good intentions. The exercise has a rubric because reasonable judgments depend on facts and trade-offs; it is not an objectively scored opinion quiz."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A proposal labels learners “at risk” using incomplete activity logs. Options include deploying the label unchanged, adding human review and a challenge process, or replacing it with a learner-controlled reminder. Compare potential support benefits with misclassification and privacy harms."
+    }
+  ],
+  "misconceptions": [
+    "“The system can do it” is not an ethical justification. A numerical model output is not a moral verdict about a person."
+  ],
+  "activities": [
+    {
+      "id": "bu-sen418-ethical-decisions-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Write an ethical decision record for a learning-analytics feature. Evaluate three options using two frameworks, name uncertain facts and propose a review condition.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-sen418-ethical-decisions-check",
+      "type": "mcq",
+      "prompt": "What is the strongest first step in analysing the monitoring proposal?",
+      "choices": [
+        "Assume all missing activity means poor effort",
+        "Separate facts and assumptions and identify affected stakeholders",
+        "Choose the easiest implementation before reviewing harms"
+      ],
+      "answer": 1,
+      "feedback": "The decision needs an accurate factual basis and a view of who bears its consequences.",
+      "objectiveIds": [
+        "bu-sen418-o1"
+      ]
+    },
+    {
+      "id": "bu-sen418-ethical-decisions-transfer",
+      "type": "exact",
+      "prompt": "Does technical feasibility alone establish that a feature is ethically justified? Answer yes or no.",
+      "accepted": [
+        "no"
+      ],
+      "feedback": "Feasibility does not settle duties, rights, harms or the distribution of risks.",
+      "objectiveIds": [
+        "bu-sen418-o1"
+      ]
+    },
+    {
+      "id": "bu-sen418-ethical-decisions-reason",
+      "type": "reasoning",
+      "prompt": "Write an ethical decision record for a learning-analytics feature. Evaluate three options using two frameworks, name uncertain facts and propose a review condition.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-sen418-o1",
+        "bu-sen418-o2",
+        "bu-sen418-o3",
+        "bu-sen418-o5",
+        "bu-sen418-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-SEN418 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

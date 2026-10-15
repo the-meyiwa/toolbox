@@ -30,6 +30,9 @@ import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 import { getCurrentUser } from '../lib/supabase.js';
 import { tbConfirm, tbPrompt } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
+import { requireStudyAccess } from '../lib/study/access.js';
+import { CurriculumUI } from '../lib/study/curriculum-ui.js';
+import { ObjectivesUI } from '../lib/study/objectives-ui.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 const SPRING = 'cubic-bezier(.22, 1, .36, 1)';
@@ -101,7 +104,15 @@ function countUp(el, to, { suffix = '', dur = 600 } = {}) {
 
 export default {
   async render(container) {
+    this.dead = false;
     this.root = container;
+    try { this.accountId = await requireStudyAccess(); }
+    catch {
+      container.innerHTML = '<section class="st-panel" role="status"><h2>Study is private</h2><p>Sign in with an account the owner has authorized. If access was granted recently, check your connection and try again.</p><button type="button" class="st-btn" data-study-retry>Try again</button></section>';
+      container.querySelector('[data-study-retry]')?.addEventListener('click', () => this.render(container), { once: true });
+      return;
+    }
+    if (this.dead) return;
     this.store = createStudyStore(getCurrentUser()?.id || 'local');
     this.prefs = getToolSettings('study');
     this.offPrefs = onToolSettings('study', (p) => { this.prefs = p; this.paintComposerChips(); });
@@ -112,13 +123,15 @@ export default {
     this.view = 'session';
     container.innerHTML = `
       <div class="st" data-view="session" data-drawer="closed">
-        <aside class="st-side" aria-label="Study sessions">
+        <aside class="st-side" aria-label="Study navigation">
           <div class="st-side-head">
             <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong>
-            <button type="button" class="st-icon" data-act="new" aria-label="New session" title="New session">${ico(I.plus, 18)}</button>
+            <button type="button" class="st-icon" data-act="objectives" aria-label="New learning objective" title="New learning objective">${ico(I.plus, 18)}</button>
           </div>
+          <button type="button" class="st-nav" data-act="objectives">${ico(I.chat, 17)}<span>Learning objectives</span></button>
           <button type="button" class="st-nav" data-act="progress">${ico(I.chart, 17)}<span>Progress</span></button>
-          <p class="st-side-label">Sessions</p>
+          <button type="button" class="st-nav" data-act="curriculum">${ico(I.cap, 17)}<span>Software Engineering</span></button>
+          <p class="st-side-label">Previous practice</p>
           <p class="st-side-label" data-sync-status role="status"></p>
           <ul class="st-sessions" role="list"></ul>
         </aside>
@@ -151,6 +164,15 @@ export default {
     this.fileInput = container.querySelector('.st-file-input');
     this.bind();
     studyBridge.active = this;
+    this.onStudyAccount = () => {
+      if (getCurrentUser()?.id !== this.accountId) this.lockStudy();
+    };
+    window.addEventListener('toolbox:authchange', this.onStudyAccount);
+    this.onStudyVisibility = () => {
+      if (document.visibilityState === 'visible') void requireStudyAccess().catch(() => this.lockStudy());
+    };
+    document.addEventListener('visibilitychange', this.onStudyVisibility);
+    this.accessTimer = setInterval(() => { void requireStudyAccess().catch(() => this.lockStudy()); }, 60000);
 
     this.sessions = await this.store.list().catch(() => []);
     if (this.dead) return;
@@ -160,11 +182,16 @@ export default {
     if (target) this.openSession(target, { first: true, quiz: target.quizzes.at(-1)?.id });
     else if (this.prefs.openTo === 'progress') this.showProgress({ first: true });
     else if (this.prefs.openTo === 'last' && this.sessions[0]) this.openSession(this.sessions[0], { first: true });
-    else this.openSession(this.store.blank(), { first: true });
+    else await this.showObjectives();
     this.paintList({ first: true });
   },
 
   destroy() {
+    clearInterval(this.accessTimer);
+    window.removeEventListener('toolbox:authchange', this.onStudyAccount);
+    document.removeEventListener('visibilitychange', this.onStudyVisibility);
+    this.curriculum?.destroy();
+    this.objectives?.destroy();
     window.removeEventListener('toolbox:syncstatus', this.onSync);
     this.dead = true;
     this.abort?.abort();
@@ -209,7 +236,7 @@ export default {
   /* ================= sidebar ================= */
 
   paintList({ first = false, added = null } = {}) {
-    const items = [...this.sessions];
+    const items = this.sessions.filter(s => !s.materialFor);
     if (this.session && !items.some(s => s.id === this.session.id)) items.unshift(this.session);
     const before = new Map([...this.listEl.children].map(li => [li.dataset.id, li.getBoundingClientRect().top]));
     this.listEl.innerHTML = items.map(s => {
@@ -273,12 +300,14 @@ export default {
   closeDrawer() { this.el.dataset.drawer = 'closed'; },
 
   async showProgress({ first = false } = {}) {
+    this.objectives?.destroy();
+    this.curriculum?.destroy();
     this.abort?.abort();
     this.view = 'progress';
     this.el.dataset.view = 'progress';
     this.closeDrawer();
     this.topTitle.innerHTML = '<h2 class="st-h">Progress</h2>';
-    const p = progressOf(this.sessions);
+    const p = progressOf(this.sessions.filter(s=>!s.materialFor));
     const max = Math.max(1, ...p.last30.map(d => d.n));
     const empty = !p.answered;
     const page = this.swapView(`
@@ -319,6 +348,8 @@ export default {
   },
 
   openSession(session, { first = false, quiz = null } = {}) {
+    this.objectives?.destroy();
+    this.curriculum?.destroy();
     this.abort?.abort();
     this.busy = false;
     const was = this.view;
@@ -960,6 +991,9 @@ export default {
 
   /** What the Assistant sees about this workspace when opened over it. */
   async getAssistantContext() {
+    await requireStudyAccess();
+    if (this.view === 'objectives') { const d = await this.objectives.describe(); return { toolId:'study',label:'Study · Learning objective',summary:'Private adaptive learning context. '+(d.guidance||''),text:JSON.stringify(d) }; }
+    if (this.view === 'curriculum') return this.curriculum?.assistantContext();
     const d = await this.describe({ includeText: true, limit: 12000 });
     const lines = [`Study (the person's private study tool). ${d.view === 'progress' ? 'They are on the Progress page.' : `Open session: "${d.title}", mode: ${d.mode === 'live' ? 'Assistant quiz (live examining)' : 'multiple choice'}.`}`];
     if (d.files?.length) lines.push(`Context files: ${d.files.map(f => `${f.name} (${f.chars.toLocaleString()} chars)`).join(', ')}.`);
@@ -971,9 +1005,12 @@ export default {
   },
 
   async describe({ includeText = true, limit = 30000 } = {}) {
+    await requireStudyAccess();
+    if (this.view === 'objectives') return this.objectives?.describe();
+    if (this.view === 'curriculum') return this.curriculum?.describe();
     const s = this.session;
     if (this.view !== 'session' || !s) {
-      const p = progressOf(this.sessions);
+      const p = progressOf(this.sessions.filter(s=>!s.materialFor));
       return { view: 'progress', sessions: this.sessions.length, answered: p.answered, accuracy: p.accuracy, weakTopics: p.weak.map(t => t.topic) };
     }
     const files = includeText ? await this.store.fileTexts(s) : (s.files || []);
@@ -998,6 +1035,10 @@ export default {
     // Clicking away closes the add-files menu.
     if (!e.target.closest('.st-file-add')) this.el.querySelectorAll('.st-pop').forEach(p => { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
     const mode = e.target.closest('.st-mode');
+    if (t || mode) {
+      try { await requireStudyAccess(); } catch { this.lockStudy(); return; }
+      if (this.dead) return;
+    }
     if (mode) { this.setMode(mode.dataset.mode); return; }
     if (!t) return;
     const act = t.dataset.act;
@@ -1005,6 +1046,8 @@ export default {
     switch (act) {
       case 'new': { const s = this.store.blank(); this.openSession(s); return; }
       case 'progress': this.showProgress(); return;
+      case 'curriculum': this.showCurriculum(); return;
+      case 'objectives': await this.showObjectives(); return;
       case 'open': { const s = this.sessions.find(x => x.id === li.dataset.id) || (this.session?.id === li.dataset.id ? this.session : null); if (s && (s !== this.session || this.view !== 'session')) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); else this.closeDrawer(); return; }
       case 'open-id': { const s = this.sessions.find(x => x.id === t.dataset.id); if (s) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); return; }
       case 'rename': {
@@ -1091,6 +1134,8 @@ export default {
   },
 
   ...NotesUI,
+  ...CurriculumUI,
+  ...ObjectivesUI,
 
   key(e) {
     if (this.dead || this.view !== 'session' || this.session?.mode !== 'mcq') return;

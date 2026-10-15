@@ -77,3 +77,22 @@ test('edge cache only accepts anonymous public device lookup GETs', () => {
   assert.equal(publicCacheKey(new Request(publicUrl, { headers: { Cookie: 'session=x' } })), null);
   for (const path of ['/api/assistant/v2/chat', '/api/storage/objects/private', '/api/mail/messages']) assert.equal(publicCacheKey(new Request('https://toolbox.test' + path)), null);
 });
+
+test('Study objects require a current grant and cannot be read or signed through a public URL', async () => {
+  const oldFetch=globalThis.fetch;let allowed=true;
+  globalThis.fetch=async (address,options)=>{
+    if(options.headers.Authorization!=='Bearer valid')return Response.json({}, {status:401});
+    if(String(address).endsWith('/rpc/study_access'))return allowed?Response.json({authorized:true}):Response.json({}, {status:403});
+    return Response.json({id:uid,email_confirmed_at:'2026-01-01'});
+  };
+  try {
+    const address=`https://toolbox.test/api/storage/objects/toolbox-work/${uid}/study/session/snapshot.json`;
+    assert.equal((await handleStorage(request(address,'PUT','valid','private note'),env)).status,200);
+    assert.equal(await (await handleStorage(request(address),env)).text(),'private note');
+    assert.equal((await handleStorage(new Request(address),env)).status,401);
+    assert.equal((await handleStorage(request(address+'?sign','POST'),env)).status,403);
+    assert.equal((await handleStorage(request(address+'?signature='+'a'.repeat(64)+'&expires='+String(Date.now()+60000)),env)).status,403);
+    allowed=false;
+    for(const method of ['GET','HEAD','PUT','DELETE','POST'])assert.equal((await handleStorage(request(address,method,'valid',method==='PUT'?'modified':undefined),env)).status,403);
+  } finally {globalThis.fetch=oldFetch;}
+});

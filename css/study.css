@@ -378,3 +378,75 @@
 }
 
 @media(max-width:768px){body.in-tool[data-tool-id="study"] .st{height:100%;flex:1 1 auto;min-height:0} .st-tool:disabled{opacity:.5;cursor:wait}}
+
+/* Curriculum extends the existing Study surface; lessons have no entrance animation. */
+.st[data-view="curriculum"] .st-modes { display: none; }
+.st[data-view="curriculum"] .st-nav[data-act="curriculum"] { background: var(--ink); color: var(--text-inverse); }
+.st[data-view="progress"] .st-nav[data-act="curriculum"] { background: transparent; color: var(--text); }
+.st-curriculum { height: 100%; min-height: 0; min-width: 0; overflow: auto; padding: clamp(12px,3vw,28px); display: flex; flex-direction: column; gap: 14px; scroll-padding-top: 16px; }
+.st-curriculum .st-panel { flex: none; min-width: 0; overflow-wrap: anywhere; }
+.st-curriculum .st-panel > * + * { margin-top: 12px; }
+.st-curriculum summary { cursor: pointer; padding: 6px 0; line-height: 1.6; }
+.st-curr-crumbs, .st-curr-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.st-curr-crumbs { font-size: 13px; }
+.st-curr-courses { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,270px),1fr)); gap: 14px; }
+.st-course-card { display: flex; align-items: flex-start; flex-direction: column; gap: 8px; }
+.st-curr-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.st-curriculum label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.st-curriculum select, .st-curriculum input[type="search"], .st-curriculum textarea { max-width: 100%; min-height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); padding: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.st-curriculum select { max-width: 250px; }
+.st-curriculum .st-btn { min-height: 44px; height: auto; white-space: normal; text-align: left; }
+.st-curr-search { flex: 1; min-width: min(100%,210px); }
+.st-curr-reader { display: flex; flex-direction: column; gap: 16px; min-width: 0; max-width: 900px; width: 100%; margin-inline: auto; }
+.st-curr-reader p, .st-curr-reader li { font-size: 15px; line-height: 1.8; }
+.st-curr-prose { white-space: pre-line; }
+.st-curriculum pre { max-width: 100%; min-width: 0; overflow: auto; background: var(--surface-2); padding: 14px; border-radius: var(--radius-ui); font: 13px/1.7 var(--font-mono); white-space: pre; }
+.st-curriculum textarea { width: 100%; min-height: 110px; resize: vertical; box-sizing: border-box; }
+.st-curriculum [data-code] { font: 13px/1.7 var(--font-mono); min-height: 180px; }
+.st-curriculum fieldset { min-width: 0; margin: 20px 0; border: 1px solid var(--line); border-radius: var(--radius-ui); padding: 14px; }
+.st-curriculum legend { padding: 0 6px; font-weight: 600; line-height: 1.6; }
+.st-curriculum .st-curr-choice { display: flex; flex-direction: row; align-items: flex-start; min-height: 44px; padding: 8px 0; line-height: 1.6; }
+.st-curriculum :is(button,input,textarea,select,summary):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.st-curriculum .st-curr-lessons { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 768px) {
+  .st-curriculum { padding: 12px; }
+  .st-curr-filters > label { flex: 1 1 40%; min-width: 0; }
+  .st-curriculum select { width: 100%; }
+  .st-curriculum .st-panel { padding: 14px; }
+  .st-curr-reader p, .st-curr-reader li { font-size: 14px; }
+}
+
+/* Objectives share the existing Study surfaces and typography. */
+.st[data-view="objectives"] .st-modes { display:none; }
+.st-objectives { height:100%; overflow:auto; overscroll-behavior:contain; padding:clamp(12px,3vw,28px); }
+.st-learning { max-width:900px; margin:0 auto; padding-bottom:28px; color:var(--text); }
+.st-learning * { box-sizing:border-box; min-width:0; }
+.st-learning-head,.st-learning-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:16px; }
+.st-learning h2 { font-size:1.35rem; margin:12px 0; }
+.st-learning h3 { margin:4px 0 12px; }
+.st-learning p { line-height:1.65; overflow-wrap:anywhere; }
+.st-learning .st-panel { margin:12px 0; padding:18px; }
+.st-learning .st-btn { min-height:44px; margin:4px 4px 4px 0; white-space:normal; }
+.st-learning-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; }
+.st-learning-form { display:grid; gap:12px; }
+.st-learning label { display:block; font-size:.88rem; line-height:1.6; margin:6px 0; }
+.st-learning input:not([type="checkbox"]):not([type="radio"]),.st-learning textarea,.st-learning select { display:block; width:100%; background:var(--surface); color:var(--text); border:1px solid var(--line-strong); border-radius:var(--radius-ui); font:inherit; padding:10px; min-height:44px; margin-top:5px; }
+.st-learning input[type="checkbox"],.st-learning input[type="radio"] { width:20px; height:20px; vertical-align:middle; margin:8px 10px 8px 0; accent-color:var(--ink); }
+.st-learning textarea { resize:vertical; }
+.st-learning-thread { list-style:none; margin:0; padding:0; }
+.st-learning-message { overflow-wrap:anywhere; }
+.st-learning-message.is-user { margin-left:clamp(0px,4vw,40px); }
+.st-learning-message strong { font-size:.88rem; }
+.st-learning-message small { color:var(--text-2); }
+.st-learning-message.is-user .st-learning-prose { white-space:pre-wrap; }
+.st-learning-prose pre { max-width:100%; overflow-x:auto; padding:12px; }
+.st-learning-prose img,.st-learning-prose svg,.st-learning-prose canvas { max-width:100%; }
+.st-learning-prose table { display:block; max-width:100%; overflow-x:auto; }
+.st-learning-assessment fieldset { border:1px solid var(--line); border-radius:var(--radius-ui); padding:12px; margin:16px 0; }
+.st-learning-assessment legend { padding:0 6px; overflow-wrap:anywhere; }
+.st-learning-choice { display:flex!important; align-items:center; min-height:44px; }
+.st-learning-categories { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); }
+.st-learning summary { cursor:pointer; min-height:44px; padding:8px 0; }
+.st-learning [data-learning-status]:empty { display:none; }
+.st-learning :focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
+@media(max-width:600px) { .st-learning .st-panel { padding:12px; }.st-learning-toolbar { display:block; }.st-learning-message.is-user { margin-left:8px; } }

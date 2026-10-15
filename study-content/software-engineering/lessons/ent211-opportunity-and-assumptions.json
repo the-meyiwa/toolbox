@@ -1,0 +1,106 @@
+{
+  "id": "ent211-opportunity-and-assumptions",
+  "courseId": "ent211",
+  "moduleId": "ent211-foundations",
+  "title": "Testing a business opportunity",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "ent211-o1",
+    "ent211-o3",
+    "ent211-o4",
+    "ent211-o5",
+    "ent211-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "An entrepreneurial opportunity is a plausible way to create value for someone under real constraints. A technically interesting product is not automatically a business opportunity. Identify the customer, the problem, the current alternative and why a change would matter. Distinguish the person using a service from the person paying for it, because their incentives and constraints can differ. An assumption becomes useful when it is stated clearly enough to be tested rather than hidden in a confident forecast."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A business model explains how value is created, delivered and captured. Revenue is money received; profit also depends on costs. Break fixed costs from costs that vary with each unit sold. If a service earns 200 per transaction and incurs 80 in variable costs, its contribution is 120 per transaction before fixed costs. With fixed costs of 12000, a simplified break-even volume is 100 transactions. This calculation assumes stable price and unit cost and sufficient demand; it is not evidence that the transactions will occur. Innovation may improve a process or business model rather than invent a new technology."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Test risky assumptions with proportionate evidence: interviews about current behaviour, observation of alternatives, a small pilot or an ethical offer that measures willingness to act. Avoid treating compliments as confirmed demand. Consider registration, intellectual property, customer protection and responsible handling of data before scaling. A plan should include plausible failure conditions and a response, not only an optimistic projection. In a local market, investigate payment access, connectivity and support costs instead of importing assumptions from a different setting."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "At 100 transactions, contribution is 100×120=12000, matching the fixed cost. At 80 transactions, contribution is 9600, leaving a 2400 shortfall before any additional costs."
+    }
+  ],
+  "misconceptions": [
+    "Revenue is not profit. An enthusiastic interview answer is not the same as a purchase or sustained use."
+  ],
+  "activities": [
+    {
+      "id": "ent211-opportunity-and-assumptions-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Design a low-cost test for a campus service. Name the customer, riskiest assumption, evidence threshold and reason to stop or revise the idea.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "ent211-opportunity-and-assumptions-check",
+      "type": "mcq",
+      "prompt": "With price 200, unit variable cost 80 and fixed cost 12000, what is simplified break-even volume?",
+      "choices": [
+        "60",
+        "100",
+        "150"
+      ],
+      "answer": 1,
+      "feedback": "Contribution per transaction is 120, so 12000/120=100.",
+      "objectiveIds": [
+        "ent211-o1"
+      ]
+    },
+    {
+      "id": "ent211-opportunity-and-assumptions-transfer",
+      "type": "exact",
+      "prompt": "What is contribution per transaction when price is 200 and variable cost is 80?",
+      "accepted": [
+        "120"
+      ],
+      "feedback": "Subtract variable cost from price: 200−80=120 before fixed costs.",
+      "objectiveIds": [
+        "ent211-o1"
+      ]
+    },
+    {
+      "id": "ent211-opportunity-and-assumptions-reason",
+      "type": "reasoning",
+      "prompt": "Design a low-cost test for a campus service. Name the customer, riskiest assumption, evidence threshold and reason to stop or revise the idea.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "ent211-o1",
+        "ent211-o3",
+        "ent211-o4",
+        "ent211-o5",
+        "ent211-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: ENT211 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    }
+  ]
+}

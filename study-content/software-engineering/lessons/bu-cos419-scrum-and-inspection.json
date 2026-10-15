@@ -1,0 +1,106 @@
+{
+  "id": "bu-cos419-scrum-and-inspection",
+  "courseId": "bu-cos419",
+  "moduleId": "bu-cos419-foundations",
+  "title": "Scrum, evidence and adaptation",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-cos419-o1",
+    "bu-cos419-o3",
+    "bu-cos419-o4",
+    "bu-cos419-o5",
+    "bu-cos419-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Agile approaches emphasise responding to evidence while delivering useful increments. Scrum provides a framework for organising that inspection and adaptation; it is not permission to abandon planning, quality or documentation. A product goal supplies direction, while a product backlog makes possible work visible. A sprint goal explains why a selected increment matters. Distinguish a forecast about work from a guarantee that uncertainty cannot change. A team can follow meeting names faithfully while learning very little if it hides unfinished work."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "The product owner is accountable for product value and backlog management; developers create a usable increment; the scrum master supports the framework’s effectiveness. These accountabilities do not imply that one person must decide every implementation detail. Planning connects the goal to a feasible approach, daily inspection helps adapt work toward the goal, review inspects the outcome with stakeholders, and retrospective examines how the team works. An increment needs a shared definition of done so “implemented” does not conceal missing testing, review or integration."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use evidence of outcomes rather than treating a chart as a performance contest. Increasing a point total by changing estimates does not necessarily increase value delivered. A partially working feature should not be counted as a usable increment merely because its source has been merged. Record blockers and adapt the plan without lowering the quality bar silently. Scrum does not eliminate longer-term forecasts or dependencies; it makes assumptions and progress available for repeated inspection. Compare the framework with a more predictive approach according to uncertainty and organisational constraints, not slogans."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A sprint goal is to let learners resume a saved lesson. The UI is finished but progress disappears after account switching. If account isolation and persistence belong to the definition of done, the feature is not done even if every planned screen exists."
+    }
+  ],
+  "misconceptions": [
+    "Scrum is not a daily status report to a manager. Velocity is not a universal productivity score across teams."
+  ],
+  "activities": [
+    {
+      "id": "bu-cos419-scrum-and-inspection-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Create a sprint goal for one private learning feature, define done and describe what evidence a review should inspect. Then explain how a new risk changes the plan.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-cos419-scrum-and-inspection-check",
+      "type": "mcq",
+      "prompt": "What makes “done” useful for an increment?",
+      "choices": [
+        "A shared quality standard that includes required verification",
+        "The number of meetings held",
+        "A developer saying the code looks finished"
+      ],
+      "answer": 0,
+      "feedback": "A shared definition prevents incomplete verification or integration from being hidden behind a completion label.",
+      "objectiveIds": [
+        "bu-cos419-o1"
+      ]
+    },
+    {
+      "id": "bu-cos419-scrum-and-inspection-transfer",
+      "type": "exact",
+      "prompt": "Is a feature done under the worked definition if account isolation still fails? Answer yes or no.",
+      "accepted": [
+        "no"
+      ],
+      "feedback": "Required verification is part of done; a finished screen does not substitute for it.",
+      "objectiveIds": [
+        "bu-cos419-o1"
+      ]
+    },
+    {
+      "id": "bu-cos419-scrum-and-inspection-reason",
+      "type": "reasoning",
+      "prompt": "Create a sprint goal for one private learning feature, define done and describe what evidence a review should inspect. Then explain how a new risk changes the plan.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-cos419-o1",
+        "bu-cos419-o3",
+        "bu-cos419-o4",
+        "bu-cos419-o5",
+        "bu-cos419-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-COS419 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

@@ -84,6 +84,11 @@ export async function collectContext() {
   if (cur.page === 'saved') return filesContext();
   if (cur.page !== 'tool' || !cur.tool || cur.tool.id === 'assistant') return null;
   const base = { toolId: cur.tool.id, label: cur.tool.name };
+  // Never fall back to scraping private Study when its authorized context fails.
+  if (cur.tool.id === 'study') {
+    try { return await cur.instance?.getAssistantContext?.() || null; }
+    catch { return null; }
+  }
   if (typeof cur.instance?.getAssistantContext === 'function') {
     try {
       const own = await cur.instance.getAssistantContext();

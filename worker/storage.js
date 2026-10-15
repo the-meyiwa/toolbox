@@ -31,6 +31,17 @@ export async function handleStorage(request, env) {
   try { parts = partsOf(url.pathname); } catch { return json({ error: 'Invalid file address.' }, 400); }
   const key = parts.join('/');
   try {
+    if (parts[0] === 'toolbox-work' && parts[2] === 'study') {
+      const user = await userOf(request, env);
+      if (!user) return json({ error: 'Sign in to open Study files.' }, 401);
+      if (parts[1] !== user.id) return json({ error: 'You do not have access to this file.' }, 403);
+      const grant = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/study_access`, {
+        method: 'POST', headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: request.headers.get('Authorization'), 'Content-Type': 'application/json' },
+        body: '{}', signal: AbortSignal.timeout(8000),
+      });
+      if (!grant.ok || !(await grant.json()).authorized) return json({ error: 'Study access is required.' }, 403);
+      if (url.searchParams.has('signature') || url.searchParams.has('sign')) return json({ error: 'Study files require authenticated access.' }, 403);
+    }
     if (['GET', 'HEAD'].includes(request.method) && url.searchParams.has('signature')) {
       const expires = url.searchParams.get('expires'), signature = url.searchParams.get('signature');
       if (!/^\d+$/.test(expires || '') || Number(expires) < Date.now() || Number(expires) > Date.now() + 65_000 || !/^[a-f0-9]{64}$/.test(signature || '')) return json({ error: 'This file link expired.' }, 403);

@@ -95,7 +95,10 @@ export async function pullWorkspace(account, namespace, id = null, { prefix = nu
     if (pending.has(key)) continue;
     if (row.deleted) { result.push({ id: row.id, deleted: true }); }
     else {
-      const response = await fetch(await resolveStorageDownloadUrl(row.object_url), { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
+      // Study files require a live grant, not a bearer-free signed URL.
+      const response = namespace === 'study'
+        ? await fetch(row.object_url, { headers: { Authorization: `Bearer ${getCurrentUser()?.token}` }, cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) })
+        : await fetch(await resolveStorageDownloadUrl(row.object_url), { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error('Saved work could not be downloaded.');
       result.push({ id: row.id, value: await response.json() });
     }
