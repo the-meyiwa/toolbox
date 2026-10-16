@@ -271,3 +271,15 @@
 .adm-avatar-row textarea { width:100%;min-width:0;border:1px solid var(--line);border-radius:var(--radius-control);padding:8px;background:var(--surface);color:var(--text); }
 .adm-avatar-row>div { display:flex;flex-direction:column;gap:6px; }
 @media(max-width:560px) { .adm-avatar-row { flex-wrap:wrap; }.adm-avatar-row>div { flex-direction:row;flex-wrap:wrap;margin-left:68px; } }
+
+/* One focused tool-access surface, with choices that fit a phone. */
+.adm-tool-picker { display: grid; gap: 8px; margin-bottom: 18px; max-width: 520px; }
+.adm-tool-picker select,.adm-visibility select { min-height: 44px; min-width: 0; width: 100%; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-ui); background: var(--surface); color: var(--text); font: inherit; }
+.adm-access-tool .adm-tool { max-width: 840px; }
+.adm-visibility { display: flex; align-items: end; gap: 12px; margin-block: 18px 10px; }
+.adm-visibility label { display: grid; gap: 6px; flex: 1; }
+.adm-visibility .adm-btn { min-height: 44px; }
+.adm-visibility-help { margin-bottom: 18px; line-height: 1.6; }
+@media (max-width: 600px) { .adm-visibility { flex-direction: column; align-items: stretch; }.adm-tool-picker select,.adm-visibility select { font-size: 16px; } }
+
+.adm-access-setup { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 16px; }.adm-access-setup p { flex-basis: 100%; }

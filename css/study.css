@@ -742,3 +742,6 @@ body.in-tool.tool-fit-screen[data-tool-id="study"] #tool-viewport { padding-bott
 /* The Assistant's shared thinking mark, inline where the next reply will appear. */
 .st-lesson-activity { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 0; color: var(--text-2); font-size: 14px; }
 .st-lesson-activity .ast-glyph { flex: 0 0 22px; }
+
+/* Mode tabs belong only to an opened study/practice session, including startup. */
+.st:not([data-view="session"]) .st-modes, .st-modes[hidden] { display: none; }

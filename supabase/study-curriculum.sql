@@ -2,10 +2,12 @@
 -- Prerequisites: admin.sql and workspace.sql. Safe to rerun. No existing work is deleted.
 begin;
 create or replace function public.study_has_access()
-returns boolean language sql stable security definer set search_path='' as $$
-  select auth.uid() is not null and exists(select 1 from auth.users u where u.id=auth.uid() and u.email_confirmed_at is not null)
-    and (toolbox_private.is_admin_owner() or exists(select 1 from toolbox_private.admin_tool_grants g where g.user_id=auth.uid() and g.tool_id='study'));
-$$;
+returns boolean language plpgsql stable security definer set search_path='' as $$
+begin
+ if auth.uid() is null or not exists(select 1 from auth.users where id=auth.uid() and email_confirmed_at is not null) then return false;end if;
+ if to_regprocedure('toolbox_private.can_open_tool(text,boolean)') is not null then return toolbox_private.can_open_tool('study',false);end if;
+ return toolbox_private.is_admin_owner() or exists(select 1 from toolbox_private.admin_tool_grants where user_id=auth.uid() and tool_id='study');
+end$$;
 revoke all on function public.study_has_access() from public,anon;
 grant execute on function public.study_has_access() to authenticated;
 

@@ -18,10 +18,10 @@
 
 import { BROADCAST_ICONS, broadcastIconSvg, iconId } from '../lib/broadcast-icons.js';
 import { TOOLS, BY_ID } from '../registry/index.js';
-import { adminRpc, isOwner, refreshAdminAccess } from '../lib/admin-access.js';
+import { adminRpc, isOwner, refreshAdminAccess, readToolVisibility } from '../lib/admin-access.js';
 import { avatarSrcOf } from '../lib/profile-pictures.js';
 import { showToast } from '../utils.js';
-import { getCurrentUser } from '../lib/supabase.js';
+import { getSupabaseConfig, getCurrentUser } from '../lib/supabase.js';
 import { usesAutomaticAssistant } from '../lib/account-policy.js';
 import { tbConfirm } from '../lib/dialog.js';
 import { canManageAvatars } from '../lib/curated-avatars.js';
@@ -47,9 +47,9 @@ const I = {
   send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
 };
 I.trusted=I.people;
-const TABS = [['overview', 'Overview'], ['people', 'People'], ['trusted', 'Trusted Users'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Private tools']];
+const TABS = [['overview', 'Overview'], ['people', 'People'], ['trusted', 'Trusted Users'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Tool access']];
 // On a phone all six sit side by side, so each has a short name too.
-const SHORT = { trusted:'Trusted', overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Private' };
+const SHORT = { trusted:'Trusted', overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Tools' };
 const LIVE_DAYS = 5;
 const left = (d) => {
   const ms = new Date(d).getTime() - Date.now();
@@ -132,6 +132,7 @@ export default {
     this.panel = container.querySelector('.adm-panel');
     this.note = container.querySelector('.adm-note');
     this.el.addEventListener('click', (e) => this.onClick(e));
+    this.el.addEventListener('change',e=>{if(e.target.matches('[data-admin-tool]')){this.selectedAccessTool=e.target.value;this.paintAccessTool();}});
     this.el.addEventListener('input', (e) => {
       if (e.target.matches('.adm-search input')) this.searchUsers(e.target.value);
       const form = e.target.closest('[data-form="newsletter"]');
@@ -147,6 +148,7 @@ export default {
     this.el.addEventListener('submit', (e) => {
       e.preventDefault();
       if(e.target.matches('[data-form="trusted"]')) this.setTrusted(e.target);
+      else if(e.target.matches('[data-form=tool-visibility]')) void this.saveToolVisibility(e.target);
       else if (e.target.matches('.adm-grant')) this.grant(e.target);
       if(e.target.matches('[data-form="assistant-model"]')) this.saveModel(e.target);
       if (e.target.matches('[data-form="newsletter"]')) this.sendBroadcast(e.target);
@@ -180,7 +182,7 @@ export default {
     this.note.hidden = false;
     this.note.classList.toggle('is-setup', !!err.setup);
     this.note.innerHTML = err.setup
-      ? `<strong>One step left.</strong> Run <code>supabase/admin.sql</code> in the Supabase SQL editor, then refresh. Until then your private tools still work; people and contributions need it.`
+      ? `<strong>One step left.</strong> ${esc(err.message)} Refresh after running the setup SQL in Supabase.`
       : esc(err.message || 'Something went wrong.');
   },
 
@@ -446,33 +448,63 @@ export default {
 
   /* ---------- Private tools ---------- */
   async privateTools(paint) {
-    const mountId = this.mountId, showId = this.showId;
-    const current = () => !this.dead && this.mountId === mountId && this.showId === showId;
-    let grants = null;
-    try { grants = await adminRpc('admin_list_grants'); if (!current()) return; this.setNote(null); } catch (err) { if (!current()) return; this.setNote(err); }
-    const byTool = new Map();
-    for (const g of grants || []) { if (!byTool.has(g.tool_id)) byTool.set(g.tool_id, []); byTool.get(g.tool_id).push(g); }
-    paint(`<p class="adm-lead">Private tools are yours alone until you give someone access. They must already have a Toolbox account with a verified email.</p>
-      <div class="adm-tools">${privateTools().map(t => this.toolCard(t, byTool.get(t.id) || [], grants !== null)).join('')}</div>`);
-    arrive(this.panel.querySelectorAll('.adm-tool'), { step: 42 });
+    const mountId=this.mountId,showId=this.showId;
+    const results=await Promise.allSettled([adminRpc('admin_list_grants'),readToolVisibility(),adminRpc('admin_list_users',{p_query:'',p_limit:50}),adminRpc('admin_list_trusted_users'),adminRpc('admin_list_tool_denials')]);
+    if(this.dead||this.mountId!==mountId||this.showId!==showId)return;
+    const [grants,policies,people,trusted,denials]=results;
+    this.accessRemoved=new Set(denials.status==='fulfilled'?denials.value.map(d=>d.tool_id+':'+d.user_id):[]);
+    this.accessGrants=grants.status==='fulfilled'?grants.value:[];
+    this.accessPolicies=policies.status==='fulfilled'?policies.value:{};
+    this.accessPeople=people.status==='fulfilled'?people.value:[];
+    this.accessTrusted=trusted.status==='fulfilled'?trusted.value:[];
+    this.accessReady=grants.status==='fulfilled';this.visibilityReady=policies.status==='fulfilled';
+    this.setNote(grants.status==='rejected'?grants.reason:policies.status==='rejected'?policies.reason:null);
+    const tools=TOOLS.filter(t=>t.id!=='toolbox-admin').sort((a,b)=>a.name.localeCompare(b.name));
+    if(!tools.some(t=>t.id===this.selectedAccessTool))this.selectedAccessTool='study';
+    paint(`<p class="adm-lead">Choose who can use each tool. Public tools are available to everyone; private tools are available to you, trusted users and the people you select. Sign-in requirements and private files stay protected.</p>
+      <label class="adm-field adm-tool-picker">Tool<select data-admin-tool aria-label="Tool to manage">${tools.map(t=>`<option value="${esc(t.id)}" ${t.id===this.selectedAccessTool?'selected':''}>${esc(t.name)}</option>`).join('')}</select></label>
+      <div class="adm-access-tool"></div>
+      <datalist id="adm-tool-people">${this.accessPeople.filter(p=>p.confirmed).map(p=>`<option value="${esc(p.username?'@'+p.username:p.email)}">${esc(p.display_name||p.email)}</option>`).join('')}</datalist>`);
+    this.paintAccessTool();
   },
-
-  toolCard(t, people, ready) {
-    return `<article class="adm-tool" data-tool="${esc(t.id)}">
-      <header class="adm-tool-head">
-        <span class="adm-tool-ico">${t.icon}</span>
-        <div><h3>${esc(t.name)}</h3><p class="adm-muted">${esc(t.description)}</p></div>
-        <a class="adm-btn" href="#${esc(t.id)}">${ico(I.open, 15)}<span>Open</span></a>
-      </header>
-      <div class="adm-access">
-        <p class="adm-access-label">${people.length ? 'Who else can open it' : 'Only you can open it'}</p>
-        <ul class="adm-chips" role="list">${people.map(g => this.grantChip(g)).join('')}</ul>
-        ${ready ? `<form class="adm-grant" data-tool="${esc(t.id)}">
-          <input type="text" name="who" placeholder="Email or @username" aria-label="Give ${esc(t.name)} to" autocomplete="off" spellcheck="false" required>
-          <button type="submit" class="adm-btn is-ink">${ico(I.plus, 15)}<span>Give access</span></button>
-        </form>` : ''}
-      </div>
+  paintAccessTool(){
+    const host=this.panel.querySelector('.adm-access-tool'),tool=BY_ID.get(this.selectedAccessTool);if(!host||!tool)return;
+    const people=this.accessGrants.filter(g=>g.tool_id===tool.id);
+    // Trusted accounts are shown too, so a per-tool removal can override that broad grant.
+    for(const user of this.accessTrusted)if(!people.some(g=>g.user_id===user.user_id)&&!this.accessRemoved?.has(tool.id+':'+user.user_id))people.push({...user,trusted:true});
+    host.innerHTML=this.toolCard(tool,people,this.accessReady);
+  },
+  toolAccessLabel(card){
+    const published=card.dataset.public==='true',count=card.querySelector('.adm-chips').children.length;
+    card.querySelector('.adm-access-label').textContent=published?'Saved private access':count?'People with private access':'Only you can open it';
+  },
+  toolCard(t,people,ready) {
+    const published=this.accessPolicies[t.id]??!t.admin;
+    return `<article class="adm-tool" data-tool="${esc(t.id)}" data-public="${published}">
+      <header class="adm-tool-head"><span class="adm-tool-ico">${t.icon}</span><div><h3>${esc(t.name)}</h3><p class="adm-muted">${esc(t.description)}</p></div><a class="adm-btn" href="#${esc(t.id)}">${ico(I.open,15)}<span>Open</span></a></header>
+      ${this.visibilityReady?`<form class="adm-visibility" data-form="tool-visibility" data-tool="${esc(t.id)}"><label>Visibility<select name="visibility" aria-label="${esc(t.name)} visibility"><option value="private" ${!published?'selected':''}>Private</option><option value="public" ${published?'selected':''}>Public</option></select></label><button type="submit" class="adm-btn">Save visibility</button></form>`:`<div class="adm-access-setup"><p class="adm-muted">One setup step enables Public / Private controls. Copy the SQL, run it once in Supabase, then refresh.</p><button type="button" class="adm-btn" data-act="copy-access-setup">Copy setup SQL</button>${this.accessSetupLink()}</div>`}
+      <p class="adm-muted adm-visibility-help">${published?'Everyone can open this tool. People below keep access if you make it private. Removing a person here does not block a public tool.':'Only authorized people can open this tool. Removing someone here also removes their trusted-user access to this tool.'}</p>
+      <div class="adm-access"><p class="adm-access-label">${published?'Saved private access':people.length?'People with private access':'Only you can open it'}</p><ul class="adm-chips" role="list">${people.map(g=>this.grantChip(g)).join('')}</ul>
+      ${ready?`<form class="adm-grant" data-tool="${esc(t.id)}"><input type="text" name="who" list="adm-tool-people" placeholder="Choose a person, email or @username" aria-label="Give ${esc(t.name)} to" autocomplete="off" spellcheck="false" required><button type="submit" class="adm-btn is-ink">${ico(I.plus,15)}<span>Give access</span></button></form>`:''}</div>
     </article>`;
+  },
+  accessSetupLink(){
+    try{const host=new URL(getSupabaseConfig().url).hostname,project=host.endsWith('.supabase.co')?host.split('.')[0]:null;return project&&/^[a-z0-9-]+$/.test(project)?`<a class="adm-btn" href="https://supabase.com/dashboard/project/${project}/sql/new" target="_blank" rel="noopener noreferrer">Open Supabase SQL Editor</a>`:'';}catch{return '';}
+  },
+  async copyAccessSetup(){
+    try{const {default:sql}=await import('../../supabase/tool-access.sql?raw');await navigator.clipboard.writeText(sql);showToast('Setup SQL copied. Run it once in Supabase, then refresh.','success');}catch(error){showToast('Could not copy the SQL. Open supabase/tool-access.sql from the repository.','error',5000);}
+  },
+  async saveToolVisibility(form){
+    const tool=form.dataset.tool,published=new FormData(form).get('visibility')==='public',button=form.querySelector('button');button.disabled=true;
+    const mountId=this.mountId,showId=this.showId;
+    try{
+      await adminRpc('admin_set_tool_visibility',{p_tool:tool,p_public:published});
+      await refreshAdminAccess();
+      if(this.dead||mountId!==this.mountId||showId!==this.showId||!form.isConnected)return;
+      this.accessPolicies={...this.accessPolicies,[tool]:published};this.paintAccessTool();
+      showToast(`${BY_ID.get(tool)?.name||tool} is now ${published?'public':'private'}.`,'success');
+    }catch(error){if(!this.dead&&form.isConnected)showToast(error.message,'error',5000);}
+    finally{button.disabled=false;}
   },
 
   grantChip(g) {
@@ -484,19 +516,23 @@ export default {
     const tool = form.dataset.tool;
     const input = form.querySelector('input');
     const who = input.value.trim();
+    const card=form.closest('.adm-tool');
     if (!who) return;
     const btn = form.querySelector('button');
     btn.disabled = true;
     try {
       const [g] = await adminRpc('admin_grant_tool', { p_tool: tool, p_who: who });
-      const card = form.closest('.adm-tool');
+      if(this.dead||!card.isConnected)return;
+      this.accessGrants=this.accessGrants.filter(x=>x.tool_id!==tool||x.user_id!==g?.user_id);if(g)this.accessGrants.push(g);
+      this.accessRemoved?.delete(tool+':'+g?.user_id);
       const list = card.querySelector('.adm-chips');
       if (g && !list.querySelector(`[data-user="${CSS.escape(g.user_id)}"]`)) {
         list.insertAdjacentHTML('beforeend', this.grantChip(g));
         const chip = list.lastElementChild;
         if (!reduced()) chip.animate([{ opacity: 0, transform: 'scale(.8)' }, { opacity: 1, transform: 'none' }], { duration: 340, easing: 'cubic-bezier(.22, 1, .36, 1)', tempo: false });
       }
-      card.querySelector('.adm-access-label').textContent = 'Who else can open it';
+      this.toolAccessLabel(card);
+      await refreshAdminAccess();
       input.value = '';
       showToast(`${g?.username ? `@${g.username}` : who} can now open ${BY_ID.get(tool)?.name || tool}.`, 'success');
     } catch (err) {
@@ -511,6 +547,9 @@ export default {
     chip.style.pointerEvents = 'none';
     try {
       await adminRpc('admin_revoke_tool', { p_tool: tool, p_user: user });
+      if(this.dead||!chip.isConnected)return;
+      this.accessGrants=this.accessGrants.filter(x=>x.tool_id!==tool||x.user_id!==user);
+      this.accessRemoved||=new Set();this.accessRemoved.add(tool+':'+user);
       const list = chip.parentElement;
       const sibs = [...list.children].filter(c => c !== chip);
       const before = new Map(sibs.map(s => [s, s.getBoundingClientRect().left]));
@@ -518,7 +557,8 @@ export default {
       await out?.finished.catch(() => {});
       chip.remove();
       if (!reduced()) sibs.forEach(s => { const dx = before.get(s) - s.getBoundingClientRect().left; if (Math.abs(dx) > 0.5) s.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 310, easing: GLIDE, tempo: false }); });
-      if (!list.children.length) card.querySelector('.adm-access-label').textContent = 'Only you can open it';
+      this.toolAccessLabel(card);
+      await refreshAdminAccess();
     } catch (err) {
       chip.style.pointerEvents = '';
       showToast(err.message, 'error', 5000);
@@ -541,6 +581,7 @@ export default {
       const row = e.target.closest('.adm-person'), user = this.users.rows.find(user => user.id === row?.dataset.user);
       if (user) { this.avatarCleanup?.(); this.avatarCleanup = mountAvatarManager(row, user); }
     }
+    if(act==='copy-access-setup')void this.copyAccessSetup();
     if (act === 'reload') { refreshAdminAccess(); this.show(this.tab, { first: true }); }
     if (act === 'more') this.loadUsers();
     if (act === 'untrust') this.untrust(e.target.closest('[data-user]'));

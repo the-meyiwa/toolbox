@@ -23,7 +23,7 @@ export function hasToolSettings(id) { return Boolean(TOOL_SETTINGS[id]); }
 export function getToolSettingsSchema(id) { return TOOL_SETTINGS[id] || null; }
 export function listToolSettings() {
   // A private tool's preferences are listed only for the people who can open it.
-  return Object.entries(TOOL_SETTINGS).filter(([id]) => !BY_ID.get(id)?.admin || canUseTool(BY_ID.get(id))).map(([id, schema]) => ({ id, ...schema }));
+  return Object.entries(TOOL_SETTINGS).filter(([id]) => !BY_ID.has(id) || canUseTool(BY_ID.get(id))).map(([id, schema]) => ({ id, ...schema }));
 }
 
 export function toolDefaults(id) {

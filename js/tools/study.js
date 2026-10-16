@@ -125,7 +125,7 @@ export default {
     this.qIndex = 0;
     this.view = 'session';
     container.innerHTML = `
-      <div class="st" data-view="session" data-drawer="closed">
+      <div class="st" data-view="loading" data-drawer="closed">
         <aside class="st-side" aria-label="Study navigation">
           <div class="st-side-head">
             <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong><button type="button" class="st-icon st-drawer-close" data-act="drawer-close" aria-label="Close navigation">${ico(I.x,18)}</button>
@@ -143,7 +143,7 @@ export default {
           <header class="st-top">
             <button type="button" class="st-icon st-menu" data-act="drawer" aria-label="Study navigation" aria-expanded="false">${ico(I.menu, 19)}</button>
             <div class="st-top-title"></div>
-            <div class="st-modes" role="tablist" aria-label="How to study">
+            <div class="st-modes" hidden role="tablist" aria-label="How to study">
               <span class="st-modes-pill" aria-hidden="true"></span>
               <button type="button" role="tab" class="st-mode" data-mode="mcq" aria-label="Multiple choice">${ico(I.list, 16)}<span class="st-mode-full">Multiple choice</span><span class="st-mode-short">Quiz</span></button>
               <button type="button" role="tab" class="st-mode" data-mode="live" aria-label="Assistant quiz">${ico(I.chat, 16)}<span class="st-mode-full">Assistant quiz</span><span class="st-mode-short">Live quiz</span></button>
@@ -323,6 +323,7 @@ export default {
     this.abort?.abort();
     this.view = 'progress';
     this.el.dataset.view = 'progress';
+    this.el.querySelector('.st-modes').hidden=true;
     this.closeDrawer();
     this.topTitle.innerHTML = '<h2 class="st-h">Progress</h2>';
     const p = progressOf(this.sessions.filter(s=>!s.materialFor));
@@ -373,6 +374,7 @@ export default {
     const was = this.view;
     this.view = 'session';
     this.el.dataset.view = 'session';
+    this.el.querySelector('.st-modes').hidden=false;
     this.session = session;
     this.quizId = quiz || null;
     this.qIndex = 0;

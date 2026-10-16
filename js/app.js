@@ -87,7 +87,7 @@ document.addEventListener('visibilitychange', refreshBirthdayBanner);
 
 installSessionKeeper();
 // Private tools: known before anything renders, so the right tools are on screen at once.
-installAdminAccess();
+const toolAccessReady=installAdminAccess();
 // Check the stored session with the auth provider once the page has settled. Sessions it never
 // issued (old simulated or test accounts) are signed out; a real one keeps the provider's identity.
 (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => { validateSession().catch(() => {}); });
@@ -171,7 +171,7 @@ document.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.isPrimary===false)return;
   const source=event.target.closest?.('a[href^="#"]'),id=source?.getAttribute('href')?.slice(1).split('?')[0],tool=BY_ID.get(id);
   if (/^(files|saved)(\/|$)/.test(id || '')) { loadSavedView().catch(()=>{}); return; }
-  if(!tool||tool.external||!interfaceAvailable(id)||tool.account&&!getCurrentUser()||tool.admin&&!canUseTool(tool))return;
+  if(!tool||tool.external||!interfaceAvailable(id)||tool.account&&!getCurrentUser()||!canUseTool(tool))return;
   openingSource={source,id,at:performance.now()};
   loadToolModule(id).catch(()=>{});
 },{passive:true});
@@ -573,6 +573,8 @@ function teardownTool() {
 
 async function openTool(id, routeState = {}) {
   const requestVersion=++toolNavigationVersion;
+  await toolAccessReady;
+  if(toolNavigationVersion!==requestVersion)return;
   const tool = BY_ID.get(id);
   
   // The Assistant, and the tools built on it (Messages, Mind, Automations), need an account:
@@ -595,8 +597,8 @@ async function openTool(id, routeState = {}) {
 
   // Private tools open only for the owner and the people given them; for anyone else the link
   // goes nowhere. A person given access on another device is asked about once before that.
-  if (tool.admin && !canUseTool(tool)) {
-    if (getCurrentUser()) await refreshAdminAccess();
+  if (!canUseTool(tool)) {
+    await refreshAdminAccess();
     if (!canUseTool(tool)) {
       if (window.location.hash.slice(1).split('?')[0] === id) window.location.hash = '#home';
       showPage('home');
@@ -1438,7 +1440,7 @@ window.addEventListener('resize', () => {
 window.addEventListener('toolbox:admin-access', () => {
   runSearch();
   renderQuickRow();
-  if (currentPage === 'tool' && currentToolObj?.admin && !canUseTool(currentToolObj)) window.location.hash = '#home';
+  if (currentPage === 'tool' && currentToolObj && !canUseTool(currentToolObj)) window.location.hash = '#home';
 });
 
 /* Files stay reachable from the primary navigation at all times. */

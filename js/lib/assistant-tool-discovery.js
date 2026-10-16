@@ -8,7 +8,7 @@
  * - Handles tool invocation mapping
  */
 
-import { TOOLS } from '../registry/tools.js';
+import { TOOLS, canUseTool } from '../registry/index.js';
 
 /**
  * Tool Invocation Helper — maps registry tool to Assistant-compatible format
@@ -306,7 +306,7 @@ export class ToolDiscoveryManager {
   initialize() {
     TOOLS.forEach(tool => {
       // Private tools are reached through open_toolbox_tool, which checks who is asking.
-      if (tool.admin) return;
+      if (tool.id==='toolbox-admin') return;
       const helper = new ToolInvocationHelper(tool);
       if (helper.isAssistantCompatible()) {
         this.tools.set(tool.id, helper);
@@ -318,14 +318,14 @@ export class ToolDiscoveryManager {
    * Get all tools that Assistant can invoke
    */
   getAvailableTools() {
-    return Array.from(this.tools.values());
+    return Array.from(this.tools.values()).filter(helper=>canUseTool(helper.tool));
   }
 
   /**
    * Find a specific tool
    */
   getTool(toolId) {
-    return this.tools.get(toolId);
+    const helper=this.tools.get(toolId);return helper&&canUseTool(helper.tool)?helper:undefined;
   }
 
   /**

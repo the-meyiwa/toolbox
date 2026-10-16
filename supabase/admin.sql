@@ -58,15 +58,11 @@ revoke all on function toolbox_private.is_admin_owner(), toolbox_private.require
 
 -- What the signed-in person may open: every private tool for the owner, otherwise what they were given.
 create or replace function public.my_admin_access()
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
+returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
-  return jsonb_build_object(
-    'owner', toolbox_private.is_admin_owner(),
-    'tools', coalesce((select jsonb_agg(g.tool_id order by g.tool_id)
-                         from toolbox_private.admin_tool_grants g where g.user_id = auth.uid()), '[]'::jsonb)
-  );
-end;
-$$;
+ if to_regprocedure('toolbox_private.tool_access_snapshot()') is not null then return toolbox_private.tool_access_snapshot();end if;
+ return jsonb_build_object('owner',toolbox_private.is_admin_owner(),'tools',coalesce((select jsonb_agg(tool_id order by tool_id) from toolbox_private.admin_tool_grants where user_id=auth.uid()),'[]'::jsonb));
+end$$;
 
 create or replace function public.admin_overview()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
@@ -173,6 +169,9 @@ begin
     raise exception 'No Toolbox account with a verified email matches "%".', trim(p_who) using errcode = 'P0002';
   end if;
   if target = auth.uid() then raise exception 'You already have every private tool.' using errcode = '22023'; end if;
+  if to_regprocedure('toolbox_private.clear_tool_denial(text,uuid)') is not null then
+    perform toolbox_private.clear_tool_denial(p_tool,target);
+  end if;
   insert into toolbox_private.admin_tool_grants(tool_id, user_id) values (p_tool, target) on conflict do nothing;
   return query
   select g.tool_id, g.user_id, u.email::text, p.username, p.display_name, g.granted_at
@@ -187,6 +186,11 @@ create or replace function public.admin_revoke_tool(p_tool text, p_user uuid)
 returns boolean language plpgsql security definer set search_path = '' as $$
 begin
   perform toolbox_private.require_owner();
+  if to_regprocedure('toolbox_private.record_tool_denial(text,uuid)') is not null then
+    perform toolbox_private.record_tool_denial(p_tool,p_user);
+    delete from toolbox_private.admin_tool_grants g where g.tool_id=p_tool and g.user_id=p_user;
+    return true;
+  end if;
   delete from toolbox_private.admin_tool_grants g where g.tool_id = p_tool and g.user_id = p_user;
   return found;
 end;

@@ -23,9 +23,15 @@ export const BY_ID = new Map(TOOLS.map(t => [t.id, t]));
    (js/lib/admin-access.js sets the gate once it knows who is signed in). Until
    then, and for everyone else, they count as hidden everywhere `hidden` is read. */
 let gate = () => false;
+let visibilityGate = () => undefined;
+export function setToolVisibilityGate(fn) { visibilityGate = typeof fn === 'function' ? fn : () => undefined; }
 export function setToolGate(fn) { gate = typeof fn === 'function' ? fn : () => false; }
 /** True when this tool may be shown and opened by the person signed in now. */
-export const canUseTool = (tool) => !!tool && interfaceAvailable(tool.id) && (!tool.hideSignedOut || !!getCurrentUser()) && (!tool.admin || gate(tool.id) === true);
+export const canUseTool = (tool) => {
+  if (!tool || !interfaceAvailable(tool.id) || (tool.hideSignedOut && !getCurrentUser())) return false;
+  const override = tool.id === 'toolbox-admin' ? undefined : visibilityGate(tool.id);
+  return typeof override === 'boolean' ? override : !tool.admin || gate(tool.id) === true;
+};
 for (const t of TOOLS) {
   const base = !!t.hidden;
   Object.defineProperty(t, 'hidden', { get: () => base || !canUseTool(t), enumerable: true, configurable: true });

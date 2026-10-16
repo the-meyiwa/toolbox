@@ -206,7 +206,7 @@ export const CurriculumUI = {
   },
   async showCurriculum() {
     await requireStudyAccess(); if(this.dead)return;
-    this.abort?.abort(); this.objectives?.destroy(); this.curriculum?.destroy();this.view='curriculum';this.el.dataset.view='curriculum';this.closeDrawer();
+    this.abort?.abort(); this.objectives?.destroy(); this.curriculum?.destroy();this.view='curriculum';this.el.dataset.view='curriculum';this.el.querySelector('.st-modes').hidden=true;this.closeDrawer();
     this.topTitle.innerHTML='<h2 class="st-h">Software Engineering</h2>';
     this.viewEl.innerHTML='<div class="st-curriculum" tabindex="-1"></div>';
     this.curriculum=new CurriculumReader(this.viewEl.firstElementChild,this);

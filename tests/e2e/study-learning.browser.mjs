@@ -44,6 +44,7 @@ try{
  await wait(`!!document.querySelector('[data-learning="consent-yes"]')`);
  await click('consent-yes');await wait('!!document.querySelector("[data-learning-form=message]") && !window.study.objectives.busy');
  assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".st-modes")).display'),'none','practice tabs are hidden on lesson entry');
  // Seed the existing lesson lifecycle tests through the same protected RPCs.
  await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const oid=crypto.randomUUID();await studyRpc('study_objective_save',{p_id:oid,p_title:'Database normalization',p_outcomes:['Explain database keys']});await window.study.objectives.open(oid);})()`);
  await wait('!!document.querySelector("[data-learning-form=message]") && !window.study.objectives.busy');
@@ -316,12 +317,14 @@ try{
  assert.equal(await evaluate('document.querySelector(".st-create-menu").hidden'),true);
  await rootClick('create-menu');await wait('!document.querySelector(".st-create-menu").hidden');await rootClick('new');await wait('window.study.view==="session"');
  assert.equal(await evaluate('window.study.session.title'),'Study session');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".st-modes")).display'),'flex','practice modes appear only after opening a study session');
  assert.equal(await evaluate('!!document.querySelector(".st-composer")'),true);
  await call('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
  await rootClick('drawer');await rootClick('create-menu');await wait('!document.querySelector(".st-create-menu").hidden');await capture('session-menu');
  assert.equal(await evaluate('(()=>{const r=document.querySelector(".st-create-menu").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})()'),true);
  await rootClick('new-lesson');await wait('window.study.view==="objectives" && !window.study.objectives.busy && !!document.querySelector("[name=message]")');
  assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".st-modes")).display'),'none','practice tabs are hidden on lesson entry');
  assert.equal(await evaluate('!!document.querySelector("[data-learning=consent-yes]")'),false);
 
  // A slow first turn has visible activity at the reply position, then clean cancellation/retry.

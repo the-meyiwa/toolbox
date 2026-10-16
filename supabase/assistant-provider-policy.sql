@@ -28,11 +28,11 @@ create or replace function public.my_assistant_access() returns jsonb language s
  'trusted',exists(select 1 from toolbox_private.trusted_users where user_id=auth.uid()),
  'model',(select model from toolbox_private.assistant_model_setting where singleton));
 $$;
-create or replace function public.my_admin_access() returns jsonb language sql stable security definer set search_path='' as $$
- select jsonb_build_object('owner',toolbox_private.is_admin_owner(),
- 'trusted',exists(select 1 from toolbox_private.trusted_users where user_id=auth.uid()),
- 'tools',coalesce((select jsonb_agg(tool_id order by tool_id) from toolbox_private.admin_tool_grants where user_id=auth.uid()),'[]'::jsonb));
-$$;
+create or replace function public.my_admin_access() returns jsonb language plpgsql stable security definer set search_path='' as $$
+ begin
+ if to_regprocedure('toolbox_private.tool_access_snapshot()') is not null then return toolbox_private.tool_access_snapshot();end if;
+ return jsonb_build_object('owner',toolbox_private.is_admin_owner(),'trusted',exists(select 1 from toolbox_private.trusted_users where user_id=auth.uid()),'tools',coalesce((select jsonb_agg(tool_id order by tool_id) from toolbox_private.admin_tool_grants where user_id=auth.uid()),'[]'::jsonb));
+ end$$;
 create or replace function public.admin_list_trusted_users() returns table(user_id uuid,email text,username text,granted_at timestamptz)
  language plpgsql stable security definer set search_path='' as $$
  begin perform toolbox_private.require_owner();
