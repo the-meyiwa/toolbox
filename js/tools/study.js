@@ -421,7 +421,7 @@ export default {
     if (narrow && this.session?.mode !== 'live') return 'Ask for a quiz…';
     if (this.session?.mode === 'live') {
       const last = this.session.live?.turns?.at(-1);
-      return last?.role === 'ask' ? 'Your answer…' : 'What should the Assistant quiz you on?';
+      return last?.role === 'ask' ? 'Your answer…' : 'What would you like to practise?';
     }
     return (this.session?.files || []).length ? 'Ask for a quiz on your files… e.g. “10 hard questions on chapter 3”' : 'Ask for a quiz… e.g. “Quiz me on cell respiration”';
   },
