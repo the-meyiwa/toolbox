@@ -1,7 +1,7 @@
 import { LESSON_RESPONSE_INSTRUCTIONS } from './lesson-chat.js';
 import { requireStudyAccess, studyRpc } from './access.js';
 import { getCurrentUser } from '../supabase.js';
-import { rankContext, contextAvailability, sensitiveText, materialChunks, learnerEvidence } from './context.js';
+import { rankContext, contextAvailability, sensitiveText, materialChunks, learnerEvidence, contextWords } from './context.js';
 
 export async function retrieveLearningContext({accountId,objective,events=[],assessments=[],files=[],query='',includeSensitive=false,currentSession=null,curriculum=null,historyLookup=null}) {
  const check=()=>{if(getCurrentUser()?.id!==accountId)throw new Error('Your account changed. Reopen Study.');};
@@ -55,7 +55,7 @@ export async function retrieveLearningContext({accountId,objective,events=[],ass
  const selected=rankContext(candidates,terms,{includeSensitive});
  const state=contextAvailability({authorizedSources,deniedSources,available:candidates.filter(c=>!c.sensitive).length,relevant:selected.length});
  check();await requireStudyAccess();check();
- return {state,selected,calendar,unavailable,settings,materials:objective.material_mode==='general'?[]:materialChunks(files,`${objective.title} ${query}`),learner:learnerEvidence(assessments)};
+ return {state,selected,calendar,unavailable,settings,topic:{title:objective.title,terms:contextWords(terms).slice(0,100)},materials:objective.material_mode==='general'?[]:materialChunks(files,`${objective.title} ${query}`),learner:learnerEvidence(assessments)};
 }
 export function teachingInstructions(objective,context,{strategy='diagnostic'}={}) {
  return `You are the existing Toolbox assistant tutoring within a private lesson. Start from the student's understanding and use concise, natural conversation. Lesson: ${JSON.stringify({title:objective.title,description:objective.description,outcomes:objective.outcomes})}.

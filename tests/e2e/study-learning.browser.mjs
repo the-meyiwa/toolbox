@@ -382,16 +382,16 @@ try{
  assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
  await evaluate('window.failModel=false');
  // Real protected-catalog handoff keeps the opening chat simple and binds actual outcomes.
- const openMobile=async()=>{
+ const openCourse=async(courseId='bu-sen313')=>{
   await evaluate(`window.study.showCurriculum()`);await wait('!!document.querySelector("[data-study-filter=level]")');
-  await evaluate(`(()=>{const level=document.querySelector('[data-study-filter=level]');level.value='300';level.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-study=course][data-value=bu-sen313]').click()})()`);
+  await evaluate(`(()=>{const level=document.querySelector('[data-study-filter=level]');level.value='300';level.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-study=course][data-value='+${JSON.stringify(courseId)}+']').click()})()`);
   await wait('!!document.querySelector("[data-study=learn-adaptively]")');
   await evaluate(`document.querySelector('[data-study=learn-adaptively]').click()`);await wait('window.study.view==="objectives" && !window.study.objectives.busy');
  };
- await openMobile();
+ await openCourse();
  assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
  await evaluate('window.rpcCalls=[]');
- await teachingTurn('Course basics',{blocks:[{type:'text',text:'Android is an operating system. iOS is another operating system.'},{type:'question',text:'What is Android?',kind:'understanding'}]});
+ await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'We can explore what happens when an app loses its connection.'},{type:'text',text:'Android is an operating system. iOS is another operating system.'},{type:'question',text:'What is Android?',kind:'understanding'}]});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'establish-starting-point');
  assert.doesNotMatch(await evaluate('window.study.objectives.data.events.at(-1).body.text'),/Android|iOS/);
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.curriculum.outcomeIds.length'),6);
@@ -402,12 +402,36 @@ try{
  assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-sen313','selected curriculum survives reopening');
  // A prior project is retrieved as a claim, never silently promoted to mastery.
  await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const settings=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...settings.settings,formerContext:true}});const objective=crypto.randomUUID(),session=crypto.randomUUID();await studyRpc('study_objective_save',{p_id:objective,p_title:'React and Redux web development'});await studyRpc('study_session_begin',{p_objective:objective,p_session:session});await studyRpc('study_message',{p_session:session,p_id:crypto.randomUUID(),p_role:'user',p_body:{text:'I build React websites and maintain a Redux project.'}});})()`);
- await openMobile();
+ await openCourse();
  await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'You have worked on a React project; we can build from that experience.'},{type:'question',text:'What do you notice when an app loses its connection?',kind:'prediction'}]});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'bridge-prior-experience');
  assert.equal(await evaluate('window.study.objectives.context.selected.some(c=>c.source==="study history" && c.text.includes("React websites"))'),true);
  assert.equal(await evaluate('Object.values(window.study.objectives.data.events.at(-1).body.teachingState.coverage).some(c=>c.understanding==="reasoned")'),false);
  console.log('PASS: protected course-to-chat handoff, actual syllabus binding/reopen, consent-aware prior project retrieval, different starting moves and one request per teaching turn');
+ // The same protected database course and same probe must support contrasting learner evidence.
+ await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const saved=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...saved.settings,formerContext:false}})})()`);
+ const diagnosticMap={subject:'Database design',concepts:[{id:'identity',title:'Identity and descriptions',prerequisites:[]}]};
+ const diagnosticQuestion={type:'question',kind:'understanding',concept:'identity',text:'How would you link borrowing records to a book so its title can change?',diagnostic:{target:'identity',task:'solve',reveals:'Stable identity versus mutable descriptions.',accessible:'Only the supplied book, title change and borrowing records.',alternatives:['Copy titles: investigate redundant updates.','Stable reference: investigate relationship integrity.']}};
+ const diagnosticCases=[
+  {input:"I don't know how to link the records.",kind:'reasoned',expected:null,feedback:'Start with one book record and one loan record. A stable reference connects them even when the title changes.'},
+  {input:"I'm not sure, but I would keep the borrowing records together because then I could find them.",kind:'partial',expected:'partial',feedback:'Keeping loans together helps retrieval. The missing link is identifying the same book when its title changes.'},
+  {input:'I would copy the title into every loan because the title itself should be the connection.',kind:'misconception',expected:'misconception',feedback:'A copied title can fall out of sync. Keep the title with the book and use a stable identifier to connect each loan.'},
+  {input:'I would assign an immutable book identifier and reference it from loans so a title edit changes one record and an integrity constraint prevents missing links.',kind:'reasoned',expected:'reasoned',feedback:'You separated stable identity from the description. We can now examine concurrent edits and integrity constraints.'},
+ ];
+ for(const sample of diagnosticCases){
+  await openCourse('bu-csc333');
+  await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'A library corrects a book title. Existing borrowing records must still point to the same book.'},diagnosticQuestion],teaching:{knowledgeMap:diagnosticMap,focus:'identity'}});
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending.diagnostic.task'),'solve');
+  assert.doesNotMatch(await evaluate('document.querySelector(".st-learning-thread").textContent'),/investigate redundant updates|Stable identity versus mutable/);
+  await teachingTurn(sample.input,{blocks:[{type:'text',text:sample.feedback}],teaching:{focus:'identity',introduced:true,observation:{concept:'identity',kind:sample.kind,quote:sample.input}}});
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.identity.understanding||null'),sample.expected);
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.text'),sample.feedback);
+  await evaluate('window.study.objectives.open(window.study.objectives.data.objective.id)');
+  assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-csc333');
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.identity.understanding||null'),sample.expected,'diagnostic evidence survives real database reopening');
+ }
+ console.log('PASS: same database-course probe, contrasting unknown/partial/incorrect/advanced reasoning, hidden question intent, one generation per turn and persisted evidence');
+
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: real database objective/session continuity, import review/upload/consent, personalized model request, material references, assessment identity/submission, failure recovery, revoked access and mobile layouts');

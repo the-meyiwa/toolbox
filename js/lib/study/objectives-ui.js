@@ -276,8 +276,8 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   const lesson=finishTeachingTurn(proposedLesson,turn);
   for(const block of lesson.blocks)if(block.type==='assessment')block.assessmentId=id();
   const assistantId=id();
-  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation});nextState.dialogue={anchor:turn.anchor,move:turn.move};
-  const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
+  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation,experienceRef:lesson.experienceRef||null});nextState.dialogue={...nextState.dialogue,anchor:turn.anchor,move:turn.move};
+  const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,responseMove:lesson.responseMove||null,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
   while(JSON.stringify(body).length>29000&&body.lessonBlocks.some(b=>b.type!=='question')){const index=body.lessonBlocks.findIndex(b=>b.type!=='question');body.lessonBlocks.splice(index,1);}
   await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:body});
   await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();

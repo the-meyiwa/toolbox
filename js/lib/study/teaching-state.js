@@ -44,7 +44,7 @@ function cuedRecall(answer,explanation,pending){
 }
 function pendingQuestion(blocks,focus,checkpoint=null){
  const q=blocks?.find(b=>b.type==='question');
- return q?{kind:q.kind||'clarification',concept:q.concept||focus,checkpoint,prompt:fingerprint(q.text),novelContext:q.kind==='transfer'||q.novelContext===true}:null;
+ return q?{kind:q.kind||'clarification',concept:q.concept||focus,checkpoint,prompt:fingerprint(q.text),novelContext:q.kind==='transfer'||q.novelContext===true,...(q.diagnostic?{diagnostic:{target:q.diagnostic.target,task:q.diagnostic.task}}:{})}:null;
 }
 export function teachingState(events,subject=''){
  const latest=[...events].reverse().find(e=>e.kind==='assistant'&&e.body?.teachingState);
@@ -89,7 +89,28 @@ export function isAcknowledgment(text){
  return simple||receipt;
 }
 
-export function updateTeachingState(previous,proposal,message,blocks,{checkpoint=null,explanation=''}={}){
+export const needsLearningHelp=text=>/\b(?:not sure|don['’]t (?:know|understand)|do not (?:know|understand)|confused|no idea|(?:a )?hint)\b/i.test(text);
+
+// Generation and persistence share this evidence boundary. A model interpretation
+// remains provisional; only its grounding and eligibility are checked here.
+export function interpretLearnerObservation(previous,observed,message,{map=previous.map,explanation=''}={}){
+ const text=String(message.body?.text||''),quote=String(observed?.quote||'').trim();
+ const ids=new Set(map?.concepts?.map(c=>c.id)||[]);
+ const redirects=/^(?:continue\b|resume\b|move on\b|skip\b|stop asking\b|instead|can |could |please |what |why |how |which |i want |i'd like |let's |teach me |explain )/i.test(text.trim());
+ const reasoning=/\b(?:because|so that|i think|i guess|maybe|therefore|due to|would|rather than)\b/i.test(text)&&text.length>=30;
+ const spontaneous=['direction','experience'].includes(previous.pending?.kind)&&reasoning;
+ const selfReport=/^i (?:already |really |definitely )?(?:know|understand|am familiar|have experience|have built|have studied)\b/i.test(text)&&!/\b(?:because|therefore|so that|if .+ then)\b/i.test(text);
+ if(!observed||selfReport||redirects||text.includes('?')||isAcknowledgment(text)||quote.length<12||!text.includes(quote)||!ids.has(observed.concept)||!['partial','misconception','reasoned'].includes(observed.kind))return null;
+ if(previous.pending?.concept&&previous.pending.concept!==observed.concept)return null;
+ if(!checkKinds.includes(previous.pending?.kind)&&!spontaneous)return null;
+ // "I don't know" establishes a need for support, not a diagnosis of a misconception.
+ // A hesitant substantive attempt can still expose partial understanding.
+ if(needsLearningHelp(text)&&!(reasoning&&observed.kind==='partial'&&words(quote).length>=5&&/\b(?:because|so that|i think|i guess|maybe|therefore|due to|would|rather than)\b/i.test(quote)))return null;
+ const kind=observed.kind==='reasoned'&&(repeatsExplanation(text,explanation)||cuedRecall(text,explanation,previous.pending))?'recall':observed.kind;
+ return {concept:observed.concept,kind,quote};
+}
+
+export function updateTeachingState(previous,proposal,message,blocks,{checkpoint=null,explanation='',experienceRef=null}={}){
  const text=String(message.body?.text||''),replacement=normalizeKnowledgeMap(proposal?.knowledgeMap);
  const requestedSubject=replacement&&text.toLowerCase().includes(replacement.subject.toLowerCase())&&/\b(?:learn|study|teach|understand)\b/i.test(text);
  const changed=!!replacement&&(/\b(instead|rather|switch|change)\b/i.test(text)||requestedSubject&&replacement.subject.toLowerCase()!==previous.map?.subject?.toLowerCase());
@@ -98,24 +119,19 @@ export function updateTeachingState(previous,proposal,message,blocks,{checkpoint
  const focus=ids.has(proposal?.focus)?proposal.focus:ids.has(previous.focus)?previous.focus:null;
  const explained=proposal?.introduced===true&&blocks.some(b=>b.type!=='question'&&b.purpose!=='orientation');
  if(focus)coverage[focus]={...coverage[focus],visited:true,introduced:coverage[focus]?.introduced===true||explained};
- const observed=proposal?.observation,quote=String(observed?.quote||'').trim();
- const needsHelp=/\b(i (?:do not|don't) (?:know|understand)|i(?:'m| am) not sure|i(?:'m| am) confused|no idea|a hint)\b/i.test(text);
- const redirects=/^(?:instead|can |could |please |what |why |how |which |i want |i'd like |let's |teach me |explain )/i.test(text.trim());
- const spontaneous=['direction','experience'].includes(previous.pending?.kind)&&/\b(?:because|so that|i think|i guess|maybe|therefore|due to)\b/i.test(text)&&text.length>=30;
- const selfReport=/^i (?:already |really |definitely )?(?:know|understand|am familiar|have experience|have built|have studied)\b/i.test(text)&&! /\b(?:because|therefore|so that|if .+ then)\b/i.test(text);
- const canInfer=!selfReport&&!changed&&!needsHelp&&!redirects&&!text.includes('?')&&(!previous.pending?.concept||previous.pending.concept===observed?.concept)&&(checkKinds.includes(previous.pending?.kind)||spontaneous)&&!isAcknowledgment(text)&&quote.length>=12&&text.includes(quote)&&ids.has(observed?.concept)&&['partial','misconception','reasoned'].includes(observed?.kind);
+ const needsHelp=needsLearningHelp(text);
  if(needsHelp&&ids.has(previous.pending?.concept))coverage[previous.pending.concept]={...coverage[previous.pending.concept],needsHelp:true,helpMessage:message.id};
- if(canInfer){
-  const kind=observed.kind==='reasoned'&&(repeatsExplanation(text,explanation)||cuedRecall(text,explanation,previous.pending))?'recall':observed.kind;
-  const old=coverage[observed.concept]||{},evidence=[...(old.evidence||[]).filter(e=>e.message!==message.id),{message:message.id,kind,check:previous.pending.kind,checkpoint:previous.pending.checkpoint||null,prompt:previous.pending.prompt||null,novelContext:kind==='reasoned'&&previous.pending.novelContext===true,fingerprint:fingerprint(quote)}];
+ const observed=changed?null:interpretLearnerObservation(previous,proposal?.observation,message,{map,explanation});
+ if(observed){
+  const old=coverage[observed.concept]||{},evidence=[...(old.evidence||[]).filter(e=>e.message!==message.id),{message:message.id,kind:observed.kind,check:previous.pending.kind,checkpoint:previous.pending.checkpoint||null,prompt:previous.pending.prompt||null,novelContext:observed.kind==='reasoned'&&previous.pending.novelContext===true,fingerprint:fingerprint(observed.quote)}];
   const retained=boundedEvidence(evidence);
   const lastWrong=evidence.map(e=>e.kind).lastIndexOf('misconception');
-  const misconception=kind==='misconception'||(old.misconception===true||lastWrong>=0)&&!evidence.some((e,i)=>i>lastWrong&&e.kind==='reasoned'&&e.novelContext);
-  coverage[observed.concept]={...old,understanding:kind,evidence:retained,provisional:true,needsHelp:kind==='partial',misconception};
+  const misconception=observed.kind==='misconception'||(old.misconception===true||lastWrong>=0)&&!evidence.some((e,i)=>i>lastWrong&&e.kind==='reasoned'&&e.novelContext);
+  coverage[observed.concept]={...old,understanding:observed.kind,evidence:retained,provisional:true,needsHelp:observed.kind==='partial',misconception};
  }
  const curriculum=previous.curriculum?{...previous.curriculum,coverage:{...previous.curriculum.coverage}}:null;
  if(curriculum)for(const id of (Array.isArray(proposal?.addressedOutcomes)?proposal.addressedOutcomes:[]))if(curriculum.outcomeIds.includes(id)&&explained)curriculum.coverage[id]={addressed:true};
- const next={version:2,map:map?.id==='biology-v1'?{id:map.id}:map,focus,coverage,pending:pendingQuestion(blocks,focus,checkpoint),curriculum};
+ const next={version:2,map:map?.id==='biology-v1'?{id:map.id}:map,focus,coverage,pending:pendingQuestion(blocks,focus,checkpoint),curriculum,dialogue:{...previous.dialogue,experiences:[...(previous.dialogue?.experiences||[]),...(experienceRef?[experienceRef]:[])].slice(-3)}};
  compactEvidence(next);
  return {...next,assistance:supportLevel(coverage[focus],needsHelp)};
 }
@@ -138,7 +154,7 @@ export function restoreTeachingState(events,subject){return teachingState(events
 export function teachingGuidance(state,message){
  const gaps=[];const nodes=state.map?.concepts||[],seen=new Set();
  const walk=id=>{if(seen.has(id))return;seen.add(id);const node=nodes.find(c=>c.id===id);for(const p of node?.prerequisites||[]){if(state.coverage[p]?.understanding!=='reasoned')gaps.push(p);walk(p);}};if(state.focus)walk(state.focus);
- return `\n<teaching-state>${JSON.stringify({...state,pending:state.pending?{kind:state.pending.kind,concept:state.pending.concept,novelContext:state.pending.novelContext}:null,foundationGaps:[...new Set(gaps)],remainingEssential:nodes.filter(c=>c.essential&&state.coverage[c.id]?.understanding!=='reasoned').map(c=>c.id),currentReplyIsAcknowledgment:isAcknowledgment(message.body.text)})}</teaching-state>
+ return `\n<teaching-state>${JSON.stringify({...state,pending:state.pending?{kind:state.pending.kind,concept:state.pending.concept,novelContext:state.pending.novelContext,diagnostic:state.pending.diagnostic}:null,foundationGaps:[...new Set(gaps)],remainingEssential:nodes.filter(c=>c.essential&&state.coverage[c.id]?.understanding!=='reasoned').map(c=>c.id),currentReplyIsAcknowledgment:isAcknowledgment(message.body.text)})}</teaching-state>
 Wait after a meaningful question. Never supply the learner's answer or continue teaching past that question in the same turn. There is no automatic next lesson: the next user reply determines your response. If a question is pending, respond to what they actually said, including uncertainty, a question back, refusal or a new interest. An interest/experience question is not a knowledge check. Agreement, enthusiasm and saying "I understand" provide no demonstrated understanding.
 The knowledge map is coverage, not a prescribed order. Follow a better entry point or abandon your initial route when their answer suggests one. Bridge missing prerequisites in plain language as they become necessary; do not pretend foundations are known. Record only concepts actually introduced. Inferred understanding is provisional, never formal mastery. To infer partial understanding, a misconception or reasoned understanding, cite a literal excerpt from THIS learner message responding to a prior understanding/prediction/application/transfer question. A confident mistake is still a misconception. Repeating a just-provided answer counts only as recall, not durable understanding. Resolve misconceptions through reasoning in a new context. For genuine transfer use a question with kind:"transfer", or kind:"application" and novelContext:true only when the situation changes and the answer was not supplied. Do not fabricate novelty. Maintain unresolved misconceptions and avoid claiming they disappeared after a copied correction. Do not infer from your own explanation, a click on a diagram, interests, yes/no agreement, or time spent. Fade assistance only after substantive responses; restore it if needed.
 For a new subject without a map, propose a compact knowledgeMap of core concepts with prerequisite IDs, including essential foundations. Do not announce a formal curriculum or claim an entire subject is complete while essential concepts lack evidence. A learner may narrow their goal; keep other branches recorded as not yet explored rather than forcing every topic into this chat. If they explicitly change subject, propose a new map for it; earlier subject snapshots remain in lesson history. For biology, respect the supplied map and its scientific boundaries: taste and smell contribute differently to flavour; flavour does not reveal all nutrients, and digestion is not caused by tasting. The cornea and lens focus light; the retina converts light to neural signals, and the brain interprets them. There is no exclusive tongue taste-zone map.

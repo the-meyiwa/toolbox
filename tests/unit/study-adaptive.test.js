@@ -15,7 +15,7 @@ function chat(subject='biology',context={selected:[],learner:[]}){
  return {events,state:()=>restoreTeachingState(events,subject),turn(input,blocks,teaching={}){
   const user=message(input,`u${++count}`),state=restoreTeachingState(events,subject),turn=prepareTeachingTurn({state,message:user,events,context});
   const reply=finishTeachingTurn(generated(blocks,teaching),turn),id=`a${count}`;
-  const next=updateTeachingState(state,reply.teaching,user,reply.blocks,{checkpoint:id,explanation:turn.priorExplanation});next.dialogue={anchor:turn.anchor,move:turn.move};
+  const next=updateTeachingState(state,reply.teaching,user,reply.blocks,{checkpoint:id,explanation:turn.priorExplanation,experienceRef:reply.experienceRef});next.dialogue={...next.dialogue,anchor:turn.anchor,move:turn.move};
   events.push(user,{id,kind:'assistant',session_id:'session',body:{text:reply.text,lessonBlocks:reply.blocks,teachingState:next}});
   return {turn,reply,state:next};
  }};
@@ -28,8 +28,9 @@ test('scenario 1: beginner selecting course basics gets a starting-point check, 
  const state=attachCurriculum(restoreTeachingState([]),mobile);
  const turn=prepareTeachingTurn({state,message:message('Course basics'),context:{selected:[]}});
  assert.equal(turn.move,'establish-starting-point');assert.equal(turn.allowPreview,false);
- const reply=finishTeachingTurn(generated([text('Android is an operating system. iOS is another. Native apps run on one platform.'),question('What is Android?')],{introduced:true}),turn);
- assert.equal(reply.blocks.length,1);assert.equal(reply.blocks[0].kind,'experience');assert.doesNotMatch(reply.text,/Android|iOS|native/);assert.equal(reply.teaching.introduced,false);
+ assert.throws(()=>finishTeachingTurn(generated([text('Android is an operating system. iOS is another. Native apps run on one platform.'),question('What is Android?')],{introduced:true}),turn),/usable explanation or concrete question/);
+ const reply=finishTeachingTurn(generated([{type:'orientation',text:'An app loses its connection while you are using it.'},{...question('What would you expect to keep working, and why?','prediction'),concept:''}],{introduced:true}),turn);
+ assert.equal(reply.blocks.at(-1).kind,'prediction');assert.doesNotMatch(reply.text,/Android|iOS|native/);assert.equal(reply.teaching.introduced,false);
 });
 test('scenario 2: an experienced web developer gets a bridge from recorded work without being assumed competent in mobile',()=>{
  const selected=rankContext([{id:'project',source:'mind',text:'I build React websites and maintain a Redux project.',evidence:'recorded statement'}],mobile.contents);
@@ -38,7 +39,7 @@ test('scenario 2: an experienced web developer gets a bridge from recorded work 
  assert.equal(turn.move,'bridge-prior-experience');assert.equal(turn.baseline.demonstrated.length,0);assert.equal(turn.baseline.claims[0].id,'project');
  const q=question('What changes when the same screen must keep working without a connection?','prediction','state');
  const reply=finishTeachingTurn(generated([{type:'orientation',text:'You have worked with React; we can use that as a starting point.'},q]),turn);
- assert.equal(reply.blocks.at(-1).text,q.text);assert.match(adaptiveGuidance(turn),/claim of experience is not demonstrated/);
+ assert.equal(reply.blocks.at(-1).text,q.text);assert.match(adaptiveGuidance(turn),/not proof of conceptual knowledge/);
 });
 test('scenario 3: human movement uses the learner’s specific curiosity and permits a causal explanation without a forced question',()=>{
  const c=chat();c.turn('I want to learn biology',[{type:'orientation',text:'Biology explores living things.'},question('What interests you about living things?','direction','observations')]);
@@ -56,7 +57,7 @@ test('scenario 4: confident errors persist through copied corrections and suppor
 });
 test('scenario 5: demonstrated understanding of an introductory concept survives restoration and avoids resetting to beginner',()=>{
  const c=chat();c.turn('Explain focusing',[question('Why might an object look blurry?')],{focus:'vision'});
- c.turn('I think rays from one point must meet together, because spreading them mixes separate details.',[question('Predict the result when a detector sits before those rays meet.','transfer')],{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'rays from one point must meet together'}});
+ c.turn('I think rays from one point must meet together, because spreading them mixes separate details.',[text('You have connected sharpness to where rays meet.'),question('Predict the result when a detector sits before those rays meet.','transfer')],{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'rays from one point must meet together'}});
  const r=c.turn('The detector catches separate spread-out patches, so neighbouring details overlap and lose their edges.',[text('You used the principle in a different configuration.')],{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'neighbouring details overlap and lose their edges'}});
  assert.equal(r.state.assistance,'independent');assert.equal(c.state().assistance,'independent');
  const next=prepareTeachingTurn({state:c.state(),message:message('Course basics'),events:c.events,context:{selected:[]}});
@@ -131,9 +132,9 @@ test('an unresolved misconception survives more than the bounded number of recen
 test('question-only runs cause consolidation instead of an endless intake, while explicit requests and topic changes remain available',()=>{
  const c=chat();c.turn('Explain vision',[question('What do you notice?','experience')],{focus:'vision'});
  c.turn('I see blurred shapes sometimes',[question('What changes when you move?','prediction')]);
- c.turn('Shapes become sharper when I move back',[question('Why might sharpness change?')]);
+ c.turn('Shapes become sharper when I move back',[text('We can connect that observation to where light meets.')]);
  const r=c.turn('The light might meet somewhere else',[text('Let us connect those observations to where light meets.')]);
- assert.equal(r.turn.move,'consolidate-understanding');
+ assert.equal(c.events.at(-3).body.teachingState.dialogue.move,'consolidate-understanding');
  const state={...c.state(),coverage:{vision:{misconception:true}},focus:'vision'};
  for(const text of ['Give a full solution','Show me the answer']){
   const turn=prepareTeachingTurn({state,message:message(text),events:c.events});
