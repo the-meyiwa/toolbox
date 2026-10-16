@@ -21,6 +21,7 @@ import { uploadProgress } from '../lib/upload-progress.js';
    Motion is transform and opacity only, aimed at 120fps.
    ============================================================ */
 
+import { sessionScore, priorStudyContext } from '../lib/study/learning.js';
 import { createStudyStore, progressOf } from '../lib/study/store.js';
 import { generateQuiz, examine } from '../lib/study/quiz.js';
 import { readNote } from '../lib/study/extract.js';
@@ -71,12 +72,7 @@ const scoreOf = (qz) => {
   const answered = ids.filter(id => qz.answers?.[id]);
   return { answered: answered.length, right: answered.filter(id => qz.answers[id].correct).length, total: ids.length };
 };
-const sessionScore = (s) => {
-  let a = 0, r = 0;
-  for (const qz of s.quizzes || []) { const sc = scoreOf(qz); a += sc.answered; r += sc.right; }
-  for (const t of [...(s.live?.archived || []), ...(s.live?.turns || [])]) if (t.role === 'grade' && t.correct != null) { a++; if (t.correct) r++; }
-  return { answered: a, right: r };
-};
+
 
 /** Elements rise into place, a step apart. */
 function cascade(els, { y = 12, step = 56, dur = 420, delay = 0, scale = 1 } = {}) {
@@ -101,6 +97,8 @@ function countUp(el, to, { suffix = '', dur = 600 } = {}) {
 
 export default {
   async render(container) {
+    this.dead = false;
+    this.usePriorContext = false;
     this.root = container;
     this.store = createStudyStore(getCurrentUser()?.id || 'local');
     this.prefs = getToolSettings('study');
@@ -118,7 +116,7 @@ export default {
             <button type="button" class="st-icon" data-act="new" aria-label="New session" title="New session">${ico(I.plus, 18)}</button>
           </div>
           <button type="button" class="st-nav" data-act="progress">${ico(I.chart, 17)}<span>Progress</span></button>
-          <p class="st-side-label">Sessions</p>
+          <p class="st-side-label">Learning history</p>
           <p class="st-side-label" data-sync-status role="status"></p>
           <ul class="st-sessions" role="list"></ul>
         </aside>
@@ -129,8 +127,9 @@ export default {
             <div class="st-top-title"></div>
             <div class="st-modes" role="tablist" aria-label="How to study">
               <span class="st-modes-pill" aria-hidden="true"></span>
-              <button type="button" role="tab" class="st-mode" data-mode="mcq">${ico(I.list, 16)}<span>Multiple choice</span></button>
-              <button type="button" role="tab" class="st-mode" data-mode="live">${ico(I.chat, 16)}<span>Assistant quiz</span></button>
+              <button type="button" role="tab" class="st-mode" data-mode="live" data-kind="learning">${ico(I.spark, 16)}<span>Learn</span></button>
+              <button type="button" role="tab" class="st-mode" data-mode="mcq">${ico(I.list, 16)}<span>Quiz</span></button>
+              <button type="button" role="tab" class="st-mode" data-mode="live">${ico(I.chat, 16)}<span>Practice</span></button>
               <button type="button" role="tab" class="st-mode" data-mode="notes">${ico(I.note, 16)}<span>Notes</span></button>
             </div>
           </header>
@@ -162,6 +161,40 @@ export default {
     else if (this.prefs.openTo === 'last' && this.sessions[0]) this.openSession(this.sessions[0], { first: true });
     else this.openSession(this.store.blank(), { first: true });
     this.paintList({ first: true });
+    await this.showContextConsent();
+  },
+
+  async showContextConsent() {
+    const choice = await this.store.contextConsent();
+    this.usePriorContext = choice === true;
+    if (choice !== undefined || this.dead) return;
+    const splash = document.createElement('div');
+    splash.className = 'st-consent';
+    splash.setAttribute('role', 'dialog');
+    splash.setAttribute('aria-modal', 'true');
+    splash.setAttribute('aria-labelledby', 'st-consent-title');
+    splash.innerHTML = `<div class="st-consent-card"><span class="st-mark">${ico(I.spark, 22)}</span><h2 id="st-consent-title">A little context, better learning</h2><p>Assistant is requesting some info to improve your experience.</p><p>Allow earlier Study sessions, topics and results to help tailor your learning. If you disagree, lessons still adapt to what you share and how you do in the current session.</p><div class="st-consent-actions"><button type="button" class="st-btn" data-choice="no">Disagree</button><button type="button" class="st-btn is-ink" data-choice="yes">Consent</button></div><p role="status"></p></div>`;
+    this.el.append(splash);
+    const children = [...this.el.children].filter(el => el !== splash);
+    children.forEach(el => { el.inert = true; });
+    splash.querySelector('[data-choice="yes"]').focus();
+    splash.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      const buttons = [...splash.querySelectorAll('button')];
+      const next = buttons[(buttons.indexOf(document.activeElement) + (event.shiftKey ? buttons.length - 1 : 1)) % buttons.length];
+      event.preventDefault(); next.focus();
+    });
+    splash.addEventListener('click', async event => {
+      const button = event.target.closest('[data-choice]');
+      if (!button) return;
+      try {
+        const allowed = button.dataset.choice === 'yes';
+        await this.store.setContextConsent(allowed);
+        this.usePriorContext = allowed;
+        children.forEach(el => { el.inert = false; });
+        splash.remove(); this.input?.focus();
+      } catch { splash.querySelector('[role="status"]').textContent = 'Could not save your choice. Please try again.'; }
+    });
   },
 
   destroy() {
@@ -208,6 +241,15 @@ export default {
 
   /* ================= sidebar ================= */
 
+  historyMeta(s) {
+    const sc = sessionScore(s);
+    const labels = { learning: 'Learning chat', quiz: 'Practice chat', mcq: 'Quiz', notes: 'Notes' };
+    const types = (s.types?.length ? s.types : [s.kind || (s.mode === 'live' ? 'quiz' : s.mode)]).map(type => labels[type] || 'Study').join(' / ');
+    const total = (s.quizzes || []).reduce((n, quiz) => n + quiz.questions.length, 0);
+    const progress = sc.answered ? `${sc.answered} answered · ${sc.right} correct` : 'Not assessed yet';
+    return `${types} · ${progress}${total ? ` · ${Math.round((s.quizzes || []).reduce((n, q) => n + Object.keys(q.answers || {}).length, 0) / total * 100)}% of quiz questions completed` : ''}`;
+  },
+
   paintList({ first = false, added = null } = {}) {
     const items = [...this.sessions];
     if (this.session && !items.some(s => s.id === this.session.id)) items.unshift(this.session);
@@ -218,7 +260,7 @@ export default {
       return `<li class="st-sess${s.id === this.session?.id && this.view === 'session' ? ' is-on' : ''}${draft ? ' is-draft' : ''}" data-id="${esc(s.id)}">
         <button type="button" class="st-sess-open" data-act="open" title="${esc(s.title)}">
           <span class="st-sess-title">${esc(s.title)}</span>
-          <span class="st-sess-meta">${draft ? 'Not started' : `${sc.answered ? `${pct(sc.right / sc.answered)} · ` : ''}${(s.files || []).length ? `${s.files.length} file${s.files.length === 1 ? '' : 's'} · ` : ''}${when(s.updatedAt)}`}</span>
+          <span class="st-sess-meta">${esc(this.historyMeta(s))}</span>
         </button>
         ${draft ? '' : `<span class="st-sess-tools">
           <button type="button" class="st-icon is-sm" data-act="rename" aria-label="Rename ${esc(s.title)}">${ico(I.pen, 14)}</button>
@@ -306,7 +348,7 @@ export default {
           </section>
           <section class="st-panel">
             <h3>Recent sessions</h3>
-            ${p.recent.length ? `<ul class="st-recent">${p.recent.map(r => `<li><button type="button" data-act="open-id" data-id="${esc(r.id)}"><span>${esc(r.title)}</span><span class="st-muted">${r.correct}/${r.answered} · ${pct(r.correct / r.answered)}</span></button></li>`).join('')}</ul>` : '<p class="st-muted">Nothing yet.</p>'}
+            ${this.sessions.length ? `<ul class="st-recent">${this.sessions.slice(0, 12).map(r => `<li><button type="button" data-act="open-id" data-id="${esc(r.id)}"><span>${esc(r.title)}</span><span class="st-muted">${esc(this.historyMeta(r))}</span></button></li>`).join('')}</ul>` : '<p class="st-muted">Nothing yet.</p>'}
           </section>
         </div>
       </div>`, { dir: -1, first });
@@ -356,12 +398,15 @@ export default {
 
   /* ================= mode ================= */
 
-  setMode(mode, { quiet = false } = {}) {
+  setMode(mode, { quiet = false, kind = this.session?.kind } = {}) {
     if (!this.session) return;
-    const changed = this.session.mode !== mode;
+    if (mode === 'live' && !['learning', 'quiz'].includes(kind)) kind = 'quiz';
+    const changed = this.session.mode !== mode || this.session.kind !== kind;
     this.prevMode = this.session.mode;
     this.session.mode = mode;
-    this.el.querySelectorAll('.st-mode').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
+    this.session.kind = mode === 'live' ? (kind || 'quiz') : mode;
+    this.session.types = [...new Set([...(this.session.types || []), this.session.kind])];
+    this.el.querySelectorAll('.st-mode').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === mode && (mode !== 'live' || (b.dataset.kind || 'quiz') === this.session.kind))));
     this.placeModePill(quiet);
     if (this.input) this.input.placeholder = this.placeholder();
     this.paintComposerChips();
@@ -389,6 +434,7 @@ export default {
     if (this.session?.mode === 'notes') return (this.session.files || []).length ? 'Ask about your notes…' : 'Add notes above to read and study them';
     if (narrow && this.session?.mode !== 'live') return 'Ask for a quiz…';
     if (this.session?.mode === 'live') {
+      if (this.session.kind === 'learning') return 'Message your tutor…';
       const last = this.session.live?.turns?.at(-1);
       return last?.role === 'ask' ? 'Your answer…' : 'What should the Assistant quiz you on?';
     }
@@ -742,8 +788,7 @@ export default {
   paintListMeta() {
     const li = this.listEl.querySelector(`[data-id="${CSS.escape(this.session.id)}"] .st-sess-meta`);
     if (!li) return;
-    const sc = sessionScore(this.session), s = this.session;
-    li.textContent = `${sc.answered ? `${pct(sc.right / sc.answered)} · ` : ''}${(s.files || []).length ? `${s.files.length} file${s.files.length === 1 ? '' : 's'} · ` : ''}${when(s.updatedAt)}`;
+    li.textContent = this.historyMeta(this.session);
   },
 
   /** The next question slides in from the right as the answered one leaves to the left. */
@@ -821,15 +866,15 @@ export default {
     if (!turns.length) {
       return `<div class="st-empty">
         <span class="st-empty-mark">${ico(I.chat, 26)}</span>
-        <h3>The Assistant as your examiner</h3>
-        <p>It asks one question at a time${(this.session.files || []).length ? ' from your files' : ''}, marks each answer, and goes harder or circles back depending on how you do. Tell it what to cover below.</p>
-        <div class="st-ideas"><button type="button" class="st-chip" data-act="live-start" data-text="">${(this.session.files || []).length ? 'Start on my files' : 'Surprise me'}</button></div>
+        <h3>${this.session.kind === 'learning' ? 'What would you like to understand?' : 'Let’s practise together'}</h3>
+        <p>${this.session.kind === 'learning' ? 'Tell me a topic, ask a question, or add your notes. We’ll work through it together, one step at a time.' : `It asks one question at a time${(this.session.files || []).length ? ' from your files' : ''}, marks each answer, and adapts as you go. Tell it what to cover below.`}</p>
+        <div class="st-ideas">${this.session.kind === 'learning' ? `<button type="button" class="st-chip" data-act="learning-prompt" data-text="Help me understand ">Explain a topic</button><button type="button" class="st-chip" data-act="learning-prompt" data-text="I want to learn how to ">Learn a skill</button>${(this.session.files || []).length ? '<button type="button" class="st-chip" data-act="live-start" data-text="Help me understand my notes, one step at a time.">Study my notes</button>' : ''}` : `<button type="button" class="st-chip" data-act="live-start" data-text="">${(this.session.files || []).length ? 'Start on my files' : 'Surprise me'}</button>`}</div>
       </div>`;
     }
     return `<div class="st-live">
       <div class="st-live-bar"><span><b>${graded.length}</b> asked</span><span><b>${right}</b> right</span>${graded.length ? `<span>${pct(right / graded.length)}</span>` : ''}
         <button type="button" class="st-btn is-sm" data-act="live-reset">${ico(I.retry, 14)}<span>Start over</span></button></div>
-      <ol class="st-thread" role="log" aria-live="polite">${turns.map((t, i) => this.turnHtml(t, i === turns.length - 1)).join('')}</ol>
+<ol class="st-thread" role="log" aria-live="polite">${live.request ? this.turnHtml({ role: 'answer', text: live.request }, false) : ''}${turns.map((t, i) => this.turnHtml(t, i === turns.length - 1)).join('')}</ol>
     </div>`;
   },
 
@@ -867,7 +912,7 @@ export default {
       const li = thread.lastElementChild;
       if (!reduced()) li.animate([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: GLIDE, tempo: false });
     }
-    if (request) live.request = request;
+    if (request) { live.request = request; thread.insertAdjacentHTML('beforeend', this.turnHtml({ role: 'answer', text: request }, false)); }
     thread.insertAdjacentHTML('beforeend', '<li class="st-turn st-thinking" aria-label="The Assistant is thinking"><i></i><i></i><i></i></li>');
     const dots = thread.lastElementChild;
     if (!reduced()) dots.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 310, easing: GLIDE, tempo: false });
@@ -878,7 +923,8 @@ export default {
     this.setSending(true);
     try {
       const files = await this.store.fileTexts(this.session);
-      const turn = await examine({ files, turns: live.turns, request: live.request || '', difficulty: this.difficulty || this.prefs.difficulty || 'mixed', signal });
+      const priorContext = priorStudyContext(this.usePriorContext, this.sessions, this.session.id);
+      const turn = await examine({ learning: this.session.kind === 'learning', priorContext, files, turns: live.turns, request: live.request || '', difficulty: this.difficulty || this.prefs.difficulty || 'mixed', signal });
       if (signal.aborted || this.dead) return;
       const lastAsk = [...live.turns].reverse().find(t => t.role === 'ask');
       const answered = live.turns.at(-1)?.role === 'answer';
@@ -886,7 +932,10 @@ export default {
       if (answered && (turn.feedback || turn.correct != null)) added.push({ role: 'grade', correct: turn.correct, feedback: turn.feedback || (turn.correct ? 'Right.' : 'Not quite.'), topic: lastAsk?.topic || '', at: Date.now() });
       added.push({ role: 'ask', question: turn.question, choices: turn.choices, topic: turn.topic, at: Date.now() });
       live.turns.push(...added);
-      if (live.turns.length > 400) live.turns = live.turns.slice(-400);
+      if (live.turns.length > 400) {
+        const removed = live.turns.splice(0, live.turns.length - 400);
+        live.archived = [...(live.archived || []), ...removed.filter(t => t.role === 'grade')];
+      }
       if (!this.sessions.some(s => s.id === this.session.id) || this.session.title === 'New session') {
         if (this.session.title === 'New session') { this.session.title = (live.request || turn.topic || 'Assistant quiz').slice(0, 60); const ti = this.el.querySelector('.st-title-input'); if (ti) ti.value = this.session.title; }
         await this.commit();
@@ -998,7 +1047,7 @@ export default {
     // Clicking away closes the add-files menu.
     if (!e.target.closest('.st-file-add')) this.el.querySelectorAll('.st-pop').forEach(p => { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
     const mode = e.target.closest('.st-mode');
-    if (mode) { this.setMode(mode.dataset.mode); return; }
+    if (mode) { this.setMode(mode.dataset.mode, { kind: mode.dataset.kind || 'quiz' }); return; }
     if (!t) return;
     const act = t.dataset.act;
     const li = t.closest('.st-sess');
@@ -1074,13 +1123,14 @@ export default {
       case 'insight-remove': this.removeInsight(t.closest('.st-ins')); return;
       case 'insights-close': this.closeInsights(); return;
       case 'insights-open': this.openInsights(); return;
+      case 'learning-prompt': this.input.value = t.dataset.text; this.grow(this.input); this.input.focus(); return;
       case 'live-start': this.liveTurn({ request: t.dataset.text || '' }); return;
       case 'live-choice': this.liveTurn({ answer: t.dataset.text }); return;
       case 'live-quick': this.liveTurn({ answer: t.dataset.text }); return;
       case 'live-reset': {
         if (!(await tbConfirm('Start the Assistant quiz over? Your answers so far still count in Progress.', { title: 'Start over', confirmText: 'Start over' }))) return;
         // Answers stay in progress: kept as graded turns, the conversation itself is cleared.
-        this.session.live.archived = [...(this.session.live.archived || []), ...this.session.live.turns.filter(x => x.role === 'grade')].slice(-500);
+        this.session.live.archived = [...(this.session.live.archived || []), ...this.session.live.turns.filter(x => x.role === 'grade')];
         this.session.live.turns = [];
         await this.store.save(this.session, { quiet: true });
         this.paintStage({ dir: -1 });

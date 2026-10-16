@@ -378,3 +378,23 @@
 }
 
 @media(max-width:768px){body.in-tool[data-tool-id="study"] .st{height:100%;flex:1 1 auto;min-height:0} .st-tool:disabled{opacity:.5;cursor:wait}}
+
+/* Learning starts with a conversation; progress stays in the history. */
+.st-consent { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 24px; overflow-y: auto; background: var(--surface); }
+.st-consent-card { width: min(100%, 460px); display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
+.st-consent-card h2 { font-size: clamp(24px, 4vw, 32px); letter-spacing: -.035em; line-height: 1.15; }
+.st-consent-card p { color: var(--text-2); line-height: 1.65; font-size: 15px; }
+.st-consent-actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 8px; }
+.st-sess-meta { white-space: normal; line-height: 1.55; font-size: 11px; }
+.st-thread { max-width: 740px; margin-inline: auto; gap: 24px; padding-block: 12px 28px; }
+.st-ask { padding: 16px 20px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
+.st-ask-q { white-space: pre-wrap; line-height: 1.75; }
+.st-ans { border-radius: 20px 20px 6px 20px; }
+.st-composer { width: min(100%, 800px); margin-inline: auto; }
+.st-empty h3 { letter-spacing: -.025em; }
+@media (max-width: 760px) {
+  .st-modes { max-width: 100%; overflow-x: auto; flex-shrink: 1; }
+  .st-mode { flex-shrink: 0; }
+  .st-consent { padding: 24px 20px; }
+  .st-ask { padding: 14px 16px; }
+}

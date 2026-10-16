@@ -15,7 +15,7 @@
    file text is stored apart from the session ({ id, sessionId, text }).
    ============================================================ */
 
-const VERSION = 1;
+const VERSION = 2;
 const uid = (p = 's') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 function open(name) {
@@ -23,6 +23,7 @@ function open(name) {
     const req = indexedDB.open(name, VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
+      if (!db.objectStoreNames.contains('preferences')) db.createObjectStore('preferences');
       if (!db.objectStoreNames.contains('sessions')) db.createObjectStore('sessions', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'id' }).createIndex('session', 'sessionId');
     };
@@ -66,6 +67,8 @@ export function createStudyStore(accountId = 'local') {
   };
 
   return {
+    async contextConsent() { const d = await db(); return result(d.transaction('preferences').objectStore('preferences').get('contextConsent')); },
+    async setContextConsent(value) { const d = await db(); const tx = d.transaction('preferences', 'readwrite'); tx.objectStore('preferences').put(value === true, 'contextConsent'); await done(tx); },
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     uid,
 
@@ -90,7 +93,7 @@ export function createStudyStore(accountId = 'local') {
 
     blank(title = 'New session') {
       const now = Date.now();
-      return { id: uid('ses'), title, createdAt: now, updatedAt: now, mode: 'mcq', files: [], quizzes: [], insights: [], live: { turns: [], asked: 0, correct: 0 } };
+      return { id: uid('ses'), title, createdAt: now, updatedAt: now, mode: 'live', kind: 'learning', files: [], quizzes: [], insights: [], live: { turns: [], asked: 0, correct: 0 } };
     },
 
     async remove(id) {
