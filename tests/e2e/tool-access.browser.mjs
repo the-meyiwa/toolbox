@@ -64,5 +64,14 @@ try{
  await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.setupSQL=text;}}});document.querySelector('[data-act=copy-access-setup]').click()`);
  await wait('typeof window.setupSQL==="string"');assert.match(await evaluate('window.setupSQL'),/create or replace function public.admin_set_tool_visibility/);
  assert.match(await evaluate('document.querySelector(".adm-access-setup a").href'),/supabase.com\/dashboard\/project\/ssoruyruzbvgyondxlgj\/sql\/new/);
+ assert.deepEqual(errors,[]);
+ // The production shell must enforce overrides on direct links, and public Study
+ // still uses the regular account flow rather than displaying a private-tool error.
+ await call('Page.addScriptToEvaluateOnNewDocument',{source:`localStorage.removeItem('toolbox_supabase_session');const fixtureFetch=fetch;window.fetch=(input,options)=>String(input).endsWith('/tool_visibility')?Promise.resolve(Response.json({study:true,calculator:false})):fixtureFetch(input,options);`});
+ await call('Page.navigate',{url:base+'/#calculator'});
+ await wait('document.querySelector("#account-modal")?.style.display==="flex"');
+ assert.equal(await evaluate('document.body.dataset.toolId==="calculator"'),false,'a private ordinary tool cannot be opened by direct URL');
+ await evaluate('location.hash="study"');await wait('document.querySelector("#account-modal")?.style.display==="flex"&&location.hash!=="#study"');
+ assert.equal(await evaluate('!!document.querySelector(".st-learning")'),false,'a public Study guest is prompted to sign in before private learning loads');
  assert.deepEqual(errors,[]);console.log('PASS: real owner-only tool visibility, all-tool selection, verified people, grants/revocation, trusted denial persistence, guest policy, owner isolation and mobile layouts');
 }catch(error){console.error(error);throw error;}finally{await evaluate('admin?.destroy()').catch(()=>{});ws.close();await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`).catch(()=>{});api.closeAllConnections();await new Promise(r=>api.close(r));await db.close();}

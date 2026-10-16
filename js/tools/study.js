@@ -111,7 +111,7 @@ export default {
     this.root = container;
     try { this.accountId = await requireStudyAccess(); }
     catch {
-      container.innerHTML = '<section class="st-panel" role="status"><h2>Study is private</h2><p>Sign in with an account the owner has authorized. If access was granted recently, check your connection and try again.</p><button type="button" class="st-btn" data-study-retry>Try again</button></section>';
+      container.innerHTML = `<section class="st-panel" role="status"><h2>${getCurrentUser()?'Study access is unavailable':'Sign in to Study'}</h2><p>${getCurrentUser()?'Check your connection and make sure this account has access. If access was granted recently, try again.':'Use a verified Toolbox account to save your lessons and progress.'}</p><button type="button" class="st-btn" data-study-retry>Try again</button></section>`;
       container.querySelector('[data-study-retry]')?.addEventListener('click', () => this.render(container), { once: true });
       return;
     }

@@ -2651,6 +2651,7 @@ export const TOOLS = [
     description: 'Study sessions with your own notes: quizzes, the Assistant as your examiner, and progress you can see',
     category: 'private',
     admin: true,
+    account: true,
     offline: false,
     keywords: ['study', 'studying', 'revise', 'revision', 'exam', 'quiz', 'quizzes', 'multiple choice', 'mcq', 'flashcards', 'practice', 'test me', 'learn', 'tutor', 'examiner', 'progress'],
     intents: ['quiz me', 'make a quiz from my notes', 'test me on this', 'study for an exam', 'practice questions', 'revise a chapter'],
