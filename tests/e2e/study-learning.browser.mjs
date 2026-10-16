@@ -4,10 +4,12 @@ import {createServer} from 'node:http';
 import {randomUUID as uuid} from 'node:crypto';
 import {PGlite} from '@electric-sql/pglite';
 import WebSocket from 'ws';
+import {prepareImport} from '../../scripts/study-import.mjs';
 const base=process.env.MOBILE_BASE_URL||'http://127.0.0.1:3001',port=process.env.MOBILE_CDP_PORT||9237;
 const user=uuid();const db=await PGlite.create();
 await db.exec(`create role anon;create role authenticated;create role service_role;create schema auth;create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz default now(),last_sign_in_at timestamptz,raw_app_meta_data jsonb default '{}');create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to anon,authenticated;grant execute on function auth.uid() to anon,authenticated;create table public.profiles(id uuid primary key,email text,username text,display_name text,avatar_url text,profile_picture text);`);
 for(const f of ['supporters.sql','admin.sql','workspace.sql','study-curriculum.sql','study-learning.sql'])await db.exec(await readFile(`supabase/${f}`,'utf8'));
+const curriculum=await prepareImport('study-content/software-engineering/curriculum.json');await db.exec(curriculum.sql);
 await db.query('insert into auth.users(id,email,email_confirmed_at) values($1,$2,now())',[user,'meyigbenee@icloud.com']);
 const api=createServer(async(req,res)=>{res.setHeader('Access-Control-Allow-Origin',base);res.setHeader('Access-Control-Allow-Headers','Content-Type,Authorization,apikey');if(req.method==='OPTIONS'){res.end();return;}
  try{let raw='';for await(const c of req)raw+=c;const p=JSON.parse(raw||'{}'),name=req.url.slice(1);if(!/^study_[a-z_]+$/.test(name))throw Error('Unavailable');
@@ -223,9 +225,11 @@ try{
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.vision.understanding'),undefined,'agreement is not understanding');
  await teachingTurn('The lens sends a finished picture to the brain and the retina just focuses it.',{blocks:[{type:'text',text:'The focusing and sensing roles are the other way around. The cornea and lens bend light; retinal cells detect light and produce neural signals.'},{type:'question',text:'How would you now describe what happens at the retina?',kind:'understanding',concept:'vision'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'misconception',quote:'The lens sends a finished picture to the brain'}}});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.vision.understanding'),'misconception');
- await teachingTurn('The lens bends light and the retina converts light into neural signals.',{blocks:[{type:'text',text:'That distinguishes the two roles. Now try using it in a new situation.'},{type:'question',text:'If light converges behind the retina, what would the image be like at the retina, and why?',kind:'application',concept:'vision'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'The lens bends light and the retina converts light into neural signals.'}}});
- assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.assistance'),'supported');
- await teachingTurn('If the image forms behind the retina, each point is still spread out at the retina, so it looks blurred.',{blocks:[{type:'text',text:'You applied the distinction: light has not yet converged at the detecting surface. We can explore that with a simple lens model.'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'If the image forms behind the retina'}}});
+ await teachingTurn('The lens bends light and the retina converts light into neural signals.',{blocks:[{type:'text',text:'That distinguishes the two roles. Now try using it in a new situation.'},{type:'question',text:'If light converges behind the retina, what would the image be like at the retina, and why?',kind:'transfer',concept:'vision'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'The lens bends light and the retina converts light into neural signals.'}}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.assistance'),'guided','a copied correction does not clear a misconception');
+ await teachingTurn('If the image forms behind the retina, each point is still spread out at the retina, so it looks blurred.',{blocks:[{type:'text',text:'You applied the distinction to a different position.'},{type:'question',text:'A camera detector is moved away from its focus. What happens to fine details, and why?',kind:'transfer',concept:'vision'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'If the image forms behind the retina'}}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.assistance'),'supported','one transfer is provisional, not durable understanding');
+ await teachingTurn('Each point of light covers a larger patch on the camera detector, so nearby edges overlap and become difficult to distinguish.',{blocks:[{type:'text',text:'You applied the same focusing principle to the camera detector.'}],teaching:{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'nearby edges overlap and become difficult to distinguish'}}});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.assistance'),'independent','assistance fades after substantive transfer');
  assert.equal(await evaluate('window.study.objectives.data.assessments.length'),0,'informal reasoning never fabricates formal assessment evidence');
  const biologyLesson=await evaluate('window.study.objectives.data.objective.id');await evaluate(`window.study.objectives.open(${JSON.stringify(biologyLesson)})`);
@@ -377,6 +381,33 @@ try{
  assert.equal(await evaluate('!!document.querySelector("[data-lesson-activity]")'),false,'failure removes activity and leaves a retry');
  assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
  await evaluate('window.failModel=false');
+ // Real protected-catalog handoff keeps the opening chat simple and binds actual outcomes.
+ const openMobile=async()=>{
+  await evaluate(`window.study.showCurriculum()`);await wait('!!document.querySelector("[data-study-filter=level]")');
+  await evaluate(`(()=>{const level=document.querySelector('[data-study-filter=level]');level.value='300';level.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-study=course][data-value=bu-sen313]').click()})()`);
+  await wait('!!document.querySelector("[data-study=learn-adaptively]")');
+  await evaluate(`document.querySelector('[data-study=learn-adaptively]').click()`);await wait('window.study.view==="objectives" && !window.study.objectives.busy');
+ };
+ await openMobile();
+ assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
+ await evaluate('window.rpcCalls=[]');
+ await teachingTurn('Course basics',{blocks:[{type:'text',text:'Android is an operating system. iOS is another operating system.'},{type:'question',text:'What is Android?',kind:'understanding'}]});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'establish-starting-point');
+ assert.doesNotMatch(await evaluate('window.study.objectives.data.events.at(-1).body.text'),/Android|iOS/);
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.curriculum.outcomeIds.length'),6);
+ assert.equal(await evaluate('window.study.objectives.data.objective.outcomes.length'),6);
+ assert.equal(await evaluate('window.rpcCalls.includes("study_objectives")'),false,'declined former context does not read other lessons');
+ assert.match(await evaluate('JSON.stringify(window.prompts.at(-1))'),/Mobile Application Development/);
+ await evaluate(`window.mobileObjective=window.study.objectives.data.objective.id;window.study.objectives.open(window.mobileObjective)`);
+ assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-sen313','selected curriculum survives reopening');
+ // A prior project is retrieved as a claim, never silently promoted to mastery.
+ await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const settings=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...settings.settings,formerContext:true}});const objective=crypto.randomUUID(),session=crypto.randomUUID();await studyRpc('study_objective_save',{p_id:objective,p_title:'React and Redux web development'});await studyRpc('study_session_begin',{p_objective:objective,p_session:session});await studyRpc('study_message',{p_session:session,p_id:crypto.randomUUID(),p_role:'user',p_body:{text:'I build React websites and maintain a Redux project.'}});})()`);
+ await openMobile();
+ await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'You have worked on a React project; we can build from that experience.'},{type:'question',text:'What do you notice when an app loses its connection?',kind:'prediction'}]});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'bridge-prior-experience');
+ assert.equal(await evaluate('window.study.objectives.context.selected.some(c=>c.source==="study history" && c.text.includes("React websites"))'),true);
+ assert.equal(await evaluate('Object.values(window.study.objectives.data.events.at(-1).body.teachingState.coverage).some(c=>c.understanding==="reasoned")'),false);
+ console.log('PASS: protected course-to-chat handoff, actual syllabus binding/reopen, consent-aware prior project retrieval, different starting moves and one request per teaching turn');
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: real database objective/session continuity, import review/upload/consent, personalized model request, material references, assessment identity/submission, failure recovery, revoked access and mobile layouts');

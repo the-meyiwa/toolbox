@@ -2,8 +2,8 @@ import { contentText } from './content.js';
 import { isAcknowledgment } from './teaching-state.js';
 
 const explicitHelp = /^(?:(?:please|can you|could you|would you)\s+)?(?:explain|define|what|how|why|show me|give me|tell me|solve|derive|prove)\b/i;
-const topicRequest = /^(?:i (?:want|would like|would love|need)(?: to)? (?:learn|study|understand)|teach me|let(?:'s| us) (?:learn|study)|(?:learn|study)\b)/i;
-const uncertainty = /\b(?:not sure|don['’]t know|do not know|no idea|confused|need (?:a )?hint)\b/i;
+const topicRequest = /^(?:i (?:want|would like|would love|need)(?: to)? (?:learn|study|understand)|(?:switch|change) (?:subject )?to|teach me|let(?:'s| us) (?:learn|study)|(?:learn|study)\b)/i;
+const uncertainty = /\b(?:not sure|don['’]t (?:know|understand)|do not (?:know|understand)|no idea|confused|need (?:a )?hint)\b/i;
 const livedExperience = /\b(?:when i|i (?:eat|ate|watch|watched|use|used|cook|cooked|drive|drove|play|played|work|worked|notice|noticed|see|saw|feel|felt|tried)|my (?:car|phone|food|job|work|home|family)|at (?:home|work|school))\b/i;
 const termQuiz = /\b(?:define|definition of|heard of|familiar with|know (?:what|the meaning|about)|what (?:is|are) (?:a |an |the )?\w+(?:\s+\w+)?\s*\?)/i;
 
@@ -24,7 +24,7 @@ export function dialogueTurn(state, message, events=[]) {
   const concrete=(!topicRequest.test(text)&&livedExperience.test(text))||['direction','experience'].includes(state.pending?.kind)&&!!text&&!acknowledgment&&!needsHelp&&!/\b(?:instead|switch|new subject)\b/i.test(text)&&!text.includes('?');
   const anchor=concrete||explanation?message.id:anchorValid?previousAnchor:null;
   const redirected=topicRequest.test(text)&&!concrete&&!explanation;
-  const demonstrated=(['understanding','prediction','application','reflection'].includes(state.pending?.kind)||concrete&&reasoning)&&!acknowledgment&&!needsHelp&&!redirected&&!explanation;
+  const demonstrated=(['understanding','prediction','application','transfer','reflection'].includes(state.pending?.kind)||concrete&&reasoning)&&!acknowledgment&&!needsHelp&&!redirected&&!explanation;
   const alreadyExploring=!!anchor&&(state.dialogue?.move==='respond-to-reasoning'||state.dialogue?.move==='continue-learning'||state.coverage?.[state.focus]?.introduced===true);
   const move=explanation?'explain-on-request':needsHelp?'restore-support':acknowledgment?'acknowledge':demonstrated?'respond-to-reasoning':redirected||!anchor?'discover-experience':alreadyExploring?'continue-learning':'reason-from-experience';
   return {move,anchor:redirected?null:anchor,demonstrated,acknowledgment,needsHelp,

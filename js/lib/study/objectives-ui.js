@@ -1,6 +1,7 @@
 import { THINKING_GLYPH } from '../assistant/thinking.js';
 import { handleMarkdownClick, renderMarkdown } from '../assistant/markdown.js';
-import { dialogueTurn, enforceDialogue, dialogueGuidance } from './dialogue.js';
+import { prepareTeachingTurn, finishTeachingTurn, adaptiveGuidance } from './adaptive-policy.js';
+import { findCourse, needsCourseLookup, curriculumGuidance, attachCurriculum } from './curriculum-context.js';
 import { requestLesson } from './tutor-client.js';
 import { warmGateway } from '../model-gateway.js';
 import { studyIcon, iconButton, MATERIAL_ACCEPT } from './ui.js';
@@ -8,7 +9,7 @@ import { LessonVisuals } from './visual-controller.js';
 import { restoreTeachingState, updateTeachingState, teachingGuidance } from './teaching-state.js';
 import { studyRpc, requireStudyAccess } from './access.js';
 import { getCurrentUser } from '../supabase.js';
-import { CONTEXT_CATEGORIES, externalContextPrompt, parseExternalContext, normalizeImportedEntry, learnerEvidence, chooseTeachingAction, importedContextWarnings, tutorHistory, assessmentDiscussion } from './context.js';
+import { CONTEXT_CATEGORIES, externalContextPrompt, parseExternalContext, normalizeImportedEntry, learnerEvidence, rankContext, importedContextWarnings, tutorHistory, assessmentDiscussion } from './context.js';
 import { retrieveLearningContext, teachingInstructions } from './context-retrieval.js';
 import { readFileText, readNote } from './extract.js';
 import { generateQuiz, generateWrittenAssessment } from './quiz.js';
@@ -50,10 +51,11 @@ export class ObjectiveManager {
   if(saved.settings.consentAcknowledged!==true){
    this.shell(`<section class="st-lesson-welcome"><h2>A little context, better learning</h2><p>Assistant is requesting some info to improve your experience.</p><p>May Toolbox use relevant earlier Study context, Mind records and Assistant memories to tailor your lessons? If you disagree, learning still adapts to what you share and do in the current session.</p><div>${button('consent-no','Disagree')}${button('consent-yes','Consent')}</div><p class="st-muted">Your choice is remembered. You can change it in lesson settings.</p></section>`);return;
   }
-  await this.newLesson();
+  await this.newLesson(this.courseRef);
  }
- async newLesson(){
+ async newLesson(courseRef=null){
   if(this.settings?.consentAcknowledged!==true)return this.start();
+  this.courseRef=courseRef;this.course=null;this.catalog=null;this.historyContext=null;
   this.modelAbort?.abort();this.data=null;this.currentSession=null;this.context=null;this.pendingMessage=null;this.pendingObjective=null;this.replyTarget=null;this.messageDraft='';this.useSensitive=false;this.materialSession=this.owner.store.blank('New lesson');this.pendingObjective={id:id(),session:id()};this.materialSession.id=`objective-${this.pendingObjective.id}`;this.materialSession.materialFor=this.pendingObjective.id;
   await this.paint();
  }
@@ -131,7 +133,7 @@ export class ObjectiveManager {
  }
  async open(objectiveId,sessionId=null,{preserveDraft=false,loadContext=true}={}){
   if(loadContext)this.modelAbort?.abort();this.context=null;this.pending=null;if(!preserveDraft){this.replyTarget=null;this.messageDraft='';}
-  if(this.data?.objective.id!==objectiveId)this.useSensitive=false;
+  if(this.data?.objective.id!==objectiveId){this.useSensitive=false;this.historyContext=null;if(!preserveDraft){this.courseRef=null;this.course=null;}}
   this.data=await this.rpc('study_objective_read',{p_objective:objectiveId});
   if(!this.data.sessions.length){const sid=id();await this.rpc('study_session_begin',{p_objective:objectiveId,p_session:sid});this.data=await this.rpc('study_objective_read',{p_objective:objectiveId});}
   this.currentSession=sessionId||this.data.sessions.at(-1).id;
@@ -145,7 +147,32 @@ export class ObjectiveManager {
  async refresh(){await this.flushAnswers();this.data=await this.rpc('study_objective_read',{p_objective:this.data.objective.id});}
  async retrieve(query=''){
   const files=await this.owner.store.fileTexts(this.materialSession);this.assertAccount();
-  return retrieveLearningContext({accountId:this.account,objective:this.data.objective,events:this.data.events,assessments:this.data.assessments,currentSession:this.currentSession,files,query,includeSensitive:this.useSensitive===true});
+  const savedRef=[...this.data.events].reverse().find(e=>e.body?.teachingState?.curriculum?.ref)?.body.teachingState.curriculum.ref;
+  const ref=savedRef||this.courseRef;
+  if(ref||needsCourseLookup(this.data.objective.title)){
+   try{this.catalog||=await this.rpc('study_catalog');this.course=findCourse(this.catalog,{ref,text:this.data.objective.title});}catch(error){this.assertAccount();this.course=null;}
+  }else this.course=null;
+  return retrieveLearningContext({accountId:this.account,objective:this.data.objective,events:this.data.events,assessments:this.data.assessments,currentSession:this.currentSession,files,query,includeSensitive:this.useSensitive===true,curriculum:this.course,historyLookup:terms=>this.previousLearning(terms)});
+ }
+ async previousLearning(terms){
+  // Bounded, account-owned history only. Consent and source filtering happen in retrieval.
+  if(this.historyContext)return this.historyContext;
+  const rows=await this.rpc('study_objectives');
+  const selected=rankContext(rows.filter(o=>o.id!==this.data.objective.id).map(o=>({id:o.id,text:o.title+' '+(o.description||''),title:o.title})),terms,{limit:2});
+  const records=[];
+  const details=await Promise.all(selected.map(row=>this.rpc('study_objective_read',{p_objective:row.id})));
+  for(const detail of details){
+   for(const e of detail.events.filter(e=>e.kind==='user').slice(-12))records.push({id:e.id,source:'study history',title:detail.objective.title,text:e.body.text,evidence:'previous learner statement; not demonstrated mastery',observedAt:e.at});
+   for(const check of learnerEvidence(detail.assessments||[]).slice(0,8))records.push({id:`${detail.objective.id}:${check.concept}`,source:'study history',title:detail.objective.title,text:`${check.concept}: ${check.state}. ${check.uncertainty||''}`,evidence:'submitted Study checks; limited assessment evidence',assessedConcept:check.concept,assessmentState:check.state});
+   // Evidence derived from connected sources is not carried across implicitly.
+   const local=detail.events.filter(e=>!e.body.contextRefs?.length);
+   const previous=restoreTeachingState(local,detail.objective.title);
+   for(const [concept,entry] of Object.entries(previous.coverage).slice(-8)){
+    const evidence=entry.evidence?.filter(e=>e.kind==='reasoned').at(-1),answer=local.find(e=>e.id===evidence?.message&&e.kind==='user');
+    if(answer)records.unshift({id:answer.id,source:'study history',title:detail.objective.title,text:answer.body.text,evidence:'prior Study reasoning; provisional, not formal mastery',demonstratedConcept:concept,misconception:entry.misconception===true,observedAt:answer.at});
+   }
+  }
+  this.historyContext=records;return records;
  }
  async paint(){
   if(this.dead)return;
@@ -198,8 +225,9 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
    let draftQuote=this.replyTarget?.id;
    if(!this.data){
     this.pendingObjective||={id:id(),session:id(),title:text.slice(0,160)};
-    const p=this.pendingObjective;p.title=text.slice(0,160);
-    await this.rpc('study_objective_save',{p_id:p.id,p_title:p.title});
+    if(this.courseRef&&!this.course){this.catalog||=await this.rpc('study_catalog');this.course=findCourse(this.catalog,{ref:this.courseRef});}
+    const p=this.pendingObjective;p.title=this.course?`${this.course.code}: ${this.course.title}`.slice(0,160):text.slice(0,160);
+    await this.rpc('study_objective_save',{p_id:p.id,p_title:p.title,...(this.course?{p_outcomes:this.course.outcomes.map(o=>o.text)}:{})});
     await this.rpc('study_session_begin',{p_objective:p.id,p_session:p.session});
     await this.open(p.id,p.session,{loadContext:false,preserveDraft:true});if(draftQuote==='lesson-opening')draftQuote=p.session;this.pendingObjective=null;
    }
@@ -228,30 +256,30 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   try {
   this.context=await this.retrieve(message.body.text);
   const historical=this.context.settings.formerContext!==false;
-  const teachingEvents=this.data.events.filter(e=>historical||e.session_id===this.currentSession).map(e=>({...e,body:{...e.body,text:lessonText(e)}}));
-  const decision=chooseTeachingAction({message:message.body.text,events:teachingEvents,assessments:this.data.assessments.filter(a=>historical||a.session_id===this.currentSession),context:this.context.selected});
-  const strategy=forcedStrategy||decision.strategy;
-  let state=restoreTeachingState(teachingEvents,this.data.objective.title);
+  const teachingEvents=this.data.events.filter(e=>(historical||e.session_id===this.currentSession)&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id)))).map(e=>({...e,body:{...e.body,text:lessonText(e)}}));
+  let state=attachCurriculum(restoreTeachingState(teachingEvents,this.data.objective.title),this.course);
   const quoted=teachingEvents.find(e=>e.id===message.body.quote?.id&&e.kind==='assistant'&&e.session_id===message.session_id&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id))));
   if(quoted?.body.teachingState?.pending)state={...state,pending:quoted.body.teachingState.pending};
-  const turn=dialogueTurn(state,message,teachingEvents);
+  const turn=prepareTeachingTurn({state,message,events:teachingEvents,context:this.context});
+  const strategy=forcedStrategy||turn.move;
   signal.throwIfAborted();
   let currentFile=null;
   if(message.body.imageRef){const ref=message.body.imageRef;if(!this.materialSession.files.some(f=>f.id===ref.fileId))throw new Error('The image was removed. Continue with another message or select available material.');const file=await this.owner.store.readFile(ref.fileId);await this.check();const image=file?.sessionId===this.materialSession.id?file.images?.[ref.index]:null;if(!image||!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(image.src))throw new Error('Image unavailable. Select another image.');const match=image.src.match(/^data:([^;]+);base64,(.*)$/s);currentFile={name:image.label||'Learning image',type:match[1],base64:match[2]};}
   const status=this.host.querySelector('[data-learning-status]');
   const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.selected,{currentMessageId:message.id}),
-   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+'\nTeaching decision: '+decision.reason+teachingGuidance(state,message)+dialogueGuidance(turn),
+   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn),
    image:currentFile,messageId:message.id,signal,
    onStatus:text=>{this.setActivity(text);if(!this.host.querySelector('.st-learning-thread')&&status?.isConnected)status.textContent=text;},
-   onPreview:text=>{if(turn.move!=='discover-experience')this.previewReply(text);},
+   onPreview:text=>{if(turn.allowPreview)this.previewReply(text);},
   });
   signal.throwIfAborted();this.assertAccount();
-  const lesson=enforceDialogue(proposedLesson,turn);
+  const lesson=finishTeachingTurn(proposedLesson,turn);
   for(const block of lesson.blocks)if(block.type==='assessment')block.assessmentId=id();
-  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks);nextState.dialogue={anchor:turn.anchor,move:turn.move};
-  const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,decisionReason:decision.reason,contextRefs:this.context.selected.map(c=>({source:c.source,id:c.id}))};
+  const assistantId=id();
+  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation});nextState.dialogue={anchor:turn.anchor,move:turn.move};
+  const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
   while(JSON.stringify(body).length>29000&&body.lessonBlocks.some(b=>b.type!=='question')){const index=body.lessonBlocks.findIndex(b=>b.type!=='question');body.lessonBlocks.splice(index,1);}
-  await this.rpc('study_message',{p_session:this.currentSession,p_id:id(),p_role:'assistant',p_reply:message.id,p_body:body});
+  await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:body});
   await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();
   } finally { this.host.querySelector('[data-lesson-preview]')?.remove();if(!this.dead)await this.rpc('study_reply_claim',{p_message:message.id,p_claim:claim,p_release:true}).catch(()=>{}); }
  }
@@ -279,7 +307,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   if(act==='consent-yes'||act==='consent-no'){
    const allowed=act==='consent-yes';const c=await this.rpc('study_context_read');
    this.settings={...c.settings,consentAcknowledged:true,formerContext:allowed,mind:allowed,memories:allowed,imports:allowed,dismissed:true,...(!allowed?{notebookIds:[],calendarIds:[]}:{})};
-   await this.rpc('study_context_settings',{p_data:this.settings});return this.newLesson();
+   await this.rpc('study_context_settings',{p_data:this.settings});return this.newLesson(this.courseRef);
   }
   if(act==='close-dialog'){b.closest('dialog')?.close();return;}
   if(act==='new-lesson'){b.closest('dialog')?.close();return this.newLesson();}
@@ -517,8 +545,8 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   await this.rpc('study_context_import',{p_entries:entries,p_replace:replace});const saved=await this.rpc('study_context_read');await this.rpc('study_context_settings',{p_data:{...saved.settings,dismissed:true}});this.draft=null;this.replaceIds=[];this.context=null;await this.back();
  }
  async describe(){await this.check();if(!this.data)return {view:'lesson',opening:LESSON_OPENING};this.context=await this.retrieve();return {view:'objective',objective:this.data.objective,session:this.currentSession,context:this.context.selected,learner:learnerEvidence(this.data.assessments),recentMessages:this.data.events.filter(e=>e.kind!=='assessment'&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id)))).slice(-12).map(e=>({role:e.kind,text:e.body.text})),assessments:this.data.assessments.map(a=>({id:a.id,title:a.title,state:a.state,results:a.results})),guidance:'Imported context is unverified. Do not invent sources or grade unfinished assessments. Offer guided reasoning. Create assessments only when requested or accepted.'};}
- destroy(){this.clearActivity();this.visuals?.destroy();this.visualStates.clear();for(const p of this.pendingAnswers.values())clearTimeout(p.timer);this.pendingAnswers.clear();this.dead=true;this.modelAbort?.abort();this.abort.abort();this.data=null;this.context=null;this.draft=null;this.imports=null;this.settings=null;this.scopeObjectives=null;this.pendingMessage=null;this.pendingObjective=null;this.pendingNewSession=null;this.replaceIds=null;this.useSensitive=false;this.materialSession=null;this.pendingAssessment=null;}
+ destroy(){this.clearActivity();this.visuals?.destroy();this.visualStates.clear();for(const p of this.pendingAnswers.values())clearTimeout(p.timer);this.pendingAnswers.clear();this.dead=true;this.catalog=null;this.course=null;this.courseRef=null;this.historyContext=null;this.modelAbort?.abort();this.abort.abort();this.data=null;this.context=null;this.draft=null;this.imports=null;this.settings=null;this.scopeObjectives=null;this.pendingMessage=null;this.pendingObjective=null;this.pendingNewSession=null;this.replaceIds=null;this.useSensitive=false;this.materialSession=null;this.pendingAssessment=null;}
 }
 export const ObjectivesUI={
- async showObjectives(){await requireStudyAccess();if(this.dead)return;this.abort?.abort();this.curriculum?.destroy();this.objectives?.destroy();this.view='objectives';this.el.dataset.view='objectives';this.el.querySelector('.st-modes').hidden=true;this.closeDrawer();this.topTitle.innerHTML='<h2 class="st-h">Study</h2>';this.viewEl.innerHTML='<div class="st-objectives"></div>';this.objectives=new ObjectiveManager(this.viewEl.firstElementChild,this);await this.objectives.run(()=>this.objectives.start());},
+ async showObjectives({courseRef=null}={}){await requireStudyAccess();if(this.dead)return;this.abort?.abort();this.curriculum?.destroy();this.objectives?.destroy();this.view='objectives';this.el.dataset.view='objectives';this.el.querySelector('.st-modes').hidden=true;this.closeDrawer();this.topTitle.innerHTML='<h2 class="st-h">Study</h2>';this.viewEl.innerHTML='<div class="st-objectives"></div>';this.objectives=new ObjectiveManager(this.viewEl.firstElementChild,this);await this.objectives.run(async()=>{await this.objectives.start();if(courseRef){this.objectives.courseRef=courseRef;this.objectives.catalog=await this.objectives.rpc('study_catalog');this.objectives.course=findCourse(this.objectives.catalog,{ref:courseRef});}});},
 };

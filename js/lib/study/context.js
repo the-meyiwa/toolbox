@@ -118,28 +118,6 @@ export function learnerEvidence(assessments,now=Date.now()) {
  });
 }
 
-/** A small, inspectable decision policy. Model explanations remain adaptive. */
-export function chooseTeachingAction({message='',events=[],assessments=[],context=[],now=Date.now()}={}) {
- const recent=events.filter(e=>e.kind==='assistant').slice(-4).map(e=>e.body?.strategy).filter(Boolean);
- const novel=options=>options.find(s=>!recent.includes(s))||options[0];
- const result=(strategy,reason)=>({strategy,reason,certainty:'provisional; adapt to the student’s next response'});
- if(/\b(full|complete) (solution|explanation)|show (me )?the answer/i.test(message))return result('direct explanation','The student explicitly requested a complete explanation.');
- if(/\b(no thanks|not now|skip (that|remediation)|continue|move on)\b/i.test(message))return result('direct explanation','Respect the choice to continue; retain gaps for a later voluntary review.');
- if(/\b(differently|another way|still confused|not understand|don.t understand)\b/i.test(message))return result(novel(['worked example','comparison and counterexample','guided problem-solving','experience-based analogy']),'The student reports difficulty; change approach rather than repeat it.');
- const evidence=learnerEvidence(assessments,now);
- const gaps=evidence.filter(c=>c.evidence.slice(-2).some(e=>!e.correct));
- if(gaps.length){
-  const consistent=gaps.some(c=>new Set(c.evidence.filter(e=>!e.correct).map(e=>e.questionKey)).size>=2);
-  if(!consistent)return result('diagnostic','An incorrect response is inconclusive; ask a targeted question before assuming a misconception.');
-  return result(novel(['worked example','comparison and counterexample','guided problem-solving']),'Repeated missed checks suggest a specific gap. Offer remediation and ask before redirecting.');
- }
- if(/\b(revisit|recall|review|retention)\b/i.test(message))return result('retrieval practice','The student requested review; invite recall without creating an unsolicited assessment.');
- if(/\b(apply|practice|build|implement|try)\b/i.test(message)&&evidence.some(c=>c.state==='demonstrated in these checks'))return result('practical exercise','Relevant checks support moving toward application; transfer remains unverified.');
- if(!events.some(e=>e.kind==='user'&&e.body?.text!==message))return result('diagnostic','Discover prior understanding before choosing explanation depth.');
- if(context.some(c=>/worked example.*help|help.*worked example/i.test(c.text)))return result('worked example','A relevant approved observation suggests this may help; treat it as a tentative preference.');
- if(/\b(why|how|example)\b/i.test(message))return result('worked example','A step-by-step demonstration can expose why the concept works.');
- return result('direct explanation','Build on the conversation, then check understanding conversationally.');
-}
 export function importedContextWarnings(selected,learner,now=Date.now()) {
  return selected.filter(c=>c.source==='external import').flatMap(c=>{
   const warnings=[];const date=Date.parse(c.observedAt||'');

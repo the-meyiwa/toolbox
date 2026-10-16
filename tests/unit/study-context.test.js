@@ -34,16 +34,10 @@ test('learner evidence ignores drafts, imported claims and written responses and
  assert.equal(learnerEvidence([a,{...a,id:'repeat'}])[0].state,'insufficient evidence','repeating the same check cannot manufacture mastery');
 });
 
-import {chooseTeachingAction,importedContextWarnings} from '../../js/lib/study/context.js';
-test('teaching decisions use evidence, uncertainty, previous attempts and the student’s choice',()=>{
- const a={id:'a',state:'evaluated',submitted_at:'2026-10-01',results:[{questionId:'q',concept:'Normalization',correct:false,method:'deterministic'}]};
- assert.equal(chooseTeachingAction({message:'Explain dependencies',assessments:[a]}).strategy,'diagnostic');
- assert.equal(chooseTeachingAction({message:'Continue with my intended topic',assessments:[a]}).strategy,'direct explanation');
- const repeated=chooseTeachingAction({message:'Help me with dependencies',assessments:[a,{...a,id:'b',results:[{...a.results[0],questionId:'q2'}]}],events:[{kind:'assistant',body:{strategy:'worked example'}}]});assert.equal(repeated.strategy,'comparison and counterexample');assert.match(repeated.reason,/ask before redirecting/);
- assert.equal(chooseTeachingAction({message:'Give a full solution',assessments:[a]}).strategy,'direct explanation');
- assert.equal(chooseTeachingAction({message:'Explain differently',events:[{kind:'assistant',body:{strategy:'worked example'}}]}).strategy,'comparison and counterexample');
- const mastered=[{...a,results:[{...a.results[0],correct:true}]},{...a,id:'b',results:[{...a.results[0],questionId:'q2',correct:true}]}];
- assert.equal(chooseTeachingAction({message:'I want to apply this',assessments:mastered}).strategy,'practical exercise');
+import {importedContextWarnings} from '../../js/lib/study/context.js';
+test('current submitted checks qualify historical imported difficulties without promoting external claims',()=>{
+ const a={id:'a',state:'evaluated',submitted_at:'2026-10-01',results:[{questionId:'q',concept:'Normalization',correct:true,method:'deterministic'}]};
+ const mastered=[a,{...a,id:'b',results:[{...a.results[0],questionId:'q2'}]}];
  const warnings=importedContextWarnings([{id:'external',source:'external import',text:'Reported difficulty with Normalization',observedAt:'2024'}],learnerEvidence(mastered));assert.equal(warnings.length,2);assert.match(warnings[1].message,/may supersede/);
 });
 

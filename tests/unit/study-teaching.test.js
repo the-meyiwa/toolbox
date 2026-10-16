@@ -30,7 +30,7 @@ test('interests and agreement cannot become inferred understanding even if the m
 test('only literal substantive answers support provisional understanding, with assistance faded after transfer',()=>{
  let state={...restoreTeachingState([],'biology'),focus:'vision',pending:{kind:'understanding',concept:'vision'}};
  const text='The lens bends light and the retina converts light to neural signals.';
- let next=updateTeachingState(state,{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'The lens bends light'}},{id:'a',body:{text}},[{type:'question',kind:'application',concept:'vision',text:'Apply that to blur.'}]);
+ let next=updateTeachingState(state,{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'The lens bends light'}},{id:'a',body:{text}},[{type:'question',kind:'transfer',concept:'vision',text:'Apply that to blur.'}]);
  assert.equal(next.assistance,'supported');assert.equal(next.coverage.vision.provisional,true);
  state={...next,map:BIOLOGY_MAP};
  next=updateTeachingState(state,{focus:'vision',observation:{concept:'vision',kind:'reasoned',quote:'If the image forms behind the retina'}},{id:'b',body:{text:'If the image forms behind the retina, points are blurred at the retina.'}},[]);

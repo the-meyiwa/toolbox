@@ -52,7 +52,7 @@ test('teaching instructions request active participation, readable illustrations
   assert.match(prompt,/one small action at a time/);
   assert.match(prompt,/recognizable situation or action/);
   assert.match(prompt,/progressively remove assistance/);
-  assert.match(prompt,/worked example to a partially guided attempt and then an independent application/);
+  assert.match(prompt,/alternatives, not mandatory sequential steps/);
   assert.match(prompt,/never invent their interests/);
   assert.match(prompt,/at least 20 units/);
   assert.match(prompt,/never learning objectives/);
