@@ -126,9 +126,9 @@ export default {
         <aside class="st-side" aria-label="Study navigation">
           <div class="st-side-head">
             <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong>
-            <button type="button" class="st-icon" data-act="objectives" aria-label="New learning objective" title="New learning objective">${ico(I.plus, 18)}</button>
+            <button type="button" class="st-icon" data-act="new-lesson" aria-label="New lesson" title="New lesson">${ico(I.plus, 18)}</button>
           </div>
-          <button type="button" class="st-nav" data-act="objectives">${ico(I.chat, 17)}<span>Learning objectives</span></button>
+          <button type="button" class="st-nav" data-act="objectives">${ico(I.chat, 17)}<span>Lessons</span></button>
           <button type="button" class="st-nav" data-act="progress">${ico(I.chart, 17)}<span>Progress</span></button>
           <button type="button" class="st-nav" data-act="curriculum">${ico(I.cap, 17)}<span>Software Engineering</span></button>
           <p class="st-side-label">Previous practice</p>
@@ -992,7 +992,7 @@ export default {
   /** What the Assistant sees about this workspace when opened over it. */
   async getAssistantContext() {
     await requireStudyAccess();
-    if (this.view === 'objectives') { const d = await this.objectives.describe(); return { toolId:'study',label:'Study · Learning objective',summary:'Private adaptive learning context. '+(d.guidance||''),text:JSON.stringify(d) }; }
+    if (this.view === 'objectives') { const d = await this.objectives.describe(); return { toolId:'study',label:'Study · Lesson',summary:'Private adaptive learning context. '+(d.guidance||''),text:JSON.stringify(d) }; }
     if (this.view === 'curriculum') return this.curriculum?.assistantContext();
     const d = await this.describe({ includeText: true, limit: 12000 });
     const lines = [`Study (the person's private study tool). ${d.view === 'progress' ? 'They are on the Progress page.' : `Open session: "${d.title}", mode: ${d.mode === 'live' ? 'Assistant quiz (live examining)' : 'multiple choice'}.`}`];
@@ -1047,6 +1047,7 @@ export default {
       case 'new': { const s = this.store.blank(); this.openSession(s); return; }
       case 'progress': this.showProgress(); return;
       case 'curriculum': this.showCurriculum(); return;
+      case 'new-lesson': if(this.view!=='objectives')await this.showObjectives();else await this.objectives.run(()=>this.objectives.newLesson());return;
       case 'objectives': await this.showObjectives(); return;
       case 'open': { const s = this.sessions.find(x => x.id === li.dataset.id) || (this.session?.id === li.dataset.id ? this.session : null); if (s && (s !== this.session || this.view !== 'session')) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); else this.closeDrawer(); return; }
       case 'open-id': { const s = this.sessions.find(x => x.id === t.dataset.id); if (s) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); return; }

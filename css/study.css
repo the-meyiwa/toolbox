@@ -450,3 +450,120 @@
 .st-learning [data-learning-status]:empty { display:none; }
 .st-learning :focus-visible { outline:2px solid var(--ink); outline-offset:3px; }
 @media(max-width:600px) { .st-learning .st-panel { padding:12px; }.st-learning-toolbar { display:block; }.st-learning-message.is-user { margin-left:8px; } }
+
+/* Lessons are a conversation. The existing Study drawers retain tools and history. */
+.st-objectives { padding: 0; overflow: hidden; position: relative; }
+.st-objectives > .st-learning { height: 100%; max-width: none; overflow-y: auto; padding: 20px; }
+.st-objectives > .st-learning:has(.st-lesson-chat) { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.st-lesson-chat { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.st-lesson-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+.st-lesson-head > div { min-width: 0; }
+.st-lesson-head > div:last-child { display: flex; flex: none; gap: 4px; align-items: center; }
+.st-lesson-type { font-size: 12px; color: var(--text-2); }
+.st-lesson-head h2 { font-size: 14px; margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40vw; }
+.st-lesson-head .st-btn { min-height: 44px; padding-inline: 10px; font-size: 13px; }
+.st-lesson-menu { position: relative; }
+.st-lesson-menu > summary { display: grid; place-items: center; width: 44px; list-style: none; border-radius: var(--radius-ui); }
+.st-lesson-menu > summary::-webkit-details-marker { display: none; }
+.st-lesson-options { position: absolute; z-index: 10; top: 100%; right: 0; width: min(360px, calc(100vw - 44px)); max-height: 65dvh; overflow: auto; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); box-shadow: 0 12px 32px #0002; }
+.st-lesson-options > .st-btn { display: block; width: 100%; text-align: left; }
+.st-lesson-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: 28px max(18px, calc((100% - 760px) / 2)); }
+.st-lesson-chat .st-learning-thread { display: flex; flex-direction: column; gap: 28px; }
+.st-lesson-chat .st-learning-message { position: relative; border: 0; margin: 0; padding: 0; max-width: 100%; background: transparent; }
+.st-lesson-message-body { transform: translateX(var(--reply-drag, 0px)); overflow-wrap: anywhere; }
+.st-learning-message.is-reply-ready::before { content: '↩'; position: absolute; top: 20px; left: 8px; font-size: 22px; color: var(--text-2); }
+.st-lesson-chat .st-learning-message.is-user { align-self: flex-end; max-width: 86%; }
+.st-lesson-chat .is-user .st-lesson-message-body { padding: 12px 16px; border-radius: 18px 18px 4px 18px; background: var(--surface-2); }
+.st-lesson-message-body > strong { display: block; margin-bottom: 8px; font-size: 12px; color: var(--text-2); }
+.st-lesson-chat .st-learning-prose { font-size: 15px; line-height: 1.75; }
+.st-lesson-chat .st-learning-prose > * + * { margin-top: 14px; }
+.st-lesson-chat .st-learning-prose p { line-height: inherit; }
+/* Reply is contextual on a pointer/keyboard; touch uses the message swipe. */
+.st-lesson-reply { position: absolute; inset-block-start: -6px; inset-inline-end: 0; min-height: 44px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; opacity: 0; pointer-events: none; }
+.st-lesson-reply:focus-visible { opacity: 1; pointer-events: auto; }
+@media (hover: hover) and (pointer: fine) { .st-learning-message:hover > .st-lesson-reply { opacity: 1; pointer-events: auto; } }
+.st-lesson-message-body > strong, .st-learning-prose > :not(figure):not(.st-lesson-table) { touch-action: pan-y pinch-zoom; }
+.st-lesson-chat .is-quoted { outline: 2px solid var(--line-strong); outline-offset: 6px; border-radius: var(--radius-ui); }
+.st-lesson-composer { flex: none; width: 100%; max-width: 800px; margin-inline: auto; padding: 12px 18px max(12px, env(safe-area-inset-bottom)); background: var(--surface); }
+.st-lesson-input-row { display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--line-strong); border-radius: 22px; background: var(--surface); }
+.st-lesson-composer textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 144px; padding: 10px 6px; margin: 0; resize: none; border: 0; border-radius: 0; font-size: 16px; background: transparent; }
+.st-lesson-composer .st-btn { flex: none; border-radius: 16px; padding: 8px 12px; }
+.st-lesson-reply-preview { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 8px 8px; padding: 8px 12px; border-left: 3px solid var(--ink); background: var(--surface-2); border-radius: 8px; }
+.st-lesson-reply-preview[hidden] { display: none; }
+.st-lesson-reply-preview > div { min-width: 0; }
+.st-lesson-reply-preview strong, .st-lesson-quote strong { font-size: 12px; }
+.st-lesson-reply-preview p { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-lesson-quote { display: flex; flex-direction: column; gap: 3px; max-width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 0; border-left: 3px solid var(--ink); border-radius: 8px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
+.st-lesson-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; }
+.st-lesson-welcome { max-width: 440px; margin: min(12vh, 100px) auto 20px; display: grid; gap: 20px; }
+.st-lesson-welcome > div { display: flex; gap: 10px; }
+.st-lesson-welcome h2 { font-size: 28px; letter-spacing: -.03em; }
+.st-lesson-history, .st-lesson-visual-dialog { box-sizing: border-box; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-ui); padding: 20px; max-height: 90dvh; overflow: auto; }
+.st-lesson-history { width: min(360px, calc(100vw - 24px)); height: 100dvh; max-height: 100dvh; margin: 0 auto 0 0; border-radius: 0 var(--radius-ui) var(--radius-ui) 0; }
+.st-lesson-history header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.st-lesson-history ul { list-style: none; padding: 0; }
+.st-lesson-history li { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.st-lesson-history li .st-btn { width: 100%; text-align: left; }
+.st-lesson-history p { font-size: 12px; padding: 6px 10px; }
+.st-lesson-history::backdrop, .st-lesson-visual-dialog::backdrop { background: #0006; }
+.st-lesson-visual-dialog { width: min(1000px, calc(100vw - 24px)); }
+.st-lesson-visual { margin: 18px 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); }
+.st-lesson-visual figcaption { margin-bottom: 10px; }
+.st-lesson-drawing { overflow: hidden; background: #fff; color: #111; border-radius: 10px; }
+.st-lesson-drawing svg { display: block; width: 100%; height: auto; max-height: 70dvh; }
+.st-lesson-visual p { font-size: 13px; color: var(--text-2); margin-top: 10px; }
+.st-lesson-table { overflow-x: auto; margin-block: 18px; touch-action: pan-x pan-y; }
+.st-lesson-table table { display: table; width: 100%; border-collapse: collapse; font-size: 14px; }
+.st-lesson-table caption { text-align: left; font-weight: 600; margin-bottom: 8px; }
+.st-lesson-table th, .st-lesson-table td { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 100px; }
+.st-lesson-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.st-lesson-recovery { margin-block: 12px; }
+.st-learning [data-learning-status]:not(:empty) { flex: none; padding: 10px 18px; }
+.st-lesson-chat button:disabled { opacity: .5; cursor: wait; }
+.st-lesson-chat [hidden] { display: none !important; }
+@media (max-width: 768px) {
+  .st[data-view="objectives"] { height: var(--app-height, 100dvh); min-height: 0; }
+  body.in-tool[data-tool-id="study"] #viewport-content > .st[data-view="objectives"] { flex: 1 1 0; height: auto; min-height: 0; border: 0; border-radius: 0; }
+  .st[data-view="objectives"] .st-top { border-bottom: 0; min-height: 40px; padding-block: 4px; }
+  .st-lesson-head { padding: 4px 10px 10px; }
+  .st-lesson-head h2 { max-width: 34vw; font-size: 13px; }
+  .st-lesson-head .st-btn { padding-inline: 8px; font-size: 12px; }
+  .st-lesson-scroll { padding: 22px 16px; }
+  .st-lesson-composer { padding: 8px 10px env(safe-area-inset-bottom, 0px); }
+  .st-lesson-reply-preview .st-btn { font-size: 12px; padding-inline: 6px; }
+  .st-lesson-visual { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .st-lesson-message-body { transition: none; } }
+
+/* The Study workspace reaches the page edge; its composer owns safe-area spacing. */
+body.in-tool.tool-fit-screen[data-tool-id="study"] #tool-viewport { padding-bottom: 0; }
+
+/* Educational visuals stay in the conversation; detailed exploration has its own surface. */
+.st-visual-zoom { max-width: 100%; overflow: auto; overscroll-behavior: contain; }
+.st-visual-zoom .st-lesson-drawing svg { max-height: none; }
+.st-visual-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 10px; }
+.st-visual-source { font-size: 12px !important; }
+.st-visual-parts > summary { font-size: 13px; }
+.st-lesson-drawing [data-part] { cursor: pointer; }
+.st-lesson-drawing .is-selected { filter: drop-shadow(0 0 2px #1118); }
+.st-visual-parts [aria-pressed="true"] { border-color: var(--ink); background: var(--surface-2); }
+.st-visual-surface { width: min(1100px, 96vw); height: 92dvh; padding: 0; overflow: hidden; }
+.st-visual-surface[open] { display: flex; flex-direction: column; }
+.st-visual-surface > header { display: flex; justify-content: space-between; flex: none; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.st-visual-surface-content { flex: 1; min-height: 0; overflow: auto; padding: 16px; overscroll-behavior: contain; }
+.st-visual-surface .st-lesson-visual { margin: 0; }
+.st-visual-surface .st-lesson-drawing { width: 100%; }
+.st-visual-surface input[type="range"] { width: 100%; min-height: 44px; }
+.st-visual-surface [data-visual-runtime] > canvas { display: block; width: 100%; height: auto; border-radius: 10px; }
+.st-visual-3d { height: min(52dvh, 480px); min-height: 240px; position: relative; touch-action: none; }
+.st-lesson-chart .mx-plot, [data-representation="chart"] .mx-plot { position: relative; width: 100%; }
+[data-representation="chart"] .mx-plot-canvas { display: block; width: 100%; height: 260px; touch-action: none; }
+[data-representation="chart"] .mx-plot-tools { display: flex; gap: 8px; }
+[data-representation="chart"] .mx-plot-btn { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); color: var(--text); }
+[data-representation="chart"] .mx-plot-readout, [data-representation="chart"] .mx-plot-legend { font-size: 12px; }
+@media (max-width: 768px) {
+ .st-visual-surface { width: 100vw; height: var(--app-height, 100dvh); max-width: 100vw; max-height: var(--app-height, 100dvh); margin: 0; border: 0; border-radius: 0; }
+ .st-visual-surface-content { padding: 12px 10px max(12px, env(safe-area-inset-bottom)); }
+}
+.st-generated-lesson-image { display: block; width: 100%; max-width: 100%; height: auto; }
+.st-lesson-visual:not(:has(.st-lesson-drawing)):not(:has(.st-generated-lesson-image)) [data-visual-action^="zoom-"] { display: none; }

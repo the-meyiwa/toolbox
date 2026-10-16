@@ -158,7 +158,11 @@ export function tutorHistory(events,selected=[],{budget=18000,limit=24,currentMe
  const current=currentMessageId&&permitted.find(e=>e.id===currentMessageId);if(current){permitted.splice(permitted.indexOf(current),1);permitted.push(current);}
  const history=[];let remaining=budget;
  for(const e of permitted.slice(-limit).reverse()){
-  if(remaining<=0)break;const full=String(e.body?.text||''),text=full.slice(0,Math.min(8000,remaining));remaining-=text.length;
+  if(remaining<=0)break;
+  // A quote references an authorized assistant event, never a client-supplied excerpt.
+  const quoted=e.kind==='user'&&e.body?.quote&&permitted.find(q=>q.id===e.body.quote.id&&q.kind==='assistant'&&q.session_id===e.session_id);
+  const quote=quoted?`[Replying to Toolbox: ${String(quoted.body?.text||'').slice(0,1600)}]\n`:'';
+  const full=quote+String(e.body?.text||''),text=full.slice(0,Math.min(8000,remaining));remaining-=text.length;
   if(text)history.unshift({role:e.kind==='user'?'user':'assistant',content:text});
  }
  return history;

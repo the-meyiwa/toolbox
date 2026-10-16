@@ -31,7 +31,7 @@ export const STUDY_TOOL_DECLARATIONS = [
   },
   {
     name: 'study_create_quiz',
-    description: 'Make a multiple-choice assessment in the current Study learning objective, or a quiz in a practice session (the person\'s private study tool) and show it to them, animated into view. Use when they ask to be quizzed or tested, or for practice questions, while studying. Write the questions yourself: from the open Study session\'s files (read them with study_session_info first), the conversation, or accurate knowledge. 4 choices each, exactly one right.',
+    description: 'Make a multiple-choice assessment in the current Study lesson, or a quiz in a practice session (the person\'s private study tool) and show it to them, animated into view. Use when they ask to be quizzed or tested, or for practice questions, while studying. Write the questions yourself: from the open Study session\'s files (read them with study_session_info first), the conversation, or accurate knowledge. 4 choices each, exactly one right.',
     parameters: {
       type: 'object',
       properties: {
