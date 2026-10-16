@@ -4,6 +4,7 @@
    localStorage persistence, and import/export capabilities.
    ============================================================ */
 
+import { DEFAULT_PERSONA, normalizePersona } from './assistant/personas.js';
 import { getStoredTheme, applyTheme } from './theme.js';
 
 const STORAGE_KEY = 'toolbox_settings';
@@ -23,7 +24,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   notificationsPush: false,
   offlineFirst: true,
   assistantOpenTo: 'new',       // 'new' | 'last': what the Assistant shows when it opens
-  assistantPersona: '',         // a profile-avatar id: the Assistant's voice ('' = standard)
+  assistantPersona: DEFAULT_PERSONA, // functional response style, independent of the profile avatar
   assistantLearns: true,        // the Assistant keeps lasting facts and preferences it hears (lib/assistant/learner.js)
   assistantPopup: true,         // Ask Assistant opens the floating pop-up (false: the full Assistant page)
   assistantNewTab: false,       // Full Assistant opens in this tab unless explicitly requested
@@ -56,7 +57,8 @@ function loadSettings() {
       const raw = store.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        currentSettings = { ...DEFAULT_SETTINGS, ...parsed };
+        currentSettings = { ...DEFAULT_SETTINGS, ...parsed, assistantPersona: normalizePersona(parsed.assistantPersona) };
+        if (parsed.assistantPersona !== currentSettings.assistantPersona) saveSettings();
       }
     } catch (err) {
       console.warn('Could not parse stored settings, using defaults.', err);
@@ -93,6 +95,7 @@ export function getSetting(key) {
 export function updateSettings(partial) {
   const previous = { ...currentSettings };
   currentSettings = { ...currentSettings, ...partial };
+  currentSettings.assistantPersona = normalizePersona(currentSettings.assistantPersona);
 
   if (partial.theme && partial.theme !== previous.theme) {
     try {

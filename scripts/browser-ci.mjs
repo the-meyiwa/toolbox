@@ -21,6 +21,7 @@ suites.push('mobile-native-performance.browser.mjs');
 suites.push('study-curriculum.browser.mjs');
 suites.push('study-learning.browser.mjs');
 suites.push('tool-access.browser.mjs');
+suites.push('assistant-personas.browser.mjs');
 for (const file of requested) if (!suites.includes(file)) throw new Error(`Unknown browser suite: ${file}`);
 try {
   if (process.env.BROWSER_CI_REUSE_SERVER !== '1') {

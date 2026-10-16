@@ -52,6 +52,11 @@ const NARROW = '(max-width: 760px)';
 
 const ICONS = {
   sparkles: ASSISTANT_MARK_PATH,
+  executor: '<path d="m5 6 5 6-5 6M13 18h6"/>',
+  debugger: '<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M8.5 8a1.5 1.5 0 0 1 3 0c0 1-1.5 1-1.5 2M10 12h.01"/>',
+  deescalator: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.9-8.6a5.5 5.5 0 0 0-.1-7.8z"/>',
+  advocate: '<path d="m12 3 9 17H3zM12 9v4M12 16h.01"/>',
+  guardrail: '<path d="m12 3 8 3v5c0 5-8 10-8 10S4 16 4 11V6zM8 12h8"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   appearance: '<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z"/>',
   general: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
@@ -815,15 +820,14 @@ function renderAiSettings(refreshQuota = true) {
   const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 
   const openTo = getSettings().assistantOpenTo === 'last' ? 'last' : 'new';
-  const persona = getSettings().assistantPersona || '';
+  const persona = getSettings().assistantPersona;
   const personas = PERSONA_CHOICES();
-  container.innerHTML = section('Personality', 'Give the Assistant the voice of one of the avatars. Only the voice changes: answers, figures and tools work the same.', `<div class="stg-card stg-persona-card">
+  container.innerHTML = section('Personality', 'Choose how the Assistant approaches your requests.', `<div class="stg-card stg-persona-card">
     <div class="stg-persona-grid" role="radiogroup" aria-label="Assistant personality">
-      <button type="button" class="stg-persona${persona ? '' : ' is-on'}" role="radio" aria-checked="${!persona}" data-persona="">
-        <span class="stg-persona-img stg-persona-std" aria-hidden="true">${icon('sparkles', 20)}</span><span class="stg-persona-name">Standard</span><span class="stg-persona-tag">Clear and professional</span></button>
-      ${personas.map(p => `<button type="button" class="stg-persona${persona === p.id ? ' is-on' : ''}" role="radio" aria-checked="${persona === p.id}" data-persona="${escapeHtml(p.id)}">
-        <img class="stg-persona-img" src="${escapeHtml(p.src)}" alt="" loading="lazy" width="44" height="44"><span class="stg-persona-name">${escapeHtml(p.name)}</span><span class="stg-persona-tag">${escapeHtml(p.tagline)}</span></button>`).join('')}
-    </div></div>`) + section('Pop-up', '', `<div class="stg-card">
+      ${personas.map(p => `<button type="button" class="stg-persona${persona === p.id ? ' is-on' : ''}" role="radio" aria-checked="${persona === p.id}" tabindex="${persona === p.id ? 0 : -1}" data-persona="${escapeHtml(p.id)}">
+        <span class="stg-persona-icon" aria-hidden="true">${icon(p.icon,20)}</span><span class="stg-persona-copy"><span class="stg-persona-name">${escapeHtml(p.name)}</span><span class="stg-persona-tag">${escapeHtml(p.tagline)}</span></span></button>`).join('')}
+    </div>
+  </div>`) + section('Pop-up', '', `<div class="stg-card">
     ${row({ title: 'Learn about me as we talk', hint: 'The Assistant keeps lasting things you mention (where you live, what you love, how you like answers) in Mind and its memory, without being asked, and shows a Remembered note you can undo. Never passwords or ID numbers.', forId: 'ai-learns', control: switchInput('ai-learns', getSettings().assistantLearns !== false) })}
     ${row({ title: 'Open the Assistant as a pop-up', hint: 'On: “Ask Assistant” opens a floating panel over what you are doing. Off: it opens the full Assistant page.', forId: 'ai-popup', control: switchInput('ai-popup', getSettings().assistantPopup !== false) })}
     ${row({ title: 'Open full Assistant in a new tab', hint: 'Off: the full Assistant opens here. On: open a separate browser tab.', forId: 'ai-new-tab', control: switchInput('ai-new-tab', getSettings().assistantNewTab === true) })}
@@ -846,8 +850,14 @@ function renderAiSettings(refreshQuota = true) {
     const b = e.target.closest('[data-persona]');
     if (!b) return;
     updateSettings({ assistantPersona: b.dataset.persona });
-    container.querySelectorAll('[data-persona]').forEach(x => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', String(on)); });
+    container.querySelectorAll('[data-persona]').forEach(x => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', String(on)); x.tabIndex=on?0:-1; });
     flashSaved();
+  });
+  container.querySelector('.stg-persona-grid')?.addEventListener('keydown',e=>{
+    if(!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
+    const current=e.target.closest('[data-persona]');if(!current)return;e.preventDefault();
+    const choices=[...container.querySelectorAll('[data-persona]')],index=choices.indexOf(current);
+    const next=choices[e.key==='Home'?0:e.key==='End'?choices.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+choices.length)%choices.length];next.click();next.focus();
   });
   container.querySelector('#ai-learns')?.addEventListener('change', (e) => { updateSettings({ assistantLearns: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-popup')?.addEventListener('change', (e) => { updateSettings({ assistantPopup: e.target.checked }); flashSaved(); });
