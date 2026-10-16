@@ -172,3 +172,44 @@ legacy practice modes, note reader/actions/insights, narrow layouts in dark and
 light themes, workspace containment, and full/keyboard composer heights. Model
 responses are fixtures; live teaching quality and provider latency need evaluation
 with the configured production services.
+
+## Session choices, teaching content and response activity
+
+The sidebar's main add button now opens a keyboard-accessible menu:
+
+- **Learning Session** opens a fresh conversation, keeping existing lesson history
+  and the remembered consent choice. It begins with the same opening question.
+- **study session** opens the existing practice workspace, with notes, multiple
+  choice and live Assistant quiz modes. Existing practice history remains intact.
+
+Learning turns accept two additional validated block types. A `code` block retains
+indentation and language, renders through Assistant's sanitized Markdown renderer
+and exposes Copy; it is display-only. An `assessment` block is a scope/title offer
+with Start test. It cannot supply answer keys or model-selected assessment IDs.
+Only explicit acceptance generates questions through the existing MCQ/written
+assessment clients and protected RPCs. Offers receive a locally generated stable
+ID, become View test after creation, and reopen that same saved assessment without
+another model call. Generated questions are cached while saving, so retrying an
+uncertain save does not need another generation. Existing answer autosave,
+explicit submission and provisional treatment of written work remain in effect.
+
+Shared Markdown styling and action handling now cover lesson prose, code, maths,
+assessment prompts, practice quiz questions/feedback and notes insights. Quiz
+normalization preserves paragraph breaks and code indentation. Existing inspectable
+visuals retain their representation-specific controllers. Raster generation remains
+an optional server-configured feature, not automatically enabled by these changes.
+
+Learning replies show Assistant's shared animated mark and a short activity label
+at the next reply position. It starts on sending, survives lesson creation and
+rerendering, and reports reconnecting or test preparation when appropriate. Text
+streaming replaces the indicator. Stop, failure, completion and teardown remove
+it; it never enters saved conversation events or progress. Reduced-motion settings
+use the Assistant's static treatment. Live practice quizzes use the same mark.
+Both Study composers now share Assistant's soft focus glow with no focus border
+brightening or inner textarea outline.
+
+The real-schema browser suite adds session-menu keyboard/mobile checks, delayed
+first-reply activity, Stop/retry/failure cleanup, reduced motion, escaped code and
+Copy, explicit test acceptance, hidden pre-submission keys, and reopening a test
+without regeneration. Providers are stubbed; these checks establish UI and
+persistence behavior, not live-provider teaching quality or latency.

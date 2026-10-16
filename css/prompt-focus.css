@@ -1,0 +1,36 @@
+/* Shared prompt focus treatment. Match Assistant's glow, never a brighter border.
+   Other prompt surfaces can opt in with .tb-prompt-surface. */
+.ast-composer { --prompt-border-color: var(--glass-stroke, var(--line-strong)); }
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface) {
+  position: relative;
+  isolation: isolate;
+  transition: box-shadow 700ms ease;
+}
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface):focus-within {
+  border-color: var(--prompt-border-color, var(--line-strong));
+  outline: none;
+  box-shadow: var(--shadow-2);
+}
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface)::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0;
+  box-shadow: -7px 0 17px rgb(112 135 230 / .12), 7px 0 17px rgb(216 133 173 / .11), 0 5px 15px rgb(123 198 172 / .09);
+  transition: opacity 900ms ease;
+}
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface):focus-within::after { opacity: 1; }
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface):has(textarea:focus-visible)::after {
+  box-shadow: -7px 0 17px rgb(112 135 230 / .18), 7px 0 17px rgb(216 133 173 / .16), 0 5px 15px rgb(123 198 172 / .13);
+}
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface):focus-within textarea:is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface),
+  :is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface)::after { transition: none; }
+}

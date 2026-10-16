@@ -369,7 +369,7 @@ export const NotesUI = {
         <button type="button" class="st-icon is-sm" data-act="insight-remove" aria-label="Remove">${I.x}</button></header>
       ${ins.thumb ? `<img class="st-ins-thumb" src="${ins.thumb}" alt="">` : ''}
       ${ins.excerpt ? `<p class="st-ins-src">${esc(ins.excerpt.length > 180 ? `${ins.excerpt.slice(0, 180)}…` : ins.excerpt)}</p>` : ''}
-      <div class="st-ins-body md">${ins.pending ? '<span class="st-ins-wait"><i></i><i></i><i></i></span>' : ''}</div>
+      <div class="st-ins-body md ast-md">${ins.pending ? '<span class="st-ins-wait"><i></i><i></i><i></i></span>' : ''}</div>
     </li>`;
   },
 

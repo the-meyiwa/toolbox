@@ -1,3 +1,4 @@
+import { THINKING_GLYPH as GLYPH } from '../lib/assistant/thinking.js';
 import { prepareAssistantImage } from '../lib/assistant/images.js';
 import { instantAnswer } from '../lib/assistant/instant.js';
 import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
@@ -119,7 +120,7 @@ const ICON = {
 };
 const icon = (name, size = 18, sw = 1.8) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name] || ICON.spark}</svg>`;
 const STOP_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
-const GLYPH = '<span class="ast-glyph" aria-hidden="true"><i class="ast-glyph-core"></i><i class="ast-glyph-ring r1"><b></b><b></b><b></b></i><i class="ast-glyph-ring r2"><b></b></i></span>';
+// Shared with Study so both assistants use the same activity mark.
 
 /* ---------------- tool labels ---------------- */
 

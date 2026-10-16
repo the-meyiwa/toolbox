@@ -147,3 +147,11 @@ test('"I don\'t know" is never marked right, and the words and the mark always a
   assert.equal(reconcileTurn({ feedback: '', correct: null, question: 'First question' }, '').correct, null);
   assert.match(examinerSystem({ hasFiles: true }), /"The answer:"/);
 });
+
+test('quiz questions preserve code indentation and Markdown paragraphs', () => {
+ const q='Predict the output:\n\n```python\nfor n in range(2):\n    print(n)\n```';
+ const payload={questions:[{q,choices:['0 then 1','1 then 2'],answer:0,explanation:'The loop starts at zero.\n\nThe endpoint is excluded.'}]};
+ const quiz=normaliseQuiz(extractJson('```json\n'+JSON.stringify(payload)+'\n```'));
+ assert.equal(quiz.questions[0].q,q);
+ assert.match(quiz.questions[0].explanation,/zero\.\n\nThe/);
+});

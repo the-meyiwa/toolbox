@@ -1,3 +1,4 @@
+import { normalizeContent, contentText, CONTENT_INSTRUCTIONS } from './content.js';
 import { normalizeVisual, VISUAL_INSTRUCTIONS } from './visual-spec.js';
 // Lesson presentation and reply references. Database objective IDs remain unchanged.
 export const LESSON_OPENING = 'What would you like to learn?';
@@ -51,10 +52,11 @@ export function parseLessonReply(raw) {
       const columns = block.columns.slice(0, 4).map(v => short(v, 100));
       if (columns.length) blocks.push({ type: 'table', title: short(block.title, 120), columns, rows: block.rows.filter(Array.isArray).slice(0, 8).map(row => columns.map((_, i) => short(row[i], 400))) });
     }
+    const content=normalizeContent(block);if(content)blocks.push(content);
     const visual=normalizeVisual(block);if(visual)blocks.push(visual);
     if (block.type === 'question' && block.text) { blocks.push({ type: 'question', text: short(block.text, 700), choices: Array.isArray(block.choices) ? block.choices.slice(0, 4).map(v => short(v, 180)).filter(Boolean) : [],kind:['direction','experience','understanding','prediction','application','reflection','clarification'].includes(block.kind)?block.kind:'clarification',concept:short(block.concept,60) });break; }
   }
-  const text = blocks.map(b => b.type === 'table' ? [b.title, b.columns.join(' | '), ...b.rows.map(r => r.join(' | '))].join('\n') : b.description ? `${b.title}\n${b.description}` : b.text).join('\n\n').slice(0, 9000);
+  const text = blocks.map(contentText).join('\n\n').slice(0,9000);
   // study_message deliberately bounds JSON bodies. Keep the transcript even if a drawing is too large.
   while (blocks.length && JSON.stringify({ text, blocks }).length > 19000) {
     const drawing = blocks.findIndex(b => b.type === 'illustration');
@@ -72,7 +74,8 @@ Use the learner's practical goal as a starting point. Choose a manageable first 
 Illustrate generously when a visual will help: draw accurate labelled parts, relationships, contrasts and step sequences. Use a clear viewBox (about 640 by 400), generous spacing, high contrast, readable labels at least 20 units tall, and simple self-contained SVG shapes. Use no scripts, styles, animations, links, external resources, embedded images or foreignObject. Include a useful text description for every illustration. A conceptual drawing is not a verified photograph or an exact layout for every model. Do not invent specific locations, diagrams, citations or certainty. For practical tasks, explain relevant hazards before actions and avoid unsafe live demonstrations; a scenario is not a diagnosis.
 Keep replies short enough to discuss one idea, but complete enough to be useful. Use tables for compact comparisons or precautions, with at most four columns. Ask at most one immediate participation question, with optional short choices; allow free-text answers and requests for explanations. Choices are conversational practice, not authoritative graded evidence.
 Reply with JSON only: {"blocks":[{"type":"text","text":"Markdown explanation"},{"type":"illustration","title":"Short title","description":"Accessible description of what the drawing shows","svg":"<svg viewBox=\"0 0 640 400\">...</svg>"},{"type":"table","title":"Short title","columns":["Item","Meaning"],"rows":[["...","..."]]},{"type":"question","text":"One invitation or check","choices":["Optional response","Another response"]}]}. Include only the block types that help this turn, in teaching order. Prefer one brief text block and one question; add a drawing or table when it makes understanding easier. Never return raw implementation details to the learner.
-${VISUAL_INSTRUCTIONS}`;
+${VISUAL_INSTRUCTIONS}
+${CONTENT_INSTRUCTIONS}`;
 
 export function swipeReply(gesture, point) {
   const dx = point.x - gesture.x, dy = point.y - gesture.y;

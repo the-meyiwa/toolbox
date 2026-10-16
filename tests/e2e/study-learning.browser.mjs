@@ -32,7 +32,7 @@ try{
  window.fetch=async(input,options={})=>{const url=String(input);
  if(url.includes('/rest/v1/rpc/')){window.rpcCalls=(window.rpcCalls||[]);window.rpcCalls.push(url.split('/').at(-1));if(!window.allowed)return Response.json({message:'Study access denied'},{status:403});return original(window.rpcBase+'/'+url.split('/').at(-1),options);}
  if(url.includes('/api/assistant/v2/study-image')){if(options.method==='POST'){window.imageCalls=(window.imageCalls||0)+1;return Response.json({image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='});}return Response.json({available:window.imageAvailable===true});}
- if(url.includes('/api/assistant/v2/chat')){window.modelCalls++;window.prompts.push(JSON.parse(options.body));if(window.failModel)return Response.json({error:'Unavailable test model'},{status:400});
+ if(url.includes('/api/assistant/v2/chat')){window.modelCalls++;window.prompts.push(JSON.parse(options.body));if(window.holdModel)await new Promise((resolve,reject)=>{window.releaseModel=()=>{window.holdModel=false;resolve();};options.signal?.addEventListener('abort',()=>reject(new DOMException('Stopped','AbortError')),{once:true});});if(window.failModel)return Response.json({error:'Unavailable test model'},{status:400});
  if(window.dropNextReply){window.dropNextReply=false;return new Response('data: '+JSON.stringify({choices:[{delta:{content:'An interrupted reply'}}]})+'\\n\\n',{headers:{'Content-Type':'text/event-stream'}});}
  const last=JSON.parse(options.body).messages.at(-1).content;
  const text=window.lessonReply||(/write|quiz|questions/i.test(last)?JSON.stringify({title:'Normalization check',questions:[{q:'Which property defines a key?',choices:['It uniquely identifies a row','It is a title'],answer:0,explanation:'A key distinguishes rows.',topic:'Database keys'}]}):'Let’s connect normalization to your database project. A dependency constrains what can vary. What does the key determine?');
@@ -303,6 +303,77 @@ try{
  await evaluate(`document.querySelector('[data-act=note-explain-menu]').click()`);await wait('!!document.querySelector(".finder-context-menu")');await capture('notes-explain-menu');await evaluate(`(async()=>{const {closeContextMenu}=await import('/js/lib/context-menu.js');closeContextMenu({instant:true});document.querySelector('[data-act=insights-open]').click();})()`);await wait('document.querySelector(".st-notes").classList.contains("has-insights")');await capture('notes-insights');await evaluate(`document.querySelector('[data-act=insights-close]').click()`);
  await evaluate(`window.study.showObjectives()`);await wait('!window.study.objectives.busy');
  await evaluate(`document.documentElement.dataset.theme='light'`);await call('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});await capture('entry-desktop');
+
+ // The main add button is an accessible choice of two existing session workflows.
+ const rootClick=act=>evaluate(`document.querySelector('[data-act="${act}"]').click()`);
+ await rootClick('create-menu');await wait('!document.querySelector(".st-create-menu").hidden');
+ assert.deepEqual(await evaluate('[...document.querySelectorAll(".st-create-menu strong")].map(x=>x.textContent)'),['Learning Session','study session']);
+ assert.equal(await evaluate('document.activeElement.dataset.act'),'new-lesson');
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown'});
+ assert.equal(await evaluate('document.activeElement.dataset.act'),'new');
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
+ assert.equal(await evaluate('document.activeElement.dataset.act'),'create-menu');
+ assert.equal(await evaluate('document.querySelector(".st-create-menu").hidden'),true);
+ await rootClick('create-menu');await wait('!document.querySelector(".st-create-menu").hidden');await rootClick('new');await wait('window.study.view==="session"');
+ assert.equal(await evaluate('window.study.session.title'),'Study session');
+ assert.equal(await evaluate('!!document.querySelector(".st-composer")'),true);
+ await call('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
+ await rootClick('drawer');await rootClick('create-menu');await wait('!document.querySelector(".st-create-menu").hidden');await capture('session-menu');
+ assert.equal(await evaluate('(()=>{const r=document.querySelector(".st-create-menu").getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})()'),true);
+ await rootClick('new-lesson');await wait('window.study.view==="objectives" && !window.study.objectives.busy && !!document.querySelector("[name=message]")');
+ assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
+ assert.equal(await evaluate('!!document.querySelector("[data-learning=consent-yes]")'),false);
+
+ // A slow first turn has visible activity at the reply position, then clean cancellation/retry.
+ await evaluate(`window.holdModel=true;window.releaseModel=null;document.querySelector('[name=message]').value='Show me Python code that loops over two numbers and offer a practice check';document.querySelector('[data-learning-form=message]').requestSubmit()`);
+ await wait('!!window.releaseModel && !!document.querySelector("[data-lesson-activity] .ast-glyph")');
+ assert.match(await evaluate('document.querySelector("[data-lesson-activity]").textContent'),/Thinking/);
+ assert.equal(await evaluate('document.querySelector("[data-learning-stop]").hidden'),false);
+ assert.equal(await evaluate('document.querySelector(".st-lesson-recovery").hidden'),true,'retry is hidden while preparing a reply');
+ assert.equal(await evaluate('window.study.objectives.data.events.some(e=>e.body.text.includes("Thinking…"))'),false,'activity is not saved as learning content');
+ await capture('thinking');
+ await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ assert.equal(await evaluate('getComputedStyle(document.querySelector("[data-lesson-activity] .ast-glyph-ring")).display'),'none');
+ await call('Emulation.setEmulatedMedia',{features:[]});
+ await evaluate('document.querySelector("[data-learning-stop]").click()');
+ await wait('!window.study.objectives.busy');
+ assert.equal(await evaluate('!!document.querySelector("[data-lesson-activity]")'),false,'Stop removes activity');
+ assert.match(await evaluate('document.querySelector("[data-learning-status]").textContent'),/Reply stopped/);
+ assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
+
+ const sampleCode='for n in range(2):\n    print("<script>bad()</script>", n)';
+ const richReply={blocks:[{type:'text',text:'A loop repeats an action. Here is a short example.'},{type:'code',title:'Repeat a print',language:'python',code:sampleCode},{type:'assessment',title:'Try a loop prediction',format:'mcq',prompt:'Predict a short Python loop’s output'}]};
+ await evaluate(`window.holdModel=false;window.lessonReply=${JSON.stringify(JSON.stringify(richReply))};window.beforeContentCalls=window.modelCalls`);
+ await click('resume-reply');await wait('!window.study.objectives.busy && !!document.querySelector(".st-test-offer")');
+ assert.equal(await evaluate('window.modelCalls'),await evaluate('window.beforeContentCalls+1'));
+ assert.equal(await evaluate('!!document.querySelector("[data-lesson-activity]")'),false,'completion removes activity');
+ assert.equal(await evaluate('document.querySelector(".st-lesson-code pre code").textContent.trimEnd()'),sampleCode.replaceAll('\\n','\n'));
+ assert.equal(await evaluate('document.querySelectorAll(".st-lesson-code script").length'),0);
+ await evaluate(`Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copiedStudyCode=text;}}});document.querySelector('.st-lesson-code [data-md-copy]').click()`);
+ await wait('typeof window.copiedStudyCode==="string"');assert.equal(await evaluate('window.copiedStudyCode.trimEnd()'),sampleCode.replaceAll('\\n','\n'));
+ assert.equal(await evaluate('window.study.objectives.data.assessments.length'),0,'an offer alone does not generate a test');
+ await capture('rich-code');
+ const quiz={title:'Python prediction',questions:[{q:'Predict the output:\n\n```python\nfor n in range(2):\n    print(n)\n```',choices:['0 then 1','1 then 2'],answer:0,topic:'Python loops',explanation:'range starts at zero and excludes its endpoint.'}]};
+ await evaluate(`window.lessonReply=${JSON.stringify(JSON.stringify(quiz))};window.holdModel=true;window.releaseModel=null;window.beforeTestCalls=window.modelCalls`);
+ await click('start-test');await wait('!!window.releaseModel && !!document.querySelector("[data-lesson-activity]")');
+ assert.match(await evaluate('document.querySelector("[data-lesson-activity]").textContent'),/Preparing a practice check/);
+ await evaluate('window.releaseModel()');await wait('!window.study.objectives.busy && !!document.querySelector("[data-assessment-id]")');
+ assert.equal(await evaluate('window.study.objectives.data.assessments.length'),1);
+ assert.equal(await evaluate('window.study.objectives.data.assessments[0].questions[0].answer'),undefined,'saved answer key is not in the unsubmitted test');
+ assert.equal(await evaluate('!!document.querySelector(".st-assessment-prompt pre code")'),true,'question code renders as code');
+ assert.equal(await evaluate('!!document.querySelector("[data-lesson-activity]")'),false);
+ await capture('inline-test');
+ await click('start-test');await wait('!window.study.objectives.busy');
+ assert.equal(await evaluate('window.modelCalls'),await evaluate('window.beforeTestCalls+1'),'View test reopens the saved test without generating again');
+ const offerLesson=await evaluate('window.study.objectives.data.objective.id');
+ await evaluate(`window.study.objectives.open(${JSON.stringify(offerLesson)})`);
+ assert.equal(await evaluate('document.querySelector("[data-learning=start-test]").textContent'),'View test','offer identity survives reopening');
+ assert.equal(await evaluate('window.study.objectives.data.assessments.length'),1);
+ await evaluate(`window.failModel=true;document.querySelector('[name=message]').value='Explain this Python loop again';document.querySelector('[data-learning-form=message]').requestSubmit()`);
+ await wait('!window.study.objectives.busy && document.querySelector("[data-learning-status]").textContent.includes("Unavailable test model")');
+ assert.equal(await evaluate('!!document.querySelector("[data-lesson-activity]")'),false,'failure removes activity and leaves a retry');
+ assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
+ await evaluate('window.failModel=false');
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: real database objective/session continuity, import review/upload/consent, personalized model request, material references, assessment identity/submission, failure recovery, revoked access and mobile layouts');

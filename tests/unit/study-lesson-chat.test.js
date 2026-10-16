@@ -58,3 +58,25 @@ test('teaching instructions request active participation, readable illustrations
   assert.match(prompt,/never learning objectives/);
   assert.match(prompt,/not a diagnosis/);
 });
+
+test('structured code preserves indentation, language and code fences through the teaching policy',async()=>{
+ const {enforceDialogue}=await import('../../js/lib/study/dialogue.js');
+ const code='def choose(x):\n    return x if x else "```"\n';
+ const result=parseLessonReply(JSON.stringify({blocks:[{type:'code',language:'PYTHON',title:'A conditional',code},{type:'question',kind:'prediction',text:'What will it return for zero?'}]}));
+ assert.equal(result.blocks[0].code,code);assert.equal(result.blocks[0].language,'python');
+ assert.match(result.text,/````python/);assert.match(result.text,/    return x/);
+ const grounded=enforceDialogue(result,{move:'explain-on-request',demonstrated:false});assert.match(grounded.text,/def choose/);
+});
+test('assessment offers are bounded declarations without model-supplied answer keys or IDs',()=>{
+ const result=parseLessonReply(JSON.stringify({blocks:[{type:'assessment',title:'Code reasoning',format:'written',prompt:'Explain this conditional and suggest an edge case.',assessmentId:'forged',questions:[{answer:'secret'}]}]}));
+ assert.equal(result.blocks[0].type,'assessment');assert.equal(result.blocks[0].format,'written');assert.equal(result.blocks[0].questions,undefined);assert.equal(result.blocks[0].assessmentId,undefined);assert.doesNotMatch(result.text,/secret|forged/);
+ const bad=parseLessonReply(JSON.stringify({blocks:[{type:'code',language:'html onclick=alert(1)',code:'<script>untrusted()</script>'}]}));assert.equal(bad.blocks[0].language,'text');
+});
+
+test('malformed code languages cannot interrupt a teaching reply',()=>{
+ for(const language of [123,null,{},['python']]){
+  const lesson=parseLessonReply(JSON.stringify({blocks:[{type:'code',language,code:'print(1)'}]}));
+  assert.equal(lesson.blocks[0].language,'text');
+  assert.equal(lesson.blocks[0].code,'print(1)');
+ }
+});

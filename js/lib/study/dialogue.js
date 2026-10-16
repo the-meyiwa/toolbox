@@ -1,3 +1,4 @@
+import { contentText } from './content.js';
 import { isAcknowledgment } from './teaching-state.js';
 
 const explicitHelp = /^(?:(?:please|can you|could you|would you)\s+)?(?:explain|define|what|how|why|show me|give me|tell me|solve|derive|prove)\b/i;
@@ -48,7 +49,7 @@ export function enforceDialogue(lesson,turn) {
   if(turn.move==='discover-experience')teaching.introduced=false;
   if(turn.move==='discover-experience'||turn.acknowledgment)delete teaching.observation;
   if(!turn.demonstrated)delete teaching.observation;
-  const text=blocks.length?blocks.map(b=>b.type==='table'?[b.title,b.columns.join(' | '),...b.rows.map(r=>r.join(' | '))].join('\n'):b.description?`${b.title}\n${b.description}`:b.text).filter(Boolean).join('\n\n').slice(0,9000):lesson.text;
+  const text=blocks.length?blocks.map(contentText).filter(Boolean).join('\n\n').slice(0,9000):lesson.text;
   return {...lesson,blocks,text,teaching};
 }
 

@@ -1,3 +1,5 @@
+import { THINKING_GLYPH } from '../assistant/thinking.js';
+import { handleMarkdownClick, renderMarkdown } from '../assistant/markdown.js';
 import { dialogueTurn, enforceDialogue, dialogueGuidance } from './dialogue.js';
 import { requestLesson } from './tutor-client.js';
 import { warmGateway } from '../model-gateway.js';
@@ -25,7 +27,7 @@ const closed=a=>['evaluated','reviewed'].includes(a.state);
 export class ObjectiveManager {
  constructor(host,owner){
   this.host=host;this.owner=owner;this.account=owner.accountId;this.dead=false;this.abort=new AbortController();this.operation=null;this.answerQueue=Promise.resolve();this.pendingAnswers=new Map();this.pending=null;this.draft=null;this.visualStates=new Map();
-  host.addEventListener('click',e=>{if(e.target.closest('[data-learning-stop]')){this.modelAbort?.abort();return;}const b=e.target.closest('[data-learning]');if(!b)return;
+  host.addEventListener('click',e=>{if(e.target.closest('[data-md-copy],[data-md-img]')){e.preventDefault();handleMarkdownClick(e);return;}if(e.target.closest('[data-learning-stop]')){this.modelAbort?.abort();this.clearActivity();this.updateSending();return;}const b=e.target.closest('[data-learning]');if(!b)return;
    if(['reply-to','cancel-reply','jump-reply','close-dialog','attach-material','upload-device'].includes(b.dataset.learning))void this.click(b.dataset.learning,b).catch(error=>this.error(error));
    else void this.run(()=>this.click(b.dataset.learning,b));
   },{signal:this.abort.signal});
@@ -39,7 +41,7 @@ export class ObjectiveManager {
  async check(){if(this.dead||getCurrentUser()?.id!==this.account)throw new Error('Reopen Study with the current account.');if(await requireStudyAccess()!==this.account)throw new Error('Study account changed.');if(this.dead)throw new Error('Study closed.');}
  assertAccount(){if(this.dead||getCurrentUser()?.id!==this.account)throw new Error('Reopen Study with the current account.');}
  async rpc(name,args={}){this.assertAccount();const value=await studyRpc(name,args);if(this.dead||getCurrentUser()?.id!==this.account)throw new Error('Study closed or account changed.');return value;}
- async run(fn){if(this.busy||this.dead)return;this.busy=true;const status=this.host.querySelector('[data-learning-status]');if(status){status.replaceChildren();status.setAttribute('role','status');}this.updateSending();try{await fn();}catch(e){if(!this.dead)this.error(e);}finally{this.busy=false;this.modelAbort=null;this.host.querySelector('[data-lesson-preview]')?.remove();this.updateSending();}}
+ async run(fn){if(this.busy||this.dead)return;this.busy=true;const status=this.host.querySelector('[data-learning-status]');if(status){status.replaceChildren();status.setAttribute('role','status');}this.updateSending();try{await fn();}catch(e){if(!this.dead)this.error(e);}finally{this.busy=false;this.modelAbort=null;this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();this.updateSending();}}
  error(e){const node=this.host.querySelector('[data-learning-status]');if(node){node.textContent=e.name==='AbortError'?'Reply stopped. Your messages are saved.':e.message||String(e);node.setAttribute('role','alert');}else this.host.insertAdjacentHTML('afterbegin',`<p role="alert">${esc(e.message)}</p>`);}
  shell(body){if(this.dead)return;this.visuals?.destroy();this.host.innerHTML=`<div class="st-learning"><p data-learning-status role="status"></p>${body.startsWith('<section class="st-lesson-chat">')?body:`<div class="st-learning-page">${body}</div>`}</div>`;}
  async start(){
@@ -55,13 +57,28 @@ export class ObjectiveManager {
   this.modelAbort?.abort();this.data=null;this.currentSession=null;this.context=null;this.pendingMessage=null;this.pendingObjective=null;this.replyTarget=null;this.messageDraft='';this.useSensitive=false;this.materialSession=this.owner.store.blank('New lesson');this.pendingObjective={id:id(),session:id()};this.materialSession.id=`objective-${this.pendingObjective.id}`;this.materialSession.materialFor=this.pendingObjective.id;
   await this.paint();
  }
+ // Activity is transient UI, never a lesson event or evidence of progress.
+ setActivity(label='Thinking…'){
+  this.activity=label;this.paintActivity();
+ }
+ clearActivity(){this.activity=null;this.host.querySelector('[data-lesson-activity]')?.remove();}
+ paintActivity(){
+  if(this.dead||!this.activity||this.host.querySelector('[data-lesson-preview]'))return;
+  const thread=this.host.querySelector('.st-learning-thread');if(!thread)return;
+  const scroll=this.host.querySelector('.st-lesson-scroll'),follow=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<130;
+  let node=thread.querySelector('[data-lesson-activity]');
+  if(!node){node=document.createElement('li');node.className='st-lesson-activity';node.dataset.lessonActivity='';node.setAttribute('role','status');node.setAttribute('aria-live','polite');node.innerHTML=`${THINKING_GLYPH}<span class="ast-shimmer"></span>`;thread.append(node);}
+  const label=node.querySelector('.ast-shimmer');if(label.textContent!==this.activity)label.textContent=this.activity;
+  if(follow)scroll.scrollTop=scroll.scrollHeight;
+ }
  updateSending(){
+  const recovery=this.host.querySelector('.st-lesson-recovery');if(recovery)recovery.hidden=!!this.busy;
   const button=this.host.querySelector('[data-lesson-send]');if(button)button.disabled=this.busy||!this.messageDraft?.trim();
-  this.host.querySelectorAll('.st-lesson-head [data-learning],.st-lesson-files [data-learning],[data-learning="answer-choice"]').forEach(button=>{button.disabled=this.busy;});
+  this.host.querySelectorAll('.st-lesson-head [data-learning],.st-lesson-files [data-learning],[data-learning="answer-choice"],[data-learning="start-test"]').forEach(button=>{button.disabled=this.busy;});
   const stop=this.host.querySelector('[data-learning-stop]');if(stop)stop.hidden=!this.modelAbort||this.modelAbort.signal.aborted||!this.busy;
   if(button)button.hidden=!!this.modelAbort&&!this.modelAbort.signal.aborted&&this.busy;
   this.host.querySelector('[data-learning=attach-material]')?.toggleAttribute('disabled',this.busy);
-  this.host.querySelector('.st-lesson-chat')?.setAttribute('aria-busy',String(this.busy));
+  this.host.querySelector('.st-lesson-composer')?.setAttribute('aria-busy',String(this.busy));
  }
  setReply(messageId){
   const events=this.data?.events||[{id:'lesson-opening',session_id:'lesson-opening',kind:'assistant',body:{text:LESSON_OPENING}}];
@@ -143,8 +160,8 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
    <div class="st-lesson-scroll"><ol class="st-learning-thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Learning conversation">${events.map(e=>{
     if(e.kind==='assessment')return this.assessmentHTML(this.data.assessments.find(a=>a.id===e.id));
     const quote=e.body.quote&&quotedMessage(events,this.currentSession,e.body.quote.id);
-    const visible={...e,body:{...e.body,text:lessonText(e)}};
-    return `<li class="st-learning-message is-${e.kind}" data-message-id="${e.id}" ${e.kind==='assistant'?'data-assistant-message':''}><div class="st-lesson-message-body"><strong>${e.kind==='user'?'You':'Toolbox'}</strong>${e.body.quote?`<button type="button" class="st-lesson-quote" data-learning="jump-reply" data-id="${esc(e.body.quote.id)}"><strong>Toolbox</strong><span>${esc(quote?.text||'Earlier response is unavailable.')}</span></button>`:''}<div class="st-learning-prose">${e.kind==='assistant'?renderLessonMessage(visible,{interactive:e.id===events.filter(x=>x.kind==='assistant').at(-1)?.id}):esc(e.body.text)}</div></div>${e.kind==='assistant'?`<button type="button" class="st-lesson-reply" data-learning="reply-to" data-id="${e.id}" aria-label="Reply to this Toolbox message" title="Reply">${studyIcon('reply')}</button>`:''}</li>`;
+    const visible={...e,assessments:this.data?.assessments||[],body:{...e.body,text:lessonText(e)}};
+    return `<li class="st-learning-message is-${e.kind}" data-message-id="${e.id}" ${e.kind==='assistant'?'data-assistant-message':''}><div class="st-lesson-message-body"><strong>${e.kind==='user'?'You':'Toolbox'}</strong>${e.body.quote?`<button type="button" class="st-lesson-quote" data-learning="jump-reply" data-id="${esc(e.body.quote.id)}"><strong>Toolbox</strong><span>${esc(quote?.text||'Earlier response is unavailable.')}</span></button>`:''}<div class="st-learning-prose ast-md">${e.kind==='assistant'?renderLessonMessage(visible,{interactive:e.id===events.filter(x=>x.kind==='assistant').at(-1)?.id}):esc(e.body.text)}</div></div>${e.kind==='assistant'?`<button type="button" class="st-lesson-reply" data-learning="reply-to" data-id="${e.id}" aria-label="Reply to this Toolbox message" title="Reply">${studyIcon('reply')}</button>`:''}</li>`;
    }).join('')}</ol>
    ${awaiting?`<p class="st-lesson-recovery">${button('resume-reply','Continue reply')}</p>`:''}</div>
    <form class="st-lesson-composer" data-learning-form="message"><div class="st-lesson-reply-preview" data-reply-preview hidden></div>${this.materialSession?.files?.length?`<div class="st-lesson-files" aria-label="Attached materials">${this.materialSession.files.map(f=>`<span class="st-lesson-file"><span title="${esc(f.name)}">${esc(f.name)}</span>${iconButton('remove-material',`Remove ${esc(f.name)}`,'close',`data-id="${esc(f.id)}"`)}</span>`).join('')}</div>`:''}<div class="st-lesson-input-row"><div class="st-attach-wrap">${iconButton('attach-material','Add files','plus','aria-haspopup="menu" aria-expanded="false"')}<div class="st-attach-menu" role="menu" hidden><button type="button" role="menuitem" data-learning="upload-device">${studyIcon('upload')}<span><strong>Upload files</strong><small>From your device</small></span></button><button type="button" role="menuitem" data-learning="files-picker">${studyIcon('folder')}<span><strong>From Toolbox Files</strong><small>Your saved work</small></span></button></div></div><textarea name="message" rows="1" maxlength="8000" required aria-label="Your message" placeholder="Your message…">${esc(this.messageDraft||'')}</textarea><button class="st-btn st-icon-button is-ink" type="submit" data-lesson-send aria-label="Send message">${studyIcon('send')}</button><button type="button" class="st-btn st-icon-button" data-learning-stop aria-label="Stop reply" hidden>${studyIcon('stop')}</button></div><input hidden data-material-files type="file" multiple accept="${MATERIAL_ACCEPT}"></form></section>`);
@@ -152,14 +169,14 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   this.visuals=new LessonVisuals(this.host,{states:this.visualStates,resolve:(message,index)=>{
    const event=this.data?.events.find(e=>e.id===message&&e.session_id===this.currentSession);const block=event?.body.lessonBlocks?.[index];return block?{event,block,index}:null;
   },ask:message=>this.setReply(message),generateImage:(data,figure,signal)=>this.generateLessonImage(data,figure,signal),loadImage:data=>this.loadLessonImage(data)});
-  this.paintReply();this.updateSending();
+  this.paintReply();this.updateSending();this.paintActivity();
   const scroller=this.host.querySelector('.st-lesson-scroll');scroller.scrollTop=follow?scroller.scrollHeight:scroll;
  }
  assessmentHTML(a){
   if(!a)return '';const submitted=closed(a)||a.state==='submitted';
   return `<li class="st-panel st-learning-assessment" data-assessment-id="${a.id}" data-assessment-version="${esc(JSON.stringify([a.state,a.answers,a.results]))}"><h3>${esc(a.title)}</h3><p>${esc(a.state)} · ${submitted?'Choice answers checked against the saved key; AI-generated keys may need review. Written answers remain ungraded.':'Answers save as you go. Evaluation waits for explicit submission.'}</p>
-   ${a.questions.map((q,index)=>{const result=a.results.find(r=>r.questionId===q.id);return `<fieldset ${submitted?'disabled':''}><legend>${index+1}. ${esc(q.q)} <small>(${esc(q.topic)})</small></legend>
-   ${q.type==='mcq'?q.choices.map((c,i)=>`<label class="st-learning-choice"><input type="radio" name="${a.id}-${esc(q.id)}" data-assessment="${a.id}" data-question="${esc(q.id)}" value="${i}" ${a.answers[q.id]===i?'checked':''}>${esc(c)}</label>`).join(''):`<textarea aria-label="Answer to question ${index+1}" rows="3" maxlength="7000" data-assessment="${a.id}" data-question="${esc(q.id)}">${esc(a.answers[q.id]||'')}</textarea>`}</fieldset>${result?`<p>${q.type==='written'&&q.rubric?.length?`Review criteria: ${esc(q.rubric.join('; '))}. `:''}${result.correct===true?'Correct. ':result.correct===false?'Review this answer. ':''}${esc(result.feedback)}</p>`:''}`;}).join('')}
+   ${a.questions.map((q,index)=>{const result=a.results.find(r=>r.questionId===q.id);return `<fieldset ${submitted?'disabled':''}><legend>Question ${index+1} <small>(${esc(q.topic)})</small></legend><div class="st-assessment-prompt ast-md">${renderMarkdown(q.q).html}</div>
+   ${q.type==='mcq'?q.choices.map((c,i)=>`<label class="st-learning-choice"><input type="radio" name="${a.id}-${esc(q.id)}" data-assessment="${a.id}" data-question="${esc(q.id)}" value="${i}" ${a.answers[q.id]===i?'checked':''}><span class="ast-md">${renderMarkdown(c).html}</span></label>`).join(''):`<textarea aria-label="Answer to question ${index+1}" rows="3" maxlength="7000" data-assessment="${a.id}" data-question="${esc(q.id)}">${esc(a.answers[q.id]||'')}</textarea>`}</fieldset>${result?`<p>${q.type==='written'&&q.rubric?.length?`Review criteria: ${esc(q.rubric.join('; '))}. `:''}${result.correct===true?'Correct. ':result.correct===false?'Review this answer. ':''}${esc(result.feedback)}</p>`:''}`;}).join('')}
    ${submitted?`${a.state==='evaluated'?button('review-assessment','Mark reviewed',`data-id="${a.id}"`):''}${button('discuss-results','Discuss these results',`data-id="${a.id}"`)}${button('retry-assessment','Retry with a new attempt',`data-id="${a.id}"`)}`:button('submit-assessment','Submit assessment',`data-id="${a.id}"`)}
   </li>`;
  }
@@ -177,7 +194,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
    const text=String(values.get('message')||'').trim();if(!text)return;
    if(this.data?.events.some(e=>e.session_id===this.currentSession&&e.kind==='user'&&!this.data.events.some(r=>r.reply_to===e.id)))throw new Error('Finish or retry the previous reply before sending another message.');
    this.modelAbort=new AbortController();this.updateSending();
-   this.host.querySelector('[data-learning-status]').textContent='Saving your message…';
+   this.setActivity();
    let draftQuote=this.replyTarget?.id;
    if(!this.data){
     this.pendingObjective||={id:id(),session:id(),title:text.slice(0,160)};
@@ -202,7 +219,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
  }
  async reply(message,forcedStrategy=null,{fresh=false}={}){
   this.modelAbort ||=new AbortController();const signal=this.modelAbort.signal;this.updateSending();
-  this.host.querySelector('[data-learning-status]').textContent='Thinking…';
+  this.setActivity();
   if(!fresh)await this.refresh();
   if(this.data.events.some(e=>e.reply_to===message.id)){await this.paint();return;}
   this.assertAccount();
@@ -225,22 +242,25 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.selected,{currentMessageId:message.id}),
    instruction:teachingInstructions(this.data.objective,this.context,{strategy})+'\nTeaching decision: '+decision.reason+teachingGuidance(state,message)+dialogueGuidance(turn),
    image:currentFile,messageId:message.id,signal,
-   onStatus:text=>{if(status?.isConnected&&status.textContent!==text)status.textContent=text;},
+   onStatus:text=>{this.setActivity(text);if(!this.host.querySelector('.st-learning-thread')&&status?.isConnected)status.textContent=text;},
    onPreview:text=>{if(turn.move!=='discover-experience')this.previewReply(text);},
   });
   signal.throwIfAborted();this.assertAccount();
   const lesson=enforceDialogue(proposedLesson,turn);
+  for(const block of lesson.blocks)if(block.type==='assessment')block.assessmentId=id();
   const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks);nextState.dialogue={anchor:turn.anchor,move:turn.move};
   const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,decisionReason:decision.reason,contextRefs:this.context.selected.map(c=>({source:c.source,id:c.id}))};
   while(JSON.stringify(body).length>29000&&body.lessonBlocks.some(b=>b.type!=='question')){const index=body.lessonBlocks.findIndex(b=>b.type!=='question');body.lessonBlocks.splice(index,1);}
   await this.rpc('study_message',{p_session:this.currentSession,p_id:id(),p_role:'assistant',p_reply:message.id,p_body:body});
-  await this.refresh();await this.paint();
+  await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();
   } finally { this.host.querySelector('[data-lesson-preview]')?.remove();if(!this.dead)await this.rpc('study_reply_claim',{p_message:message.id,p_claim:claim,p_release:true}).catch(()=>{}); }
  }
  previewReply(text){
   if(this.dead)return;
+  if(!text){this.host.querySelector('[data-lesson-preview]')?.remove();this.paintActivity();return;}
+  this.host.querySelector('[data-lesson-activity]')?.remove();
   let node=this.host.querySelector('[data-lesson-preview]');
-  if(!node){node=document.createElement('li');node.className='st-learning-message is-assistant st-lesson-preview';node.dataset.lessonPreview='';node.innerHTML='<div class="st-lesson-message-body"><strong>Toolbox</strong><div class="st-learning-prose"></div></div>';this.host.querySelector('.st-learning-thread')?.append(node);}
+  if(!node){node=document.createElement('li');node.className='st-learning-message is-assistant st-lesson-preview';node.dataset.lessonPreview='';node.innerHTML='<div class="st-lesson-message-body"><strong>Toolbox</strong><div class="st-learning-prose ast-md"></div></div>';this.host.querySelector('.st-learning-thread')?.append(node);}
   const scroll=this.host.querySelector('.st-lesson-scroll'),follow=scroll&&scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<130;
   node.querySelector('.st-learning-prose').textContent=text;
   if(follow)scroll.scrollTop=scroll.scrollHeight;
@@ -310,6 +330,11 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   }
   if(act==='lesson-materials'||act==='lesson-progress')return this.lessonPanel(act);
   if(act==='lesson-practice'){this.shell(`${button('back','Back to lesson')}<h2>Try a practice check</h2><p>A few questions to explore what you understand. Your answers save as you go.</p><section class="st-panel"><label>Question format<select data-assessment-format><option value="mcq">Multiple choice</option><option value="written">Written answers</option></select></label>${button('assessment','Prepare questions')}</section>`);return;}
+  if(act==='start-test'){
+   const event=this.data?.events.find(e=>e.id===b.dataset.id&&e.kind==='assistant'&&e.session_id===this.currentSession),index=Number(b.dataset.block),block=Number.isInteger(index)&&event?.body.lessonBlocks?.[index];
+   if(block?.type!=='assessment'||!block.assessmentId)throw new Error('This test suggestion is unavailable. Ask for a new practice check.');
+   return this.requestAssessment({request:block.prompt,format:block.format,assessmentId:block.assessmentId,sourceEvent:event});
+  }
   if(act==='assessment')return this.requestAssessment();
   if(act==='submit-assessment'){await this.flushAnswers();await this.rpc('study_assessment_submit',{p_id:b.dataset.id});await this.refresh();return this.paint();}
   if(act==='review-assessment'){await this.rpc('study_assessment_review',{p_id:b.dataset.id});await this.refresh();return this.paint();}
@@ -348,17 +373,29 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   await this.check();current();if(!/^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(result.image||''))throw Error('The image service returned an unsupported illustration.');
   const meta=await store.addFile(session,{name:`${data.block.title||'Educational illustration'}.png`,type:'image/png',size:result.image.length,text:`AI-generated, unverified educational image: ${data.block.description}`,images:[{src:result.image,label:data.block.description}]});meta.generatedFor=key;await store.save(session,{quiet:true});current();if(figure.isConnected)show(result.image);
  }
- async requestAssessment(){
+ async requestAssessment({request:providedRequest,format:providedFormat,assessmentId,sourceEvent}={}){
   await this.refresh();
+  const existing=assessmentId&&this.data.assessments.find(a=>a.id===assessmentId&&a.session_id===this.currentSession);
+  if(existing){await this.paint();this.host.querySelector(`[data-assessment-id="${CSS.escape(existing.id)}"]`)?.scrollIntoView({block:'start'});return;}
   const active=this.data.assessments.some(a=>a.session_id===this.currentSession&&!closed(a));if(active)throw new Error('Finish the current assessment first.');
-  const request=this.host.querySelector('[name=message]')?.value?.trim()||`Assess the learning outcomes for ${this.data.objective.title}: ${this.data.objective.outcomes.join('; ')}`;
-  this.context=await this.retrieve(request);if(this.data.objective.material_mode==='only'&&!this.context.materials.length)throw new Error('No relevant material was found. Attach material or change the material policy before requesting an assessment.');
-  this.host.querySelector('[data-learning-status]').textContent='Preparing an assessment…';this.modelAbort=new AbortController();
-  const format=this.host.querySelector('[data-assessment-format]')?.value||'mcq';
-  const options={request,files:this.context.materials.map(c=>({name:`${c.title} · ${c.locator}`,text:c.text})),count:5,difficulty:'mixed',signal:this.modelAbort.signal};
-  const quiz=format==='written'?await generateWrittenAssessment(options):await generateQuiz(options);
-  await this.check();const questions=quiz.questions.map((q,i)=>({...q,id:`q${i}`,type:format==='written'?'written':'mcq',topic:q.topic||this.data.objective.title}));
-  await this.rpc('study_assessment_create',{p_session:this.currentSession,p_id:id(),p_title:quiz.title,p_questions:questions});await this.refresh();await this.paint();
+  const request=providedRequest||this.host.querySelector('[name=message]')?.value?.trim()||`Assess the learning outcomes for ${this.data.objective.title}: ${this.data.objective.outcomes.join('; ')}`;
+  const format=providedFormat||this.host.querySelector('[data-assessment-format]')?.value||'mcq';
+  this.context=await this.retrieve(request);
+  if(sourceEvent?.body.contextRefs?.some(ref=>!this.context.selected.some(c=>c.source===ref.source&&c.id===ref.id)))throw new Error('This suggestion used context that is no longer available. Ask for a new practice check.');
+  if(this.data.objective.material_mode==='only'&&!this.context.materials.length)throw new Error('No relevant material was found. Attach material or change the material policy before requesting an assessment.');
+  this.modelAbort=new AbortController();this.setActivity('Preparing a practice check…');if(!this.host.querySelector('.st-learning-thread'))this.host.querySelector('[data-learning-status]').textContent='Preparing a practice check…';this.updateSending();
+  const key=JSON.stringify([this.currentSession,request,format,assessmentId]);
+  if(this.pendingAssessment?.key!==key)this.pendingAssessment={key,id:assessmentId||id()};
+  const pending=this.pendingAssessment;
+  if(!pending.questions){
+   const options={request,files:this.context.materials.map(c=>({name:`${c.title} · ${c.locator}`,text:c.text})),count:5,difficulty:'mixed',signal:this.modelAbort.signal};
+   const quiz=format==='written'?await generateWrittenAssessment(options):await generateQuiz(options);
+   await this.check();this.modelAbort.signal.throwIfAborted();
+   pending.title=quiz.title;pending.questions=quiz.questions.map((q,i)=>({...q,id:`q${i}`,type:format==='written'?'written':'mcq',topic:q.topic||this.data.objective.title}));
+  }
+  await this.rpc('study_assessment_create',{p_session:this.currentSession,p_id:pending.id,p_title:pending.title,p_questions:pending.questions});
+  await this.refresh();this.pendingAssessment=null;this.clearActivity();await this.paint();
+  this.host.querySelector(`[data-assessment-id="${CSS.escape(pending.id)}"]`)?.scrollIntoView({block:'start'});
  }
  async change(t){try{
   if(t.matches('[data-learning-session]')){await this.run(()=>this.open(this.data.objective.id,t.value));return;}
@@ -480,7 +517,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   await this.rpc('study_context_import',{p_entries:entries,p_replace:replace});const saved=await this.rpc('study_context_read');await this.rpc('study_context_settings',{p_data:{...saved.settings,dismissed:true}});this.draft=null;this.replaceIds=[];this.context=null;await this.back();
  }
  async describe(){await this.check();if(!this.data)return {view:'lesson',opening:LESSON_OPENING};this.context=await this.retrieve();return {view:'objective',objective:this.data.objective,session:this.currentSession,context:this.context.selected,learner:learnerEvidence(this.data.assessments),recentMessages:this.data.events.filter(e=>e.kind!=='assessment'&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id)))).slice(-12).map(e=>({role:e.kind,text:e.body.text})),assessments:this.data.assessments.map(a=>({id:a.id,title:a.title,state:a.state,results:a.results})),guidance:'Imported context is unverified. Do not invent sources or grade unfinished assessments. Offer guided reasoning. Create assessments only when requested or accepted.'};}
- destroy(){this.visuals?.destroy();this.visualStates.clear();for(const p of this.pendingAnswers.values())clearTimeout(p.timer);this.pendingAnswers.clear();this.dead=true;this.modelAbort?.abort();this.abort.abort();this.data=null;this.context=null;this.draft=null;this.imports=null;this.settings=null;this.scopeObjectives=null;this.pendingMessage=null;this.pendingObjective=null;this.pendingNewSession=null;this.replaceIds=null;this.useSensitive=false;this.materialSession=null;}
+ destroy(){this.clearActivity();this.visuals?.destroy();this.visualStates.clear();for(const p of this.pendingAnswers.values())clearTimeout(p.timer);this.pendingAnswers.clear();this.dead=true;this.modelAbort?.abort();this.abort.abort();this.data=null;this.context=null;this.draft=null;this.imports=null;this.settings=null;this.scopeObjectives=null;this.pendingMessage=null;this.pendingObjective=null;this.pendingNewSession=null;this.replaceIds=null;this.useSensitive=false;this.materialSession=null;this.pendingAssessment=null;}
 }
 export const ObjectivesUI={
  async showObjectives(){await requireStudyAccess();if(this.dead)return;this.abort?.abort();this.curriculum?.destroy();this.objectives?.destroy();this.view='objectives';this.el.dataset.view='objectives';this.closeDrawer();this.topTitle.innerHTML='<h2 class="st-h">Study</h2>';this.viewEl.innerHTML='<div class="st-objectives"></div>';this.objectives=new ObjectiveManager(this.viewEl.firstElementChild,this);await this.objectives.run(()=>this.objectives.start());},

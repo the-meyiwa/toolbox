@@ -57,7 +57,8 @@ export function quizPrompt({ request = '', files = [] } = {}) {
 
 /** The first JSON object in a model reply, tolerating fences and stray prose. */
 export function extractJson(text) {
-  const s = String(text || '').replace(/```(?:json)?/gi, '');
+  // Locate the JSON object without stripping fences from code inside its strings.
+  const s = String(text || '');
   const start = s.indexOf('{');
   if (start < 0) return null;
   let depth = 0, inStr = false, esc = false;
@@ -74,6 +75,8 @@ export function extractJson(text) {
 }
 
 const clean = (v, max = 600) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+// Educational Markdown must retain line breaks and code indentation.
+const rich = (v, max = 800) => String(v ?? '').replace(/\r\n?/g, '\n').trim().slice(0, max);
 
 /** Keeps only well-formed questions; fixes what can be fixed (answer given as text or letter). */
 export function normaliseQuiz(raw, { idFor = (i) => `q${i}` } = {}) {
@@ -88,7 +91,7 @@ export function normaliseQuiz(raw, { idFor = (i) => `q${i}` } = {}) {
       answer = letter >= 0 ? letter : (/^\d+$/.test(answer.trim()) ? Number(answer) : choices.findIndex(c => c.toLowerCase() === answer.trim().toLowerCase()));
     }
     if (!Number.isInteger(answer) || answer < 0 || answer >= choices.length) return;
-    questions.push({ id: idFor(questions.length), q: clean(q.q, 800), choices: choices.slice(0, 6), answer, explanation: clean(q.explanation, 800), topic: clean(q.topic, 60) });
+    questions.push({ id: idFor(questions.length), q: rich(q.q, 800), choices: choices.slice(0, 6), answer, explanation: rich(q.explanation, 800), topic: clean(q.topic, 60) });
   });
   if (!questions.length) return null;
   return { title: clean(raw.title, 120) || 'Quiz', questions };
@@ -167,11 +170,11 @@ export function reconcileTurn(turn, answerText = '') {
 
 export function normaliseTurn(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const question = clean(raw.question, 800);
+  const question = rich(raw.question, 800);
   if (!question) return null;
   const choices = Array.isArray(raw.choices) ? raw.choices.map(c => clean(c, 300)).filter(Boolean).slice(0, 5) : null;
   return {
-    feedback: raw.feedback ? clean(raw.feedback, 900) : '',
+    feedback: raw.feedback ? rich(raw.feedback, 900) : '',
     correct: raw.correct === true ? true : raw.correct === false ? false : null,
     topic: clean(raw.topic, 60),
     question,

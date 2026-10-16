@@ -1440,11 +1440,6 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
   --radius-xs: var(--radius-ui);
   --radius-control-sm: var(--radius-ui);
 }
-.ast-composer { position: relative; isolation: isolate; transition: border-color 700ms ease, box-shadow 700ms ease; }
-.ast-composer:focus-within { border-color: var(--line-strong); outline: none; box-shadow: var(--shadow-2); }
-.ast-composer::after { content: ''; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0; box-shadow: -7px 0 17px rgb(112 135 230 / .12), 7px 0 17px rgb(216 133 173 / .11), 0 5px 15px rgb(123 198 172 / .09); transition: opacity 900ms ease; }
-.ast-composer:focus-within::after { opacity: 1; }
-.ast-composer:has(.ast-input:focus-visible)::after { box-shadow: -7px 0 17px rgb(112 135 230 / .18), 7px 0 17px rgb(216 133 173 / .16), 0 5px 15px rgb(123 198 172 / .13); }
 .ast-prompt-field { position: relative; min-width: 0; }
 .ast-prompt-ghost { position: absolute; inset: 0; overflow: hidden; padding: var(--space-2) var(--space-1) var(--space-1); font: inherit; font-size: 15px; line-height: 24px; white-space: pre-wrap; overflow-wrap: break-word; color: var(--text-3); opacity: .65; pointer-events: none; }
 .ast-ghost-prefix { visibility: hidden; }
@@ -1455,7 +1450,6 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-bar :is(.ast-ib,.ast-send) { width: var(--control-md); flex: none; }
 .ast-bar svg { display: block; flex: none; }
 @media (max-width:768px) { .ast-bar :is(.ast-ib,.ast-mode,.ast-send) { min-height: var(--control-touch); } .ast-bar :is(.ast-ib,.ast-send) { width: var(--control-touch); } .ast-input,.ast-prompt-ghost { font-size:16px; } }
-@media (prefers-reduced-motion:reduce) { .ast-composer,.ast-composer::after { transition: none; } }
 
 /* A compact now-playing surface shares the New chat button's exact height. */
 .ast-player-slot { --assistant-player-height:36px; display:flex; flex:0 1 240px; min-width:0; max-width:240px; height:var(--assistant-player-height); pointer-events:auto; }

@@ -1,3 +1,4 @@
+import { codeMarkdown } from './content.js';
 import { ANATOMY_VISUALS } from './anatomy-visuals.js';
 import createDOMPurify from 'dompurify';
 import { renderMarkdown } from '../assistant/markdown.js';
@@ -33,6 +34,8 @@ export function renderLessonMessage(event, { interactive = true, expanded = fals
   if (!Array.isArray(blocks) || !blocks.length) return renderMarkdown(event.body?.text || '').html;
   return blocks.map((b, index) => {
     if (b.type === 'text') return renderMarkdown(b.text).html;
+    if (b.type === 'code') return `<section class="st-lesson-code" aria-label="${esc(b.title||'Code example')}">${b.title?`<h3>${esc(b.title)}</h3>`:''}${renderMarkdown(codeMarkdown(b)).html}</section>`;
+    if (b.type === 'assessment') return `<section class="st-test-offer" aria-label="Practice test"><div><span class="st-lesson-type">${b.format==='written'?'Written answers':'Multiple choice'}</span><h3>${esc(b.title)}</h3><p>${esc(b.prompt)}</p></div><button type="button" class="st-btn" data-learning="start-test" data-id="${esc(event.id)}" data-block="${index}">${b.assessmentId&&event.assessments?.some(a=>a.id===b.assessmentId)?'View test':'Start test'}</button></section>`;
     if (['illustration','anatomy','process','chart','simulation','model3d','generated-image'].includes(b.type)) {
       const spec=visualSpec(b),parts=spec.parts||[];
       const drawing=spec.svg?lessonDrawing(spec.svg,parts):'';
@@ -49,7 +52,7 @@ export function renderLessonMessage(event, { interactive = true, expanded = fals
       </figure>`;
     }
     if (b.type === 'table') return `<div class="st-lesson-table" tabindex="0" role="region" aria-label="${esc(b.title || 'Lesson table')}"><table><caption>${esc(b.title)}</caption><thead><tr>${b.columns.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    if (b.type === 'question') return `<div class="st-lesson-question"><p>${esc(b.text)}</p>${interactive && b.choices?.length ? `<div class="st-lesson-choices">${b.choices.map(choice => `<button type="button" class="st-btn" data-learning="answer-choice" data-id="${esc(event.id)}" data-choice="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>` : ''}</div>`;
+    if (b.type === 'question') return `<div class="st-lesson-question">${renderMarkdown(b.text).html}${interactive && b.choices?.length ? `<div class="st-lesson-choices">${b.choices.map(choice => `<button type="button" class="st-btn" data-learning="answer-choice" data-id="${esc(event.id)}" data-choice="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>` : ''}</div>`;
     return '';
   }).join('');
 }

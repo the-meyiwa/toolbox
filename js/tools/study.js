@@ -1,3 +1,5 @@
+import { THINKING_GLYPH } from '../lib/assistant/thinking.js';
+import { renderMarkdown, handleMarkdownClick } from '../lib/assistant/markdown.js';
 import { studyIcon } from '../lib/study/ui.js';
 import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import { uploadProgress } from '../lib/upload-progress.js';
@@ -127,7 +129,7 @@ export default {
         <aside class="st-side" aria-label="Study navigation">
           <div class="st-side-head">
             <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong><button type="button" class="st-icon st-drawer-close" data-act="drawer-close" aria-label="Close navigation">${ico(I.x,18)}</button>
-            <button type="button" class="st-icon" data-act="new-lesson" aria-label="New lesson" title="New lesson">${ico(I.plus, 18)}</button>
+            <div class="st-create"><button type="button" class="st-icon" data-act="create-menu" aria-label="Add session" title="Add session" aria-haspopup="menu" aria-expanded="false">${ico(I.plus, 18)}</button><div class="st-pop st-create-menu" role="menu" aria-label="New session" hidden><button type="button" role="menuitem" data-act="new-lesson">${ico(I.chat,18)}<span><strong>Learning Session</strong><small>Learn through conversation</small></span></button><button type="button" role="menuitem" data-act="new">${ico(I.note,18)}<span><strong>study session</strong><small>Notes, quizzes and practice</small></span></button></div></div>
           </div>
           <button type="button" class="st-nav" data-act="objectives">${ico(I.chat, 17)}<span>Lessons</span></button>
           <button type="button" class="st-nav" data-act="progress">${ico(I.chart, 17)}<span>Progress</span></button>
@@ -199,13 +201,19 @@ export default {
     this.offPrefs?.();
     window.removeEventListener('resize', this.onResize);
     window.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('pointerdown',this.onCreateOutside);
     if (studyBridge.active === this) studyBridge.active = null;
   },
 
   bind() {
+    this.onCreateOutside=e=>{if(!e.target.closest('.st-create'))this.closeCreateMenu();};document.addEventListener('pointerdown',this.onCreateOutside);
+    this.el.addEventListener('focusout',e=>{if(e.target.closest('.st-create')&&!e.relatedTarget?.closest('.st-create'))this.closeCreateMenu();});
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.el.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('.st-composer')) this.send(); });
     this.el.addEventListener('keydown', (e) => {
+      const menu=e.target.closest('.st-create-menu');
+      if(e.key==='Escape'&&this.el.querySelector('.st-create-menu:not([hidden])')){e.preventDefault();e.stopPropagation();this.closeCreateMenu(true);return;}
+      if(menu&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const items=[...menu.querySelectorAll('[role=menuitem]')],i=items.indexOf(document.activeElement);items[e.key==='Home'?0:e.key==='End'?items.length-1:(i+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();return;}
       if (e.target.matches('.st-input') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.send(); }
     });
     this.el.addEventListener('input', (e) => {
@@ -298,8 +306,11 @@ export default {
     return next;
   },
 
+  closeCreateMenu(focus=false){const menu=this.el?.querySelector('.st-create-menu'),trigger=this.el?.querySelector('[data-act=create-menu]');if(menu)menu.hidden=true;trigger?.setAttribute('aria-expanded','false');if(focus)trigger?.focus({preventScroll:true});},
+
   setDrawer(open,restore=false) {
     const mobile=window.innerWidth<=768,side=this.el.querySelector('.st-side'),main=this.el.querySelector('.st-main'),trigger=this.el.querySelector('[data-act="drawer"]');
+    if(!open)this.closeCreateMenu();
     this.el.dataset.drawer=open?'open':'closed';if(side)side.inert=mobile&&!open;if(main)main.inert=mobile&&open;trigger?.setAttribute('aria-expanded',String(open));
     if(mobile&&open)side?.querySelector('[data-act="drawer-close"]')?.focus({preventScroll:true});
     if(mobile&&!open&&restore)trigger?.focus({preventScroll:true});
@@ -612,14 +623,14 @@ export default {
     const showWhy = a && (this.prefs.explain !== false);
     return `<article class="st-q${a ? ' is-answered' : ''}" data-q="${esc(q.id)}">
       ${q.topic ? `<span class="st-topic">${esc(q.topic)}</span>` : ''}
-      <h4 class="st-q-text">${esc(q.q)}</h4>
+      <div class="st-q-text ast-md">${renderMarkdown(q.q).html}</div>
       <ol class="st-choices" role="list">${q.choices.map((c, i) => {
         const cls = a ? (i === q.answer ? ' is-answer' : i === a.choice ? ' is-wrong' : ' is-dim') : '';
         return `<li><button type="button" class="st-choice${cls}" data-act="choose" data-i="${i}" ${a ? 'aria-disabled="true"' : ''}>
           <span class="st-key">${LETTERS[i]}</span><span class="st-choice-text">${esc(c)}</span><span class="st-choice-mark" aria-hidden="true">${a && i === q.answer ? ico(I.check, 16, 2.4) : a && i === a.choice ? ico(I.x, 15, 2.4) : ''}</span>
         </button></li>`;
       }).join('')}</ol>
-      <div class="st-why"${showWhy ? '' : ' hidden'}><strong>${a?.correct ? 'Right.' : 'Not quite.'}</strong> ${esc(q.explanation || '')}</div>
+      <div class="st-why"${showWhy ? '' : ' hidden'}><strong>${a?.correct ? 'Right.' : 'Not quite.'}</strong> <div class="ast-md">${renderMarkdown(q.explanation||'').html}</div></div>
       <footer class="st-q-foot"${a ? '' : ' hidden'}>
         <button type="button" class="st-btn is-ink st-next" data-act="next">${this.qIndex + 1 >= qz.questions.length ? 'See results' : 'Next question'}${ico(I.send, 16, 2)}</button>
       </footer>
@@ -875,12 +886,12 @@ export default {
     if (t.role === 'ask') {
       return `<li class="st-turn st-ask">
         ${t.topic ? `<span class="st-topic">${esc(t.topic)}</span>` : ''}
-        <p class="st-ask-q">${esc(t.question)}</p>
+        <div class="st-ask-q ast-md">${renderMarkdown(t.question).html}</div>
         ${t.choices && isLast ? `<div class="st-ask-choices">${t.choices.map((c, i) => `<button type="button" class="st-choice is-sm" data-act="live-choice" data-text="${esc(c)}"><span class="st-key">${LETTERS[i]}</span><span class="st-choice-text">${esc(c)}</span></button>`).join('')}</div>` : ''}
       </li>`;
     }
     if (t.role === 'answer') return `<li class="st-turn st-ans"><p>${esc(t.text)}</p></li>`;
-    if (t.role === 'grade') return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><p>${esc(t.feedback)}</p></li>`;
+    if (t.role === 'grade') return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><div class="ast-md">${renderMarkdown(t.feedback).html}</div></li>`;
     return '';
   },
 
@@ -906,7 +917,7 @@ export default {
       if (!reduced()) li.animate([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 400, easing: GLIDE, tempo: false });
     }
     if (request) live.request = request;
-    thread.insertAdjacentHTML('beforeend', '<li class="st-turn st-thinking" aria-label="The Assistant is thinking"><i></i><i></i><i></i></li>');
+    thread.insertAdjacentHTML('beforeend', `<li class="st-turn st-thinking st-lesson-activity" role="status">${THINKING_GLYPH}<span class="ast-shimmer">Thinking…</span></li>`);
     const dots = thread.lastElementChild;
     if (!reduced()) dots.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 310, easing: GLIDE, tempo: false });
     this.scrollLive();
@@ -1038,9 +1049,11 @@ export default {
   /* ================= events ================= */
 
   async onClick(e) {
+    if(e.defaultPrevented)return;
+    if(e.target.closest('[data-md-copy],[data-md-img]')){e.preventDefault();handleMarkdownClick(e);return;}
     const t = e.target.closest('[data-act]');
     // Clicking away closes the add-files menu.
-    if (!e.target.closest('.st-file-add')) this.el.querySelectorAll('.st-pop').forEach(p => { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
+    if (!e.target.closest('.st-file-add,.st-create')) this.el.querySelectorAll('.st-pop').forEach(p => { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
     const mode = e.target.closest('.st-mode');
     if (t || mode) {
       try { await requireStudyAccess(); } catch { this.lockStudy(); return; }
@@ -1051,10 +1064,11 @@ export default {
     const act = t.dataset.act;
     const li = t.closest('.st-sess');
     switch (act) {
-      case 'new': { const s = this.store.blank(); this.openSession(s); return; }
+      case 'create-menu': {const menu=this.el.querySelector('.st-create-menu'),open=menu.hidden;this.closeCreateMenu();menu.hidden=!open;t.setAttribute('aria-expanded',String(open));if(open)menu.querySelector('button')?.focus({preventScroll:true});return;}
+      case 'new': { const s = this.store.blank('Study session'); this.openSession(s); return; }
       case 'progress': this.showProgress(); return;
       case 'curriculum': this.showCurriculum(); return;
-      case 'new-lesson': if(this.view!=='objectives')await this.showObjectives();else await this.objectives.run(()=>this.objectives.newLesson());return;
+      case 'new-lesson': this.closeCreateMenu();await this.showObjectives();return;
       case 'objectives': await this.showObjectives(); return;
       case 'open': { const s = this.sessions.find(x => x.id === li.dataset.id) || (this.session?.id === li.dataset.id ? this.session : null); if (s && (s !== this.session || this.view !== 'session')) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); else this.closeDrawer(); return; }
       case 'open-id': { const s = this.sessions.find(x => x.id === t.dataset.id); if (s) this.openSession(s, { quiz: s.quizzes?.at(-1)?.id }); return; }

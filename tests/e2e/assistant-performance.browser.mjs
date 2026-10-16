@@ -19,7 +19,7 @@ try {
   await call('Page.navigate', { url: `${base}/tests/fixtures/assistant-performance.html` });
   await waitFor('window.__assistantReady && !!document.querySelector(".ast-composer")');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ast-send')).borderTopLeftRadius`),'14px','Assistant buttons use softened Toolbox corners');
-  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ast-composer')).borderTopLeftRadius`),'18px','composer uses the shared surface radius');
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('.ast-composer')).borderTopLeftRadius`),await evaluate(`getComputedStyle(document.querySelector('.ast')).getPropertyValue('--radius-ui').trim()`),'composer uses the shared surface radius');
   await fs.mkdir('.chrome/assistant-radius',{recursive:true});
   await fs.writeFile('.chrome/assistant-radius/mobile.png',Buffer.from((await call('Page.captureScreenshot',{format:'png'})).data,'base64'));
   await delay(1600);
