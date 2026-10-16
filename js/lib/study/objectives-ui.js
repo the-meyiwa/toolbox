@@ -9,11 +9,11 @@ import { LessonVisuals } from './visual-controller.js';
 import { restoreTeachingState, updateTeachingState, teachingGuidance } from './teaching-state.js';
 import { studyRpc, requireStudyAccess } from './access.js';
 import { getCurrentUser } from '../supabase.js';
-import { CONTEXT_CATEGORIES, externalContextPrompt, parseExternalContext, normalizeImportedEntry, learnerEvidence, rankContext, importedContextWarnings, tutorHistory, assessmentDiscussion } from './context.js';
+import { CONTEXT_CATEGORIES, externalContextPrompt, parseExternalContext, normalizeImportedEntry, learnerEvidence, rankContext, hasContextAccess, importedContextWarnings, tutorHistory, assessmentDiscussion } from './context.js';
 import { retrieveLearningContext, teachingInstructions } from './context-retrieval.js';
 import { readFileText, readNote } from './extract.js';
 import { generateQuiz, generateWrittenAssessment } from './quiz.js';
-import { LESSON_OPENING, lessonText, quotedMessage, lessonProgress, swipeReply } from './lesson-chat.js';
+import { LESSON_OPENING, conversationEvents, fitLessonBody, lessonText, quotedMessage, lessonProgress, swipeReply } from './lesson-chat.js';
 import { renderLessonMessage } from './lesson-visuals.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -58,6 +58,11 @@ export class ObjectiveManager {
   this.courseRef=courseRef;this.course=null;this.catalog=null;this.historyContext=null;
   this.modelAbort?.abort();this.data=null;this.currentSession=null;this.context=null;this.pendingMessage=null;this.pendingObjective=null;this.replyTarget=null;this.messageDraft='';this.useSensitive=false;this.materialSession=this.owner.store.blank('New lesson');this.pendingObjective={id:id(),session:id()};this.materialSession.id=`objective-${this.pendingObjective.id}`;this.materialSession.materialFor=this.pendingObjective.id;
   await this.paint();
+  if(courseRef){
+   this.catalog=await this.rpc('study_catalog');this.course=findCourse(this.catalog,{ref:courseRef});
+   if(!this.course)throw new Error('This course is unavailable. Reopen the course catalog.');
+   await this.submitMessage(`Study ${this.course.code}: ${this.course.title}`,{courseSelection:this.course.ref});
+  }
  }
  // Activity is transient UI, never a lesson event or evidence of progress.
  setActivity(label='Thinking…'){
@@ -148,7 +153,7 @@ export class ObjectiveManager {
  async retrieve(query=''){
   const files=await this.owner.store.fileTexts(this.materialSession);this.assertAccount();
   const savedRef=[...this.data.events].reverse().find(e=>e.body?.teachingState?.curriculum?.ref)?.body.teachingState.curriculum.ref;
-  const ref=savedRef||this.courseRef;
+  const ref=savedRef||this.courseRef||this.data.events.find(e=>e.kind==='user'&&e.body?.courseSelection)?.body.courseSelection;
   if(ref||needsCourseLookup(this.data.objective.title)){
    try{this.catalog||=await this.rpc('study_catalog');this.course=findCourse(this.catalog,{ref,text:this.data.objective.title});}catch(error){this.assertAccount();this.course=null;}
   }else this.course=null;
@@ -165,7 +170,8 @@ export class ObjectiveManager {
    for(const e of detail.events.filter(e=>e.kind==='user').slice(-12))records.push({id:e.id,source:'study history',title:detail.objective.title,text:e.body.text,evidence:'previous learner statement; not demonstrated mastery',observedAt:e.at});
    for(const check of learnerEvidence(detail.assessments||[]).slice(0,8))records.push({id:`${detail.objective.id}:${check.concept}`,source:'study history',title:detail.objective.title,text:`${check.concept}: ${check.state}. ${check.uncertainty||''}`,evidence:'submitted Study checks; limited assessment evidence',assessedConcept:check.concept,assessmentState:check.state});
    // Evidence derived from connected sources is not carried across implicitly.
-   const local=detail.events.filter(e=>!e.body.contextRefs?.length);
+   const localRefs=detail.events.filter(e=>e.kind==='user').map(e=>({source:'study',id:e.id}));
+   const local=detail.events.filter(e=>hasContextAccess(e,localRefs));
    const previous=restoreTeachingState(local,detail.objective.title);
    for(const [concept,entry] of Object.entries(previous.coverage).slice(-8)){
     const evidence=entry.evidence?.filter(e=>e.kind==='reasoned').at(-1),answer=local.find(e=>e.id===evidence?.message&&e.kind==='user');
@@ -176,12 +182,12 @@ export class ObjectiveManager {
  }
  async paint(){
   if(this.dead)return;
-  const o=this.data?.objective,events=this.data?this.data.events.filter(e=>e.session_id===this.currentSession):[{id:'lesson-opening',session_id:'lesson-opening',kind:'assistant',body:{text:LESSON_OPENING}}];
+  const o=this.data?.objective,events=this.data?conversationEvents(this.data.events).filter(e=>e.session_id===this.currentSession&&!(this.courseRef&&this.pendingObjective&&e.id===e.session_id)):this.courseRef?[]:[{id:'lesson-opening',session_id:'lesson-opening',kind:'assistant',body:{text:LESSON_OPENING}}];
   const awaiting=events.filter(e=>e.kind==='user'&&!events.some(reply=>reply.reply_to===e.id)).at(-1);
   const savedAssessments=new Map([...this.host.querySelectorAll('[data-assessment-id]')].map(node=>[node.dataset.assessmentId,node]));
   const oldScroll=this.host.querySelector('.st-lesson-scroll'),scroll=oldScroll?.scrollTop||0,follow=!oldScroll||oldScroll.scrollHeight-oldScroll.clientHeight-scroll<100;
   this.shell(`<section class="st-lesson-chat"><header class="st-lesson-head"><div><span class="st-lesson-type">Learning session</span>${o?`<h2 title="${esc(o.title)}">${esc(o.title)}</h2>`:''}</div><div>${iconButton('list','Learning history','history')}${iconButton('new-lesson','New lesson','compose')}<details class="st-lesson-menu"><summary aria-label="Lesson options">${studyIcon('more')}</summary><div class="st-lesson-options">${button('context-settings','Personalization')}${button('import','Bring context from another AI')}${o?`${button('edit','Edit lesson')}${button('new-session','Continue in a new chat')}${button('lesson-practice','Practice check')}
-${button('lesson-materials','Materials')}${button('lesson-progress','Your progress')}
+${this.course?button('course-topics','Course topics'):''}${button('lesson-materials','Materials')}${button('lesson-progress','Your progress')}
 
 `:'<p>Start with a message. You can add notes and practise as the lesson develops.</p>'}</div></details></div></header>
    <div class="st-lesson-scroll"><ol class="st-learning-thread" role="log" aria-live="polite" aria-relevant="additions" aria-label="Learning conversation">${events.map(e=>{
@@ -217,8 +223,14 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   if(form.dataset.learningForm==='edit'){
    const o=this.data.objective;await this.rpc('study_objective_save',{p_id:o.id,p_title:String(values.get('title')).trim(),p_description:String(values.get('description')||''),p_outcomes:String(values.get('outcomes')||'').split('\n').map(s=>s.trim()).filter(Boolean),p_status:values.get('status'),p_mode:o.material_mode});await this.open(o.id,this.currentSession);return;
   }
-  if(form.dataset.learningForm==='message'){
-   const text=String(values.get('message')||'').trim();if(!text)return;
+  if(form.dataset.learningForm==='message')return this.submitMessage(String(values.get('message')||'').trim());
+  if(form.dataset.learningForm==='settings'){
+   const data={...this.settings,consentAcknowledged:true,formerContext:values.has('former-context'),mind:values.has('mind'),memories:values.has('memories'),imports:values.has('imports'),dismissed:this.settings.dismissed,notebookIds:values.getAll('notebookIds'),calendarIds:values.getAll('calendarIds')};
+   await this.rpc('study_context_settings',{p_data:data});this.useSensitive=values.has('sensitive-current');this.context=null;await this.back();return;
+  }
+ }
+ async submitMessage(text,{courseSelection=null}={}){
+  if(!text)return;
    if(this.data?.events.some(e=>e.session_id===this.currentSession&&e.kind==='user'&&!this.data.events.some(r=>r.reply_to===e.id)))throw new Error('Finish or retry the previous reply before sending another message.');
    this.modelAbort=new AbortController();this.updateSending();
    this.setActivity();
@@ -231,19 +243,14 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
     await this.rpc('study_session_begin',{p_objective:p.id,p_session:p.session});
     await this.open(p.id,p.session,{loadContext:false,preserveDraft:true});if(draftQuote==='lesson-opening')draftQuote=p.session;this.pendingObjective=null;
    }
-   if(!this.pendingMessage||this.pendingMessage.text!==text||this.pendingMessage.session!==this.currentSession)this.pendingMessage={id:id(),text,session:this.currentSession,quote:draftQuote};
+   if(!this.pendingMessage||this.pendingMessage.text!==text||this.pendingMessage.session!==this.currentSession)this.pendingMessage={id:id(),text,session:this.currentSession,quote:draftQuote,courseSelection};
    this.messageDraft=text;const input=this.host.querySelector('[name=message]');if(input)input.value=text;
    const pending=this.pendingMessage;
    const quote=pending.quote&&quotedMessage(this.data.events,this.currentSession,pending.quote);
-   const message={id:pending.id,kind:'user',session_id:this.currentSession,body:{text,...(quote?{quote:{id:quote.id}}:{})}};
+   const message={id:pending.id,kind:'user',session_id:this.currentSession,body:{text,...(pending.courseSelection?{courseSelection:pending.courseSelection}:{}),...(quote?{quote:{id:quote.id}}:{})}};
    await this.rpc('study_message',{p_session:this.currentSession,p_id:message.id,p_role:'user',p_body:message.body});
    if(!this.data.events.some(e=>e.id===message.id))this.data.events.push({...message,at:new Date().toISOString()});
    this.pendingMessage=null;this.replyTarget=null;this.messageDraft='';await this.paint();this.modelAbort.signal.throwIfAborted();await this.reply(message,null,{fresh:true});return;
-  }
-  if(form.dataset.learningForm==='settings'){
-   const data={...this.settings,consentAcknowledged:true,formerContext:values.has('former-context'),mind:values.has('mind'),memories:values.has('memories'),imports:values.has('imports'),dismissed:this.settings.dismissed,notebookIds:values.getAll('notebookIds'),calendarIds:values.getAll('calendarIds')};
-   await this.rpc('study_context_settings',{p_data:data});this.useSensitive=values.has('sensitive-current');this.context=null;await this.back();return;
-  }
  }
  async reply(message,forcedStrategy=null,{fresh=false}={}){
   this.modelAbort ||=new AbortController();const signal=this.modelAbort.signal;this.updateSending();
@@ -256,17 +263,17 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   try {
   this.context=await this.retrieve(message.body.text);
   const historical=this.context.settings.formerContext!==false;
-  const teachingEvents=this.data.events.filter(e=>(historical||e.session_id===this.currentSession)&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id)))).map(e=>({...e,body:{...e.body,text:lessonText(e)}}));
+  const teachingEvents=conversationEvents(this.data.events).filter(e=>(historical||e.session_id===this.currentSession)&&hasContextAccess(e,this.context.authorizedRefs)).map(e=>({...e,body:{...e.body,text:lessonText(e)}}));
   let state=attachCurriculum(restoreTeachingState(teachingEvents,this.data.objective.title),this.course);
-  const quoted=teachingEvents.find(e=>e.id===message.body.quote?.id&&e.kind==='assistant'&&e.session_id===message.session_id&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id))));
+  const quoted=teachingEvents.find(e=>e.id===message.body.quote?.id&&e.kind==='assistant'&&e.session_id===message.session_id&&hasContextAccess(e,this.context.authorizedRefs));
   if(quoted?.body.teachingState?.pending)state={...state,pending:quoted.body.teachingState.pending};
-  const turn=prepareTeachingTurn({state,message,events:teachingEvents,context:this.context});
+  const turn=prepareTeachingTurn({state,message,events:teachingEvents,context:this.context,course:this.course});
   const strategy=forcedStrategy||turn.move;
   signal.throwIfAborted();
   let currentFile=null;
   if(message.body.imageRef){const ref=message.body.imageRef;if(!this.materialSession.files.some(f=>f.id===ref.fileId))throw new Error('The image was removed. Continue with another message or select available material.');const file=await this.owner.store.readFile(ref.fileId);await this.check();const image=file?.sessionId===this.materialSession.id?file.images?.[ref.index]:null;if(!image||!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(image.src))throw new Error('Image unavailable. Select another image.');const match=image.src.match(/^data:([^;]+);base64,(.*)$/s);currentFile={name:image.label||'Learning image',type:match[1],base64:match[2]};}
   const status=this.host.querySelector('[data-learning-status]');
-  const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.selected,{currentMessageId:message.id}),
+  const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.authorizedRefs,{currentMessageId:message.id}),
    instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn),
    image:currentFile,messageId:message.id,signal,
    onStatus:text=>{this.setActivity(text);if(!this.host.querySelector('.st-learning-thread')&&status?.isConnected)status.textContent=text;},
@@ -278,8 +285,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   const assistantId=id();
   const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation,experienceRef:lesson.experienceRef||null});nextState.dialogue={...nextState.dialogue,anchor:turn.anchor,move:turn.move};
   const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,responseMove:lesson.responseMove||null,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
-  while(JSON.stringify(body).length>29000&&body.lessonBlocks.some(b=>b.type!=='question')){const index=body.lessonBlocks.findIndex(b=>b.type!=='question');body.lessonBlocks.splice(index,1);}
-  await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:body});
+  await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:fitLessonBody(body)});
   await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();
   } finally { this.host.querySelector('[data-lesson-preview]')?.remove();if(!this.dead)await this.rpc('study_reply_claim',{p_message:message.id,p_claim:claim,p_release:true}).catch(()=>{}); }
  }
@@ -304,6 +310,15 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
  async back(){if(this.data)await this.open(this.data.objective.id,this.currentSession,{preserveDraft:true});else await this.paint();}
  async click(act,b){
   if(act==='list')return this.list();
+  if(act==='course-topics'){
+   const dialog=document.createElement('dialog');dialog.className='st-lesson-history st-course-topics';
+   dialog.innerHTML=`<header><h2>${esc(this.course.title)}</h2>${button('close-dialog','Close')}</header><p>Choose a documented objective, or keep learning in the conversation.</p>${this.course.outcomes.length?this.course.outcomes.map(o=>button('course-topic',o.text,`data-id="${esc(o.id)}"`)).join(''):'<p>No documented objectives are available. You can ask about a specific topic in the chat.</p>'}`;
+   this.host.append(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();return;
+  }
+  if(act==='course-topic'){
+   const outcome=this.course?.outcomes.find(o=>o.id===b.dataset.id);if(!outcome)return;
+   b.closest('dialog')?.close();return this.sendPrompt(`Explain this course objective: ${outcome.text}`);
+  }
   if(act==='consent-yes'||act==='consent-no'){
    const allowed=act==='consent-yes';const c=await this.rpc('study_context_read');
    this.settings={...c.settings,consentAcknowledged:true,formerContext:allowed,mind:allowed,memories:allowed,imports:allowed,dismissed:true,...(!allowed?{notebookIds:[],calendarIds:[]}:{})};
@@ -409,7 +424,7 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   const request=providedRequest||this.host.querySelector('[name=message]')?.value?.trim()||`Assess the learning outcomes for ${this.data.objective.title}: ${this.data.objective.outcomes.join('; ')}`;
   const format=providedFormat||this.host.querySelector('[data-assessment-format]')?.value||'mcq';
   this.context=await this.retrieve(request);
-  if(sourceEvent?.body.contextRefs?.some(ref=>!this.context.selected.some(c=>c.source===ref.source&&c.id===ref.id)))throw new Error('This suggestion used context that is no longer available. Ask for a new practice check.');
+  if(sourceEvent&&!hasContextAccess(sourceEvent,this.context.authorizedRefs))throw new Error('This suggestion used context that is no longer available. Ask for a new practice check.');
   if(this.data.objective.material_mode==='only'&&!this.context.materials.length)throw new Error('No relevant material was found. Attach material or change the material policy before requesting an assessment.');
   this.modelAbort=new AbortController();this.setActivity('Preparing a practice check…');if(!this.host.querySelector('.st-learning-thread'))this.host.querySelector('[data-learning-status]').textContent='Preparing a practice check…';this.updateSending();
   const key=JSON.stringify([this.currentSession,request,format,assessmentId]);
@@ -544,9 +559,9 @@ ${button('lesson-materials','Materials')}${button('lesson-progress','Your progre
   const replace=this.host.querySelector('[data-replace-imports]')?.checked?(await this.rpc('study_context_read')).entries.map(e=>e.id):this.replaceIds||[];
   await this.rpc('study_context_import',{p_entries:entries,p_replace:replace});const saved=await this.rpc('study_context_read');await this.rpc('study_context_settings',{p_data:{...saved.settings,dismissed:true}});this.draft=null;this.replaceIds=[];this.context=null;await this.back();
  }
- async describe(){await this.check();if(!this.data)return {view:'lesson',opening:LESSON_OPENING};this.context=await this.retrieve();return {view:'objective',objective:this.data.objective,session:this.currentSession,context:this.context.selected,learner:learnerEvidence(this.data.assessments),recentMessages:this.data.events.filter(e=>e.kind!=='assessment'&&(!e.body.contextRefs?.length||e.body.contextRefs.every(r=>this.context.selected.some(c=>c.source===r.source&&c.id===r.id)))).slice(-12).map(e=>({role:e.kind,text:e.body.text})),assessments:this.data.assessments.map(a=>({id:a.id,title:a.title,state:a.state,results:a.results})),guidance:'Imported context is unverified. Do not invent sources or grade unfinished assessments. Offer guided reasoning. Create assessments only when requested or accepted.'};}
+ async describe(){await this.check();if(!this.data)return {view:'lesson',opening:LESSON_OPENING};this.context=await this.retrieve();const assessments=this.data.assessments.filter(a=>this.context.settings.formerContext!==false||a.session_id===this.currentSession);return {view:'objective',objective:this.data.objective,session:this.currentSession,context:this.context.selected,learner:learnerEvidence(assessments),recentMessages:this.data.events.filter(e=>(this.context.settings.formerContext!==false||e.session_id===this.currentSession)&&e.kind!=='assessment'&&hasContextAccess(e,this.context.authorizedRefs)).slice(-12).map(e=>({role:e.kind,text:e.body.text})),assessments:assessments.map(a=>({id:a.id,title:a.title,state:a.state,results:a.results})),guidance:'Imported context is unverified. Do not invent sources or grade unfinished assessments. Offer guided reasoning. Create assessments only when requested or accepted.'};}
  destroy(){this.clearActivity();this.visuals?.destroy();this.visualStates.clear();for(const p of this.pendingAnswers.values())clearTimeout(p.timer);this.pendingAnswers.clear();this.dead=true;this.catalog=null;this.course=null;this.courseRef=null;this.historyContext=null;this.modelAbort?.abort();this.abort.abort();this.data=null;this.context=null;this.draft=null;this.imports=null;this.settings=null;this.scopeObjectives=null;this.pendingMessage=null;this.pendingObjective=null;this.pendingNewSession=null;this.replaceIds=null;this.useSensitive=false;this.materialSession=null;this.pendingAssessment=null;}
 }
 export const ObjectivesUI={
- async showObjectives({courseRef=null}={}){await requireStudyAccess();if(this.dead)return;this.abort?.abort();this.curriculum?.destroy();this.objectives?.destroy();this.view='objectives';this.el.dataset.view='objectives';this.el.querySelector('.st-modes').hidden=true;this.closeDrawer();this.topTitle.innerHTML='<h2 class="st-h">Study</h2>';this.viewEl.innerHTML='<div class="st-objectives"></div>';this.objectives=new ObjectiveManager(this.viewEl.firstElementChild,this);await this.objectives.run(async()=>{await this.objectives.start();if(courseRef){this.objectives.courseRef=courseRef;this.objectives.catalog=await this.objectives.rpc('study_catalog');this.objectives.course=findCourse(this.objectives.catalog,{ref:courseRef});}});},
+ async showObjectives({courseRef=null}={}){await requireStudyAccess();if(this.dead)return;this.abort?.abort();this.curriculum?.destroy();this.objectives?.destroy();this.view='objectives';this.el.dataset.view='objectives';this.el.querySelector('.st-modes').hidden=true;this.closeDrawer();this.topTitle.innerHTML='<h2 class="st-h">Study</h2>';this.viewEl.innerHTML='<div class="st-objectives"></div>';this.objectives=new ObjectiveManager(this.viewEl.firstElementChild,this);this.objectives.courseRef=courseRef;await this.objectives.run(()=>this.objectives.start());},
 };

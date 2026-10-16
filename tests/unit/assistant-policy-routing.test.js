@@ -66,3 +66,11 @@ test('missing new policy RPC preserves general quotas and bounds compatibility a
  owner=true;assert.match(await chat('Explain tides',{provider:'openrouter'}),/Answer/);assert.equal(upstream.length,1);
  assert.match(upstream[0].body.messages[0].content,/founder/);missingPolicy=false;
 });
+
+ test('Study receives its tutoring context without unrelated global identity or birthday instructions',async()=>{
+  owner=true;blockedOpenai=false;blockedRouter=false;missingPolicy=false;
+  assert.match(await chat('Study this course',{mode:'study',messages:[{role:'system',content:'Authorized course and learner evidence.'},{role:'user',content:'Study this course'}]}),/Answer/);
+  assert.equal(upstream.length,1);assert.equal(upstream[0].body.response_format.type,'json_object');
+  assert.equal(upstream[0].body.messages[0].content,'Authorized course and learner evidence.');
+  assert.doesNotMatch(JSON.stringify(upstream[0].body.messages),/founder|birthday|Flutterwave/);
+ });

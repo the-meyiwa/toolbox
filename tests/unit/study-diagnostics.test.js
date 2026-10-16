@@ -83,7 +83,7 @@ test('contrasting answers to the identical probe cause different feedback, learn
  }));
  assert.equal(new Set(Object.values(outcomes).map(v=>v.feedback)).size,4);
  assert.equal(outcomes.unsure.understanding,undefined);assert.equal(outcomes.partial.response,'clarify-reasoning');assert.equal(outcomes.wrong.response,'correct-misconception');
- assert.equal(outcomes.advanced.next,'bridge-known-understanding');assert.equal(outcomes.unsure.next,'establish-starting-point');
+ assert.equal(outcomes.advanced.next,'bridge-known-understanding');assert.equal(outcomes.unsure.next,'repair-understanding');
 });
 test('explicit direct explanations and structured overviews bypass diagnostic exercises and do not grade the request',()=>{
  for(const request of ['Just explain identifiers directly','I want a direct explanation','Give me a structured overview of database design']){
@@ -113,11 +113,10 @@ test('used project references survive restoration and encourage a fresh example 
 });
 test('the quoted live regression cannot become a diagnostic prompt and unusable output fails locally',()=>{
  const c=conversation();
- const r=c.reply('Course basics',[{type:'orientation',text:'We can start with how records relate to one another.'},{type:'question',kind:'experience',text:'Which part of your experience would you like to build on, and what feels unfamiliar here?'}]);
- assert.equal(r.lesson.blocks.some(b=>b.type==='question'),false);assert.doesNotMatch(r.lesson.text,/unfamiliar/);assert.equal(r.state.pending,null);
+ assert.throws(()=>c.reply('Course basics',[{type:'orientation',text:'We can start with how records relate to one another.'},{type:'question',kind:'experience',text:'Which part of your experience would you like to build on, and what feels unfamiliar here?'}]),/course intake/);
  for(const question of ['What do you already know about databases?','How well do you understand records?','What feels unfamiliar?']){
   const turn=prepareTeachingTurn({state:restoreTeachingState([]),message:user('Course basics','u')});
-  assert.throws(()=>finishTeachingTurn(parseLessonReply(JSON.stringify({blocks:[{type:'question',kind:'prediction',text:question}]})),turn),/usable explanation or concrete question/);
+  assert.throws(()=>finishTeachingTurn(parseLessonReply(JSON.stringify({blocks:[{type:'question',kind:'prediction',text:question}]})),turn),/course intake/);
  }
 });
 test('question intent is bounded and internal, with no predicted answer in chat text or pending state',()=>{

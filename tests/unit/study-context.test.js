@@ -58,3 +58,34 @@ test('teaching history is bounded and revoked-source replies cannot enter subseq
  const history=tutorHistory(events,[]);assert.equal(history.at(-1).content,'Explain dependencies');assert.ok(history.reduce((n,m)=>n+m.content.length,0)<=18000);assert.equal(JSON.stringify(history).includes('REVOKED_CONTEXT'),false);
  const a={title:'Long assessment',questions:Array.from({length:12},(_,i)=>({id:String(i),q:'A'.repeat(2000),topic:'Dependencies',rubric:['Explain']})),answers:Object.fromEntries(Array.from({length:12},(_,i)=>[String(i),'B'.repeat(7000)])),results:[]};assert.ok(JSON.stringify(assessmentDiscussion(a)).length<15000);
 });
+
+import {authorizedContextRefs,hasContextAccess} from '../../js/lib/study/context.js';
+import {restoreTeachingState,updateTeachingState} from '../../js/lib/study/teaching-state.js';
+test('changing relevance or retrieval caps does not revoke an authorized checkpoint or its reasoning evidence',()=>{
+ const candidates=[{id:'u',source:'study',text:'I would use a stable reference because the title can change.'},{id:'p',source:'mind',text:'I worked on a database project.'}];
+ const selected=rankContext(candidates,'Continue');assert.deepEqual(selected,[]);
+ const refs=authorizedContextRefs(candidates);assert.equal(refs.length,2);assert.ok(refs.every(r=>Object.keys(r).length===2));
+ const q={type:'question',kind:'prediction',concept:'identity',text:'What should happen when a title changes?'};
+ const state={...restoreTeachingState([]),map:{subject:'Database',concepts:[{id:'identity',title:'Identity',prerequisites:[]}]},pending:{kind:'prediction',concept:'identity'}};
+ const opening={id:'a1',kind:'assistant',body:{text:q.text,lessonBlocks:[q],contextRefs:[{source:'mind',id:'p'}],teachingState:updateTeachingState(state,{focus:'identity'},{id:'start',body:{text:'Study databases'}},[q],{checkpoint:'a1'})}};
+ const user={id:'u',kind:'user',body:{text:candidates[0].text}};
+ const next=updateTeachingState(restoreTeachingState([opening]),{observation:{concept:'identity',kind:'reasoned',quote:user.body.text}},user,[{type:'text',text:'A stable reference preserves the connection.'}],{checkpoint:'a2'});
+ const answer={id:'a2',kind:'assistant',body:{text:'A stable reference preserves the connection.',lessonBlocks:[{type:'text',text:'A stable reference preserves the connection.'}],contextRefs:refs,teachingState:next}};
+ const events=[opening,user,answer],permitted=events.filter(e=>hasContextAccess(e,refs));
+ assert.equal(restoreTeachingState(permitted).coverage.identity.understanding,'reasoned');
+ assert.equal(tutorHistory(permitted,refs).length,3);
+ // An actual deletion/withdrawal removes both dependent replies and their evidence.
+ const revoked=authorizedContextRefs(candidates.filter(c=>c.id!=='p'));
+ assert.deepEqual(events.filter(e=>hasContextAccess(e,revoked)),[user]);
+ assert.equal(tutorHistory(events,revoked).length,1);
+ assert.equal(Object.keys(restoreTeachingState(events.filter(e=>hasContextAccess(e,revoked))).coverage).length,0);
+});
+
+test('authorization references apply the same sensitive, blocked and source identity boundaries as ranking',()=>{
+ const records=[{id:'safe',source:'mind',text:'Gardening project'},{id:'sensitive',source:'external import',text:'Medical condition',sensitive:true,sensitiveAuthorized:true},{id:'secret',source:'mind',text:'API key: sk-abcdefghijklmnopqrstuv'}];
+ assert.deepEqual(authorizedContextRefs(records),[{source:'mind',id:'safe'}]);
+ assert.deepEqual(authorizedContextRefs(records,{includeSensitive:true}).map(r=>r.id),['safe','sensitive']);
+ assert.equal(hasContextAccess({body:{contextRefs:[{source:'external import',id:'safe'}]}},authorizedContextRefs(records)),false);
+ const many=Array.from({length:30},(_,i)=>({source:'study',id:String(i),text:'A database reference '+i}));
+ assert.equal(rankContext(many,'database').length,5);assert.equal(authorizedContextRefs(many).length,30);
+});

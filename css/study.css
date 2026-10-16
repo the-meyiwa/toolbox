@@ -637,6 +637,7 @@ body.in-tool.tool-fit-screen[data-tool-id="study"] #tool-viewport { padding-bott
 .st-lesson-history h2 { margin: 0; font-size: 21px; }
 .st-lesson-history li .st-btn { border-color: transparent; justify-content: flex-start; margin: 0; font-weight: 550; }
 .st-lesson-history p { line-height: 1.5; }
+.st-course-topics [data-learning="course-topic"] { width: 100%; height: auto; min-height: 44px; white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start; padding: 12px; margin: 4px 0; }
 .st-learning-assessment { width: 100%; }
 .st-learning-assessment fieldset { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-block: 20px; }
 .st-learning-assessment legend { padding: 0 6px; line-height: 1.6; }

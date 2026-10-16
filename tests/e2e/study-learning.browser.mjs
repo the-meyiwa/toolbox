@@ -382,31 +382,49 @@ try{
  assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
  await evaluate('window.failModel=false');
  // Real protected-catalog handoff keeps the opening chat simple and binds actual outcomes.
- const openCourse=async(courseId='bu-sen313')=>{
+ const openCourse=async(courseId='bu-sen313',reply={blocks:[{type:'text',text:'An app can show a saved screen even when its network connection is lost.'}]})=>{
+  await evaluate(`window.lessonReply=${JSON.stringify(JSON.stringify(reply))};window.beforeCourseCalls=window.modelCalls;window.rpcCalls=[]`);
   await evaluate(`window.study.showCurriculum()`);await wait('!!document.querySelector("[data-study-filter=level]")');
   await evaluate(`(()=>{const level=document.querySelector('[data-study-filter=level]');level.value='300';level.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-study=course][data-value='+${JSON.stringify(courseId)}+']').click()})()`);
   await wait('!!document.querySelector("[data-study=learn-adaptively]")');
   await evaluate(`document.querySelector('[data-study=learn-adaptively]').click()`);await wait('window.study.view==="objectives" && !window.study.objectives.busy');
+  assert.equal(await evaluate('window.modelCalls'),await evaluate('window.beforeCourseCalls+1'),'course selection generates exactly one opening without another learner message');
+  assert.equal(await evaluate('window.study.objectives.data.events.filter(e=>e.kind==="user").length'),1);
+  assert.equal(await evaluate('window.study.objectives.data.events.find(e=>e.kind==="user").body.courseSelection.course'),courseId);
+  assert.doesNotMatch(await evaluate('document.querySelector(".st-learning-thread").textContent'),/What would you like to learn/);
  };
- await openCourse();
- assert.equal(await evaluate('document.querySelector(".st-learning-prose").textContent.trim()'),'What would you like to learn?');
- await evaluate('window.rpcCalls=[]');
- await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'We can explore what happens when an app loses its connection.'},{type:'text',text:'Android is an operating system. iOS is another operating system.'},{type:'question',text:'What is Android?',kind:'understanding'}]});
+ const mobileMap={subject:'Mobile Application Development',concepts:[{id:'state',title:'Local state and network delivery',prerequisites:[]}]};
+ const mobileProbe={type:'question',kind:'prediction',concept:'state',text:'What would determine whether you can still edit a saved list after the connection is lost?'};
+ await openCourse('bu-sen313',{blocks:[{type:'text',text:'An app may keep showing a saved list after its connection drops.'},mobileProbe],teaching:{knowledgeMap:mobileMap,focus:'state',introduced:true,addressedOutcomes:['bu-sen313-o1']}});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'establish-starting-point');
- assert.doesNotMatch(await evaluate('window.study.objectives.data.events.at(-1).body.text'),/Android|iOS/);
+ assert.equal(await evaluate('document.querySelectorAll("[data-learning=answer-choice]").length'),0,'no compulsory topic selection buttons');
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.curriculum.outcomeIds.length'),6);
  assert.equal(await evaluate('window.study.objectives.data.objective.outcomes.length'),6);
  assert.equal(await evaluate('window.rpcCalls.includes("study_objectives")'),false,'declined former context does not read other lessons');
  assert.match(await evaluate('JSON.stringify(window.prompts.at(-1))'),/Mobile Application Development/);
+ await teachingTurn("I don't know what allows that.",{blocks:[{type:'text',text:'A saved list is stored on the device. Editing it locally and sending the change to a server are separate operations.'},mobileProbe],teaching:{focus:'state',introduced:true}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'repair-understanding');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending'),null);
+ await teachingTurn('Just explain what happens when the connection returns.',{blocks:[{type:'text',text:'The app can send queued edits. If another device changed the same item, the application needs a rule for resolving the conflict.'},mobileProbe],teaching:{focus:'state',introduced:true}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'explain-on-request');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending'),null);
  await evaluate(`window.mobileObjective=window.study.objectives.data.objective.id;window.study.objectives.open(window.mobileObjective)`);
  assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-sen313','selected curriculum survives reopening');
  // A prior project is retrieved as a claim, never silently promoted to mastery.
  await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const settings=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...settings.settings,formerContext:true}});const objective=crypto.randomUUID(),session=crypto.randomUUID();await studyRpc('study_objective_save',{p_id:objective,p_title:'React and Redux web development'});await studyRpc('study_session_begin',{p_objective:objective,p_session:session});await studyRpc('study_message',{p_session:session,p_id:crypto.randomUUID(),p_role:'user',p_body:{text:'I build React websites and maintain a Redux project.'}});})()`);
- await openCourse();
- await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'You have worked on a React project; we can build from that experience.'},{type:'question',text:'What do you notice when an app loses its connection?',kind:'prediction'}]});
+ await openCourse('bu-sen313',{blocks:[{type:'text',text:'Your React work offers a useful comparison: changing local screen state and sending a request are separate operations.'},mobileProbe],teaching:{knowledgeMap:mobileMap,focus:'state',introduced:true}});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'bridge-prior-experience');
  assert.equal(await evaluate('window.study.objectives.context.selected.some(c=>c.source==="study history" && c.text.includes("React websites"))'),true);
  assert.equal(await evaluate('Object.values(window.study.objectives.data.events.at(-1).body.teachingState.coverage).some(c=>c.understanding==="reasoned")'),false);
+ const advancedMobile='I would queue edits locally because delivery is separate from screen state, then reconcile conflicts when the connection returns.';
+ await teachingTurn(advancedMobile,{blocks:[{type:'text',text:'Separating local state from network delivery makes offline edits possible.'},{...mobileProbe,text:'How could simultaneous edits on two offline devices conflict?',kind:'transfer'}],teaching:{focus:'state',observation:{concept:'state',kind:'reasoned',quote:advancedMobile}}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.responseMove'),'deepen-understanding');
+ const echo='Separating local state from network delivery makes offline edits possible.';
+ for(let i=0;i<3;i++){
+  await teachingTurn(echo,{blocks:[{type:'text',text:echo},{...mobileProbe,text:'How would you merge different edits to the same item?',kind:'transfer'}],teaching:{focus:'state',observation:{concept:'state',kind:'reasoned',quote:echo}}});
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.state.understanding'),'recall');
+  assert.notEqual(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.assistance'),'independent');
+ }
  console.log('PASS: protected course-to-chat handoff, actual syllabus binding/reopen, consent-aware prior project retrieval, different starting moves and one request per teaching turn');
  // The same protected database course and same probe must support contrasting learner evidence.
  await evaluate(`(async()=>{const {studyRpc}=await import('/js/lib/study/access.js');const saved=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...saved.settings,formerContext:false}})})()`);
@@ -419,8 +437,7 @@ try{
   {input:'I would assign an immutable book identifier and reference it from loans so a title edit changes one record and an integrity constraint prevents missing links.',kind:'reasoned',expected:'reasoned',feedback:'You separated stable identity from the description. We can now examine concurrent edits and integrity constraints.'},
  ];
  for(const sample of diagnosticCases){
-  await openCourse('bu-csc333');
-  await teachingTurn('Course basics',{blocks:[{type:'orientation',text:'A library corrects a book title. Existing borrowing records must still point to the same book.'},diagnosticQuestion],teaching:{knowledgeMap:diagnosticMap,focus:'identity'}});
+  await openCourse('bu-csc333',{blocks:[{type:'orientation',text:'A library corrects a book title. Existing borrowing records must still point to the same book.'},diagnosticQuestion],teaching:{knowledgeMap:diagnosticMap,focus:'identity'}});
   assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending.diagnostic.task'),'solve');
   assert.doesNotMatch(await evaluate('document.querySelector(".st-learning-thread").textContent'),/investigate redundant updates|Stable identity versus mutable/);
   await teachingTurn(sample.input,{blocks:[{type:'text',text:sample.feedback}],teaching:{focus:'identity',introduced:true,observation:{concept:'identity',kind:sample.kind,quote:sample.input}}});
@@ -429,8 +446,68 @@ try{
   await evaluate('window.study.objectives.open(window.study.objectives.data.objective.id)');
   assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-csc333');
   assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.identity.understanding||null'),sample.expected,'diagnostic evidence survives real database reopening');
+  await teachingTurn('Continue',{blocks:[{type:'text',text:sample.feedback}]});
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'resume-thread');
+  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.identity.understanding||null'),sample.expected);
+  assert.equal(await evaluate('window.study.objectives.course.outlineAvailable'),false,'database catalog has no detailed outline; none is invented');
  }
  console.log('PASS: same database-course probe, contrasting unknown/partial/incorrect/advanced reasoning, hidden question intent, one generation per turn and persisted evidence');
+
+ const mlMap={subject:'Introduction to Machine Learning',concepts:[{id:'generalization',title:'Learning from examples and generalizing',prerequisites:[]}]};
+ const mlQuestion={type:'question',kind:'prediction',concept:'generalization',text:'If the filter only learned from one sender’s messages, what might change with messages from other people?'};
+ const mlOpening={blocks:[{type:'text',text:'A spam filter can learn from messages people have labelled as spam or legitimate.'},mlQuestion],teaching:{knowledgeMap:mlMap,focus:'generalization',introduced:true,addressedOutcomes:['bu-cos325-o1']}};
+ await openCourse('bu-cos325',mlOpening);
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'establish-starting-point');
+ assert.equal(await evaluate('window.study.objectives.data.objective.outcomes.length'),5);
+ const mlWrong='It would always be correct because it already memorized the messages it was given.';
+ await teachingTurn(mlWrong,{blocks:[{type:'text',text:'Memorizing those messages does not ensure correct predictions on new ones. A filter may learn a sender’s writing habits instead of patterns related to spam.'},{...mlQuestion,text:'How could we check its predictions on messages it has not seen?',kind:'application'}],teaching:{focus:'generalization',observation:{concept:'generalization',kind:'misconception',quote:mlWrong}}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.responseMove'),'correct-misconception');
+ await teachingTurn('Stop asking questions. Explain the comparison.',{blocks:[{type:'text',text:'Set aside labelled messages before training. Comparing predictions with their labels tests performance on examples the filter could not memorize during training.'},mlQuestion],teaching:{focus:'generalization',introduced:true}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending'),null);
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.generalization.misconception'),true);
+ const mlLesson=await evaluate('window.study.objectives.data.objective.id'),callsBeforeTopics=await evaluate('window.modelCalls');
+ await click('course-topics');await wait('!!document.querySelector("[data-learning=course-topic]") && !window.study.objectives.busy');
+ assert.equal(await evaluate('document.querySelectorAll("[data-learning=course-topic]").length'),5);
+ assert.equal(await evaluate('window.modelCalls'),callsBeforeTopics,'optional navigation has no model cost');
+ for(const width of [320,390,1024]){
+  await call('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:width<768});
+  assert.equal(await evaluate('(()=>{const d=document.querySelector(".st-course-topics");return d.scrollWidth<=d.clientWidth})()'),true,'course objectives fit '+width);
+  assert.equal(await evaluate('[...document.querySelectorAll("[data-learning=course-topic]")].every(b=>b.scrollHeight<=b.clientHeight && b.getBoundingClientRect().height>=44)'),true,'objectives wrap without clipping');
+ }
+
+ await evaluate(`window.lessonReply=${JSON.stringify(JSON.stringify({blocks:[{type:'text',text:'Comparing performance across datasets helps expose problems in the data used for training.'}]}))};document.querySelector('[data-learning=course-topic]').click()`);
+ await wait('!window.study.objectives.busy && !document.querySelector("dialog[open]")');
+ assert.equal(await evaluate('window.modelCalls'),callsBeforeTopics+1);
+ assert.equal(await evaluate('window.study.objectives.data.objective.id'),mlLesson,'topic navigation stays in the same lesson');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'explain-on-request');
+ // A failed first generation retains the action and protected version across a fresh manager.
+ await evaluate('window.failModel=true');await openCourse('bu-cos325',mlOpening);
+ const interrupted=await evaluate('window.study.objectives.data.objective.id');
+ assert.equal(await evaluate('!!document.querySelector("[data-learning=resume-reply]")'),true);
+ await evaluate(`(async()=>{window.failModel=false;await window.study.showObjectives();await window.study.objectives.open(${JSON.stringify(interrupted)})})()`);
+ assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-cos325');
+ const retryCount=await evaluate('window.modelCalls');await click('resume-reply');await wait('!window.study.objectives.busy && !document.querySelector("[data-learning=resume-reply]")');
+ assert.equal(await evaluate('window.modelCalls'),retryCount+1);
+ assert.equal(await evaluate('window.study.objectives.data.events.filter(e=>e.kind==="user").length'),1);
+ await teachingTurn('Resume',{blocks:[{type:'text',text:'We were considering whether examples from one sender prepare the filter for messages from other people.'},mlQuestion]});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'resume-thread');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.pending.concept'),'generalization');
+ const beforeConsent=await evaluate('window.modelCalls');
+ await evaluate(`(async()=>{window.selectedCourseRef=window.study.objectives.course.ref;const {studyRpc}=await import('/js/lib/study/access.js');const c=await studyRpc('study_context_read');await studyRpc('study_context_settings',{p_data:{...c.settings,consentAcknowledged:false}});await window.study.showObjectives({courseRef:window.selectedCourseRef});})()`);
+ assert.equal(await evaluate('!!document.querySelector("[data-learning=consent-no]")'),true);
+ assert.equal(await evaluate('window.modelCalls'),beforeConsent,'course selection waits for the existing first-use consent choice');
+ await click('consent-no');await wait('!window.study.objectives.busy && !!window.study.objectives.data');
+ assert.equal(await evaluate('window.modelCalls'),beforeConsent+1);
+ assert.equal(await evaluate('window.study.objectives.course.ref.course'),'bu-cos325','course selection survives the consent screen');
+ assert.equal(await evaluate('window.study.objectives.context.settings.formerContext'),false);
+ const beforeNewChat=await evaluate('window.modelCalls'),oldSession=await evaluate('window.study.objectives.currentSession');
+ await click('new-session');await wait('!window.study.objectives.busy');
+ assert.notEqual(await evaluate('window.study.objectives.currentSession'),oldSession);
+ assert.equal(await evaluate('window.modelCalls'),beforeNewChat,'opening a separate blank chat does not silently generate another lesson');
+ assert.equal(await evaluate('document.querySelectorAll("[data-message-id]").length'),1,'a new blank chat retains its initial invitation');
+ const currentDescription=await evaluate('window.study.objectives.describe()');
+ assert.equal(currentDescription.recentMessages.length,1,'declined former context excludes the previous chat from Assistant context');
+ console.log('PASS: immediate ML teaching, misconception-specific feedback, frustration, optional objectives without intake, failed course-entry retry and interrupted-session continuity');
 
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);

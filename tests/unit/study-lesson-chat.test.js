@@ -35,9 +35,7 @@ test('teaching replies retain ordered drawings, tables and small activities with
   assert.match(result.text,/Two labelled terminals/);assert.doesNotMatch(result.text,/<svg/);
   assert.ok(JSON.stringify(result).length<26000);
   assert.deepEqual(parseLessonReply('A normal Markdown reply.'),{text:'A normal Markdown reply.',blocks:[]});
-  const oversized=parseLessonReply(JSON.stringify({blocks:Array.from({length:8},()=>({type:'text',text:'x'.repeat(3500)}))}));
-  assert.ok(JSON.stringify(oversized).length<26000);
-  assert.ok(oversized.blocks.length>0);
+  assert.throws(()=>parseLessonReply(JSON.stringify({blocks:Array.from({length:8},()=>({type:'text',text:'x'.repeat(3500)}))})),/too large to save/,'oversized prose cannot silently lose its first explanations');
   assert.throws(()=>parseLessonReply('{"blocks":['),/could not be displayed/);
 });
 test('mobile reply gesture requires deliberate horizontal movement and preserves vertical scrolling', () => {
@@ -79,4 +77,24 @@ test('malformed code languages cannot interrupt a teaching reply',()=>{
   assert.equal(lesson.blocks[0].language,'text');
   assert.equal(lesson.blocks[0].code,'print(1)');
  }
+});
+
+import {fitLessonBody} from '../../js/lib/study/lesson-chat.js';
+test('an oversized visual falls back to its description without deleting the explanation or changing the checkpoint',()=>{
+ const question={type:'question',kind:'prediction',text:'What changes when these inputs differ?',concept:'inputs'};
+ const blocks=[{type:'text',text:'Changing one input isolates its effect on the output.'},{type:'illustration',description:'Compare equal inputs with one changed input.',svg:'<svg>'+(' '.repeat(29500))+'</svg>'},question];
+ const body={text:'Changing one input isolates its effect on the output.',lessonBlocks:blocks,teachingState:{pending:{concept:'inputs',checkpoint:'a'}},contextRefs:[{source:'mind',id:'p'}]};
+ const copy=structuredClone(body),fitted=fitLessonBody(body);
+ assert.ok(JSON.stringify(fitted).length<=29000);assert.deepEqual(body,copy);
+ assert.deepEqual(fitted.lessonBlocks[0],blocks[0]);assert.deepEqual(fitted.lessonBlocks.at(-1),question);
+ assert.equal(fitted.lessonBlocks[1].text,blocks[1].description);assert.deepEqual(fitted.teachingState,body.teachingState);assert.deepEqual(fitted.contextRefs,body.contextRefs);
+ assert.throws(()=>fitLessonBody({...body,lessonBlocks:[{type:'text',text:'x'.repeat(30000)},question]}),/too large to save/);
+});
+
+test('parser budget and persistence budget preserve the same teaching sequence when visuals are large',()=>{
+ const blocks=[{type:'text',text:'First compare the inputs while holding the process fixed.'},...Array.from({length:2},(_,i)=>({type:'illustration',description:`Comparison ${i+1}`,svg:'<svg>'+(' '.repeat(13000))+'</svg>'})),{type:'question',kind:'prediction',text:'Which result could change?',concept:'inputs'}];
+ const reply=parseLessonReply(JSON.stringify({blocks}));
+ assert.equal(reply.blocks[0].text,blocks[0].text);assert.equal(reply.blocks.length,4);assert.equal(reply.blocks.at(-1).text,blocks.at(-1).text);
+ assert.ok(JSON.stringify(reply).length<19000);
+ assert.equal(reply.blocks.filter(b=>b.type==='illustration').length,1);
 });

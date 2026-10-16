@@ -73,14 +73,25 @@ export function parseExternalContext(text,source='External AI') {
 }
 const stop=new Set('a an the i me my user student learning learn understand about with from that this have has and for to of in on is it as be what how can do want today'.split(' '));
 export const contextWords = text => [...new Set(String(text||'').toLowerCase().match(/[\p{L}\p{N}+#]+/gu)||[])].filter(w=>w.length>2&&!stop.has(w));
+function permittedRecord(c,includeSensitive){
+ const text=clean(c.text,4000),metadata=`${c.title||''} ${c.sourceApp||''} ${c.uncertainty||''} ${c.observedAt||''}`;
+ const sensitive=c.sensitive||sensitiveText(text+' '+metadata);
+ return text&&!blockedText(text+' '+metadata)&&!rigidJudgment(text)&&(!sensitive||includeSensitive&&c.sensitiveAuthorized)?{...c,text,sensitive}:null;
+}
+// Candidates have already passed source/account/consent checks in retrieval.
+// Relevance, ranking caps and deduplication must not revoke a saved checkpoint.
+// Only references leave this function; unselected record bodies are not prompted.
+export function authorizedContextRefs(candidates,{includeSensitive=false}={}){
+ return [...new Map(candidates.filter(c=>c.id&&c.source&&permittedRecord(c,includeSensitive)).map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()];
+}
 export function rankContext(candidates,query,{limit=5,budget=6000,now=Date.now(),includeSensitive=false}={}) {
  const words=contextWords(query),seen=new Set();let remaining=budget;
- return candidates.map(c=>{
- const text=clean(c.text,4000),metadata=`${c.title||''} ${c.sourceApp||''} ${c.uncertainty||''} ${c.observedAt||''}`,sensitive=c.sensitive||sensitiveText(text+' '+metadata),tokens=new Set(contextWords(`${c.title||''} ${text}`));
+ return candidates.map(c=>permittedRecord(c,includeSensitive)).filter(Boolean).map(c=>{
+ const {text,sensitive}=c,tokens=new Set(contextWords(`${c.title||''} ${text}`));
  const matched=words.filter(w=>tokens.has(w));
  const age=Date.parse(c.observedAt||'');const stale=Number.isFinite(age)&&now-age>180*86400000;
  return {...c,text,sensitive,matched,stale,score:matched.length*3+(c.source==='study'?1:0)+(stale?-0.5:0)};
- }).filter(c=>c.matched.length&&c.text&&!blockedText(`${c.text} ${c.title||''} ${c.sourceApp||''} ${c.uncertainty||''} ${c.observedAt||''}`)&&!rigidJudgment(c.text)&&(!c.sensitive||includeSensitive&&c.sensitiveAuthorized))
+ }).filter(c=>c.matched.length)
  .sort((a,b)=>b.score-a.score||String(a.id).localeCompare(String(b.id)))
  .filter(c=>{const key=c.text.toLowerCase();if(seen.has(key)||remaining<=0)return false;seen.add(key);return true;})
  .slice(0,limit).map(c=>{const text=c.text.slice(0,remaining);remaining-=text.length;return {...c,text,reason:`Matches ${c.matched.join(', ')}${c.stale?'; older context, verify current relevance':''}`};}).filter(c=>c.text);
@@ -131,8 +142,11 @@ export function importedContextWarnings(selected,learner,now=Date.now()) {
  });
 }
 
+export function hasContextAccess(event,authorizedRefs=[]){
+ return !event.body?.contextRefs?.length||event.body.contextRefs.every(r=>authorizedRefs.some(c=>c.source===r.source&&c.id===r.id));
+}
 export function tutorHistory(events,selected=[],{budget=18000,limit=24,currentMessageId=null}={}) {
- const permitted=events.filter(e=>e.kind!=='assessment'&&(!e.body?.contextRefs?.length||e.body.contextRefs.every(r=>selected.some(c=>c.source===r.source&&c.id===r.id))));
+ const permitted=events.filter(e=>e.kind!=='assessment'&&hasContextAccess(e,selected));
  const current=currentMessageId&&permitted.find(e=>e.id===currentMessageId);if(current){permitted.splice(permitted.indexOf(current),1);permitted.push(current);}
  const history=[];let remaining=budget;
  for(const e of permitted.slice(-limit).reverse()){

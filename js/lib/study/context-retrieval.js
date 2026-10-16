@@ -1,7 +1,7 @@
 import { LESSON_RESPONSE_INSTRUCTIONS } from './lesson-chat.js';
 import { requireStudyAccess, studyRpc } from './access.js';
 import { getCurrentUser } from '../supabase.js';
-import { rankContext, contextAvailability, sensitiveText, materialChunks, learnerEvidence, contextWords } from './context.js';
+import { rankContext, authorizedContextRefs, contextAvailability, sensitiveText, materialChunks, learnerEvidence, contextWords } from './context.js';
 
 export async function retrieveLearningContext({accountId,objective,events=[],assessments=[],files=[],query='',includeSensitive=false,currentSession=null,curriculum=null,historyLookup=null}) {
  const check=()=>{if(getCurrentUser()?.id!==accountId)throw new Error('Your account changed. Reopen Study.');};
@@ -13,7 +13,8 @@ export async function retrieveLearningContext({accountId,objective,events=[],ass
  const statements=events.filter(e=>e.kind==='user'&&!/^(?:what|how|why|can |could |please |explain |discuss |revisit |help |give |show |quiz |assess )/i.test(e.body.text)&&/\b(I|my|we)\b/i.test(e.body.text));
  let authorizedSources=statements.length?1:0,deniedSources=0;
  // Only this objective's demonstrated evidence and user messages, never other users' conversations.
- for(const e of statements.slice(-20))candidates.push({id:e.id,source:'study',title:'Student statement',text:e.body.text,sensitive:sensitiveText(e.body.text),evidence:'user statement',observedAt:e.at});
+ const statementRecords=statements.map(e=>({id:e.id,source:'study',title:'Student statement',text:e.body.text,sensitive:sensitiveText(e.body.text),evidence:'user statement',observedAt:e.at}));
+ candidates.push(...statementRecords.slice(-20));
  if(formerContext&&(settings.mind||settings.memories)){
   const {readMind,isAssistantMemoryEntity}=await import('../mind-store.js');check();
   const graph=readMind(),eligible=new Map();
@@ -53,9 +54,10 @@ export async function retrieveLearningContext({accountId,objective,events=[],ass
  const terms=`${objective.title} ${query} ${curriculum?.contents||''} ${(curriculum?.outcomes||[]).map(o=>o.text).join(' ')}`;
  if(formerContext&&historyLookup){try{candidates.push(...await historyLookup(terms));check();}catch{check();unavailable.push('Earlier lesson context could not be loaded; continue from the current conversation.');}}
  const selected=rankContext(candidates,terms,{includeSensitive});
+ const authorizedRefs=authorizedContextRefs([...candidates,...statementRecords],{includeSensitive});
  const state=contextAvailability({authorizedSources,deniedSources,available:candidates.filter(c=>!c.sensitive).length,relevant:selected.length});
  check();await requireStudyAccess();check();
- return {state,selected,calendar,unavailable,settings,topic:{title:objective.title,terms:contextWords(terms).slice(0,100)},materials:objective.material_mode==='general'?[]:materialChunks(files,`${objective.title} ${query}`),learner:learnerEvidence(assessments)};
+ return {state,selected,authorizedRefs,calendar,unavailable,settings,topic:{title:objective.title,terms:contextWords(terms).slice(0,100)},materials:objective.material_mode==='general'?[]:materialChunks(files,`${objective.title} ${query}`),learner:learnerEvidence(assessments)};
 }
 export function teachingInstructions(objective,context,{strategy='diagnostic'}={}) {
  return `You are the existing Toolbox assistant tutoring within a private lesson. Start from the student's understanding and use concise, natural conversation. Lesson: ${JSON.stringify({title:objective.title,description:objective.description,outcomes:objective.outcomes})}.

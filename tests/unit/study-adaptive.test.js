@@ -24,13 +24,14 @@ const catalogData=JSON.parse(readFileSync(new URL('../../study-content/software-
 const catalog=[{id:'published-version',metadata:catalogData,courses:catalogData.courses}];
 const mobile=findCourse(catalog,{text:'BU-SEN 313: Mobile Application Development'});
 
-test('scenario 1: beginner selecting course basics gets a starting-point check, not an answered introductory quiz',()=>{
+test('course basics preserves teaching content and removes an already-answered definition check',()=>{
  const state=attachCurriculum(restoreTeachingState([]),mobile);
  const turn=prepareTeachingTurn({state,message:message('Course basics'),context:{selected:[]}});
  assert.equal(turn.move,'establish-starting-point');assert.equal(turn.allowPreview,false);
- assert.throws(()=>finishTeachingTurn(generated([text('Android is an operating system. iOS is another. Native apps run on one platform.'),question('What is Android?')],{introduced:true}),turn),/usable explanation or concrete question/);
+ const explained=finishTeachingTurn(generated([text('Android is an operating system. iOS is another. Native apps run on one platform.'),question('What is Android?')],{introduced:true}),turn);
+ assert.equal(explained.blocks.length,1);assert.equal(explained.blocks[0].type,'text');
  const reply=finishTeachingTurn(generated([{type:'orientation',text:'An app loses its connection while you are using it.'},{...question('What would you expect to keep working, and why?','prediction'),concept:''}],{introduced:true}),turn);
- assert.equal(reply.blocks.at(-1).kind,'prediction');assert.doesNotMatch(reply.text,/Android|iOS|native/);assert.equal(reply.teaching.introduced,false);
+ assert.equal(reply.blocks.at(-1).kind,'prediction');assert.doesNotMatch(reply.text,/Android|iOS|native/);assert.equal(reply.teaching.observation,undefined);
 });
 test('scenario 2: an experienced web developer gets a bridge from recorded work without being assumed competent in mobile',()=>{
  const selected=rankContext([{id:'project',source:'mind',text:'I build React websites and maintain a Redux project.',evidence:'recorded statement'}],mobile.contents);
