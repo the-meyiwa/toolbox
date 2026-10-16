@@ -30,9 +30,10 @@ try{
  localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:window.testUser,email:'learner@actual.dev',token:'fixture.session.token'}));localStorage.setItem('toolbox_storage_mode','local');
  const original=fetch;window.prompts=[];window.modelCalls=0;window.failModel=false;window.allowed=true;
  window.fetch=async(input,options={})=>{const url=String(input);
- if(url.includes('/rest/v1/rpc/')){if(!window.allowed)return Response.json({message:'Study access denied'},{status:403});return original(window.rpcBase+'/'+url.split('/').at(-1),options);}
+ if(url.includes('/rest/v1/rpc/')){window.rpcCalls=(window.rpcCalls||[]);window.rpcCalls.push(url.split('/').at(-1));if(!window.allowed)return Response.json({message:'Study access denied'},{status:403});return original(window.rpcBase+'/'+url.split('/').at(-1),options);}
  if(url.includes('/api/assistant/v2/study-image')){if(options.method==='POST'){window.imageCalls=(window.imageCalls||0)+1;return Response.json({image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII='});}return Response.json({available:window.imageAvailable===true});}
  if(url.includes('/api/assistant/v2/chat')){window.modelCalls++;window.prompts.push(JSON.parse(options.body));if(window.failModel)return Response.json({error:'Unavailable test model'},{status:400});
+ if(window.dropNextReply){window.dropNextReply=false;return new Response('data: '+JSON.stringify({choices:[{delta:{content:'An interrupted reply'}}]})+'\\n\\n',{headers:{'Content-Type':'text/event-stream'}});}
  const last=JSON.parse(options.body).messages.at(-1).content;
  const text=window.lessonReply||(/write|quiz|questions/i.test(last)?JSON.stringify({title:'Normalization check',questions:[{q:'Which property defines a key?',choices:['It uniquely identifies a row','It is a title'],answer:0,explanation:'A key distinguishes rows.',topic:'Database keys'}]}):'Let’s connect normalization to your database project. A dependency constrains what can vary. What does the key determine?');
  return new Response('data: '+JSON.stringify({choices:[{delta:{content:text},finish_reason:'stop'}]})+'\\n\\ndata: [DONE]\\n\\n',{headers:{'Content-Type':'text/event-stream'}});}
@@ -111,7 +112,7 @@ try{
  for(const width of [320,390,1024]){await call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,`objective fits ${width}`);}
  // Explicitly selected images use the existing multimodal assistant path.
  await evaluate(`(async()=>{const canvas=document.createElement('canvas');canvas.width=100;canvas.height=60;const ctx=canvas.getContext('2d');ctx.fillStyle='#2463eb';ctx.fillRect(10,10,60,30);const blob=await new Promise(r=>canvas.toBlob(r,'image/png'));await window.study.objectives.addMaterials([new File([blob],'schema.png',{type:'image/png'})]);})()`);
- await click('material-images');await wait('!!document.querySelector("[data-learning=discuss-image]")');
+ await click('lesson-materials');await wait('!window.study.objectives.busy');await click('material-images');await wait('!!document.querySelector("[data-learning=discuss-image]")');
  const screenshot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile('/tmp/toolbox-study-image-review.png',Buffer.from(screenshot.data,'base64'));
  await click('discuss-image');await wait('window.modelCalls===2 && !window.study.objectives.busy');
  assert.equal(await evaluate('JSON.stringify(window.prompts.at(-1)).includes("data:image/png;base64")'),true,'image reaches the multimodal model request');
@@ -134,6 +135,9 @@ try{
  await call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
  await evaluate(`document.querySelector('[data-learning=reply-to]').click()`);await wait('!document.querySelector("[data-reply-preview]").hidden');
  await evaluate(`document.querySelector('[name=message]').value='I want to learn biology';document.querySelector('[name=message]').dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('[data-learning-form=message]').requestSubmit()`);
+ await wait('!window.study.objectives.busy');
+ assert.equal(await evaluate('!!document.querySelector(".st-lesson-drawing svg")'),false,'broad subject cannot immediately become an illustrated lecture');
+ await evaluate(`document.querySelector('[name=message]').value='When I eat rice I notice its aroma first, maybe because the food releases something into the air.';document.querySelector('[data-learning-form=message]').requestSubmit()`);
  await wait('!window.study.objectives.busy && !!document.querySelector(".st-lesson-drawing svg")');
  assert.equal(await evaluate('document.querySelectorAll(".st-lesson-drawing script,.st-lesson-drawing image").length'),0,'drawings cannot execute or load external content');
  assert.equal(await evaluate('window.badDrawing===true'),false);
@@ -191,13 +195,16 @@ try{
  // Acceptance: a broad subject begins in life, waits, changes route and fades support from actual answers.
  await click('new-lesson');await wait('!window.study.objectives.busy && !window.study.objectives.data');
  const teachingTurn=async(text,reply)=>{await evaluate(`window.lessonReply=${JSON.stringify(JSON.stringify(reply))};window.beforeTeachingCalls=window.modelCalls;document.querySelector('[name=message]').value=${JSON.stringify(text)};document.querySelector('[data-learning-form=message]').requestSubmit()`);await wait('!window.study.objectives.busy && window.modelCalls===window.beforeTeachingCalls+1');};
- await teachingTurn('I want to learn biology',{blocks:[{type:'text',text:'We can begin with something you notice every day.'},{type:'question',text:'What is a food you enjoy?',kind:'experience',concept:'observations'},{type:'text',text:'DO NOT SHOW THIS AUTOMATIC ANSWER.'}],teaching:{focus:'observations'}});
+ await teachingTurn('I want to learn biology',{blocks:[{type:'orientation',text:'Biology explores living things: people, other animals, plants, and the ways they live.'},{type:'question',text:'What would you like to explore about your body, animals, plants, or other living things?',kind:'direction',concept:'observations'},{type:'text',text:'DO NOT SHOW THIS AUTOMATIC ANSWER.'}],teaching:{focus:'observations'}});
  assert.equal(await evaluate('document.querySelector(".st-learning-thread").textContent.includes("DO NOT SHOW")'),false,'nothing proceeds beyond the question');
+ assert.match(await evaluate('window.study.objectives.data.events.at(-1).body.text'),/Biology explores living things/,'broad subject first gets a familiar overview and learner-directed question');
  const callsAfterQuestion=await evaluate('window.modelCalls');await new Promise(r=>setTimeout(r,200));assert.equal(await evaluate('window.modelCalls'),callsAfterQuestion,'the tutor waits for the learner');
  assert.equal(await evaluate('!!document.querySelector("[data-study-visual]")'),false,'no obligatory starting diagram');
  await teachingTurn('Actually, I watch films all the time. Could we start with eyes?',{blocks:[{type:'text',text:'Yes. Think about a scene looking sharp or blurry. The cornea and lens focus light onto the retina; retinal cells turn light into neural signals.'},{type:'anatomy',subject:'eye-section',title:'Inside the eye',description:'Inspect where light is focused and where it is detected.'},{type:'question',text:'What do you notice when you look from a near object to a far one?',kind:'experience',concept:'vision'}],teaching:{focus:'vision',introduced:true}});
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.focus'),'vision','learner changes the teaching route');
  assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.map.id'),'biology-v1');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.dialogue.anchor!==null'),true,'learner’s actual interest anchors the conversation');
+ await teachingTurn('Maybe a blurry film means light is spreading rather than meeting at one point.',{blocks:[{type:'text',text:'That is a useful hunch. We can inspect where light is focused and where it is detected.'},{type:'anatomy',subject:'eye-section',title:'Inside the eye',description:'Light is focused onto the retina, where it is detected.'},{type:'question',text:'How would you distinguish the focusing part from the detecting part?',kind:'understanding',concept:'vision'}],teaching:{focus:'vision',introduced:true}});
  await evaluate(`document.querySelector('[data-part-id="retina"]').click()`);
  assert.match(await evaluate('document.querySelector("[data-part-description]").textContent'),/photoreceptors/);
  assert.equal(await evaluate('!!document.querySelector("[data-part=retina].is-selected")'),true);
@@ -248,6 +255,54 @@ try{
  assert.equal(await evaluate('window.imageCalls'),1);
  const imageLesson=await evaluate('window.study.objectives.data.objective.id');await evaluate(`window.study.objectives.open(${JSON.stringify(imageLesson)})`);await wait('!!document.querySelector(".st-generated-lesson-image")');
  assert.equal(await evaluate('window.imageCalls'),1,'cached private image is reused instead of another paid generation');
+ // Audit all reachable Study surfaces, menus and dialogs in a narrow viewport.
+ const capture=async name=>{await new Promise(r=>setTimeout(r,500));assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true,`${name} has no page overflow`);assert.equal(await evaluate(`(()=>{const r=document.querySelector('.st-main').getBoundingClientRect(),p=document.querySelector('.st').getBoundingClientRect();return r.x>=p.x-1&&r.right<=p.right+1;})()`),true,`${name} main column stays inside its workspace`);const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});await writeFile(`/tmp/study-polish-${name}.png`,Buffer.from(shot.data,'base64'));};
+ await call('Emulation.setDeviceMetricsOverride',{width:320,height:844,deviceScaleFactor:1,mobile:true});
+ await click('new-lesson');await wait('!window.study.objectives.busy');
+ await evaluate(`document.documentElement.dataset.theme='dark'`);await new Promise(r=>setTimeout(r,300));await capture('entry-dark');
+ assert.equal(await evaluate(`(()=>{const r=document.querySelector('[data-learning=attach-material]').getBoundingClientRect();return r.width===44&&r.height===44;})()`),true,'attachment control is an exact rounded square from entry');
+ assert.equal(await evaluate(`document.querySelector('[data-learning=reply-to]').textContent.trim()`),'','reply is an icon only');
+ await click('attach-material');assert.equal(await evaluate('document.querySelector(".st-attach-menu").hidden'),false);await capture('attach-menu');
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});assert.equal(await evaluate('document.querySelector(".st-attach-menu").hidden'),true);
+ await evaluate(`(async()=>{const {fs}=await import('/js/lib/filesystem.js');await fs.writeFile('/Documents/experience.txt','I noticed a longer shadow when the sun was low.',{mimeType:'text/plain'});})()`);
+ await click('files-picker');await wait('!!document.querySelector("[data-learning=pick-material]")');await capture('file-picker');
+ await evaluate(`(()=>{const search=document.querySelector('.st-files-dialog input');search.value='no-such-file';search.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+ assert.match(await evaluate('document.querySelector("[data-material-results]").textContent'),/No files match/);
+ await evaluate(`(()=>{const search=document.querySelector('.st-files-dialog input');search.value='experience';search.dispatchEvent(new Event('input',{bubbles:true}));})()`);await click('pick-material');await wait('!window.study.objectives.busy && !document.querySelector(".st-files-dialog")');
+ assert.equal(await evaluate('window.study.objectives.materialSession.files.length'),1,'can attach from Files before first message');
+ await writeFile('/tmp/study-device-proof.txt','I watched the shadow change through the afternoon.');
+ await call('Page.setInterceptFileChooserDialog',{enabled:true});await click('attach-material');await click('upload-device');
+ const dom=await call('DOM.getDocument'),inputNode=await call('DOM.querySelector',{nodeId:dom.root.nodeId,selector:'.st-lesson-composer input[data-material-files]'});
+ await call('DOM.setFileInputFiles',{nodeId:inputNode.nodeId,files:['/tmp/study-device-proof.txt']});await wait('!window.study.objectives.busy && window.study.objectives.materialSession.files.length===2');
+ await evaluate(`document.querySelectorAll('.st-lesson-files [data-learning=remove-material]')[1].click()`);await wait('!window.study.objectives.busy && window.study.objectives.materialSession.files.length===1');
+ await call('Page.setInterceptFileChooserDialog',{enabled:false});
+ await evaluate(`window.rpcCalls=[];window.beforeRecoveryCalls=window.modelCalls;window.dropNextReply=true;window.lessonReply=JSON.stringify({blocks:[{type:'question',kind:'experience',text:'When do you notice your shadow changing?'}]});document.querySelector('[name=message]').value='I want to learn physics';document.querySelector('[data-learning-form=message]').requestSubmit()`);await wait('!window.study.objectives.busy && window.modelCalls===window.beforeRecoveryCalls+2');
+ assert.equal(await evaluate('window.study.objectives.data.events.filter(e=>e.kind==="user").length'),1,'automatic stream recovery keeps exactly one learner message');
+ assert.equal(await evaluate('window.study.objectives.data.events.filter(e=>e.reply_to).length'),1,'automatic stream recovery commits one complete reply');
+ assert.equal(await evaluate('window.study.objectives.materialSession.files.length'),1,'entry attachments survive lesson creation');
+ assert.ok(await evaluate('window.rpcCalls.length<=12'),'new lesson avoids redundant access/read round trips');
+ await teachingTurn('I want to know how my movement works',{blocks:[{type:'text',text:'Think about reaching for a cup. Your brain can plan that movement and send signals through nerves that activate muscles in your arm. Some movements, such as reflexes, happen without conscious planning.'},{type:'question',kind:'prediction',text:'When you reach for a cup, what tells you whether your hand has reached it?'}]});
+ assert.match(await evaluate('window.study.objectives.data.events.at(-1).body.text'),/brain can plan/,'specific goal receives a grounded explanation rather than another intake question');
+ await evaluate(`document.querySelector('.st-lesson-menu').open=true`);await capture('lesson-options');
+ await click('lesson-materials');await wait('!window.study.objectives.busy');await capture('materials');await click('back');await wait('!window.study.objectives.busy');
+ await click('lesson-progress');await wait('!window.study.objectives.busy');await capture('lesson-progress');await click('back');await wait('!window.study.objectives.busy');
+ await click('lesson-practice');await wait('!window.study.objectives.busy');await capture('practice-check');await click('back');await wait('!window.study.objectives.busy');
+ await click('edit');await wait('!!document.querySelector("[data-learning-form=edit]") && !window.study.objectives.busy');await capture('edit');await click('back');await wait('!window.study.objectives.busy');
+ await click('context-settings');await wait('!!document.querySelector("[data-learning-form=settings]") && !window.study.objectives.busy');await capture('personalization');await click('back');await wait('!window.study.objectives.busy');
+ await click('import');await wait('!!document.querySelector("[data-import-text]") && !window.study.objectives.busy');await capture('import');
+ await evaluate(`document.querySelector('[data-import-text]').value='## Knowledge\\n- I have used shadows to estimate the time.'`);await click('preview');await wait('!!document.querySelector("[data-import-entry]") && !window.study.objectives.busy');await capture('import-review');await click('back');await wait('!window.study.objectives.busy');
+ await click('list');await wait('!!document.querySelector(".st-lesson-history[open]") && !window.study.objectives.busy');await capture('history');await click('open');await wait('!window.study.objectives.busy && !document.querySelector(".st-lesson-history")');
+ await evaluate(`document.querySelector('[data-act=drawer]').click()`);await wait('window.study.el.dataset.drawer==="open"');await capture('navigation');assert.equal(await evaluate('document.querySelector(".st-main").inert'),true);
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});assert.equal(await evaluate('window.study.el.dataset.drawer'),'closed');assert.equal(await evaluate('document.querySelector(".st-main").inert'),false);
+ await evaluate('window.study.showProgress({first:true})');await capture('progress');
+ await evaluate(`window.study.openSession(window.study.store.blank('Practice review'),{first:true})`);await capture('practice');
+ await evaluate(`document.querySelector('[data-act=composer-files-menu]').click()`);await wait('!!document.querySelector(".st-composer-attach .st-pop:not([hidden])")');await capture('practice-attachments');
+ await evaluate(`document.querySelector('[data-mode=live]').click()`);await wait('window.study.session.mode==="live"');await capture('assistant-quiz');
+ await evaluate(`document.querySelector('[data-mode=notes]').click()`);await wait('window.study.session.mode==="notes"');await capture('notes-empty');
+ await evaluate(`window.study.addFiles([new File(['# Shadows\\nI noticed a longer shadow late in the afternoon.'], 'shadow-notes.md',{type:'text/markdown'})])`);await wait('!!document.querySelector(".st-reader p")');await capture('notes-reader');
+ await evaluate(`document.querySelector('[data-act=note-explain-menu]').click()`);await wait('!!document.querySelector(".finder-context-menu")');await capture('notes-explain-menu');await evaluate(`(async()=>{const {closeContextMenu}=await import('/js/lib/context-menu.js');closeContextMenu({instant:true});document.querySelector('[data-act=insights-open]').click();})()`);await wait('document.querySelector(".st-notes").classList.contains("has-insights")');await capture('notes-insights');await evaluate(`document.querySelector('[data-act=insights-close]').click()`);
+ await evaluate(`window.study.showObjectives()`);await wait('!window.study.objectives.busy');
+ await evaluate(`document.documentElement.dataset.theme='light'`);await call('Emulation.setDeviceMetricsOverride',{width:1024,height:900,deviceScaleFactor:1,mobile:false});await capture('entry-desktop');
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: real database objective/session continuity, import review/upload/consent, personalized model request, material references, assessment identity/submission, failure recovery, revoked access and mobile layouts');

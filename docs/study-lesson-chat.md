@@ -113,7 +113,62 @@ private generated-image reuse (stubbed service), swipe replies and bottom compos
 at full and keyboard heights. Provider teaching/image quality is not established
 by stubbed acceptance tests and still needs real-world review.
 
-Final checks: full suite 1,618 passed, 0 failed, 2 skipped with the managed
-environment’s Chromium test sandbox option. Study acceptance, curriculum and
-tool-shell browser suites passed, including on-demand 3D and private generated
-image reuse with stubbed providers. The production build and diff checks passed.
+The earlier implementation passed its full suite and browser/build checks. The
+refinement below adds transport, dialogue and broader surface coverage.
+
+## Composer, navigation and response flow refinement
+
+The lesson composer now exposes a fixed 44×44 rounded-square attachment action
+from the first screen, with device and Toolbox Files choices. Materials attached
+before sending the first message use its reserved objective material ID and remain
+attached when the lesson is created. The Files dialog supports search, focus,
+Escape, empty/loading/error states and retry. Reply and send controls are icons
+with accessible names. Lesson options lead to dedicated materials, practice and
+progress views. Mobile navigation uses focus containment and an inert conversation
+while open; its collapsed sidebar is inert as well. Legacy practice, notes and
+progress share the same control sizing and contained layout chain.
+
+`study/tutor-client.js` uses the existing authenticated model gateway directly for
+one tool-free Study turn. It avoids loading the general Assistant tool loop and
+its dependencies just to ask a teaching question. The shared gateway requests
+JSON-object output for Study, and a silent provider gets 20 seconds to start,
+compared with 90 seconds previously. Completed validated replies alone are saved;
+prose can preview while streaming without exposing JSON or metadata. An interrupted
+stream can recover once using the same turn identity. Authentication, permission,
+credit/allowance, and completed schema failures are not automatically regenerated.
+The total client generation deadline is 90 seconds. Existing provider billing,
+account pinning, credit checks, session refresh, and per-message database reply
+claims remain in force. Frontend RPCs no longer prepend a redundant access RPC to
+every already-authorized database operation. The new-lesson browser case checks
+that the entire save/generate/recovery path stays within 12 Study RPCs.
+
+## Learner-directed dialogue policy
+
+`study/dialogue.js` selects a conversational move before generation from the latest
+learner turn, pending question, account-owned transcript references, and current
+learning state. It distinguishes broad discovery, focused requests, experiences,
+reasoning, acknowledgment, uncertainty and continued exploration. These are
+lightweight conversational signals, not definitive semantic judgments. The model
+still chooses the subject-specific explanation and teaching medium.
+
+Broad discovery accepts one short `orientation` block about the subject's scope
+and an accessible `direction` question inviting the learner’s interest. Narrow
+experience questions do not satisfy this discovery contract. It excludes a
+provider-selected narrow lecture, mandatory illustration and technical familiarity
+test. A concrete goal, such as how voluntary movement works, permits an immediate
+grounded explanation; no autobiographical story or additional diagnostic sequence
+is mandatory. Later responses can explain, demonstrate, illustrate or invite
+reasoning as useful. Agreement cannot add understanding evidence. Substantive
+causal reasoning in an experience response may support provisional understanding
+without the learner knowing the formal term. Evidence must still be grounded in
+a literal current learner quote, and it never awards formal assessment mastery.
+The concept/prerequisite map remains available throughout; biology includes neural
+communication, muscle force and movement alongside its other foundations.
+
+Expanded browser checks cover both attachment routes, interrupted-stream recovery,
+exactly one learner message and saved reply, overview → chosen interest → grounded
+explanation, all lesson auxiliary views, import/review, history, mobile navigation,
+legacy practice modes, note reader/actions/insights, narrow layouts in dark and
+light themes, workspace containment, and full/keyboard composer heights. Model
+responses are fixtures; live teaching quality and provider latency need evaluation
+with the configured production services.

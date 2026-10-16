@@ -4,7 +4,8 @@ export const BIOLOGY_MAP={id:'biology-v1',subject:'Biology',concepts:[
  concept('observations','Everyday observations',[],false),concept('cells','Cells as living units',['observations']),
  concept('molecules','Molecules and biological structures',['cells']),concept('membranes','Membranes and movement',['molecules']),
  concept('signals','Receptors and cell signalling',['cells','membranes']),concept('taste','Taste, smell and perception',['signals'],false),
- concept('vision','Light, eyes and perception',['signals'],false),concept('enzymes','Enzymes and chemical reactions',['molecules']),
+ concept('vision','Light, eyes and perception',['signals'],false),concept('neurons','Nerves and communication',['signals']),
+ concept('muscles','Muscles and force',['energy']),concept('movement','Voluntary movement and sensory feedback',['neurons','muscles'],false),concept('enzymes','Enzymes and chemical reactions',['molecules']),
  concept('nutrition','Digestion and nutrient absorption',['enzymes','membranes']),concept('energy','Cellular respiration and energy transfer',['molecules','enzymes']),
  concept('homeostasis','Homeostasis and feedback',['signals','energy']),concept('dna','DNA, genes and proteins',['molecules']),
  concept('inheritance','Cell division and inheritance',['dna']),concept('evolution','Variation, selection and evolution',['inheritance']),
@@ -25,13 +26,19 @@ export function normalizeKnowledgeMap(raw){
 export function teachingState(events,subject=''){
  const previous=[...events].reverse().find(e=>e.kind==='assistant'&&e.body?.teachingState)?.body.teachingState;
  const map=previous?.map?.id==='biology-v1'?BIOLOGY_MAP:normalizeKnowledgeMap(previous?.map)||(/\bbiolog|\blife science/i.test(subject)?BIOLOGY_MAP:null);
- return {map,focus:previous?.focus||null,coverage:previous?.coverage||{},assistance:previous?.assistance||'guided',pending:previous?.pending||null};
+ return {map,focus:previous?.focus||null,coverage:previous?.coverage||{},assistance:previous?.assistance||'guided',pending:previous?.pending||null,dialogue:previous?.dialogue||null};
 }
-export const isAcknowledgment=text=>/^(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|right|agree|agreed|thanks|thankyou|gotit|iagree|iunderstand|makessense|thatmakessense|soundsgood|thatsclear|nowiunderstand))+$/i.test(String(text).toLowerCase().replace(/[^a-z]/g,''));
+export function isAcknowledgment(text){
+ const words=String(text).toLowerCase().replace(/[^a-z\s]/g,'').trim().replace(/\s+/g,' ');
+ const simple=/^(?:(?:yes|yeah|yep|no|nope|ok|okay|sure|right|agree|agreed|thanks|thankyou|gotit|iagree|iunderstand|makessense|thatmakessense|soundsgood|thatsclear|nowiunderstand))+$/i.test(words.replace(/\s/g,''));
+ const receipt=/^(?:i (?:think|guess) |i feel like )?(?:i understand|i get it|it makes sense|that makes sense|got it)(?: (?:it|now|that|this|all|stuff|much|better|thanks|thank you|a bit|completely|perfectly))*$/.test(words);
+ return simple||receipt;
+}
 
 export function updateTeachingState(previous,proposal,message,blocks){
  const replacement=normalizeKnowledgeMap(proposal?.knowledgeMap);
- const changed=!!replacement&&/\b(instead|rather|switch|change|actually)\b/i.test(message.body.text);
+ const requestedSubject=replacement&&String(message.body.text).toLowerCase().includes(replacement.subject.toLowerCase())&&/\b(?:learn|study|teach|understand)\b/i.test(message.body.text);
+ const changed=!!replacement&&(/\b(instead|rather|switch|change|actually)\b/i.test(message.body.text)||requestedSubject&&replacement.subject.toLowerCase()!==previous.map?.subject?.toLowerCase());
  const map=changed?replacement:previous.map||replacement;
  const ids=new Set(map?.concepts.map(c=>c.id)||[]),coverage={...(changed?{}:previous.coverage)};
  const focus=ids.has(proposal?.focus)?proposal.focus:ids.has(previous.focus)?previous.focus:null;
@@ -40,7 +47,8 @@ export function updateTeachingState(previous,proposal,message,blocks){
  const assessmentKinds=['understanding','prediction','application','reflection'];
  const needsHelp=/\b(i (?:do not|don't) know|i(?:'m| am) not sure|i(?:'m| am) confused|no idea|a hint)\b/i.test(message.body.text);
  const redirects=/^(?:actually|instead|can |could |please |what |why |how |which |i want |i'd like |let's |teach me |explain )/i.test(message.body.text.trim());
- const canInfer=!needsHelp&&!redirects&&!message.body.text.includes('?')&&(!previous.pending?.concept||previous.pending.concept===observed?.concept)&&assessmentKinds.includes(previous.pending?.kind)&&!isAcknowledgment(message.body.text)&&quote.length>=12&&message.body.text.includes(quote)&&ids.has(observed?.concept)&&['partial','misconception','reasoned'].includes(observed?.kind);
+ const spontaneous=['direction','experience'].includes(previous.pending?.kind)&&/\b(?:because|so that|i think|i guess|maybe|therefore|due to)\b/i.test(message.body.text)&&message.body.text.length>=30;
+ const canInfer=!needsHelp&&!redirects&&!message.body.text.includes('?')&&(!previous.pending?.concept||previous.pending.concept===observed?.concept)&&(assessmentKinds.includes(previous.pending?.kind)||spontaneous)&&!isAcknowledgment(message.body.text)&&quote.length>=12&&message.body.text.includes(quote)&&ids.has(observed?.concept)&&['partial','misconception','reasoned'].includes(observed?.kind);
  let assistance=needsHelp?'guided':previous.assistance;
  if(needsHelp&&ids.has(previous.pending?.concept))coverage[previous.pending.concept]={...coverage[previous.pending.concept],needsHelp:true};
  if(canInfer){

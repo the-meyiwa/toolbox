@@ -25,7 +25,7 @@ test('interests and agreement cannot become inferred understanding even if the m
  const proposal={focus:'taste',observation:{concept:'taste',kind:'reasoned',quote:'I love eating pasta'}};
  let next=updateTeachingState(state,proposal,{id:'a',body:{text:'I love eating pasta'}},[]);assert.equal(next.coverage.taste.understanding,undefined);
  state={...state,pending:{kind:'understanding',concept:'taste'}};
- for(const text of ['Yes','Okay, I understand','yeah, that makes sense!']){assert.equal(isAcknowledgment(text),true);next=updateTeachingState(state,{...proposal,observation:{...proposal.observation,quote:text}},{id:'b',body:{text}},[]);assert.equal(next.coverage.taste.understanding,undefined);}
+ for(const text of ['Yes','Okay, I understand','yeah, that makes sense!','I think I understand that stuff now']){assert.equal(isAcknowledgment(text),true);next=updateTeachingState(state,{...proposal,observation:{...proposal.observation,quote:text}},{id:'b',body:{text}},[]);assert.equal(next.coverage.taste.understanding,undefined);}
 });
 test('only literal substantive answers support provisional understanding, with assistance faded after transfer',()=>{
  let state={...restoreTeachingState([],'biology'),focus:'vision',pending:{kind:'understanding',concept:'vision'}};

@@ -119,7 +119,7 @@ const ORDER = {
 const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 9000, code: 8000, study: 9000 };
 const HEDGE_MAX_BYTES = 24_000;
 // How long any one model gets to start answering at all.
-const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:90_000 };
+const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:20_000 };
 export function providerStartupTimeout(payload) {
   const normal = FIRST_TOKEN_TIMEOUT_MS[payload.mode] || FIRST_TOKEN_TIMEOUT_MS.auto;
   // Images cannot use the small-payload hedge. Fail over sequentially rather
@@ -247,6 +247,9 @@ const wantsNone = (provider, mode) => provider.id === 'gemini' && (mode === 'fas
 
 function providerBody(provider, model, { messages, tools, mode }, plain = false, low = false) {
   const body = { model, messages, stream: true };
+  // Study renders a declarative document. Enforce valid JSON at the provider,
+  // including schema compatibility retries, rather than trusting prompt-only formatting.
+  if(mode==='study')body.response_format={type:'json_object'};
   // Luna's Chat Completions function calling requires explicit no-reasoning mode.
   // Keep this compatibility field even on a schema retry.
   if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' || mode === 'quick' ? 'none' : mode === 'reasoning' ? 'high' : 'low';

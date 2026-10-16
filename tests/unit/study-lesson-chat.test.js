@@ -50,7 +50,7 @@ test('mobile reply gesture requires deliberate horizontal movement and preserves
 test('teaching instructions request active participation, readable illustrations and no fabricated progress', () => {
   const prompt=teachingInstructions({title:'Car maintenance',material_mode:'combine'},{selected:[],materials:[],learner:[]});
   assert.match(prompt,/one small action at a time/);
-  assert.match(prompt,/entry point in everyday life/);
+  assert.match(prompt,/recognizable situation or action/);
   assert.match(prompt,/progressively remove assistance/);
   assert.match(prompt,/worked example to a partially guided attempt and then an independent application/);
   assert.match(prompt,/never invent their interests/);

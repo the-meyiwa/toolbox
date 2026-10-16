@@ -5,7 +5,7 @@ import { rankContext, contextAvailability, sensitiveText, materialChunks, learne
 
 export async function retrieveLearningContext({accountId,objective,events=[],assessments=[],files=[],query='',includeSensitive=false,currentSession=null}) {
  const check=()=>{if(getCurrentUser()?.id!==accountId)throw new Error('Your account changed. Reopen Study.');};
- if(await requireStudyAccess()!==accountId)throw new Error('Study account changed.');check();
+ check();
  const {settings,entries}=await studyRpc('study_context_read');check();
  const candidates=[],unavailable=[];
  const formerContext=settings.formerContext!==false;

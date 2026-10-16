@@ -1,3 +1,4 @@
+import { studyIcon } from '../lib/study/ui.js';
 import { ASSISTANT_MARK_PATH } from '../lib/assistant-mark.js';
 import { uploadProgress } from '../lib/upload-progress.js';
 /* ============================================================
@@ -125,7 +126,7 @@ export default {
       <div class="st" data-view="session" data-drawer="closed">
         <aside class="st-side" aria-label="Study navigation">
           <div class="st-side-head">
-            <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong>
+            <span class="st-mark">${ico(I.cap, 18)}</span><strong>Study</strong><button type="button" class="st-icon st-drawer-close" data-act="drawer-close" aria-label="Close navigation">${ico(I.x,18)}</button>
             <button type="button" class="st-icon" data-act="new-lesson" aria-label="New lesson" title="New lesson">${ico(I.plus, 18)}</button>
           </div>
           <button type="button" class="st-nav" data-act="objectives">${ico(I.chat, 17)}<span>Lessons</span></button>
@@ -138,12 +139,12 @@ export default {
         <div class="st-scrim" data-act="drawer-close"></div>
         <main class="st-main">
           <header class="st-top">
-            <button type="button" class="st-icon st-menu" data-act="drawer" aria-label="Sessions">${ico(I.menu, 19)}</button>
+            <button type="button" class="st-icon st-menu" data-act="drawer" aria-label="Study navigation" aria-expanded="false">${ico(I.menu, 19)}</button>
             <div class="st-top-title"></div>
             <div class="st-modes" role="tablist" aria-label="How to study">
               <span class="st-modes-pill" aria-hidden="true"></span>
-              <button type="button" role="tab" class="st-mode" data-mode="mcq">${ico(I.list, 16)}<span>Multiple choice</span></button>
-              <button type="button" role="tab" class="st-mode" data-mode="live">${ico(I.chat, 16)}<span>Assistant quiz</span></button>
+              <button type="button" role="tab" class="st-mode" data-mode="mcq" aria-label="Multiple choice">${ico(I.list, 16)}<span class="st-mode-full">Multiple choice</span><span class="st-mode-short">Quiz</span></button>
+              <button type="button" role="tab" class="st-mode" data-mode="live" aria-label="Assistant quiz">${ico(I.chat, 16)}<span class="st-mode-full">Assistant quiz</span><span class="st-mode-short">Live quiz</span></button>
               <button type="button" role="tab" class="st-mode" data-mode="notes">${ico(I.note, 16)}<span>Notes</span></button>
             </div>
           </header>
@@ -229,7 +230,7 @@ export default {
     });
     this.onKey = (e) => this.key(e);
     window.addEventListener('keydown', this.onKey);
-    this.onResize = () => this.placeModePill(true);
+    this.onResize = () => {this.placeModePill(true);this.setDrawer(this.el.dataset.drawer==='open');};
     window.addEventListener('resize', this.onResize);
   },
 
@@ -297,7 +298,13 @@ export default {
     return next;
   },
 
-  closeDrawer() { this.el.dataset.drawer = 'closed'; },
+  setDrawer(open,restore=false) {
+    const mobile=window.innerWidth<=768,side=this.el.querySelector('.st-side'),main=this.el.querySelector('.st-main'),trigger=this.el.querySelector('[data-act="drawer"]');
+    this.el.dataset.drawer=open?'open':'closed';if(side)side.inert=mobile&&!open;if(main)main.inert=mobile&&open;trigger?.setAttribute('aria-expanded',String(open));
+    if(mobile&&open)side?.querySelector('[data-act="drawer-close"]')?.focus({preventScroll:true});
+    if(mobile&&!open&&restore)trigger?.focus({preventScroll:true});
+  },
+  closeDrawer() { this.setDrawer(false); },
 
   async showProgress({ first = false } = {}) {
     this.objectives?.destroy();
@@ -368,7 +375,7 @@ export default {
         <form class="st-composer">
           <div class="st-comp-chips"></div>
           <div class="st-comp-row">
-            <button type="button" class="st-icon" data-act="attach" aria-label="Add context files" title="Add context files">${ico(I.clip, 18)}</button>
+            <span class="st-file-add st-composer-attach"><button type="button" class="st-icon" data-act="composer-files-menu" aria-label="Add files" aria-haspopup="menu" aria-expanded="false">${studyIcon('plus')}</button><span class="st-pop" role="menu" hidden><button type="button" role="menuitem" data-act="attach">${studyIcon('upload')}Upload files</button><button type="button" role="menuitem" data-act="from-files">${studyIcon('folder')}From Toolbox Files</button></span></span>
             <textarea class="st-input" rows="1" maxlength="4000" spellcheck="true"></textarea>
             <button type="submit" class="st-send" aria-label="Send">${ico(I.send, 18, 2)}</button>
           </div>
@@ -1067,9 +1074,10 @@ export default {
         else this.paintList();
         return;
       }
-      case 'drawer': this.el.dataset.drawer = this.el.dataset.drawer === 'open' ? 'closed' : 'open'; return;
-      case 'drawer-close': this.closeDrawer(); return;
+      case 'drawer': this.setDrawer(this.el.dataset.drawer!=='open',true); return;
+      case 'drawer-close': this.setDrawer(false,true); return;
       case 'attach': this.el.querySelectorAll('.st-pop').forEach(p => { p.hidden = true; }); this.fileInput.click(); return;
+      case 'composer-files-menu': {const pop=t.nextElementSibling;pop.hidden=!pop.hidden;t.setAttribute('aria-expanded',String(!pop.hidden));if(!pop.hidden)pop.querySelector('button')?.focus();return;}
       case 'files-menu': {
         const pop = t.nextElementSibling;
         if (!pop.querySelector('[data-act="attach"]')) { this.paintFiles(); }
@@ -1139,6 +1147,11 @@ export default {
   ...ObjectivesUI,
 
   key(e) {
+    if(this.el?.dataset.drawer==='open'&&window.innerWidth<=768){
+      if(e.key==='Escape'){e.preventDefault();this.setDrawer(false,true);return;}
+      if(e.key==='Tab'){const items=[...this.el.querySelector('.st-side').querySelectorAll('button:not(:disabled),input')],first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}return;}
+    }
+    if(e.key==='Escape'){this.el?.querySelectorAll('.st-pop:not([hidden])').forEach(pop=>{pop.hidden=true;pop.previousElementSibling?.setAttribute('aria-expanded','false');pop.previousElementSibling?.focus();});}
     if (this.dead || this.view !== 'session' || this.session?.mode !== 'mcq') return;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     const typing = e.target.closest?.('input, textarea, [contenteditable="true"]');
