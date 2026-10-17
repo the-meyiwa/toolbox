@@ -283,7 +283,7 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   const lesson=finishTeachingTurn(proposedLesson,turn);
   for(const block of lesson.blocks)if(block.type==='assessment')block.assessmentId=id();
   const assistantId=id();
-  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation,experienceRef:lesson.experienceRef||null});nextState.dialogue={...nextState.dialogue,anchor:turn.anchor,move:turn.move};
+  const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation,experienceRef:lesson.experienceRef||null,decision:turn.move});nextState.dialogue={...nextState.dialogue,anchor:turn.anchor,move:turn.move};
   const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,responseMove:lesson.responseMove||null,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
   await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:fitLessonBody(body)});
   await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();

@@ -509,6 +509,27 @@ try{
  assert.equal(currentDescription.recentMessages.length,1,'declined former context excludes the previous chat from Assistant context');
  console.log('PASS: immediate ML teaching, misconception-specific feedback, frustration, optional objectives without intake, failed course-entry retry and interrupted-session continuity');
 
+ // A prerequisite bridge persists through the same protected event RPCs. Its
+ // method evidence is tied to the actual checkpoint, not an imported preference.
+ const optimizationMap={subject:'Optimization',concepts:[{id:'derivatives',title:'Derivatives',prerequisites:[]},{id:'gradient',title:'Gradient descent',prerequisites:['derivatives']}]};
+ await teachingTurn('Explain gradient descent',{blocks:[{type:'text',text:'A parameter update should reduce the prediction error.'}],teaching:{knowledgeMap:optimizationMap,focus:'gradient',method:'direct-explanation',introduced:true}});
+ await teachingTurn("I don't understand derivatives",{blocks:[{type:'text',text:'A derivative describes how one quantity changes locally as another changes.'}],teaching:{focus:'derivatives',method:'visual-demonstration',introduced:true,bridge:{target:'gradient',prerequisite:'derivatives'}}});
+ const bridgeObjective=await evaluate('window.study.objectives.data.objective.id');
+ await evaluate(`window.study.objectives.open(${JSON.stringify(bridgeObjective)})`);
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.bridge.target'),'gradient');
+ await teachingTurn('Try a practice question',{blocks:[{type:'question',kind:'prediction',concept:'derivatives',text:'A curve falls as its input increases. What sign does its slope have?'}],teaching:{focus:'derivatives',method:'guided-problem'}});
+ const slopeAnswer='The slope would be negative because the output becomes smaller as the input increases.';
+ await teachingTurn(slopeAnswer,{blocks:[{type:'text',text:'That connects the slope sign to the local change.'}],teaching:{focus:'derivatives',method:'direct-explanation',observation:{concept:'derivatives',kind:'reasoned',quote:slopeAnswer}}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.coverage.derivatives.evidence.at(-1).method'),'guided-problem');
+ await evaluate(`window.study.objectives.open(${JSON.stringify(bridgeObjective)})`);
+ await teachingTurn('Continue',{blocks:[{type:'text',text:'For gradient descent, use the local slope to choose a direction that reduces the loss.'}],teaching:{focus:'gradient',method:'worked-example'}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'return-to-goal');
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.teachingState.bridge'),null);
+ assert.equal(await evaluate('JSON.stringify(window.prompts.at(-1)).includes("methodHistory")'),true);
+ await teachingTurn('Try a different approach',{blocks:[{type:'text',text:'Compare two nearby parameter values and their losses before choosing a direction.'}],teaching:{focus:'gradient',method:'comparison'}});
+ assert.equal(await evaluate('window.study.objectives.data.events.at(-1).body.strategy'),'change-approach');
+ console.log('PASS: persisted prerequisite bridge, resumed target, checkpoint-linked method evidence and adaptive method change');
+
  await evaluate('window.allowed=false');assert.equal(await evaluate('(async()=>{try{await window.study.objectives.describe();return false;}catch{return true;}})()'),true);
  assert.deepEqual(errors,[]);
  console.log('PASS: real database objective/session continuity, import review/upload/consent, personalized model request, material references, assessment identity/submission, failure recovery, revoked access and mobile layouts');
