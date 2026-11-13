@@ -13,7 +13,11 @@ export default {
     let searchQuery = 'sound effect';
     let volumeLevel = 1.0;
     let isLooping = false;
-    let favorites = JSON.parse(localStorage.getItem('toolbox_sfx_favs_v2') || '[]');
+    let favorites = [];
+    try {
+      const saved = JSON.parse(localStorage.getItem('toolbox_sfx_favs_v2') || '[]');
+      if (Array.isArray(saved)) favorites = saved.filter(f => f && typeof f === 'object');
+    } catch { /* corrupt or unavailable storage: start empty */ }
 
     container.innerHTML = `
       <div class="tool-section sfx" style="width:100%; min-width:0; max-width:1200px; margin:0 auto;">

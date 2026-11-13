@@ -80,6 +80,10 @@ function isAllowedOrigin(origin, request) {
 const ANON_PROXY = { perAddress: 30, total: 300, windowMs: 60_000 };
 const anonByAddress = new Map();
 let anonTotal = [];
+// A WebRTC signal is an SDP blob or an ICE candidate. 128 KB is far more
+// than any real one, and keeps the relay from being used as free storage.
+const FILEDROP_MAX_SIGNAL_BYTES = 128 * 1024;
+
 const PROXY_ROUTES = new Set(['/api/link-preview', '/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary', '/api/music/youtube/search', '/api/music/youtube/playlist']);
 
 function callerAddress(request) {
@@ -398,9 +402,22 @@ export async function handleApiRequest(request, response) {
     cleanFileDropRooms();
 
     if (url.pathname === '/api/filedrop/signal' && request.method === 'POST') {
+      // A signal is a WebRTC offer/answer or ICE candidate: a few KB at most.
+      // Without a cap, one request can hold the whole process's heap.
       let body = '';
-      request.on('data', chunk => { body += chunk; });
+      let tooBig = false;
+      request.on('data', chunk => {
+        if (tooBig) return;
+        body += chunk;
+        if (Buffer.byteLength(body) > FILEDROP_MAX_SIGNAL_BYTES) {
+          tooBig = true;
+          response.writeHead(413, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ success: false, error: 'That signal is too large.' }));
+          request.destroy();
+        }
+      });
       request.on('end', () => {
+        if (tooBig) return;
         try {
           const data = JSON.parse(body);
           const roomCode = String(data.roomCode || data.room || '').toUpperCase().trim();
@@ -416,6 +433,12 @@ export async function handleApiRequest(request, response) {
           }
           const room = fileDropRooms.get(roomCode);
           room.lastActive = Date.now();
+          const payload = JSON.stringify(data.payload ?? null);
+          if (payload.length > FILEDROP_MAX_SIGNAL_BYTES) {
+            response.writeHead(413, { 'Content-Type': 'application/json' });
+            response.end(JSON.stringify({ success: false, error: 'That signal is too large.' }));
+            return;
+          }
           room.signals.push({
             id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             sender_id: senderId,
@@ -478,8 +501,19 @@ export async function handleApiRequest(request, response) {
 
     if (url.pathname === '/api/payment/webhook' && request.method === 'POST') {
       let body = '';
-      request.on('data', chunk => { body += chunk; });
+      let tooBig = false;
+      request.on('data', chunk => {
+        if (tooBig) return;
+        body += chunk;
+        if (body.length > 256 * 1024) {
+          tooBig = true;
+          response.writeHead(413, { 'Content-Type': 'application/json' });
+          response.end(JSON.stringify({ received: false, verified: false, error: 'That webhook payload is too large.' }));
+          request.destroy();
+        }
+      });
       request.on('end', () => {
+        if (tooBig) return;
         const secret = process.env.TOOLBOX_WEBHOOK_SECRET || '';
         if (!secret) {
           response.writeHead(503, { 'Content-Type': 'application/json' });
@@ -595,7 +629,12 @@ export async function handleApiRequest(request, response) {
     if (PROXY_ROUTES.has(url.pathname) && !(await proxyAllowed(request, response))) return true;
     return handleMusic(request, response, url);
   }
-  if (url.pathname.startsWith('/api/maps/')) return handleMaps(request, response, url);
+  if (url.pathname.startsWith('/api/maps/')) {
+    // Maps calls spend paid third-party quota (TomTom/Foursquare/HERE/Google),
+    // so they get the same anonymous rate limit as every other proxy route.
+    if (!(await proxyAllowed(request, response))) return true;
+    return handleMaps(request, response, url);
+  }
 
   // --- Link previews for Messages ---
   if (url.pathname === '/api/link-preview' && request.method === 'GET') {
