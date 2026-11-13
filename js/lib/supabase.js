@@ -899,6 +899,9 @@ export async function pollP2PSignals(roomCode, sinceDate) {
   // First attempt local /api/filedrop relay
   try {
     const localRes = await fetch(`/api/filedrop/poll?room=${encodeURIComponent(roomCode)}&since=${encodeURIComponent(sinceDate || '')}`);
+    // 429 means the relay wants us to back off. Falling through to Supabase
+    // would just move the load somewhere else.
+    if (localRes.status === 429) return [];
     if (localRes.ok) {
       const data = await localRes.json();
       if (Array.isArray(data.signals) && data.signals.length > 0) {

@@ -84,6 +84,52 @@ let anonTotal = [];
 // than any real one, and keeps the relay from being used as free storage.
 const FILEDROP_MAX_SIGNAL_BYTES = 128 * 1024;
 
+// File Drop is anonymous, so it needs a limit of its own. It cannot share the
+// proxy bucket above: a receiver polls every two seconds and two people on one
+// home address would exhaust 30 requests a minute before a transfer finished.
+//
+// The relay is also the only way to discover a room, so a room code is the
+// secret. Codes are ten characters from a 32-symbol alphabet (~2^50), which is
+// why guessing is hopeless even at the tolerated miss rate; six characters
+// (2^30) was enumerable in a few hours at polling speed.
+const FILEDROP_LIMITS = {
+  pollPerMinute: 150,
+  signalPerMinute: 60,
+  missPerMinute: 60,
+  maxRooms: 2000,
+  maxRoomBytes: 512 * 1024
+};
+const FILEDROP_ROOM_CODE_RE = /^[A-Z0-9]{6,16}$/;
+const filedropBuckets = new Map(); // address -> { poll: [], signal: [], miss: [], lastSeen }
+
+function filedropLimited(kind, address) {
+  const now = Date.now();
+  const key = address || 'unknown';
+  let bucket = filedropBuckets.get(key);
+  if (!bucket) {
+    bucket = { poll: [], signal: [], miss: [], lastSeen: now };
+    filedropBuckets.set(key, bucket);
+  }
+  bucket.lastSeen = now;
+  const limit = FILEDROP_LIMITS[`${kind}PerMinute`];
+  bucket[kind] = bucket[kind].filter(at => now - at < 60_000);
+  if (bucket[kind].length >= limit) return true;
+  bucket[kind].push(now);
+  if (filedropBuckets.size > 5000) {
+    for (const [key2, b] of filedropBuckets) {
+      if (now - b.lastSeen > 60_000) filedropBuckets.delete(key2);
+    }
+  }
+  return false;
+}
+
+function filedropReject(response, status, error, retryAfter) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (retryAfter) headers['Retry-After'] = String(retryAfter);
+  response.writeHead(status, headers);
+  response.end(JSON.stringify({ success: false, error }));
+}
+
 const PROXY_ROUTES = new Set(['/api/link-preview', '/api/assistant/search', '/api/assistant/browser/search', '/api/assistant/browser/fetch', '/api/assistant/browser/scrape', '/api/assistant/browser/images', '/api/assistant/browser/fetch-binary', '/api/music/youtube/search', '/api/music/youtube/playlist']);
 
 function callerAddress(request) {
@@ -402,6 +448,11 @@ export async function handleApiRequest(request, response) {
     cleanFileDropRooms();
 
     if (url.pathname === '/api/filedrop/signal' && request.method === 'POST') {
+      if (filedropLimited('signal', callerAddress(request))) {
+        filedropReject(response, 429, 'Too many signals. Slow down.', 60);
+        request.resume();
+        return true;
+      }
       // A signal is a WebRTC offer/answer or ICE candidate: a few KB at most.
       // Without a cap, one request can hold the whole process's heap.
       let body = '';
@@ -427,9 +478,24 @@ export async function handleApiRequest(request, response) {
             response.end(JSON.stringify({ success: false, error: 'roomCode and senderId required.' }));
             return;
           }
+          if (!FILEDROP_ROOM_CODE_RE.test(roomCode)) {
+            filedropReject(response, 400, 'That room code is not valid.');
+            return;
+          }
+          if (String(senderId).length > 128) {
+            filedropReject(response, 400, 'That sender id is not valid.');
+            return;
+          }
 
           if (!fileDropRooms.has(roomCode)) {
-            fileDropRooms.set(roomCode, { signals: [], lastActive: Date.now() });
+            if (fileDropRooms.size >= FILEDROP_LIMITS.maxRooms) {
+              cleanFileDropRooms();
+              if (fileDropRooms.size >= FILEDROP_LIMITS.maxRooms) {
+                filedropReject(response, 503, 'The relay is busy. Try again shortly.', 30);
+                return;
+              }
+            }
+            fileDropRooms.set(roomCode, { signals: [], bytes: 0, lastActive: Date.now() });
           }
           const room = fileDropRooms.get(roomCode);
           room.lastActive = Date.now();
@@ -439,7 +505,7 @@ export async function handleApiRequest(request, response) {
             response.end(JSON.stringify({ success: false, error: 'That signal is too large.' }));
             return;
           }
-          room.signals.push({
+          const signal = {
             id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             sender_id: senderId,
             senderId: senderId,
@@ -448,8 +514,18 @@ export async function handleApiRequest(request, response) {
             payload: data.payload,
             created_at: new Date().toISOString(),
             timestamp: Date.now()
-          });
-          if (room.signals.length > 80) room.signals.shift();
+          };
+          signal.bytes = Buffer.byteLength(payload, 'utf8') + 96;
+          room.signals.push(signal);
+          room.bytes = (room.bytes || 0) + signal.bytes;
+          // 80 signals is the old cap; the byte ceiling is what actually bounds
+          // memory now that a single signal can be 128 KB.
+          while (room.signals.length > 80 || room.bytes > FILEDROP_LIMITS.maxRoomBytes) {
+            const dropped = room.signals.shift();
+            if (!dropped) break;
+            room.bytes -= dropped.bytes || 0;
+          }
+          if (room.bytes < 0) room.bytes = 0;
 
           response.writeHead(200, { 'Content-Type': 'application/json' });
           response.end(JSON.stringify({ success: true }));
@@ -462,12 +538,27 @@ export async function handleApiRequest(request, response) {
     }
 
     if (url.pathname === '/api/filedrop/poll' && request.method === 'GET') {
+      const address = callerAddress(request);
+      if (filedropLimited('poll', address)) {
+        filedropReject(response, 429, 'Too many polls. Slow down.', 60);
+        return true;
+      }
       const roomCode = String(url.searchParams.get('room') || url.searchParams.get('roomCode') || '').toUpperCase().trim();
       const clientId = url.searchParams.get('clientId') || url.searchParams.get('senderId') || '';
       const since = url.searchParams.get('since') || '0';
+      if (!FILEDROP_ROOM_CODE_RE.test(roomCode)) {
+        filedropReject(response, 400, 'That room code is not valid.');
+        return true;
+      }
 
       const room = fileDropRooms.get(roomCode);
       if (!room) {
+        // A receiver polls before the sender has signalled, so a miss is normal;
+        // a burst of them from one address is someone guessing at room codes.
+        if (filedropLimited('miss', address)) {
+          filedropReject(response, 429, 'Too many unknown rooms. Slow down.', 60);
+          return true;
+        }
         response.writeHead(200, { 'Content-Type': 'application/json' });
         response.end(JSON.stringify({ success: true, signals: [] }));
         return true;

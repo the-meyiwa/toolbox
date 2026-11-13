@@ -2,7 +2,7 @@
    TOOLBOX — Local File Drop (AirDrop P2P)
    Fast, private, offline peer-to-peer file transfer between
    computer and phone over local Wi-Fi / WebRTC DataChannels
-   with instant QR code pairing, 6-digit PIN, chunked streaming,
+   with instant QR code pairing, ten-character room code, chunked streaming,
    and zero cloud uploads.
    ============================================================ */
 
@@ -169,7 +169,7 @@ export default {
 
             <!-- Room Code Switcher -->
             <div style="display:flex; justify-content:center; gap:8px; margin-bottom:20px;">
-              <input type="text" id="p2p-input-room" class="tool-input" placeholder="Enter 6-digit Code" maxlength="6" value="${roomCode}" style="width:160px; text-align:center; font-family:var(--mono); font-weight:700; text-transform:uppercase; font-size:0.95rem; letter-spacing:0.1em;">
+              <input type="text" id="p2p-input-room" class="tool-input" placeholder="Enter Room Code" maxlength="10" value="${roomCode}" style="width:160px; text-align:center; font-family:var(--mono); font-weight:700; text-transform:uppercase; font-size:0.95rem; letter-spacing:0.1em;">
               <button type="button" class="btn btn-secondary btn-sm" id="p2p-join-room-btn">Connect</button>
             </div>
 
@@ -688,9 +688,11 @@ export default {
 };
 
 function generateRoomCode() {
+  // 32 symbols, ten characters: ~2^50 possible rooms. Six characters (~2^30)
+  // was small enough to enumerate by polling the public relay.
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 10; i++) {
     code += chars.charAt(Math.floor(Math.random() * chars.length));
   }
   return code;
