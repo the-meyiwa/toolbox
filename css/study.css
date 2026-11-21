@@ -746,3 +746,21 @@ body.in-tool.tool-fit-screen[data-tool-id="study"] #tool-viewport { padding-bott
 
 /* Mode tabs belong only to an opened study/practice session, including startup. */
 .st:not([data-view="session"]) .st-modes, .st-modes[hidden] { display: none; }
+
+/* Typed questions inside a lesson: an input, not a button row. */
+.st-typed-question { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line, rgba(127,127,127,.28)); border-radius: 14px; background: var(--surface-2, rgba(127,127,127,.06)); }
+.st-typed-form { display: grid; gap: 10px; }
+.st-typed-options { display: grid; gap: 8px; }
+.st-typed-options.is-row { grid-auto-flow: column; justify-content: start; gap: 12px; }
+.st-typed-option { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, rgba(127,127,127,.28)); cursor: pointer; }
+.st-typed-option input { inline-size: 18px; block-size: 18px; accent-color: var(--ink, currentColor); }
+.st-typed-field { display: flex; align-items: center; gap: 8px; }
+.st-typed-field input { flex: 1 1 auto; min-width: 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line, rgba(127,127,127,.32)); background: var(--surface, transparent); color: inherit; font: inherit; }
+.st-typed-unit { color: var(--text-2, inherit); font-size: 14px; }
+.st-typed-order { display: grid; gap: 8px; padding-inline-start: 20px; }
+.st-typed-order li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.st-typed-order input { inline-size: 64px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,.32)); background: var(--surface, transparent); color: inherit; font: inherit; text-align: center; }
+.st-typed-feedback { margin: 0; font-size: 14px; color: var(--text-2, inherit); min-height: 18px; }
+.st-typed-feedback:empty { display: none; }
+@media (max-width: 390px) { .st-typed-options.is-row { grid-auto-flow: row; } }
+

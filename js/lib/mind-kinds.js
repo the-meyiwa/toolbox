@@ -236,6 +236,9 @@ Scholarship ~ grant, bursary, fellowship : provider, amount, deadline, status
 Research question ~ hypothesis, problem, thesis statement : field, status, notes
 Language level ~ fluency, proficiency, cefr : language, level, goal
 Skill to learn ~ learning goal, want to learn : why, first step, resource
+Learning preference ~ how I learn best, learning style, study preference, how I like to be taught : mode, subject, evidence, strength, since
+Study method ~ technique, way of revising, approach that worked, approach that failed : subject, worked well, didn't work, tried on
+Learner insight ~ what I notice about you, learning pattern, how you think : evidence, strength, since, subject
 
 # Tech | 188 | tech | Tech
 Technology ~ tech, innovation, platform, stack : category, use, maturity
