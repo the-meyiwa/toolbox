@@ -51,7 +51,7 @@ export class ObjectiveManager {
     btn.setAttribute('aria-pressed',String(on));
     btn.setAttribute('aria-label',on?'Stop reading':'Read aloud');
     btn.title=on?'Stop reading':'Read aloud';
-    btn.innerHTML=`${studyIcon(on?'speakerStop':'speaker')}<span>${on?'Stop':'Read aloud'}</span>`;
+    btn.innerHTML=studyIcon(on?'speakerStop':'speaker');
    });
   },{signal:this.abort.signal});
  }
@@ -211,7 +211,7 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
     const quote=e.body.quote&&quotedMessage(events,this.currentSession,e.body.quote.id);
     const visible={...e,assessments:this.data?.assessments||[],body:{...e.body,text:lessonText(e)}};
     const speaking=e.kind==='assistant'&&speechEngine.isSpeaking(e.id);
-    return `<li class="st-learning-message is-${e.kind}" data-message-id="${e.id}" ${e.kind==='assistant'?'data-assistant-message':''}><div class="st-lesson-message-body"><strong>${e.kind==='user'?'You':'Toolbox'}</strong>${e.body.quote?`<button type="button" class="st-lesson-quote" data-learning="jump-reply" data-id="${esc(e.body.quote.id)}"><strong>Toolbox</strong><span>${esc(quote?.text||'Earlier response is unavailable.')}</span></button>`:''}<div class="st-learning-prose ast-md">${e.kind==='assistant'?renderLessonMessage(visible,{interactive:e.id===events.filter(x=>x.kind==='assistant').at(-1)?.id}):esc(e.body.text)}</div></div>${e.kind==='assistant'?`<div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking?' is-speaking':''}" data-learning="speak-message" data-id="${e.id}" aria-label="${speaking?'Stop reading':'Read aloud'}" aria-pressed="${speaking}" title="${speaking?'Stop reading':'Read aloud'}">${studyIcon(speaking?'speakerStop':'speaker')}<span>${speaking?'Stop':'Read aloud'}</span></button><button type="button" class="st-lesson-reply" data-learning="reply-to" data-id="${e.id}" aria-label="Reply to this Toolbox message" title="Reply">${studyIcon('reply')}<span>Reply</span></button></div>`:''}</li>`;
+    return `<li class="st-learning-message is-${e.kind}" data-message-id="${e.id}" ${e.kind==='assistant'?'data-assistant-message':''}><div class="st-lesson-message-body"><strong>${e.kind==='user'?'You':'Toolbox'}</strong>${e.body.quote?`<button type="button" class="st-lesson-quote" data-learning="jump-reply" data-id="${esc(e.body.quote.id)}"><strong>Toolbox</strong><span>${esc(quote?.text||'Earlier response is unavailable.')}</span></button>`:''}<div class="st-learning-prose ast-md">${e.kind==='assistant'?renderLessonMessage(visible,{interactive:e.id===events.filter(x=>x.kind==='assistant').at(-1)?.id}):esc(e.body.text)}</div>${e.kind==='assistant'?`<div class="st-lesson-foot"><button type="button" class="st-lesson-speak${speaking?' is-speaking':''}" data-learning="speak-message" data-id="${e.id}" aria-label="${speaking?'Stop reading':'Read aloud'}" aria-pressed="${speaking}" title="${speaking?'Stop reading':'Read aloud'}">${studyIcon(speaking?'speakerStop':'speaker')}</button></div>`:''}</div>${e.kind==='assistant'?`<button type="button" class="st-lesson-reply" data-learning="reply-to" data-id="${e.id}" aria-label="Reply to this Toolbox message" title="Reply">${studyIcon('reply')}</button>`:''}</li>`;
    }).join('')}</ol>
    ${awaiting?`<p class="st-lesson-recovery">${button('resume-reply','Continue reply')}</p>`:''}</div>
    <form class="st-lesson-composer" data-learning-form="message"><div class="st-lesson-reply-preview" data-reply-preview hidden></div>${this.materialSession?.files?.length?`<div class="st-lesson-files" aria-label="Attached materials">${this.materialSession.files.map(f=>`<span class="st-lesson-file"><span title="${esc(f.name)}">${esc(f.name)}</span>${iconButton('remove-material',`Remove ${esc(f.name)}`,'close',`data-id="${esc(f.id)}"`)}</span>`).join('')}</div>`:''}<div class="st-lesson-input-row"><div class="st-attach-wrap">${iconButton('attach-material','Add files','plus','aria-haspopup="menu" aria-expanded="false"')}<div class="st-attach-menu" role="menu" hidden><button type="button" role="menuitem" data-learning="upload-device">${studyIcon('upload')}<span><strong>Upload files</strong><small>From your device</small></span></button><button type="button" role="menuitem" data-learning="files-picker">${studyIcon('folder')}<span><strong>From Toolbox Files</strong><small>Your saved work</small></span></button></div></div><textarea name="message" rows="1" maxlength="8000" required aria-label="Your message" placeholder="Your message…">${esc(this.messageDraft||'')}</textarea>${iconButton('voice-input','Voice input','mic','aria-pressed="false"')}<button class="st-btn st-icon-button is-ink" type="submit" data-lesson-send aria-label="Send message">${studyIcon('send')}</button><button type="button" class="st-btn st-icon-button" data-learning-stop aria-label="Stop reply" hidden>${studyIcon('stop')}</button></div><input hidden data-material-files type="file" multiple accept="${MATERIAL_ACCEPT}"></form></section>`);
@@ -247,6 +247,7 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   }
  }
  async submitMessage(text,{courseSelection=null}={}){
+  if(this.voiceSession){this.voiceSession.cancel();this.voiceSession=null;}
   if(!text)return;
    if(this.data?.events.some(e=>e.session_id===this.currentSession&&e.kind==='user'&&!this.data.events.some(r=>r.reply_to===e.id)))throw new Error('Finish or retry the previous reply before sending another message.');
    this.modelAbort=new AbortController();this.updateSending();
@@ -331,35 +332,52 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
  }
  async back(){if(this.data)await this.open(this.data.objective.id,this.currentSession,{preserveDraft:true});else await this.paint();}
  async toggleVoiceInput(btn){
-  const input=this.host.querySelector('[name=message]');
+  const applyVoiceText=text=>{
+   if(this.dead||!text||this.busy)return;
+   const liveInput=this.host.querySelector('[name=message]');
+   this.messageDraft=this.preVoiceDraft?`${this.preVoiceDraft.trimEnd()} ${text}`:text;
+   if(liveInput){
+    liveInput.value=this.messageDraft;
+    liveInput.style.height='auto';liveInput.style.height=`${Math.min(144,liveInput.scrollHeight)}px`;
+    liveInput.focus();
+   }
+   this.updateSending();
+  };
   if(this.voiceSession&&this.voiceSession.state==='listening'){
    const text=await this.voiceSession.stop();
-   if(text&&input){
-    this.messageDraft=this.preVoiceDraft?`${this.preVoiceDraft.trimEnd()} ${text}`:text;
-    input.value=this.messageDraft;
-    input.style.height='auto';input.style.height=`${Math.min(144,input.scrollHeight)}px`;
-    this.updateSending();input.focus();
-   }
+   applyVoiceText(text);
    return;
   }
-  if(this.voiceSession&&this.voiceSession.state==='transcribing')return;
+  if(this.voiceSession&&this.voiceSession.state==='transcribing'){
+   this.voiceSession.cancel();this.voiceSession=null;
+   return;
+  }
+  const input=this.host.querySelector('[name=message]');
   this.preVoiceDraft=input?.value||this.messageDraft||'';
   this.voiceSession=new VoiceInputSession({
    onInterim:interim=>{
-    if(this.dead||!input?.isConnected)return;
+    if(this.dead||this.busy)return;
+    const liveInput=this.host.querySelector('[name=message]');
+    if(!liveInput)return;
     this.messageDraft=this.preVoiceDraft?`${this.preVoiceDraft.trimEnd()} ${interim}`:interim;
-    input.value=this.messageDraft;
-    input.style.height='auto';input.style.height=`${Math.min(144,input.scrollHeight)}px`;
+    liveInput.value=this.messageDraft;
+    liveInput.style.height='auto';liveInput.style.height=`${Math.min(144,liveInput.scrollHeight)}px`;
     this.updateSending();
    },
+   onComplete:text=>applyVoiceText(text),
    onLevel:level=>{
-    const mic=this.host.querySelector('[data-learning="voice-input"]');
-    if(mic)mic.style.setProperty('--mic-level',level.toFixed(3));
+    const row=this.host.querySelector('.st-lesson-input-row');
+    if(row)row.style.setProperty('--mic-level',level.toFixed(3));
    },
    onStateChange:st=>{
     const mic=this.host.querySelector('[data-learning="voice-input"]')||btn;
-    if(!mic)return;
+    const row=this.host.querySelector('.st-lesson-input-row');
     const active=st==='listening',busy=st==='transcribing';
+    if(row){
+     row.classList.toggle('is-voice-active',active);
+     if(!active)row.style.removeProperty('--mic-level');
+    }
+    if(!mic)return;
     mic.classList.toggle('is-listening',active);
     mic.classList.toggle('is-transcribing',busy);
     mic.setAttribute('aria-pressed',String(active));
@@ -368,7 +386,7 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
     mic.innerHTML=studyIcon(active?'stop':'mic');
    },
   });
-  try{await this.voiceSession.start();}catch(err){this.voiceSession.cancel();this.error(err);}
+  try{await this.voiceSession.start();}catch(err){this.voiceSession?.cancel();this.voiceSession=null;this.error(err);}
  }
  async click(act,b){
   if(act==='speak-message'){

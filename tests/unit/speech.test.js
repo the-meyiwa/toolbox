@@ -8,6 +8,7 @@ import {
   getVoiceOption,
   cleanTextForSpeech,
   splitSpeechChunks,
+  autoPunctuateTranscript,
 } from '../../js/lib/speech.js';
 import {
   SPEECH_VOICES,
@@ -15,6 +16,7 @@ import {
   resolveVoiceConfig,
   buildEdgeSsml,
   handleSpeechRequest,
+  autoPunctuateTranscript as serverAutoPunctuate,
 } from '../../server-speech.js';
 import { DEFAULT_SETTINGS } from '../../js/lib/settings.js';
 
@@ -38,10 +40,12 @@ test('strictly four canonical voices are exposed, with British Female as default
   assert.equal(getVoiceOption('us-male').lang, 'en-US');
 });
 
-test('server voice catalog matches the four British and American neural voices', () => {
+test('server voice catalog matches the four British and American HD Multilingual neural voices with fallbacks', () => {
   assert.deepEqual(Object.keys(SPEECH_VOICES), ['gb-female', 'gb-male', 'us-female', 'us-male']);
-  assert.equal(resolveVoiceConfig('gb-female').edgeVoice, 'en-GB-SoniaNeural');
-  assert.equal(resolveVoiceConfig('gb-male').edgeVoice, 'en-GB-RyanNeural');
+  assert.equal(resolveVoiceConfig('gb-female').edgeVoice, 'en-GB-AdaMultilingualNeural');
+  assert.equal(resolveVoiceConfig('gb-female').edgeFallbackVoice, 'en-GB-SoniaNeural');
+  assert.equal(resolveVoiceConfig('gb-male').edgeVoice, 'en-GB-OllieMultilingualNeural');
+  assert.equal(resolveVoiceConfig('gb-male').edgeFallbackVoice, 'en-GB-RyanNeural');
   assert.equal(resolveVoiceConfig('us-female').edgeVoice, 'en-US-AvaMultilingualNeural');
   assert.equal(resolveVoiceConfig('us-male').edgeVoice, 'en-US-AndrewMultilingualNeural');
   assert.equal(resolveVoiceConfig('invalid').id, 'gb-female');
@@ -51,9 +55,16 @@ test('buildEdgeSsml escapes XML characters and formats speaking rate cleanly', (
   const cfg = resolveVoiceConfig('gb-female');
   const ssml = buildEdgeSsml('Tom & Jerry: 5 < 10 and "hello"', cfg, 1.1);
   assert.match(ssml, /xml:lang='en-GB'/);
-  assert.match(ssml, /name='en-GB-SoniaNeural'/);
+  assert.match(ssml, /name='en-GB-AdaMultilingualNeural'/);
   assert.match(ssml, /rate='\+10%'/);
   assert.match(ssml, /Tom &amp; Jerry: 5 &lt; 10 and &quot;hello&quot;/);
+});
+
+test('autoPunctuateTranscript capitalizes sentences, standalone I, and adds terminal ? or .', () => {
+  assert.equal(autoPunctuateTranscript('how does photosynthesis work'), 'How does photosynthesis work?');
+  assert.equal(autoPunctuateTranscript('i think i\'m ready to start the lesson'), 'I think I\'m ready to start the lesson.');
+  assert.equal(serverAutoPunctuate('can you explain object oriented analysis'), 'Can you explain object oriented analysis?');
+  assert.equal(serverAutoPunctuate('first sentence. second sentence is a question right'), 'First sentence. Second sentence is a question right?');
 });
 
 test('cleanTextForSpeech converts Markdown, code blocks, URLs, and LaTeX math to spoken English', () => {

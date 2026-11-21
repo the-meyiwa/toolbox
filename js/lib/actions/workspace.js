@@ -87,6 +87,19 @@ register('mind.forget', 'mind', 'Forget a memory and remove its derived Calendar
   execute: ({ id }, { before }) => withMindWrite(() => { check(readMind().entities.find(entity => entity.id === id), before); return { forgotten: forgetMindEntity(id), message: 'Forgot the memory and its linked dates.' }; }),
   verify: ({ id }) => ({ passed: !readMind().entities.some(entity => entity.id === id && entity.status === 'active') && !loadEvents().some(event => event.mindEntityId === id) }),
 }, true);
+register('mind.import_context', 'mind', 'Reason through context, memories, or profile summaries exported from another AI chatbot and organize them into Mind by specific kind, calibrated importance, room, desk, properties, and relationships.', object({ source: text(120), content: text(200000), items: { type: 'array', maxItems: 120 } }), {
+  execute: async (input) => {
+    const { importExternalContextToMind } = await import('../mind-import.js');
+    let turnFn = null;
+    try { turnFn = (await import('../model-gateway.js')).gatewayTurn; } catch {}
+    return importExternalContextToMind(input.content || '', {
+      source: input.source || 'External AI',
+      items: Array.isArray(input.items) && input.items.length ? input.items : null,
+      turn: turnFn,
+    });
+  },
+  verify: (_input, output) => ({ passed: output?.status === 'success' }),
+}, true);
 
 const eventFields = { title: requiredText(300), date: requiredText(20), startTime: text(20), endTime: text(20), category: text(30), description: text(10000), location: text(500), isAllDay: { type: 'boolean' }, recurrence: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly', 'yearly'] } };
 const eventOutput = event => ({ type: 'calendar-event', renderer: 'calendar-card', event, eventId: event.id, message: `Saved “${event.title}” on ${event.date}.` });

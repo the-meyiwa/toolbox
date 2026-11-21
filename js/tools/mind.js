@@ -280,6 +280,7 @@ export default {
       ['new-entity', 'plus', deskHere ? `Thing on ${focus.name}` : manualRoom ? `Thing in ${room.name}` : 'Thing', 'A person, idea, memory, project…'],
       manualRoom ? ['new-desk', 'desk', 'Desk', 'A place inside this room'] : null,
       ['new-room', 'room', 'Room', 'An area of your life'],
+      ['import-context', 'tidy', 'Import from another AI', 'Reason through & organize chatbot memories'],
     ].filter(Boolean).map(([action, ico, label, sub]) => `<button type="button" role="menuitem" data-action="${action}">${icon(ico, 17)}<span><strong>${esc(label)}</strong><small>${esc(sub)}</small></span></button>`).join('');
 
     const crumbs = [`<button data-action="home">${icon('space', 14)}<span>Mind</span></button>`];
@@ -840,6 +841,7 @@ export default {
     if (d.action === 'room') return this.go(() => { this.view = 'space'; this.roomId = d.id; this.focusId = null; this.editDesk = false; this.trail = []; this.query = ''; }, 'out');
     if (d.action === 'trail') return this.go(() => { const index = this.trail.indexOf(d.id); if (index >= 0) { this.focusId = d.id; this.trail = this.trail.slice(0, index); this.editDesk = false; this.query = ''; } }, 'out');
     if (d.action === 'new-room') return this.createRoom();
+    if (d.action === 'import-context') return this.importContextSheet();
     if (d.action === 'rename-room') return this.renameRoom();
     if (d.action === 'delete-room') return this.deleteRoom();
     if (d.action === 'new-entity' || d.action === 'new-desk') return this.createEntity(d.action === 'new-desk' ? 'Desk' : null);
@@ -856,6 +858,107 @@ export default {
       return this.go(() => { this.focusId = this.trail.pop() || null; }, 'out');
     }
     if (d.action === 'delete-entity') return this.removeEntity();
+  },
+
+  async importContextSheet() {
+    const { externalMindExportPrompt, reasonExternalContextForMind, importExternalContextToMind } = await import('../lib/mind-import.js');
+    const host = this.container.querySelector('.mind');
+    const wrap = document.createElement('div');
+    wrap.className = 'mind-sheet-wrap';
+    wrap.innerHTML = `<div class="mind-sheet" role="dialog" aria-modal="true" aria-label="Import context from another AI" style="max-width:620px">
+      <div class="mind-sheet-head"><div><h3>Import from another AI</h3><p>Paste exported memories, custom instructions, or a profile summary from ChatGPT, Claude, Gemini, or another chatbot. Toolbox will reason through it and file each item by kind, importance, room, desk, and connections.</p></div><button type="button" class="mind-x" data-close aria-label="Close">${icon('x', 16, 2)}</button></div>
+      <div style="padding:14px 18px;display:grid;gap:12px;overflow:auto;max-height:70dvh">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <label class="mind-field" style="flex:1;min-width:180px"><span>Source AI chatbot</span><input data-import-source value="ChatGPT" maxlength="80" placeholder="ChatGPT, Claude, Gemini…"></label>
+          <button type="button" class="mind-btn" data-copy-prompt style="align-self:flex-end">${icon('note', 15)}<span>Copy export prompt</span></button>
+        </div>
+        <label class="mind-field"><span>Context or memories to organize</span><textarea data-import-body rows="7" maxlength="200000" placeholder="Paste your exported memories, JSON, or summary here…"></textarea></label>
+        <div data-import-preview hidden style="display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)"></div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;align-items:center">
+          <span data-import-status class="mind-save-state" aria-live="polite" style="margin-right:auto"></span>
+          <button type="button" class="mind-btn" data-preview-plan>${icon('tidy', 15)}<span>Reason & preview</span></button>
+          <button type="button" class="mind-btn mind-btn-primary" data-commit-import>${icon('check', 15, 2.2)}<span>Organize into Mind</span></button>
+        </div>
+      </div>
+    </div>`;
+    host.appendChild(wrap);
+    const sourceInput = wrap.querySelector('[data-import-source]');
+    const bodyInput = wrap.querySelector('[data-import-body]');
+    const previewBox = wrap.querySelector('[data-import-preview]');
+    const statusEl = wrap.querySelector('[data-import-status]');
+    let currentPlan = null;
+
+    const close = () => {
+      document.removeEventListener('keydown', onKey, true);
+      wrap.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+    document.addEventListener('keydown', onKey, true);
+
+    wrap.addEventListener('click', async (e) => {
+      if (e.target === wrap || e.target.closest('[data-close]')) { close(); return; }
+      if (e.target.closest('[data-copy-prompt]')) {
+        const promptText = externalMindExportPrompt(sourceInput.value.trim() || 'another AI chatbot');
+        try {
+          await navigator.clipboard.writeText(promptText);
+          statusEl.textContent = 'Export prompt copied to clipboard.';
+          showToast('Export prompt copied. Paste it into your other AI chatbot.');
+        } catch {
+          bodyInput.value = promptText;
+          bodyInput.select();
+          statusEl.textContent = 'Copy the prompt above.';
+        }
+        return;
+      }
+      if (e.target.closest('[data-preview-plan]')) {
+        const raw = bodyInput.value.trim();
+        if (!raw) { bodyInput.focus(); return; }
+        statusEl.textContent = 'Reasoning through context…';
+        try {
+          let turnFn = null;
+          try { turnFn = (await import('../lib/model-gateway.js')).gatewayTurn; } catch {}
+          currentPlan = await reasonExternalContextForMind(raw, {
+            source: sourceInput.value.trim() || 'External AI',
+            turn: turnFn,
+          });
+          previewBox.hidden = false;
+          previewBox.innerHTML = `<strong>${esc(currentPlan.summary)}</strong>` +
+            (currentPlan.items.length
+              ? `<div style="display:grid;gap:6px;max-height:210px;overflow:auto;font-size:12.5px">${currentPlan.items.slice(0, 40).map(it =>
+                  `<div style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line)">
+                    <span><strong>${esc(it.name)}</strong> · <em>${esc(it.kind)}</em>${it.room ? ` → ${esc(it.room)}` : ''}${it.desk ? ` / ${esc(it.desk)}` : ''}</span>
+                    <span style="color:var(--text-2);white-space:nowrap">${Math.round((it.importance || 0.65) * 100)}% imp</span>
+                  </div>`).join('')}</div>`
+              : '');
+          statusEl.textContent = `Ready to file ${currentPlan.items.length} item(s).`;
+        } catch (err) {
+          statusEl.textContent = err.message || 'Could not reason through context.';
+        }
+        return;
+      }
+      if (e.target.closest('[data-commit-import]')) {
+        const raw = bodyInput.value.trim();
+        if (!raw && !currentPlan?.items?.length) { bodyInput.focus(); return; }
+        statusEl.textContent = 'Organizing into Mind…';
+        try {
+          let turnFn = null;
+          try { turnFn = (await import('../lib/model-gateway.js')).gatewayTurn; } catch {}
+          const res = await importExternalContextToMind(raw, {
+            source: sourceInput.value.trim() || 'External AI',
+            items: currentPlan?.items?.length ? currentPlan.items : null,
+            turn: turnFn,
+          });
+          close();
+          await this.draw('update');
+          showToast(res.message || `Imported ${res.importedCount} items into Mind.`);
+        } catch (err) {
+          statusEl.textContent = err.message || 'Import failed.';
+        }
+      }
+    });
+    bodyInput.focus();
   },
 
   /** The editor shows when there is something to save, and keeps slider read-outs current. */

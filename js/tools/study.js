@@ -638,7 +638,7 @@ export default {
         </button></li>`;
       }).join('')}</ol>
       <div class="st-why"${showWhy ? '' : ' hidden'}><strong>${a?.correct ? 'Right.' : 'Not quite.'}</strong> <div class="ast-md">${renderMarkdown(q.explanation||'').html}</div></div>
-      <div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-mcq" data-id="${esc(q.id)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}" aria-pressed="${speaking}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div>
+      <div class="st-lesson-foot"><button type="button" class="st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-mcq" data-id="${esc(q.id)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}" aria-pressed="${speaking}">${ico(speaking ? I.speakerStop : I.speaker, 15)}</button></div>
       <footer class="st-q-foot"${a ? '' : ' hidden'}>
         <button type="button" class="st-btn is-ink st-next" data-act="next">${this.qIndex + 1 >= qz.questions.length ? 'See results' : 'Next question'}${ico(I.send, 16, 2)}</button>
       </footer>
@@ -898,14 +898,14 @@ export default {
         ${t.topic ? `<span class="st-topic">${esc(t.topic)}</span>` : ''}
         <div class="st-ask-q ast-md">${renderMarkdown(t.question).html}</div>
         ${t.choices && isLast ? `<div class="st-ask-choices">${t.choices.map((c, i) => `<button type="button" class="st-choice is-sm" data-act="live-choice" data-text="${esc(c)}"><span class="st-key">${LETTERS[i]}</span><span class="st-choice-text">${esc(c)}</span></button>`).join('')}</div>` : ''}
-        <div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.question)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div>
+        <div class="st-lesson-foot"><button type="button" class="st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.question)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}</button></div>
       </li>`;
     }
     if (t.role === 'answer') return `<li class="st-turn st-ans"><p>${esc(t.text)}</p></li>`;
     if (t.role === 'grade') {
       const speakId = `live_grade_${t.at || ''}`;
       const speaking = speechEngine.isSpeaking(speakId);
-      return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><div><div class="ast-md">${renderMarkdown(t.feedback).html}</div><div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.feedback)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div></div></li>`;
+      return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><div><div class="ast-md">${renderMarkdown(t.feedback).html}</div><div class="st-lesson-foot"><button type="button" class="st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.feedback)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}</button></div></div></li>`;
     }
     return '';
   },

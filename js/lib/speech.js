@@ -398,6 +398,33 @@ class SpeechController {
 
 export const speechEngine = new SpeechController();
 
+/* ---------------- Auto-Punctuation & Transcript Formatting ---------------- */
+
+const QUESTION_STARTERS = /^(?:what|why|how|when|where|who|whom|whose|which|can|could|would|should|will|shall|may|might|is|are|am|was|were|do|does|did|have|has|had|isn't|aren't|don't|doesn't|didn't|won't|can't|couldn't|wouldn't|shouldn't)\b/i;
+
+/**
+ * Formats and auto-punctuates a raw spoken transcript so it has proper
+ * sentence casing, capitalized standalone I / I'm, and a terminal ? or .
+ */
+export function autoPunctuateTranscript(raw = '') {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+
+  // Fix standalone lowercase 'i' and "i'm", "i've", "i'll", "i'd"
+  s = s.replace(/\bi\b/g, 'I').replace(/\bi'([a-z]+)/gi, (_, suf) => `I'${suf.toLowerCase()}`);
+
+  // Capitalize first letter of the transcript and any letter following sentence punctuation
+  s = s.replace(/(^\s*[a-z]|[.!?]\s+[a-z])/g, (m) => m.toUpperCase());
+
+  // Add terminal punctuation if missing
+  if (!/[.!?]["')\]}]*$/.test(s)) {
+    const lastClause = s.split(/[.!]\s+/).pop()?.trim() || s;
+    const isQuestion = QUESTION_STARTERS.test(lastClause) || /\b(?:right|isn't it|aren't they|don't you|do you know|can you tell me|what about)\s*$/i.test(lastClause);
+    s += isQuestion ? '?' : '.';
+  }
+  return s;
+}
+
 /* ---------------- Effortless Microphone Recorder & Whisper STT ---------------- */
 
 function blobToBase64(blob) {
@@ -433,16 +460,21 @@ function pickRecorderMimeType() {
  * - Applies WebAudio high-pass filtering (85 Hz rumble cut), dynamic compression,
  *   and +7 dB makeup gain so quiet voices are picked up clearly without straining.
  * - Streams real-time audio level (0..1) and optional live interim dictation preview.
+ * - Automatically detects when the user finishes speaking (VAD silence detection)
+ *   and finalizes transcription via `onComplete`.
  * - Transcribes via /api/assistant/transcribe (OpenAI Whisper Large v3 Turbo on Groq).
  */
 export class VoiceInputSession {
-  constructor({ onInterim, onLevel, onStateChange, lang } = {}) {
+  constructor({ onInterim, onComplete, onLevel, onStateChange, lang, silenceTimeoutMs = 1750 } = {}) {
     this.onInterim = onInterim;
+    this.onComplete = onComplete;
     this.onLevel = onLevel;
     this.onStateChange = onStateChange;
+    this.silenceTimeoutMs = silenceTimeoutMs;
     const voiceOpt = getVoiceOption();
     this.lang = lang || voiceOpt.lang || 'en-GB';
     this.state = 'idle'; // 'idle' | 'listening' | 'transcribing'
+    this.aborted = false;
     this.stream = null;
     this.audioCtx = null;
     this.recorder = null;
@@ -451,6 +483,12 @@ export class VoiceInputSession {
     this.recognition = null;
     this.interimText = '';
     this.maxTimer = 0;
+    this.vadTimer = 0;
+    this.fetchAbort = null;
+    this.hasSpoken = false;
+    this.speechFrames = 0;
+    this.startedAt = 0;
+    this.lastSpeechAt = 0;
   }
 
   setState(next) {
@@ -460,6 +498,7 @@ export class VoiceInputSession {
 
   async start() {
     if (this.state !== 'idle') return;
+    this.aborted = false;
     speechEngine.stop(); // Stop any ongoing TTS before recording
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -474,12 +513,20 @@ export class VoiceInputSession {
         channelCount: 1,
       },
     });
+    if (this.aborted) {
+      this.cleanupMedia();
+      return;
+    }
 
     this.chunks = [];
     this.interimText = '';
+    this.hasSpoken = false;
+    this.speechFrames = 0;
+    this.startedAt = Date.now();
+    this.lastSpeechAt = this.startedAt;
     let recordStream = this.stream;
 
-    // WebAudio conditioning pipeline: High-pass (85Hz) -> DynamicsCompressor -> Makeup Gain (2.2x / ~+6.8dB)
+    // WebAudio conditioning pipeline: High-pass (85Hz) -> DynamicsCompressor -> Makeup Gain (2.1x / ~+6.5dB)
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (typeof AudioCtx === 'function') {
       try {
@@ -503,7 +550,7 @@ export class VoiceInputSession {
 
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.75;
+        analyser.smoothingTimeConstant = 0.72;
 
         source.connect(highpass);
         highpass.connect(compressor);
@@ -520,11 +567,23 @@ export class VoiceInputSession {
 
         const bins = new Uint8Array(analyser.frequencyBinCount);
         const tick = () => {
-          if (this.state !== 'listening') return;
+          if (this.state !== 'listening' || this.aborted) return;
           analyser.getByteFrequencyData(bins);
           let sum = 0;
+          // Voice fundamentals & harmonics (~170Hz to ~3.5kHz)
           for (let i = 2; i < 40 && i < bins.length; i++) sum += bins[i];
-          const norm = Math.min(1, sum / (38 * 145));
+          const norm = Math.min(1, sum / (38 * 140));
+          const now = Date.now();
+          if (norm > 0.14) {
+            this.speechFrames++;
+            this.lastSpeechAt = now;
+            if (this.speechFrames >= 4) this.hasSpoken = true;
+          } else if (norm > 0.09 && this.hasSpoken) {
+            // Trailing syllable energy keeps the window open
+            this.lastSpeechAt = now;
+          } else {
+            this.speechFrames = Math.max(0, this.speechFrames - 1);
+          }
           try { this.onLevel?.(norm); } catch {}
           this.levelRaf = requestAnimationFrame(tick);
         };
@@ -540,7 +599,7 @@ export class VoiceInputSession {
     this.recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) this.chunks.push(e.data);
     };
-    this.recorder.start(250);
+    this.recorder.start(200);
 
     // Optional live browser SpeechRecognition for instant interim text preview & offline fallback
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -551,12 +610,16 @@ export class VoiceInputSession {
         rec.continuous = true;
         rec.interimResults = true;
         rec.onresult = (event) => {
+          if (this.aborted || this.state !== 'listening') return;
           let full = '';
           for (let i = 0; i < event.results.length; i++) {
             full += event.results[i][0]?.transcript || '';
           }
-          this.interimText = full.trim();
-          if (this.interimText && this.state === 'listening') {
+          const trimmed = full.trim();
+          if (trimmed) {
+            this.interimText = trimmed;
+            this.hasSpoken = true;
+            this.lastSpeechAt = Date.now();
             try { this.onInterim?.(this.interimText); } catch {}
           }
         };
@@ -567,13 +630,39 @@ export class VoiceInputSession {
     }
 
     this.setState('listening');
+
+    // Automatic End-of-Speech Detection (VAD): stop when user pauses after speaking
+    if (this.silenceTimeoutMs > 0) {
+      this.vadTimer = setInterval(() => {
+        if (this.state !== 'listening' || this.aborted) return;
+        const now = Date.now();
+        if (this.hasSpoken && now - this.lastSpeechAt >= this.silenceTimeoutMs) {
+          void this.finishFromVad();
+        } else if (!this.hasSpoken && now - this.startedAt >= 8000) {
+          // Auto-close if mic was clicked but nobody spoke for 8 seconds
+          void this.finishFromVad();
+        }
+      }, 150);
+    }
+
     this.maxTimer = setTimeout(() => {
-      if (this.state === 'listening') void this.stop();
+      if (this.state === 'listening') void this.finishFromVad();
     }, 90_000);
+  }
+
+  async finishFromVad() {
+    if (this.state !== 'listening' || this.aborted) return;
+    const text = await this.stop();
+    if (!this.aborted && text) {
+      try { this.onComplete?.(text); } catch {}
+    }
   }
 
   cleanupMedia() {
     clearTimeout(this.maxTimer);
+    clearInterval(this.vadTimer);
+    this.maxTimer = 0;
+    this.vadTimer = 0;
     if (this.levelRaf) { cancelAnimationFrame(this.levelRaf); this.levelRaf = 0; }
     try { this.onLevel?.(0); } catch {}
     if (this.recognition) {
@@ -593,17 +682,21 @@ export class VoiceInputSession {
   }
 
   cancel() {
+    this.aborted = true;
+    this.fetchAbort?.abort();
+    this.fetchAbort = null;
     if (this.recorder && this.recorder.state !== 'inactive') {
       try { this.recorder.onstop = null; this.recorder.stop(); } catch {}
     }
     this.recorder = null;
     this.chunks = [];
+    this.interimText = '';
     this.cleanupMedia();
-    this.setState('idle');
+    if (this.state !== 'idle') this.setState('idle');
   }
 
   async stop() {
-    if (this.state !== 'listening') return '';
+    if (this.state !== 'listening' || this.aborted) return '';
     this.setState('transcribing');
 
     const blob = await new Promise((resolve) => {
@@ -615,16 +708,28 @@ export class VoiceInputSession {
       try { this.recorder.stop(); } catch { resolve(new Blob(this.chunks, { type: this.mimeType })); }
     });
 
-    const fallbackText = this.interimText;
+    const fallbackText = autoPunctuateTranscript(this.interimText);
+    const hadSpeech = this.hasSpoken || Boolean(fallbackText);
     this.recorder = null;
     this.cleanupMedia();
 
+    if (this.aborted || !hadSpeech) {
+      this.setState('idle');
+      return '';
+    }
+
+    const fetchController = new AbortController();
+    this.fetchAbort = fetchController;
+    const timeoutId = setTimeout(() => fetchController.abort(), 12000);
+
     try {
-      if (!blob || blob.size < 200) {
-        return fallbackText || '';
+      if (!blob || blob.size < 250) {
+        return this.aborted ? '' : fallbackText;
       }
       const base64 = await blobToBase64(blob);
+      if (this.aborted) return '';
       const headers = { 'Content-Type': 'application/json', ...(await authHeader()) };
+      if (this.aborted) return '';
       const res = await fetch('/api/assistant/transcribe', {
         method: 'POST',
         headers,
@@ -633,17 +738,21 @@ export class VoiceInputSession {
           mimeType: blob.type || this.mimeType,
           lang: this.lang.slice(0, 2),
         }),
+        signal: fetchController.signal,
       });
+      if (this.aborted) return '';
       if (res.ok) {
         const data = await res.json();
-        const text = String(data?.text || '').trim();
-        if (text) return text;
+        const text = autoPunctuateTranscript(data?.text || '');
+        if (text) return this.aborted ? '' : text;
       }
-      return fallbackText || '';
+      return this.aborted ? '' : fallbackText;
     } catch {
-      return fallbackText || '';
+      return this.aborted ? '' : fallbackText;
     } finally {
-      this.setState('idle');
+      clearTimeout(timeoutId);
+      if (this.fetchAbort === fetchController) this.fetchAbort = null;
+      if (this.state !== 'idle') this.setState('idle');
     }
   }
 }

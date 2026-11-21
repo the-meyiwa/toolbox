@@ -84,9 +84,9 @@ export const TOOL_GROUPS = {
     match: /\b(note|notes|jot|write (this|that) down|remember this|memo|to-?dos?|task list|action items|meeting minutes)\b/i,
   },
   mind: {
-    label: 'Mind: personal knowledge, durable memory and relationships',
+    label: 'Mind: personal knowledge, durable memory, relationships, and importing context from other AI chatbots',
     tools: ['mind'],
-    match: /\b(mind|mindspace|mind palace|rooms? of (my|the) mind|my interests|my memories|remember|recall|forget|what (do|does) (you|toolbox) know about me|connect (these|my) ideas|my preferences|favou?rites?|i (?:really )?(?:love|prefer|adore))\b/i,
+    match: /\b(mind|mindspace|mind palace|rooms? of (my|the) mind|my interests|my memories|remember|recall|forget|what (do|does) (you|toolbox) know about me|connect (these|my) ideas|my preferences|favou?rites?|i (?:really )?(?:love|prefer|adore)|import(?:ed|ing)? (?:my |the )?(?:context|memories|profile|history|chat|instructions)|from (?:another|other) (?:ai|chatbot|assistant)s?|(?:chatgpt|claude|gemini|copilot|perplexity|deepseek) (?:memories|context|export|instructions|profile))\b/i,
   },
   calendar: {
     label: 'Calendar: add, list and cancel events and reminders',

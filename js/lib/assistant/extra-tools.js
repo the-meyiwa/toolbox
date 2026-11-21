@@ -1253,13 +1253,36 @@ async function caseDigestTool(args) {
 EXTRA_TOOL_DECLARATIONS.push(...DOMAIN_TOOL_DECLARATIONS, ...LAB3D_TOOL_DECLARATIONS);
 EXTRA_TOOL_DECLARATIONS.push({
   name: 'mind',
-  description: 'Use the user-controlled Mind knowledge graph for durable personal context. BEFORE remembering anything about the person (a preference, favourite, person, place, belonging, plan…) call action "inspect" to see their rooms and kinds, then "remember" with a specific `type` (Song, Music artist, Dish, Pet, Book… any kind; invent one if none fits) and, when it is a favourite, favorite:true. Remember files it into the room that already suits it, or creates the right room, and reports where it went; tell the person that in a few words. Recall only relevant memories. Remember concise durable facts, entities or preferences rather than raw conversation; label learned vs explicit memory. Never store secrets. Relationships inferred by AI should be suggested for user review, never silently asserted. Working context is not durable memory.',
+  description: 'Use the user-controlled Mind knowledge graph for durable personal context. BEFORE remembering anything about the person (a preference, favourite, person, place, belonging, plan…) call action "inspect" to see their rooms and kinds, then "remember" with a specific `type` (Song, Music artist, Dish, Pet, Book… any kind; invent one if none fits) and, when it is a favourite, favorite:true. Remember files it into the room that already suits it, or creates the right room, and reports where it went; tell the person that in a few words. When the person wants to import context, memories, custom instructions, or conversation summaries from another AI chatbot (ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek…), use action "import_context": pass their raw dump in `content` (and/or pre-reasoned structured `items` with `name`, `kind`, `room`, `desk`, `importance`, `confidence`, `memoryType`, `favorite`, `content`, `properties`, `relations`) plus `sourceRef` (e.g. "ChatGPT"). It reasons through the context and organizes everything into Mind by specific kind, calibrated importance, room, desk groupings, properties, and relationships rather than throwing raw lines in. If they ask how to export their context from another chatbot first, call action "export_prompt". Never store secrets.',
   parameters: { type: 'object', properties: {
-    action: { type: 'string', enum: ['inspect', 'list', 'search', 'recall', 'source', 'remember', 'update', 'relate', 'suggest_relation', 'forget', 'supersede', 'create_room', 'create_desk', 'create_file', 'connect_files'] },
-    query: { type: 'string' }, name: { type: 'string', description: 'A meaningful title or entity name, not the whole conversation.' }, parentId: { type: 'string' }, content: { type: 'string', description: 'Preserve the substance the user asked to save: useful context, decisions, details, and next steps. For saving a document or answer, retain its requested content and formatting; do not substitute a vague one-line summary. Search first and update an existing matching item rather than making duplicates.' }, fileId: { type: 'string' }, otherFileId: { type: 'string' },
+    action: { type: 'string', enum: ['inspect', 'list', 'search', 'recall', 'source', 'remember', 'update', 'import_context', 'export_prompt', 'relate', 'suggest_relation', 'forget', 'supersede', 'create_room', 'create_desk', 'create_file', 'connect_files'] },
+    query: { type: 'string' }, name: { type: 'string', description: 'A meaningful title or entity name, not the whole conversation.' }, parentId: { type: 'string' }, content: { type: 'string', description: 'Preserve the substance the user asked to save: useful context, decisions, details, and next steps. For import_context, pass the raw pasted text, Markdown, or JSON from the other AI chatbot.' }, fileId: { type: 'string' }, otherFileId: { type: 'string' },
     entityId: { type: 'string' }, otherEntityId: { type: 'string' }, type: { type: 'string' }, relation: { type: 'string' },
     memoryType: { type: 'string', enum: ['explicit', 'learned', 'episodic'] }, confidence: { type: 'number' }, importance: { type: 'number' },
-    sourceRef: { type: 'string' }, sourceId: { type: 'string' }, reason: { type: 'string' }, properties: { type: 'object', description: 'Known dates sync automatically to Calendar. Use date: YYYY-MM-DD for an event, birthday: YYYY-MM-DD for an annual birthday. Resolve relative dates using the current date; ask for the actual date when the person only says soon. Do not also create a duplicate calendar event.' }, favorite: { type: 'boolean', description: 'A favourite or top pick.' }, room: { type: 'string', description: 'Only when the person names a room; otherwise filed automatically.' },
+    sourceRef: { type: 'string', description: 'Source reference or AI chatbot name (e.g. "ChatGPT", "Claude", "Gemini").' }, sourceId: { type: 'string' }, reason: { type: 'string' }, properties: { type: 'object', description: 'Known dates sync automatically to Calendar. Use date: YYYY-MM-DD for an event, birthday: YYYY-MM-DD for an annual birthday. Resolve relative dates using the current date; ask for the actual date when the person only says soon. Do not also create a duplicate calendar event.' }, favorite: { type: 'boolean', description: 'A favourite or top pick.' }, room: { type: 'string', description: 'Only when the person names a room; otherwise filed automatically.' },
+    items: {
+      type: 'array',
+      description: 'Optional pre-reasoned items for action "import_context". Each item is classified by kind, room, desk, importance (0.35-0.95), confidence (0.5-1.0), memoryType, favorite, content, properties, and relations.',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          kind: { type: 'string' },
+          room: { type: 'string' },
+          desk: { type: 'string' },
+          importance: { type: 'number' },
+          confidence: { type: 'number' },
+          memoryType: { type: 'string', enum: ['explicit', 'learned', 'episodic'] },
+          favorite: { type: 'boolean' },
+          isStyleMemory: { type: 'boolean' },
+          content: { type: 'string' },
+          properties: { type: 'object' },
+          relations: { type: 'array', items: { type: 'object', properties: { target: { type: 'string' }, targetKind: { type: 'string' }, type: { type: 'string' } } } },
+          replaces: { type: 'string' },
+        },
+        required: ['name'],
+      },
+    },
   }, required: ['action'] },
 });
 export const EXTRA_TOOL_NAMES = new Set(EXTRA_TOOL_DECLARATIONS.map(d => d.name));
@@ -1269,23 +1292,48 @@ export async function executeExtraTool(name, args = {}, ctx = {}) {
   if (STUDY_TOOL_NAMES.has(name)) return executeStudyTool(name, args);
   switch (name) {
     case 'toolbox_help': return toolboxHelp(args.topic || '');
-    case 'mind': return withMindWrite(() => {
-      const { action, query, parentId, content, fileId, otherFileId } = args;
-      if (action === 'inspect') return { status: 'success', ...inspectMind(), kindIdeas: query ? suggestKinds(query, { limit: 8 }).map(k => ({ kind: k.name, room: k.room, properties: k.properties.slice(0, 5) })) : undefined };
-      if (action === 'list') { const c = compiledMind(); return { status: 'success', snapshot: c.global, rooms: Object.values(c.rooms).map(r => ({ id: r.id, summary: r.summary, count: r.entityIds.length })), openHash: '#mind' }; }
-      if (action === 'search' || action === 'recall') return { status: 'success', entities: recallMind(query, 8), openHash: '#mind' };
-      if (action === 'source') return { status: 'success', source: readMind().sources.find(s => s.id === args.sourceId) || null, openHash: '#mind' };
-      if (action === 'relate' || action === 'suggest_relation') {
-        const from = args.entityId || fileId, to = args.otherEntityId || otherFileId;
-        const edge = addMindSuggestion(from, to, args.relation || 'related', args.reason || 'Suggested by Assistant');
-        return { status: 'success', relationship: edge, reviewRequired: true, openHash: '#mind' };
+    case 'mind': {
+      if (args.action === 'export_prompt') {
+        const { externalMindExportPrompt } = await import('../mind-import.js');
+        const target = args.sourceRef || args.name || args.query || 'another AI chatbot';
+        return {
+          status: 'success',
+          prompt: externalMindExportPrompt(target),
+          message: `Generated a portable prompt the user can copy into ${target} to export their memories and context for Mind.`,
+        };
       }
-      if (action === 'supersede') return { status: 'success', memory: supersedeMindEntity(args.entityId, args.otherEntityId || null), openHash: '#mind' };
-      if (action === 'connect_files') { const suggestion = addMindSuggestion(fileId, otherFileId, 'related', 'Suggested by Assistant'); return { status: 'success', suggestion, reviewRequired: true, openHash: '#mind' }; }
-      const kind = ({ create_room: 'room', create_desk: 'desk', create_file: 'file' })[action];
-      if (kind) return { status: 'success', item: addMindItem(kind, args.name, parentId, content), openHash: '#mind' };
-      throw new Error('Unknown Mind action.');
-    });
+      if (args.action === 'import_context') {
+        const { importExternalContextToMind } = await import('../mind-import.js');
+        let turnFn = null;
+        try { turnFn = (await import('../model-gateway.js')).gatewayTurn; } catch {}
+        let rawText = String(args.content || args.query || '').trim();
+        if (!rawText && ctx?.currentFile?.text) rawText = String(ctx.currentFile.text).trim();
+        return importExternalContextToMind(rawText, {
+          source: args.sourceRef || args.name || 'External AI',
+          items: Array.isArray(args.items) && args.items.length ? args.items : null,
+          turn: turnFn,
+          turnId: ctx?.turnId || '',
+          signal: ctx?.signal,
+        });
+      }
+      return withMindWrite(() => {
+        const { action, query, parentId, content, fileId, otherFileId } = args;
+        if (action === 'inspect') return { status: 'success', ...inspectMind(), kindIdeas: query ? suggestKinds(query, { limit: 8 }).map(k => ({ kind: k.name, room: k.room, properties: k.properties.slice(0, 5) })) : undefined };
+        if (action === 'list') { const c = compiledMind(); return { status: 'success', snapshot: c.global, rooms: Object.values(c.rooms).map(r => ({ id: r.id, summary: r.summary, count: r.entityIds.length })), openHash: '#mind' }; }
+        if (action === 'search' || action === 'recall') return { status: 'success', entities: recallMind(query, 8), openHash: '#mind' };
+        if (action === 'source') return { status: 'success', source: readMind().sources.find(s => s.id === args.sourceId) || null, openHash: '#mind' };
+        if (action === 'relate' || action === 'suggest_relation') {
+          const from = args.entityId || fileId, to = args.otherEntityId || otherFileId;
+          const edge = addMindSuggestion(from, to, args.relation || 'related', args.reason || 'Suggested by Assistant');
+          return { status: 'success', relationship: edge, reviewRequired: true, openHash: '#mind' };
+        }
+        if (action === 'supersede') return { status: 'success', memory: supersedeMindEntity(args.entityId, args.otherEntityId || null), openHash: '#mind' };
+        if (action === 'connect_files') { const suggestion = addMindSuggestion(fileId, otherFileId, 'related', 'Suggested by Assistant'); return { status: 'success', suggestion, reviewRequired: true, openHash: '#mind' }; }
+        const kind = ({ create_room: 'room', create_desk: 'desk', create_file: 'file' })[action];
+        if (kind) return { status: 'success', item: addMindItem(kind, args.name, parentId, content), openHash: '#mind' };
+        throw new Error('Unknown Mind action.');
+      });
+    }
     case 'analyze_legal_document': return analyzeLegalDocument(args);
     case 'parse_citations': return parseCitationsTool(args);
     case 'case_digest': return caseDigestTool(args);

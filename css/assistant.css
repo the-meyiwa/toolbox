@@ -213,8 +213,8 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-act:hover { color: var(--text); background: var(--tint); }
 .ast-act.is-done { color: var(--success); }
 .ast-act.is-speaking { color: var(--ink); background: var(--surface-2); }
-.ast-mic.is-listening { color: var(--text-inverse); background: var(--ink); box-shadow: 0 0 0 calc(2px + var(--mic-level, 0) * 6px) color-mix(in srgb, var(--ink) 22%, transparent); transition: box-shadow 80ms linear, background-color 150ms ease; }
-.ast-mic.is-transcribing { opacity: 0.65; pointer-events: none; }
+.ast-mic.is-listening { color: var(--text-inverse); background: var(--ink); box-shadow: none; transition: background-color 150ms ease, color 150ms ease; }
+.ast-mic.is-transcribing { opacity: 0.65; }
 
 .ast-user.is-editing { width: 100%; max-width: 100%; }
 .ast-edit { width: 100%; padding: 10px var(--space-3) var(--space-2) var(--space-4); border: 1px solid var(--line-control); border-radius: var(--radius-control-lg); background: var(--surface); box-shadow: var(--shadow-2); }

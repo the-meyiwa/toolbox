@@ -243,6 +243,15 @@ const TOOL_META = {
 const humanize = (name) => String(name || 'tool').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
 
 function toolMeta(name, args = {}, done = false) {
+  if (name === 'mind') {
+    const act = args?.action || '';
+    if (act === 'import_context') return { icon: 'spark', label: done ? 'Reasoned & organized context into Mind' : 'Reasoning through context & organizing into Mind' };
+    if (act === 'export_prompt') return { icon: 'spark', label: done ? 'Prepared chatbot export prompt' : 'Preparing chatbot export prompt' };
+    if (act === 'inspect' || act === 'list') return { icon: 'spark', label: done ? 'Inspected Mind structure' : 'Inspecting Mind structure' };
+    if (act === 'remember' || act === 'update') return { icon: 'spark', label: done ? 'Filed in Mind' : 'Filing in Mind' };
+    if (act === 'recall' || act === 'search') return { icon: 'search', label: done ? 'Searched Mind' : 'Searching Mind' };
+    return { icon: 'spark', label: done ? 'Updated Mind' : 'Updating Mind' };
+  }
   const m = TOOL_META[name];
   let label;
   if (m) label = done ? m[2] : m[1];
@@ -255,6 +264,10 @@ function toolMeta(name, args = {}, done = false) {
 
 function toolDetail(name, a = {}) {
   if (!a || typeof a !== 'object') return '';
+  if (name === 'mind') {
+    if (a.action === 'import_context') return a.sourceRef || (Array.isArray(a.items) && a.items.length ? `${a.items.length} items` : 'External AI');
+    return [a.type, a.name || a.query, a.room ? `→ ${a.room}` : ''].filter(Boolean).join(' · ');
+  }
   if (name === 'device_compare' && a.a && a.b) return `${a.a} vs ${a.b}`;
   if (name === 'update_plan') return a.title || '';
   if (/^chess_/.test(name)) {
@@ -1754,6 +1767,11 @@ function mountAssistant(container, state) {
     messages.push(msg);
     const sentEl = userView(msg);
     thread.appendChild(sentEl);
+    if (voiceSession) {
+      voiceSession.cancel();
+      voiceSession = null;
+      preVoiceDraft = '';
+    }
     input.value = '';
     attachmentRevision++; attachmentController.abort(); attachmentController=new AbortController();
     attachments = [];
@@ -1973,32 +1991,43 @@ function mountAssistant(container, state) {
   let preVoiceDraft = '';
   async function toggleVoiceInput() {
     if (!getCurrentUser()) { openAccountModal(); return; }
+    const applyVoiceText = (text) => {
+      if (dead || !text || (running && running.conv === conv)) return;
+      input.value = preVoiceDraft ? `${preVoiceDraft.trimEnd()} ${text}` : text;
+      grow();
+      updateComposerState();
+      input.focus();
+    };
     if (voiceSession && voiceSession.state === 'listening') {
       const text = await voiceSession.stop();
-      if (text) {
-        input.value = preVoiceDraft ? `${preVoiceDraft.trimEnd()} ${text}` : text;
-        grow();
-        updateComposerState();
-        input.focus();
-      }
+      applyVoiceText(text);
       return;
     }
-    if (voiceSession && voiceSession.state === 'transcribing') return;
+    if (voiceSession && voiceSession.state === 'transcribing') {
+      voiceSession.cancel();
+      voiceSession = null;
+      return;
+    }
     preVoiceDraft = input.value;
     voiceSession = new VoiceInputSession({
       onInterim: (interim) => {
-        if (dead) return;
+        if (dead || (running && running.conv === conv)) return;
         input.value = preVoiceDraft ? `${preVoiceDraft.trimEnd()} ${interim}` : interim;
         grow();
         updateComposerState();
       },
+      onComplete: (text) => applyVoiceText(text),
       onLevel: (level) => {
-        if (micBtn) micBtn.style.setProperty('--mic-level', level.toFixed(3));
+        if (form) form.style.setProperty('--mic-level', level.toFixed(3));
       },
       onStateChange: (st) => {
-        if (!micBtn) return;
         const active = st === 'listening';
         const busy = st === 'transcribing';
+        if (form) {
+          form.classList.toggle('is-voice-active', active);
+          if (!active) form.style.removeProperty('--mic-level');
+        }
+        if (!micBtn) return;
         micBtn.classList.toggle('is-listening', active);
         micBtn.classList.toggle('is-transcribing', busy);
         micBtn.setAttribute('aria-pressed', String(active));
@@ -2010,7 +2039,8 @@ function mountAssistant(container, state) {
     try {
       await voiceSession.start();
     } catch (err) {
-      voiceSession.cancel();
+      voiceSession?.cancel();
+      voiceSession = null;
       showToast(err?.message || 'Microphone access was denied.', 'error');
     }
   }

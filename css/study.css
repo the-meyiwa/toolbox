@@ -600,13 +600,13 @@ body.in-tool.tool-fit-screen[data-tool-id="study"] #tool-viewport { padding-bott
 .st-attach-menu small, .st-file-picker-row small { font-size: 12px; color: var(--text-2); }
 .st-file-picker-row > span { min-width: 0; overflow-wrap: anywhere; }
 .st-file-picker-row > svg { flex: none; }
-.st-lesson-msg-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.st-lesson-msg-actions .st-lesson-reply { position: static; inset: auto; opacity: 1; pointer-events: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; min-width: 36px; height: 36px; min-height: 36px; aspect-ratio: auto; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text-2); font-size: 12.5px; font-weight: 500; transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease; }
-.st-lesson-msg-actions .st-lesson-reply svg { width: 16px; height: 16px; }
-.st-lesson-msg-actions .st-lesson-reply:hover { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
-.st-lesson-speak.is-speaking { background: var(--ink) !important; color: var(--text-inverse) !important; border-color: var(--ink) !important; }
-[data-learning="voice-input"].is-listening { background: var(--ink); color: var(--text-inverse); border-color: var(--ink); box-shadow: 0 0 0 calc(2px + var(--mic-level, 0) * 6px) color-mix(in srgb, var(--ink) 22%, transparent); transition: box-shadow 80ms linear; }
-[data-learning="voice-input"].is-transcribing { opacity: .6; pointer-events: none; }
+.st-lesson-foot { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.st-lesson-speak { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; min-width: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+.st-lesson-speak svg { width: 15px; height: 15px; flex: none; pointer-events: none; }
+.st-lesson-speak:hover { background: var(--surface-2); color: var(--text); }
+.st-lesson-speak.is-speaking { background: var(--surface-2); color: var(--ink); }
+[data-learning="voice-input"].is-listening { background: var(--ink); color: var(--text-inverse); border-color: var(--ink); box-shadow: none; }
+[data-learning="voice-input"].is-transcribing { opacity: .6; }
 .st-lesson-reply-preview { margin-inline: 2px; }
 .st-lesson-files { display: flex; gap: 6px; padding: 0 0 8px; overflow-x: auto; }
 .st-lesson-file { display: inline-flex; align-items: center; flex: none; gap: 4px; max-width: 240px; padding-inline-start: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-size: 13px; }

@@ -30,7 +30,50 @@
   outline: none;
   box-shadow: none;
 }
+
+/* Color Rave glow around the prompt textbox while speaking into STT */
+@keyframes tb-voice-rave {
+  0% {
+    box-shadow:
+      calc(-8px - var(--mic-level, 0.25) * 10px) calc(-2px - var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(59 130 246 / calc(0.32 + var(--mic-level, 0.25) * 0.45)),
+      calc(8px + var(--mic-level, 0.25) * 10px) calc(2px + var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(236 72 153 / calc(0.30 + var(--mic-level, 0.25) * 0.45)),
+      0 calc(6px + var(--mic-level, 0.25) * 8px) calc(20px + var(--mic-level, 0.25) * 18px) rgb(16 185 129 / calc(0.26 + var(--mic-level, 0.25) * 0.42));
+  }
+  25% {
+    box-shadow:
+      calc(-8px - var(--mic-level, 0.25) * 10px) calc(4px + var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(168 85 247 / calc(0.34 + var(--mic-level, 0.25) * 0.45)),
+      calc(8px + var(--mic-level, 0.25) * 10px) calc(-4px - var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(6 182 212 / calc(0.32 + var(--mic-level, 0.25) * 0.45)),
+      0 calc(-6px - var(--mic-level, 0.25) * 8px) calc(20px + var(--mic-level, 0.25) * 18px) rgb(245 158 11 / calc(0.26 + var(--mic-level, 0.25) * 0.42));
+  }
+  50% {
+    box-shadow:
+      calc(8px + var(--mic-level, 0.25) * 10px) calc(-2px - var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(236 72 153 / calc(0.34 + var(--mic-level, 0.25) * 0.45)),
+      calc(-8px - var(--mic-level, 0.25) * 10px) calc(2px + var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(16 185 129 / calc(0.32 + var(--mic-level, 0.25) * 0.45)),
+      0 calc(6px + var(--mic-level, 0.25) * 8px) calc(20px + var(--mic-level, 0.25) * 18px) rgb(99 102 241 / calc(0.28 + var(--mic-level, 0.25) * 0.42));
+  }
+  75% {
+    box-shadow:
+      calc(6px + var(--mic-level, 0.25) * 10px) calc(4px + var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(245 158 11 / calc(0.30 + var(--mic-level, 0.25) * 0.45)),
+      calc(-6px - var(--mic-level, 0.25) * 10px) calc(-4px - var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(59 130 246 / calc(0.34 + var(--mic-level, 0.25) * 0.45)),
+      0 calc(-5px - var(--mic-level, 0.25) * 8px) calc(20px + var(--mic-level, 0.25) * 18px) rgb(236 72 153 / calc(0.28 + var(--mic-level, 0.25) * 0.42));
+  }
+  100% {
+    box-shadow:
+      calc(-8px - var(--mic-level, 0.25) * 10px) calc(-2px - var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(59 130 246 / calc(0.32 + var(--mic-level, 0.25) * 0.45)),
+      calc(8px + var(--mic-level, 0.25) * 10px) calc(2px + var(--mic-level, 0.25) * 6px) calc(22px + var(--mic-level, 0.25) * 20px) rgb(236 72 153 / calc(0.30 + var(--mic-level, 0.25) * 0.45)),
+      0 calc(6px + var(--mic-level, 0.25) * 8px) calc(20px + var(--mic-level, 0.25) * 18px) rgb(16 185 129 / calc(0.26 + var(--mic-level, 0.25) * 0.42));
+  }
+}
+
+:is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface):is(.is-voice-active, :has(.is-listening))::after {
+  opacity: 1;
+  inset: -2px;
+  animation: tb-voice-rave 2.4s linear infinite;
+  transition: opacity 250ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface),
-  :is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface)::after { transition: none; }
+  :is(.ast-composer, .st-lesson-input-row, .st-comp-row, .tb-prompt-surface)::after { transition: none; animation: none; }
 }
+

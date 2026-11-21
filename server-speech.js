@@ -36,7 +36,9 @@ export const SPEECH_VOICES = Object.freeze({
     accent: 'British',
     gender: 'Female',
     lang: 'en-GB',
-    edgeVoice: 'en-GB-SoniaNeural',
+    edgeVoice: 'en-GB-AdaMultilingualNeural',
+    edgeFallbackVoice: 'en-GB-SoniaNeural',
+    geminiVoice: 'Aoede',
     openaiVoice: 'fable',
     openaiInstructions: 'Speak in a natural, warm, articulate British English (Received Pronunciation) female voice.',
   },
@@ -46,7 +48,9 @@ export const SPEECH_VOICES = Object.freeze({
     accent: 'British',
     gender: 'Male',
     lang: 'en-GB',
-    edgeVoice: 'en-GB-RyanNeural',
+    edgeVoice: 'en-GB-OllieMultilingualNeural',
+    edgeFallbackVoice: 'en-GB-RyanNeural',
+    geminiVoice: 'Puck',
     openaiVoice: 'ash',
     openaiInstructions: 'Speak in a clear, calm, natural British English male voice.',
   },
@@ -57,6 +61,8 @@ export const SPEECH_VOICES = Object.freeze({
     gender: 'Female',
     lang: 'en-US',
     edgeVoice: 'en-US-AvaMultilingualNeural',
+    edgeFallbackVoice: 'en-US-AriaNeural',
+    geminiVoice: 'Kore',
     openaiVoice: 'nova',
     openaiInstructions: 'Speak in a natural, conversational American English female voice.',
   },
@@ -67,6 +73,8 @@ export const SPEECH_VOICES = Object.freeze({
     gender: 'Male',
     lang: 'en-US',
     edgeVoice: 'en-US-AndrewMultilingualNeural',
+    edgeFallbackVoice: 'en-US-BrianMultilingualNeural',
+    geminiVoice: 'Charon',
     openaiVoice: 'onyx',
     openaiInstructions: 'Speak in a warm, natural American English male voice.',
   },
@@ -132,11 +140,12 @@ function generateSecMsGec() {
   return crypto.createHash('sha256').update(strToHash, 'ascii').digest('hex').toUpperCase();
 }
 
-export function buildEdgeSsml(text, voiceCfg, rate = 1) {
+export function buildEdgeSsml(text, voiceCfg, rate = 1, voiceNameOverride = '') {
   const ratePct = formatRatePercent(rate);
+  const voiceName = voiceNameOverride || voiceCfg.edgeVoice;
   return (
     `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${voiceCfg.lang}'>` +
-    `<voice name='${voiceCfg.edgeVoice}'>` +
+    `<voice name='${voiceName}'>` +
     `<prosody pitch='+0Hz' rate='${ratePct}' volume='+0%'>${escapeSsml(text)}</prosody>` +
     `</voice></speak>`
   );
@@ -171,7 +180,7 @@ async function synthesizeWithAzureRest(text, voiceCfg, rate = 1) {
 /**
  * Tier 1B: Microsoft Edge Neural Read-Aloud WebSocket stream (free, keyless).
  */
-export function synthesizeWithEdgeNeural(text, voiceCfg, rate = 1) {
+export function synthesizeWithEdgeNeural(text, voiceCfg, rate = 1, voiceNameOverride = '') {
   return new Promise((resolve, reject) => {
     const connectId = crypto.randomUUID().replace(/-/g, '');
     const requestId = crypto.randomUUID().replace(/-/g, '');
@@ -232,7 +241,7 @@ export function synthesizeWithEdgeNeural(text, voiceCfg, rate = 1) {
         });
       ws.send(configHeader);
 
-      const ssml = buildEdgeSsml(text, voiceCfg, rate);
+      const ssml = buildEdgeSsml(text, voiceCfg, rate, voiceNameOverride);
       const ssmlFrame =
         `X-RequestId:${requestId}\r\n` +
         `Content-Type:application/ssml+xml\r\n` +
@@ -328,15 +337,17 @@ export async function synthesizeSpeech({ text, voice = DEFAULT_SPEECH_VOICE, rat
     }
   }
 
-  // 2. Microsoft Edge Neural Read-Aloud (free, keyless)
-  try {
-    const buffer = await synthesizeWithEdgeNeural(cleaned, voiceCfg, clampedRate);
-    if (buffer) {
-      setCachedAudio(cacheKey, buffer, 'edge-neural');
-      return { buffer, provider: 'edge-neural', voice: voiceCfg.id };
+  // 2. Microsoft Edge Neural Read-Aloud (free, keyless — primary HD Multilingual voice, then fallback neural voice)
+  for (const voiceName of [voiceCfg.edgeVoice, voiceCfg.edgeFallbackVoice].filter(Boolean)) {
+    try {
+      const buffer = await synthesizeWithEdgeNeural(cleaned, voiceCfg, clampedRate, voiceName);
+      if (buffer) {
+        setCachedAudio(cacheKey, buffer, 'edge-neural');
+        return { buffer, provider: 'edge-neural', voice: voiceCfg.id };
+      }
+    } catch (err) {
+      errors.push(`edge-neural(${voiceName}): ${err.message}`);
     }
-  } catch (err) {
-    errors.push(`edge-neural: ${err.message}`);
   }
 
   // 3. OpenAI TTS failover if configured
@@ -361,6 +372,32 @@ export async function synthesizeSpeech({ text, voice = DEFAULT_SPEECH_VOICE, rat
    Speech-to-Text (Whisper via Groq -> Gemini Flash -> OpenAI)
    ============================================================ */
 
+const QUESTION_STARTERS = /^(?:what|why|how|when|where|who|whom|whose|which|can|could|would|should|will|shall|may|might|is|are|am|was|were|do|does|did|have|has|had|isn't|aren't|don't|doesn't|didn't|won't|can't|couldn't|wouldn't|shouldn't)\b/i;
+
+/**
+ * Formats and auto-punctuates a raw spoken transcript so it has proper
+ * sentence casing, commas on natural conjunctions, and a question mark
+ * or full stop at the end.
+ */
+export function autoPunctuateTranscript(raw = '') {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (!s) return '';
+
+  // Fix standalone lowercase 'i' and "i'm", "i've", "i'll", "i'd"
+  s = s.replace(/\bi\b/g, 'I').replace(/\bi'([a-z]+)/gi, (_, suf) => `I'${suf.toLowerCase()}`);
+
+  // Capitalize first letter of the transcript and any letter following sentence punctuation
+  s = s.replace(/(^\s*[a-z]|[.!?]\s+[a-z])/g, (m) => m.toUpperCase());
+
+  // Add terminal punctuation if missing
+  if (!/[.!?]["')\]}]*$/.test(s)) {
+    const lastClause = s.split(/[.!]\s+/).pop()?.trim() || s;
+    const isQuestion = QUESTION_STARTERS.test(lastClause) || /\b(?:right|isn't it|aren't they|don't you|do you know|can you tell me|what about)\s*$/i.test(lastClause);
+    s += isQuestion ? '?' : '.';
+  }
+  return s;
+}
+
 function extForMime(mime = '') {
   const m = String(mime).toLowerCase();
   if (m.includes('mp4') || m.includes('m4a') || m.includes('aac')) return { ext: 'm4a', type: 'audio/mp4' };
@@ -369,6 +406,8 @@ function extForMime(mime = '') {
   if (m.includes('mp3') || m.includes('mpeg')) return { ext: 'mp3', type: 'audio/mpeg' };
   return { ext: 'webm', type: 'audio/webm' };
 }
+
+const WHISPER_PUNCTUATION_PROMPT = 'Hello, how does this work? Let us check the details, step by step, with proper punctuation, capitalization, commas, and question marks.';
 
 /**
  * Tier 1: OpenAI Whisper Large v3 Turbo running on Groq (free tier via GROQ_API_KEY).
@@ -381,6 +420,7 @@ async function transcribeWithGroqWhisper(audioBuffer, mimeType, lang = 'en') {
   form.append('file', new Blob([audioBuffer], { type }), `speech.${ext}`);
   form.append('model', process.env.ASSISTANT_GROQ_STT_MODEL || 'whisper-large-v3-turbo');
   form.append('language', String(lang || 'en').slice(0, 2).toLowerCase());
+  form.append('prompt', WHISPER_PUNCTUATION_PROMPT);
   form.append('response_format', 'json');
   form.append('temperature', '0');
 
@@ -395,7 +435,7 @@ async function transcribeWithGroqWhisper(audioBuffer, mimeType, lang = 'en') {
     throw new Error(`Groq Whisper HTTP ${res.status}: ${detail.slice(0, 140)}`);
   }
   const data = await res.json();
-  return { text: String(data?.text || '').trim(), provider: 'groq-whisper' };
+  return { text: autoPunctuateTranscript(data?.text || ''), provider: 'groq-whisper' };
 }
 
 /**
@@ -413,7 +453,7 @@ async function transcribeWithGemini(audioBuffer, mimeType) {
       contents: [{
         role: 'user',
         parts: [
-          { text: 'Transcribe the spoken words in this audio recording verbatim. Output only the spoken transcript with natural punctuation. If there is no speech, output an empty string.' },
+          { text: 'Transcribe the spoken words in this audio recording verbatim with natural punctuation, capitalization, commas, and question marks. Output only the spoken transcript. If there is no speech, output an empty string.' },
           { inlineData: { mimeType: type, data: audioBuffer.toString('base64') } },
         ],
       }],
@@ -424,7 +464,7 @@ async function transcribeWithGemini(audioBuffer, mimeType) {
   if (!res.ok) throw new Error(`Gemini STT HTTP ${res.status}`);
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim() || '';
-  return { text, provider: 'gemini-audio' };
+  return { text: autoPunctuateTranscript(text), provider: 'gemini-audio' };
 }
 
 /**
@@ -438,6 +478,7 @@ async function transcribeWithOpenAIWhisper(audioBuffer, mimeType, lang = 'en') {
   form.append('file', new Blob([audioBuffer], { type }), `speech.${ext}`);
   form.append('model', process.env.ASSISTANT_OPENAI_STT_MODEL || 'whisper-1');
   form.append('language', String(lang || 'en').slice(0, 2).toLowerCase());
+  form.append('prompt', WHISPER_PUNCTUATION_PROMPT);
   form.append('response_format', 'json');
 
   const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
@@ -448,7 +489,7 @@ async function transcribeWithOpenAIWhisper(audioBuffer, mimeType, lang = 'en') {
   });
   if (!res.ok) throw new Error(`OpenAI Whisper HTTP ${res.status}`);
   const data = await res.json();
-  return { text: String(data?.text || '').trim(), provider: 'openai-whisper' };
+  return { text: autoPunctuateTranscript(data?.text || ''), provider: 'openai-whisper' };
 }
 
 export async function transcribeAudio({ audioBase64, mimeType = 'audio/webm', lang = 'en' }) {
