@@ -1,6 +1,7 @@
 import { openGateway, readTurn, GatewayError } from '../model-gateway.js';
 import { getCurrentUser } from '../supabase.js';
 import { parseLessonReply } from './lesson-chat.js';
+import { TIER_MODES } from './teaching-effort.js';
 
 // Study needs one structured turn, not the general Assistant's tool discovery loop.
 // Only a completed, validated reply is persisted; partial prose is a replaceable preview.
@@ -15,7 +16,9 @@ export function lessonPreview(raw) {
   return (end < 0 ? value : value.slice(0, end + 1)).slice(0, 3500);
 }
 
-export async function requestLesson({ history, instruction, image, messageId, signal, onPreview = () => {}, onStatus = () => {} }, gateway = { openGateway, readTurn }) {
+export async function requestLesson({ history, instruction, image, messageId, signal, tier = 'standard', onPreview = () => {}, onStatus = () => {} }, gateway = { openGateway, readTurn }) {
+  // The tier decides which gateway mode, and therefore which model, answers.
+  const mode = TIER_MODES[tier] || 'study';
   const account = getCurrentUser()?.id;
   const assertActive = () => {
     signal?.throwIfAborted();
@@ -33,7 +36,7 @@ export async function requestLesson({ history, instruction, image, messageId, si
     assertActive();
     let raw = '';
     try {
-      const res = await gateway.openGateway({ mode: 'study', messages, turnId: messageId, idempotencyKey: messageId }, active);
+      const res = await gateway.openGateway({ mode, messages, turnId: messageId, idempotencyKey: messageId }, active);
       const result = await gateway.readTurn(res, { signal: active, onThinking: () => {}, onProvider: () => {}, onText: text => {
         assertActive(); raw += text;
         onStatus('Writing a reply…'); onPreview(lessonPreview(raw));

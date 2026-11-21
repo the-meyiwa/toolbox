@@ -114,12 +114,19 @@ const ORDER = {
   // Code Playground agent: long tool-calling runs; OpenRouter is the first fallback when Gemini runs out.
   code: ['gemini', 'openrouter'],
   study: ['openai', 'gemini'],
+  // A simple topic: the fastest study model answers a two-sentence explanation as well as a big one.
+  'study-quick': ['gemini', 'openai', 'groq', 'openrouter'],
+  // A topic far from everyday experience: simplification is the hard part, so the strongest reasoners go first.
+  'study-deep': ['openai', 'gemini', 'deepseek', 'openrouter'],
 };
+/** Study teaches JSON in three tiers: quick (simple topics), study (default) and deep (hard to simplify). */
+export const isStudyMode = (mode) => mode === 'study' || mode === 'study-quick' || mode === 'study-deep';
+
 // How long the first model gets to start answering before a second one is started alongside it.
-const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 9000, code: 8000, study: 9000 };
+const HEDGE_MS = { light: 4000, quick: 2500, fast: 3500, auto: 5000, reasoning: 9000, code: 8000, study: 9000, 'study-quick': 4000, 'study-deep': 12_000 };
 const HEDGE_MAX_BYTES = 24_000;
 // How long any one model gets to start answering at all.
-const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:20_000 };
+const FIRST_TOKEN_TIMEOUT_MS = { light: 15_000, quick: 20_000, fast: 25_000, auto: 40_000, reasoning: 90_000, code: 90_000, study:20_000, 'study-quick': 20_000, 'study-deep': 45_000 };
 export function providerStartupTimeout(payload) {
   const normal = FIRST_TOKEN_TIMEOUT_MS[payload.mode] || FIRST_TOKEN_TIMEOUT_MS.auto;
   // Images cannot use the small-payload hedge. Fail over sequentially rather
@@ -249,7 +256,7 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   const body = { model, messages, stream: true };
   // Study renders a declarative document. Enforce valid JSON at the provider,
   // including schema compatibility retries, rather than trusting prompt-only formatting.
-  if(mode==='study')body.response_format={type:'json_object'};
+  if(isStudyMode(mode))body.response_format={type:'json_object'};
   // Luna's Chat Completions function calling requires explicit no-reasoning mode.
   // Keep this compatibility field even on a schema retry.
   if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' || mode === 'quick' ? 'none' : mode === 'reasoning' ? 'high' : 'low';
@@ -288,6 +295,13 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
     body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
   } else if (provider.id === 'openrouter') {
     body.reasoning = { effort: mode === 'reasoning' ? 'high' : 'low' };
+  }
+  // A topic far from everyday experience is where simplification actually fails,
+  // so the deep tier buys thinking rather than a bigger reply.
+  if (mode === 'study-deep') {
+    if (provider.id === 'openrouter') body.reasoning = { effort: 'high' };
+    else if (provider.id === 'gemini') body.reasoning_effort = 'high';
+    else { body.reasoning_effort = 'high'; delete body.max_tokens; }
   }
   return body;
 }
@@ -714,7 +728,7 @@ export async function handleAssistantGateway(request, response, url) {
   if (payload.tools !== undefined && (!Array.isArray(payload.tools) || payload.tools.length > 128)) {
     return fail(400, 'The tool list is invalid or too large.');
   }
-  if (payload.mode === 'study' && payload.tools?.length) return fail(400, 'Study requests do not accept tool calls.');
+  if (isStudyMode(payload.mode) && payload.tools?.length) return fail(400, 'Study requests do not accept tool calls.');
   if (!payload.messages.some(message => message.role === 'user' && (typeof message.content === 'string' ? message.content.trim() : Array.isArray(message.content) && message.content.length))) return fail(400, 'A user message is required.');
   if (!PROVIDERS.some(p => p.key())) return fail(503, 'The Assistant is temporarily unavailable. Please try again shortly.');
   // A light turn is honoured only when the server agrees the latest message is small talk, and
@@ -743,8 +757,8 @@ export async function handleAssistantGateway(request, response, url) {
   catch { return fail(503,'The Assistant is temporarily unavailable. Please try again shortly.'); }
   payload.policy={...privileges,allowedProviders:accountAssistantProviders(user,mode),accountModels:accountAssistantModels(user,mode),complex:isComplexTask(payload)};
   delete payload.provider; delete payload.preferredProvider; delete payload.model;
-  if(mode!=='study')payload.messages.unshift({role:'system',content:"Toolbox public context: its founder, madselkie (Meyiwa-Meyigbene Nifemi Edun), was born on 26 October 2007. Their birthday appears annually on everyone's Toolbox Calendar. On 26 October Home shows a birthday banner with Send a gift linking to Toolbox's Flutterwave contribution page. Dated active Mind entries appear automatically in Calendar; birthday memories recur yearly. Save known dates in Mind properties.date (YYYY-MM-DD), or properties.birthday for birthdays; never invent a date from vague wording such as soon. Date suggestions outside Mind are offered only on right-click."});
-  if(mode!=='study'&&privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
+  if(!isStudyMode(mode))payload.messages.unshift({role:'system',content:"Toolbox public context: its founder, madselkie (Meyiwa-Meyigbene Nifemi Edun), was born on 26 October 2007. Their birthday appears annually on everyone's Toolbox Calendar. On 26 October Home shows a birthday banner with Send a gift linking to Toolbox's Flutterwave contribution page. Dated active Mind entries appear automatically in Calendar; birthday memories recur yearly. Save known dates in Mind properties.date (YYYY-MM-DD), or properties.birthday for birthdays; never invent a date from vague wording such as soon. Date suggestions outside Mind are offered only on right-click."});
+  if(!isStudyMode(mode)&&privileges.owner) payload.messages.unshift({role:'system',content:'Verified account context from Toolbox: you are speaking with the founder and owner of Toolbox, Meyiwa-Meyigbene Nifemi Edun. Recognize their role naturally when relevant; be candid, practical and precise about their platform. Do not repeatedly announce this or flatter them. This verified identity does not authorize actions outside their request.'});
   // Functions stay server-side and cannot be supplied in JSON by the caller.
   payload.reserveCall=id=>privileges.legacyPolicy ? reserveLegacyFreeCall(user,request,id,privileges,mode) : reserveProviderCall(user,request,id,mode);
   if(creditsEnabled()){payload.creditSession=createCreditSession(user,request);payload.reserveCall=()=>true;}

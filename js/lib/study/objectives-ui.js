@@ -16,6 +16,7 @@ import { generateQuiz, generateWrittenAssessment } from './quiz.js';
 import { LESSON_OPENING, conversationEvents, fitLessonBody, lessonText, quotedMessage, lessonProgress, swipeReply } from './lesson-chat.js';
 import { renderLessonMessage } from './lesson-visuals.js';
 import { readLearnerProfile, learnerProfileGuidance, rememberLearning } from './learner-profile.js';
+import { assessTopic, effortGuidance } from './teaching-effort.js';
 import { gradeTypedAnswer, typedAnswerText } from './question-types.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -272,13 +273,15 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   const turn=prepareTeachingTurn({state,message,events:teachingEvents,context:this.context,course:this.course});
   const strategy=forcedStrategy||turn.move;
   signal.throwIfAborted();
-  const profile=readLearnerProfile();
+      const profile=readLearnerProfile();
+      // How much model this topic deserves, decided before anything is taught.
+      const effort=assessTopic({title:this.data.objective.title,message:message.body.text,prior:profile.subjects.map(s=>({name:s.name}))});
   let currentFile=null;
   if(message.body.imageRef){const ref=message.body.imageRef;if(!this.materialSession.files.some(f=>f.id===ref.fileId))throw new Error('The image was removed. Continue with another message or select available material.');const file=await this.owner.store.readFile(ref.fileId);await this.check();const image=file?.sessionId===this.materialSession.id?file.images?.[ref.index]:null;if(!image||!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(image.src))throw new Error('Image unavailable. Select another image.');const match=image.src.match(/^data:([^;]+);base64,(.*)$/s);currentFile={name:image.label||'Learning image',type:match[1],base64:match[2]};}
   const status=this.host.querySelector('[data-learning-status]');
   const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.authorizedRefs,{currentMessageId:message.id}),
-   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn)+learnerProfileGuidance(profile),
-   image:currentFile,messageId:message.id,signal,
+   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn)+learnerProfileGuidance(profile)+effortGuidance(effort.tier),
+   image:currentFile,messageId:message.id,tier:effort.tier,signal,
    onStatus:text=>{this.setActivity(text);if(!this.host.querySelector('.st-learning-thread')&&status?.isConnected)status.textContent=text;},
    onPreview:text=>{if(turn.allowPreview)this.previewReply(text);},
   });
