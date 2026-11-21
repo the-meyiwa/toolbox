@@ -36,6 +36,7 @@ import { showToast } from '../utils.js';
 import { requireStudyAccess } from '../lib/study/access.js';
 import { CurriculumUI } from '../lib/study/curriculum-ui.js';
 import { ObjectivesUI } from '../lib/study/objectives-ui.js';
+import { speechEngine } from '../lib/speech.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
 const SPRING = 'cubic-bezier(.22, 1, .36, 1)';
@@ -63,6 +64,8 @@ const I = {
   retry: '<path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v5h5"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   note: '<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>',
+  speaker: '<path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/>',
+  speakerStop: '<path d="M11 5 6 9H3v6h3l5 4V5z"/><rect x="15" y="9" width="6" height="6" rx="1.2" fill="currentColor"/>',
 };
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const pct = (x) => (x == null ? '—' : `${Math.round(x * 100)}%`);
@@ -623,6 +626,8 @@ export default {
   questionHtml(qz, q) {
     const a = qz.answers?.[q.id];
     const showWhy = a && (this.prefs.explain !== false);
+    const speakId = `mcq_${q.id}`;
+    const speaking = speechEngine.isSpeaking(speakId);
     return `<article class="st-q${a ? ' is-answered' : ''}" data-q="${esc(q.id)}">
       ${q.topic ? `<span class="st-topic">${esc(q.topic)}</span>` : ''}
       <div class="st-q-text ast-md">${renderMarkdown(q.q).html}</div>
@@ -633,6 +638,7 @@ export default {
         </button></li>`;
       }).join('')}</ol>
       <div class="st-why"${showWhy ? '' : ' hidden'}><strong>${a?.correct ? 'Right.' : 'Not quite.'}</strong> <div class="ast-md">${renderMarkdown(q.explanation||'').html}</div></div>
+      <div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-mcq" data-id="${esc(q.id)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}" aria-pressed="${speaking}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div>
       <footer class="st-q-foot"${a ? '' : ' hidden'}>
         <button type="button" class="st-btn is-ink st-next" data-act="next">${this.qIndex + 1 >= qz.questions.length ? 'See results' : 'Next question'}${ico(I.send, 16, 2)}</button>
       </footer>
@@ -886,14 +892,21 @@ export default {
 
   turnHtml(t, isLast) {
     if (t.role === 'ask') {
+      const speakId = `live_ask_${t.at || ''}`;
+      const speaking = speechEngine.isSpeaking(speakId);
       return `<li class="st-turn st-ask">
         ${t.topic ? `<span class="st-topic">${esc(t.topic)}</span>` : ''}
         <div class="st-ask-q ast-md">${renderMarkdown(t.question).html}</div>
         ${t.choices && isLast ? `<div class="st-ask-choices">${t.choices.map((c, i) => `<button type="button" class="st-choice is-sm" data-act="live-choice" data-text="${esc(c)}"><span class="st-key">${LETTERS[i]}</span><span class="st-choice-text">${esc(c)}</span></button>`).join('')}</div>` : ''}
+        <div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.question)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div>
       </li>`;
     }
     if (t.role === 'answer') return `<li class="st-turn st-ans"><p>${esc(t.text)}</p></li>`;
-    if (t.role === 'grade') return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><div class="ast-md">${renderMarkdown(t.feedback).html}</div></li>`;
+    if (t.role === 'grade') {
+      const speakId = `live_grade_${t.at || ''}`;
+      const speaking = speechEngine.isSpeaking(speakId);
+      return `<li class="st-turn st-grade${t.correct === true ? ' is-right' : t.correct === false ? ' is-wrong' : ''}"><span class="st-grade-mark">${t.correct === true ? ico(I.check, 15, 2.4) : t.correct === false ? ico(I.x, 14, 2.4) : ico(I.spark, 14)}</span><div><div class="ast-md">${renderMarkdown(t.feedback).html}</div><div class="st-lesson-msg-actions"><button type="button" class="st-lesson-reply st-lesson-speak${speaking ? ' is-speaking' : ''}" data-act="speak-live" data-speak-id="${esc(speakId)}" data-text="${esc(t.feedback)}" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}">${ico(speaking ? I.speakerStop : I.speaker, 15)}<span>${speaking ? 'Stop' : 'Read aloud'}</span></button></div></div></li>`;
+    }
     return '';
   },
 
@@ -1142,6 +1155,18 @@ export default {
       case 'insight-remove': this.removeInsight(t.closest('.st-ins')); return;
       case 'insights-close': this.closeInsights(); return;
       case 'insights-open': this.openInsights(); return;
+      case 'speak-mcq': {
+        const qz = this.currentQuiz(), q = qz?.questions[this.qIndex];
+        if (!q) return;
+        const a = qz.answers?.[q.id];
+        const text = a && q.explanation ? `${q.q}. ${a.correct ? 'Right.' : 'Not quite.'} ${q.explanation}` : `${q.q}. ${q.choices.map((c, i) => `${LETTERS[i]}: ${c}`).join('. ')}`;
+        speechEngine.toggle(`mcq_${q.id}`, text);
+        return;
+      }
+      case 'speak-live': {
+        speechEngine.toggle(t.dataset.speakId, t.dataset.text || '');
+        return;
+      }
       case 'live-start': this.liveTurn({ request: t.dataset.text || '' }); return;
       case 'live-choice': this.liveTurn({ answer: t.dataset.text }); return;
       case 'live-quick': this.liveTurn({ answer: t.dataset.text }); return;

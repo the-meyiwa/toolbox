@@ -228,7 +228,7 @@ body:has(.ast) .viewport-header { margin-bottom: var(--space-4); }
 .ast-flow > .ast-think + * { margin-top: 10px; }
 .ast-muted-line { font-size: 14px; color: var(--text-3); }
 
-.ast-foot { display: flex; align-items: center; gap: 2px; min-width: 0; margin: 10px 0 0 -6px; opacity: 0; transition: opacity var(--dur-2) ease; }
+.ast-foot { display: flex; align-items: center; gap: 4px; min-width: 0; margin: 10px 0 0 -6px; opacity: 1; transition: opacity var(--dur-2) ease; }
 .ast-turn-ai:hover .ast-foot, .ast-turn-ai:last-child .ast-foot, .ast-foot:focus-within { opacity: 1; }
 .ast-model { min-width: 0; margin-left: var(--space-2); font-size: 12px; line-height: 16px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ast-tag { margin-left: var(--space-1); padding: 1px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius-control-sm); font-size: 11.5px; line-height: 18px; color: var(--text-2); }
