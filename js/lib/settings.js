@@ -25,6 +25,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   offlineFirst: true,
   assistantOpenTo: 'new',       // 'new' | 'last': what the Assistant shows when it opens
   assistantPersona: DEFAULT_PERSONA, // functional response style, independent of the profile avatar
+  assistantVoice: 'gb-female',  // 'gb-female' | 'gb-male' | 'us-female' | 'us-male'
+  assistantAutoSpeak: false,    // read new Assistant & Study replies aloud automatically
+  assistantSpeechRate: 1,       // speaking speed multiplier (0.9 .. 1.25)
   assistantLearns: true,        // the Assistant keeps lasting facts and preferences it hears (lib/assistant/learner.js)
   assistantPopup: true,         // Ask Assistant opens the floating pop-up (false: the full Assistant page)
   assistantNewTab: false,       // Full Assistant opens in this tab unless explicitly requested

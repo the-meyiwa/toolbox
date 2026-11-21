@@ -45,6 +45,7 @@ import { tempoDelay } from '../lib/tempo.js';
 import { pointerLight } from '../lib/reveal-motion.js';
 import { contextForModel } from '../lib/assistant-context.js';
 import { laneLabel } from '../lib/assistant/lanes.js';
+import { speechEngine, VoiceInputSession } from '../lib/speech.js';
 
 /* Files from Toolbox Files arrive as raw bytes. */
 function bytesToBase64(bytes) {
@@ -82,6 +83,9 @@ const ICON = {
   copy: '<rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
   edit: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
   retry: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  speaker: '<path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/>',
+  speakerStop: '<path d="M11 5 6 9H3v6h3l5 4V5z"/><rect x="15" y="9" width="6" height="6" rx="1.2" fill="currentColor"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4M8.5 21h7"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   chevDown: '<path d="m6 9 6 6 6-6"/>',
@@ -516,6 +520,7 @@ function mountAssistant(container, state) {
                 <div class="ast-pop ast-mode-pop" role="menu" hidden></div>
               </div>
               <span class="tb-model-picker" hidden></span><span class="ast-bar-space"></span><button type="button" class="ast-ib ast-complete" aria-label="Accept suggestion" title="Accept suggestion" hidden>${icon('chev',18)}</button>
+              <button type="button" class="ast-ib ast-mic" data-act="voice-input" aria-label="Voice input" aria-pressed="false" title="Speak with microphone">${icon('mic', 18)}</button>
               <button type="submit" class="ast-send" aria-label="Send" title="Send">${icon('up', 18, 2.2)}</button>
             </div>
           </form>
@@ -553,6 +558,7 @@ function mountAssistant(container, state) {
   input.addEventListener('input', warmGateway, { passive: true });
   const filesRow = $('.ast-files');
   const usingRow = $('.ast-using');
+  const micBtn = $('.ast-mic');
   const sendBtn = $('.ast-send');
   const fileInput = $('.ast-file-input');
   const attachPop = $('.ast-attach-pop');
@@ -717,11 +723,13 @@ function mountAssistant(container, state) {
     const isUser = m.role === 'user';
     const text = isUser ? (m.displayText ?? m.content ?? '') : (m.content || '');
     const busy = Boolean(running);
+    const speaking = !isUser && speechEngine.isSpeaking(m.id);
     const items = isUser ? [
       { label: 'Copy message', icon: icon('copy', 16), disabled: !text, action: () => copy(text) },
       { label: 'Edit and resend', icon: icon('edit', 16), disabled: busy, action: () => beginEdit(turnEl, m) },
       { label: 'Quote in reply', icon: icon('chev', 16), disabled: !text, action: () => quote(text) },
     ] : [
+      { label: speaking ? 'Stop reading' : 'Read aloud', icon: icon(speaking ? 'speakerStop' : 'speaker', 16), disabled: !text, action: () => speechEngine.toggle(m.id, text) },
       { label: 'Copy reply', icon: icon('copy', 16), disabled: !text, action: () => copy(text) },
       { label: 'Quote in reply', icon: icon('chev', 16), disabled: !text, action: () => quote(text) },
       { separator: true },
@@ -1361,7 +1369,9 @@ function mountAssistant(container, state) {
         this.flow.insertAdjacentHTML('beforeend', '<p class="ast-muted-line">No reply was returned.</p>');
       }
       this.foot.hidden = false;
+      const speaking = speechEngine.isSpeaking(m.id);
       this.foot.innerHTML = `
+        ${hasText ? `<button type="button" class="ast-act${speaking ? ' is-speaking' : ''}" data-act="speak-ai" aria-label="${speaking ? 'Stop reading' : 'Read aloud'}" aria-pressed="${speaking}" title="${speaking ? 'Stop reading' : 'Read aloud'}">${icon(speaking ? 'speakerStop' : 'speaker', 15)}</button>` : ''}
         ${hasText ? `<button type="button" class="ast-act" data-act="copy-ai" aria-label="Copy reply" title="Copy">${icon('copy', 15)}</button>` : ''}
         <button type="button" class="ast-act" data-act="regenerate" aria-label="Regenerate reply" title="Regenerate">${icon('retry', 15)}</button>
         ${m.status === 'stopped' ? '<span class="ast-tag">Stopped</span>' : ''}
@@ -1944,6 +1954,9 @@ function mountAssistant(container, state) {
           })
           .catch(() => {});
       }
+      if (msg.status === 'success' && getSetting('assistantAutoSpeak') === true && !away && String(msg.content || '').trim()) {
+        void speechEngine.speak(msg.id, msg.content);
+      }
       if (away && getCurrentUser()?.id === turnOwner && msg.status !== 'stopped' && msg.ms > 4000) {
         const preview = String(msg.content || msg.error || '').replace(/[#*_`>\[\]()]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
         import('../lib/notifications.js').then(({ NotificationEngine }) => NotificationEngine.addNotification(
@@ -1955,6 +1968,67 @@ function mountAssistant(container, state) {
       }
     }
   }
+
+  let voiceSession = null;
+  let preVoiceDraft = '';
+  async function toggleVoiceInput() {
+    if (!getCurrentUser()) { openAccountModal(); return; }
+    if (voiceSession && voiceSession.state === 'listening') {
+      const text = await voiceSession.stop();
+      if (text) {
+        input.value = preVoiceDraft ? `${preVoiceDraft.trimEnd()} ${text}` : text;
+        grow();
+        updateComposerState();
+        input.focus();
+      }
+      return;
+    }
+    if (voiceSession && voiceSession.state === 'transcribing') return;
+    preVoiceDraft = input.value;
+    voiceSession = new VoiceInputSession({
+      onInterim: (interim) => {
+        if (dead) return;
+        input.value = preVoiceDraft ? `${preVoiceDraft.trimEnd()} ${interim}` : interim;
+        grow();
+        updateComposerState();
+      },
+      onLevel: (level) => {
+        if (micBtn) micBtn.style.setProperty('--mic-level', level.toFixed(3));
+      },
+      onStateChange: (st) => {
+        if (!micBtn) return;
+        const active = st === 'listening';
+        const busy = st === 'transcribing';
+        micBtn.classList.toggle('is-listening', active);
+        micBtn.classList.toggle('is-transcribing', busy);
+        micBtn.setAttribute('aria-pressed', String(active));
+        micBtn.setAttribute('aria-label', active ? 'Stop recording' : busy ? 'Transcribing…' : 'Voice input');
+        micBtn.title = active ? 'Tap to finish speaking' : busy ? 'Transcribing…' : 'Speak with microphone';
+        micBtn.innerHTML = active ? STOP_ICON : icon('mic', 18);
+      },
+    });
+    try {
+      await voiceSession.start();
+    } catch (err) {
+      voiceSession.cancel();
+      showToast(err?.message || 'Microphone access was denied.', 'error');
+    }
+  }
+  disposers.push(() => { voiceSession?.cancel(); speechEngine.stop(); });
+  on(window, 'toolbox:speech', (e) => {
+    const activeId = e.detail?.id;
+    const isActive = e.detail?.state === 'speaking' || e.detail?.state === 'loading';
+    thread.querySelectorAll('.ast-turn-ai').forEach((turnEl) => {
+      const btn = turnEl.querySelector('[data-act="speak-ai"]');
+      if (!btn) return;
+      const on = isActive && turnEl.dataset.id === activeId;
+      btn.classList.toggle('is-speaking', on);
+      btn.setAttribute('aria-pressed', String(on));
+      btn.setAttribute('aria-label', on ? 'Stop reading' : 'Read aloud');
+      btn.title = on ? 'Stop reading' : 'Read aloud';
+      btn.innerHTML = icon(on ? 'speakerStop' : 'speaker', 15);
+    });
+  });
 
   function regenerate(aiId) {
     if (running) return;
@@ -2038,6 +2112,8 @@ function mountAssistant(container, state) {
       case 'copy-user': if (msg) copyWithFeedback(msg.displayText ?? msg.content ?? '', t); break;
       case 'edit-user': if (msg) beginEdit(turn, msg); break;
       case 'copy-ai': if (msg) copyWithFeedback(msg.content || '', t); break;
+      case 'speak-ai': if (msg) speechEngine.toggle(msg.id, msg.content || ''); break;
+      case 'voice-input': void toggleVoiceInput(); break;
       case 'regenerate':
       case 'retry': if (msg) regenerate(msg.id); break;
       case 'drop-context': workContext = null; contextSent = false; taskState.activeToolId = ctxToolId(); renderUsing(); input.focus({ preventScroll: true }); break;

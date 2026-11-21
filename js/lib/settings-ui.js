@@ -39,6 +39,7 @@ import { search as searchTools } from './search.js';
 import { MAX_SHORTCUTS, isCustomShortcuts, editableShortcutIds, setShortcutIds } from './home-shortcuts.js';
 import { isWebApp } from './web-app.js';
 import { pushBack } from './back-stack.js';
+import { VOICE_OPTIONS, normalizeVoiceId, speechEngine } from './speech.js';
 
 let modalEl = null;
 let isOpen = false;
@@ -822,11 +823,22 @@ function renderAiSettings(refreshQuota = true) {
   const openTo = getSettings().assistantOpenTo === 'last' ? 'last' : 'new';
   const persona = getSettings().assistantPersona;
   const personas = PERSONA_CHOICES();
+  const currentVoice = normalizeVoiceId(getSettings().assistantVoice);
+  const autoSpeak = getSettings().assistantAutoSpeak === true;
   container.innerHTML = section('Personality', 'Choose how the Assistant approaches your requests.', `<div class="stg-card stg-persona-card">
     <div class="stg-persona-grid" role="radiogroup" aria-label="Assistant personality">
       ${personas.map(p => `<button type="button" class="stg-persona${persona === p.id ? ' is-on' : ''}" role="radio" aria-checked="${persona === p.id}" tabindex="${persona === p.id ? 0 : -1}" data-persona="${escapeHtml(p.id)}">
         <span class="stg-persona-icon" aria-hidden="true">${icon(p.icon,20)}</span><span class="stg-persona-copy"><span class="stg-persona-name">${escapeHtml(p.name)}</span><span class="stg-persona-tag">${escapeHtml(p.tagline)}</span></span></button>`).join('')}
     </div>
+  </div>`) + section('Voice & speech', 'Listen to replies in a natural British or American voice, or use the microphone to speak instead of typing.', `<div class="stg-card">
+    ${row({ title: 'Spoken voice', hint: 'British is the default, with American as an alternative.', forId: 'ai-voice-select', tag: 'div', control: `
+      <span class="stg-voice-controls" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <select id="ai-voice-select" class="stg-select" aria-label="Spoken voice">
+          ${VOICE_OPTIONS.map(v => `<option value="${escapeHtml(v.id)}" ${v.id === currentVoice ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm" id="ai-voice-preview">Preview</button>
+      </span>` })}
+    ${row({ title: 'Read replies aloud automatically', hint: 'On: new Assistant and Study tutor replies start speaking as soon as they finish. Off: tap the speaker icon on any reply you want to hear.', forId: 'ai-auto-speak', control: switchInput('ai-auto-speak', autoSpeak) })}
   </div>`) + section('Pop-up', '', `<div class="stg-card">
     ${row({ title: 'Learn about me as we talk', hint: 'The Assistant keeps lasting things you mention (where you live, what you love, how you like answers) in Mind and its memory, without being asked, and shows a Remembered note you can undo. Never passwords or ID numbers.', forId: 'ai-learns', control: switchInput('ai-learns', getSettings().assistantLearns !== false) })}
     ${row({ title: 'Open the Assistant as a pop-up', hint: 'On: “Ask Assistant” opens a floating panel over what you are doing. Off: it opens the full Assistant page.', forId: 'ai-popup', control: switchInput('ai-popup', getSettings().assistantPopup !== false) })}
@@ -859,6 +871,25 @@ function renderAiSettings(refreshQuota = true) {
     const choices=[...container.querySelectorAll('[data-persona]')],index=choices.indexOf(current);
     const next=choices[e.key==='Home'?0:e.key==='End'?choices.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+choices.length)%choices.length];next.click();next.focus();
   });
+  container.querySelector('#ai-voice-select')?.addEventListener('change', (e) => {
+    updateSettings({ assistantVoice: normalizeVoiceId(e.target.value) });
+    flashSaved();
+  });
+  container.querySelector('#ai-voice-preview')?.addEventListener('click', (e) => {
+    const btn = e.currentTarget;
+    const voiceId = normalizeVoiceId(container.querySelector('#ai-voice-select')?.value);
+    const opt = VOICE_OPTIONS.find(v => v.id === voiceId) || VOICE_OPTIONS[0];
+    if (speechEngine.isSpeaking('settings-preview')) {
+      speechEngine.stop();
+      btn.textContent = 'Preview';
+      return;
+    }
+    btn.textContent = 'Stop';
+    speechEngine.speak('settings-preview', opt.sample, { voice: opt.id }).finally(() => {
+      if (btn.isConnected) btn.textContent = 'Preview';
+    });
+  });
+  container.querySelector('#ai-auto-speak')?.addEventListener('change', (e) => { updateSettings({ assistantAutoSpeak: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-learns')?.addEventListener('change', (e) => { updateSettings({ assistantLearns: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-popup')?.addEventListener('change', (e) => { updateSettings({ assistantPopup: e.target.checked }); flashSaved(); });
   container.querySelector('#ai-new-tab')?.addEventListener('change', (e) => { updateSettings({ assistantNewTab: e.target.checked }); flashSaved(); });

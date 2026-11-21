@@ -17,6 +17,7 @@ import { handlePushRequest } from './server-push.js';
 import { handleMaps, searchNearby, searchPlaces } from './server-maps.js';
 import { handleBrowserRequest } from './server-browser-routes.js';
 import { handleResearch } from './server-research.js';
+import { handleSpeechRequest } from './server-speech.js';
 import { linkPreview } from './server-link-preview.js';
 import { isBlockedHost, parseWebPage } from './js/lib/web-scraper-engine.js';
 import { fetchPublicUrl, isAllowedRequestOrigin, isLocalDevelopmentRequest, privateResponseHeaders } from './server-security.js';
@@ -791,6 +792,7 @@ export async function handleApiRequest(request, response) {
   }
 
   // --- Assistant Proxy API ---
+  if (await handleSpeechRequest(request, response, url)) return true;
   if (url.pathname.startsWith('/api/assistant/v2/')) {
     return handleAssistantGateway(request, response, url);
   }
