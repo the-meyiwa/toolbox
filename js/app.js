@@ -956,7 +956,7 @@ function runSearch() {
   if (!q) { renderGrid(filteredTools); return; }
 
   const found = search(q, filteredTools, { labels: CATEGORY_LABELS });
-  const results = rankForUser(found.results), noResult = found.noResult;
+  const results = rankForUser(found.results, q), noResult = found.noResult;
   renderGrid(results.map(r => r.tool), { query: q, noResult });
 
   // Debounced so a single search is logged, not every keystroke.
@@ -1225,7 +1225,7 @@ if (homeHeroInput && homeHeroDropdown) {
     heroDevice = null;
     if (!q) { heroTools = []; closeSuggestions({ retract: true }); return; }
     const isMobile = window.innerWidth <= 768;
-    heroTools = rankForUser(search(q, getVisibleTools({ isMobile }), { labels: CATEGORY_LABELS }).results).map(r => r.tool).slice(0, 6);
+    heroTools = rankForUser(search(q, getVisibleTools({ isMobile }), { labels: CATEGORY_LABELS }).results, q).map(r => r.tool).slice(0, 6);
     paintSuggestions();
     if (q.length >= 3) {
       setTimeout(() => {

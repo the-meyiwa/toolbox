@@ -11,6 +11,7 @@
    ============================================================ */
 
 import { searchRows } from './palette.js';
+import { track } from './analytics.js';
 import { morph, collapse } from './morph.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -78,8 +79,9 @@ function place() {
 
 function paint() {
   const q = input.value.trim();
-  if (!q) { rows = []; input.setAttribute('aria-expanded', 'false'); collapse(panel); return; }
-  rows = searchRows(q).slice(0, MAX);
+  // Before typing, offer the tools this person reaches for most.
+  rows = q ? searchRows(q).slice(0, MAX) : searchRows('').filter(r => r.toolId).slice(0, 5);
+  if (!rows.length && !q) { input.setAttribute('aria-expanded', 'false'); collapse(panel); return; }
   cursor = 0;
   morph(panel, () => {
     panel.hidden = false;
@@ -104,6 +106,7 @@ function paintCursor() {
 function run(i) {
   const row = rows[i];
   if (!row) return;
+  if (row.toolId) track('search_selected', { query: input.value.trim(), resultTop: row.toolId });
   closeHeaderSearch();
   row.go();
 }
@@ -120,7 +123,7 @@ export function openHeaderSearch(button) {
   btn.classList.add('is-searching');
   btn.setAttribute('aria-expanded', 'true');
   btn.setAttribute('aria-controls', root.id);
-  requestAnimationFrame(() => { root.classList.add('is-open'); input.focus(); });
+  requestAnimationFrame(() => { root.classList.add('is-open'); input.focus(); paint(); });
 }
 
 export function closeHeaderSearch(returnFocus = false) {

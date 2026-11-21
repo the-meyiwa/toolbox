@@ -13,7 +13,8 @@ import { pushBack, afterBack } from './back-stack.js';
 import { showToast } from '../utils.js';
 import { TOOLS, CATEGORY_LABELS, BY_ID, popular } from '../registry/index.js';
 import { search } from './search.js';
-import { rankForUser } from './personalization.js';
+import { track } from './analytics.js';
+import { rankForUser, suggestedTools } from './personalization.js';
 import * as store from './artifacts.js';
 import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './devices/quick-search.js';
 import { kindLabel } from '../registry/kinds.js';
@@ -189,8 +190,8 @@ function collect(query) {
   });
 
   const toolRows = (q
-    ? rankForUser(search(q, availableTools, { labels: CATEGORY_LABELS }).results).map(r => r.tool)
-    : popular(6).filter(t => {
+    ? rankForUser(search(q, availableTools, { labels: CATEGORY_LABELS }).results, q).map(r => r.tool)
+    : [...suggestedTools(availableTools, 4), ...popular(8)].filter((t, i, all) => all.findIndex(o => o.id === t.id) === i).filter(t => {
         if (!user && t.account) return false;
         if (!user && isMobile && t.id === 'code-playground') return false;
         if (user && t.id === 'file-drop') return false;
@@ -198,7 +199,8 @@ function collect(query) {
       })
   ).slice(0, 8).map(t => ({
     key: `tool:${t.id}`,
-    group: q ? 'Tools' : 'Most used',
+    toolId: t.id,
+    group: q ? 'Tools' : 'Suggested',
     title: t.name,
     badge: t.badge || '',
     hint: t.description,
@@ -321,6 +323,8 @@ function paintCursor({ scroll = true } = {}) {
 function run(index) {
   const row = rows[index];
   if (!row) return;
+  const query = input.value.trim();
+  if (row.toolId) track('search_selected', { query, resultTop: row.toolId });
   close();
   afterBack(() => row.go());
 }
