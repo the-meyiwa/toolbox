@@ -1,4 +1,5 @@
 import { codeMarkdown } from './content.js';
+import { normaliseTypedQuestion } from './question-types.js';
 import { ANATOMY_VISUALS } from './anatomy-visuals.js';
 import createDOMPurify from 'dompurify';
 import { renderMarkdown } from '../assistant/markdown.js';
@@ -52,9 +53,36 @@ export function renderLessonMessage(event, { interactive = true, expanded = fals
       </figure>`;
     }
     if (b.type === 'table') return `<div class="st-lesson-table" tabindex="0" role="region" aria-label="${esc(b.title || 'Lesson table')}"><table><caption>${esc(b.title)}</caption><thead><tr>${b.columns.map(c => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map(row => `<tr>${row.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
-    if (b.type === 'question') return `<div class="st-lesson-question">${renderMarkdown(b.text).html}${interactive && b.choices?.length ? `<div class="st-lesson-choices">${b.choices.map(choice => `<button type="button" class="st-btn" data-learning="answer-choice" data-id="${esc(event.id)}" data-choice="${esc(choice)}">${esc(choice)}</button>`).join('')}</div>` : ''}</div>`;
+        if (b.type === 'question') return questionBlock(b, { event, index, interactive });
     return '';
   }).join('');
+}
+
+/** A question with a real input: see question-types.js for the shapes. */
+function questionBlock(b, { event, index, interactive }) {
+  const prompt = renderMarkdown(b.text).html;
+  const q = normaliseTypedQuestion(b);
+  if (!interactive || !q) {
+    return '<div class="st-lesson-question">' + prompt + (interactive && b.choices?.length ? '<div class="st-lesson-choices">' + b.choices.map(choice => '<button type="button" class="st-btn" data-learning="answer-choice" data-id="' + esc(event.id) + '" data-choice="' + esc(choice) + '">' + esc(choice) + '</button>').join('') + '</div>' : '') + '</div>';
+  }
+  const id = 'q' + index + '-' + String(event.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(-12);
+  let fields = '';
+  if (q.type === 'multi') {
+    fields = '<div class="st-typed-options">' + q.options.map((option, i) => '<label class="st-typed-option"><input type="checkbox" name="option" value="' + i + '"><span>' + esc(option) + '</span></label>').join('') + '</div>';
+  } else if (q.type === 'boolean') {
+    fields = '<div class="st-typed-options is-row"><label class="st-typed-option"><input type="radio" name="answer" value="true"><span>True</span></label><label class="st-typed-option"><input type="radio" name="answer" value="false"><span>False</span></label></div>';
+  } else if (q.type === 'numeric') {
+    fields = '<label class="st-typed-field"><input type="number" step="any" name="answer" inputmode="decimal" autocomplete="off" required>' + (q.unit ? '<span class="st-typed-unit">' + esc(q.unit) + '</span>' : '') + '</label>';
+  } else if (q.type === 'short') {
+    fields = '<label class="st-typed-field"><input type="text" name="answer" maxlength="300" autocomplete="off" required placeholder="In your own words"></label>';
+  } else if (q.type === 'ordering') {
+    fields = '<ol class="st-typed-order">' + q.options.map((option, i) => '<li><span>' + esc(option) + '</span><input type="number" min="1" max="' + q.options.length + '" step="1" inputmode="numeric" name="order-' + i + '" aria-label="Position of ' + esc(option) + '" required></li>').join('') + '</ol><p class="st-muted">Give each step its position, 1 first.</p>';
+  }
+  return '<div class="st-lesson-question st-typed-question" data-typed-question="' + esc(JSON.stringify(q)) + '" data-id="' + esc(event.id) + '" data-block="' + index + '">'
+    + prompt
+    + '<form class="st-typed-form" data-typed-form data-id="' + esc(id) + '">' + fields
+    + '<button type="button" class="st-btn is-ink" data-learning="answer-typed" data-id="' + esc(event.id) + '" data-block="' + index + '">' + (q.type === 'boolean' ? 'Answer' : 'Check answer') + '</button>'
+    + '<p class="st-typed-feedback" data-typed-feedback role="status"></p></form></div>';
 }
 
 export function visualSpec(block) {

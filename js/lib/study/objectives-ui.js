@@ -15,6 +15,8 @@ import { readFileText, readNote } from './extract.js';
 import { generateQuiz, generateWrittenAssessment } from './quiz.js';
 import { LESSON_OPENING, conversationEvents, fitLessonBody, lessonText, quotedMessage, lessonProgress, swipeReply } from './lesson-chat.js';
 import { renderLessonMessage } from './lesson-visuals.js';
+import { readLearnerProfile, learnerProfileGuidance, rememberLearning } from './learner-profile.js';
+import { gradeTypedAnswer, typedAnswerText } from './question-types.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const id=()=>crypto.randomUUID();
@@ -81,7 +83,7 @@ export class ObjectiveManager {
  updateSending(){
   const recovery=this.host.querySelector('.st-lesson-recovery');if(recovery)recovery.hidden=!!this.busy;
   const button=this.host.querySelector('[data-lesson-send]');if(button)button.disabled=this.busy||!this.messageDraft?.trim();
-  this.host.querySelectorAll('.st-lesson-head [data-learning],.st-lesson-files [data-learning],[data-learning="answer-choice"],[data-learning="start-test"]').forEach(button=>{button.disabled=this.busy;});
+  this.host.querySelectorAll('.st-lesson-head [data-learning],.st-lesson-files [data-learning],[data-learning="answer-choice"],[data-learning="answer-typed"],[data-learning="start-test"]').forEach(button=>{button.disabled=this.busy;});
   const stop=this.host.querySelector('[data-learning-stop]');if(stop)stop.hidden=!this.modelAbort||this.modelAbort.signal.aborted||!this.busy;
   if(button)button.hidden=!!this.modelAbort&&!this.modelAbort.signal.aborted&&this.busy;
   this.host.querySelector('[data-learning=attach-material]')?.toggleAttribute('disabled',this.busy);
@@ -270,11 +272,12 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   const turn=prepareTeachingTurn({state,message,events:teachingEvents,context:this.context,course:this.course});
   const strategy=forcedStrategy||turn.move;
   signal.throwIfAborted();
+  const profile=readLearnerProfile();
   let currentFile=null;
   if(message.body.imageRef){const ref=message.body.imageRef;if(!this.materialSession.files.some(f=>f.id===ref.fileId))throw new Error('The image was removed. Continue with another message or select available material.');const file=await this.owner.store.readFile(ref.fileId);await this.check();const image=file?.sessionId===this.materialSession.id?file.images?.[ref.index]:null;if(!image||!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(image.src))throw new Error('Image unavailable. Select another image.');const match=image.src.match(/^data:([^;]+);base64,(.*)$/s);currentFile={name:image.label||'Learning image',type:match[1],base64:match[2]};}
   const status=this.host.querySelector('[data-learning-status]');
   const proposedLesson=await requestLesson({history:tutorHistory(teachingEvents,this.context.authorizedRefs,{currentMessageId:message.id}),
-   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn),
+   instruction:teachingInstructions(this.data.objective,this.context,{strategy})+teachingGuidance(state,message)+curriculumGuidance(this.course)+adaptiveGuidance(turn)+learnerProfileGuidance(profile),
    image:currentFile,messageId:message.id,signal,
    onStatus:text=>{this.setActivity(text);if(!this.host.querySelector('.st-learning-thread')&&status?.isConnected)status.textContent=text;},
    onPreview:text=>{if(turn.allowPreview)this.previewReply(text);},
@@ -286,6 +289,7 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   const nextState=updateTeachingState(state,lesson.teaching,message,lesson.blocks,{checkpoint:assistantId,explanation:turn.priorExplanation,experienceRef:lesson.experienceRef||null,decision:turn.move});nextState.dialogue={...nextState.dialogue,anchor:turn.anchor,move:turn.move};
   const body={text:lesson.text,lessonBlocks:lesson.blocks,teachingState:nextState,strategy,responseMove:lesson.responseMove||null,decisionReason:turn.reason,contextRefs:[...new Map([...state.contextRefs||[],...quoted?.body.contextRefs||[],...this.context.selected].map(c=>[`${c.source}:${c.id}`,{source:c.source,id:c.id}])).values()]};
   await this.rpc('study_message',{p_session:this.currentSession,p_id:assistantId,p_role:'assistant',p_reply:message.id,p_body:fitLessonBody(body)});
+      try{await rememberLearning({message:message.body.text,blocks:lesson.blocks,subject:this.data.objective.title,turnId:assistantId});}catch{/* Mind is unavailable; the lesson continues. */}
   await this.refresh();this.clearActivity();this.host.querySelector('[data-lesson-preview]')?.remove();await this.paint();
   } finally { this.host.querySelector('[data-lesson-preview]')?.remove();if(!this.dead)await this.rpc('study_reply_claim',{p_message:message.id,p_claim:claim,p_release:true}).catch(()=>{}); }
  }
@@ -330,6 +334,25 @@ ${this.course?button('course-topics','Course topics'):''}${button('lesson-materi
   if(act==='cancel-reply'){this.replyTarget=null;this.paintReply();return;}
   if(act==='jump-reply'){const message=this.host.querySelector(`[data-message-id="${CSS.escape(b.dataset.id)}"]`);message?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});message?.classList.add('is-quoted');setTimeout(()=>message?.classList.remove('is-quoted'),1200);return;}
   if(act==='answer-choice'){this.replyTarget=quotedMessage(this.data.events,this.currentSession,b.dataset.id);return this.sendPrompt(b.dataset.choice);}
+  if(act==='answer-typed'){
+   const wrap=b.closest('[data-typed-question]'),form=wrap?.querySelector('[data-typed-form]'),fb=wrap?.querySelector('[data-typed-feedback]');
+   let q=null;try{q=JSON.parse(wrap?.dataset.typedQuestion||'null');}catch{}
+   if(!q||!form)return;
+   const data=new FormData(form);let response=null;
+   if(q.type==='multi')response=data.getAll('option').map(Number).filter(Number.isInteger);
+   else if(q.type==='boolean'){const v=data.get('answer');if(v===null||v===''){if(fb)fb.textContent='Pick true or false first.';return;}response=v==='true';}
+   else if(q.type==='numeric'||q.type==='short'){const v=String(data.get('answer')??'').trim();if(!v){if(fb)fb.textContent='Write an answer first.';return;}response=v;}
+   else if(q.type==='ordering'){
+    const positions=q.options.map((_,i)=>Number(data.get('order-'+i)));
+    if(positions.some(n=>!Number.isInteger(n)||n<1||n>q.options.length)||new Set(positions).size!==positions.length){if(fb)fb.textContent='Give each step a different position, starting at 1.';return;}
+    response=q.options.map((_,i)=>i).sort((a,c)=>positions[a]-positions[c]);
+   }
+   const grade=gradeTypedAnswer(q,response);
+   if(fb&&grade)fb.textContent=grade.correct?'Correct.':'Not quite. Expected: '+grade.expected;
+   wrap.querySelectorAll('input,button').forEach(el=>{el.disabled=true;});
+   this.replyTarget=quotedMessage(this.data.events,this.currentSession,b.dataset.id);
+   return this.sendPrompt(typedAnswerText(q,response));
+  }
   if(act==='attach-material'){this.toggleAttachmentMenu();return;}
   if(act==='upload-device'){this.closeAttachmentMenu(false);this.host.querySelector('.st-lesson-composer [data-material-files]').click();return;}
   if(act==='expand-visual'){this.visuals?.open(b.dataset.id,Number(b.dataset.block));return;}
