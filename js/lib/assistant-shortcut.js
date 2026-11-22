@@ -4,7 +4,8 @@ import { installMobileShortcutHints } from './mobile-shortcut-hints.js';
 /* Assistant and Preferences keyboard shortcuts:
    Ctrl/Cmd+K  everywhere, the small Assistant box over the page, knowing what is open
                (js/lib/assistant-mini.js); pressed again, it closes. Its "Continue in chat"
-               opens the full Assistant. Not in Messages, which has the Assistant in the chat:
+               opens the full Assistant. On the Assistant page itself it only puts the caret
+               in the composer that is already there. Not in Messages, which has the Assistant in the chat:
                there it starts an @assistant question.
    Ctrl/Cmd+Shift+K resumes the last chat with current context; Playground opens Chat mode.
    Ctrl/Cmd+/ opens Preferences. Playground Ctrl/Cmd+K opens its Agent panel.
@@ -39,6 +40,9 @@ export function installAssistantShortcut() {
     if (!event.shiftKey && (document.activeElement?.closest('.nt') || /^#notes(?:[/?]|$)/.test(location.hash || ''))) {
       window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant')); return;
     }
+    // The Assistant page already has the full composer on screen. There the shortcut
+    // belongs in that textarea, not in a second, smaller copy of the same conversation.
+    if (!event.shiftKey && focusAssistantPageComposer()) return;
     toggleWithContext(event.shiftKey);
   }, true);
   // Bubble at window: editors and other tools have first refusal.
@@ -48,6 +52,28 @@ export function installAssistantShortcut() {
     event.preventDefault();
     import('./assistant-popup.js').then(m => m.toggleAssistant());
   });
+}
+
+/* On the Assistant page the composer is already on screen, so the shortcut's whole job is to
+   put the caret in it. Opening the small pop-up there would stack a second, smaller copy of the
+   same conversation on top of itself, which is what it looked like it was doing. True means it
+   focused the page composer and the caller should stop. */
+function focusAssistantPageComposer() {
+  if (document.body?.dataset?.toolId !== 'assistant') return false;
+  const inputs = document.querySelectorAll('.ast:not(.is-compact) .ast-input');
+  for (const input of inputs) {
+    if (input.closest('.asp')) continue;           // the small pop-up, if one is open over the page
+    if (input.disabled || input.readOnly || !input.getClientRects().length) continue;
+    // A pop-up over the page is exactly the redundant thing being removed: close it, type here.
+    if (document.body.classList.contains('has-assistant-popup')) {
+      import('./assistant-popup.js').then(m => m.closeAssistant?.()).catch(() => {});
+    }
+    input.focus();
+    const end = input.value.length;
+    try { input.setSelectionRange(end, end); } catch { /* not a text selection */ }
+    return true;
+  }
+  return false;
 }
 
 /* The Assistant is a large module. For someone signed in, fetch it (and wake the gateway's
