@@ -8,6 +8,7 @@ import crypto from 'crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { handleSupporterRequest } from './server-supporters.js';
+import { handleBillingRequest } from './server-billing.js';
 import { handleDeviceRequest } from './server-device-specs.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
@@ -191,6 +192,7 @@ export async function handleApiRequest(request, response) {
   }
 
   if (await handleSupporterRequest(request, response, url)) return true;
+  if (await handleBillingRequest(request, response, url)) return true;
   if (await handlePushRequest(request, response, url, authenticatedUser)) return true;
 
   // --- Toolbox IDE Real Code Execution & Workspace API ---

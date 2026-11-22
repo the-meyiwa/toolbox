@@ -1,5 +1,6 @@
 import { getCurrentUser } from './supabase.js';
 import { getSupporterState, refreshSupporterState, supporterRequest } from './supporter.js';
+import { mountUpgradePlans } from './upgrade-plans.js';
 
 let scriptPromise;
 const CLAIM_KEY = 'toolbox_contribution_claim';
@@ -22,9 +23,11 @@ export function renderContributionSettings(container, onSignIn) {
   if (!container) return;
   const user = getCurrentUser();
   container.innerHTML = `
-    <h3 class="settings-section-title">Upgrade your toolbox</h3>
-    <p class="supporter-intro">If Toolbox has been useful to you, you can help fund the next round of careful improvements.</p>
-    <div id="supporter-account-controls"></div>
+        <h3 class="settings-section-title">Upgrade your toolbox</h3>
+        <p class="supporter-intro">Pick a plan for more of the Assistant, more storage and early access. Buying one also funds the next round of careful improvements.</p>
+        <div id="upgrade-plans-root" class="upgrade-plans"></div>
+        <h4 class="upgrade-or">Or make a one-time contribution</h4>
+        <div id="supporter-account-controls"></div>
     <form id="contribute-section" class="contribution-form">
       <div class="contribution-fields">
         <label>Amount<input id="contrib-amount-input" class="tool-input" type="number" min="100" step="0.01" value="5000" required></label>
@@ -97,9 +100,11 @@ export function renderContributionSettings(container, onSignIn) {
     } catch (error) { report(error.message); unlock(); }
   });
 
-  (async () => {
-    try {
-      const configuration = await supporterRequest('configuration', null, false);
+      mountUpgradePlans(container.querySelector('#upgrade-plans-root'), { onSignIn });
+
+      (async () => {
+        try {
+          const configuration = await supporterRequest('configuration', null, false);
       ready = configuration.ready; button.disabled = !ready;
       if (!ready) {
         // The server says what is missing or wrong (setting names and fixed text only).
