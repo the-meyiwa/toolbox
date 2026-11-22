@@ -1,0 +1,24 @@
+/* Home widgets (js/lib/home-widgets-ui.js) */
+.hw { width: 100%; margin-top: 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.hw-grid { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.hw-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-card, var(--surface)) 82%, transparent); box-shadow: 0 8px 24px -18px #00000040; text-align: left; }
+.hw-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; margin-bottom: 6px; }
+.hw-title { font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); text-decoration: none; }
+a.hw-title:hover { color: var(--text); }
+.hw-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.hw-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--radius-ui); color: var(--text); text-decoration: none; font-size: 14px; }
+a.hw-row:hover { background: var(--tint); }
+a.hw-row:focus-visible, .hw-link:focus-visible, .hw-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.hw-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-meta { flex: none; font-size: 12px; color: var(--text-3); }
+.hw-empty { margin: 4px 0 2px; font-size: 13px; color: var(--text-3); }
+.hw-acts { display: inline-flex; gap: 2px; }
+.hw-btn { display: grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); cursor: pointer; }
+.hw-btn:hover:not(:disabled) { background: var(--tint); color: var(--text); }
+.hw-btn:disabled { opacity: .35; cursor: default; }
+.hw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.hw-bar-label { font-size: 12px; color: var(--text-3); }
+.hw-add { display: inline-flex; align-items: center; gap: 6px; }
+.hw-link { border: 0; background: transparent; padding: 6px 10px; border-radius: var(--radius-ui); font: inherit; font-size: 13px; color: var(--text-3); cursor: pointer; }
+.hw-link:hover { color: var(--text); background: var(--tint); }
+@media (max-width: 560px) { .hw { margin-top: 28px; } .hw-grid { grid-template-columns: minmax(0, 1fr); } }

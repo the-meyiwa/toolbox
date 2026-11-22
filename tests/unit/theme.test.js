@@ -132,23 +132,6 @@ test('Rounded-rectangle Buttons & Typography Smoothing', () => {
   );
 });
 
-test('Home Page Suggested Tools: excludes Assistant from #home-quick row and is centered', async () => {
-  const fs = await import('fs');
-  const path = await import('path');
-  const appJs = fs.readFileSync(path.resolve('js/app.js'), 'utf8');
-  const shortcutsJs = fs.readFileSync(path.resolve('js/lib/home-shortcuts.js'), 'utf8');
-  const css = readStylesheet();
-
-  assert.ok(
-    appJs.includes('homeShortcutTools(') && shortcutsJs.includes("t.id !== 'assistant'") && shortcutsJs.includes('usageScore('),
-    'the Home shortcuts learn useful tools and explicitly filter out assistant'
-  );
-  assert.ok(
-    /\.home-quick\s*\{[^}]*justify-content:\s*center/.test(css),
-    '.home-quick must center its items under the search bar'
-  );
-});
-
 test('Theme: legacy token aliases resolve to the new tokens in both modes', () => {
   const css = readStylesheet();
   const m = css.match(/:root,\s*\[data-theme="light"\],\s*\[data-theme="dark"\]\s*\{([^}]*)\}/);

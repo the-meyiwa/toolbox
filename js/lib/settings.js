@@ -33,8 +33,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   assistantNewTab: false,       // Full Assistant opens in this tab unless explicitly requested
   assistantResponseAnimation: true,
   assistantAnimationStyle: 'color rave', // 'color rave' | 'glow' | 'Plain Fade' | 'Pop In'
-  homeShortcuts: [],    // tool ids under the Home search, in order ([] = automatic: most used)
-  homeShortcutStyle: 'text',   // 'text': icon and name | 'icons': icons only, no labels
+  homeWidgets: [],      // widget ids shown on Home, in order (js/lib/widgets.js)
   swipeGestures: true,
   keepToolWork: true,          // tools keep what you typed, opened and made (lib/tool-state.js)         // phones: swipe from the left edge to go back, swipe between Home, Tools and Files
   displayName: '',

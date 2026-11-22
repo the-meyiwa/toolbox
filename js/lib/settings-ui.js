@@ -35,8 +35,6 @@ import { renderToolPreferences } from './tool-settings-ui.js';
 import { animateSettingsPanel } from './settings-motion.js';
 import { installSheetDismiss } from './sheet-dismiss.js';
 import { TOOLS } from '../registry/tools.js';
-import { search as searchTools } from './search.js';
-import { MAX_SHORTCUTS, isCustomShortcuts, editableShortcutIds, setShortcutIds } from './home-shortcuts.js';
 import { isWebApp } from './web-app.js';
 import { pushBack } from './back-stack.js';
 import { VOICE_OPTIONS, normalizeVoiceId, speechEngine } from './speech.js';
@@ -689,14 +687,6 @@ function renderPreferencesSettings() {
     ${section('Feedback', '', `<div class="stg-card">
       ${row({ title: 'Haptics', hint: 'A light vibration on phones when you tap controls and switch views', forId: 'pref-opt-audio', control: switchInput('pref-opt-audio', s.hapticAudio !== false) })}
     </div>`)}
-    ${section('Home shortcuts', `The tools under the search on Home. Pick up to ${MAX_SHORTCUTS}, in your order.`, `<div class="stg-card">
-      ${row({ title: 'Style', hint: 'Choose icons, names, or tiles with a short description', tag: 'div', cls: 'stg-row-stack stg-sc-style', control: `
-        <span class="stg-seg" role="radiogroup" aria-label="Shortcut style">
-            <input type="radio" name="pref-sc-style" id="pref-sc-text" value="text" ${!['icons', 'tiles'].includes(s.homeShortcutStyle) ? 'checked' : ''}><label for="pref-sc-text">Icon and name</label>
-          <input type="radio" name="pref-sc-style" id="pref-sc-icons" value="icons" ${s.homeShortcutStyle === 'icons' ? 'checked' : ''}><label for="pref-sc-icons">Icons only</label>
-            <input type="radio" name="pref-sc-style" id="pref-sc-tiles" value="tiles" ${s.homeShortcutStyle === 'tiles' ? 'checked' : ''}><label for="pref-sc-tiles">Tiles</label>
-        </span>` })}
-    </div><div class="stg-card stg-shortcuts" id="stg-home-shortcuts"></div>`, ' id="stg-shortcuts-section"')}
     ${section('Gestures', '', `<div class="stg-card">
       ${row({ title: 'Swipe gestures', hint: 'On phones: swipe in from the left edge to go back or leave a tool, and swipe sideways to move between Home, Tools and Files', forId: 'pref-opt-swipe', control: switchInput('pref-opt-swipe', s.swipeGestures !== false) })}
     </div>`)}
@@ -707,7 +697,6 @@ function renderPreferencesSettings() {
       ${row({ title: 'Show when Toolbox opens', hint: 'Open the quick start once each time you start Toolbox', forId: 'pref-opt-guide', control: switchInput('pref-opt-guide', guideAtStartup()) })}
     </div>`)}
     ${installRow()}`;
-  renderShortcutEditor(container.querySelector('#stg-home-shortcuts'));
   container.querySelector('#pref-usage-learning')?.addEventListener('change', e => { updateSettings({ usageLearning: e.target.checked }); flashSaved(); });
   container.querySelector('#pref-text-learning')?.addEventListener('change', e => { updateSettings({ learnTextSuggestions: e.target.checked }); flashSaved(); });
   container.querySelector('#pref-clear-learning')?.addEventListener('click', () => { clearLearning(); flashSaved(); });
@@ -717,7 +706,6 @@ function renderPreferencesSettings() {
   container.querySelector('#pref-opt-wrap')?.addEventListener('change', (e) => updateSettings({ editorWrap: e.target.checked }));
   container.querySelector('#pref-opt-fontsize')?.addEventListener('change', (e) => updateSettings({ editorFontSize: parseInt(e.target.value, 10) }));
   container.querySelector('#pref-opt-audio')?.addEventListener('change', (e) => updateSettings({ hapticAudio: e.target.checked }));
-  container.querySelectorAll('input[name="pref-sc-style"]').forEach(r => r.addEventListener('change', (e) => { if (e.target.checked) { updateSettings({ homeShortcutStyle: e.target.value }); flashSaved(); } }));
   container.querySelector('#pref-opt-swipe')?.addEventListener('change', (e) => updateSettings({ swipeGestures: e.target.checked }));
   container.querySelector('#pref-opt-keepwork')?.addEventListener('change', (e) => {
     updateSettings({ keepToolWork: e.target.checked });
@@ -742,68 +730,6 @@ function installRow() {
   return section('App', '', `<div class="stg-card"><button type="button" class="stg-row stg-row-link" id="btn-install-app">
     <span class="stg-row-copy"><span class="stg-row-title">Install Toolbox</span><span class="stg-row-hint">Add it to your home screen, Dock or Start menu, with animated steps for your device</span></span>
     <span class="stg-row-control">${icon('download', 17)}</span></button></div>`);
-}
-
-/** Home shortcuts: the chosen tools in order (move, remove), a finder to add more, and a way back to automatic. */
-function renderShortcutEditor(host) {
-  if (!host) return;
-  const tools = TOOLS.filter(t => !t.hidden && t.id !== 'assistant');
-  const byId = new Map(tools.map(t => [t.id, t]));
-  const ids = editableShortcutIds(tools).filter(id => byId.has(id));
-  const custom = isCustomShortcuts();
-  const full = ids.length >= MAX_SHORTCUTS;
-  host.innerHTML = `
-    <ol class="stg-sc-list" aria-label="Home shortcuts">
-      ${ids.map((id, i) => { const t = byId.get(id); return `<li class="stg-sc-item" data-id="${escapeHtml(id)}">
-        <span class="stg-sc-icon" aria-hidden="true">${t.icon}</span>
-        <span class="stg-sc-name">${escapeHtml(t.name)}</span>
-        <span class="stg-sc-acts">
-          <button type="button" class="stg-sc-btn" data-sc="up" aria-label="Move ${escapeHtml(t.name)} earlier" ${i === 0 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
-          <button type="button" class="stg-sc-btn" data-sc="down" aria-label="Move ${escapeHtml(t.name)} later" ${i === ids.length - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-          <button type="button" class="stg-sc-btn" data-sc="remove" aria-label="Remove ${escapeHtml(t.name)}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-        </span>
-      </li>`; }).join('')}
-    </ol>
-    ${ids.length ? '' : '<p class="stg-sc-empty">No shortcuts. Home will show just the search.</p>'}
-    <div class="stg-sc-add">
-      <input type="search" class="stg-sc-input" placeholder="${full ? `You have ${MAX_SHORTCUTS}. Remove one to add another.` : 'Add a tool…'}" aria-label="Add a tool to Home shortcuts" autocomplete="off" ${full ? 'disabled' : ''}>
-      <div class="stg-sc-results" role="listbox" hidden></div>
-    </div>
-    <div class="stg-sc-foot">
-      <span class="stg-row-hint">${custom ? 'Your own selection.' : 'Automatic: the tools you use most.'}</span>
-      ${custom ? '<button type="button" class="stg-sc-reset" data-sc="reset">Back to automatic</button>' : ''}
-    </div>`;
-
-  const commit = (next) => { setShortcutIds(next); renderShortcutEditor(host); };
-  host.onclick = (e) => {
-    const b = e.target.closest('[data-sc]');
-    if (!b) return;
-    const act = b.dataset.sc;
-    if (act === 'reset') { updateSettings({ homeShortcuts: [] }); renderShortcutEditor(host); return; }
-    if (act === 'add') { commit([...ids, b.dataset.id]); requestAnimationFrame(() => host.querySelector('.stg-sc-input')?.focus()); return; }
-    const id = b.closest('.stg-sc-item')?.dataset.id;
-    const i = ids.indexOf(id);
-    if (i < 0) return;
-    const next = ids.slice();
-    if (act === 'remove') next.splice(i, 1);
-    if (act === 'up' && i > 0) [next[i - 1], next[i]] = [next[i], next[i - 1]];
-    if (act === 'down' && i < next.length - 1) [next[i + 1], next[i]] = [next[i], next[i + 1]];
-    commit(next);
-    host.querySelector(`.stg-sc-item[data-id="${CSS.escape(id)}"] [data-sc="${act}"]:not(:disabled)`)?.focus();
-  };
-  const input = host.querySelector('.stg-sc-input');
-  const results = host.querySelector('.stg-sc-results');
-  input?.addEventListener('input', () => {
-    const q = input.value.trim();
-    const pool = tools.filter(t => !ids.includes(t.id));
-    const found = q ? searchTools(q, pool).results.map(r => r.tool).slice(0, 6) : [];
-    results.hidden = !found.length;
-    results.innerHTML = found.map(t => `<button type="button" class="stg-sc-result" role="option" data-sc="add" data-id="${escapeHtml(t.id)}"><span class="stg-sc-icon" aria-hidden="true">${t.icon}</span><span>${escapeHtml(t.name)}</span></button>`).join('');
-  });
-  input?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); results.querySelector('.stg-sc-result')?.click(); }
-    if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector('.stg-sc-result')?.focus(); }
-  });
 }
 
 function renderAiSettings(refreshQuota = true) {
@@ -1131,7 +1057,6 @@ export function openSettings(targetSection = null) {
   else if (target && PAGE_BY_ID.has(target)) showPage(target, { instant: true });
   else if (isNarrow()) goHome();
   else showPage(sessionPage() || 'profile', { instant: true });
-  if (targetSection === 'shortcuts') requestAnimationFrame(() => modalEl.querySelector('#stg-shortcuts-section')?.scrollIntoView?.({ block: 'start' }));
   if (toolFocus) requestAnimationFrame(() => modalEl.querySelector(`[data-tool-card="${toolFocus.replace(/[^a-z0-9-]/gi, '')}"]`)?.scrollIntoView?.({ block: 'start' }));
 
   clearTimeout(closeTimer);

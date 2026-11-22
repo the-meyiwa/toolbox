@@ -73,16 +73,13 @@ export function initHomeScrollNarrative() {
     go(home.querySelector('.lp-search'), [{ opacity: 0, transform: 'translateY(14px) scale(.98)' }, { opacity: 1, transform: 'none' }], 460, 820);
     go(home.querySelector('.home-search-keys'), [{ opacity: 0 }, { opacity: 1 }], 760, 500);
 
-    // The thread draws down from the search, through the shortcuts, to the Assistant.
-    const quickRow = home.querySelector('.home-quick');
+    // The thread draws down from the search to the Assistant.
     const thread = (el, delay) => {
       if (!el) return;
       el.classList.add('lp-undrawn');
       void el.offsetWidth;
       setTimeout(() => el.classList.remove('lp-undrawn'), tempoDelay(delay * k));
     };
-    thread(quickRow, 700);
-    [...(quickRow?.children || [])].forEach((chip, i) => go(chip, rise(8), 820 + i * 55, 560));
     thread(home.querySelector('.lp-assistant'), 1050);
     go(home.querySelector('.lp-ask'), rise(10), 1180, 700);
   };

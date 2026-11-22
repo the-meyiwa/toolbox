@@ -12,8 +12,9 @@ import {isUploadOnlyEntry} from './lib/tool-layout.js';
 import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool, listedTool } from './registry/index.js';
 import { interfaceAvailable } from './registry/mobile.js';
 import { icon } from './lib/icons.js';
-import { installPlaceholderLearning, rankForUser, suggestionReason, dismissSuggestion } from './lib/personalization.js';
-import { activities, localActivities, rememberActivity } from './lib/continuity.js';
+import { installPlaceholderLearning, rankForUser } from './lib/personalization.js';
+import { mountHomeWidgets } from './lib/home-widgets-ui.js';
+import { rememberActivity } from './lib/continuity.js';
 installPlaceholderLearning();
 import { mountToolMenubar } from './lib/tool-menubar.js';
 import { installAdminAccess, refreshAdminAccess } from './lib/admin-access.js';
@@ -31,9 +32,6 @@ const reloadCurrentApp = async event => {
   if (event?.currentTarget) { event.currentTarget.disabled = true; event.currentTarget.textContent = 'Reloading…'; }
   try { await (await import('./lib/app-update.js')).reloadApp(); } catch { location.reload(); }
 };
-import { homeShortcutTools, editableShortcutIds, setShortcutIds } from './lib/home-shortcuts.js';
-import { openContextMenu, menuOpenedRecently } from './lib/context-menu.js';
-import { showDialog } from './lib/dialog.js';
 import { openToolSurface } from './lib/tool-opening.js';
 import { arriveMobilePage } from './lib/page-motion.js';
 import { observeToolOutputs } from './lib/output-cleanup.js';
@@ -95,20 +93,6 @@ const toolAccessReady=installAdminAccess();
 /* --------------- state --------------- */
 
 let currentToolId = null;
-let continuityAt = 0, continuityOwner = null, continuityRows = [], continuityRequest = 0;
-async function refreshContinuations() {
-  const row = $('home-continuations'); if (!row) return;
-  const account = getCurrentUser()?.id || 'anon', request = ++continuityRequest;
-  if (continuityOwner !== account || Date.now()-continuityAt > 60000) {
-    continuityOwner=account; continuityAt=Date.now(); continuityRows=localActivities();
-    void activities().then(rows => { if (continuityOwner===account && (getCurrentUser()?.id||'anon')===account) { continuityRows=rows; void refreshContinuations(); } });
-  }
-  if (request !== continuityRequest) return;
-  const merged=new Map(); for(const r of [...localActivities(),...continuityRows].sort((a,b)=>b.at-a.at)) if(!merged.has(r.toolId))merged.set(r.toolId,r);
-  const rows=[...merged.values()].filter(r=>BY_ID.has(r.toolId)&&canUseTool(BY_ID.get(r.toolId))).slice(0,4);
-  row.hidden = !rows.length || getSetting('keepToolWork')===false;
-  row.innerHTML = row.hidden ? '' : rows.map(r=>`<a class="home-quick-item" data-tool="${escapeHtml(r.toolId)}" href="${escapeHtml(r.route)}" title="Continue ${escapeHtml(r.title)} · ${escapeHtml(r.device)}">${icon('arrow-right',14)}<span>Continue ${escapeHtml(r.title)}</span></a>`).join('');
-}
 let toolNavigationVersion = 0;
 let currentToolInstance = null;
 window.addEventListener('toolbox:incomingwork', async e => {
@@ -1094,6 +1078,7 @@ export function renderHomeAssistantBanner() {
 
 updateSearchPlaceholder();
 renderHomeAssistantBanner();
+mountHomeWidgets($('home-below'));
 // authchange also fires when a session token is refreshed or a profile detail is saved. Those
 // must not rebuild the page: a refresh in the middle of a reply used to reopen the Assistant on
 // a new chat, and the reply then arrived only as a notification.
@@ -1110,7 +1095,6 @@ window.addEventListener('toolbox:authchange', () => {
   const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
   renderGrid(getVisibleTools({ isMobile }));
   renderHomeAssistantBanner();
-  renderQuickRow();
   if (window.location.hash === '#assistant') {
     openTool('assistant');
   }
@@ -1366,80 +1350,18 @@ if (onlineCount) onlineCount.textContent = `${PUBLIC_TOOLS.length - OFFLINE_TOOL
 // "Start fresh" (tool menu): the open tool is opened again with nothing kept.
 window.addEventListener('toolbox:reopen-tool', (e) => { if (currentPage === 'tool' && currentToolId === e.detail?.id) openTool(currentToolId); });
 
-/* Shortcuts under the Home search: the person's own choice from Settings, or the most used. */
-function renderQuickRow() {
-  const quickRow = $('home-quick');
-  if (!quickRow) return;
-  void refreshContinuations();
-  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 768;
-  const tools = homeShortcutTools(getVisibleTools({ isMobile }));
-  // Icons only (Settings → General): no visible label; the name stays for screen readers.
-  const iconsOnly = getSetting('homeShortcutStyle') === 'icons';
-  const tiles = getSetting('homeShortcutStyle') === 'tiles';
-  quickRow.dataset.style = tiles ? 'tiles' : iconsOnly ? 'icons' : 'text';
-  // Even rows: 5 or 6 icons make 3 and 3 on a phone, 7 or 8 make 4 and 4.
-  const n = tools.length;
-  quickRow.style.setProperty('--qcols', String(isMobile ? (n <= 4 ? n : n <= 6 ? 3 : 4) : (n <= 6 ? n : 4)));
-  quickRow.innerHTML = tools.map((t, i) => iconsOnly
-    ? `<a class="home-quick-item lp-chip" data-shortcut="${t.id}" href="#${t.id}" style="--k:${i}" aria-label="${escapeHtml(t.name)}">
-        <span class="home-quick-icon">${t.icon}</span>
-      </a>`
-    : `<a class="home-quick-item lp-chip" data-shortcut="${t.id}" href="#${t.id}" style="--k:${i}">
-        <span class="home-quick-icon">${t.icon}</span>
-        <span>${escapeHtml(t.name)}</span>
-        ${tiles ? `<small>${escapeHtml(t.description || '')}</small>` : ''}
-      </a>`).join('');
-}
-renderQuickRow();
-// Lifting the finger after opening a long-press menu is not a shortcut tap.
-$('home-quick')?.addEventListener('click', (event) => {
-  if (event.target.closest('[data-shortcut]') && menuOpenedRecently()) {
-    event.preventDefault(); event.stopPropagation();
-  }
-}, true);
-const shortcutMenu = (event) => {
-  const tile = event.target.closest('[data-shortcut]');
-  if (!tile) return;
-  event.preventDefault(); event.stopPropagation();
-  const id = tile.dataset.shortcut, tool = BY_ID.get(id);
-  const visible = getVisibleTools({ isMobile: innerWidth <= 768 });
-  openContextMenu({ x: event.clientX, y: event.clientY, title: tool.name, items: [
-    { label: 'Edit', action: async () => {
-      const ids = editableShortcutIds(visible);
-      const { pickTool } = await import('./lib/tool-picker.js');
-      const choice = await pickTool({ title: 'Edit shortcut', message: 'Choose the tool for this shortcut.',
-        tools: visible.filter(t => !t.hidden && t.id !== 'assistant' && (t.id === id || !ids.includes(t.id))) });
-      if (choice && ids.includes(id)) { setShortcutIds(ids.map(value => value === id ? choice : value)); $('home-quick')?.querySelector(`[data-shortcut="${choice}"]`)?.focus({ preventScroll: true }); }
-    } },
-    ...(suggestionReason(id) ? [{label:'Suggest this tool less',action:()=>{dismissSuggestion(id);renderQuickRow();}}] : []),
-    { label: 'Remove', danger: true, action: async () => {
-      if (await showDialog({ type: 'confirm', title: 'Remove shortcut?', message: `Remove ${tool.name} from Home? You can add it again in Settings.`, confirmText: 'Remove', destructive: true })) setShortcutIds(editableShortcutIds(visible).filter(value => value !== id));
-    } },
-  ] });
-};
-$('home-quick')?.addEventListener('contextmenu', shortcutMenu);
-$('home-quick')?.addEventListener('keydown', (event) => {
-  if (!(event.key === 'ContextMenu' || event.key === 'F10' && event.shiftKey)) return;
-  const tile = event.target.closest('[data-shortcut]'); if (!tile) return;
-  event.preventDefault(); event.stopPropagation(); const rect = tile.getBoundingClientRect();
-  shortcutMenu({ target: tile, clientX: rect.left + rect.width / 2, clientY: rect.bottom, preventDefault() {}, stopPropagation() {} });
-});
-onSettingsChange((next, prev) => { if (next.homeShortcuts !== prev?.homeShortcuts || next.homeShortcutStyle !== prev?.homeShortcutStyle || next.usageLearning !== prev?.usageLearning || next.keepToolWork !== prev?.keepToolWork) renderQuickRow(); });
-let usageRefresh = null;
-window.addEventListener('toolbox:usagechange', () => { clearTimeout(usageRefresh); usageRefresh=setTimeout(()=>{if(currentPage==='home'&&!$('home-hero-input')?.value)renderQuickRow();},500); });
 let catalogueMobile = window.innerWidth <= 768;
 window.addEventListener('resize', () => {
   const mobile = window.innerWidth <= 768;
   if (mobile === catalogueMobile) return;
   catalogueMobile = mobile;
-  renderGrid(getVisibleTools({isMobile:mobile})); renderQuickRow();
+  renderGrid(getVisibleTools({isMobile:mobile}));
   if (currentPage === 'tool' && !interfaceAvailable(currentToolId,mobile)) window.location.hash = '#home';
 }, {passive:true});
-// Private tools given or taken away: the grid and shortcuts follow, and an open one that is no
+// Private tools given or taken away: the grid follows, and an open one that is no
 // longer allowed closes.
 window.addEventListener('toolbox:admin-access', () => {
   runSearch();
-  renderQuickRow();
   if (currentPage === 'tool' && currentToolObj && !canUseTool(currentToolObj)) window.location.hash = '#home';
 });
 
