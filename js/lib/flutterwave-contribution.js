@@ -22,7 +22,7 @@ export function renderContributionSettings(container, onSignIn) {
   if (!container) return;
   const user = getCurrentUser();
   container.innerHTML = `
-    <h3 class="settings-section-title">Become a Supporter</h3>
+    <h3 class="settings-section-title">Upgrade your toolbox</h3>
     <p class="supporter-intro">If Toolbox has been useful to you, you can help fund the next round of careful improvements.</p>
     <div id="supporter-account-controls"></div>
     <form id="contribute-section" class="contribution-form">
@@ -72,7 +72,7 @@ export function renderContributionSettings(container, onSignIn) {
       window.FlutterwaveCheckout({
         public_key:intent.public_key, tx_ref:intent.tx_ref, amount:intent.amount, currency:intent.currency,
         customer:intent.customer,
-        customizations:{ title:'Support Toolbox', description:'A one-time contribution to Toolbox' },
+        customizations:{ title:'Upgrade your toolbox', description:'A one-time contribution to Toolbox' },
         callback: async payment => {
           report('Confirming your contribution…');
           try {

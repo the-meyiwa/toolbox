@@ -90,7 +90,7 @@ const PAGES = [
   { id: 'assistant', title: 'Assistant', hint: 'Usage, sync and what it remembers', group: 'Apps' },
   { id: 'mail', title: 'Mail', hint: 'Connected Gmail and Microsoft accounts', group: 'Apps' },
   { id: 'music', title: 'Music', hint: 'YouTube Music and Spotify', group: 'Apps' },
-  { id: 'support', title: 'Support Toolbox', hint: 'Help fund independent development', group: 'Toolbox' },
+  { id: 'support', title: 'Upgrade your toolbox', hint: 'Plans, contributions and supporter perks', group: 'Toolbox' },
 ];
 const PAGE_BY_ID = new Map(PAGES.map(p => [p.id, p]));
 const ORDER = PAGES.map(p => p.id);
