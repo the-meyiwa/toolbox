@@ -20,7 +20,8 @@ import {
   withMindWrite, pendingMindEdit, dismissPendingMindEdit, preservePendingMindForm, mindAccountKey, readMind, writeMind, addMindRoom, removeMindRoom, upsertMindEntity, addMindMembership, removeMindMembership,
   roomEntities, relateMindEntities, removeMindRelationship, forgetMindEntity, supersedeMindEntity, recallMind, reviewMindSuggestion, mindKinds, defineMindKind,
 } from '../lib/mind-store.js';
-import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-kinds.js';
+    import { resolveKind, kindInfo, suggestKinds, canonicalKind } from '../lib/mind-kinds.js';
+    import { cleanEntry } from '../lib/mind-clean.js';
 import { showDialog } from '../lib/dialog.js';
 import { showToast } from '../utils.js';
 import { MindMotion, movePill, mindPointerLight } from '../lib/mind-motion.js';
@@ -972,12 +973,35 @@ export default {
   },
 
   /** Quick capture: a name and a kind, straight into Mind (and into the room you are in). */
-  async saveCapture(form) {
-    const accountKey = this.accountKey;
-    const name = String(new FormData(form).get('name') || '').trim();
-    if (!name) { form.querySelector('input')?.focus(); return; }
-    const type = canonicalKind(String(new FormData(form).get('type') || '')) || 'Note';
-    const entity = await withMindWrite(() => upsertMindEntity({ name, type, memoryType: 'explicit' }), { accountKey });
+      async saveCapture(form) {
+        const accountKey = this.accountKey;
+        const data = new FormData(form);
+        const typed = String(data.get('name') || '').trim();
+        if (!typed) { form.querySelector('input')?.focus(); return; }
+        const type = canonicalKind(String(data.get('type') || '')) || 'Note';
+
+        /* Mind is the Assistant's notebook, so an entry has to be readable back
+           without guesswork. Everything typed here is cleaned first and shown
+           for confirmation: Mind never logs a sentence you have not seen. */
+        let entry = cleanEntry({ name: typed });
+        if (entry.confirm) {
+          const answer = await showDialog({
+            type: 'prompt',
+            title: 'Add to Mind',
+            message: entry.changed
+              ? 'Mind tidied up your writing so the Assistant can read it plainly. Check it still says what you meant.'
+              : 'Mind will record this as a fact about you. Edit it if you like.',
+            defaultValue: entry.content || entry.name,
+            confirmText: 'Save to Mind',
+            cancelText: 'Cancel',
+          });
+          if (answer == null) return;
+          const final = String(answer).trim();
+          if (!final) return;
+          entry = cleanEntry({ name: final });
+        }
+        const name = entry.name, content = entry.content;
+        const entity = await withMindWrite(() => upsertMindEntity({ name, type, content, memoryType: 'explicit' }), { accountKey });
     // A kind Mind has never seen: keep it, and open the thing so the person can say what to remember about it.
     const fresh = !resolveKind(type) && !mindKinds().some(k => k.name.toLowerCase() === type.toLowerCase());
     if (fresh) { await withMindWrite(() => defineMindKind(type, []), { accountKey }); return this.go(() => { this.focusId = entity.id; }, 'in'); }
