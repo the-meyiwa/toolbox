@@ -305,8 +305,6 @@ html.qs-open, html.qs-open body { overflow: hidden; }
   .qs *, .qs *::before, .qs *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important; transition: none !important; }
 }
 
-/* learning: KoreLearn, a lesson and a practice question */
-.qs-sc-learn { padding: 22px; display: flex; flex-direction: column; gap: 10px; }
 .qs-course { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius-ui); background: var(--surface); box-shadow: var(--shadow-1); flex-wrap: wrap; animation: qs-up 420ms cubic-bezier(.22, 1, .36, 1) both; }
 .qs-course strong { display: block; font-size: 13px; }
 .qs-course small { font-size: 11px; color: var(--text-3); }
@@ -329,8 +327,6 @@ html.qs-open, html.qs-open body { overflow: hidden; }
 .qs-cursor-learn { left: 80%; top: 90%; animation: qs-cur-learn 2.6s cubic-bezier(.5, 0, .2, 1) 300ms both; }
 @keyframes qs-cur-learn { 0% { opacity: 0; } 15% { opacity: 1; } 75% { left: 45%; top: 61%; } 85% { transform: scale(.85); } 92%, 100% { left: 45%; top: 61%; transform: none; } }
 .qs-cta { margin-top: var(--space-5); }
-.qs-stage:has(.qs-sc-learn) { aspect-ratio: auto; }
-.qs-stage .qs-sc-learn { position: relative; }
 
 /* Desktop: a window over the page, not the whole screen. Phones keep the full screen. */
 .qs-scrim { position: fixed; inset: 0; z-index: 1799; background: rgba(0, 0, 0, .38); opacity: 0; transition: opacity 160ms linear; }

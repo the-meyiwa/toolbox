@@ -37,7 +37,7 @@ const MAX_FILES = 40 * 1024 * 1024;   // bytes of files per tool
 // putting old values back would be wrong (sending mail, admin, live sharing).
 export const OWN_STATE = new Set([
   'assistant', 'mind', 'code-playground', 'notes', 'study', 'calendar', 'automations', 'mail', 'messaging', 'music',
-  'file-drop', 'toolbox-admin', 'study-admin', 'browser', 'concrete-estimator', 'chess', 'korelearn', 'code-tutor',
+  'file-drop', 'toolbox-admin', 'study-admin', 'browser', 'concrete-estimator', 'chess', 'code-tutor',
 ]);
 const SKIP_TYPES = new Set(['password', 'hidden', 'file', 'submit', 'button', 'reset', 'image']);
 

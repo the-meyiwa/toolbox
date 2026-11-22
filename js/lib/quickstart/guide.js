@@ -47,7 +47,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
   const popular = (R.popular ? R.popular(24) : visible).filter(usable).slice(0, 12);
   const categoryLabel = (c) => R.CATEGORY_LABELS[c] || c;
   const groups = R.CATEGORIES.map((c) => ({ id: c.id, label: c.label, tools: visible.filter((t) => t.category === c.id).sort((a, b) => a.name.localeCompare(b.name)) })).filter((g) => g.tools.length);
-  const ctx = { tools: popular, learnIcon: R.BY_ID.get('korelearn')?.icon };
+  const ctx = { tools: popular };
 
   const root = document.createElement('div');
   root.className = 'qs';
@@ -205,7 +205,7 @@ export async function openQuickStart({ tool = null, chapter = 0, fromLaunch = fa
     else if (b.hasAttribute('data-list')) { state.listOnly = true; root.classList.add('is-list'); dropListBack(); }
     else if (b.dataset.try) {
       const id = b.dataset.try, t = R.BY_ID.get(id);
-      // An outside service (KoreLearn) opens in its own tab and the guide stays put.
+      // An outside service opens in its own tab and the guide stays put.
       if (t?.external) { window.open(t.external, '_blank', 'noopener'); return; }
       close(); location.hash = id === 'files' ? '#files' : `#${id}`;
     }

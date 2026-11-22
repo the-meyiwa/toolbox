@@ -74,18 +74,6 @@ export const CHAPTERS = [
       ['Drag between tools', 'Files can be dragged from a result into another tool, or into Files.'],
     ],
   },
-  {
-    id: 'learn', scene: 'learn', kicker: 'Learning', tool: 'korelearn',
-    title: 'Study with KoreLearn',
-    lead: 'KoreLearn is our learning platform: courses, practice questions and study plans for school, exams and new skills. It is one search away in Toolbox.',
-    points: [
-      ['Courses and lessons', 'Work through a subject a lesson at a time, at your own pace.'],
-      ['Practice questions', 'Test yourself as you go, with past-paper style questions for exams like WAEC and JAMB.'],
-      ['A plan that fits', 'Set the exam date and the time you have; KoreLearn plans what to study each day.'],
-      ['Toolbox alongside', 'Keep Calculator, Notes, Word Counter or the Assistant open while you study: Toolbox stays in its tab.'],
-    ],
-    cta: 'Open KoreLearn', ctaIcon: 'external',
-  },
   { id: 'examples', scene: 'examples', kicker: 'Ideas', title: 'Things people do with Toolbox', lead: 'A few everyday jobs, step by step. Pick one to see how, or try it straight away.' },
   { id: 'keys', scene: 'keys', kicker: 'Shortcuts', title: 'Faster with the keyboard', lead: 'Toolbox works with the mouse and the touch screen, and everything common has a key.' },
   {
@@ -105,7 +93,6 @@ export const EXAMPLES = [
   { id: 'ask-file', title: 'Ask what a long document says', tool: 'files', tags: ['Assistant'], steps: ['Open the document in the viewer.', 'Press Ctrl + K, or choose File › Ask Assistant.', 'Ask: “What are the deadlines in this?”', 'For a full summary or a reply letter, choose Continue in chat.'] },
   { id: 'qr', title: 'Make a QR code for your Wi-Fi', tool: 'qr-generator', tags: ['Everyday'], steps: ['Search “qr code”.', 'Choose Wi-Fi and enter the network name and password.', 'Download the QR code, or print it for guests.'] },
   { id: 'music', title: 'Put music on while you work', tool: 'music', tags: ['Music'], steps: ['Open Music and connect YouTube Music or Spotify.', 'Search, or play from your library.', 'Use Add to library to save music, or Remove to take it out. YouTube albums copy into private playlists.', 'Desktop playback lives in the top bar. Settings → Music can switch it to a floating player that snaps to corners; Ctrl + M brings Music back.'] },
-  { id: 'study', title: 'Get ready for an exam', tool: 'korelearn', tags: ['Learning'], steps: ['Search “study” or “exam” (press /) and open KoreLearn; it opens in a new tab.', 'Pick your exam or subject and set the date.', 'Follow the daily plan: a lesson, then practice questions.', 'Keep Toolbox open beside it: Calculator for the sums, Notes for what to remember, the Assistant for a quick explanation.'] },
   { id: 'code', title: 'Try out a piece of code', tool: 'code-playground', tags: ['Code'], steps: ['Open Code Playground.', 'Pick the language: Python, JavaScript, Swift, C++, Java and more.', 'Write or paste the code and Run. Output and errors appear underneath.'] },
 ];
 
@@ -200,7 +187,7 @@ export function toolGuide(tool, { categoryLabel = (c) => c, related = [] } = {})
   };
 }
 
-/** Guides for services outside Toolbox (KoreLearn): they open in their own tab. */
+/** Guides for services outside Toolbox (none today): they open in their own tab. */
 function externalGuide(tool, { categoryLabel, related, intents }) {
   const host = (() => { try { return new URL(tool.external).hostname.replace(/^www\./, ''); } catch { return 'its website'; } })();
   return {

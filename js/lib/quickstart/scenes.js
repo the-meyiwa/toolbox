@@ -198,18 +198,6 @@ export function sceneHtml(id, ctx = {}) {
         </div>
         ${CURSOR}
       </div>`;
-    case 'learn':
-      return `<div class="qs-sc qs-sc-learn">
-        <div class="qs-tabsbar"><span class="t-tb">${icon('grid')}Toolbox</span><span class="t-kl is-on">${ctx.learnIcon || icon('bookmark')}KoreLearn</span></div>
-        <div class="qs-win qs-kl">
-          <div class="qs-course"><span class="qs-tile-ico">${ctx.learnIcon || icon('bookmark')}</span><span><b>Biology · Cell structure</b><small>Lesson 3 of 8</small></span><span class="qs-bar"><i></i></span></div>
-          <div class="qs-quiz"><small>Practice question · WAEC style</small><b>Which part of the cell releases energy?</b>
-            ${['Nucleus', 'Mitochondrion', 'Ribosome'].map((o, i) => `<span class="qs-opt o${i}"><i>${'ABC'[i]}</i>${o}${i === 1 ? `<em class="qs-opt-ok"></em><b class="qs-tick-ok">${icon('check')}</b>` : ''}</span>`).join('')}
-            <span class="qs-why">Correct: the mitochondrion turns food into energy (ATP).</span></div>
-          <div class="qs-plan">${icon('assistant')}<span>Today’s plan: 20 minutes · exam in 6 weeks</span></div>
-        </div>
-        ${CURSOR}
-      </div>`;
     case 'keys':
       return `<div class="qs-sc qs-sc-keys">${[[['/'], 'Search for a tool', 'From any page'], [['Ctrl', 'K'], 'Ask the Assistant', 'About the page you are on'], [['?'], 'Open the guide', 'Inside a tool: its own guide'], [['Ctrl', 'M'], 'Open Music', 'A pop-up while something plays'], [['Space'], 'Quick Look', 'The selected file in Files'], [['←', '→'], 'Previous, next file', 'In the viewer']].map(([ks, a, b], i) => `<div class="qs-combo g${i}"><span class="qs-combo-keys">${ks.map((k, j) => keycap(k, `kk${j}`)).join('<em>+</em>')}</span><b>${a}</b><small>${b}</small></div>`).join('')}
         <div class="qs-slots">${Array.from({ length: 6 }, (_, i) => `<i class="d${i}"></i>`).join('')}</div></div>`;
@@ -398,17 +386,6 @@ lit('.m-extract .qs-hlbg', 6500),
     fade('.r1 .qs-box b', [[0, 0], [6500, 0], [6700, 1]]),
     { sel: '.r1 .qs-strike', frames: [[0, { sx: 0 }], [6550, { sx: 0 }], [6950, { sx: 1 }]] },
     show('.qs-n-saved', 7100, { y: 4 }),
-  ] },
-  learn: { loop: 11000, poster: 6200, plan: () => [
-    show('.t-kl', 200, { x: -10, y: 0 }),
-    show('.qs-kl', 500, { y: 12 }),
-    { sel: '.qs-bar > i', frames: [[0, { sx: 0.25 }], [1000, { sx: 0.25 }], [2000, { sx: 0.375 }], [4800, { sx: 0.375 }], [5600, { sx: 0.5 }]] },
-    show('.qs-opt', 1200, { y: 6, stagger: 90 }),
-    ...cursor([{ t: 3400, at: '.o1', tap: 1 }], { from: [420, 340] }),
-    fade('.qs-opt-ok', [[0, 0], [3600, 0], [3900, 1]]),
-    show('.qs-tick-ok', 3700, { y: 0, s: 0.6 }),
-    show('.qs-why', 4100, { y: 6 }),
-    show('.qs-plan', 5600, { y: 8 }),
   ] },
   keys: { loop: 12000, poster: 2600, plan: () => {
     const tracks = [];

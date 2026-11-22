@@ -34,7 +34,7 @@ export const GUIDE = [
     id: 'tools',
     title: 'The Tools page and using a tool',
     keys: 'tools page categories browse open tool card related preferences gear send to open in result chain',
-    text: `The Tools page lists every tool by category; the bar of categories at the top jumps to a category and follows as you scroll. Click a card to open a tool. Inside a tool: the heading shows its category (click it to return to that category); the gear button (when shown) opens that tool's preferences in Settings → Tools; results can be saved to Files, downloaded, or handed to another tool ("Send to" / "Open in"), so jobs chain without re-uploading. Related tools are listed below some tools. Escape goes back to the Tools page. KoreLearn appears as a tool too: it opens korelearn.com for courses and study help in a new tab.`,
+    text: `The Tools page lists every tool by category; the bar of categories at the top jumps to a category and follows as you scroll. Click a card to open a tool. Inside a tool: the heading shows its category (click it to return to that category); the gear button (when shown) opens that tool's preferences in Settings → Tools; results can be saved to Files, downloaded, or handed to another tool ("Send to" / "Open in"), so jobs chain without re-uploading. Related tools are listed below some tools. Escape goes back to the Tools page.`,
   },
   {
     id: 'files',
@@ -98,9 +98,9 @@ export const GUIDE = [
   },
   {
     id: 'support',
-    title: 'Support, bugs and KoreLearn',
-    keys: 'support help bug report complain contact feedback request tool supporter donate contribute korelearn learn study',
-    text: `Found a bug or want a tool built: open About → Support (or ask the Assistant to help you describe it). You can support Toolbox's development in Settings → Support Toolbox. KoreLearn, Toolbox's learning partner, has courses, practice questions and study plans: open it from its tool card or from the banner the Assistant shows for study requests.`,
+    title: 'Support and bugs',
+    keys: 'support help bug report complain contact feedback request tool supporter donate contribute',
+    text: `Found a bug or want a tool built: open About → Support (or ask the Assistant to help you describe it). You can support Toolbox's development in Settings → Support Toolbox.`,
   },
 ];
 

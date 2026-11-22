@@ -205,7 +205,7 @@ function collect(query) {
     badge: t.badge || '',
     hint: t.description,
     icon: t.icon,
-    // A tool on another site (KoreLearn) opens there, from the same keypress or click.
+    // A tool on another site opens there, from the same keypress or click.
     go: () => { if (t.external) window.open(t.external, '_blank', 'noopener'); else window.location.hash = `#${t.id}`; },
   }));
 
@@ -215,11 +215,11 @@ function collect(query) {
 
   const dataRows = q ? detectedRows(pasted ?? q) : [];
   const settings = searchSettingsRows(q);
-  // Exact setting and saved-item titles should precede loosely related tools.
+  // Tools come first; exact setting and saved-item titles follow, then looser matches.
   const words = q.toLowerCase().split(/\s+/);
   const direct = row => q && words.every(w => row.title.toLowerCase().includes(w));
   const extra = [...settings, ...savedRows, ...cmdRows];
-  return [...dataRows, ...extra.filter(direct), ...toolRows, ...extra.filter(row => !direct(row))];
+  return [...dataRows, ...toolRows, ...extra.filter(direct), ...extra.filter(row => !direct(row))];
 }
 
 /** The same results Spotlight shows, for other search surfaces (the header search). */

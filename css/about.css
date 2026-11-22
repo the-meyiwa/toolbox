@@ -382,12 +382,6 @@ display: flex; gap: 4px; padding: 5px; border-radius: var(--radius-ui); white-sp
 .ab-projects a svg { width: 14px; height: 14px; transition: transform .3s var(--ab-glide); }
 .ab-projects a:hover { background: var(--ink); color: var(--text-inverse); border-color: var(--ink); }
 .ab-projects a:hover svg { transform: translate(2px, -2px); }
-.ab-friend { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; margin-top: 40px; padding: 24px 28px; border-radius: var(--radius-ui); border: 1px solid var(--line-strong); color: var(--text); text-decoration: none; transition: background-color .3s ease, transform .5s var(--ab-glide), outline-color 180ms ease; }
-.ab-friend:hover { background: var(--surface);  }
-.ab-friend-kicker { grid-column: 1; font: 600 11px var(--font-mono); letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
-.ab-friend strong { grid-column: 1; font-size: clamp(20px, 2.4vw, 28px); font-weight: 650; letter-spacing: -.03em; }
-.ab-friend span:not(.ab-friend-kicker) { grid-column: 1; font-size: 14px; color: var(--text-2); }
-.ab-friend > svg { grid-column: 2; grid-row: 1 / span 3; width: 28px; height: 28px; transition: transform .4s var(--ab-glide), outline-color 180ms ease; }
 
 /* ---------- 8. Finale ---------- */
 .ab-finale { position: relative; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: clamp(80px, 12vw, 160px) 0 clamp(60px, 8vw, 100px); text-align: center; overflow: clip; }

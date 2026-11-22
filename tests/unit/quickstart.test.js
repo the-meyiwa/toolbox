@@ -25,10 +25,6 @@ test('Examples point at real tools and chapters are complete', () => {
   assert.ok(SHORTCUTS.length > 3);
 });
 
-test('KoreLearn has a chapter and an outside-service guide; Scribe, Ledger and Podium stay in', () => {
-  const kore = TOOLS.find((t) => t.id === 'korelearn');
-  const g = toolGuide(kore);
-  assert.ok(g.steps.some((s) => /new tab/.test(s)));
-  assert.ok(CHAPTERS.some((c) => c.tool === 'korelearn' && c.cta));
+test('Scribe, Ledger and Podium stay in', () => {
   for (const id of ['scribe', 'ledger', 'podium']) assert.ok(!TOOLS.find((t) => t.id === id).hidden, `${id} is listed`);
 });

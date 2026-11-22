@@ -1026,7 +1026,7 @@ logo.addEventListener('click', (e) => { e.preventDefault(); window.location.hash
 // a hover ripple doesn't replay the entrance (shell.css .logo.is-entering).
 setTimeout(() => logo.classList.remove('is-entering'), 2400);
 window.addEventListener('hashchange', handleHash);
-// Tools that live on another site (KoreLearn) open there in a new tab, straight from the click.
+// Tools that live on another site open there in a new tab, straight from the click.
 document.addEventListener('click', (e) => {
   if (e.defaultPrevented || e.button !== 0) return;
   const a = e.target.closest?.('a[href^="#"]');
