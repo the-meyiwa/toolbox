@@ -12,7 +12,7 @@
 
 import {
   WIDGETS, SIZES, getWidget, widgetEntries, availableWidgets, addWidget, removeWidget,
-  moveWidget, resizeWidget, maxWidgets, overflowCount, breakpoint,
+  resizeWidget, maxWidgets, overflowCount, breakpoint,
 } from './widgets.js';
 import { onSettingsChange } from './settings.js';
 import { icon } from './icons.js';
@@ -37,7 +37,7 @@ function rowHtml(widget, row) {
     : `<span class="hw-row">${inner}</span>`;
 }
 
-function cardHtml(entry, i, count) {
+function cardHtml(entry) {
   const widget = getWidget(entry.id);
   if (!widget) return '';
   const result = widget.read();
@@ -47,8 +47,6 @@ function cardHtml(entry, i, count) {
     ? `<a class="hw-title" href="#${esc(widget.toolId)}">${esc(widget.title)}</a>`
     : `<span class="hw-title">${esc(widget.title)}</span>`;
   const controls = editing ? `<span class="hw-acts">
-      <button type="button" class="hw-btn" data-hw="up" data-id="${entry.id}" aria-label="Move ${esc(widget.title)} earlier" ${i === 0 ? 'disabled' : ''}>${icon('arrow-up', { size: 14 })}</button>
-      <button type="button" class="hw-btn" data-hw="down" data-id="${entry.id}" aria-label="Move ${esc(widget.title)} later" ${i === count - 1 ? 'disabled' : ''}>${icon('arrow-down', { size: 14 })}</button>
       <button type="button" class="hw-btn" data-hw="remove" data-id="${entry.id}" aria-label="Remove ${esc(widget.title)}">${icon('x', { size: 14 })}</button>
     </span>` : '';
   const quote = entry.size === '2x2' ? (shown.find((r) => r.quote) || {}).quote : '';
@@ -61,8 +59,11 @@ function cardHtml(entry, i, count) {
   const body = shown.length
     ? `${shown.map((r) => rowHtml(widget, r)).join('')}${quote ? `<p class="hw-quote">${esc(quote)}</p>` : ''}${groups}${more}`
     : `<p class="hw-empty">${esc(result.empty || 'Nothing yet.')}</p>`;
+  // The grip is one arc tracing the card's own corner. It is invisible until
+  // the corner is under the pointer: no arrows, no chrome, nothing on the card
+  // that is not wanted at that moment.
   const grip = editing
-    ? `<button type="button" class="hw-grip" data-id="${entry.id}" aria-label="Resize ${esc(widget.title)}, ${esc(entry.size)}. Arrow keys, or drag."><span></span></button>`
+    ? `<button type="button" class="hw-grip" data-id="${entry.id}" aria-label="Resize ${esc(widget.title)}, ${esc(entry.size)}. Arrow keys, or drag from this corner."><svg viewBox="0 0 22 22" aria-hidden="true" focusable="false"><path d="M0.5 21A20.5 20.5 0 0 1 21 0.5" /></svg></button>`
     : '';
   return `<section class="hw-card" data-widget="${entry.id}" data-size="${entry.size}" aria-label="${esc(widget.title)}">
     <header class="hw-head">${head}${controls}</header>
@@ -71,8 +72,42 @@ function cardHtml(entry, i, count) {
   </section>`;
 }
 
+/** Where every card sits before a redraw, so the new layout can grow out of it. */
+function rects() {
+  const map = new Map();
+  for (const card of host.querySelectorAll('.hw-card')) map.set(card.dataset.widget, card.getBoundingClientRect());
+  return map;
+}
+
+/**
+ * A size change is a change of shape, not a jump cut. Each card is placed at the
+ * rectangle it had a moment ago and springs to the one it has now, so the layout
+ * appears to pull itself into the new arrangement and neighbours slide to make
+ * room. Web Animations does the work; nothing here touches the grid itself, so a
+ * drag still tracks the pointer frame for frame.
+ */
+function morph(before) {
+  if (!before || !before.size || !host) return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  for (const card of host.querySelectorAll('.hw-card')) {
+    const was = before.get(card.dataset.widget);
+    const now = card.getBoundingClientRect();
+    if (!was || !now.width || !now.height) continue;
+    const sx = was.width / now.width;
+    const sy = was.height / now.height;
+    const dx = was.left - now.left;
+    const dy = was.top - now.top;
+    if (Math.abs(sx - 1) < .012 && Math.abs(sy - 1) < .012 && Math.abs(dx) < .5 && Math.abs(dy) < .5) continue;
+    card.animate([
+      { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, opacity: .6 },
+      { transformOrigin: '0 0', transform: 'translate(0, 0) scale(1, 1)', opacity: 1 },
+    ], { duration: 460, easing: 'cubic-bezier(.19, 1, .22, 1)' });
+  }
+}
+
 function render() {
   if (!host) return;
+  const before = rects();
   const entries = widgetEntries();
   const free = availableWidgets();
   const full = entries.length >= maxWidgets();
@@ -80,11 +115,11 @@ function render() {
   const toolbar = editing
     ? `<div class="hw-bar">
         ${free.length && !full ? `<span class="hw-bar-label">Add</span>${free.map((w) => `<button type="button" class="lp-btn hw-add" data-hw="add" data-id="${w.id}">${icon('plus', { size: 14 })}${esc(w.title)}</button>`).join('')}` : ''}
-        ${entries.length ? '<span class="hw-bar-label">Drag a corner to resize</span>' : ''}
         <button type="button" class="lp-btn hw-done" data-hw="done">Done</button>
       </div>`
     : `<div class="hw-bar"><button type="button" class="hw-link" data-hw="edit">${entries.length ? 'Edit widgets' : 'Add widgets'}</button>${hidden ? `<button type="button" class="hw-link" data-hw="edit">${hidden} more, add room</button>` : ''}</div>`;
-  host.innerHTML = `${entries.length ? `<div class="hw-grid">${entries.map((e, i) => cardHtml(e, i, entries.length)).join('')}</div>` : ''}${toolbar}<p class="hw-say" aria-live="polite"></p>`;
+  host.innerHTML = `${entries.length ? `<div class="hw-grid">${entries.map((e) => cardHtml(e)).join('')}</div>` : ''}${toolbar}<p class="hw-say" aria-live="polite"></p>`;
+  morph(before);
 }
 
 /** Redraw soon, once, however many changes arrive together. */
@@ -169,8 +204,6 @@ export function mountHomeWidgets(container) {
       const added = addWidget(id);
       if (!added.some((w) => w.id === id)) say('No room. Remove a widget first.');
     } else if (act === 'remove') removeWidget(id);
-    else if (act === 'up') moveWidget(id, -1);
-    else if (act === 'down') moveWidget(id, 1);
     render();
     host.querySelector(`[data-hw="${act}"][data-id="${id}"]:not(:disabled)`)?.focus({ preventScroll: true });
   });

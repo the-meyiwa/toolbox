@@ -60,6 +60,8 @@
   box-shadow: var(--glass-edge), 0 12px 32px -20px rgba(10, 10, 10, .38);
   text-align: left;
   container-type: inline-size;
+  --hw-r: 22px;
+  cursor: default;
   transition: background .35s ease, box-shadow .45s cubic-bezier(.34, 1.28, .42, 1), transform .45s cubic-bezier(.34, 1.28, .42, 1);
 }
 
@@ -182,26 +184,45 @@ a.hw-row:focus-visible, .hw-link:focus-visible, .hw-btn:focus-visible, .hw-grip:
 .hw-btn:hover:not(:disabled) { background: var(--glass-hover); color: var(--text); }
 .hw-btn:disabled { opacity: .3; cursor: default; }
 
-/* The corner grip: the two arcs iOS draws, drawn in CSS. */
+/* The corner grip: one hairline arc that traces the corner the card already
+   has, at the same radius, so it reads as the card's own edge thickening into a
+   handle rather than a control bolted on top. It is not there at rest. It fades
+   and settles in when the bottom-right corner is under the pointer, and it goes
+   Apple Blue only while the card is actually moving. */
 .hw-grip {
   position: absolute;
   right: 0; bottom: 0;
-  width: 34px; height: 34px;
+  width: calc(var(--hw-r) + 12px);
+  height: calc(var(--hw-r) + 12px);
   padding: 0; border: 0; background: transparent;
+  border-bottom-right-radius: var(--hw-r);
   cursor: nwse-resize;
   touch-action: none;
-  border-bottom-right-radius: 22px;
+  opacity: 0;
+  transform: scale(.88);
+  transform-origin: 100% 100%;
+  transition: opacity .2s ease, transform .32s cubic-bezier(.19, 1, .22, 1);
 }
-.hw-grip span {
-  position: absolute; right: 7px; bottom: 7px;
-  width: 11px; height: 11px;
-  border-right: 2px solid var(--text-3);
-  border-bottom: 2px solid var(--text-3);
-  border-bottom-right-radius: 4px;
-  opacity: .75;
-  transition: opacity .2s ease;
+.hw-grip svg {
+  position: absolute;
+  right: 0; bottom: 0;
+  width: var(--hw-r);
+  height: var(--hw-r);
+  overflow: visible;
+  display: block;
 }
-.hw-grip:hover span, .hw-grip:focus-visible span { opacity: 1; border-color: #0071e3; }
+.hw-grip path {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke .22s ease;
+}
+.hw-grip:hover, .hw-grip:focus-visible { opacity: 1; transform: none; }
+.hw-grip:hover path, .hw-grip:focus-visible path { stroke: var(--text); }
+.hw-card.is-resizing .hw-grip { opacity: 1; transform: none; transition: opacity .12s ease; }
+.hw-card.is-resizing .hw-grip path { stroke: #0071e3; }
 
 .hw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .hw-bar-label { font-size: 12px; color: var(--text-3); }
@@ -222,9 +243,9 @@ a.hw-row:focus-visible, .hw-link:focus-visible, .hw-btn:focus-visible, .hw-grip:
 @media (max-width: 639px) {
   .hw { margin-top: 26px; }
   .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 92px; gap: 10px; }
-  .hw-card { padding: 11px 12px; border-radius: 20px; }
+  .hw-card { padding: 11px 12px; border-radius: 20px; --hw-r: 20px; }
   .hw-row { font-size: 13px; }
-  .hw-grip { width: 40px; height: 40px; }   /* a real touch target */
+  .hw-grip { width: 44px; height: 44px; right: -2px; bottom: -2px; }   /* a real touch target */
 }
 
 /* Where the browser cannot blur, or the person asked for less
@@ -238,4 +259,5 @@ a.hw-row:focus-visible, .hw-link:focus-visible, .hw-btn:focus-visible, .hw-grip:
 }
 @media (prefers-reduced-motion: reduce) {
   .hw-card { transition: none; }
+  .hw-grip { transition: opacity .12s ease; transform: none; }
 }
