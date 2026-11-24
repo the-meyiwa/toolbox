@@ -91,8 +91,8 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
   const base = () => setting(env.SUPABASE_URL || env.VITE_SUPABASE_URL).replace(/\/$/, '');
   const serviceKey = () => setting(env.SUPABASE_SERVICE_ROLE_KEY);
   const log = (...parts) => console.error('[billing]', ...parts);
-  const TABLE = 'toolbox_private.subscriptions';
-  const EVENTS = 'toolbox_private.subscription_events';
+  const TABLE = 'subscriptions';
+  const EVENTS = 'subscription_events';
 
   async function jsonFetch(url, options = {}, service = 'supabase') {
     let response;
@@ -116,7 +116,7 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
 
   const db = (path, options = {}) => jsonFetch(base() + '/rest/v1/' + path, {
     ...options,
-    headers: { apikey: serviceKey(), Authorization: 'Bearer ' + serviceKey(), 'Content-Type': 'application/json', Prefer: 'return=representation', ...options.headers },
+    headers: { apikey: serviceKey(), Authorization: 'Bearer ' + serviceKey(), 'Content-Type': 'application/json', Prefer: 'return=representation', 'Accept-Profile': 'toolbox_private', 'Content-Profile': 'toolbox_private', ...options.headers },
   });
 
   async function authenticate(request) {
