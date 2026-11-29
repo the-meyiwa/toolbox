@@ -2,6 +2,32 @@
 // are stored by the Files metadata layer in PostgreSQL.
 const PREFIX = '/api/storage/objects/';
 const headers = { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' };
+const MB = 1024 * 1024;
+
+/** The plan's limits, read from the database with the caller's own session. */
+async function storageLimits(env, request) {
+  try {
+    const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/toolbox_storage_limits`, {
+      method: 'POST',
+      headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: request.headers.get('Authorization'), 'Content-Type': 'application/json' },
+      body: '{}', signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const value = await res.json();
+    return Number.isFinite(value?.maxUploadMb) && Number.isFinite(value?.cloudStorageMb) ? value : null;
+  } catch { return null; }
+}
+
+/** Bytes this account already stores. Paged: a big library must not be an excuse. */
+async function usedBytes(env, ownerPrefix) {
+  let cursor, total = 0, pages = 0;
+  do {
+    const listed = await env.FILES.list({ prefix: ownerPrefix, cursor, limit: 1000 });
+    for (const object of listed.objects) total += object.size || 0;
+    cursor = listed.truncated ? listed.cursor : undefined;
+  } while (cursor && ++pages < 50);
+  return total;
+}
 const json = (body, status = 200) => Response.json(body, { status, headers });
 function partsOf(path) {
   const parts = path.slice(PREFIX.length).split('/').map(decodeURIComponent);
@@ -64,8 +90,20 @@ export async function handleStorage(request, env) {
     }
     if (request.method === 'PUT') {
       const length = Number(request.headers.get('Content-Length'));
-      const max = Number(env.STORAGE_MAX_UPLOAD_BYTES) || 100 * 1024 * 1024;
-      if (!Number.isSafeInteger(length) || length < 0 || length > max || !request.headers.has('Content-Length')) return json({ error: 'File exceeds the upload limit.' }, 413);
+      const globalMax = Number(env.STORAGE_MAX_UPLOAD_BYTES) || 100 * 1024 * 1024;
+      if (!Number.isSafeInteger(length) || length < 0 || length > globalMax || !request.headers.has('Content-Length')) return json({ error: 'File exceeds the upload limit.' }, 413);
+      const internal = request.headers.get('X-Toolbox-Storage-Secret') === env.STORAGE_SERVICE_SECRET && env.STORAGE_SERVICE_SECRET?.length >= 32;
+      if (!internal) {
+        // The plan decides both the single-file ceiling and the account total.
+        // js/lib/plans.js is a display convenience, not the enforcement point.
+        const limits = await storageLimits(env, request);
+        if (limits) {
+          if (length > limits.maxUploadMb * MB) return json({ error: 'This file is larger than your plan allows (' + limits.maxUploadMb + ' MB).' }, 413);
+          const used = await usedBytes(env, parts[0] + '/' + parts[1] + '/');
+          const replaced = await env.FILES.head(key);
+          if (used - (replaced?.size || 0) + length > limits.cloudStorageMb * MB) return json({ error: 'Your plan storage of ' + limits.cloudStorageMb + ' MB is full. Delete something, or upgrade.' }, 413);
+        }
+      }
       // Unique versions avoid overwriting another saved file with the same name.
       await env.FILES.put(key, request.body, { httpMetadata: { contentType: request.headers.get('Content-Type') || 'application/octet-stream' } });
       return json({ path: parts.slice(1).join('/'), url: url.pathname });

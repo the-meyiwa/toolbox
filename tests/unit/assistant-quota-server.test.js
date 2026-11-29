@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSISTANT_QUOTA_LIMITS, createMemoryAssistantQuotaStore } from '../../server-assistant-quota.js';
+// The dev store reads the owner allowlist from the environment; production reads
+// toolbox_private.admin_emails. Nothing is compiled into the server any more.
+process.env.TOOLBOX_ADMIN_EMAILS = 'meyigbenee@gmail.com, meyigbenee@icloud.com';
 const store = createMemoryAssistantQuotaStore();
 const { summary: assistantQuotaSummary, reserve: reserveAssistantTurn, release: releaseAssistantTurn, commit: commitAssistantTurn, clear: clearAssistantQuotaForTests } = store;
 

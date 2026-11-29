@@ -93,6 +93,7 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
   const log = (...parts) => console.error('[billing]', ...parts);
   const TABLE = 'subscriptions';
   const EVENTS = 'subscription_events';
+  const CHARGES = 'subscription_charges';
 
   async function jsonFetch(url, options = {}, service = 'supabase') {
     let response;
@@ -154,6 +155,7 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
       startedAt: row?.started_at || null,
       currentPeriodEnd: row?.current_period_end || null,
       cancelAtPeriodEnd: !!row?.cancel_at_period_end,
+      graceUntil: row?.grace_until || null,
       provider: row?.provider || null,
       entitlements: entitlementsFor(plan),
     };
@@ -179,10 +181,45 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
     return payment;
   }
 
-  /** Writes the paid period. Safe to call twice: the tx_ref is recorded once. */
-  async function activate({ userId, plan, interval, currency, amount, txRef, transactionId }) {
+  /**
+   * Every charge Flutterwave mentions, recorded even when it cannot be tied to
+   * an account. Keyed on tx_ref, so a retried webhook updates rather than
+   * duplicates. Nothing is discarded on the floor because its prefix is odd.
+   */
+  async function recordCharge(charge) {
+    const row = {
+      user_id: charge.userId || null,
+      provider_tx_ref: charge.txRef || ('UNKNOWN-' + randomUUID()),
+      provider_subscription_id: charge.providerSubscriptionId || null,
+      transaction_id: charge.transactionId != null ? String(charge.transactionId) : null,
+      plan: charge.plan || null,
+      plan_interval: charge.interval || null,
+      amount: Number.isFinite(Number(charge.amount)) ? Number(charge.amount) : null,
+      currency: charge.currency ? String(charge.currency).toUpperCase() : null,
+      status: String(charge.status || 'unknown').toLowerCase().slice(0, 40),
+      event: String(charge.event || 'charge').toLowerCase().slice(0, 60),
+      matched: Boolean(charge.userId),
+      paid_at: charge.paidAt || null,
+      raw: charge.raw ?? null,
+    };
+    try {
+      await db(CHARGES + '?on_conflict=provider_tx_ref', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify([row]),
+      });
+    } catch (error) { log('charge', row.provider_tx_ref, error.message); }
+    return row;
+  }
+
+  /**
+   * Writes the paid period. A renewal EXTENDS the period that is already
+   * running; it never rewrites the plan the account is on. Safe to call twice.
+   */
+  async function activate({ userId, plan, interval, currency, amount, txRef, transactionId, providerSubscriptionId, event = 'payment' }) {
     const existing = await rowFor(userId);
-    const startFrom = existing?.current_period_end && existing.plan === plan
+    const samePlan = Boolean(existing) && existing.plan === plan;
+    const startFrom = samePlan && existing?.current_period_end
       ? Math.max(now(), Date.parse(existing.current_period_end)) : now();
     const patch = {
       user_id: userId,
@@ -192,10 +229,14 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
       currency,
       amount,
       provider: 'flutterwave',
-      provider_ref: txRef,
-      started_at: new Date(now()).toISOString(),
+      // The first checkout reference is kept; a renewal must not overwrite it
+      // or the account can no longer be found from the original charge.
+      provider_ref: existing?.provider_ref || txRef,
+      provider_subscription_id: providerSubscriptionId || existing?.provider_subscription_id || null,
+      started_at: existing?.started_at || new Date(now()).toISOString(),
       current_period_end: periodEndFrom(interval, startFrom),
       cancel_at_period_end: false,
+      grace_until: null,
       updated_at: new Date(now()).toISOString(),
     };
     const saved = await db(TABLE + '?on_conflict=user_id', {
@@ -205,9 +246,29 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
     });
     await db(EVENTS, { method: 'POST', body: JSON.stringify([{
       user_id: userId, tx_ref: txRef, transaction_id: transactionId || null,
-      plan, interval, amount, currency, event: 'payment', created_at: new Date(now()).toISOString(),
+      plan, interval, amount, currency, event, created_at: new Date(now()).toISOString(),
     }]) }).catch(error => log('event', txRef, error.message));
     return describe(saved?.[0] || patch);
+  }
+
+  /** Grace for a failed renewal: keep the lights on briefly, say so. */
+  const GRACE_DAYS = 3;
+
+  async function patchSubscription(userId, patch) {
+    const saved = await db(TABLE + '?user_id=eq.' + encodeURIComponent(userId), { method: 'PATCH', body: JSON.stringify({ ...patch, updated_at: new Date(now()).toISOString() }) });
+    return saved?.[0] || null;
+  }
+
+  /** The Flutterwave payment_plan id for this plan, interval and currency. */
+  async function paymentPlanIdFor(plan, interval, currency) {
+    try {
+      const rows = await db('billing_payment_plans?plan=eq.' + encodeURIComponent(plan)
+        + '&plan_interval=eq.' + encodeURIComponent(interval)
+        + '&currency=eq.' + encodeURIComponent(currency) + '&select=provider_plan_id');
+      const id = rows?.[0]?.provider_plan_id;
+      if (id) return String(id);
+    } catch (error) { log('payment plan lookup', error.message); }
+    return paymentPlanId(env, plan, interval);
   }
 
   return async function handleBillingRequest(request, response, url) {
@@ -229,18 +290,76 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
         }
         const body = await readBody(request);
         const data = body?.data || body || {};
+        const event = String(body['event.type'] || body.event || '').toLowerCase();
         const txRef = String(data.tx_ref || data.reference || '');
-        if (!txRef.startsWith('SUB-')) { send(200, { ignored: true }); return true; }
-        const rows = await db(TABLE + '?provider_ref=eq.' + encodeURIComponent(txRef) + '&select=*');
-        const row = rows?.[0];
-        if (!row) { send(200, { ignored: true }); return true; }
-        const event = String(body['event.type'] || body.event || body['event'] || '').toLowerCase();
-        if (event.includes('cancel')) {
-          await db(TABLE + '?user_id=eq.' + encodeURIComponent(row.user_id), { method: 'PATCH', body: JSON.stringify({ status: 'canceled', cancel_at_period_end: true, updated_at: new Date(now()).toISOString() }) });
-        } else if (String(data.status || '').toLowerCase() === 'successful') {
-          await activate({ userId: row.user_id, plan: row.plan, interval: row.interval, currency: row.currency, amount: Number(data.amount) || row.amount, txRef, transactionId: data.id });
+        // A recurring charge arrives with the payment plan / subscription id,
+        // not with the checkout reference. Resolve the account by that id.
+        const providerSubscriptionId = String(
+          data.subscription_id || data.subscription?.id || data.payment_plan || data.plan_id || data.plan || '',
+        );
+        // One spelling of canceled everywhere; Flutterwave uses both.
+        const status = String(data.status || data.charge_status || '').toLowerCase().replace('cancelled', 'canceled');
+        const paid = status === 'successful' || status === 'success' || status === 'succeeded';
+        const failed = status === 'failed' || status === 'error';
+        const revoke = event.includes('chargeback') || event.includes('refund') || event.includes('reversal');
+
+        let row = null;
+        if (providerSubscriptionId) {
+          const bySub = await db(TABLE + '?provider_subscription_id=eq.' + encodeURIComponent(providerSubscriptionId) + '&select=*');
+          row = bySub?.[0] || null;
         }
-        send(200, { received: true });
+        if (!row && txRef) {
+          const byRef = await db(TABLE + '?provider_ref=eq.' + encodeURIComponent(txRef) + '&select=*');
+          row = byRef?.[0] || null;
+        }
+        if (!row && providerSubscriptionId) {
+          // The plan id may be stored on the billing_payment_plans row instead.
+          const plans = await db('billing_payment_plans?provider_plan_id=eq.' + encodeURIComponent(providerSubscriptionId) + '&select=plan,plan_interval,currency').catch(() => null);
+          const planRow = plans?.[0];
+          if (planRow) log('webhook plan id with no subscription row', providerSubscriptionId, planRow.plan);
+        }
+
+        // Recorded either way: an unattributable charge is evidence, not noise.
+        await recordCharge({
+          userId: row?.user_id || null,
+          txRef,
+          providerSubscriptionId: providerSubscriptionId || row?.provider_subscription_id || null,
+          transactionId: data.id || data.transaction_id || null,
+          plan: row?.plan || data.meta?.plan || null,
+          interval: row?.interval || data.meta?.interval || null,
+          amount: data.amount ?? data.charged_amount,
+          currency: data.currency,
+          status: status || (event || 'charge'),
+          event: event || 'charge',
+          paidAt: paid ? new Date(now()).toISOString() : null,
+          raw: body,
+        });
+
+        if (!row) { log('webhook unmatched', txRef, providerSubscriptionId, event, status); send(200, { received: true, matched: false }); return true; }
+
+        if (revoke) {
+          // Money back: entitlement ends now, no grace, and it is on the record.
+          await patchSubscription(row.user_id, { status: 'canceled', current_period_end: new Date(now()).toISOString(), grace_until: null, cancel_at_period_end: true });
+        } else if (event.includes('cancel') || status === 'canceled') {
+          await patchSubscription(row.user_id, { status: 'canceled', cancel_at_period_end: true });
+        } else if (failed) {
+          await patchSubscription(row.user_id, { status: 'past_due', grace_until: new Date(now() + GRACE_DAYS * 86400000).toISOString() });
+        } else if (paid) {
+          await activate({
+            userId: row.user_id,
+            plan: data.meta?.plan && isPlanId(data.meta.plan) ? data.meta.plan : row.plan,
+            interval: isInterval(data.meta?.interval) ? data.meta.interval : row.interval,
+            currency: String(data.currency || row.currency || 'NGN').toUpperCase(),
+            amount: Number(data.amount) || row.amount,
+            txRef,
+            transactionId: data.id,
+            providerSubscriptionId: providerSubscriptionId || row.provider_subscription_id,
+            event: event.includes('renew') || data.payment_type === 'recurring' ? 'renewal' : 'payment',
+          });
+        } else {
+          log('webhook no-op', txRef, event, status);
+        }
+        send(200, { received: true, matched: true });
         return true;
       }
       if (missingBillingSettings(env).length || !creds.checkoutReady) {
@@ -278,7 +397,7 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
         // One row per account: an abandoned checkout is replaced, not duplicated.
         if (current) await db(TABLE + '?user_id=eq.' + encodeURIComponent(user.id), { method: 'PATCH', body: JSON.stringify(pending) });
         else await db(TABLE, { method: 'POST', body: JSON.stringify([pending]) });
-        const planId = paymentPlanId(env, plan, interval);
+        const planId = await paymentPlanIdFor(plan, interval, currency);
         send(200, {
           tx_ref: txRef, plan, interval, currency, amount: quote.amount,
           public_key: creds.publicKey,

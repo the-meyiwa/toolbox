@@ -22,7 +22,10 @@ export function assistantTurnKey(payload) {
 export function createMemoryAssistantQuotaStore() {
   const usage = new Map();
   const limits = ASSISTANT_QUOTA_LIMITS;
-  const unlimited = user => ['meyigbenee@gmail.com', 'meyigbenee@icloud.com', 'laoluwaabiodun1@gmail.com'].includes(String(user.email || '').toLowerCase());
+  // Development only. The real allowlist is toolbox_private.admin_emails in
+  // the database; no addresses are compiled into the server any more.
+  const adminEmails = String(process.env.TOOLBOX_ADMIN_EMAILS || '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean);
+  const unlimited = user => adminEmails.includes(String(user.email || '').toLowerCase());
   function settle(state, receipt, success) {
     if (!receipt || receipt.status === 'failed' || success && receipt.status !== 'pending') return false;
     if (success) { receipt.status = 'succeeded'; return true; }

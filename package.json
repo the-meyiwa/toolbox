@@ -10,6 +10,7 @@
     "start": "node server.js",
     "browser:install": "npx --yes @puppeteer/browsers install chrome-headless-shell@stable --path .chrome",
     "test": "node tests/test-runner.js",
+    "billing:reconcile": "node scripts/reconcile-billing.mjs",
     "vehicle:package": "node scripts/vehicle-package.mjs",
     "vehicle:procedural": "node scripts/build-procedural-vehicle.mjs",
     "vehicle:source": "node scripts/build-source-vehicle.mjs"
