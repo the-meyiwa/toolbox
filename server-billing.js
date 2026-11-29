@@ -19,6 +19,7 @@ import {
   activePlan, entitlementsFor, isInterval, isPaidPlan, isPlanId, planPrice, quotePlan, PLANS,
 } from './js/lib/plans.js';
 import { createFlutterwaveClient, FlutterwaveError } from './server-flutterwave.js';
+import { refreshPlanOverrides } from './server-plan-limits.js';
 
 const CURRENCIES = ['NGN', 'USD', 'CAD', 'GBP'];
 const setting = value => String(value ?? '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
@@ -280,6 +281,8 @@ export function createBillingHandler({ env = process.env, fetcher = fetch, now =
     try {
       const route = url.pathname.slice('/api/billing/'.length);
       if (route === 'plans' && request.method === 'GET') {
+        // Limits edited in Toolbox Admin, at most a minute stale.
+        await refreshPlanOverrides(env).catch(() => null);
         send(200, { ...catalog(), currency: String(url.searchParams.get('currency') || 'NGN').toUpperCase(), checkoutReady: creds.checkoutReady });
         return true;
       }

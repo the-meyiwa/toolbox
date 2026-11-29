@@ -25,6 +25,7 @@ import { getSupabaseConfig, getCurrentUser } from '../lib/supabase.js';
 import { usesAutomaticAssistant } from '../lib/account-policy.js';
 import { tbConfirm } from '../lib/dialog.js';
 import { canManageAvatars } from '../lib/curated-avatars.js';
+import { PLANS } from '../lib/plans.js';
 import { mountAvatarManager } from '../lib/avatar-manager.js';
 
 const GLIDE = 'cubic-bezier(.22, 1, .36, 1)';
@@ -44,12 +45,14 @@ const I = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
   newsletter: '<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  subscribers: '<circle cx="8" cy="9" r="3"/><path d="M2 20c.5-3 2.7-4.7 6-4.7s5.5 1.7 6 4.7"/><path d="M16 5.5a3 3 0 0 1 0 6"/><path d="M17 15c2.4.4 4 2 4.4 5"/>',
+  subscriberTools: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   send: '<path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4z"/>',
 };
 I.trusted=I.people;
-const TABS = [['overview', 'Overview'], ['people', 'People'], ['trusted', 'Trusted Users'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Tool access']];
-// On a phone all six sit side by side, so each has a short name too.
-const SHORT = { trusted:'Trusted', overview: 'Overview', people: 'People', support: 'Support', newsletter: 'News', private: 'Tools' };
+const TABS = [['overview', 'Overview'], ['people', 'People'], ['subscribers', 'Subscribers'], ['subscriber-tools', 'Subscriber tools'], ['trusted', 'Trusted Users'], ['support', 'Contributions'], ['newsletter', 'Newsletter'], ['private', 'Tool access']];
+// On a phone they all sit side by side, so each has a short name too.
+const SHORT = { trusted:'Trusted', overview: 'Overview', people: 'People', subscribers: 'Subs', 'subscriber-tools': 'Plans', support: 'Support', newsletter: 'News', private: 'Tools' };
 const LIVE_DAYS = 5;
 const left = (d) => {
   const ms = new Date(d).getTime() - Date.now();
@@ -112,6 +115,7 @@ export default {
     }
     this.tab = 'overview';
     this.users = { q: '', rows: [], total: 0, loading: false };
+    this.subs = { q: '', rows: [], total: 0, loading: false };
     container.innerHTML = `
       <div class="adm">
         <header class="adm-head">
@@ -134,7 +138,10 @@ export default {
     this.el.addEventListener('click', (e) => this.onClick(e));
     this.el.addEventListener('change',e=>{if(e.target.matches('[data-admin-tool]')){this.selectedAccessTool=e.target.value;this.paintAccessTool();}});
     this.el.addEventListener('input', (e) => {
-      if (e.target.matches('.adm-search input')) this.searchUsers(e.target.value);
+      if (e.target.matches('.adm-search input')) {
+        if (this.tab === 'subscribers') this.searchSubscribers(e.target.value);
+        else this.searchUsers(e.target.value);
+      }
       const form = e.target.closest('[data-form="newsletter"]');
       if (form) {
         const d = new FormData(form);
@@ -152,6 +159,8 @@ export default {
       else if (e.target.matches('.adm-grant')) this.grant(e.target);
       if(e.target.matches('[data-form="assistant-model"]')) this.saveModel(e.target);
       if (e.target.matches('[data-form="newsletter"]')) this.sendBroadcast(e.target);
+      if (e.target.matches('[data-form="sub-plan"]')) void this.setSubscriberPlan(e.target);
+      if (e.target.matches('[data-form="plan-limits"]')) void this.savePlanLimits(e.target);
     });
     this.onResize = () => this.placePill(true);
     window.addEventListener('resize', this.onResize);
@@ -208,6 +217,8 @@ export default {
     if (tab === 'trusted') return this.trustedUsers(paint);
     if (tab === 'overview') return this.overview(paint);
     if (tab === 'people') return this.people(paint);
+    if (tab === 'subscribers') return this.subscribers(paint);
+    if (tab === 'subscriber-tools') return this.subscriberTools(paint);
     if (tab === 'support') return this.support(paint);
     if (tab === 'newsletter') return this.newsletter(paint);
     return this.privateTools(paint);
@@ -565,6 +576,204 @@ export default {
     }
   },
 
+  /* ---------- Subscribers ---------- */
+  async subscribers(paint) {
+    paint(`
+      <label class="adm-search">${ico(I.search, 16)}<input type="search" placeholder="Search subscriber email or @username" value="${esc(this.subs.q)}" aria-label="Search subscribers" autocomplete="off" spellcheck="false"></label>
+      <p class="adm-count adm-muted" data-role="sub-count"></p>
+      <ul class="adm-list adm-subs" role="list"></ul>
+      <button type="button" class="adm-more" data-act="subs-more" hidden>Show more</button>`);
+    await this.loadSubscribers({ reset: true });
+  },
+
+  searchSubscribers(q) {
+    clearTimeout(this.subTimer);
+    this.subTimer = setTimeout(() => { this.subs.q = q.trim(); this.loadSubscribers({ reset: true }); }, 220);
+  },
+
+  async loadSubscribers({ reset = false } = {}) {
+    const mountId = this.mountId, showId = this.showId;
+    if (!reset && this.subs.loading) return;
+    const requestId = this.subsRequest = (this.subsRequest || 0) + 1;
+    const current = () => !this.dead && this.mountId === mountId && this.showId === showId && this.subsRequest === requestId;
+    const list = this.panel.querySelector('.adm-subs');
+    if (!list) return;
+    this.subs.loading = true;
+    const offset = reset ? 0 : this.subs.rows.length;
+    if (reset) list.innerHTML = this.skeleton(4);
+    let rows;
+    try { rows = await adminRpc('admin_list_subscribers', { p_query: this.subs.q, p_limit: 40, p_offset: offset }); if (!current()) return; this.setNote(null); }
+    catch (err) { if (!current()) return; this.subs.loading = false; this.setNote(err); list.innerHTML = ''; return; }
+    if (this.dead || this.tab !== 'subscribers') return;
+    this.subs.loading = false;
+    this.subs.rows = reset ? rows : [...this.subs.rows, ...rows];
+    this.subs.total = Number(rows[0]?.total ?? (reset ? 0 : this.subs.total));
+    if (reset) list.innerHTML = '';
+    const start = list.children.length;
+    list.insertAdjacentHTML('beforeend', rows.map(s => this.subscriberRow(s)).join(''));
+    arrive([...list.children].slice(start));
+    const count = this.panel.querySelector('[data-role="sub-count"]');
+    if (count) count.textContent = this.subs.total
+      ? this.subs.total.toLocaleString() + ' subscriber' + (this.subs.total === 1 ? '' : 's') + (this.subs.q ? ' matching "' + this.subs.q + '"' : '') + ' · pick a plan and days to comp or correct one'
+      : (this.subs.q ? 'No subscriber matches "' + this.subs.q + '".' : 'Nobody is on a paid plan yet. Comps made here show up too.');
+    const more = this.panel.querySelector('.adm-more');
+    if (more) more.hidden = this.subs.rows.length >= this.subs.total;
+  },
+
+  subscriberRow(s) {
+    const end = s.current_period_end ? Date.parse(s.current_period_end) : null;
+    const ended = Number.isFinite(end) && end < Date.now();
+    const planName = esc(PLANS.find(p => p.id === s.plan)?.name || s.plan);
+    const free = Number(s.amount || 0) === 0;
+    const chosen = (value, want) => value === want ? ' selected' : '';
+    return '<li class="adm-sub" data-user="' + esc(s.user_id) + '">' +
+      avatar(s) +
+      '<div class="adm-person-main">' +
+        '<strong>' + esc(s.display_name || s.username || s.email) + '</strong>' +
+        '<span class="adm-muted">' + (s.username ? '@' + esc(s.username) + ' · ' : '') + esc(s.email) + '</span>' +
+        '<span class="adm-tags">' +
+          '<span class="adm-tag is-ink">' + planName + '</span>' +
+          '<span class="adm-tag">' + esc(s.status) + '</span>' +
+          (s.billing_interval ? '<span class="adm-tag">' + esc(s.billing_interval === 'year' ? 'Yearly' : 'Monthly') + '</span>' : '') +
+          (s.admin_override ? '<span class="adm-tag">Given by you</span>' : '') +
+          (s.cancel_at_period_end ? '<span class="adm-tag">Cancels at end</span>' : '') +
+        '</span>' +
+      '</div>' +
+      '<div class="adm-person-side">' +
+        '<span>' + (end ? (ended ? 'Ended ' : 'Ends ') + esc(fmtDate(s.current_period_end)) : 'No period end') + '</span>' +
+        '<span class="adm-muted">' + (free ? 'Comped' : esc(money(s.amount, s.currency || 'NGN'))) + '</span>' +
+        '<div class="adm-sub-actions">' +
+          '<button type="button" class="adm-btn" data-act="sub-extend" data-user="' + esc(s.user_id) + '">+30 days</button>' +
+          '<button type="button" class="adm-btn" data-act="sub-revoke" data-user="' + esc(s.user_id) + '">Revoke</button>' +
+        '</div>' +
+        '<form class="adm-sub-form" data-form="sub-plan" data-user="' + esc(s.user_id) + '">' +
+          '<select name="plan" aria-label="Plan">' +
+            '<option value="plus"' + chosen(s.plan, 'plus') + '>Plus</option>' +
+            '<option value="pro"' + chosen(s.plan, 'pro') + '>Pro</option>' +
+          '</select>' +
+          '<select name="interval" aria-label="Interval">' +
+            '<option value="month"' + (s.billing_interval === 'year' ? '' : ' selected') + '>Monthly</option>' +
+            '<option value="year"' + chosen(s.billing_interval, 'year') + '>Yearly</option>' +
+          '</select>' +
+          '<input name="days" type="number" min="1" max="3650" inputmode="numeric" placeholder="30" aria-label="Days">' +
+          '<button class="adm-btn" type="submit">Set</button>' +
+        '</form>' +
+      '</div>' +
+    '</li>';
+  },
+
+  async setSubscriberPlan(form) {
+    const button = form.querySelector('button');
+    const data = new FormData(form);
+    const days = Number(data.get('days')) || null;
+    button.disabled = true;
+    try {
+      await adminRpc('admin_grant_plan', {
+        p_user: form.dataset.user, p_plan: String(data.get('plan')),
+        p_interval: String(data.get('interval')), p_days: days, p_note: 'set in Toolbox Admin',
+      });
+      showToast('Plan set. Their limits changed with it.', 'success');
+      await this.loadSubscribers({ reset: true });
+    } catch (err) { showToast(err.message, 'error', 5000); } finally { if (button.isConnected) button.disabled = false; }
+  },
+
+  async extendSubscriber(button) {
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      await adminRpc('admin_extend_plan', { p_user: button.dataset.user, p_days: 30 });
+      showToast('Thirty more days.', 'success');
+      await this.loadSubscribers({ reset: true });
+    } catch (err) { showToast(err.message, 'error', 5000); if (button.isConnected) button.disabled = false; }
+  },
+
+  async revokeSubscriber(button) {
+    if (!button || button.disabled) return;
+    if (button.dataset.armed !== 'yes') {
+      button.dataset.armed = 'yes';
+      button.textContent = 'Really revoke?';
+      setTimeout(() => { if (button.isConnected) { delete button.dataset.armed; button.textContent = 'Revoke'; } }, 4000);
+      return;
+    }
+    button.disabled = true;
+    try {
+      await adminRpc('admin_revoke_plan', { p_user: button.dataset.user });
+      showToast('Back to Free, now.', 'success');
+      await this.loadSubscribers({ reset: true });
+    } catch (err) { showToast(err.message, 'error', 5000); if (button.isConnected) button.disabled = false; }
+  },
+
+  /* ---------- Subscriber tools: what each plan is worth ---------- */
+  async subscriberTools(paint) {
+    paint(this.skeleton(4));
+    let matrix;
+    try { matrix = await adminRpc('admin_plan_limits'); this.setNote(null); }
+    catch (err) { this.setNote(err); paint('<div class="adm-empty-card"><p>Subscriber tools need supabase/plan-admin.sql in the database.</p></div>'); return; }
+    if (this.dead || this.tab !== 'subscriber-tools') return;
+    const plans = PLANS.map(p => p.id);
+    const nameOf = id => esc(PLANS.find(p => p.id === id)?.name || id);
+    const numbers = [
+      ['assistantTurnsPerDay', 'Assistant messages a day', 1, 1000000],
+      ['assistantRequestsPerDay', 'Assistant steps a day', 1, 1000000],
+      ['assistantRequestsPerMinute', 'Assistant steps a minute', 1, 10000],
+      ['assistantBurst', 'Messages a minute', 1, 10000],
+      ['assistantLightPerDay', 'Small talk a day', 1, 1000000],
+      ['assistantMaxStepsPerTurn', 'Steps per task', 1, 200],
+      ['cloudStorageMb', 'File storage, MB', 1, 1000000],
+      ['maxUploadMb', 'Largest upload, MB', 1, 100000],
+      ['historyDays', 'History kept, days', 1, 36500],
+    ];
+    const value = (plan, key) => Number(matrix?.[plan]?.[key] ?? 0);
+    const flag = (plan, key) => Boolean(matrix?.[plan]?.[key]);
+    const tier = plan => String(matrix?.[plan]?.assistantModelTier || 'standard');
+    paint(`
+      <form class="adm-card adm-matrix" data-form="plan-limits">
+        <div class="adm-compose-head">
+          <h3>What each plan gets</h3>
+          <p class="adm-muted">Saved in the database, where the Assistant and file storage already read it. A change applies to everyone on that plan on their next message or upload, with no deploy.</p>
+        </div>
+        <div class="adm-matrix-scroll">
+          <table>
+            <thead><tr><th scope="col">Limit</th>${plans.map(id => '<th scope="col">' + nameOf(id) + '</th>').join('')}</tr></thead>
+            <tbody>
+              ${numbers.map(([key, label, min, max]) => '<tr><th scope="row">' + esc(label) + '</th>' + plans.map(id => '<td><input type="number" name="' + id + '|' + key + '" value="' + value(id, key) + '" min="' + min + '" max="' + max + '" inputmode="numeric" aria-label="' + nameOf(id) + ' ' + esc(label) + '"></td>').join('') + '</tr>').join('')}
+              ${[['earlyAccess', 'Early access to tools'], ['prioritySupport', 'Priority support']].map(([key, label]) => '<tr><th scope="row">' + esc(label) + '</th>' + plans.map(id => '<td><input type="hidden" name="' + id + '|' + key + '" value="0"><input type="checkbox" name="' + id + '|' + key + '" value="1"' + (flag(id, key) ? ' checked' : '') + ' aria-label="' + nameOf(id) + ' ' + esc(label) + '"></td>').join('') + '</tr>').join('')}
+              <tr>
+                <th scope="row">Assistant model routing</th>
+                ${plans.map(id => '<td><select name="' + id + '|assistantModelTier" aria-label="' + nameOf(id) + ' model routing">' + ['standard', 'preferred'].map(t => '<option value="' + t + '"' + (tier(id) === t ? ' selected' : '') + '>' + (t === 'preferred' ? 'Preferred' : 'Standard') + '</option>').join('') + '</select></td>').join('')}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="adm-compose-foot">
+          <button type="submit" class="adm-btn is-ink">${ico(I.subscriberTools, 15)}<span>Save limits</span></button>
+        </div>
+      </form>`);
+    arrive(this.panel.querySelectorAll('.adm-card'));
+  },
+
+  async savePlanLimits(form) {
+    const button = form.querySelector('button[type="submit"]');
+    const data = new FormData(form);
+    const byPlan = {};
+    for (const [name, raw] of data.entries()) {
+      const [plan, key] = String(name).split('|');
+      if (!plan || !key) continue;
+      byPlan[plan] = byPlan[plan] || {};
+      if (key === 'earlyAccess' || key === 'prioritySupport') byPlan[plan][key] = String(raw) === '1';
+      else if (key === 'assistantModelTier') byPlan[plan][key] = String(raw);
+      else byPlan[plan][key] = Number(raw);
+    }
+    button.disabled = true;
+    try {
+      for (const [plan, limits] of Object.entries(byPlan)) {
+        await adminRpc('admin_save_plan_limits', { p_plan: plan, p_limits: limits });
+      }
+      showToast('Limits saved. They are in force now.', 'success');
+      await this.show('subscriber-tools', { first: true });
+    } catch (err) { showToast(err.message, 'error', 5000); } finally { if (button.isConnected) button.disabled = false; }
+  },
+
   /** What the Assistant sees when opened over Admin (Ctrl/Cmd+K): the numbers, not anyone's details. */
   getAssistantContext() {
     const o = this.lastOverview;
@@ -584,6 +793,9 @@ export default {
     if(act==='copy-access-setup')void this.copyAccessSetup();
     if (act === 'reload') { refreshAdminAccess(); this.show(this.tab, { first: true }); }
     if (act === 'more') this.loadUsers();
+    if (act === 'subs-more') this.loadSubscribers();
+    if (act === 'sub-extend') void this.extendSubscriber(e.target.closest('[data-act]'));
+    if (act === 'sub-revoke') void this.revokeSubscriber(e.target.closest('[data-act]'));
     if (act === 'untrust') this.untrust(e.target.closest('[data-user]'));
     if (act === 'revoke') this.revoke(e.target.closest('.adm-chip'));
     if (act === 'withdraw') this.withdraw(e.target.closest('.adm-broadcast'));

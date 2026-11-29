@@ -108,8 +108,42 @@ export function planPrice(planId, interval = 'month', currency = 'NGN') {
   return null;
 }
 
+/**
+ * Limits saved in the database (toolbox_private.plan_limits, edited from
+ * Toolbox Admin) win over the constants above. The database is what actually
+ * enforces the Assistant and storage limits; this only keeps what the browser
+ * and the catalog show in step with it.
+ */
+let overrides = null;
+const OVERRIDE_KEYS = new Set(['assistantTurnsPerDay', 'assistantRequestsPerDay', 'assistantRequestsPerMinute', 'assistantBurst',
+  'assistantLightPerDay', 'assistantMaxStepsPerTurn', 'cloudStorageMb', 'maxUploadMb', 'historyDays',
+  'earlyAccess', 'prioritySupport', 'assistantModelTier']);
+
+export function setPlanOverrides(next) {
+  const clean = {};
+  if (next && typeof next === 'object') {
+    for (const [plan, limits] of Object.entries(next)) {
+      if (!BY_ID.has(plan) || !limits || typeof limits !== 'object') continue;
+      const kept = {};
+      for (const [key, value] of Object.entries(limits)) {
+        if (!OVERRIDE_KEYS.has(key)) continue;
+        if (typeof value === 'boolean') kept[key] = value;
+        else if (typeof value === 'number' && Number.isFinite(value) && value >= 0) kept[key] = value;
+        else if (key === 'assistantModelTier' && (value === 'standard' || value === 'preferred')) kept[key] = value;
+      }
+      clean[plan] = Object.freeze(kept);
+    }
+  }
+  overrides = Object.keys(clean).length ? Object.freeze(clean) : null;
+  return overrides;
+}
+
+export function planOverrides() { return overrides; }
+
 export function entitlementsFor(planId) {
-  return (planById(planId) || BY_ID.get('free')).entitlements;
+  const plan = planById(planId) || BY_ID.get('free');
+  const saved = overrides?.[plan.id];
+  return saved ? Object.freeze({ ...plan.entitlements, ...saved }) : plan.entitlements;
 }
 
 /** What to charge and what it buys, in the shape the browser and the server both use. */
