@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import { handleApiRequest } from './server-handler.js';
+import { latestUpdate } from './js/lib/updates.js';
 
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -29,7 +30,7 @@ export default defineConfig(({ command, mode }) => {
         name: 'toolbox-version',
         apply: 'build',
         generateBundle() {
-          this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) });
+          this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build, release: latestUpdate() }) });
         }
       },
       {

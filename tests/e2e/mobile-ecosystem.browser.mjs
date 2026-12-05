@@ -36,11 +36,9 @@ const click = async selector => {
 };
 try {
 await call('Page.enable');await call('Runtime.enable');
-await call('Page.addScriptToEvaluateOnNewDocument',{source:'try { localStorage.setItem("toolbox_quickstart_startup","off"); } catch {}'});
 await call('Emulation.setDeviceMetricsOverride',{width:1280,height:844,deviceScaleFactor:1,mobile:false});
 await call('Page.navigate',{url:base+'/#home'});await waitFor('!!document.querySelector(".home-footer")');
 await evaluate('import("/js/app.js").then(()=>true)');
-await evaluate('document.querySelector("[aria-label=\\"Close the guide\\"]")?.click()');
 assert.equal(await evaluate('!!document.querySelector("#home-assistant-banner")'),false);
 assert.equal(await evaluate('document.querySelector(".home-footer").hidden'),true);
 assert.equal(await evaluate('!!document.querySelector("#desktop-nav-links a[href=\\"#about\\"]")'),false);

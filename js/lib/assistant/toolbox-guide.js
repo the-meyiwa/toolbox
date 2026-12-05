@@ -63,8 +63,8 @@ export const GUIDE = [
   {
     id: 'settings',
     title: 'Settings',
-    keys: 'settings preferences profile avatar name username appearance theme dark light units metric imperial editor font haptics notifications backup export import tools mail support',
-    text: `Open Settings from the account button in the header. Pages: Profile (name, @username, avatar from the gallery), Appearance (light, dark or match the device), General (units, editing and code font, haptics, Home shortcuts, and Backup to export or import your settings), Notifications (alerts, sounds, badges), Tools (per-tool preferences), Assistant (personality, pop-up, what it opens to, usage and sync, what it remembers), Mail (connected Gmail and Microsoft accounts) and Upgrade your toolbox. Settings has a search box that finds any individual setting. Changes save immediately.`,
+    keys: 'settings preferences profile avatar name username appearance theme dark light units metric imperial editor font haptics notifications backup export import tools mail updates history changelog release notes support',
+    text: `Open Settings from the account button in the header. Pages: Profile (name, @username, avatar from the gallery), Appearance (light, dark or match the device), General (units, editing and code font, haptics, Home shortcuts, and Backup to export or import your settings), Notifications (alerts, sounds, badges), Tools (per-tool preferences), Assistant (personality, pop-up, what it opens to, usage and sync, what it remembers), Mail (connected Gmail and Microsoft accounts), Update History (what’s new and past releases) and Upgrade your toolbox. Settings has a search box that finds any individual setting. Changes save immediately.`,
   },
   {
     id: 'account',
@@ -99,8 +99,8 @@ export const GUIDE = [
   {
     id: 'support',
     title: 'Support and bugs',
-    keys: 'support help bug report complain contact feedback request tool supporter donate contribute',
-    text: `Found a bug or want a tool built: open About → Support (or ask the Assistant to help you describe it). You can upgrade or contribute in Settings → Upgrade your toolbox.`,
+    keys: 'support help bug report complain contact feedback request tool upgrade plan subscription',
+    text: `Found a bug or want a tool built: open About → Support (or ask the Assistant to help you describe it). You can view plans and manage your subscription in Settings → Upgrade your toolbox.`,
   },
 ];
 

@@ -429,10 +429,8 @@ body.in-tool .music-dock.is-header { bottom: auto; }
   .is-header-player .music-dock-controls .music-dock-more { display: grid; }
   .music-dock.is-header { left: auto; right: 8px; width: min(320px,calc(100vw - 16px)); }
 }
-/* The guide remains available in Account → Preferences → Quick start.
-   Reserve the narrow header for navigation, playback, search and account. */
+/* Reserve the narrow header for navigation, playback, search and account. */
 @media (max-width: 560px) {
-  #app-header:has(.is-header-player:not([hidden])) .header-guide-btn { display: none; }
   #app-header.has-visible-player-controls:has(.is-header-player:not([hidden])) :is(#header-search-btn,#header-notif-btn) { display:none; }
 }
 @media (max-width: 560px) {

@@ -29,7 +29,8 @@ import { personaChoices as PERSONA_CHOICES } from './assistant/personas.js';
 import { openAccountModal } from '../views/account-modal.js';
 import { NotificationEngine, prepareNotificationSound, chime } from './notifications.js';
 import { NOTIFICATION_SOUNDS, setCustomSound, customSoundName } from './notification-sounds.js';
-import { renderContributionSettings } from './flutterwave-contribution.js';
+import { renderUpgradePage } from './upgrade-plans.js';
+import { UPDATES, latestUpdate, formatUpdateDate } from './updates.js';
 import { paintSupporterProfile } from './supporter.js';
 import { renderToolPreferences } from './tool-settings-ui.js';
 import { animateSettingsPanel } from './settings-motion.js';
@@ -66,6 +67,7 @@ const ICONS = {
   passkeys: '<circle cx="8" cy="8" r="4"/><path d="M2.5 20a5.5 5.5 0 0 1 9-4.2"/><path d="M15.5 13.5a2.5 2.5 0 1 1 3.5 2.3V18l1 1-1 1v1.5l-1.5 1-1-1v-4.7a2.5 2.5 0 0 1-1-2.3z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   music: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1v-6h3zM3 19a2 2 0 0 0 2 2h1v-6H3z"/>',
+  updates: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>',
   support: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -90,7 +92,8 @@ const PAGES = [
   { id: 'assistant', title: 'Assistant', hint: 'Usage, sync and what it remembers', group: 'Apps' },
   { id: 'mail', title: 'Mail', hint: 'Connected Gmail and Microsoft accounts', group: 'Apps' },
   { id: 'music', title: 'Music', hint: 'YouTube Music and Spotify', group: 'Apps' },
-  { id: 'support', title: 'Upgrade your toolbox', hint: 'Plans, contributions and supporter perks', group: 'Toolbox' },
+  { id: 'updates', title: 'Update History', hint: 'What’s new and past releases', group: 'Toolbox' },
+  { id: 'support', title: 'Upgrade your toolbox', hint: 'Plans and billing', group: 'Toolbox' },
 ];
 const PAGE_BY_ID = new Map(PAGES.map(p => [p.id, p]));
 const ORDER = PAGES.map(p => p.id);
@@ -110,8 +113,6 @@ function row({ title, hint = '', control = '', forId = '', tag = 'label', cls = 
     ${control ? `<span class="stg-row-control">${control}</span>` : ''}
   </${tag}>`;
 }
-/* Mirrors js/lib/quickstart/guide.js showsAtStartup(), without loading the guide. */
-const guideAtStartup = () => { try { return localStorage.getItem('toolbox_quickstart_startup') !== 'off'; } catch { return true; } };
 const switchInput = (id, on) => `<input type="checkbox" class="switch stg-switch" id="${id}" ${on ? 'checked' : ''}>`;
 const section = (title, hint, body, extra = '') => `<section class="stg-section"${extra}>${title ? `<header class="stg-section-head"><h3 class="stg-section-title">${title}</h3>${hint ? `<p class="stg-section-hint">${hint}</p>` : ''}</header>` : ''}${body}</section>`;
 
@@ -202,6 +203,7 @@ function createModal() {
           <div class="stg-page" data-settings-panel="passkeys" hidden><div id="passkeys-settings-container"></div></div>
           <div class="stg-page" data-settings-panel="mail" hidden>${section('', '', '<div id="mail-settings-container"></div>')}</div>
           <div class="stg-page" data-settings-panel="music" hidden>${section('', '', '<div id="music-settings-container"></div>')}</div>
+          <div class="stg-page" data-settings-panel="updates" hidden><div id="updates-settings-container"></div></div>
           <div class="stg-page" data-settings-panel="support" hidden><div id="contribution-settings-container" class="stg-support"></div></div>
         </div>
       </section>
@@ -383,6 +385,7 @@ export function searchSettingsRows(raw) {
     renderMusicSettings();
     renderPasskeySettings();
     renderNotificationSettings();
+    renderUpdatesSettings();
     renderToolPreferences(modalEl.querySelector('#tool-settings-container'));
     buildIndex();
   }
@@ -690,12 +693,6 @@ function renderPreferencesSettings() {
     ${section('Gestures', '', `<div class="stg-card">
       ${row({ title: 'Swipe gestures', hint: 'On phones: swipe in from the left edge to go back or leave a tool, and swipe sideways to move between Home, Tools and Files', forId: 'pref-opt-swipe', control: switchInput('pref-opt-swipe', s.swipeGestures !== false) })}
     </div>`)}
-    ${section('Guide', '', `<div class="stg-card">
-      <button type="button" class="stg-row stg-row-link" id="btn-open-guide">
-        <span class="stg-row-copy"><span class="stg-row-title">Quick start</span><span class="stg-row-hint">The animated tour of Toolbox, ideas to try, and a guide for every tool you can use</span></span>
-        <span class="stg-row-control">${icon('chevron', 17)}</span></button>
-      ${row({ title: 'Show when Toolbox opens', hint: 'Open the quick start once each time you start Toolbox', forId: 'pref-opt-guide', control: switchInput('pref-opt-guide', guideAtStartup()) })}
-    </div>`)}
     ${installRow()}`;
   container.querySelector('#pref-usage-learning')?.addEventListener('change', e => { updateSettings({ usageLearning: e.target.checked }); flashSaved(); });
   container.querySelector('#pref-text-learning')?.addEventListener('change', e => { updateSettings({ learnTextSuggestions: e.target.checked }); flashSaved(); });
@@ -719,8 +716,6 @@ function renderPreferencesSettings() {
     if (msg) msg.textContent = 'Cleared. Every tool starts fresh next time.';
     flashSaved();
   });
-  container.querySelector('#pref-opt-guide')?.addEventListener('change', (e) => { import('./quickstart/guide.js').then(m => m.setShowAtStartup(e.target.checked)); flashSaved(); });
-  container.querySelector('#btn-open-guide')?.addEventListener('click', () => { closeSettings(); import('./quickstart/guide.js').then(m => m.openQuickStart()); });
   container.querySelector('#btn-install-app')?.addEventListener('click', () => { import('./install-app.js').then(m => m.openInstallGuide()); });
 }
 
@@ -1023,6 +1018,81 @@ function renderNotificationSettings() {
   });
 }
 
+function renderUpdatesSettings() {
+  const container = modalEl?.querySelector('#updates-settings-container');
+  if (!container) return;
+  const latest = latestUpdate();
+  const releaseCards = UPDATES.map((u, idx) => `
+    <article class="stg-card stg-release-card">
+      <div class="stg-release-head">
+        <div class="stg-release-title-wrap">
+          <h4>${escapeHtml(u.title)}</h4>
+          ${idx === 0 ? '<span class="stg-badge">Current</span>' : ''}
+        </div>
+        <span class="stg-release-meta">${escapeHtml([u.version, formatUpdateDate(u.date)].filter(Boolean).join(' · '))}</span>
+      </div>
+      ${u.summary ? `<p class="stg-release-summary">${escapeHtml(u.summary)}</p>` : ''}
+      ${u.highlights?.length ? `<ul class="stg-release-list">${u.highlights.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>` : ''}
+    </article>`).join('');
+
+  container.innerHTML = `
+    ${section('Current version', '', `<div class="stg-card">
+      ${row({
+        title: `Toolbox ${escapeHtml(latest?.version || '')}`.trim(),
+        hint: `<span id="stg-update-status">${latest?.date ? `Released ${escapeHtml(formatUpdateDate(latest.date))}` : 'Installed build'}</span>`,
+        tag: 'div',
+        control: '<button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates">Check for updates</button>',
+      })}
+      <div id="stg-update-available" class="stg-update-banner" hidden></div>
+    </div>`)}
+    ${section('Update history', 'Recent changes and improvements across Toolbox.', `<div class="stg-release-stack">${releaseCards}</div>`)}`;
+
+  const btn = container.querySelector('#btn-check-updates');
+  const statusEl = container.querySelector('#stg-update-status');
+  const banner = container.querySelector('#stg-update-available');
+  btn?.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Checking…';
+    try {
+      const m = await import('./app-update.js');
+      const result = await m.checkForUpdate();
+      if (!container.isConnected) return;
+      if (result.available) {
+        if (statusEl) statusEl.textContent = 'A new update is ready.';
+        if (banner) {
+          const r = result.release;
+          const notes = (r?.highlights || []).slice(0, 4);
+          banner.innerHTML = `
+            <div class="stg-update-banner-head">
+              <strong>${escapeHtml(r?.title || 'A new version of Toolbox is ready')}${r?.version ? ` · ${escapeHtml(r.version)}` : ''}</strong>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-apply-update">Update now</button>
+            </div>
+            ${notes.length ? `<ul class="stg-release-list">${notes.map((n) => `<li>${escapeHtml(n)}</li>`).join('')}</ul>`
+              : (r?.summary ? `<p class="stg-release-summary">${escapeHtml(r.summary)}</p>` : '')}`;
+          banner.hidden = false;
+          banner.querySelector('#btn-apply-update')?.addEventListener('click', async (ev) => {
+            ev.currentTarget.disabled = true;
+            ev.currentTarget.textContent = 'Updating…';
+            await m.reloadApp();
+          });
+        }
+      } else if (result.unreachable) {
+        if (statusEl) statusEl.textContent = 'Could not check for updates right now. Try again when online.';
+      } else {
+        if (statusEl) statusEl.textContent = 'Toolbox is up to date.';
+        if (banner) banner.hidden = true;
+      }
+    } catch {
+      if (statusEl) statusEl.textContent = 'Could not check for updates right now.';
+    } finally {
+      if (btn.isConnected) {
+        btn.disabled = false;
+        btn.textContent = 'Check for updates';
+      }
+    }
+  });
+}
+
 /* ---------------- open / close ---------------- */
 
 export function openSettings(targetSection = null) {
@@ -1038,7 +1108,8 @@ export function openSettings(targetSection = null) {
   renderMusicSettings();
   renderPasskeySettings();
   renderNotificationSettings();
-  renderContributionSettings(modalEl.querySelector('#contribution-settings-container'), () => { closeSettings(); openAccountModal(); });
+  renderUpdatesSettings();
+  renderUpgradePage(modalEl.querySelector('#contribution-settings-container'), { onSignIn: () => { closeSettings(); openAccountModal(); } });
   paintSupporterProfile();
   const toolFocus = typeof targetSection === 'string' && targetSection.startsWith('tool:') ? targetSection.slice(5) : null;
   renderToolPreferences(modalEl.querySelector('#tool-settings-container'), toolFocus);
@@ -1049,7 +1120,7 @@ export function openSettings(targetSection = null) {
   runSearch('');
   delete modalEl.querySelector('.stg').dataset.sub;
 
-  const alias = { preferences: 'general', storage: 'general', ai: 'assistant', contribution: 'support', shortcuts: 'general' };
+  const alias = { preferences: 'general', storage: 'general', ai: 'assistant', contribution: 'support', shortcuts: 'general', changelog: 'updates', 'whats-new': 'updates', 'update-history': 'updates', update: 'updates' };
   const target = toolFocus ? 'tools' : targetSection ? (alias[targetSection] || targetSection) : null;
   currentPage = null;
   clearActive();

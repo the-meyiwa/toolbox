@@ -15,8 +15,6 @@ async function route(id) {await call('Page.navigate',{url:`${base}/#${id}`});awa
 const visible = selector=>`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`;
 try {
   await call('Page.enable'); await call('Runtime.enable');
-  // This suite checks the tool shell. Keep the first-run guide from intercepting its keyboard input.
-  await call('Page.addScriptToEvaluateOnNewDocument',{source:`try { localStorage.setItem('toolbox_quickstart_startup','off'); } catch {}`});
   await call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await route('calculator');
   assert.equal(await evaluate(visible('#header-tool-back')),true,'desktop back replaces the brand');

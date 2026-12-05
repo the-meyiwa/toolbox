@@ -11,6 +11,7 @@ import {
   billingRequest, cancelSubscription, getSubscription, planCatalog, refreshSubscription, startCheckout,
 } from './subscription.js';
 import { activePlan } from './plans.js';
+import { getSupporterState, refreshSupporterState, supporterRequest } from './supporter.js';
 
 const CURRENCIES = ['NGN', 'USD'];
 const money = (amount, currency) => {
@@ -152,6 +153,45 @@ export function mountUpgradePlans(root, { onSignIn } = {}) {
   // Repaint when a payment lands in another tab or the session changes.
   if (typeof window !== 'undefined') {
     window.addEventListener('toolbox:planchange', () => { if (isCurrent()) paint(); });
+  }
+}
+
+function renderSupporterControls(container, report) {
+  const state = getSupporterState();
+  const controls = container.querySelector('#supporter-account-controls');
+  if (!controls || !state.supporter) { if (controls) controls.innerHTML = ''; return; }
+  controls.innerHTML = `<div class="supporter-member"><span class="supporter-badge">Toolbox Supporter</span>
+    <p class="supporter-note">Thank you. Your profile styles and early-access preference live here.</p>
+    <label>Profile style<select class="tool-select" id="supporter-style">${['classic', 'etched', 'halo', 'orbit'].map((style) => `<option value="${style}" ${state.profileStyle === style ? 'selected' : ''}>${style[0].toUpperCase() + style.slice(1)}</option>`).join('')}</select></label>
+    <label class="supporter-toggle"><input type="checkbox" id="supporter-early" ${state.earlyAccess ? 'checked' : ''}>Enable early-access previews</label>
+    <button type="button" class="btn btn-secondary" id="supporter-save">Save supporter preferences</button></div>
+    <p class="supporter-status" id="supporter-pref-status" role="status" aria-live="polite"></p>`;
+  controls.querySelector('#supporter-save').addEventListener('click', async (event) => {
+    event.currentTarget.disabled = true;
+    try {
+      await supporterRequest('preferences', { profileStyle: controls.querySelector('#supporter-style').value, earlyAccess: controls.querySelector('#supporter-early').checked });
+      await refreshSupporterState();
+      renderSupporterControls(container, report);
+      report('Supporter preferences saved.');
+    } catch (error) { report(error.message); event.currentTarget.disabled = false; }
+  });
+}
+
+export function renderUpgradePage(container, { onSignIn } = {}) {
+  if (!container) return;
+  container.innerHTML = `
+    <h3 class="settings-section-title">Upgrade your toolbox</h3>
+    <p class="supporter-intro">Pick a plan for more of the Assistant, more storage, and early access.</p>
+    <div id="upgrade-plans-root" class="upgrade-plans"></div>
+    <div id="supporter-account-controls"></div>`;
+  mountUpgradePlans(container.querySelector('#upgrade-plans-root'), { onSignIn });
+  const isCurrent = () => container.isConnected && Boolean(container.querySelector('#upgrade-plans-root'));
+  const report = (text) => {
+    const el = container.querySelector('#supporter-pref-status');
+    if (el && isCurrent()) el.textContent = text || '';
+  };
+  if (getCurrentUser()) {
+    refreshSupporterState().then(() => { if (isCurrent()) renderSupporterControls(container, report); }).catch(() => {});
   }
 }
 

@@ -392,3 +392,17 @@ label.stg-row:hover, .stg-row-link:hover { background: color-mix(in srgb, var(--
 }
 
 .tpk-backdrop .tpk { max-height: calc(100% - 32px); }
+
+/* Update History page */
+.stg-release-stack { display: flex; flex-direction: column; gap: 12px; }
+.stg-release-card { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.stg-release-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.stg-release-title-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stg-release-title-wrap h4 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.stg-release-meta { font-size: 12px; color: var(--text-3); }
+.stg-release-summary { margin: 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.stg-release-list { margin: 2px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.stg-update-banner { padding: 14px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); display: flex; flex-direction: column; gap: 8px; }
+.stg-update-banner[hidden] { display: none; }
+.stg-update-banner-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.stg-update-banner-head strong { font-size: 14px; color: var(--text); }

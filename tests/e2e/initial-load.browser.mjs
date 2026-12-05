@@ -39,7 +39,6 @@ try {
   await call('Page.bringToFront'); await call('Page.navigate', { url: base + '/#home' });
   await wait('!!document.querySelector("#home-hero-input") && !!document.querySelector("#app-header")');
   await pause(500);
-  await evaluate(`document.querySelector('[data-qs="close"]')?.click()`);
   const eagerEditors = scripts.filter(url => /\/assets\/(?:notes|file-viewer|saved)-[^/]+\.js(?:\?|$)/.test(url));
   assert.deepEqual(eagerEditors, [], 'Home does not download the Files or Notes editor UI');
   console.log('PASS: production Home downloads no Files, file-viewer, or Notes editor chunks');

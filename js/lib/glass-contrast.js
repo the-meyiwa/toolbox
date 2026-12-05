@@ -14,7 +14,7 @@
 
 const SELECTOR = [
   '.finder-context-menu', '.mini-ast-turn', '.mini-ast-bar', '.mini-ast-fab',
-  '.fv-dock', '.fv-info-fab', '.music-dock-bar', '.qs-dropmenu', '.qs-mini', '.qs-ans',
+  '.fv-dock', '.fv-info-fab', '.music-dock-bar',
   // Shared glass that floats over whatever the page shows.
   '.tb-glass', '.header-dropdown-menu', '.tb-text-popup',
   '.toolbox-toast', '.tb-update', '.sv-toast', '.nt-toast', '.ml-toast',
