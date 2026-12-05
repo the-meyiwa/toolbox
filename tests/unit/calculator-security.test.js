@@ -14,8 +14,8 @@ import { setupDOMEnvironment } from '../helpers/dom-env.js';
 import calculatorModule, { createMathFunction } from '../../js/tools/calculator.js';
 import { sanitizeRenderedHtml, isDangerousUri } from '../../js/utils.js';
 import watermarkRemover from '../../js/tools/watermark-remover.js';
-import financialAnalyzer from '../../js/tools/financial-analyzer.js';
-import diseasesDatabase from '../../js/tools/diseases-database.js';
+import ledger from '../../js/tools/ledger.js';
+import legalWorkbench from '../../js/tools/legal-workbench.js';
 
 test('Security: createMathFunction uses zero eval and complies with strict CSP', () => {
   // 1. Basic operations and variable evaluation
@@ -379,21 +379,21 @@ test('Stability: Lifecycle cleanup on unmount across audited tools', async () =>
   assert.equal(watermarkRemover._cleanup.length, 0, '_cleanup array must be cleared on destroy');
   wmContainer.remove();
 
-  // 2. Financial Analyzer cleanup
+  // 2. Ledger cleanup
   const finContainer = document.createElement('div');
   document.body.appendChild(finContainer);
-  financialAnalyzer.render(finContainer, { analytics: {} });
-  assert.equal(typeof financialAnalyzer._cleanup, 'function', 'Financial analyzer must register _cleanup function');
-  financialAnalyzer.destroy();
-  assert.equal(financialAnalyzer._cleanup, null, 'Financial analyzer must clear _cleanup on destroy');
+  ledger.render(finContainer, { analytics: {} });
+  assert.ok(ledger._shell, 'Ledger must mount editor shell on render');
+  ledger.destroy();
+  assert.equal(ledger._shell, null, 'Ledger must clear _shell on destroy');
   finContainer.remove();
 
-  // 3. Diseases Database cleanup
-  const disContainer = document.createElement('div');
-  document.body.appendChild(disContainer);
-  diseasesDatabase.render(disContainer, { analytics: {} });
-  assert.equal(typeof diseasesDatabase._onResize, 'function', 'Diseases database must register _onResize handler');
-  diseasesDatabase.destroy();
-  assert.equal(diseasesDatabase._onResize, null, 'Diseases database must clear _onResize on destroy');
-  disContainer.remove();
+  // 3. Legal Workbench cleanup
+  const legContainer = document.createElement('div');
+  document.body.appendChild(legContainer);
+  legalWorkbench.render(legContainer, { analytics: {} });
+  assert.ok(legContainer.childNodes.length > 0, 'Legal Workbench must render content');
+  legalWorkbench.destroy();
+  assert.equal(legContainer.childNodes.length, 0, 'Legal Workbench must clear container on destroy');
+  legContainer.remove();
 });

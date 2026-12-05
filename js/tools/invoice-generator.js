@@ -23,6 +23,7 @@ import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { showToast } from '../utils.js';
 import { tbConfirm } from '../lib/dialog.js';
+import timesheetPanel from '../lib/invoicing/timesheet-panel.js';
 
 const TOOL_ID = 'invoice-generator';
 const VIEW_KEY = 'toolbox_invoicing_view_v1';
@@ -64,6 +65,7 @@ export default {
     try { saved = JSON.parse(localStorage.getItem(VIEW_KEY) || '{}'); } catch { saved = {}; }
     this.state = { view: 'list', type: saved.type === 'quote' ? 'quote' : 'invoice', filter: 'all', q: '', docId: null, clientFilter: null };
     this.timers = [];
+    this.timesheetMounted = false;
 
     container.innerHTML = `
       <div class="iv" data-view="list">
@@ -72,6 +74,7 @@ export default {
             <button role="tab" data-tab="invoice">${icon('invoice', 15)}<span>Invoices</span></button>
             <button role="tab" data-tab="quote">${icon('quote', 15)}<span>Quotes</span></button>
             <button role="tab" data-tab="clients">${icon('users', 15)}<span>Clients</span></button>
+            <button role="tab" data-tab="timesheet">${icon('clock', 15)}<span>Timesheet</span></button>
             <button role="tab" data-tab="business">${icon('building', 15)}<span>Business</span></button>
           </div>
           <div class="iv-top-actions">
@@ -94,12 +97,12 @@ export default {
 
     this.offPrefs = onToolSettings(TOOL_ID, (p) => {
       this.prefs = p; this.money = moneyFmt(p.numberFormat);
-      if (this.state.view !== 'edit') this.show();
+      if (this.state.view !== 'edit' && this.state.view !== 'timesheet') this.show();
     });
     this.offStore = this.store.subscribe((what) => {
       if (this.muted) return;
       if (what === 'pending') { const p = this.store.takePending(); if (p) this.openPending(p); return; }
-      if (what === 'reload' && this.state.view !== 'edit') this.show();
+      if (what === 'reload' && this.state.view !== 'edit' && this.state.view !== 'timesheet') this.show();
     });
 
     // Recurring invoices whose date has come are drafted when the tool opens.
@@ -109,8 +112,13 @@ export default {
     this.ro = new ResizeObserver(() => this.fitPaper());
     this.ro.observe(this.body);
 
+    const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    const params = new URLSearchParams(hashQ);
+    const wantTimesheet = ctx?.tab === 'timesheet' || ctx?.mode === 'timesheet' || params.get('tab') === 'timesheet' || params.get('mode') === 'timesheet';
+
     const pending = this.store.takePending() || this.takeLegacyHandoff() || this.importArtifact(ctx.artifact);
     if (pending) this.openPending(pending);
+    else if (wantTimesheet) this.go({ view: 'timesheet' });
     else if (!this.store.getProfile().name && !this.store.listDocs({ type: 'all' }).length) this.go({ view: 'business', onboarding: true });
     else this.go({ view: 'list' });
   },
@@ -119,6 +127,10 @@ export default {
 
   go(patch) {
     this.flushProfile();
+    if (this.timesheetMounted && patch.view !== 'timesheet') {
+      timesheetPanel.destroy();
+      this.timesheetMounted = false;
+    }
     if (this.state.view === 'edit' && patch.view !== 'edit') this.leaveEditor();
     Object.assign(this.state, patch);
     if (patch.view === 'list' && !('filter' in patch) && patch.type && patch.type !== this.lastListType) this.state.filter = 'all';
@@ -131,17 +143,35 @@ export default {
   show() {
     const s = this.state;
     this.root.dataset.view = s.view;
-    const tab = ['clients', 'business'].includes(s.view) ? s.view : s.type;
+    const tab = ['clients', 'business', 'timesheet'].includes(s.view) ? s.view : s.type;
     for (const b of this.root.querySelectorAll('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
     const newBtn = this.root.querySelector('.iv-new span');
     newBtn.textContent = s.view === 'clients' ? 'New client' : s.type === 'quote' ? 'New quote' : 'New invoice';
-    this.root.querySelector('.iv-new').hidden = s.view === 'business';
+    this.root.querySelector('.iv-new').hidden = s.view === 'business' || s.view === 'timesheet';
     if (s.view === 'list') this.renderList();
     else if (s.view === 'doc') this.renderDoc();
     else if (s.view === 'edit') this.renderEditor();
     else if (s.view === 'clients') this.renderClients();
+    else if (s.view === 'timesheet') this.renderTimesheet();
     else if (s.view === 'business') this.renderBusiness();
     if (s.view === 'list') this.lastListType = s.type;
+  },
+
+  renderTimesheet() {
+    if (this.timesheetMounted) return;
+    this.timesheetMounted = true;
+    timesheetPanel.render(this.body, {
+      store: this.store,
+      onOpenInvoice: (id, open = 'doc', message) => {
+        if (id && this.store.getDoc(id)) {
+          const doc = this.store.getDoc(id);
+          this.go({ view: open === 'edit' ? 'edit' : 'doc', docId: id, type: doc.type });
+          if (message) showToast(message, 'success', 5000);
+        } else {
+          this.go({ view: 'list', type: 'invoice' });
+        }
+      },
+    });
   },
 
   openPending(p) {
@@ -1112,6 +1142,7 @@ export default {
   },
 
   getArtifact() {
+    if (this.timesheetMounted) return timesheetPanel.getArtifact();
     const doc = this.state?.docId && this.store?.getDoc(this.state.docId);
     if (!doc) return null;
     const client = this.store.getClient(doc.clientId);
@@ -1129,6 +1160,7 @@ export default {
   },
 
   destroy() {
+    if (this.timesheetMounted) { timesheetPanel.destroy(); this.timesheetMounted = false; }
     if (this.state?.view === 'edit') this.leaveEditor();
     this.flushProfile?.();
     closeModal();

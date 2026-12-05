@@ -12,7 +12,7 @@ export const musicOwner=()=>getCurrentUser()?.id||'anonymous';
 const root=owner=>`/Music-${encodeURIComponent(owner)}`;
 const safe=name=>String(name).replace(/[<>:"/\\|?*\0]/g,'-').slice(0,100)||'Composition';
 const sessions=new Map();let activeId=null;
-const projectMetadata=p=>({kind:'music-project',status:'processed',text:[p.name,...p.tracks.map(t=>t.name)].join(' '),details:{projectId:p.id,format:p.format,version:p.version,tempo:p.tempoMap[0].bpm,meter:p.meters[0].numerator+'/'+p.meters[0].denominator,tracks:p.tracks.length,notes:p.tracks.reduce((sum,t)=>sum+t.clips.reduce((sum,c)=>sum+c.notes.length,0),0)},tools:['composition-studio','instruments','beat-maker'],methods:['music-project-parser']});
+const projectMetadata=p=>({kind:'music-project',status:'processed',text:[p.name,...p.tracks.map(t=>t.name)].join(' '),details:{projectId:p.id,format:p.format,version:p.version,tempo:p.tempoMap[0].bpm,meter:p.meters[0].numerator+'/'+p.meters[0].denominator,tracks:p.tracks.length,notes:p.tracks.reduce((sum,t)=>sum+t.clips.reduce((sum,c)=>sum+c.notes.length,0),0)},tools:['composition-studio'],methods:['music-project-parser']});
 function trimSessions(){for(const [key,s] of sessions){if(sessions.size<=12)break;if(s.history.project.id!==activeId&&!s.dirty&&!s.listeners.size&&s.transport.state!=='playing'){s.transport.dispose();s.buffers.clear();sessions.delete(key);}}}
 export const sessionFor=id=>{const s=sessions.get(`${musicOwner()}:${id}`);if(!s)throw new MusicError('not_found','Open this music project before editing it.');s.check();return s;};
 export const activeProject=()=>activeId?sessionFor(activeId):null;

@@ -25,23 +25,25 @@ test('Kinds: media and archives are recognised by name and type', () => {
 });
 
 test('Routing: every file kind reaches specialist tools before generic ones', () => {
-  for (const kind of ['pdf', 'image', 'video', 'audio', 'archive']) {
+  for (const kind of ['pdf', 'docx', 'image', 'video', 'audio']) {
     const t = targetsFor(kind);
     assert.ok(t.length >= 2, `${kind} has somewhere to go`);
     const firstGeneric = t.findIndex((x) => (x.accepts || []).length >= 5);
     const lastSpecial = t.map((x) => (x.accepts || []).length < 5).lastIndexOf(true);
     assert.ok(firstGeneric === -1 || firstGeneric > lastSpecial, `${kind}: specialists first`);
   }
+  assert.ok(targetsFor('archive').length >= 1, 'archive has somewhere to go');
+  assert.ok(!targetsFor('archive').some((t) => t.id === 'file-decompressor'), 'archive extraction lives in Files');
   assert.ok(!targetsFor('video').some((t) => t.id === 'video-compressor'), 'video edits live in the viewer');
   assert.ok(targetsFor('video').some((t) => t.id === 'video-editor'), 'the full timeline editor stays reachable');
   // The PDF tools live in the PDF viewer: not offered as places to send a PDF.
   assert.ok(!targetsFor('pdf').some((t) => t.id === 'pdf-ocr'));
-  assert.ok(targetsFor('pdf').some((t) => t.id === 'legal-pdf'));
-  assert.ok(!targetsFor('pdf', { exclude: 'legal-pdf' }).some((t) => t.id === 'legal-pdf'));
+  assert.ok(targetsFor('pdf').some((t) => t.id === 'legal-workbench'));
+  assert.ok(!targetsFor('pdf', { exclude: 'legal-workbench' }).some((t) => t.id === 'legal-workbench'));
 });
 
 test('Registry: every file tool declares what it takes', () => {
-  const fileTools = ['pdf-ocr', 'pdf-nup', 'video-compressor', 'audio-editor', 'lossless-archiver', 'file-hash', 'file-decompressor', 'video-player'];
+  const fileTools = ['pdf-ocr', 'pdf-nup', 'video-compressor', 'audio-editor', 'file-compressor', 'hash-generator', 'file-decompressor', 'video-editor', 'legal-workbench', 'audio-analysis'];
   for (const id of fileTools) assert.ok(TOOLS.find((t) => t.id === id).accepts?.length, `${id} accepts something`);
 });
 
@@ -60,10 +62,12 @@ test('Recent: newest first, filtered by kind, de-duplicated and bounded', async 
 });
 
 test('Headless: text tools run any mode with options, and describe themselves', async () => {
-  const conv = (await import('../../js/tools/data-converter.js')).default;
-  assert.equal((await conv.runHeadless('a,b\n1,2', { to: 'yaml' })).text, '- a: 1\n  b: 2\n');
   const json = (await import('../../js/tools/json-tools.js')).default;
-  assert.deepEqual(json.describe().modes.map((m) => m.id), ['format', 'minify', 'validate', 'compare', 'sort', 'types', 'flatten', 'string']);
+  assert.equal((await json.runHeadless('a,b\n1,2', { to: 'yaml' })).text, '- a: 1\n  b: 2\n');
+  const modeIds = json.describe().modes.map((m) => m.id);
+  for (const id of ['format', 'minify', 'validate', 'compare', 'sort', 'types', 'flatten', 'string', 'jsonpath', 'convert', 'csv', 'xml-format', 'sql']) {
+    assert.ok(modeIds.includes(id), `json-tools exposes mode ${id}`);
+  }
   assert.equal((await json.runHeadless('{"b":1,"a":2}', { mode: 'sort' })).text, '{\n  "a": 2,\n  "b": 1\n}');
   await assert.rejects(json.runHeadless('{bad', { mode: 'sort' }), /not valid/);
 });

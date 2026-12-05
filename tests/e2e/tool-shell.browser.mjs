@@ -40,7 +40,7 @@ try {
   assert.equal(await evaluate('location.hash'),'#calculator','Escape closes search without leaving the tool');
   assert.equal(await evaluate(`document.activeElement===document.querySelector('#header-search-btn')`),true);
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#header-search-btn')).backgroundColor`),'rgba(0, 0, 0, 0)');
-  const menus=['math-utility','video-editor','3d-lab','cosmetics-database','compound-database','diseases-database','json-tools'];
+  const menus=['math-utility','video-editor','3d-lab','cosmetics-database','compound-database','legal-workbench','json-tools'];
   for(const id of menus) {await route(id);await wait(visible('.tool-menubar:not([hidden])'));assert.equal(await evaluate(`getComputedStyle(document.querySelector('.tool-menu-source')).display`),'none',`${id}: local navigation moved out of view`);assert.equal(await evaluate(`document.querySelectorAll('#app-header .tool-menubar').length`),1,`${id}: no stale menu`);}
   await route('code-playground');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('.cpg-landing')).backgroundColor`),'rgba(0, 0, 0, 0)');

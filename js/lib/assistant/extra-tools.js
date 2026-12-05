@@ -21,7 +21,8 @@ import { validateImagePosition } from '../chess/image-position.js';
 import { STUDY_TOOL_DECLARATIONS, STUDY_TOOL_NAMES, executeStudyTool } from '../study/assistant.js';
 import { GENERATORS as STRUCTURE_GENERATORS } from '../structure-model.js';
 import { LAB3D_TOOL_DECLARATIONS, create3dObject, search3dModels } from '../lab3d/assistant-tools.js';
-import { TOOLS as ALL_TOOLS, canUseTool } from '../../registry/index.js';
+import { TOOLS as ALL_TOOLS, canUseTool, resolveId } from '../../registry/index.js';
+import { TOOL_MERGES } from '../../registry/merges.js';
 import * as CE from '../construction/estimate.js';
 import { DOMAIN_TOOL_DECLARATIONS, executeDomainTool } from './domain-tools.js';
 import { CATEGORY_ORDER as DEVICE_CATEGORIES } from '../devices/schema.js';
@@ -331,7 +332,7 @@ export const EXTRA_TOOL_DECLARATIONS = [
   },
   {
     name: 'run_toolbox_tool',
-    description: 'Run any Toolbox tool without opening it. Text tools (json-tools, data-converter, sql-formatter, csv-tools, list-tools, text-extractor, date-calculator, number-to-words, cert-decoder, …) take `input`. File tools (pdf-ocr, pdf-compare, pdf-nup, pdf-protect, pdf-tables, pdf-to-image, pdf-workflow, video-compressor, video-trimmer, video-to-gif, audio-converter, audio-editor, lossless-archiver, …) use the attached file(s), or else the latest result from another tool, and return a downloadable file that the next tool can use in turn, so jobs chain. Pass options by field name; call with options {"help": true} to list a tool\'s modes and options. Tools that cannot run this way are opened for the person.',
+    description: 'Run any Toolbox tool without opening it. Text tools (json-tools, text-cleaner, text-transformer, string-escaper, list-tools, find-replace, date-calculator, cert-decoder, …) take `input`. File tools (pdf-ocr, pdf-compare, pdf-nup, pdf-protect, pdf-tables, pdf-to-image, pdf-workflow, video-compressor, video-trimmer, video-to-gif, audio-converter, audio-editor, file-compressor, …) use the attached file(s), or else the latest result from another tool, and return a downloadable file that the next tool can use in turn, so jobs chain. Pass options by field name; call with options {"help": true} to list a tool\'s modes and options. Tools that cannot run this way are opened for the person.',
     parameters: {
       type: 'object',
       properties: {
@@ -974,19 +975,43 @@ export async function runTool({ tool_id: id, input = '', options = {} }, ctx = {
   // Models occasionally pass the discovery function name instead of a result id.
   // Recover in place so a single malformed call cannot derail a whole task.
   if (id === 'find_toolbox_tools') return input || options?.query ? findTools(input || options.query) : { status: 'success', message: 'find_toolbox_tools is a discovery function, not a Toolbox tool id. Call search_places_nearby for nearby businesses, get_directions for routes, or call find_toolbox_tools with the task as query to get a real id.' };
-  const tool = usableTools().find(t => t.id === id || t.id === String(id).replace(/_/g, '-'));
+  const slug = String(id || '').replace(/_/g, '-');
+  const merge = TOOL_MERGES[id] || TOOL_MERGES[slug];
+  const resolvedId = merge ? merge.target : (resolveId(slug).id || slug);
+  const tool = usableTools().find(t => t.id === resolvedId);
   if (!tool) return { ...findTools(input || id), note: `"${id}" is not a Toolbox tool id. Choose an id from these results, or use a dedicated Assistant capability such as search_places_nearby and get_directions.` };
+
+  let effectiveOptions = { ...(merge?.options || {}), ...(options || {}) };
+  if ((slug === 'base64-codec' || id === 'base64-codec') && options?.mode) {
+    if (options.mode === 'encode') effectiveOptions.mode = 'base64-encode';
+    else if (options.mode === 'decode') effectiveOptions.mode = 'base64-decode';
+    else effectiveOptions.mode = options.mode;
+  } else if ((slug === 'url-codec' || id === 'url-codec') && options?.mode) {
+    if (options.mode === 'encode') { effectiveOptions.mode = 'escape'; effectiveOptions.target = 'url-full'; }
+    else if (options.mode === 'component') { effectiveOptions.mode = 'escape'; effectiveOptions.target = 'url'; }
+    else if (options.mode === 'decode') { effectiveOptions.mode = 'unescape'; effectiveOptions.target = 'url'; }
+    else effectiveOptions.mode = options.mode;
+  } else if ((slug === 'html-entity-codec' || id === 'html-entity-codec') && options?.mode) {
+    if (options.mode === 'encode') { effectiveOptions.mode = 'escape'; effectiveOptions.target = 'html'; }
+    else if (options.mode === 'decode') { effectiveOptions.mode = 'unescape'; effectiveOptions.target = 'html'; }
+    else effectiveOptions.mode = options.mode;
+  } else if ((slug === 'gzip-codec' || id === 'gzip-codec') && options?.mode) {
+    if (options.mode === 'compress') effectiveOptions.mode = 'gzip-compress';
+    else if (options.mode === 'decompress') effectiveOptions.mode = 'gzip-decompress';
+    else effectiveOptions.mode = options.mode;
+  }
+
   try {
     const modules = typeof import.meta.glob === 'function' ? import.meta.glob('../../tools/*.js') : {};
     const loader = modules[`../../tools/${tool.id}.js`];
     const instance = loader ? (await loader()).default : (await import(`../../tools/${tool.id}.js`).catch(() => null))?.default;
 
     /* Tools built on the shared shells run directly: same code, no UI. */
-    if (options?.help || options?.describe) {
+    if (effectiveOptions?.help || effectiveOptions?.describe) {
       if (instance?.describe) return { status: 'success', tool: tool.id, ...instance.describe(), message: `${tool.name} options listed. Pass them in options (and "mode" for text tools).` };
     }
     if (instance?.runHeadless && instance.describe?.().kind === 'text') {
-      const res = await instance.runHeadless(String(input ?? ''), options || {});
+      const res = await instance.runHeadless(String(input ?? ''), effectiveOptions);
       const text = res.text || (res.html ? res.html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : '');
       const stats = (res.stats || []).map(([l, v]) => `${v} ${l}`).join(', ');
       return { status: 'success', renderer: 'transform', type: 'transform', operation: tool.name, output: text, resultText: text, message: `Ran ${tool.name}${res.mode ? ` (${res.mode})` : ''}.${stats ? ` ${stats}.` : ''}` };
@@ -997,7 +1022,7 @@ export async function runTool({ tool_id: id, input = '', options = {} }, ctx = {
       if (files.length < (d.minFiles || 1)) {
         return { status: 'needs_file', message: `${tool.name} needs ${d.minFiles > 1 ? `${d.minFiles} files` : 'a file'} (${(tool.accepts || []).join(', ') || 'any'}). Ask the person to attach ${d.minFiles > 1 ? 'them' : 'one'}, or make one with another tool first.` };
       }
-      const res = await instance.runHeadless(files, options || {}, { signal: ctx.actionContext?.signal, progress: ctx.onProgress });
+      const res = await instance.runHeadless(files, effectiveOptions, { signal: ctx.actionContext?.signal, progress: ctx.onProgress });
       return fileResult(tool, res || {}, ctx);
     }
 
@@ -1214,7 +1239,7 @@ async function analyzeLegalDocument(args) {
     risks, obligations: a.obligations.map(o => ({ party: o.party, action: o.action, deadline: o.deadline?.text || null, due: o.deadline?.due || null, clause: o.clause?.number || null })),
     execution: a.execution, reminders: a.reminders.map(r => ({ title: r.title, why: r.why })),
     definedTerms: a.defined.map(d => ({ term: d.term, used: d.count })),
-    counts: a.counts, openHash: '#legal-document-analyzer', note: LEGAL_NOTE,
+    counts: a.counts, openHash: '#legal-workbench?tab=contract', note: LEGAL_NOTE,
     message: `${a.title} (${a.docTypeLabel}): ${a.counts.clauses} clauses, ${a.counts.high} high and ${a.counts.medium} medium risk flags, ${a.counts.obligations} obligations. ${LEGAL_NOTE}`,
   };
 }
@@ -1245,7 +1270,7 @@ async function caseDigestTool(args) {
     outcome: d.outcome?.label || null, citation: d.citation,
     facts: pick(d.facts, 2), issues: pick(d.issues, 8), holdings: pick(d.holdings, 6), ratio: pick(d.ratio, 5), obiter: pick(d.obiter, 4), orders: pick(d.orders, 8),
     authorities: d.authorities.cases.all.map(c => ({ title: c.title, citations: c.citations, court: c.courtName })), statutes: [...d.authorities.constitution, ...d.authorities.statutes].map(s => s.name),
-    openHash: '#case-digest', note: LEGAL_NOTE,
+    openHash: '#legal-workbench?tab=digest', note: LEGAL_NOTE,
     message: `${d.title}${d.court ? `, ${d.court.name}` : ''}${d.date ? `, ${d.date.text}` : ''}: ${d.issues.length} issues, outcome ${d.outcome?.label || 'not found'}, ${d.authorities.counts.cases} cases cited. Ratio and obiter are candidates. ${LEGAL_NOTE}`,
   };
 }

@@ -46,7 +46,7 @@ test('Search: format conversion query lands on relevant converter', () => {
   assert.equal(r1.results[0].tool.id, 'image-converter');
 
   const r2 = search('csv to json', TOOLS, { labels: CATEGORY_LABELS });
-  assert.equal(r2.results[0].tool.id, 'data-converter');
+  assert.equal(r2.results[0].tool.id, 'json-tools');
 });
 
 test('Search: fuzzy matching handles typos', () => {

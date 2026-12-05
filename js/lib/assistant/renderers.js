@@ -1118,7 +1118,7 @@ function renderLegalContract(data, container) {
     ${obs.length ? `<h5 class="astc-lg-h">Deadlines</h5><ul class="astc-lg-list">${obs.slice(0, 5).map(o => `<li><span class="astc-lg-date">${esc(o.due || '—')}</span><div><strong>${esc(o.party)}</strong><small>${esc(o.action)}</small></div></li>`).join('')}</ul>` : ''}
     ${(data.missing || []).filter(m => m.required).length ? `<h5 class="astc-lg-h">Not found</h5><div class="astc-lg-chips">${data.missing.filter(m => m.required).map(m => `<span>${esc(m.label)}</span>`).join('')}</div>` : ''}
     ${LG_NOTE}`;
-  el.addEventListener('click', (e) => { if (e.target.closest('[data-act="open"]')) window.location.hash = '#legal-document-analyzer'; });
+  el.addEventListener('click', (e) => { if (e.target.closest('[data-act="open"]')) window.location.hash = '#legal-workbench?tab=contract'; });
   container.appendChild(el);
   return el;
 }
@@ -1137,7 +1137,7 @@ function renderLegalCitations(data, container) {
 }
 
 function renderLegalDigest(data, container) {
-  const el = card('legal', { icon: LG_ICON, title: data.title || 'Case digest', sub: esc([data.court, data.suitNo, data.date].filter(Boolean).join(' · ')), actions: btn('Open Case Digest', I.external, 'data-act="open"') });
+  const el = card('legal', { icon: LG_ICON, title: data.title || 'Case digest', sub: esc([data.court, data.suitNo, data.date].filter(Boolean).join(' · ')), actions: btn('Open Legal Workbench', I.external, 'data-act="open"') });
   const list = (h, items, n = 5) => (items?.length ? `<h5 class="astc-lg-h">${h}</h5><ol class="astc-lg-ol">${items.slice(0, n).map(x => `<li>${esc(x.text)}${x.resolution ? `<small>${esc(x.resolution)}</small>` : ''}</li>`).join('')}</ol>` : '');
   el.querySelector('.astc-body').innerHTML = `
     <div class="astc-lg-cite">${lgPill(data.outcome)}<code>${esc(data.citation)}</code><button type="button" class="astc-btn" data-act="cite">${svg(I.copy, 14)}<span>Copy</span></button></div>
@@ -1147,7 +1147,7 @@ function renderLegalDigest(data, container) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (b?.dataset.act === 'cite') copy(data.citation, b);
-    if (b?.dataset.act === 'open') window.location.hash = '#case-digest';
+    if (b?.dataset.act === 'open') window.location.hash = '#legal-workbench?tab=digest';
   });
   container.appendChild(el);
   return el;

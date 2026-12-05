@@ -11,6 +11,7 @@
 import { mountShell, icon, esc } from '../lib/docs/editor-shell.js';
 import { extOf } from '../lib/docs/formats.js';
 import { htmlToModel, modelToHtml, modelToMarkdown, modelToText, modelToHtmlFile, textToModel } from '../lib/docs/model.js';
+import { safeMarkdown } from '../lib/safe-html.js';
 
 const I = {
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
@@ -33,6 +34,7 @@ const I = {
   clear: '<path d="M6 5h12M12 5l-3 14M4 20l16-16"/>',
   indent: '<path d="M10 6h10M10 12h10M10 18h10M4 9l3 3-3 3"/>',
   outdent: '<path d="M10 6h10M10 12h10M10 18h10M7 9l-3 3 3 3"/>',
+  markdown: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15V9l2.5 3L12 9v6M17 9v6m0 0l-2-2m2 2l2-2"/>',
 };
 
 const btn = (cmd, label, ic, extra = '') => `<button type="button" class="dx-tbtn" data-cmd="${cmd}" title="${esc(label)}" aria-label="${esc(label)}"${extra}>${icon(ic)}</button>`;
@@ -49,11 +51,22 @@ const TOOLBAR = `
   <div class="dx-tgroup">${btn('insertUnorderedList', 'Bulleted list', I.ul, ' data-state="insertUnorderedList"')}${btn('insertOrderedList', 'Numbered list', I.ol, ' data-state="insertOrderedList"')}${btn('outdent', 'Decrease indent', I.outdent)}${btn('indent', 'Increase indent', I.indent)}</div>
   <div class="dx-tgroup">${btn('justifyLeft', 'Align left', I.left, ' data-state="justifyLeft"')}${btn('justifyCenter', 'Centre', I.center, ' data-state="justifyCenter"')}${btn('justifyRight', 'Align right', I.right, ' data-state="justifyRight"')}${btn('justifyFull', 'Justify', I.justify, ' data-state="justifyFull"')}</div>
   <div class="dx-tgroup">${btn('table', 'Insert table', I.table)}<label class="dx-tbtn" title="Insert picture" aria-label="Insert picture">${icon(I.image)}<input type="file" accept="image/png,image/jpeg,image/gif" data-image hidden></label>${btn('rule', 'Horizontal line', I.rule)}${btn('pagebreak', 'Page break', I.pagebreak)}</div>
+  <div class="dx-tgroup">${btn('markdown', 'Markdown split view', I.markdown, ' aria-pressed="false"')}</div>
 `;
 
 const BODY = `
   <div class="dx-canvas">
     <article class="dx-page" contenteditable="true" spellcheck="true" aria-label="Document" data-placeholder="Start writing…"></article>
+    <div class="dx-md-split" hidden>
+      <div class="dx-md-pane">
+        <div class="dx-md-pane-head">Markdown</div>
+        <textarea class="dx-md-editor" spellcheck="false" aria-label="Markdown source" placeholder="# Start writing Markdown…"></textarea>
+      </div>
+      <div class="dx-md-pane">
+        <div class="dx-md-pane-head">Preview</div>
+        <div class="dx-md-preview markdown-body" aria-live="polite"></div>
+      </div>
+    </div>
   </div>
 `;
 
@@ -71,6 +84,12 @@ export default {
   ownFileChrome: true,
   render(container, { artifact } = {}) {
     let page = null;
+    let mdActive = false;
+    let mdEditor = null;
+    let mdPreview = null;
+    let mdSplit = null;
+    let mdBtn = null;
+    let lastLoadedMd = null;
     const shell = mountShell(container, {
       tool: 'scribe',
       defaultName: 'Untitled.docx',
@@ -80,22 +99,25 @@ export default {
       footer: '<span class="dx-count" aria-live="polite"></span>',
       load: async (bytes, name) => {
         const ext = extOf(name);
+        lastLoadedMd = null;
         let html;
         if (ext === 'docx') html = modelToHtml(await (await import('../lib/docs/docx.js')).docxToModel(bytes));
         else if (ext === 'odt') html = modelToHtml(await (await import('../lib/docs/odf.js')).odtToModel(bytes));
         else if (ext === 'rtf') html = modelToHtml((await import('../lib/docs/rtf.js')).rtfToModel(new TextDecoder('latin1').decode(bytes)));
         else if (ext === 'doc') html = modelToHtml(textToModel(await (await import('../lib/docs/legacy.js')).docToText(bytes)));
         else if (ext === 'md' || ext === 'markdown') {
+          lastLoadedMd = new TextDecoder().decode(bytes);
           const { marked } = await import('marked');
-          html = marked.parse(new TextDecoder().decode(bytes), { gfm: true, breaks: false }); // sanitized by setHtml(await sanitize(html)) below
+          html = marked.parse(lastLoadedMd, { gfm: true, breaks: false }); // sanitized by setHtml(await sanitize(html)) below
         } else if (ext === 'html' || ext === 'htm') {
           const text = new TextDecoder().decode(bytes);
           html = /<body[^>]*>([\s\S]*)<\/body>/i.exec(text)?.[1] ?? text;
         } else html = modelToHtml(textToModel(new TextDecoder().decode(bytes)));
-        setHtml(await sanitize(html));
+        setHtml(await sanitize(html), lastLoadedMd);
       },
-      blank: () => setHtml(''),
+      blank: () => { lastLoadedMd = null; setHtml('', ''); },
       selection: () => {
+        if (mdActive && mdEditor) return mdEditor.value.slice(mdEditor.selectionStart, mdEditor.selectionEnd);
         const s = window.getSelection?.();
         return s && page && s.rangeCount && page.contains(s.anchorNode) ? s.toString() : '';
       },
@@ -105,33 +127,71 @@ export default {
         if (format === 'docx') return (await import('../lib/docs/docx.js')).modelToDocx(blocks, { title });
         if (format === 'odt') return (await import('../lib/docs/odf.js')).modelToOdt(blocks, { title });
         if (format === 'rtf') return new Blob([(await import('../lib/docs/rtf.js')).modelToRtf(blocks)], { type: 'application/rtf' });
-        if (format === 'md') return new Blob([modelToMarkdown(blocks)], { type: 'text/markdown;charset=utf-8' });
+        if (format === 'md') return new Blob([mdActive && mdEditor ? mdEditor.value : modelToMarkdown(blocks)], { type: 'text/markdown;charset=utf-8' });
         if (format === 'html') return new Blob([modelToHtmlFile(blocks, title)], { type: 'text/html;charset=utf-8' });
         return new Blob([modelToText(blocks)], { type: 'text/plain;charset=utf-8' });
       },
     });
     this._shell = shell;
     page = shell.root.querySelector('.dx-page');
+    mdSplit = shell.root.querySelector('.dx-md-split');
+    mdEditor = shell.root.querySelector('.dx-md-editor');
+    mdPreview = shell.root.querySelector('.dx-md-preview');
+    mdBtn = shell.root.querySelector('[data-cmd="markdown"]');
     const counter = shell.root.querySelector('.dx-count');
     const blockSel = shell.root.querySelector('[data-block]');
 
-    function setHtml(html) {
+    const renderMdPreview = () => {
+      if (!mdPreview || !mdEditor) return;
+      mdPreview.innerHTML = safeMarkdown(mdEditor.value || '', { gfm: true, breaks: true });
+    };
+
+    function setHtml(html, rawMd = null) {
       page.innerHTML = html || '<p><br></p>';
+      if (mdEditor && (mdActive || rawMd != null)) {
+        mdEditor.value = rawMd != null ? rawMd : (page.textContent.trim() ? modelToMarkdown(htmlToModel(page)).trimEnd() : '');
+        renderMdPreview();
+      }
       updateCount();
     }
     function readModel() {
+      if (mdActive && mdEditor) {
+        const holder = document.createElement('div');
+        holder.innerHTML = safeMarkdown(mdEditor.value || '', { gfm: true, breaks: false });
+        try { return htmlToModel(holder); } catch (err) { console.warn('Scribe could not read markdown', err); return textToModel(mdEditor.value || ''); }
+      }
       try { return htmlToModel(page); } catch (err) { console.warn('Scribe could not read the page', err); return textToModel(page.textContent || ''); }
     }
     this._read = readModel;
     this._setHtml = setHtml;
+    this._getMarkdown = () => (mdActive && mdEditor ? mdEditor.value : null);
 
     const updateCount = () => {
-      const text = String(page.textContent || '');
+      const text = String(mdActive && mdEditor ? mdEditor.value : (page.textContent || ''));
       const words = (text.match(/[\p{L}\p{N}'’-]+/gu) || []).length;
       counter.textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'} · ${text.length.toLocaleString()} characters`;
     };
 
+    const setMarkdownMode = (on) => {
+      if (on === mdActive || !mdSplit || !mdEditor) return;
+      if (on) {
+        mdEditor.value = lastLoadedMd ?? (page.textContent.trim() ? modelToMarkdown(htmlToModel(page)).trimEnd() : '');
+        renderMdPreview();
+      } else {
+        lastLoadedMd = null;
+        page.innerHTML = safeMarkdown(mdEditor.value || '', { gfm: true, breaks: false }) || '<p><br></p>';
+      }
+      mdActive = on;
+      page.hidden = on;
+      mdSplit.hidden = !on;
+      mdBtn?.setAttribute('aria-pressed', String(on));
+      updateCount();
+      if (on) mdEditor.focus();
+      else page.focus();
+    };
+
     const exec = (cmd, value = null) => {
+      if (mdActive) setMarkdownMode(false);
       page.focus();
       try { document.execCommand?.(cmd, false, value); } catch { /* not in this browser */ }
       shell.markDirty();
@@ -162,6 +222,7 @@ export default {
       const b = e.target.closest('[data-cmd]');
       if (!b) return;
       const cmd = b.dataset.cmd;
+      if (cmd === 'markdown') { setMarkdownMode(!mdActive); return; }
       if (cmd === 'link') {
         const url = typeof prompt === 'function' ? prompt('Link address', 'https://') : null;
         if (url && /^(https?:|mailto:|tel:|#)/i.test(url.trim())) exec('createLink', url.trim());
@@ -172,6 +233,12 @@ export default {
       } else if (cmd === 'rule') insertHtml('<hr><p><br></p>');
       else if (cmd === 'pagebreak') insertHtml('<hr data-page-break="true" style="page-break-after:always"><p><br></p>');
       else exec(cmd);
+    });
+    mdEditor?.addEventListener('input', () => {
+      lastLoadedMd = null;
+      shell.markDirty();
+      renderMdPreview();
+      updateCount();
     });
     blockSel.addEventListener('change', () => exec('formatBlock', `<${blockSel.value}>`));
     shell.root.querySelector('[data-color]').addEventListener('input', (e) => exec('foreColor', e.target.value));
@@ -189,7 +256,7 @@ export default {
       img.src = url;
     });
 
-    page.addEventListener('input', () => { shell.markDirty(); updateCount(); });
+    page.addEventListener('input', () => { lastLoadedMd = null; shell.markDirty(); updateCount(); });
     page.addEventListener('keyup', refreshState);
     page.addEventListener('mouseup', refreshState);
     page.addEventListener('keydown', (e) => {
@@ -214,13 +281,20 @@ export default {
     try { document.execCommand?.('defaultParagraphSeparator', false, 'p'); } catch { /* optional */ }
     setHtml('');
 
+    const hashQuery = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    if (new URLSearchParams(hashQuery).get('mode') === 'markdown') setMarkdownMode(true);
+
     const incoming = artifact || this._pending;
     if (incoming) this.setArtifact(incoming);
   },
 
   getArtifact() {
     if (!this._read) return null;
-    try { return { kind: 'markdown', text: modelToMarkdown(this._read()), name: (this._shell?.state.name || 'Untitled').replace(/\.[^.]+$/, '.md') }; } catch { return null; }
+    try {
+      const rawMd = this._getMarkdown?.();
+      const text = rawMd != null ? rawMd : modelToMarkdown(this._read());
+      return { kind: 'markdown', text, name: (this._shell?.state.name || 'Untitled').replace(/\.[^.]+$/, '.md') };
+    } catch { return null; }
   },
 
   async setArtifact(a) {
@@ -231,6 +305,6 @@ export default {
 
   destroy() {
     this._shell?.destroy();
-    this._shell = this._read = this._setHtml = this._pending = null;
+    this._shell = this._read = this._setHtml = this._getMarkdown = this._pending = null;
   },
 };

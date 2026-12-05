@@ -687,22 +687,31 @@ function initModeSwitcher(container) {
   const modeBtns = container.querySelectorAll('.calc-mode-btn');
   const panes = container.querySelectorAll('.calc-pane');
 
-  modeBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.mode;
-      modeBtns.forEach(b => {
-        b.classList.toggle('active', b === btn);
-        b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
-      });
-      panes.forEach(p => p.classList.toggle('active', p.id === `pane-${mode}`));
-      updateSlider?.();
-
-      if (mode === 'graphing') {
-        const plotBtn = container.querySelector('#graph-plot-btn');
-        plotBtn?.click();
-      }
+  const activate = (btn) => {
+    const mode = btn.dataset.mode;
+    modeBtns.forEach(b => {
+      b.classList.toggle('active', b === btn);
+      b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
     });
+    panes.forEach(p => p.classList.toggle('active', p.id === `pane-${mode}`));
+    updateSlider?.();
+
+    if (mode === 'graphing') {
+      const plotBtn = container.querySelector('#graph-plot-btn');
+      plotBtn?.click();
+    }
+  };
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => activate(btn));
   });
+
+  const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+  const initialMode = new URLSearchParams(hashQ).get('mode');
+  if (initialMode) {
+    const target = [...modeBtns].find((b) => b.dataset.mode === initialMode);
+    if (target) activate(target);
+  }
 }
 
 /* ============================================================

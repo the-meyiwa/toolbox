@@ -37,6 +37,9 @@ export function makeTextTool(def) {
 
     /** Run on text. options: { mode, ...field values }. Returns { text, html?, stats?, kind }. */
     async runHeadless(input, options = {}) {
+      if (options.mode && modes.length > 1 && !modes.some((m) => m.id === options.mode)) {
+        throw new Error('Choose a supported mode.');
+      }
       const mode = modeOf(options.mode);
       const values = defaults([...(def.fields || []), ...(mode.fields || [])], options);
       let res = await mode.run(String(input ?? ''), values);

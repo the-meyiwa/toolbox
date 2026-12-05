@@ -1040,20 +1040,20 @@ export function getToolsForFile(file) {
   if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg', 'bmp', 'avif'].includes(ext) || kind === 'image') {
     // The image tools live in the file viewer, beside the picture.
   } else if (ext === 'pdf' || kind === 'pdf') {
-    ['pdf-editor', 'pdf-merge', 'pdf-split', 'legal-pdf'].forEach(add);
+    ['pdf-editor', 'pdf-merge', 'pdf-split', 'legal-workbench'].forEach(add);
   } else if (ext === 'csv' || ext === 'tsv' || kind === 'csv') {
-    ['csv-to-json', 'sort-lines', 'remove-duplicates', 'find-replace', 'text-diff', 'word-counter'].forEach(add);
+    ['json-tools', 'list-tools', 'find-replace', 'text-diff', 'word-counter'].forEach(add);
   } else if (ext === 'md' || ext === 'markdown' || kind === 'markdown') {
-    ['markdown-preview', 'word-counter', 'pdf-editor', 'code-playground', 'find-replace', 'text-diff', 'document-analyzer'].forEach(add);
+    ['scribe', 'word-counter', 'pdf-editor', 'code-playground', 'find-replace', 'text-diff'].forEach(add);
   } else if (ext === 'json' || kind === 'json') {
-    ['json-formatter', 'code-playground', 'find-replace', 'text-diff', 'invoice-generator'].forEach(add);
+    ['json-tools', 'code-playground', 'find-replace', 'text-diff', 'invoice-generator'].forEach(add);
   } else if (['js', 'ts', 'jsx', 'tsx', 'py', 'cpp', 'c', 'h', 'cs', 'java', 'go', 'rs', 'php', 'rb', 'html', 'css', 'sql', 'sh', 'bash'].includes(ext) || kind === 'code') {
-    ['code-playground', 'find-replace', 'case-converter', 'text-diff', 'word-counter'].forEach(add);
-    if (ext === 'html') add('html-entity-codec');
+    ['code-playground', 'find-replace', 'text-transformer', 'text-diff', 'word-counter'].forEach(add);
+    if (ext === 'html') add('string-escaper');
   } else if (['zip', 'tar', 'gz', 'bz2'].includes(ext) || kind === 'archive') {
     // Compress and Extract here are in the Files menus themselves.
   } else if (['txt', 'rtf', 'log'].includes(ext) || kind === 'text') {
-    ['find-replace', 'text-cleaner', 'word-counter', 'document-analyzer'].forEach(add);
+    ['find-replace', 'text-cleaner', 'word-counter'].forEach(add);
   }
   if (editor && editor !== 'pdf-editor') add(editor);
 

@@ -70,7 +70,7 @@ const CALCULATORS = {
     const net = mode === 'remove' ? a / (1 + r) : a;
     const tax = net * r, gross = net + tax;
     return {
-      toolId: 'vat-calculator', title: `VAT at ${pct(r * 100, r * 100 % 1 ? 1 : 0)}`,
+      toolId: 'margin-markup', title: `VAT at ${pct(r * 100, r * 100 % 1 ? 1 : 0)}`,
       rows: [['Net (before tax)', money(net, currency, { dp: 2 })], ['Tax', money(tax, currency, { dp: 2 })], ['Gross (tax included)', money(gross, currency, { dp: 2 })]],
       note: mode === 'remove' ? `Tax was taken out of a price that included it: divide by ${(1 + r).toFixed(3)}, not multiply by ${(1 - r).toFixed(3)}.` : '',
       data: { net, tax, gross },
@@ -97,7 +97,7 @@ const CALCULATORS = {
     const contribution = pr - vc, beUnits = contribution > 0 ? fixed / contribution : Infinity;
     const profit = contribution * exp - fixed;
     return {
-      toolId: 'break-even', title: 'Break-even',
+      toolId: 'margin-markup', title: 'Break-even',
       rows: [
         ['Units to break even', contribution > 0 ? num(Math.ceil(beUnits)) : 'never (price ≤ variable cost)'],
         ['Revenue to break even', contribution > 0 ? money(beUnits * pr, currency) : '—'],
@@ -131,7 +131,7 @@ const CALCULATORS = {
     const fvC = rate > 0 ? m * (12 / k) * ((Math.pow(1 + rate, periods) - 1) / rate) : m * 12 * t;
     const total = fvP + fvC, paidIn = p + m * 12 * t;
     return {
-      toolId: 'compound-interest', title: `Growth over ${t} year${t === 1 ? '' : 's'}`,
+      toolId: 'amortization-schedule', title: `Growth over ${t} year${t === 1 ? '' : 's'}`,
       rows: [['Final balance', money(total, currency)], ['You put in', money(paidIn, currency)], ['Interest earned', money(total - paidIn, currency)]],
       data: { total, paidIn, interest: total - paidIn },
     };
@@ -143,7 +143,7 @@ const CALCULATORS = {
     let cum = 0, payback = null;
     flows.forEach((cf, t) => { const before = cum; cum += cf; if (payback == null && t > 0 && cum >= 0) payback = t - 1 + (-before / cf); });
     return {
-      toolId: 'npv-irr', title: 'Investment appraisal',
+      toolId: 'amortization-schedule', title: 'Investment appraisal',
       rows: [['NPV', money(value, currency)], ['IRR', Number.isFinite(r) ? pct(r * 100) : 'none (flows never change sign)'], ['Payback', payback == null ? 'not within these years' : `${payback.toFixed(1)} years`], ['Decision at this rate', value >= 0 ? 'accept (NPV ≥ 0)' : 'reject (NPV < 0)']],
       data: { npv: value, irr: r, payback, flows },
     };
@@ -154,7 +154,7 @@ const CALCULATORS = {
     const sched = depreciationSchedule({ method, cost: n(cost), salvage: n(salvage), life, factor: n(factor, 2), totalUnits: n(total_units, 1), unitsYear: n(units_per_year) });
     const names = { sl: 'Straight line', ddb: 'Declining balance', syd: "Sum of the years' digits", units: 'Units of production' };
     return {
-      toolId: 'depreciation-calculator', title: `${names[method] || names.sl} depreciation`,
+      toolId: 'amortization-schedule', title: `${names[method] || names.sl} depreciation`,
       rows: sched.map(r => [`Year ${r.year}`, `${money(r.charge, currency)} charge · book ${money(r.book, currency)}`]),
       data: { schedule: sched },
     };
@@ -175,7 +175,7 @@ const CALCULATORS = {
       total += newShares;
     }
     return {
-      toolId: 'cap-table', title: 'Cap table after the rounds',
+      toolId: 'runway-calculator', title: 'Cap table after the rounds',
       rows: holders.map(h => [h.name, `${pct(h.shares / total * 100, 2)} (${num(Math.round(h.shares))} shares)`]),
       note: roundRows.map(r => `${r.name || 'Round'}: ${pct(r.investorPct)} sold at ${r.pricePerShare.toFixed(4)} per share.`).join(' '),
       data: { holders, total, rounds: roundRows },
@@ -205,7 +205,7 @@ const CALCULATORS = {
     const churn = Math.max(n(churn_pct, 3) / 100, 0.0001), life = 1 / churn;
     const gm = n(arpu) * n(gross_margin_pct) / 100, ltv = gm * life, ratio = cac > 0 ? ltv / cac : NaN, payback = gm > 0 ? cac / gm : NaN;
     return {
-      toolId: 'unit-economics', title: 'Unit economics',
+      toolId: 'runway-calculator', title: 'Unit economics',
       rows: [['CAC', money(cac, currency)], ['LTV', money(ltv, currency)], ['LTV : CAC', Number.isFinite(ratio) ? `${ratio.toFixed(1)}×` : '—'], ['CAC payback', months(payback)], ['Average customer life', months(life)], ['Annual churn', pct((1 - Math.pow(1 - churn, 12)) * 100)]],
       note: 'A healthy SaaS business usually has LTV:CAC of 3× or more and pays back CAC within 12 months.',
       data: { cac, ltv, ratio, payback },
@@ -226,7 +226,7 @@ const CALCULATORS = {
     const hw = n(hours_per_week, 40), wy = n(weeks_per_year, 52), dw = n(days_per_week, 5), a = n(amount);
     const annual = { year: a, month: a * 12, week: a * wy, day: a * dw * wy, hour: a * hw * wy }[period] ?? a;
     return {
-      toolId: 'salary-converter', title: 'Pay in every period',
+      toolId: 'payroll-cost', title: 'Pay in every period',
       rows: [['Per year', money(annual, currency)], ['Per month', money(annual / 12, currency)], ['Per week', money(annual / wy, currency)], ['Per day', money(annual / (dw * wy), currency)], ['Per hour', money(annual / (hw * wy), currency, { dp: 2 })]],
       data: { annual },
     };
@@ -236,7 +236,7 @@ const CALCULATORS = {
     const perSecond = n(people, 1) * n(average_salary) / Math.max(n(hours_per_year, 1800), 1) / 3600;
     const per = perSecond * n(minutes, 60) * 60, freq = n(times_per_year);
     return {
-      toolId: 'meeting-cost', title: 'Meeting cost',
+      toolId: 'calculator', title: 'Meeting cost',
       rows: [['This meeting', money(per, currency)], ['Per minute', money(perSecond * 60, currency, { dp: 2 })], ...(freq ? [['Per year', money(per * freq, currency)], ['Person-hours a year', num(n(minutes) / 60 * n(people) * freq)]] : [])],
       data: { perMeeting: per, annual: per * freq },
     };
@@ -247,7 +247,7 @@ const CALCULATORS = {
     const accrued = (f ? annual / f : 0) * Math.floor(f * el / 12);
     const now = n(carried_over) + accrued - n(taken) - n(booked), end = n(carried_over) + annual - n(taken) - n(booked);
     return {
-      toolId: 'pto-accrual', title: 'Leave balance',
+      toolId: 'payroll-cost', title: 'Leave balance',
       rows: [['Available now', `${num(now, 1)} days`], ['Accrued so far', `${num(accrued, 1)} days`], ['Left at year end', `${num(end, 1)} days`], ['Lost at year end (over the cap)', `${num(Math.max(end - n(carry_cap), 0), 1)} days`]],
       data: { now, accrued, end },
     };
@@ -256,7 +256,7 @@ const CALCULATORS = {
   subscription({ cost = 0, frequency = 'month', currency }) {
     const daily = { day: 1, week: 1 / 7, month: 1 / 30.416, year: 1 / 365 }[frequency] * n(cost);
     return {
-      toolId: 'subscription-analyzer', title: 'What a subscription really costs',
+      toolId: 'ledger', title: 'What a subscription really costs',
       rows: [['Per month', money(daily * 30.416, currency, { dp: 2 })], ['Per year', money(daily * 365, currency, { dp: 2 })], ['Over ten years', money(daily * 3650, currency)]],
       data: { monthly: daily * 30.416, yearly: daily * 365 },
     };

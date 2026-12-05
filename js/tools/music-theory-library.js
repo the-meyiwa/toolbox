@@ -15,6 +15,8 @@ import { staffSvg, pianoSvg, fretboardSvg, circleSvg, FRET_TUNINGS } from '../li
 import * as A from '../lib/music/audio.js';
 import { icon } from '../lib/icons.js';
 import { LibraryMotion, movePill, pointerLight } from '../lib/music/library-motion.js';
+import chordFinderPanel from '../lib/music/chord-finder-panel.js';
+import earTrainingPanel from '../lib/music/ear-training-panel.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** **bold**, *italic*, [[id|text]] → HTML. */
@@ -28,7 +30,7 @@ const pretty = (n) => n.replace(/#/g, '♯').replace(/b/g, '♭');
 const PREF_KEY = 'toolbox.music.level';
 const nn = (n, o = false) => T.noteName(n, { octave: o });
 const mid = (n) => T.midi(n);
-const TABS = [['learn', 'Learn'], ['instruments', 'Instruments'], ['roadmaps', 'Roadmaps'], ['labs', 'Labs'], ['glossary', 'Glossary']];
+const TABS = [['learn', 'Learn'], ['instruments', 'Instruments'], ['roadmaps', 'Roadmaps'], ['labs', 'Labs'], ['chords', 'Chord Finder'], ['ear-training', 'Ear Training'], ['glossary', 'Glossary']];
 
 const LABS = [
   { id: 'scale', title: 'Scale explorer', blurb: 'Any scale on any root: staff, keyboard, guitar and sound.', demo: { type: 'scale', tonic: 'C4', scale: 'major', choose: true, fretboard: true } },
@@ -57,9 +59,10 @@ const BELLS = {
 };
 
 export default {
-  render(container) {
+  render(container, context = {}) {
     this.destroy();
     this.container = container;
+    this._subPanel = null;
     let level = 'beginner';
     try { level = localStorage.getItem(PREF_KEY) || 'beginner'; } catch { /* default */ }
     this.state = { tab: 'learn', view: { kind: 'home' }, history: [], level, query: '' };
@@ -105,10 +108,15 @@ export default {
     // Opened from the Assistant or elsewhere: { topic | instrument | lab | query }.
     let focus = null;
     try { focus = JSON.parse(localStorage.getItem('toolbox.music.focus') || 'null'); localStorage.removeItem('toolbox.music.focus'); } catch { /* none */ }
+    const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    const params = new URLSearchParams(hashQ);
+    const reqTab = context?.tab || context?.mode || params.get('tab') || params.get('mode');
+
     if (focus?.topic && getTopic(focus.topic)) this.go({ kind: 'topic', id: focus.topic }, false);
     else if (focus?.instrument && getInstrument(focus.instrument)) { this.setTab('instruments', false); this.go({ kind: 'instrument', id: focus.instrument }, false); }
     else if (focus?.lab) { this.setTab('labs', false); this.go({ kind: 'lab', id: focus.lab, demo: focus.demo }, false); }
     else if (focus?.query) { container.querySelector('#mtl-q').value = focus.query; this.search(focus.query); }
+    else if (reqTab && TABS.some(([id]) => id === reqTab)) { this.setTab(reqTab, false); this.renderView(); }
     else this.renderView();
   },
 
@@ -143,10 +151,21 @@ export default {
   /** mode: how the new view arrives — 'forward' (opened), 'back', 'tab' or 'search'. */
   renderView(mode = 'tab') {
     A.stopAll();
+    if (this._subPanel) {
+      try { this._subPanel.destroy?.(); } catch { /* ignore */ }
+      this._subPanel = null;
+    }
     this.stopFns.forEach(f => f()); this.stopFns.clear();
     this.demos.clear();
     this.motion?.reset();
     const v = this.state.view;
+    if (v.kind === 'home' && (this.state.tab === 'chords' || this.state.tab === 'ear-training')) {
+      const panel = this.state.tab === 'chords' ? chordFinderPanel : earTrainingPanel;
+      this.main.innerHTML = '';
+      this._subPanel = panel;
+      panel.render(this.main);
+      return;
+    }
     let html = '';
     if (v.kind === 'search') html = this.searchHtml(v.query);
     else if (v.kind === 'topic') html = this.topicHtml(getTopic(v.id));
@@ -759,6 +778,10 @@ export default {
 
   destroy() {
     A.stopAll();
+    if (this._subPanel) {
+      try { this._subPanel.destroy?.(); } catch { /* ignore */ }
+      this._subPanel = null;
+    }
     this.motion?.reset();
     this._unlight?.();
     this._pillRO?.disconnect();

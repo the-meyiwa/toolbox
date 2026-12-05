@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { removeMenu } from '../../js/lib/menu-motion.js';
-import { writeID3v2 } from '../../js/tools/audio-tag-editor.js';
+import { writeID3v2 } from '../../js/tools/audio-analysis.js';
 
 test('Menu dismissal releases its ID immediately and removes once after animation', async () => {
   let finish;

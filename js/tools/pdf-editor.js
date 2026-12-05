@@ -816,7 +816,7 @@ export default {
           const { extractText, pagesToMarkdown } = await import('../lib/pdf/text.js');
           const md = pagesToMarkdown(await extractText(pdf, { pages: indices, signal, onProgress: progress }), { title: baseName(main.name) });
           handOff({ kind: 'markdown', name: `${baseName(main.name)}.md`, text: md, from: 'pdf-editor' });
-          window.location.hash = '#document-analyzer';
+          window.location.hash = '#word-counter';
         });
       },
     };

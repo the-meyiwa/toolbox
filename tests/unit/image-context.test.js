@@ -31,7 +31,7 @@ test('image recognition pins the zero-cost route and never accepts a caller mode
   } finally {if(previous===undefined)delete process.env.OPENROUTER_API_KEY;else process.env.OPENROUTER_API_KEY=previous;}
 });
 test('converters leave browsing without disabling contextual access',()=>{
-  assert.equal(listedTool({id:'data-converter',hidden:false}),false);
+  assert.equal(listedTool({id:'unit-converter',hidden:false}),false);
   assert.equal(listedTool({id:'flowchart',hidden:false}),false);
   assert.equal(listedTool({id:'notes',hidden:false}),true);
   assert.equal(listedTool({id:'notes',hidden:true}),false);

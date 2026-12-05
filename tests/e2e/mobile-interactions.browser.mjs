@@ -35,7 +35,7 @@ try{
  await fs.mkdir('.chrome/mobile-audit',{recursive:true});await call('Page.enable');
  await call('Emulation.setTouchEmulationEnabled',{enabled:true});
  await call('Emulation.setDeviceMetricsOverride',{width:320,height:640,deviceScaleFactor:1,mobile:true});
- await call('Page.navigate',{url:base+'/#json-formatter'});await pause(1700);
+ await call('Page.navigate',{url:base+'/#json-tools'});await pause(1700);
  // A fresh isolated profile opens onboarding; close it through its visible control.
  await evaluate(`document.querySelector('.qs-x')?.click()`);await pause(250);
  for(let attempt=0;attempt<100;attempt++){if(await evaluate(`!!document.querySelector('#viewport-content textarea')`))break;await pause(100);}

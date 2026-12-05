@@ -24,6 +24,7 @@ import { calendarTextItems } from '../lib/text-actions.js';
 import { openContextMenu } from '../lib/context-menu.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { getToolSettings, onToolSettings } from '../lib/tool-settings.js';
+import signaturePanel from '../lib/mail-signature-panel.js';
 
 const DRAFT_KEY = 'toolbox_mail_draft_v2';
 const PAGE_SIZE = 30;
@@ -79,6 +80,7 @@ const P = {
   mailOpen: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
   signout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/>',
+  signature: '<path d="M3 17c3-4 5-8 6-8s0 6 2 6 3-4 4-4 1 3 3 3h3"/><path d="M3 20h18"/>',
 };
 const icon = (name, cls = '') => `<svg class="ml-i${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.label}</svg>`;
 const starIcon = (on) => `<svg class="ml-i" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true">${P.starred}</svg>`;
@@ -266,9 +268,48 @@ export default {
     this.onBeforeUnload = (e) => { if (this.pendingSends.length) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', this.onBeforeUnload);
     this.boot();
+    const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    if (new URLSearchParams(hashQ).get('view') === 'signature') {
+      queueMicrotask(() => { if (this.container) this.openSignatureModal(); });
+    }
+  },
+
+  openSignatureModal() {
+    this.closeSignatureModal();
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Email Signature Builder');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:1200;background:rgba(15,23,42,0.48);display:flex;align-items:center;justify-content:center;padding:16px;';
+    overlay.innerHTML = `
+      <div style="width:min(960px,100%);max-height:90vh;overflow:auto;background:var(--bg-card,var(--surface,#fff));color:var(--text,#111);border:1px solid var(--border,rgba(128,128,128,.25));border-radius:14px;box-shadow:0 24px 48px rgba(0,0,0,0.18);padding:20px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--border,rgba(128,128,128,.2));">
+          <h2 style="margin:0;font-size:1.05rem;font-weight:600;">Email Signature Builder</h2>
+          <button type="button" class="btn btn-secondary btn-sm" data-close-sig aria-label="Close">Close</button>
+        </div>
+        <div data-sig-mount></div>
+      </div>`;
+    const mount = overlay.querySelector('[data-sig-mount]');
+    const onKey = (e) => { if (e.key === 'Escape') this.closeSignatureModal(); };
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay || e.target.closest('[data-close-sig]')) this.closeSignatureModal();
+    });
+    window.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+    this._sigModal = { overlay, onKey };
+    signaturePanel.render(mount);
+  },
+
+  closeSignatureModal() {
+    if (!this._sigModal) return;
+    window.removeEventListener('keydown', this._sigModal.onKey);
+    try { signaturePanel.destroy?.(); } catch { /* ignore */ }
+    this._sigModal.overlay.remove();
+    this._sigModal = null;
   },
 
   destroy() {
+    this.closeSignatureModal();
     this.bootRevision = (this.bootRevision || 0) + 1;
     for (const p of this.pendingSends.splice(0)) { clearTimeout(p.timer); void this.deliver(p, { quiet: true }); }
     this.saveDraft();
@@ -566,6 +607,7 @@ export default {
       <div class="ml-list-top">
         <button type="button" class="ml-btn ml-menu-btn" data-act="open-rail" aria-label="Folders">${icon('menu')}</button>
         <div class="ml-list-titles"><h2 class="ml-list-title">${esc(title)}</h2>${sub ? `<span class="ml-list-sub">${sub}</span>` : ''}</div>
+        <button type="button" class="ml-btn" data-act="signature" aria-label="Email signature" title="Email signature">${icon('signature')}</button>
         <button type="button" class="ml-btn" data-act="refresh" aria-label="Refresh" title="Refresh">${icon('refresh')}</button>
         <button type="button" class="ml-btn ml-head-compose" data-act="compose" aria-label="Compose" title="Compose (c)">${icon('compose')}</button>
       </div>
@@ -1143,6 +1185,7 @@ export default {
       case 'prev': this.step(-1, true); return;
       case 'next': this.step(1, true); return;
       case 'retry-open': if (S.openKey) void this.open(S.openKey); return;
+      case 'signature': this.openSignatureModal(); return;
       case 'compose': this.openCompose({ mode: 'new' }); return;
       case 'reply': this.startReply(this.prefs.replyAll ? 'replyAll' : 'reply', t.dataset.mid); return;
       case 'reply-all': this.startReply('replyAll', t.dataset.mid); return;

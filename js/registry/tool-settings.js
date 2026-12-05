@@ -42,61 +42,41 @@ export const TOOL_SETTINGS = {
     }],
   },
 
-  'case-digest': {
-    title: 'Case Digest',
-    hint: 'Page references, exports and the court authorities are weighed for',
-    groups: [{
-      title: 'Digest',
-      fields: [
-        { key: 'forum', label: 'Weigh authorities before', help: 'Shows whether each cited case binds this court.', type: 'select', default: 'HC',
-          options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
-        { key: 'pages', label: 'Show page references', help: 'For PDFs: the page each extract comes from.', type: 'toggle', default: true },
-        { key: 'exportToa', label: 'Include the table of authorities in exports', type: 'toggle', default: true },
-      ],
-    }],
-  },
-
-  'legal-document-analyzer': {
-    title: 'Legal Document Analyzer',
-    hint: 'Tenancy rules and calendar reminders',
-    groups: [{
-      title: 'Review',
-      fields: [
-        { key: 'state', label: 'Tenancy rules', help: 'Which State\'s tenancy law the checks assume.', type: 'select', default: 'auto',
-          options: [opt('auto', 'Detect from the document'), opt('lagos', 'Lagos State'), opt('fct', 'FCT'), opt('other', 'Another State')] },
-        { key: 'showInfo', label: 'Show suggestions for optional clauses', type: 'toggle', default: true },
-        { key: 'leadDays', label: 'Calendar reminder before each deadline', type: 'select', default: '7',
-          options: [opt('0', 'No reminder'), opt('1', '1 day before'), opt('3', '3 days before'), opt('7', '1 week before'), opt('14', '2 weeks before')] },
-      ],
-    }],
-  },
-
-  'legal-research': {
-    title: 'Legal Research Planner',
-    hint: 'Default court and databases',
-    groups: [{
-      title: 'Plans',
-      fields: [
-        { key: 'forum', label: 'Usual court', type: 'select', default: 'HC',
-          options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
-        { key: 'scholar', label: 'Include Google Scholar queries', type: 'toggle', default: true },
-      ],
-    }],
-  },
-
-  'legal-pdf': {
-    title: 'Legal PDF Bundle & Stamping',
-    hint: 'Numbering, exhibits and e-filing size',
-    groups: [{
-      title: 'Bundle',
-      fields: [
-        { key: 'pagePosition', label: 'Page number position', type: 'select', default: 'bottom-center',
-          options: [opt('bottom-center', 'Bottom centre'), opt('bottom-right', 'Bottom right'), opt('top-right', 'Top right')] },
-        { key: 'exhibitScheme', label: 'Exhibit marks', type: 'segmented', default: 'letters',
-          options: [opt('letters', 'A, B, C'), opt('numbers', '1, 2, 3'), opt('initials', 'Initials + number')] },
-        { key: 'capMB', label: 'E-filing size cap', help: 'Bundles above this are compressed; 0 turns it off.', type: 'range', min: 0, max: 50, step: 1, default: 10, format: (v) => (v ? `${v} MB` : 'Off') },
-      ],
-    }],
+  'legal-workbench': {
+    title: 'Legal Workbench',
+    hint: 'Court authorities, tenancy rules, reminders and court bundles',
+    groups: [
+      {
+        title: 'Digest & Research',
+        fields: [
+          { key: 'forum', label: 'Weigh authorities before', help: 'Default court for binding-authority checks and research plans.', type: 'select', default: 'HC',
+            options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
+          { key: 'pages', label: 'Show page references', help: 'For PDFs: the page each extract comes from.', type: 'toggle', default: true },
+          { key: 'exportToa', label: 'Include the table of authorities in exports', type: 'toggle', default: true },
+          { key: 'scholar', label: 'Include Google Scholar queries', type: 'toggle', default: true },
+        ],
+      },
+      {
+        title: 'Contract Review',
+        fields: [
+          { key: 'state', label: 'Tenancy rules', help: 'Which State\'s tenancy law the checks assume.', type: 'select', default: 'auto',
+            options: [opt('auto', 'Detect from the document'), opt('lagos', 'Lagos State'), opt('fct', 'FCT'), opt('other', 'Another State')] },
+          { key: 'showInfo', label: 'Show suggestions for optional clauses', type: 'toggle', default: true },
+          { key: 'leadDays', label: 'Calendar reminder before each deadline', type: 'select', default: '7',
+            options: [opt('0', 'No reminder'), opt('1', '1 day before'), opt('3', '3 days before'), opt('7', '1 week before'), opt('14', '2 weeks before')] },
+        ],
+      },
+      {
+        title: 'Court Bundle',
+        fields: [
+          { key: 'pagePosition', label: 'Page number position', type: 'select', default: 'bottom-center',
+            options: [opt('bottom-center', 'Bottom centre'), opt('bottom-right', 'Bottom right'), opt('top-right', 'Top right')] },
+          { key: 'exhibitScheme', label: 'Exhibit marks', type: 'segmented', default: 'letters',
+            options: [opt('letters', 'A, B, C'), opt('numbers', '1, 2, 3'), opt('initials', 'Initials + number')] },
+          { key: 'capMB', label: 'E-filing size cap', help: 'Bundles above this are compressed; 0 turns it off.', type: 'range', min: 0, max: 50, step: 1, default: 10, format: (v) => (v ? `${v} MB` : 'Off') },
+        ],
+      },
+    ],
   },
 
   chess: {
@@ -318,27 +298,13 @@ export const TOOL_SETTINGS = {
           { key: 'amountInWords', label: 'Print the amount in words', help: 'For example "One Million Naira Only", as banks and many clients expect.', type: 'toggle', default: true },
         ],
       },
-    ],
-  },
-
-  timesheet: {
-    title: 'Timesheet & Billables',
-    hint: 'Billing increments, week start and defaults for new entries',
-    groups: [
       {
-        title: 'Time',
+        title: 'Timesheet & Billables',
         fields: [
           { key: 'increment', label: 'Round billed time up to', help: 'Six-minute units (a tenth of an hour) are usual for legal work.', type: 'select', default: '6',
             options: [opt('0', 'The exact minute'), opt('6', '6 minutes (0.1 hour)'), opt('15', '15 minutes'), opt('30', '30 minutes')] },
           { key: 'weekStart', label: 'Week starts on', type: 'segmented', default: '1', options: [opt('1', 'Monday'), opt('0', 'Sunday')] },
           { key: 'billable', label: 'New entries are billable', type: 'toggle', default: true },
-          { key: 'currency', label: 'Currency for rates', type: 'select', default: 'NGN',
-            options: [opt('NGN', 'Nigerian Naira (NGN)'), opt('USD', 'US Dollar (USD)'), opt('GBP', 'British Pound (GBP)'), opt('EUR', 'Euro (EUR)')] },
-        ],
-      },
-      {
-        title: 'Invoicing',
-        fields: [
           { key: 'group', label: 'Invoice lines', help: 'How unbilled time turns into invoice lines.', type: 'segmented', default: 'entry',
             options: [opt('entry', 'One per entry'), opt('matter', 'One per matter')] },
         ],

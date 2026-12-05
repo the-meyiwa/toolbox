@@ -12,6 +12,7 @@ import { mountShell, icon, esc } from '../lib/docs/editor-shell.js';
 import { readWorkbook, writeWorkbook, emptySheet, coerce, parseDelimited, cellKey } from '../lib/docs/sheets.js';
 import { evaluate, isError, indexToCol, ERRORS } from '../lib/docs/formula.js';
 import { shiftFormula } from '../lib/docs/formula-shift.js';
+import { parseBankStatement } from '../lib/budget-store.js';
 
 const ROW_H = 26;
 const HEAD_W = 52;
@@ -30,6 +31,8 @@ const I = {
   sortAsc: '<path d="M7 4v16M4 17l3 3 3-3M14 6h6M14 12h4M14 18h2"/>',
   sortDesc: '<path d="M7 4v16M4 17l3 3 3-3M14 6h2M14 12h4M14 18h6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  tx: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M8 15h4M15 15h2"/>',
+  csvIn: '<path d="M12 16V4m0 0L8 8m4-4l4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
 };
 
 const tb = (act, label, ic) => `<button type="button" class="dx-tbtn" data-act="${act}" title="${esc(label)}" aria-label="${esc(label)}">${icon(ic)}</button>`;
@@ -43,6 +46,7 @@ const TOOLBAR = `
   <div class="dx-tgroup">${tb('sum', 'Sum the cells above or to the left', I.sum)}</div>
   <div class="dx-tgroup">${tb('rowAdd', 'Insert row above', I.rowAdd)}${tb('rowDel', 'Delete row', I.rowDel)}${tb('colAdd', 'Insert column to the left', I.colAdd)}${tb('colDel', 'Delete column', I.colDel)}</div>
   <div class="dx-tgroup">${tb('sortAsc', 'Sort A to Z by this column', I.sortAsc)}${tb('sortDesc', 'Sort Z to A by this column', I.sortDesc)}</div>
+  <div class="dx-tgroup">${tb('txTemplate', 'Transactions template', I.tx)}${tb('txImport', 'Import bank statement CSV', I.csvIn)}</div>
 `;
 
 const BODY = `
@@ -56,6 +60,7 @@ const BODY = `
     <input class="ldg-editor" type="text" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
   </div>
   <div class="ldg-tabs" role="tablist" aria-label="Sheets"></div>
+  <input type="file" accept=".csv,.tsv,.txt" data-tx-csv hidden aria-hidden="true">
 `;
 
 /* ---------------- display formatting ---------------- */
@@ -660,6 +665,61 @@ export default {
       shell.markDirty();
     }
 
+    const txCsvInput = root.querySelector('[data-tx-csv]');
+    function applyTransactionsTemplate(rowsToImport = null) {
+      commitEdit();
+      if (sheet().cells.size > 0 && !rowsToImport) {
+        let idx = 1;
+        let name = 'Transactions';
+        while (book.sheets.some((s) => s.name.toLowerCase() === name.toLowerCase())) name = `Transactions ${++idx}`;
+        book.sheets.push(emptySheet(name));
+        active = book.sheets.length - 1;
+      } else {
+        record();
+        if (sheet().name === 'Sheet1' && sheet().cells.size === 0) sheet().name = 'Transactions';
+      }
+      const s = sheet();
+      const headers = ['Date', 'Description', 'Category', 'Amount', 'Type'];
+      headers.forEach((h, c) => setRaw(0, c, h));
+      setRaw(0, 6, 'Summary');
+      setRaw(0, 7, 'Value');
+      setRaw(1, 6, 'Net Total');
+      setRaw(1, 7, '=SUM(D2:D1000)');
+      setRaw(2, 6, 'Largest Entry');
+      setRaw(2, 7, '=MAX(D2:D1000)');
+      setRaw(3, 6, 'Entries');
+      setRaw(3, 7, '=COUNT(D2:D1000)');
+      for (const r of [1, 2]) {
+        const cell = s.cells.get(cellKey(r, 7));
+        if (cell) cell.z = '$#,##0.00';
+      }
+      if (Array.isArray(rowsToImport) && rowsToImport.length) {
+        rowsToImport.forEach((tx, idx) => {
+          const r = idx + 1;
+          setRaw(r, 0, tx.date || '');
+          setRaw(r, 1, tx.description || '');
+          setRaw(r, 2, tx.category || '');
+          const signedAmount = tx.type === 'expense' ? -Math.abs(Number(tx.amount) || 0) : Math.abs(Number(tx.amount) || 0);
+          setRaw(r, 3, String(signedAmount));
+          const amtCell = s.cells.get(cellKey(r, 3));
+          if (amtCell) amtCell.z = '#,##0.00';
+          setRaw(r, 4, tx.type || 'expense');
+        });
+      }
+      sel = { r: 1, c: 0, r2: 1, c2: 0 };
+      renderTabs();
+      changed();
+    }
+
+    txCsvInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      const text = await file.text();
+      const parsed = parseBankStatement(text, { defaultAccount: file.name });
+      if (parsed.success && parsed.transactions?.length) applyTransactionsTemplate(parsed.transactions);
+    });
+
     root.querySelector('.dx-toolbar').addEventListener('click', (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act;
       if (!act) return;
@@ -674,6 +734,8 @@ export default {
       else if (act === 'colDel') { record(); shiftCells('col', c0, -1); changed(); }
       else if (act === 'sortAsc') sortBy(false);
       else if (act === 'sortDesc') sortBy(true);
+      else if (act === 'txTemplate') applyTransactionsTemplate();
+      else if (act === 'txImport') { txCsvInput?.click(); return; }
       viewport.focus({ preventScroll: true });
     });
 
@@ -748,10 +810,15 @@ export default {
       document.removeEventListener('mouseup', stopDrag);
     };
 
-    renderTabs();
-    layout();
-    paint();
-    syncBar();
+    const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    if (new URLSearchParams(hashQ).get('template') === 'transactions') {
+      applyTransactionsTemplate();
+    } else {
+      renderTabs();
+      layout();
+      paint();
+      syncBar();
+    }
 
     const incoming = artifact || this._pending;
     if (incoming) this.setArtifact(incoming);

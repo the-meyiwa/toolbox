@@ -14,7 +14,8 @@ const artifacts = await import('../../js/lib/artifacts.js');
 test('Routing: resolveId handles canonical IDs, aliases, and bad hashes', () => {
   // Direct tool
   assert.deepEqual(resolveId('json-tools'), { id: 'json-tools', redirected: false });
-  assert.deepEqual(resolveId('case-digest'), { id: 'case-digest', redirected: false });
+  assert.deepEqual(resolveId('legal-workbench'), { id: 'legal-workbench', redirected: false });
+  assert.deepEqual(resolveId('case-digest'), { id: 'legal-workbench', redirected: true });
 
   // Renamed alias
   assert.deepEqual(resolveId('loan-calculator'), { id: 'amortization-schedule', redirected: true });
@@ -50,7 +51,7 @@ test('Saved View: renders full list and detail view when artifacts exist', () =>
     name: 'meeting_notes.md',
     kind: 'markdown',
     text: '# Meeting Notes\n- Item 1\n- Item 2',
-    from: 'markdown-preview',
+    from: 'scribe',
   });
 
   const host = document.createElement('div');

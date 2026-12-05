@@ -2984,17 +2984,7 @@ export class SoundEffectResultRenderer extends ResultRenderer {
       } catch {}
     });
 
-    const openLibBtn = document.createElement('button');
-    openLibBtn.type = 'button';
-    openLibBtn.className = 'btn btn-secondary btn-sm';
-    openLibBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:4px;">${ICONS.external} Sound Effects</span>`;
-    openLibBtn.style.cssText = 'border-radius:var(--radius-ui); padding:5px 14px; font-size:0.78rem; cursor:pointer; font-weight:700;';
-    openLibBtn.addEventListener('click', () => {
-      window.location.hash = '#sound-effects';
-    });
-
     actions.appendChild(playBtn);
-    actions.appendChild(openLibBtn);
     card.appendChild(info);
     card.appendChild(actions);
     container.appendChild(card);

@@ -207,7 +207,7 @@ test('Smart paste recognises data and ignores ordinary searches', () => {
   assert.equal(first('SELECT id FROM users'), 'sql');
   assert.equal(first('*/5 * * * *'), 'cron');
   assert.equal(first('a,b\n1,2\n3,4'), 'csv');
-  assert.equal(first('... --- ...'), 'morse');
+  assert.equal(first('$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy'), 'bcrypt');
   assert.equal(first('H4sIAAAAAAAAA8tIzcnJBwCGphA2BQAAAA=='), 'gzip');
   assert.equal(first('-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----'), 'pem');
   assert.equal(first('compress photo'), null);
@@ -319,6 +319,6 @@ test('Registry: the new categories are on the home page and every new tool is so
     assert.ok(TASKS.some((t) => t.categories.includes(id)), `${id} belongs to a home-page group`);
     assert.ok(TOOLS.some((t) => t.category === id), `${id} has tools`);
   }
-  for (const id of ['data-converter', 'pdf-ocr', 'video-compressor', 'lossless-archiver', 'color-blindness-simulator', 'cert-decoder']) assert.ok(BY_ID.has(id));
+  for (const id of ['json-tools', 'pdf-ocr', 'video-compressor', 'file-compressor', 'color-converter', 'cert-decoder', 'legal-workbench']) assert.ok(BY_ID.has(id));
   assert.ok(new Set(CATEGORIES.map((c) => c.order)).size === CATEGORIES.length, 'category orders are distinct');
 });

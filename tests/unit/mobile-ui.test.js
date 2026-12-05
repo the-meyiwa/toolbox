@@ -149,7 +149,7 @@ test('Mobile UI: All 14 Tool Categories have distinct mobile rules in css/style.
 });
 
 test('Mobile UI: Every registered tool has viewport rendering capability and responsive DOM structure', () => {
-  assert.ok(TOOLS.length >= 109, `Expected at least 109 tools in registry, found ${TOOLS.length}`);
+  assert.ok(TOOLS.length >= 100, `Expected at least 100 tools in registry, found ${TOOLS.length}`);
 
   for (const tool of TOOLS) {
     assert.ok(tool.id, `Tool missing id`);

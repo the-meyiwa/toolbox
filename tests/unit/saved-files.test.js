@@ -32,7 +32,7 @@ test('Files View: renders multiple viewing options (split, grid, list switcher)'
     name: 'sales_q3.csv',
     kind: 'csv',
     text: 'region,revenue,units\nNorth,52000,120\nSouth,48000,95',
-    from: 'csv-to-json'
+    from: 'json-tools'
   });
 
   const host = document.createElement('div');
@@ -115,13 +115,13 @@ test('Files View: getToolsForFile dynamically recommends tools based on file typ
 
   const cases = [
     // The PDF tools live in the PDF viewer now; what remains for a PDF is the other tools that take one.
-    { file: { name: 'document.pdf' }, expectedId: 'legal-pdf' },
-    { file: { name: 'sales.csv' }, expectedId: 'data-converter' },
-    { file: { name: 'readme.md' }, expectedId: 'markdown-preview' },
+    { file: { name: 'document.pdf' }, expectedId: 'legal-workbench' },
+    { file: { name: 'sales.csv' }, expectedId: 'json-tools' },
+    { file: { name: 'readme.md' }, expectedId: 'scribe' },
     { file: { name: 'config.json' }, expectedId: 'json-tools' },
     { file: { name: 'app.js' }, expectedId: 'code-playground' },
-    // Archives are compressed and extracted in Files itself (Compress, Extract here).
-    { file: { name: 'bundle.zip' }, expectedId: 'lossless-archiver' },
+    // Archives are compressed and extracted in Files itself (Compress, Extract here), while checksum verification remains available.
+    { file: { name: 'bundle.zip' }, expectedId: 'hash-generator' },
   ];
 
   for (const tc of cases) {
@@ -148,7 +148,7 @@ test('Files View: "Do more" menu toggles, renders rich items, and avoids [object
     name: 'architecture.md',
     kind: 'markdown',
     text: '# Architecture\nDetailed plan here.',
-    from: 'markdown-preview'
+    from: 'scribe'
   });
 
   const host = document.createElement('div');
@@ -278,8 +278,8 @@ test('Files View: documents open in their editor first, and preview as documents
   assert.equal(first('talk.odp'), 'podium');
   // PDFs are edited in the viewer (Edit PDF); the catalogue no longer lists the PDF tools.
   assert.ok(!getToolsForFile({ name: 'scan.pdf' }).some(t => t.id.startsWith('pdf-')));
-  // Markdown and plain text keep their text tools first, with Scribe on offer.
-  assert.equal(first('readme.md'), 'markdown-preview');
+  // Markdown opens in Scribe first (with live Markdown split preview).
+  assert.equal(first('readme.md'), 'scribe');
   assert.ok(getToolsForFile({ name: 'readme.md' }).some(t => t.id === 'scribe'));
   assert.ok(getToolsForFile({ name: 'todo.txt' }).some(t => t.id === 'scribe'));
 });

@@ -239,6 +239,7 @@ export const ESCAPES = {
     decode: (s) => ESCAPES.html.decode(s),
   },
   url: { label: 'URL component', encode: (s) => encodeURIComponent(s), decode: (s) => decodeURIComponent(s.replace(/\+/g, ' ')) },
+  'url-full': { label: 'Full URL (encodeURI)', encode: (s) => encodeURI(s), decode: (s) => { try { return decodeURIComponent(s); } catch { return decodeURI(s); } } },
   sql: { label: 'SQL string', encode: (s) => s.replace(/'/g, "''"), decode: (s) => s.replace(/''/g, "'") },
   csv: {
     label: 'CSV field',

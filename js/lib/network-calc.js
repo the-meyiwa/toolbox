@@ -135,6 +135,6 @@ export async function macVendor(mac) {
 }
 
 export const NETWORK_ACTIONS = {
-  subnet: 'net-subnet', url: 'net-url-analyzer', ip: 'ip-lookup', dns: 'net-dns-lookup', reverse_dns: 'net-reverse-dns',
-  whois: 'net-whois', domain_available: 'net-domain-availability', ssl: 'net-ssl-viewer', robots: 'net-sitemap', mac: 'net-mac-lookup', speed_test: 'speed-test',
+  subnet: 'net-dns-lookup', url: 'net-dns-lookup', ip: 'net-dns-lookup', dns: 'net-dns-lookup', reverse_dns: 'net-dns-lookup',
+  whois: 'net-dns-lookup', domain_available: 'net-dns-lookup', ssl: 'cert-decoder', robots: 'net-dns-lookup', mac: 'net-dns-lookup', speed_test: 'speed-test',
 };

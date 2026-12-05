@@ -291,14 +291,14 @@ export function localTextTask(text) {
   const match = /^(?:please\s+)?(base64 encode|base64 decode|url encode|url decode|encode url component|uppercase|lowercase|slugify|format json|minify json|validate json|sha-256|sha-512|count words):[ \t]*([\s\S]+)$/i.exec(text.trim());
   if (!match) return null;
   const operation = match[1].toLowerCase();
-  const [tool_id, mode] = ({
-    'base64 encode':['base64-codec','encode'], 'base64 decode':['base64-codec','decode'],
-    'url encode':['url-codec','encode'], 'url decode':['url-codec','decode'],
-    'encode url component':['url-codec','component'], 'uppercase':['case-converter','UPPER'],
-    'lowercase':['case-converter','lower'], 'slugify':['slug-generator','slug'],
-    'format json':['json-tools','format'], 'minify json':['json-tools','minify'],
-    'validate json':['json-tools','validate'], 'sha-256':['hash-generator','SHA-256'],
-    'sha-512':['hash-generator','SHA-512'], 'count words':['word-counter','analyze'],
+  const [tool_id, options] = ({
+    'base64 encode':['string-escaper',{mode:'base64-encode'}], 'base64 decode':['string-escaper',{mode:'base64-decode'}],
+    'url encode':['string-escaper',{mode:'escape',target:'url-full'}], 'url decode':['string-escaper',{mode:'unescape',target:'url'}],
+    'encode url component':['string-escaper',{mode:'escape',target:'url'}], 'uppercase':['text-transformer',{mode:'case',style:'upper'}],
+    'lowercase':['text-transformer',{mode:'case',style:'lower'}], 'slugify':['text-transformer',{mode:'slug'}],
+    'format json':['json-tools',{mode:'format'}], 'minify json':['json-tools',{mode:'minify'}],
+    'validate json':['json-tools',{mode:'validate'}], 'sha-256':['hash-generator',{mode:'SHA-256'}],
+    'sha-512':['hash-generator',{mode:'SHA-512'}], 'count words':['word-counter',{mode:'analyze'}],
   })[operation];
-  return { kind:'local-tool', localTool:{tool_id,input:match[2],options:{mode}} };
+  return { kind:'local-tool', localTool:{tool_id,input:match[2],options} };
 }

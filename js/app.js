@@ -338,32 +338,29 @@ function installCategoryChips() {
 
 
 const FILE_UPLOAD_TOOL_IDS = new Set([
-  'audio-tag-editor',
-  'document-analyzer',
+  'audio-analysis',
   'file-compressor',
   'file-decompressor',
   'file-drop',
-  'file-hash',
+  'hash-generator',
   'image-compressor',
   'image-converter',
   'image-cropper',
   'image-metadata',
   'image-resizer',
   'image-to-pdf',
-  'legal-document-analyzer',
-  'legal-pdf',
+  'legal-workbench',
   'pdf-editor',
   'pdf-merge',
   'pdf-split',
-  'video-player',
-  'watermark-remover'
+  'watermark-remover',
 ]);
 
 function isSimpleFileUploadTool(tool, container) {
   if (!tool) return false;
   if (FILE_UPLOAD_TOOL_IDS.has(tool.id)) return true;
   if (!container) return false;
-  const excluded = ['assistant', 'container-planner', 'mail', 'messaging', 'calendar', 'data-bot', 'financial-analyzer', 'notes', 'code-playground', 'flowchart'];
+  const excluded = ['assistant', 'container-planner', 'mail', 'messaging', 'calendar', 'data-bot', 'notes', 'code-playground', 'flowchart'];
   if (excluded.includes(tool.id)) return false;
 
   const hasDropzone = !!container.querySelector('.fz, .compressor-dropzone, [id*="dropzone"], [class*="dropzone"], [class*="drop-zone"], [id*="drop-zone"]');

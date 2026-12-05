@@ -1862,21 +1862,6 @@ export async function executeAssistantTool(name, args, { currentFile, taskState,
     }
     const toolId = tool.id;
 
-    // Inline execution for known operations instead of just navigating away
-    if (toolId === 'slug-generator' || rawId === 'slug_generator') {
-      const inputVal = args.inputData || args.text || args.input || '';
-      if (inputVal) {
-        return executeAssistantTool('slug_generator', { text: inputVal }, { currentFile, taskState });
-      }
-    }
-
-    if (toolId === 'csv-to-json' || rawId === 'csv_to_json') {
-      const csvVal = args.inputData || args.csvData || currentFile?.text || taskState?.lastCsvText;
-      if (csvVal) {
-        return executeAssistantTool('csv_to_json', { csvData: csvVal }, { currentFile, taskState });
-      }
-    }
-
     if (toolId === 'logic-lab' || rawId === 'logic_lab') {
       return executeAssistantTool('simulate_logic_circuit', args, { currentFile, taskState });
     }
@@ -4353,7 +4338,7 @@ if (container) {
         };
       }
 
-      const { parseCSV, detectDelimiter, coerce } = await import('../tools/csv-to-json.js');
+      const { parseCSV, detectDelimiter, coerce } = await import('./transforms/csv-parse.js');
       const delimiter = detectDelimiter(csvContent);
       const rows = parseCSV(csvContent, delimiter);
 

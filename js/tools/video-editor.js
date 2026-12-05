@@ -4,6 +4,8 @@ import { createDraftSession, draftOwner } from '../lib/video-editor/storage.js';
 import { readMedia, mediaAccept } from '../lib/video-editor/media.js';
 import { animatedProperties, valueAt, setKeyframe } from '../lib/video-editor/animation.js';
 import { parseCaptions, serializeCaptions } from '../lib/video-editor/captions.js';
+import videoMergerPanel from '../lib/media/panels/video-merger-panel.js';
+import addAudioPanel from '../lib/media/panels/add-audio-panel.js';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const paths = {
@@ -50,7 +52,7 @@ class Editor {
   constructor(container, context) {
     this.container = container; this.context = context; this.project = newProject(); this.assets = new Map(); this.history = new History();
     this.drafts = createDraftSession();
-    this.selected = null; this.time = 0; this.zoom = 60; this.snap = true; this.abort = new AbortController(); this.closed = false;
+    this.selected = null; this.time = 0; this.zoom = 60; this.snap = true; this.abort = new AbortController(); this.closed = false; this.quickPanel = null;
     try { this.preferredMode = localStorage.getItem('toolbox-video-mode') === 'pro' ? 'pro' : 'express'; } catch { this.preferredMode = 'express'; }
     this.expressSection = 'Timing';
     this.mount();
@@ -62,7 +64,8 @@ class Editor {
         <div class="ve-project-heading"><span class="ve-mark">${icon('film')}</span><div><input class="ve-project-name" aria-label="Project name" value="Untitled sequence" maxlength="100"><span class="ve-save-state">Local workspace · media stays on your device</span></div></div>
         <div class="ve-actions">${small('new', 'New project', 'plus')}${small('open', 'Open project', 'folder')}${small('save', 'Save project (Ctrl/⌘ S)', 'save')}${small('help', 'Keyboard shortcuts', 'help')}${button('export', 'Export', 'export', 've-primary')}</div>
       </header>
-      <div class="ve-modebar"><div class="ve-mode-switch" role="group" aria-label="Editing mode">${button('mode-express', 'Express', null, '', 'aria-pressed="true"')}${button('mode-pro', 'Pro', null, '', 'aria-pressed="false"')}</div><span class="ve-mode-description"></span><div class="ve-mode-tools">${button('captions', 'Captions', 'text')}${button('mixer', 'Mixer', 'volume', 've-pro-only')}</div></div>
+      <div class="ve-modebar"><div class="ve-mode-switch" role="group" aria-label="Editing mode">${button('mode-express', 'Express', null, '', 'aria-pressed="true"')}${button('mode-pro', 'Pro', null, '', 'aria-pressed="false"')}</div><span class="ve-mode-description"></span><div class="ve-mode-tools">${button('quick-merge', 'Join Clips', 'film')}${button('quick-audio', 'Add Audio', 'audio')}${button('captions', 'Captions', 'text')}${button('mixer', 'Mixer', 'volume', 've-pro-only')}</div></div>
+      <div class="ve-quick-wrap" hidden><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;"><h2 class="ve-quick-title" style="margin:0;font-size:1rem;"></h2>${button('quick-close', 'Back to Video Editor', 'back')}</div><div class="ve-quick-body"></div></div>
       <div class="ve-recovery" hidden><span>A saved local draft is available.</span>${button('restore', 'Restore draft', 'undo')}${button('download-recovery', 'Download copy', 'save')}${small('dismiss-restore', 'Dismiss recovery notice', 'close')}</div>
       <div class="ve-legacy-recovery ve-recovery" hidden><span>An older project is stored on this device.</span>${button('review-legacy', 'Recover older project', 'undo')}${small('dismiss-legacy', 'Dismiss older project notice', 'close')}</div>
       <div class="ve-import-state ve-recovery" hidden><progress max="1" value="0" aria-label="Media preparation progress"></progress><span role="status" aria-live="polite"></span>${button('cancel-import', 'Cancel', 'close')}</div>
@@ -134,6 +137,10 @@ class Editor {
     listen(document, 'visibilitychange', () => { if (document.hidden) this.pause(); });
     listen(window, 'beforeunload', event => { if (this.unsaved && !this.savedLocally) { event.preventDefault(); event.returnValue = ''; } });
     this.applyMode();
+    const hashQ = typeof window !== 'undefined' ? (window.location.hash.split('?')[1] || '') : '';
+    const reqMode = this.context?.mode || new URLSearchParams(hashQ).get('mode');
+    if (reqMode === 'merge') this.openQuickTool('merge');
+    else if (reqMode === 'add-audio') this.openQuickTool('add-audio');
     this.drafts.draft('get').then(value => { if (!this.closed && value?.project?.clips?.length && !this.project.clips.length && !this.assets.size) { this.recovery = value; this.q('.ve-recovery').hidden = false; } }).catch(error => { if (!this.closed) this.status(error.message, true); });
     this.drafts.legacyAvailable().then(available => { if (!this.closed) this.q('.ve-legacy-recovery').hidden = !available; }).catch(error => this.status(error.message, true));
     this.onAccountChange = () => {
@@ -360,6 +367,9 @@ class Editor {
     if (['split', 'duplicate', 'delete', 'ripple-delete', 'reset', 'detach', 'keyframe-add', 'keyframe-delete', 'animation-clear', 'look', 'fade-preset', 'dissolve'].includes(action) && (!clip || this.project.tracks.find(t => t.id === clip.track)?.locked)) return;
     switch (action) {
       case 'cancel-import': this.importController?.abort(); break;
+      case 'quick-merge': this.quickPanel === videoMergerPanel ? this.closeQuickTool() : this.openQuickTool('merge'); break;
+      case 'quick-audio': this.quickPanel === addAudioPanel ? this.closeQuickTool() : this.openQuickTool('add-audio'); break;
+      case 'quick-close': this.closeQuickTool(); break;
       case 'mode-express': case 'mode-pro': this.applyMode(action.slice(5)); break;
       case 'express-section': this.expressSection = node.dataset.section; this.action('panel-inspector'); this.renderInspector(); break;
       case 'captions': this.dialog(`<h2>Captions</h2><p>Add editable captions from an SRT or WebVTT file, or write a caption at the playhead. Captions appear in your exported video.</p><div class="ve-dialog-actions">${button('import-captions', 'Import captions', 'import')}${button('add-caption', 'Write caption', 'text')}${button('export-captions', 'Download SRT', 'export', '', this.project.clips.some(c => c.caption) ? '' : 'disabled')}</div>`); break;
@@ -693,8 +703,40 @@ class Editor {
       if (blob && !this.closed) await this.importFiles([new File([blob], artifact.name || 'Imported media', { type: blob.type })]);
     } catch (error) { this.status(`Media could not be opened: ${error.message}`, true); }
   }
+  openQuickTool(which) {
+    this.pause();
+    this.closeQuickTool(false);
+    const wrap = this.q('.ve-quick-wrap');
+    const body = this.q('.ve-quick-body');
+    const title = this.q('.ve-quick-title');
+    const editArea = this.q('.ve-edit-area');
+    if (!wrap || !body) return;
+    const panel = which === 'merge' ? videoMergerPanel : addAudioPanel;
+    if (title) title.textContent = which === 'merge' ? 'Join Video Clips' : 'Add Audio to Video';
+    editArea.hidden = true;
+    wrap.hidden = false;
+    this.quickPanel = panel;
+    this.q('[data-action="quick-merge"]')?.setAttribute('aria-pressed', String(which === 'merge'));
+    this.q('[data-action="quick-audio"]')?.setAttribute('aria-pressed', String(which === 'add-audio'));
+    panel.render(body, this.context);
+  }
+  closeQuickTool(showEditor = true) {
+    if (this.quickPanel) {
+      try { this.quickPanel.destroy?.(); } catch { /* ignore */ }
+      this.quickPanel = null;
+    }
+    const wrap = this.q('.ve-quick-wrap');
+    const body = this.q('.ve-quick-body');
+    const editArea = this.q('.ve-edit-area');
+    if (body) body.innerHTML = '';
+    if (wrap) wrap.hidden = true;
+    if (showEditor && editArea) editArea.hidden = false;
+    this.q('[data-action="quick-merge"]')?.setAttribute('aria-pressed', 'false');
+    this.q('[data-action="quick-audio"]')?.setAttribute('aria-pressed', 'false');
+  }
   destroy() {
     if (this.closed) return;
+    this.closeQuickTool(false);
     window.removeEventListener('toolbox:authchange', this.onAccountChange);
     window.removeEventListener('storage', this.onAccountChange);
     this.q('.ve-source-media')?.pause?.();

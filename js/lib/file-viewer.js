@@ -64,7 +64,6 @@ const PDF_TOOL_MODULES = {
   'pdf-compare': () => import('../tools/pdf-compare.js'),
   'pdf-nup': () => import('../tools/pdf-nup.js'),
   'pdf-colour': () => import('../tools/pdf-colour.js'),
-  'pdf-attachments': () => import('../tools/pdf-attachments.js'),
   'pdf-workflow': () => import('../tools/pdf-workflow.js'),
 };
 const TOOL_MODULES = { ...IMAGE_TOOL_MODULES, ...PDF_TOOL_MODULES };

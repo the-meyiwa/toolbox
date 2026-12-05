@@ -25,8 +25,8 @@ test('explicit literal transformations execute without a provider or DOM mountin
 });
 test('discovery includes run options without a second model call; interface tools do not fake execution',async()=>{
   const result=await discoverCapabilities({query:'base64'});
-  const tool=result.tools.find(t=>t.id==='base64-codec');
-  assert.equal(tool.execution,'headless');assert.ok(tool.capabilities.modes.some(m=>m.id==='decode'));
+  const tool=result.tools.find(t=>t.id==='string-escaper');
+  assert.equal(tool.execution,'headless');assert.ok(tool.capabilities.modes.some(m=>m.id==='base64-decode'));
   const before=document.body.childNodes.length;
   const result2=await runTool({tool_id:'timer',input:'20 minutes'},{headlessOnly:true});
   assert.equal(result2.status,'error');assert.equal(document.body.childNodes.length,before);

@@ -1,19 +1,19 @@
 // Shared file capabilities stay lightweight; opening a viewer loads its UI separately.
 const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
 
-const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'study', 'uml-diagram', 'invoice-generator', 'case-digest', 'video-player', 'video-merger', 'audio-merger', 'markdown-preview', 'beat-maker', 'composition-studio', 'instruments', 'audio-analysis']);
+const WORKSPACES = new Set(['video-editor', 'code-playground', 'scribe', 'ledger', 'podium', 'study', 'uml-diagram', 'invoice-generator', 'legal-workbench', 'composition-studio', 'audio-analysis']);
 const ACTION_LABELS = {
-  'beat-maker':'Add to Beat Maker', 'composition-studio':'Open in Composition Studio', 'instruments':'Show on virtual keyboard', 'audio-analysis':'Inspect and process audio',
+  'composition-studio':'Open in Composition Studio', 'audio-analysis':'Inspect, merge, and edit audio',
   'video-editor': 'Add to Video Editor workspace', 'code-playground': 'Run it in Code Playground', 'study': 'Study it with quizzes',
-  'scribe': 'Edit as a document', 'ledger': 'Edit as a spreadsheet', 'podium': 'Edit as slides', 'markdown-preview': 'Preview as a page',
-  'file-hash': 'Check its checksum', 'file-compressor': 'Compress into a ZIP', 'lossless-archiver': 'Archive it losslessly', 'file-decompressor': 'Extract its files',
-  'legal-pdf': 'Bundle & stamp for court', 'color-blindness-simulator': 'See it with colour blindness',
-  'word-counter': 'Count words', 'find-replace': 'Find and replace', 'text-diff': 'Compare with another text', 'text-cleaner': 'Clean up the text',
-  'case-digest': 'Digest this case', 'data-converter': 'Convert its data format', 'json-tools': 'Format and check JSON', 'csv-tools': 'Sort and filter the table',
+  'scribe': 'Edit as a document or Markdown', 'ledger': 'Edit as a spreadsheet', 'podium': 'Edit as slides',
+  'hash-generator': 'Hash or verify checksum', 'file-compressor': 'Compress into a ZIP', 'file-decompressor': 'Extract its files',
+  'legal-workbench': 'Open in Legal Workbench',
+  'word-counter': 'Count words', 'find-replace': 'Find, replace, and extract', 'text-diff': 'Compare with another text', 'text-cleaner': 'Clean up & inspect text',
+  'json-tools': 'Format, query, or convert data',
   'video-compressor': 'Compress the video', 'video-trimmer': 'Trim the video', 'video-to-gif': 'Make a GIF', 'video-speed': 'Change its speed',
-  'video-merger': 'Add to Video Merger workspace', 'add-audio-to-video': 'Add music to the video', 'audio-converter': 'Convert the audio',
-  'audio-editor': 'Add to Audio Editor workspace', 'audio-merger': 'Add to Audio Merger workspace', 'audio-tag-editor': 'Edit its tags',
-  'video-player': 'Play in Video Player', 'invoice-generator': 'Make an invoice from it', 'uml-diagram': 'Open as a diagram',
+  'audio-converter': 'Convert the audio',
+  'audio-editor': 'Add to Audio Editor workspace',
+  'invoice-generator': 'Make an invoice from it', 'uml-diagram': 'Open as a diagram',
 };
 export const isWorkspaceTool = (id) => WORKSPACES.has(id);
 export function actionLabel(tool) {
@@ -50,7 +50,6 @@ export const PDF_TOOLS = [
   { id: 'pdf-compare', label: 'Compare', icon: 'eye', wide: true },
   { id: 'pdf-nup', label: 'N-up & booklet', icon: 'collapse' },
   { id: 'pdf-colour', label: 'Colour filters', icon: 'sun' },
-  { id: 'pdf-attachments', label: 'Attachments', icon: 'paperclip' },
   { id: 'pdf-workflow', label: 'Workflow', icon: 'sparkle', wide: true },
 ];
 /** The audio and video tools: their pages left the catalogue as well; they work on the file playing in the viewer.

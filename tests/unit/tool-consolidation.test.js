@@ -4,7 +4,6 @@ import { TOOL_MERGES, consolidateTools } from '../../js/registry/merges.js';
 import { BY_ID, TOOLS, resolveRoute, categorised, canUseTool, toolsAccepting } from '../../js/registry/index.js';
 import lists from '../../js/tools/list-tools.js';
 import json from '../../js/tools/json-tools.js';
-import data from '../../js/tools/data-converter.js';
 import { analyzeText } from '../../js/tools/word-counter.js';
 
 test('consolidation retains only canonical tiles and operation-specific old links', () => {
@@ -32,9 +31,9 @@ test('JSON suite formats, minifies, validates and retains advanced operations', 
   assert.ok(json.describe().modes.some(m=>m.id==='types'));
 });
 test('CSV import keeps quoted fields and legacy typed values alongside bidirectional conversion', async () => {
-  const result = await data.runHeadless('name,active,value\n"A, B",TRUE,0012',{mode:'csv'});
+  const result = await json.runHeadless('name,active,value\n"A, B",TRUE,0012',{mode:'csv'});
   assert.deepEqual(JSON.parse(result.text),[{name:'A, B',active:true,value:'0012'}]);
-  assert.equal((await data.runHeadless('[{"a":1}]',{to:'csv'})).text.trim(),'a\n1');
+  assert.equal((await json.runHeadless('[{"a":1}]',{to:'csv'})).text.trim(),'a\n1');
 });
 test('text and file analysis retain Unicode keywords and reading speed', () => {
   const result = analyzeText('Café café résumé.\n\nText analysis!',225);

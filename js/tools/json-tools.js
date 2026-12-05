@@ -1,71 +1,117 @@
 /* ============================================================
-   JSON Tools — the jobs the formatter does not do: compare two
-   documents, sort keys, infer TypeScript types, flatten, and
-   escape to or from a string literal.
+   Data & Format Hub — JSON, JSONPath, Format Conversion
+   (JSON/CSV/TSV/YAML/XML), CSV Operations, XML/XPath, and SQL.
    ============================================================ */
 
-import { makeTextTool } from '../lib/kit/text-tool.js';
-import { jsonDiff, splitPair, sortKeys, jsonToTypeScript, escapeJsonString, unescapeJsonString } from '../lib/transforms/dev-ops.js';
-import { flattenObject, unflattenObject } from '../lib/transforms/data-formats.js';
-import { table, code, badge } from '../lib/kit/render.js';
+import { makeTabShell } from '../lib/kit/tab-shell.js';
+import jsonPanel from '../lib/panels/data/json-panel.js';
+import convertPanel from '../lib/panels/data/convert-panel.js';
+import csvPanel from '../lib/panels/data/csv-panel.js';
+import xmlPanel from '../lib/panels/data/xml-panel.js';
+import sqlPanel from '../lib/panels/data/sql-panel.js';
 
-const parse = (t, label = 'JSON') => { try { return JSON.parse(t); } catch (e) { throw new Error(`${label} is not valid: ${e.message}`); } };
-const short = (v) => { const s = JSON.stringify(v); return s === undefined ? '' : s.length > 120 ? `${s.slice(0, 117)}…` : s; };
+const JSON_MODES = new Set(['format', 'minify', 'validate', 'compare', 'sort', 'types', 'flatten', 'string', 'jsonpath']);
+const CONVERT_MODES = new Set(['convert', 'csv']);
+const CSV_MODES = new Set(['sort', 'filter', 'dedupe', 'columns', 'transpose', 'check', 'stats', 'delimiter']);
+const XML_MODES = new Set(['format', 'minify', 'validate', 'xpath', 'json']);
 
-export default makeTextTool({
+export default makeTabShell({
   id: 'json-tools',
-  inputLabel: 'JSON',
-  produces: ['json', 'code', 'text'],
-  sample: (mode) => (mode === 'compare'
-    ? '{\n  "name": "Toolbox",\n  "version": 1,\n  "tags": ["web", "tools"],\n  "owner": { "team": "core" }\n}\n=====\n{\n  "name": "Toolbox",\n  "version": 2,\n  "tags": ["web"],\n  "owner": { "team": "core", "lead": "Ada" }\n}'
-    : '{\n  "id": 7,\n  "title": "Launch plan",\n  "owner": { "name": "Ada", "email": "ada@example.com" },\n  "tasks": [\n    { "id": 1, "done": true, "label": "Draft" },\n    { "id": 2, "done": false, "label": "Review", "due": "2026-10-01" }\n  ]\n}'),
-  modes: [
-    { id: 'format', label: 'Format', fields: [{ key: 'indent', label: 'Indent', type: 'select', options: [['2','2 spaces'],['4','4 spaces'],['tab','Tabs']], value: '2' }], run: (i,v) => ({ text: JSON.stringify(parse(i), null, v.indent === 'tab' ? '\t' : Number(v.indent)), kind: 'json' }) },
-    { id: 'minify', label: 'Minify', run: i => ({ text: JSON.stringify(parse(i)), kind: 'json' }) },
-    { id: 'validate', label: 'Validate', run(i) { const value = parse(i); const keys = obj => !obj || typeof obj !== 'object' ? 0 : Array.isArray(obj) ? obj.reduce((n,v) => n + keys(v),0) : Object.values(obj).reduce((n,v) => n + 1 + keys(v),0); return { text: JSON.stringify(value,null,2), kind: 'json', stats: [['status','Valid JSON'],['keys',keys(value)],['characters',JSON.stringify(value).length]] }; } },
-    {
-      id: 'compare', label: 'Compare',
-      fields: [{ key: 'ignoreOrder', label: 'Ignore array order', type: 'checkbox', value: false }],
-      run(input, v) {
-        const [a, b] = splitPair(input);
-        const diff = jsonDiff(parse(a, 'The first JSON'), parse(b, 'The second JSON'), { ignoreOrder: v.ignoreOrder });
-        const text = diff.map((d) => `${d.type === 'added' ? '+' : d.type === 'removed' ? '-' : '~'} ${d.path}${d.type === 'changed' ? `: ${short(d.before)} → ${short(d.after)}` : `: ${short(d.after ?? d.before)}`}`).join('\n');
-        if (!diff.length) return { text: 'The two documents are identical.', stats: [['differences', 0]] };
-        const tone = { added: 'ok', removed: 'bad', changed: 'warn' };
-        return {
-          text,
-          html: table(['Change', 'Path', 'Before', 'After'], diff.map((d) => [badge(d.type, tone[d.type]), code(d.path), short(d.before), short(d.after)])),
-          stats: ['added', 'removed', 'changed'].map((t) => [t, diff.filter((d) => d.type === t).length]),
-        };
-      },
-    },
-    {
-      id: 'sort', label: 'Sort keys',
-      fields: [{ key: 'desc', label: 'Z to A', type: 'checkbox', value: false }, { key: 'shallow', label: 'Top level only', type: 'checkbox', value: false }],
-      run: (input, v) => ({ text: JSON.stringify(sortKeys(parse(input), { deep: !v.shallow, desc: v.desc }), null, 2), kind: 'json' }),
-    },
-    {
-      id: 'types', label: 'TypeScript',
-      fields: [{ key: 'root', label: 'Root name', type: 'text', value: 'Root' }, { key: 'useType', label: 'Use type aliases', type: 'checkbox', value: false }],
-      run: (input, v) => ({ text: jsonToTypeScript(parse(input), { root: v.root || 'Root', useType: v.useType }), kind: 'code' }),
-    },
-    {
-      id: 'flatten', label: 'Flatten',
-      fields: [{ key: 'dir', label: 'Direction', type: 'seg', options: [['flat', 'Flatten'], ['nest', 'Unflatten']], value: 'flat' }],
-      run(input, v) {
-        const data = parse(input);
-        const fn = v.dir === 'nest' ? unflattenObject : flattenObject;
-        return { text: JSON.stringify(Array.isArray(data) ? data.map((x) => fn(x)) : fn(data), null, 2), kind: 'json' };
-      },
-    },
-    {
-      id: 'string', label: 'String',
-      fields: [{ key: 'dir', label: 'Direction', type: 'seg', options: [['to', 'JSON → string literal'], ['from', 'String literal → JSON']], value: 'to' }],
-      run(input, v) {
-        if (v.dir === 'to') return { text: escapeJsonString(JSON.stringify(parse(input))), kind: 'text' };
-        const inner = unescapeJsonString(input);
-        try { return { text: JSON.stringify(JSON.parse(inner), null, 2), kind: 'json' }; } catch { return { text: inner, kind: 'text' }; }
-      },
-    },
+  label: 'Data & Formats',
+  tabs: [
+    { id: 'json', label: 'JSON', module: jsonPanel },
+    { id: 'convert', label: 'Convert', module: convertPanel },
+    { id: 'csv', label: 'CSV', module: csvPanel },
+    { id: 'xml', label: 'XML', module: xmlPanel, modePrefix: 'xml-' },
+    { id: 'sql', label: 'SQL', module: sqlPanel },
   ],
+  aliasModes: {
+    jsonpath: { tab: 'json', mode: 'jsonpath' },
+    'csv-to-json': { tab: 'convert', mode: 'csv' },
+    xml: { tab: 'xml', mode: 'format' },
+    sql: { tab: 'sql' },
+  },
+  pickTab(a) {
+    if (!a) return null;
+    if (a.kind === 'csv') return 'csv';
+    if (a.kind === 'yaml') return 'convert';
+    if (a.kind === 'sql') return 'sql';
+    if (a.kind === 'json') return 'json';
+    if (a.kind === 'text' && /^\s*</.test(a.text || '')) return 'xml';
+    return null;
+  },
+  describe() {
+    const j = jsonPanel.describe();
+    const conv = convertPanel.describe();
+    const csv = csvPanel.describe();
+    const xml = xmlPanel.describe();
+    const sql = sqlPanel.describe();
+    return {
+      kind: 'text',
+      execution: 'local',
+      input: 'JSON / CSV / YAML / XML / SQL',
+      modes: [
+        ...j.modes,
+        ...conv.modes.map((m) => ({ ...m, label: `Convert: ${m.label}` })),
+        ...csv.modes.map((m) => ({ ...m, label: `CSV: ${m.label}` })),
+        ...xml.modes.map((m) => ({ ...m, id: `xml-${m.id}`, label: `XML: ${m.label}` })),
+        ...(sql.modes || []).map((m) => ({ ...m, id: 'sql', label: 'SQL: Format' })),
+      ],
+    };
+  },
+  runHeadless(input, options = {}) {
+    const opts = { ...(options || {}) };
+    const tab = opts.tab;
+    const mode = opts.mode;
+    delete opts.tab;
+
+    if (tab) {
+      if (tab === 'json') {
+        if (opts.mode === 'json') delete opts.mode;
+        return jsonPanel.runHeadless(input, opts);
+      }
+      if (tab === 'convert') return convertPanel.runHeadless(input, opts);
+      if (tab === 'csv') return csvPanel.runHeadless(input, opts);
+      if (tab === 'xml') {
+        if (opts.mode?.startsWith('xml-')) opts.mode = opts.mode.slice(4);
+        if (opts.mode === 'xml') delete opts.mode;
+        return xmlPanel.runHeadless(input, opts);
+      }
+      if (tab === 'sql') {
+        if (mode && mode !== 'sql' && mode !== 'run') throw new Error('Choose a supported mode.');
+        delete opts.mode;
+        return sqlPanel.runHeadless(input, opts);
+      }
+      throw new Error('Choose a supported mode.');
+    }
+
+    if (mode?.startsWith('xml-') || (!mode && opts.xpath !== undefined) || mode === 'xml') {
+      const inner = mode?.startsWith('xml-') ? mode.slice(4) : (opts.xpath !== undefined ? 'xpath' : 'format');
+      if (!XML_MODES.has(inner)) throw new Error('Choose a supported mode.');
+      return xmlPanel.runHeadless(input, { ...opts, mode: inner });
+    }
+
+    if (mode === 'sql' || (!mode && (opts.dialect !== undefined || opts.keywordCase !== undefined))) {
+      delete opts.mode;
+      return sqlPanel.runHeadless(input, opts);
+    }
+
+    if (CONVERT_MODES.has(mode) || (!mode && (opts.to !== undefined || opts.from !== undefined))) {
+      return convertPanel.runHeadless(input, { ...opts, mode: mode || 'convert' });
+    }
+
+    if (
+      (CSV_MODES.has(mode) && mode !== 'sort') ||
+      (mode === 'sort' && (opts.col !== undefined || opts.delimiter !== undefined || opts.header !== undefined))
+    ) {
+      return csvPanel.runHeadless(input, opts);
+    }
+
+    if (!mode || mode === 'json' || JSON_MODES.has(mode)) {
+      if (mode === 'json') delete opts.mode;
+      return jsonPanel.runHeadless(input, opts);
+    }
+
+    throw new Error('Choose a supported mode.');
+  },
 });
