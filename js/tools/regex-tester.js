@@ -1,4 +1,5 @@
 import { setStatus } from '../lib/icons.js';
+import { escapeHtml } from '../utils.js';
 export default {
   render(container) {
     container.innerHTML = `
@@ -36,7 +37,7 @@ export default {
       const testStr    = testInput.value;
 
       if (!patternStr || !testStr) {
-        result.innerHTML = testStr || '<span style="color:var(--g300);">No matches to display</span>';
+        result.innerHTML = testStr ? escapeHtml(testStr) : '<span style="color:var(--g300);">No matches to display</span>';
         info.textContent = '';
         return;
       }
@@ -83,10 +84,6 @@ export default {
         setStatus(info, 'error', e.message);
         info.style.color = 'var(--g600)';
       }
-    }
-
-    function escapeHtml(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
     patternInput.addEventListener('input', update);

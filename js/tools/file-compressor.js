@@ -4,9 +4,14 @@
    and GZ archives with compression settings and instant download.
    ============================================================ */
 
+import { createZip } from '../lib/archive-engine.js';
+import { escapeHtml } from '../utils.js';
+
 export default {
   render(container) {
     let filesToCompress = [];
+    const createdUrls = new Set();
+    this._urls = createdUrls;
 
     container.innerHTML = `
       <div class="tool-section">
@@ -134,7 +139,7 @@ export default {
 
       fileListEl.innerHTML = filesToCompress.map((f, i) => `
         <div style="padding:6px 14px; border-bottom:1px solid var(--g150); display:flex; justify-content:space-between; align-items:center;">
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:70%;">${f.name}</span>
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:70%;">${escapeHtml(f.name)}</span>
           <div style="display:flex; align-items:center; gap:10px;">
             <span style="color:var(--g500);">${formatBytes(f.size)}</span>
             <button type="button" class="comp-remove-file" data-idx="${i}" style="background:none; border:none; color:var(--g400); cursor:pointer; font-size:1rem;">&times;</button>
@@ -164,7 +169,7 @@ export default {
       try {
         let blob;
         if (format === 'zip') {
-          blob = await createZipArchive(filesToCompress);
+          blob = await createZip(filesToCompress.map((f) => ({ path: f.name, data: f })));
           if (!archiveName.endsWith('.zip')) archiveName += '.zip';
         } else if (format === 'tar') {
           blob = await createTarArchive(filesToCompress);
@@ -176,16 +181,18 @@ export default {
           if (!archiveName.endsWith('.gz')) archiveName += '.gz';
         }
 
+        for (const u of createdUrls) URL.revokeObjectURL(u);
+        createdUrls.clear();
         const url = URL.createObjectURL(blob);
+        createdUrls.add(url);
         const a = document.createElement('a');
         a.href = url;
         a.download = archiveName;
         a.click();
-        URL.revokeObjectURL(url);
 
         const originalTotal = filesToCompress.reduce((s, f) => s + f.size, 0);
         const compRatio = originalTotal > 0 ? (((originalTotal - blob.size) / originalTotal) * 100).toFixed(1) : 0;
-        statsEl.innerHTML = `Created <strong>${archiveName}</strong> (${formatBytes(blob.size)}) - <strong>${compRatio}% space saved</strong>`;
+        statsEl.innerHTML = `Created <strong>${escapeHtml(archiveName)}</strong> (${formatBytes(blob.size)}) - <strong>${compRatio}% space saved</strong>`;
       } catch (err) {
         statsEl.textContent = `Compression error: ${err.message}`;
       } finally {
@@ -200,123 +207,15 @@ export default {
         `;
       }
     });
+  },
+
+  destroy() {
+    if (this._urls) {
+      for (const u of this._urls) URL.revokeObjectURL(u);
+      this._urls.clear();
+    }
   }
 };
-
-/* ============================================================
-   Lightweight standard PKZIP (Zip) Binary Generator
-   ============================================================ */
-async function createZipArchive(files) {
-  let fileEntries = [];
-  let offset = 0;
-
-  for (const file of files) {
-    const data = new Uint8Array(await file.arrayBuffer());
-    const nameBytes = new TextEncoder().encode(file.name);
-    const crc = computeCRC32(data);
-
-    // Try Deflate compression via CompressionStream
-    let compressedData = data;
-    let method = 0; // 0 = stored, 8 = deflated
-
-    try {
-      const cs = new CompressionStream('deflate-raw');
-      const writer = cs.writable.getWriter();
-      writer.write(data);
-      writer.close();
-      const buf = await new Response(cs.readable).arrayBuffer();
-      const comp = new Uint8Array(buf);
-      if (comp.length < data.length) {
-        compressedData = comp;
-        method = 8;
-      }
-    } catch {}
-
-    // Local Header
-    const localHeader = new Uint8Array(30 + nameBytes.length);
-    const view = new DataView(localHeader.buffer);
-
-    view.setUint32(0, 0x04034b50, true); // Local header signature
-    view.setUint16(4, 20, true);         // Version needed
-    view.setUint16(6, 0, true);          // Bit flag
-    view.setUint16(8, method, true);     // Compression method
-    view.setUint16(10, 0, true);         // Mod time
-    view.setUint16(12, 0, true);         // Mod date
-    view.setUint32(14, crc, true);        // CRC-32
-    view.setUint32(18, compressedData.length, true); // Comp size
-    view.setUint32(22, data.length, true);           // Uncomp size
-    view.setUint16(26, nameBytes.length, true);      // File name len
-    view.setUint16(28, 0, true);                     // Extra field len
-    localHeader.set(nameBytes, 30);
-
-    fileEntries.push({
-      nameBytes,
-      crc,
-      method,
-      compressedData,
-      uncompressedSize: data.length,
-      localHeader,
-      offset
-    });
-
-    offset += localHeader.length + compressedData.length;
-  }
-
-  // Central Directory
-  let centralDirParts = [];
-  let centralDirSize = 0;
-
-  for (const entry of fileEntries) {
-    const cd = new Uint8Array(46 + entry.nameBytes.length);
-    const view = new DataView(cd.buffer);
-
-    view.setUint32(0, 0x02014b50, true); // Central dir signature
-    view.setUint16(4, 20, true);         // Version made by
-    view.setUint16(6, 20, true);         // Version needed
-    view.setUint16(8, 0, true);          // Bit flag
-    view.setUint16(10, entry.method, true); // Compression method
-    view.setUint16(12, 0, true);         // Mod time
-    view.setUint16(14, 0, true);         // Mod date
-    view.setUint32(16, entry.crc, true); // CRC-32
-    view.setUint32(20, entry.compressedData.length, true); // Comp size
-    view.setUint32(24, entry.uncompressedSize, true);     // Uncomp size
-    view.setUint16(28, entry.nameBytes.length, true);     // Name length
-    view.setUint16(30, 0, true);         // Extra field length
-    view.setUint16(32, 0, true);         // Comment length
-    view.setUint16(34, 0, true);         // Disk number
-    view.setUint16(36, 0, true);         // Internal attributes
-    view.setUint32(38, 0, true);         // External attributes
-    view.setUint32(42, entry.offset, true); // Relative offset
-    cd.set(entry.nameBytes, 46);
-
-    centralDirParts.push(cd);
-    centralDirSize += cd.length;
-  }
-
-  // End of Central Directory Record
-  const eocd = new Uint8Array(22);
-  const eocdView = new DataView(eocd.buffer);
-  eocdView.setUint32(0, 0x06054b50, true); // EOCD signature
-  eocdView.setUint16(4, 0, true);          // Disk number
-  eocdView.setUint16(6, 0, true);          // CD start disk
-  eocdView.setUint16(8, fileEntries.length, true);  // Disk records
-  eocdView.setUint16(10, fileEntries.length, true); // Total records
-  eocdView.setUint32(12, centralDirSize, true);     // Size of CD
-  eocdView.setUint32(16, offset, true);             // Offset of CD
-  eocdView.setUint16(20, 0, true);                  // Comment len
-
-  let allBlobs = [];
-  for (const entry of fileEntries) {
-    allBlobs.push(entry.localHeader);
-    allBlobs.push(entry.compressedData);
-  }
-  for (const cd of centralDirParts) {
-    allBlobs.push(cd);
-  }
-  allBlobs.push(eocd);
-
-  return new Blob(allBlobs, { type: 'application/zip' });
-}
 
 /* ============================================================
    Standard TAR Archive Generator (POSIX ustar)
@@ -374,20 +273,4 @@ function writeOctal(buf, offset, len, val) {
   for (let i = 0; i < str.length; i++) {
     buf[offset + i] = str.charCodeAt(i);
   }
-}
-
-function computeCRC32(bytes) {
-  let table = [];
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
-    }
-    table[i] = c;
-  }
-  let crc = 0 ^ (-1);
-  for (let i = 0; i < bytes.length; i++) {
-    crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 0xFF];
-  }
-  return (crc ^ (-1)) >>> 0;
 }

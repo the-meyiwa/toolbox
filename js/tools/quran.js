@@ -9,7 +9,7 @@
    Text, translations and recitations come from the Quran.com API. */
 
 import { escapeHtml } from '../lib/biz.js';
-import { copyText } from '../utils.js';
+import { copyText, loadGoogleFont } from '../utils.js';
 import { getToolSettings, onToolSettings, setToolSetting } from '../lib/tool-settings.js';
 import { openSettings } from '../lib/settings-ui.js';
 import { icon } from '../lib/icons.js';
@@ -40,6 +40,7 @@ function pickTranslation(list, saved) {
 export default {
   async render(container, { analytics } = {}) {
     this._alive = true;
+    loadGoogleFont('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap', 'tb-font-amiri');
 
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(PREFS) || '{}'); } catch { /* ignore */ }

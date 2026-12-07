@@ -145,10 +145,39 @@ export function renderChatTool(data, container) {
     if ('maxLength' in control) control.maxLength = 12000;
     controls.set(field.id, control); label.appendChild(control); form.appendChild(label);
   }
-  const button = document.createElement('button'); button.type = 'submit'; button.className = 'btn btn-primary btn-sm'; button.textContent = 'Run tool'; form.appendChild(button);
+  const actions = document.createElement('div');
+  actions.className = 'ast-chat-tool-actions';
+  const button = document.createElement('button'); button.type = 'submit'; button.className = 'btn btn-primary btn-sm'; button.textContent = 'Run tool';
+  const promoteBtn = document.createElement('button'); promoteBtn.type = 'button'; promoteBtn.className = 'btn btn-secondary btn-sm'; promoteBtn.textContent = 'Save as Module';
+  const openLink = document.createElement('a'); openLink.className = 'btn btn-secondary btn-sm'; openLink.hidden = true; openLink.textContent = 'Open Module';
+  actions.append(button, promoteBtn, openLink);
+  form.appendChild(actions);
+
   const result = document.createElement('div'); result.className = 'ast-chat-tool-results'; result.setAttribute('aria-live', 'polite');
   const caption = document.createElement('small'); caption.textContent = 'Saved only to this chat · Runs on your device';
   const show = (outputs) => { result.replaceChildren(); for (const out of outputs) { const row = document.createElement('div'), label = document.createElement('strong'), value = document.createElement('output'); label.textContent = out.label; value.textContent = String(out.value); row.append(label, value); result.appendChild(row); } };
+
+  promoteBtn.addEventListener('click', async () => {
+    promoteBtn.disabled = true;
+    promoteBtn.textContent = 'Saving…';
+    try {
+      const { saveModule } = await import('../modules/store.js');
+      const saved = await saveModule({
+        name: tool.name,
+        description: tool.description || 'Custom tool created in Assistant',
+        kind: 'declarative',
+        category: 'everyday',
+        definition: { inputs: tool.inputs, outputs: tool.outputs },
+      });
+      promoteBtn.textContent = 'Saved as Module';
+      openLink.href = `#${saved.id}`;
+      openLink.hidden = false;
+    } catch {
+      promoteBtn.disabled = false;
+      promoteBtn.textContent = 'Save as Module';
+    }
+  });
+
   form.addEventListener('submit', event => {
     event.preventDefault();
     if (getCurrentUser()?.id !== data.ownerId || container.closest?.('[data-chat-id]')?.dataset.chatId !== data.conversationId) { result.textContent = 'This tool is available only in its original chat.'; return; }

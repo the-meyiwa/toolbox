@@ -70,18 +70,20 @@ export async function convertToPptx(pdfDoc, pageCount, renderFn) {
 
 export async function convertToXlsx(pdfDoc, pageCount) {
   await yieldFrame();
-  const ExcelJS = await import('exceljs');
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet('Export');
+  const xlsxMod = await import('@e965/xlsx');
+  const XLSX = xlsxMod.utils ? xlsxMod : xlsxMod.default;
+  const rows = [];
 
   for (let i = 1; i <= pageCount; i++) {
     const page = await pdfDoc.getPage(i);
     const content = await page.getTextContent();
     const text = content.items.map(item => item.str).join(' ');
-    sheet.addRow([text]);
+    rows.push([text]);
     await yieldFrame();
   }
 
-  const buffer = await workbook.xlsx.writeBuffer();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Export');
+  const buffer = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
   return new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }

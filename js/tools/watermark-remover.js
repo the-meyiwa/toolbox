@@ -43,6 +43,11 @@ export default {
               <button class="btn btn-sm is-active" data-mode="brush">Brush</button>
               <button class="btn btn-sm" data-mode="rect">Box Select</button>
             </div>
+            <div class="btn-group t3d-seg" id="wm-engine-grp" title="Auto uses LaMa AI when available and falls back to instant local PatchMatch">
+              <button class="btn btn-sm is-active" data-engine="auto">Auto</button>
+              <button class="btn btn-sm" data-engine="instant">Instant</button>
+              <button class="btn btn-sm" data-engine="lama">AI (LaMa)</button>
+            </div>
 
             <div id="wm-brush-opts" style="display:flex; align-items:center; gap:6px;">
               <span class="tool-label" style="margin:0; font-size:0.78rem;">Size:</span>
@@ -103,6 +108,7 @@ export default {
     const brushSizeIn  = container.querySelector('#wm-brush-size');
     const brushOut     = container.querySelector('#wm-brush-out');
     const modeGrp      = container.querySelector('#wm-mode-grp');
+    const engineGrp    = container.querySelector('#wm-engine-grp');
     const clearMaskBtn = container.querySelector('#wm-clear-mask');
     const applyBtn     = container.querySelector('#wm-apply-btn');
     const splitWrap    = container.querySelector('#wm-split-wrap');
@@ -120,6 +126,7 @@ export default {
     let originalBitmap = null;
     let processedBlob = null;
     let mode = 'brush';
+    let engine = 'auto';
     let isDrawing = false;
     let lastX = 0, lastY = 0;
     let rectStartX = 0, rectStartY = 0;
@@ -254,6 +261,13 @@ export default {
       for (const b of modeGrp.querySelectorAll('.btn')) b.classList.toggle('is-active', b === btn);
       mode = btn.dataset.mode;
       container.querySelector('#wm-brush-opts').hidden = (mode !== 'brush');
+    });
+
+    engineGrp?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-engine]');
+      if (!btn) return;
+      for (const b of engineGrp.querySelectorAll('.btn')) b.classList.toggle('is-active', b === btn);
+      engine = btn.dataset.engine || 'auto';
     });
 
     clearMaskBtn.addEventListener('click', () => {
@@ -696,6 +710,19 @@ export default {
       return output;
     }
 
+    function runInstantPatchMatch() {
+      const builtMask = buildInpaintMask();
+      if (!builtMask) throw new Error('Select the watermark region before reconstructing it.');
+      const w = mainCanvas.width;
+      const h = mainCanvas.height;
+      const imgData = mainCtx.getImageData(0, 0, w, h);
+      const maskData = maskCtx.getImageData(0, 0, w, h);
+      if (!inpaintPatchMatch(imgData, maskData, w, h)) {
+        throw new Error('Select the watermark region before reconstructing it.');
+      }
+      return imgData;
+    }
+
     applyBtn.addEventListener('click', async () => {
       if (!originalBitmap) return;
       applyBtn.disabled = true;
@@ -707,10 +734,26 @@ export default {
       const h = mainCanvas.height;
       const t0 = performance.now();
       let reconstructed;
+      let usedFallback = false;
       try {
-        reconstructed = await runLocalLaMa((current, total) => {
-          applyBtn.textContent = `Reconstructing ${current}/${total}…`;
-        });
+        if (engine === 'instant') {
+          reconstructed = runInstantPatchMatch();
+        } else if (engine === 'lama') {
+          reconstructed = await runLocalLaMa((current, total) => {
+            applyBtn.textContent = `Reconstructing ${current}/${total}…`;
+          });
+        } else {
+          try {
+            reconstructed = await runLocalLaMa((current, total) => {
+              applyBtn.textContent = `Reconstructing ${current}/${total}…`;
+            });
+          } catch (lamaErr) {
+            if (/Select the watermark region/i.test(lamaErr?.message || '')) throw lamaErr;
+            applyBtn.textContent = 'Running instant fallback…';
+            reconstructed = runInstantPatchMatch();
+            usedFallback = true;
+          }
+        }
       } catch (err) {
         console.error('[Watermark Reconstruction Error]', err);
         tbAlert(err.message || 'Image reconstruction failed. The original image has not been changed.');
@@ -748,7 +791,8 @@ export default {
       mainCanvas.toBlob((blob) => {
         processedBlob = blob;
         downloadBtn.disabled = false;
-        metaInfo.textContent = `Reconstructed in ${duration} ms · Cleaned size: ${humanBytes(blob.size)}`;
+        const modeLabel = usedFallback ? ' · Instant local fallback' : (engine === 'instant' ? ' · Instant local' : '');
+        metaInfo.textContent = `Reconstructed in ${duration} ms · Cleaned size: ${humanBytes(blob.size)}${modeLabel}`;
       }, currentFile?.type || 'image/png', 0.94);
 
       splitWrap.hidden = false;

@@ -488,6 +488,8 @@ kbd {
 .no-results-title { font-size: 17px; line-height: 24px; font-weight: 600; color: var(--text); }
 .no-results-text { font-size: 14px; line-height: 22px; max-width: 44ch; overflow-wrap: anywhere; }
 .no-results .btn { margin-top: var(--space-3); }
+.no-results-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-3); }
+.no-results-actions .btn { margin-top: 0; }
 
 /* ---------- Tool card extras ---------- */
 .tool-card-flag {

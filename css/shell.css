@@ -477,7 +477,7 @@ body.tool-bare #viewport-content { background: transparent; border: 0; border-ra
   .mobile-nav {
     position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
     z-index: 100;
-    display: grid; grid-template-columns: repeat(3, 1fr);
+    display: grid; grid-template-columns: repeat(4, 1fr);
     height: 60px; padding: var(--space-1);
     background: color-mix(in srgb, var(--overlay) 88%, transparent);
     backdrop-filter: saturate(160%) blur(20px); -webkit-backdrop-filter: saturate(160%) blur(20px);

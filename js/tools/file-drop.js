@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import { sendP2PSignal, pollP2PSignals, getCurrentUser } from '../lib/supabase.js';
 import { isCompressible, packForTransfer, unpackTransfer } from '../lib/transfer-pack.js';
 import { fs } from '../lib/filesystem.js';
+import { escapeHtml } from '../utils.js';
 import { markFile } from '../lib/file-surface.js';
 
 // Larger files stream as they are: packing holds the whole file in memory on both ends.
@@ -281,7 +282,7 @@ export default {
           isConnected = true;
           
           if (mode === 'send' && selectedFile) {
-            sendFileViaRTC();
+            sendFileQueueViaRTC();
           }
         }
       };
@@ -623,8 +624,14 @@ export default {
           const bytes = await unpackTransfer(new Uint8Array(await blob.arrayBuffer()));
           blob = new Blob([bytes], { type: self_.expectedFile.type || 'application/octet-stream' });
         }
+        if (self_._downloadUrl) {
+          URL.revokeObjectURL(self_._downloadUrl);
+          self_._downloadUrl = null;
+        }
         const downloadUrl = URL.createObjectURL(blob);
+        self_._downloadUrl = downloadUrl;
         const fileName = self_.expectedFile.name;
+        const safeFileName = escapeHtml(fileName);
         // What arrived is a file like any other: drag it, Space to preview, the file menu.
         markFile(incomingCard, { name: fileName, type: blob.type, size: blob.size, blob, from: 'file-drop', fromLabel: 'File Drop · received' });
 
@@ -643,7 +650,7 @@ export default {
           try {
             await fs.writeFile('/Downloads/' + fileName, blob);
             rxSaveFsBtn.textContent = 'Saved to Offline Files!';
-            rxStatus.innerHTML = `<span style="color:var(--success); font-weight:600;">Saved "${fileName}" to Offline Files (/Downloads/${fileName})</span>`;
+            rxStatus.innerHTML = `<span style="color:var(--success); font-weight:600;">Saved "${safeFileName}" to Offline Files (/Downloads/${safeFileName})</span>`;
           } catch (err) {
             rxSaveFsBtn.textContent = 'Save Failed';
             console.error('Failed to save to fs:', err);
@@ -653,7 +660,7 @@ export default {
         // Auto trigger download
         rxDownloadBtn.click();
         const countInfo = self_.expectedFile.totalFiles > 1 ? ` [${self_.expectedFile.index}/${self_.expectedFile.totalFiles}]` : '';
-        rxStatus.innerHTML = `<span style="color:var(--success); font-weight:600;">Received "${fileName}"${countInfo}! Ready to download or save to Offline Files.</span>`;
+        rxStatus.innerHTML = `<span style="color:var(--success); font-weight:600;">Received "${safeFileName}"${countInfo}! Ready to download or save to Offline Files.</span>`;
       } catch (err) {
         console.error(err);
         rxStatus.textContent = 'Error assembling file.';
@@ -671,6 +678,10 @@ export default {
   destroy() {
     if (this._cleanupStorage) this._cleanupStorage();
     if (this._cleanupPoll) this._cleanupPoll();
+    if (this._downloadUrl) {
+      URL.revokeObjectURL(this._downloadUrl);
+      this._downloadUrl = null;
+    }
     if (this.bc) {
       try { this.bc.close(); } catch {}
       this.bc = null;

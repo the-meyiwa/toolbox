@@ -15,8 +15,12 @@ export function searchNotes(query) {
   catch { return []; }
 }
 export function writeNotes(notes, { notify = true } = {}) {
-  localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-  if (JSON.stringify(readNotes()) !== JSON.stringify(notes)) throw new Error('The note save could not be verified.');
+  const serialized = JSON.stringify(notes);
+  try {
+    if (localStorage.getItem(NOTES_KEY) === serialized) return true;
+  } catch { /* continue to write attempt */ }
+  localStorage.setItem(NOTES_KEY, serialized);
+  if (localStorage.getItem(NOTES_KEY) !== serialized) throw new Error('The note save could not be verified.');
   if (notify && typeof window !== 'undefined') window.dispatchEvent(new Event('toolbox:notes-changed'));
   return true;
 }

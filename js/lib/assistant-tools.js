@@ -18,7 +18,7 @@ import { LANGUAGES, makeWorker } from './code-runtimes.js';
 import { calculateMolarMass, balanceChemicalEquation, calculateStoichiometry } from './chemistry-engine.js';
 import { connectionInfo, measureLatency, measureDownload } from './netspeed.js';
 import { AssistantAudioManager } from './assistant-audio.js';
-import { toolDiscovery } from './assistant-tool-discovery.js';
+import { loadToolModule } from '../registry/loader.js';
 import { MAPS_TOOL_DECLARATIONS, executeMapsTool } from './assistant/maps-tools.js';
 import { reverse as reverseGeocode } from './maps/client.js';
 import {
@@ -55,7 +55,6 @@ let activeAssistantAudios = [];
 /**
  * Assistant Tool Declarations (Standard Function Calling Schema)
  */
-const registryDeclarations = toolDiscovery.generateNavigationDeclarations();
 
 // Per-tool "open X" declarations used to be spread in here too; they shadowed hand-written tools
 // with the same name (unit_converter, weather_forecast, regex_tester…) and are now covered by
@@ -1893,33 +1892,29 @@ export async function executeAssistantTool(name, args, { currentFile, taskState,
 
     try {
       // Lazy load the tool module to attempt headless processing
-      const toolModules = import.meta.glob('../tools/*.js');
-      const loader = toolModules[`../tools/${toolId}.js`];
-      if (loader) {
-        const module = await loader();
-        const instance = module.default;
-        
-        // If the tool has artifact capabilities and input was provided, try headless execution
-        if (args.inputData && instance.setArtifact && instance.getArtifact) {
-          const dummyContainer = document.createElement('div');
-          instance.render(dummyContainer);
-          instance.setArtifact({ text: args.inputData });
-          const outArt = instance.getArtifact();
-          
-          if (instance.destroy) instance.destroy();
-          
-          if (outArt && outArt.text && outArt.text !== args.inputData) {
-            return {
-              status: 'success',
-              type: outArt.kind === 'json' ? 'json' : 'transform',
-              renderer: outArt.kind === 'json' ? 'json' : 'transform',
-              operation: tool.name,
-              input: args.inputData,
-              resultText: outArt.text,
-              output: outArt.text,
-              message: `Processed with ${tool.name}.`
-            };
-          }
+      const module = await loadToolModule(toolId).catch(() => null);
+      const instance = module?.default;
+
+      // If the tool has artifact capabilities and input was provided, try headless execution
+      if (instance && args.inputData && instance.setArtifact && instance.getArtifact) {
+        const dummyContainer = document.createElement('div');
+        instance.render(dummyContainer);
+        instance.setArtifact({ text: args.inputData });
+        const outArt = instance.getArtifact();
+
+        if (instance.destroy) instance.destroy();
+
+        if (outArt && outArt.text && outArt.text !== args.inputData) {
+          return {
+            status: 'success',
+            type: outArt.kind === 'json' ? 'json' : 'transform',
+            renderer: outArt.kind === 'json' ? 'json' : 'transform',
+            operation: tool.name,
+            input: args.inputData,
+            resultText: outArt.text,
+            output: outArt.text,
+            message: `Processed with ${tool.name}.`
+          };
         }
       }
     } catch (e) {
@@ -1943,20 +1938,8 @@ export async function executeAssistantTool(name, args, { currentFile, taskState,
   if (dynamicMatchedTool && !name.startsWith('open_tool_') && name !== 'search_images' && name !== 'generate_flowchart' && name !== 'generate_csv' && name !== 'save_file' && name !== 'run_speed_test') {
     const toolId = dynamicMatchedTool.id;
     try {
-      let instance = null;
-      if (typeof import.meta.glob === 'function') {
-        const toolModules = import.meta.glob('../tools/*.js');
-        const loader = toolModules[`../tools/${toolId}.js`];
-        if (loader) {
-          const module = await loader();
-          instance = module.default;
-        }
-      } else {
-        try {
-          const module = await import(`../tools/${toolId}.js`);
-          instance = module.default;
-        } catch {}
-      }
+      const module = await loadToolModule(toolId).catch(() => null);
+      const instance = module?.default ?? null;
 
       if (instance && instance.setArtifact && instance.getArtifact) {
           const dummyContainer = document.createElement('div');

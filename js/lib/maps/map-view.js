@@ -9,12 +9,14 @@
    ============================================================ */
 
 import { bounds, isLngLat } from './geo.js';
+import { ensureStyle } from '../../registry/loader.js';
 
 let libPromise;
 export function loadMapLibre() {
   libPromise ||= Promise.all([
     import('maplibre-gl'),
     import('maplibre-gl/dist/maplibre-gl.css').catch(() => null),
+    ensureStyle('maps.css').catch(() => null),
   ]).then(([m]) => m.default || m).catch((err) => { libPromise = null; throw err; });
   return libPromise;
 }

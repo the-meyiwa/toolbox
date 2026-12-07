@@ -30,7 +30,8 @@ import { streamChatCompletion, getActiveAiMode, setActiveAiMode, AI_MODES, prewa
 import { warmGateway } from '../lib/model-gateway.js';
 import { QuotaManager } from '../lib/quota-manager.js';
 import { getCurrentUser } from '../lib/supabase.js';
-import { openAccountModal } from '../views/account-modal.js';
+import { ensureStyle } from '../registry/loader.js';
+const openAccountModal = (...args) => import('../views/account-modal.js').then(m => m.openAccountModal(...args));
 import { AssistantAudioManager } from '../lib/assistant-audio.js';
 import { ConversationIntegrationManager } from '../lib/assistant-integration.js';
 import { isPlainTextResult } from '../lib/assistant-result-renderer.js';
@@ -449,6 +450,7 @@ function readUnseen() {
 
 export default {
   render(container, state = {}) {
+    ensureStyle('assistant.css').catch(() => {});
     // The full-page view can adopt the popup's live DOM and controller. A
     // request may still be streaming, so remounting here would abandon it.
     if (!state.compact && !state.researchTaskId && active?.isInPopup?.() && active.moveTo(container)) return;

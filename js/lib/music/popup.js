@@ -13,6 +13,7 @@
    ============================================================ */
 
 import { pushBack } from '../back-stack.js';
+import { ensureToolStyles } from '../../registry/loader.js';
 
 const wide = () => typeof matchMedia === 'function' && matchMedia('(min-width: 769px)').matches;
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor, [data-native-selection]';
@@ -53,7 +54,7 @@ export async function openMusicPopup({ item = null } = {}) {
   document.body.appendChild(el);
   document.body.classList.add('has-music-pop');
   const body = el.querySelector('.mu-pop-body');
-  const mod = await import('../../tools/music.js');
+  const [mod] = await Promise.all([import('../../tools/music.js'), ensureToolStyles('music')]);
   const instance = Object.create(mod.default);
   pop = { el, instance, returnFocus, dropBack: null };
   pop.dropBack = pushBack(() => { if (pop) { pop.dropBack = null; closeMusicPopup(); } });

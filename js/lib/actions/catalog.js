@@ -1,4 +1,5 @@
 import { TOOLS, BY_ID, canUseTool, CATEGORY_LABELS } from '../../registry/index.js';
+import { loadToolModule } from '../../registry/loader.js';
 import { search } from '../search.js';
 import { actions } from './workspace.js';
 import { ActionError } from './runtime.js';
@@ -18,9 +19,7 @@ export function capabilityCatalog({ query = '', scope, limit = 8 } = {}) {
 export async function inspectTool(id) {
   const tool = BY_ID.get(id);
   if (!tool || tool.hidden || !canUseTool(tool)) throw new ActionError('forbidden', 'This tool is not available.');
-  const modules = typeof import.meta.glob === 'function' ? import.meta.glob('../../tools/*.js') : {};
-  const loader = modules[`../../tools/${id}.js`];
-  const instance = (loader ? await loader() : await import(`../../tools/${id}.js`)).default;
+  const instance = (await loadToolModule(id)).default;
   return { tool, instance, description: instance?.describe?.() || null };
 }
 // Enrich only explicit headless contracts. UI describe() methods can read a live
@@ -34,9 +33,7 @@ export async function discoverCapabilities(input = {}) {
       try {
         const tool = BY_ID.get(result.id);
         if (!canUseTool(tool)) continue;
-        const modules = typeof import.meta.glob === 'function' ? import.meta.glob('../../tools/*.js') : {};
-        const loader = modules[`../../tools/${tool.id}.js`];
-        const instance = (loader ? await loader() : await import(`../../tools/${tool.id}.js`)).default;
+        const instance = (await loadToolModule(tool.id)).default;
         if (!canUseTool(tool)) { result.execution = 'unavailable'; continue; }
         result.execution = instance?.runHeadless ? 'headless' : 'interface';
         if (SPECIALIST_ROUTES[tool.id]) result.specialistTools = SPECIALIST_ROUTES[tool.id];

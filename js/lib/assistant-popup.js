@@ -17,6 +17,7 @@ import { installSheetDismiss } from './sheet-dismiss.js';
 import { pushBack } from './back-stack.js';
 import { getCurrentUser } from './supabase.js';
 import { getSetting } from './settings.js';
+import { ensureStyle } from '../registry/loader.js';
 
 let panel = null;
 let body = null;
@@ -192,7 +193,11 @@ export async function openFullAssistant({ prompt = '', artifact = null, send = t
   panel.hidden = false;
   document.body.classList.add('has-assistant-popup');
   requestAnimationFrame(() => panel.classList.add('is-open'));
-  mod = mod || (await import('../tools/assistant.js')).default;
+  const [, loadedMod] = await Promise.all([
+    ensureStyle('assistant.css'),
+    mod ? Promise.resolve(mod) : import('../tools/assistant.js').then((m) => m.default),
+  ]);
+  mod = loadedMod;
   if (!mounted) {
     mounted = true;
     mod.render(body, { compact: true, prompt, send, artifact, context, resumeLast });

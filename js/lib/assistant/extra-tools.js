@@ -22,6 +22,7 @@ import { STUDY_TOOL_DECLARATIONS, STUDY_TOOL_NAMES, executeStudyTool } from '../
 import { GENERATORS as STRUCTURE_GENERATORS } from '../structure-model.js';
 import { LAB3D_TOOL_DECLARATIONS, create3dObject, search3dModels } from '../lab3d/assistant-tools.js';
 import { TOOLS as ALL_TOOLS, canUseTool, resolveId } from '../../registry/index.js';
+import { loadToolModule } from '../../registry/loader.js';
 import { TOOL_MERGES } from '../../registry/merges.js';
 import * as CE from '../construction/estimate.js';
 import { DOMAIN_TOOL_DECLARATIONS, executeDomainTool } from './domain-tools.js';
@@ -1002,9 +1003,7 @@ export async function runTool({ tool_id: id, input = '', options = {} }, ctx = {
   }
 
   try {
-    const modules = typeof import.meta.glob === 'function' ? import.meta.glob('../../tools/*.js') : {};
-    const loader = modules[`../../tools/${tool.id}.js`];
-    const instance = loader ? (await loader()).default : (await import(`../../tools/${tool.id}.js`).catch(() => null))?.default;
+    const instance = (await loadToolModule(tool.id).catch(() => null))?.default;
 
     /* Tools built on the shared shells run directly: same code, no UI. */
     if (effectiveOptions?.help || effectiveOptions?.describe) {

@@ -572,6 +572,7 @@ export class PlaygroundIDE {
         { action: 'save-workspace', label: 'Save', kbd: `${MOD}+S` },
         { action: 'save-to-files', label: 'Save a Copy to Toolbox Files' },
         { action: 'package-zip', label: 'Download as ZIP' },
+        { action: 'package-module', label: 'Package as Toolbox Module' },
         '-',
         { action: 'rename-workspace', label: 'Rename Workspace…' },
         { action: 'close-workspace', label: 'Close Workspace' },
@@ -837,6 +838,7 @@ export class PlaygroundIDE {
       case 'save-workspace': return this.saveNow();
       case 'save-to-files': return this.saveToToolboxFiles();
       case 'package-zip': return this.downloadPath('');
+      case 'package-module': return this.packageAsModule();
       case 'rename-workspace': return this.renameWorkspace();
       case 'close-workspace': return this.o.onExit?.();
       case 'undo': return this.editor.exec('undo');
@@ -2391,6 +2393,43 @@ export class PlaygroundIDE {
       this.toast(`Saved ${n} files to Files → ${dir} (${storage})`);
     } catch (err) {
       this.toast(`Couldn't save to Files: ${err.message}`);
+    }
+  }
+
+  async packageAsModule() {
+    try {
+      const files = this.vfs.listFiles().filter(f => !/(^|\/)(node_modules|\.git|dist)\//.test(f));
+      if (!files.length) throw new Error('Workspace has no files to package.');
+      const htmlPath = files.find(f => /(^|\/)index\.html?$/i.test(f)) || files.find(f => /\.html?$/i.test(f));
+      const cssPaths = files.filter(f => /\.css$/i.test(f));
+      const jsPaths = files.filter(f => /\.(m?js)$/i.test(f));
+
+      let html = '';
+      if (htmlPath) {
+        const raw = this.vfs.readFile(htmlPath);
+        const bodyMatch = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(raw);
+        html = (bodyMatch ? bodyMatch[1] : raw)
+          .replace(/<script\b[^>]*src=["'][^"']+["'][^>]*>\s*<\/script>/gi, '')
+          .replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, '')
+          .trim();
+      }
+      const css = cssPaths.map(p => this.vfs.readFile(p)).join('\n\n').trim();
+      const js = jsPaths.map(p => this.vfs.readFile(p)).join('\n\n').trim();
+      if (!html && !js) throw new Error('Add an HTML or JavaScript file before packaging as a Module.');
+
+      const { saveModule } = await import('../modules/store.js');
+      const saved = await saveModule({
+        name: (this.meta?.name || 'Playground Module').trim().slice(0, 64),
+        description: 'Interactive Module packaged from Code Playground',
+        kind: 'sandbox',
+        category: 'developer',
+        permissions: ['storage', 'clipboard'],
+        source: { html, css, js },
+      }, { note: 'Packaged from Code Playground' });
+      this.toast(`Packaged “${saved.name}” as a Module`);
+      window.location.hash = `#modules?edit=${encodeURIComponent(saved.id)}`;
+    } catch (err) {
+      this.toast(`Couldn't package Module: ${err.message}`);
     }
   }
 

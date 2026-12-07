@@ -437,5 +437,20 @@ export function showToast(message, type = 'info', duration = 3500) {
   return { dismiss };
 }
 
+const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+export function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+}
+
+export function loadGoogleFont(href, id) {
+  if (typeof document === 'undefined' || !href) return;
+  if (id && document.getElementById(id)) return;
+  if (!id && document.querySelector(`link[rel="stylesheet"][href="${CSS?.escape ? CSS.escape(href) : href}"]`)) return;
+  const link = document.createElement('link');
+  if (id) link.id = id;
+  link.rel = 'stylesheet';
+  link.href = href;
+  document.head.appendChild(link);
+}
 
 

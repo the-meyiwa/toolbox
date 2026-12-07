@@ -29,7 +29,10 @@ export default defineConfig(({ command, mode }) => {
       {
         name: 'toolbox-version',
         apply: 'build',
-        generateBundle() {
+        generateBundle(_, bundle) {
+          for (const key of Object.keys(bundle)) {
+            if (/ort-wasm.*\.wasm$/i.test(key)) delete bundle[key];
+          }
           this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build, release: latestUpdate() }) });
         }
       },

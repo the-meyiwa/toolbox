@@ -13,11 +13,11 @@
    ============================================================ */
 
 import { BY_ID, TOOLS, CATEGORY_LABELS } from '../registry/index.js';
+import { loadToolModule, hasToolModule, ensureToolStyles } from '../registry/loader.js';
 import { search } from './search.js';
 import { recent } from './recent.js';
 import { giveToTool, targetsFor, openIn } from './interop.js';
 
-const modules = import.meta.glob('../tools/*.js');
 const KEY = 'toolbox.beside.v1';
 const MIN_W = 320;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -171,8 +171,7 @@ export async function openBeside(id = null, item = null) {
   if (!id) { setTitle(null); if (!toolId) togglePicker(true); return; }
   if (id === getMain().id) { if (item) openIn(id, item); return; }
   const tool = BY_ID.get(id);
-  const loader = modules[`../tools/${id}.js`];
-  if (!tool || !loader) return;
+  if (!tool || !hasToolModule(id)) return;
   const my = ++loadSeq;
   teardown();
   toolId = id;
@@ -183,7 +182,8 @@ export async function openBeside(id = null, item = null) {
   host.setAttribute('aria-busy', 'true');
   body.replaceChildren(host);
   try {
-    const mod = (await loader()).default;
+    const [module] = await Promise.all([loadToolModule(id), ensureToolStyles(id)]);
+    const mod = module.default;
     if (my !== loadSeq) return;
     instance = mod;
     await mod.render(host, { tool, artifact: null, analytics: null });

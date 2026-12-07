@@ -71,6 +71,7 @@ export function backdropOf(pane) {
   const r = pane.getBoundingClientRect();
   if (!r.width || !r.height) return null;
   const tint = parse(getComputedStyle(pane).backgroundColor) || { r: 128, g: 128, b: 128, a: 0 };
+  if (tint.a >= 0.96) return lum(tint) > 0.18 ? 'light' : 'dark';
   const xs = [0.15, 0.5, 0.85], ys = [0.25, 0.5, 0.75];
   let total = 0, n = 0;
   for (const fx of xs) for (const fy of ys) {
@@ -94,6 +95,7 @@ function check(pane) {
 }
 
 let frame = 0;
+let debouncedTimer = 0;
 const panes = new Set();
 const recheck = () => {
   if (frame) return;
@@ -101,6 +103,11 @@ const recheck = () => {
     frame = 0;
     for (const p of panes) { if (p.isConnected) check(p); else panes.delete(p); }
   });
+};
+const scheduleRecheck = (delayMs = 120) => {
+  if (!panes.size) return;
+  clearTimeout(debouncedTimer);
+  debouncedTimer = setTimeout(recheck, delayMs);
 };
 
 function adopt(root) {
@@ -117,15 +124,20 @@ export function installGlassContrast() {
   adopt(document.body);
   new MutationObserver((records) => {
     let opened = false;
+    let added = false;
     for (const r of records) {
-      if (r.type === 'childList') r.addedNodes.forEach(adopt);
-      else if (panes.has(r.target)) opened = true;
+      if (r.type === 'childList') {
+        if (r.addedNodes.length) {
+          added = true;
+          r.addedNodes.forEach(adopt);
+        }
+      } else if (panes.has(r.target)) {
+        opened = true;
+      }
     }
-    if (panes.size && (opened || records.some((r) => r.type === 'childList'))) recheck();
+    if (panes.size && (opened || added)) scheduleRecheck(40);
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden'] });
-  window.addEventListener('scroll', recheck, { capture: true, passive: true });
-  window.addEventListener('resize', recheck, { passive: true });
+  window.addEventListener('scroll', () => scheduleRecheck(120), { capture: true, passive: true });
+  window.addEventListener('resize', () => scheduleRecheck(120), { passive: true });
   window.addEventListener('toolbox:themechange', recheck);
-  // What is behind can change on its own (a video, a slideshow): a slow look while panes are up.
-  setInterval(() => { if (panes.size && !document.hidden) recheck(); }, 1200);
 }

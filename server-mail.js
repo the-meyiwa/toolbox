@@ -356,6 +356,17 @@ async function withStore(fn) {
 
 export function storageMode() { return supabaseRest() ? 'supabase' : 'file'; }
 
+const MAIL_CACHE_MAX = 500;
+function boundedSet(map, key, value, max = MAIL_CACHE_MAX) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > max) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
 const withId = (a) => ({ ...a, id: `${a.provider}:${a.email}` });
 
 export async function listAccounts(userId, { fresh = false } = {}) {
@@ -371,7 +382,7 @@ export async function listAccounts(userId, { fresh = false } = {}) {
     }
   }
   accounts = accounts.map(withId);
-  accountCache.set(userId, { at: Date.now(), accounts });
+  boundedSet(accountCache, userId, { at: Date.now(), accounts });
   return accounts;
 }
 
@@ -403,8 +414,7 @@ async function authenticate(request) {
   const user = await res.json();
   if (!user?.id) throw new MailError('A signed-in Toolbox account is required.', 401, 'signin');
   if (isTestAccountEmail(user.email)) throw new MailError(TEST_ACCOUNT_MESSAGE, 403, 'signin');
-  if (authCache.size > 500) authCache.clear();
-  authCache.set(cacheKey, { user, exp: Date.now() + 60_000 });
+  boundedSet(authCache, cacheKey, { user, exp: Date.now() + 60_000 });
   return user;
 }
 

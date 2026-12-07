@@ -23,5 +23,16 @@ function inline(file, seen) {
 }
 
 export function readStylesheet(entry = 'css/style.css') {
-  return inline(path.resolve(projectRoot, entry), new Set());
+  const seen = new Set();
+  let combined = inline(path.resolve(projectRoot, entry), seen);
+  if (entry === 'css/style.css') {
+    const cssDir = path.resolve(projectRoot, 'css');
+    const extras = fs.readdirSync(cssDir)
+      .filter((name) => name.endsWith('.css'))
+      .sort();
+    for (const name of extras) {
+      combined += `\n${inline(path.join(cssDir, name), seen)}`;
+    }
+  }
+  return combined;
 }

@@ -81,23 +81,35 @@ export function tokenise(text, { keepStopwords = false } = {}) {
 
 /* ---------------- fuzzy ---------------- */
 
+let _levPrev = new Uint16Array(64);
+let _levCurr = new Uint16Array(64);
+
 function levenshtein(a, b) {
   if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const row = [i];
-    for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min(
-        prev[j] + 1,
-        row[j - 1] + 1,
-        prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-    prev = row;
+  if (a.length < b.length) { const tmp = a; a = b; b = tmp; }
+  const blen = b.length;
+  if (!blen) return a.length;
+  const alen = a.length;
+  if (_levPrev.length <= blen) {
+    const cap = blen + 32;
+    _levPrev = new Uint16Array(cap);
+    _levCurr = new Uint16Array(cap);
   }
-  return prev[b.length];
+  for (let j = 0; j <= blen; j++) _levPrev[j] = j;
+  for (let i = 1; i <= alen; i++) {
+    const ai = a.charCodeAt(i - 1);
+    _levCurr[0] = i;
+    for (let j = 1; j <= blen; j++) {
+      const sub = _levPrev[j - 1] + (ai === b.charCodeAt(j - 1) ? 0 : 1);
+      const del = _levPrev[j] + 1;
+      const ins = _levCurr[j - 1] + 1;
+      _levCurr[j] = sub < del ? (sub < ins ? sub : ins) : (del < ins ? del : ins);
+    }
+    const swap = _levPrev;
+    _levPrev = _levCurr;
+    _levCurr = swap;
+  }
+  return _levPrev[blen];
 }
 
 /** Similarity 0–1, only for words long enough for a typo to be plausible. */
@@ -275,14 +287,17 @@ export function scoreTool(tool, q, categoryLabel = '') {
      instead meant "comparse text" ranked on "text" alone and never tried
      to recover the misspelt word. */
   const haystackWords = indexed.words;
-  for (const qt of q.tokens) {
-    if (haystackWords.has(qt)) continue;              // matched literally
-    let best = 0;
-    for (const word of haystackWords) {
-      const s = querySimilarity(q, qt, word);
-      if (s > 0.72) best = Math.max(best, s);
+  if (score < TIER.namePrefix) {
+    for (const qt of q.tokens) {
+      if (haystackWords.has(qt)) continue;              // matched literally
+      let best = 0;
+      for (const word of haystackWords) {
+        if (word.startsWith(qt)) continue;
+        const s = querySimilarity(q, qt, word);
+        if (s > 0.72) best = Math.max(best, s);
+      }
+      if (best > 0) add(Math.round(TIER.fuzzyMax * best), 'fuzzy');
     }
-    if (best > 0) add(Math.round(TIER.fuzzyMax * best), 'fuzzy');
   }
 
   /* Popularity nudges ties, never overturns a better match. */

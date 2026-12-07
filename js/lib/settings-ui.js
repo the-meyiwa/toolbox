@@ -26,7 +26,8 @@ import { getSettings, updateSettings, exportSettings, importSettings } from './s
 import { PROFILE_PICTURES, getProfilePictureSrc, getUserAvatarHtml, warmProfilePictures } from './profile-pictures.js';
 import { listAssignedAvatars, selectAvatar } from './curated-avatars.js';
 import { personaChoices as PERSONA_CHOICES } from './assistant/personas.js';
-import { openAccountModal } from '../views/account-modal.js';
+import { ensureStyle } from '../registry/loader.js';
+const openAccountModal = (...args) => import('../views/account-modal.js').then((m) => m.openAccountModal(...args));
 import { NotificationEngine, prepareNotificationSound, chime } from './notifications.js';
 import { NOTIFICATION_SOUNDS, setCustomSound, customSoundName } from './notification-sounds.js';
 import { renderUpgradePage } from './upgrade-plans.js';
@@ -38,7 +39,17 @@ import { installSheetDismiss } from './sheet-dismiss.js';
 import { TOOLS } from '../registry/tools.js';
 import { isWebApp } from './web-app.js';
 import { pushBack } from './back-stack.js';
-import { VOICE_OPTIONS, normalizeVoiceId, speechEngine } from './speech.js';
+
+const DEFAULT_VOICE_OPTIONS = [
+  { id: 'gb-female', label: 'British · Female' },
+  { id: 'gb-male', label: 'British · Male' },
+  { id: 'us-female', label: 'American · Female' },
+  { id: 'us-male', label: 'American · Male' },
+];
+const FALLBACK_VOICE_IDS = new Set(DEFAULT_VOICE_OPTIONS.map((v) => v.id));
+function fallbackVoiceId(v) {
+  return FALLBACK_VOICE_IDS.has(v) ? v : 'gb-female';
+}
 
 let modalEl = null;
 let isOpen = false;
@@ -497,6 +508,7 @@ function renderAvatarGallery(refresh = false) {
   if (!modalEl) return;
   const gallery = modalEl.querySelector('#settings-avatar-gallery');
   if (!gallery) return;
+  warmProfilePictures();
   const user = getCurrentUser();
   const settings = getSettings();
   if (assignedGallery.owner !== user?.id) assignedGallery = { owner: user?.id, items: [], loading: false };
@@ -744,7 +756,7 @@ function renderAiSettings(refreshQuota = true) {
   const openTo = getSettings().assistantOpenTo === 'last' ? 'last' : 'new';
   const persona = getSettings().assistantPersona;
   const personas = PERSONA_CHOICES();
-  const currentVoice = normalizeVoiceId(getSettings().assistantVoice);
+  const currentVoice = fallbackVoiceId(getSettings().assistantVoice);
   const autoSpeak = getSettings().assistantAutoSpeak === true;
   container.innerHTML = section('Personality', 'Choose how the Assistant approaches your requests.', `<div class="stg-card stg-persona-card">
     <div class="stg-persona-grid" role="radiogroup" aria-label="Assistant personality">
@@ -755,7 +767,7 @@ function renderAiSettings(refreshQuota = true) {
     ${row({ title: 'Spoken voice', hint: 'British is the default, with American as an alternative.', forId: 'ai-voice-select', tag: 'div', control: `
       <span class="stg-voice-controls" style="display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap">
         <select id="ai-voice-select" class="stg-select" aria-label="Spoken voice">
-          ${VOICE_OPTIONS.map(v => `<option value="${escapeHtml(v.id)}" ${v.id === currentVoice ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+          ${DEFAULT_VOICE_OPTIONS.map(v => `<option value="${escapeHtml(v.id)}" ${v.id === currentVoice ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
         </select>
         <button type="button" class="btn btn-secondary btn-sm" id="ai-voice-preview">Preview</button>
       </span>` })}
@@ -793,11 +805,12 @@ function renderAiSettings(refreshQuota = true) {
     const next=choices[e.key==='Home'?0:e.key==='End'?choices.length-1:(index+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1)+choices.length)%choices.length];next.click();next.focus();
   });
   container.querySelector('#ai-voice-select')?.addEventListener('change', (e) => {
-    updateSettings({ assistantVoice: normalizeVoiceId(e.target.value) });
+    updateSettings({ assistantVoice: fallbackVoiceId(e.target.value) });
     flashSaved();
   });
-  container.querySelector('#ai-voice-preview')?.addEventListener('click', (e) => {
+  container.querySelector('#ai-voice-preview')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
+    const { VOICE_OPTIONS, normalizeVoiceId, speechEngine } = await import('./speech.js');
     const voiceId = normalizeVoiceId(container.querySelector('#ai-voice-select')?.value);
     const opt = VOICE_OPTIONS.find(v => v.id === voiceId) || VOICE_OPTIONS[0];
     if (speechEngine.isSpeaking('settings-preview')) {
@@ -1095,7 +1108,11 @@ function renderUpdatesSettings() {
 
 /* ---------------- open / close ---------------- */
 
+let installed = false;
+
 export function openSettings(targetSection = null) {
+  ensureStyle('settings.css', 'upgrade-plans.css').catch(() => {});
+  installSettingsUI();
   createModal();
   modalEl.querySelectorAll('.stg-link').forEach(link=>link.classList.toggle('hidden',!pageAvailable(link.dataset.page)));
   renderMe();
@@ -1160,7 +1177,8 @@ export function closeSettings() {
 }
 
 export function installSettingsUI() {
-  warmProfilePictures();
+  if (installed) return;
+  installed = true;
   // Only a different person (sign in, sign out) rebuilds the window; a refreshed token must not
   // throw away the page, or what is half typed on it.
   let shownFor = getCurrentUser()?.id || null;

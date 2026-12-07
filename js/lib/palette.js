@@ -16,12 +16,11 @@ import { search } from './search.js';
 import { track } from './analytics.js';
 import { rankForUser, suggestedTools } from './personalization.js';
 import * as store from './artifacts.js';
-import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './devices/quick-search.js';
+const DEVICE_QUERY_RE = /\d|\b(?:iphone|ipad|macbook|galaxy|pixel|ryzen|rtx|gtx|snapdragon|vs\.?|versus|airpods|watch|laptop|monitor|tv|phone|tablet|gpu|cpu)\b/i;
 import { kindLabel } from '../registry/kinds.js';
 import { getCurrentUser } from './supabase.js';
 import { openAssistant } from './assistant-popup.js';
 import { detect, looksLikeData } from './smart-detect.js';
-import { searchSettingsRows } from './settings-ui.js';
 const searchWorkspaceRows = query => import('./workspace-search.js').then(module => module.searchWorkspaceRows(query));
 import { morph } from './morph.js';
 import { viewportBounds } from './viewport.js';
@@ -31,6 +30,7 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
 
 const COMMANDS = [
   { id: 'cmd-tools', label: 'Browse all tools', hint: 'Every tool, by category', go: () => { window.location.hash = '#tools'; } },
+  { id: 'cmd-modules', label: 'Modules', hint: 'Build, install and manage your custom Modules', go: () => { window.location.hash = '#modules'; } },
   { id: 'cmd-saved', label: 'Saved work', hint: 'What you have kept in this browser', go: () => { window.location.hash = '#saved'; } },
   { id: 'cmd-settings', label: 'Settings', hint: 'Preferences, appearance and every tool setting', go: () => import('./settings-ui.js').then(m => m.openSettings()) },
   { id: 'cmd-home', label: 'Home', hint: 'Start again', go: () => { window.location.hash = '#home'; } },
@@ -214,11 +214,10 @@ function collect(query) {
     .map(c => ({ key: c.id, group: 'Go to', title: c.label, hint: c.hint, icon: '', go: c.go }));
 
   const dataRows = q ? detectedRows(pasted ?? q) : [];
-  const settings = searchSettingsRows(q);
-  // Tools come first; exact setting and saved-item titles follow, then looser matches.
+  // Tools come first; saved items, commands, and async settings/devices merge smoothly.
   const words = q.toLowerCase().split(/\s+/);
   const direct = row => q && words.every(w => row.title.toLowerCase().includes(w));
-  const extra = [...settings, ...savedRows, ...cmdRows];
+  const extra = [...savedRows, ...cmdRows];
   return [...dataRows, ...toolRows, ...extra.filter(direct), ...extra.filter(row => !direct(row))];
 }
 
@@ -228,18 +227,28 @@ export function searchRows(query) { return collect(query); }
 /** Device/comparison row for a query that resolves to something in the device
     database (a specific product, or "A vs B"). Resolved async and spliced
     into `rows` once ready, without blocking the rest of the results. */
-function deviceRow(hit) {
+function deviceRow(hit, mod) {
   return {
-    key: `device:${quickResultTitle(hit)}`,
+    key: `device:${mod.quickResultTitle(hit)}`,
     group: hit.kind === 'compare' ? 'Compare' : 'Specs',
-    title: quickResultTitle(hit),
-    hint: quickResultHint(hit),
+    title: mod.quickResultTitle(hit),
+    hint: mod.quickResultHint(hit),
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="7" height="12" rx="1.5"/><rect x="13" y="8" width="7" height="12" rx="1.5"/><path d="M7.5 16v2M16.5 20v2"/></svg>',
-    go: () => openQuickResult(hit),
+    go: () => mod.openQuickResult(hit),
   };
 }
 
 let searchGen = 0;
+
+function mergeRowsPreservingSelection(incoming, { prepend = false } = {}) {
+  const seen = new Set(rows.map((r) => r.key));
+  const unique = incoming.filter((r) => r && !seen.has(r.key));
+  if (!unique.length) return;
+  const selected = rows[cursor]?.key;
+  rows = prepend ? [...unique, ...rows] : [...rows, ...unique];
+  cursor = userNavigated ? Math.max(0, rows.findIndex((row) => row.key === selected)) : 0;
+  paint();
+}
 
 function render() {
   const gen = ++searchGen;
@@ -255,10 +264,11 @@ function render() {
       if (gen !== searchGen) return;
       searchWorkspaceRows(q).then(hits => {
         if (gen !== searchGen || !open || !hits.length) return;
-        const selected = rows[cursor]?.key;
-        rows = [...rows, ...hits];
-        cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
-        paint();
+        mergeRowsPreservingSelection(hits);
+      }).catch(() => {});
+      if (q.length >= 2) import('./settings-ui.js').then(m => m.searchSettingsRows(q)).then(hits => {
+        if (gen !== searchGen || !open || !hits.length) return;
+        mergeRowsPreservingSelection(hits);
       }).catch(() => {});
       if (q.length >= 2) import('./music/search.js').then(m => m.searchMusicLibraryRows(q)).then(hits => {
         if (gen !== searchGen || !open || !hits.length) return;
@@ -269,13 +279,12 @@ function render() {
         cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
         paint();
       }).catch(() => {});
-      if (q.length >= 3) quickDeviceLookup(q).then(hit => {
-        if (gen !== searchGen || !open || !hit) return;
-        const selected = rows[cursor]?.key;
-        rows = [deviceRow(hit), ...rows];
-        cursor = userNavigated ? Math.max(0, rows.findIndex(row => row.key === selected)) : 0;
-        paint();
-      }).catch(() => {});
+      if (q.length >= 3 && DEVICE_QUERY_RE.test(q)) import('./devices/quick-search.js').then(mod =>
+        mod.quickDeviceLookup(q).then(hit => {
+          if (gen !== searchGen || !open || !hit) return;
+          mergeRowsPreservingSelection([deviceRow(hit, mod)], { prepend: true });
+        })
+      ).catch(() => {});
     }, 150);
   }
 }

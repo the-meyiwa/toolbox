@@ -13,23 +13,26 @@
    ============================================================ */
 
 import { registerResultRenderer } from '../assistant-result-renderer.js';
+import { ensureStyle } from '../../registry/loader.js';
 import './music-project-card.js';
-import { pieceSvg } from '../chess/pieces.js';
 import { sanitizeSvg } from './extra-tools.js';
-import { renderContainerDesign } from './container-design-card.js';
-import { renderStructureModel } from './structure-card.js';
-import { renderLab3dObject } from './lab3d-card.js';
-import { controlsFor } from '../automobile/vehicle-controls.js';
-import { mountControlPanel } from '../automobile/control-panel.js';
-import { safetyFor, INJURIES, DISCLAIMER } from '../automobile/injury-data.js';
-import { safetyHtml, injuryHtml, richText, installInjuryLinks } from '../automobile/injury-render.js';
 import { icon as uiIcon } from '../icons.js';
 import { fileAttrs } from '../file-surface.js';
 import { renderChatTool } from './chat-tools.js';
 
 registerResultRenderer('chat-tool', renderChatTool);
 
-installInjuryLinks();
+let injuryLinksReady = false;
+const loadInjuryData = () => import('../automobile/injury-data.js');
+const loadInjuryRender = () => import('../automobile/injury-render.js').then((m) => {
+  if (!injuryLinksReady) {
+    injuryLinksReady = true;
+    m.installInjuryLinks();
+  }
+  return m;
+});
+
+const CUBE_SVG = '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -51,6 +54,7 @@ const I = {
 const svg = (paths, size = 16, sw = 1.8) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 function card(type, { icon, title, sub = '', actions = '' }) {
+  ensureStyle('assistant.css').catch(() => {});
   const el = document.createElement('section');
   el.className = `astc astc-${type}`;
   el.innerHTML = `
@@ -180,20 +184,6 @@ export function renderChess(data, container) {
     board.forEach((row, r) => row.forEach((p, f) => { if (p && p.type === 'k' && p.color === c) kingInCheck = { r, f }; }));
   }
   const lastSq = last ? [sqIndex(last.from), sqIndex(last.to)] : [];
-  const squares = [];
-  for (let r = 0; r < 8; r++) {
-    for (let f = 0; f < 8; f++) {
-      const light = (r + f) % 2 === 0;
-      const p = board[r][f];
-      const cls = ['astc-sq', light ? 'l' : 'd'];
-      if (lastSq.some(s => s.r === r && s.f === f)) cls.push('last');
-      if (kingInCheck && kingInCheck.r === r && kingInCheck.f === f) cls.push('check');
-      const coordR = f === 0 ? `<i class="astc-co r">${8 - r}</i>` : '';
-      const coordF = r === 7 ? `<i class="astc-co f">${'abcdefgh'[f]}</i>` : '';
-      squares.push(`<div class="${cls.join(' ')}">${coordR}${coordF}${p ? `<span class="astc-pc">${pieceSvg(p.color, p.type)}</span>` : ''}</div>`);
-    }
-  }
-
   const status = data.gameOver
     ? esc(data.summary || 'Game over')
     : `${turn} to move${data.check ? ' · check' : ''}`;
@@ -211,38 +201,60 @@ export function renderChess(data, container) {
     sub: opening || esc(status),
     actions: btn('Open in Chess', I.external, 'data-act="open-chess"'),
   });
-  el.querySelector('.astc-body').innerHTML = `
-    <div class="astc-chess-grid">
-      <div class="astc-board-wrap">
-        ${hasEval ? `<div class="astc-evalbar" aria-label="Evaluation ${evalLabel(data.evaluation, data.mate)}"><i style="height:${(wc * 100).toFixed(1)}%"></i></div>` : ''}
-        <div class="astc-board" role="img" aria-label="Chess board, ${esc(status)}">
-          <div class="astc-squares">${squares.join('')}</div>
-          ${boardSvgOverlay(arrows)}
-        </div>
-      </div>
-      <div class="astc-chess-info">
-        ${hasEval ? `
-          <div class="astc-evalrow">
-            <div class="astc-eval u-num">${evalLabel(data.evaluation, data.mate)}</div>
-            <div class="astc-evalmeta"><span>${esc(status)}</span>${data.depth ? `<span>Depth ${esc(data.depth)}</span>` : ''}</div>
-          </div>` : `<div class="astc-evalrow"><div class="astc-evalmeta"><span>${esc(data.summary || status)}</span></div></div>`}
-        ${data.bestMove ? `
-          <div class="astc-kv"><span>Best move</span><strong class="astc-move">${esc(data.bestMove)}</strong></div>
-          ${pv.length > 1 ? `<div class="astc-line">${pv.map((m, i) => `<span class="${i === 0 ? 'is-first' : ''}">${esc(m)}</span>`).join('')}</div>` : ''}` : ''}
-        ${opening ? `<div class="astc-kv"><span>Opening</span><strong>${opening}</strong></div>` : ''}
-        ${data.engine ? `<div class="astc-kv"><span>Engine</span><strong>${esc(data.engine)}</strong></div>` : ''}
-        ${data.engineWarning ? `<p class="astc-muted">${esc(data.engineWarning)}</p>` : ''}
-        ${data.assumptions?.length ? `<details class="astc-moves"><summary>Position assumptions</summary><div>${data.assumptions.map(note => `<p>${esc(note)}</p>`).join('')}</div></details>` : ''}
-        ${j ? `
-          <div class="astc-judge" data-tone="${v.tone}">
-            <div class="astc-judge-head"><strong>${esc(j.move)}${v.mark ? `<sup>${v.mark}</sup>` : ''}</strong><span class="astc-badge">${esc(v.label)}</span></div>
-            <p>${j.bestMove && j.verdict !== 'best move' ? `Best was <strong>${esc(j.bestMove)}</strong>. ` : ''}${j.winChanceLost ? `Win chance lost: ${esc(j.winChanceLost)}%.` : ''}</p>
-            ${j.refutation?.length ? `<div class="astc-line">${j.refutation.map(m => `<span>${esc(m)}</span>`).join('')}</div>` : ''}
-          </div>` : ''}
-        ${moveList ? `<details class="astc-moves"><summary>Moves <span class="u-num">(${moves.length})</span></summary><div>${moveList}</div></details>` : ''}
-        <div class="astc-fen"><code title="${esc(data.fen)}">${esc(data.fen)}</code>${btn('Copy FEN', I.copy, 'data-act="copy-fen"')}</div>
-      </div>
-    </div>`;
+  const body = el.querySelector('.astc-body');
+  body.innerHTML = `<p class="astc-muted">${esc(status)}</p>`;
+
+  Promise.all([import('../chess/pieces.js'), ensureStyle('chess.css')])
+    .then(([{ pieceSvg }]) => {
+      const squares = [];
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const light = (r + f) % 2 === 0;
+          const p = board[r][f];
+          const cls = ['astc-sq', light ? 'l' : 'd'];
+          if (lastSq.some(s => s.r === r && s.f === f)) cls.push('last');
+          if (kingInCheck && kingInCheck.r === r && kingInCheck.f === f) cls.push('check');
+          const coordR = f === 0 ? `<i class="astc-co r">${8 - r}</i>` : '';
+          const coordF = r === 7 ? `<i class="astc-co f">${'abcdefgh'[f]}</i>` : '';
+          squares.push(`<div class="${cls.join(' ')}">${coordR}${coordF}${p ? `<span class="astc-pc">${pieceSvg(p.color, p.type)}</span>` : ''}</div>`);
+        }
+      }
+      body.innerHTML = `
+        <div class="astc-chess-grid">
+          <div class="astc-board-wrap">
+            ${hasEval ? `<div class="astc-evalbar" aria-label="Evaluation ${evalLabel(data.evaluation, data.mate)}"><i style="height:${(wc * 100).toFixed(1)}%"></i></div>` : ''}
+            <div class="astc-board" role="img" aria-label="Chess board, ${esc(status)}">
+              <div class="astc-squares">${squares.join('')}</div>
+              ${boardSvgOverlay(arrows)}
+            </div>
+          </div>
+          <div class="astc-chess-info">
+            ${hasEval ? `
+              <div class="astc-evalrow">
+                <div class="astc-eval u-num">${evalLabel(data.evaluation, data.mate)}</div>
+                <div class="astc-evalmeta"><span>${esc(status)}</span>${data.depth ? `<span>Depth ${esc(data.depth)}</span>` : ''}</div>
+              </div>` : `<div class="astc-evalrow"><div class="astc-evalmeta"><span>${esc(data.summary || status)}</span></div></div>`}
+            ${data.bestMove ? `
+              <div class="astc-kv"><span>Best move</span><strong class="astc-move">${esc(data.bestMove)}</strong></div>
+              ${pv.length > 1 ? `<div class="astc-line">${pv.map((m, i) => `<span class="${i === 0 ? 'is-first' : ''}">${esc(m)}</span>`).join('')}</div>` : ''}` : ''}
+            ${opening ? `<div class="astc-kv"><span>Opening</span><strong>${opening}</strong></div>` : ''}
+            ${data.engine ? `<div class="astc-kv"><span>Engine</span><strong>${esc(data.engine)}</strong></div>` : ''}
+            ${data.engineWarning ? `<p class="astc-muted">${esc(data.engineWarning)}</p>` : ''}
+            ${data.assumptions?.length ? `<details class="astc-moves"><summary>Position assumptions</summary><div>${data.assumptions.map(note => `<p>${esc(note)}</p>`).join('')}</div></details>` : ''}
+            ${j ? `
+              <div class="astc-judge" data-tone="${v.tone}">
+                <div class="astc-judge-head"><strong>${esc(j.move)}${v.mark ? `<sup>${v.mark}</sup>` : ''}</strong><span class="astc-badge">${esc(v.label)}</span></div>
+                <p>${j.bestMove && j.verdict !== 'best move' ? `Best was <strong>${esc(j.bestMove)}</strong>. ` : ''}${j.winChanceLost ? `Win chance lost: ${esc(j.winChanceLost)}%.` : ''}</p>
+                ${j.refutation?.length ? `<div class="astc-line">${j.refutation.map(m => `<span>${esc(m)}</span>`).join('')}</div>` : ''}
+              </div>` : ''}
+            ${moveList ? `<details class="astc-moves"><summary>Moves <span class="u-num">(${moves.length})</span></summary><div>${moveList}</div></details>` : ''}
+            <div class="astc-fen"><code title="${esc(data.fen)}">${esc(data.fen)}</code>${btn('Copy FEN', I.copy, 'data-act="copy-fen"')}</div>
+          </div>
+        </div>`;
+    })
+    .catch(() => {
+      body.innerHTML = `<p class="astc-muted">Chess board could not be displayed.</p>`;
+    });
 
   el.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-act]');
@@ -422,19 +434,26 @@ function renderVehicle(data, container) {
    ============================================================ */
 
 export function renderCarInjury(data, container) {
-  const injuries = (data.injuries || []).map(id => INJURIES[id] && { id, ...INJURIES[id] }).filter(Boolean);
   const el = card('car-injury', {
     icon: I.car,
     title: data.part ? `${data.part.label}: injuries and prevention` : 'Car-related injuries',
     sub: esc(data.query || ''),
   });
-  el.querySelector('.astc-body').innerHTML = `<section class="inj">
-    ${data.part ? `<p class="inj-hazard">${richText(data.part.hazard)}</p>` : ''}
-    ${injuries.map((inj, i) => injuryHtml(inj, { open: i === 0 })).join('')}
-    ${data.part?.prevention?.length ? `<h5 class="inj-h2">Prevention</h5><ul class="inj-prevent">${data.part.prevention.map(p => `<li>${richText(p)}</li>`).join('')}</ul>` : ''}
-    <p class="inj-disclaimer">${esc(DISCLAIMER)}</p>
-  </section>`;
+  const body = el.querySelector('.astc-body');
+  body.innerHTML = '<p class="astc-muted">Loading safety details…</p>';
   container.appendChild(el);
+
+  Promise.all([loadInjuryData(), loadInjuryRender(), ensureStyle('vehicle-injuries.css')])
+    .then(([{ INJURIES, DISCLAIMER }, { injuryHtml, richText }]) => {
+      const injuries = (data.injuries || []).map(id => INJURIES[id] && { id, ...INJURIES[id] }).filter(Boolean);
+      body.innerHTML = `<section class="inj">
+        ${data.part ? `<p class="inj-hazard">${richText(data.part.hazard)}</p>` : ''}
+        ${injuries.map((inj, i) => injuryHtml(inj, { open: i === 0 })).join('')}
+        ${data.part?.prevention?.length ? `<h5 class="inj-h2">Prevention</h5><ul class="inj-prevent">${data.part.prevention.map(p => `<li>${richText(p)}</li>`).join('')}</ul>` : ''}
+        <p class="inj-disclaimer">${esc(DISCLAIMER)}</p>
+      </section>`;
+    })
+    .catch(() => { body.innerHTML = '<p class="astc-muted">Could not load safety details.</p>'; });
   return el;
 }
 
@@ -461,14 +480,22 @@ export function renderVehiclePart(data, container) {
     ...specs.map(([k, v]) => [humanKey(k), typeof v === 'object' ? JSON.stringify(v) : v]),
     ['Maintenance', c.maintenance], ['Common failures', c.failures],
   ].filter(([, v]) => v);
-  el.querySelector('.astc-body').innerHTML = `
+  const body = el.querySelector('.astc-body');
+  const baseHtml = `
     ${data.mismatch || (data.mismatch === undefined && data.askedAbout && !/corolla/i.test(data.askedAbout)) ? `<p class="astc-muted astc-vc-caveat">From the ${esc(data.vehicle || '2014–2016 Corolla')}. Your ${esc(data.askedAbout)} may differ.</p>` : ''}
     <div class="astc-sheet"><section><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>
     ${data.specRows?.length ? `<section><h5>Spec sheet</h5><dl>${data.specRows.map(([, k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>` : ''}</div>
     ${c.accuracyNote ? `<p class="astc-muted astc-vp-note">${esc(c.accuracyNote)}</p>` : ''}
     ${c.sources?.length ? `<p class="astc-muted astc-vp-note">Sources: ${c.sources.map(s => s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.label || s.url)}</a>` : esc(s.label)).join(' · ')}</p>` : ''}
-    ${data.alternatives?.length ? `<div class="astc-vc-alts"><span>Nearby</span>${data.alternatives.map(a => `<button type="button" data-vp-part="${esc(a.id)}">${esc(a.label)}</button>`).join('')}</div>` : ''}
-    ${safetyHtml(safetyFor(c.id, { kind: data.kind === 'aircraft' ? 'aircraft' : 'car' }))}`;
+    ${data.alternatives?.length ? `<div class="astc-vc-alts"><span>Nearby</span>${data.alternatives.map(a => `<button type="button" data-vp-part="${esc(a.id)}">${esc(a.label)}</button>`).join('')}</div>` : ''}`;
+  body.innerHTML = baseHtml;
+
+  Promise.all([loadInjuryData(), loadInjuryRender(), ensureStyle('vehicle-injuries.css', 'automobile-viewer.css')])
+    .then(([{ safetyFor }, { safetyHtml }]) => {
+      body.innerHTML = baseHtml + safetyHtml(safetyFor(c.id, { kind: data.kind === 'aircraft' ? 'aircraft' : 'car' }));
+    })
+    .catch(() => {});
+
   el.addEventListener('click', (e) => {
     const alt = e.target.closest('[data-vp-part]');
     if (alt) { openGuideOn({ component: alt.dataset.vpPart }, data.vehicleId); return; }
@@ -483,8 +510,6 @@ export function renderVehiclePart(data, container) {
    ============================================================ */
 
 export function renderVehicleControls(data, container) {
-  const CAR_CLUSTER = controlsFor(data.vehicleId || 'toyota-corolla-2014-2016').byId;
-  let clusterId = CAR_CLUSTER[data.cluster] ? data.cluster : null;
   const el = card('vehicle-controls', {
     icon: I.car,
     title: 'One of these?',
@@ -492,33 +517,49 @@ export function renderVehicleControls(data, container) {
     actions: btn('Open in Vehicle Guide', I.external, 'data-act="guide"'),
   });
   const body = el.querySelector('.astc-body');
-  let panel = null, selected = data.control || null;
-  const paint = () => {
-    const cl = CAR_CLUSTER[clusterId];
-    if (!cl) { body.innerHTML = `<p class="astc-muted">${esc(data.message || 'Nothing to show.')}</p>`; return; }
-    const others = (data.alternatives || []).filter(a => CAR_CLUSTER[a.id] && a.id !== clusterId);
-    const back = clusterId !== data.cluster && CAR_CLUSTER[data.cluster] ? [{ id: data.cluster, name: CAR_CLUSTER[data.cluster].name }] : [];
-    body.innerHTML = `
-      <p class="astc-vc-where"><strong>${esc(cl.name)}</strong> · ${esc(cl.where)}</p>
-      ${data.mismatch || (data.mismatch === undefined && data.askedAbout && !/corolla/i.test(data.askedAbout)) ? `<p class="astc-muted astc-vc-caveat">Drawn from the ${esc(data.vehicle || '2014–2016 Corolla')}. The symbols are standard, but your ${esc(data.askedAbout)} may lay them out differently.</p>` : ''}
-      <div class="astc-vc-panel"></div>
-      ${[...back, ...others].length ? `<div class="astc-vc-alts"><span>Not it? Try</span>${[...back, ...others].map(a => `<button type="button" data-vc-cluster="${esc(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}`;
-    panel?.destroy();
-    panel = mountControlPanel(body.querySelector('.astc-vc-panel'), cl, {
-      selected: clusterId === data.cluster ? selected : null,
-      hinted: clusterId === data.cluster && data.control ? [data.control] : [],
-      onSelect: (ctl) => { if (clusterId === data.cluster) selected = ctl?.id || null; },
-    });
-  };
-  paint();
-  el.addEventListener('click', (e) => {
-    const alt = e.target.closest('[data-vc-cluster]');
-    if (alt) { clusterId = alt.dataset.vcCluster; paint(); return; }
-    if (e.target.closest('[data-act="guide"]')) {
-      openGuideOn({ cluster: clusterId, control: clusterId === data.cluster ? selected : null }, data.vehicleId);
-    }
-  });
+  body.innerHTML = '<p class="astc-muted">Loading control diagram…</p>';
   container.appendChild(el);
+
+  let clusterId = null;
+  let panel = null;
+  let selected = data.control || null;
+
+  Promise.all([
+    import('../automobile/vehicle-controls.js'),
+    import('../automobile/control-panel.js'),
+    ensureStyle('vehicle-controls.css'),
+  ]).then(([{ controlsFor }, { mountControlPanel }]) => {
+    const CAR_CLUSTER = controlsFor(data.vehicleId || 'toyota-corolla-2014-2016').byId;
+    clusterId = CAR_CLUSTER[data.cluster] ? data.cluster : null;
+    const paint = () => {
+      const cl = CAR_CLUSTER[clusterId];
+      if (!cl) { body.innerHTML = `<p class="astc-muted">${esc(data.message || 'Nothing to show.')}</p>`; return; }
+      const others = (data.alternatives || []).filter(a => CAR_CLUSTER[a.id] && a.id !== clusterId);
+      const back = clusterId !== data.cluster && CAR_CLUSTER[data.cluster] ? [{ id: data.cluster, name: CAR_CLUSTER[data.cluster].name }] : [];
+      body.innerHTML = `
+        <p class="astc-vc-where"><strong>${esc(cl.name)}</strong> · ${esc(cl.where)}</p>
+        ${data.mismatch || (data.mismatch === undefined && data.askedAbout && !/corolla/i.test(data.askedAbout)) ? `<p class="astc-muted astc-vc-caveat">Drawn from the ${esc(data.vehicle || '2014–2016 Corolla')}. The symbols are standard, but your ${esc(data.askedAbout)} may lay them out differently.</p>` : ''}
+        <div class="astc-vc-panel"></div>
+        ${[...back, ...others].length ? `<div class="astc-vc-alts"><span>Not it? Try</span>${[...back, ...others].map(a => `<button type="button" data-vc-cluster="${esc(a.id)}">${esc(a.name)}</button>`).join('')}</div>` : ''}`;
+      panel?.destroy();
+      panel = mountControlPanel(body.querySelector('.astc-vc-panel'), cl, {
+        selected: clusterId === data.cluster ? selected : null,
+        hinted: clusterId === data.cluster && data.control ? [data.control] : [],
+        onSelect: (ctl) => { if (clusterId === data.cluster) selected = ctl?.id || null; },
+      });
+    };
+    paint();
+    el.addEventListener('click', (e) => {
+      const alt = e.target.closest('[data-vc-cluster]');
+      if (alt) { clusterId = alt.dataset.vcCluster; paint(); return; }
+      if (e.target.closest('[data-act="guide"]')) {
+        openGuideOn({ cluster: clusterId, control: clusterId === data.cluster ? selected : null }, data.vehicleId);
+      }
+    });
+  }).catch(() => {
+    body.innerHTML = `<p class="astc-muted">${esc(data.message || 'Control diagram could not be loaded.')}</p>`;
+  });
+
   return el;
 }
 
@@ -1093,9 +1134,37 @@ registerResultRenderer('vehicle-part', renderVehiclePart);
 registerResultRenderer('car-injury', renderCarInjury);
 registerResultRenderer('construction-estimate', renderConstructionEstimate);
 registerResultRenderer('svg-illustration', renderIllustration);
-registerResultRenderer('container-design', renderContainerDesign, { match: d => Boolean(d?.design?.modules && d?.design?.levels) });
-registerResultRenderer('structure-model', renderStructureModel, { match: d => Boolean(d?.spec?.objects) });
-registerResultRenderer('lab3d-object', renderLab3dObject, { match: d => d?.type === 'lab3d-object' && Array.isArray(d?.spec?.items) });
+function lazy3dCard(type, title, loader, styles = []) {
+  return (data, container) => {
+    ensureStyle('assistant.css', ...styles).catch(() => {});
+    const host = card(type, {
+      icon: CUBE_SVG,
+      title: data?.design?.title || data?.spec?.title || data?.title || title,
+      sub: 'Loading interactive 3D view…',
+    });
+    const body = host.querySelector('.astc-body');
+    if (body) body.innerHTML = '<p class="astc-muted">Preparing scene…</p>';
+    container.appendChild(host);
+    Promise.all([loader(), ensureStyle(...styles)])
+      .then(([renderFn]) => {
+        const scratch = document.createElement('div');
+        const rendered = renderFn(data, scratch);
+        if (!rendered) return;
+        for (const extraBtn of [...host.querySelectorAll(':scope > [data-open-hash]')]) {
+          rendered.appendChild(extraBtn);
+        }
+        host.replaceWith(rendered);
+      })
+      .catch(() => {
+        if (body) body.innerHTML = '<p class="astc-muted">3D preview could not be loaded.</p>';
+      });
+    return host;
+  };
+}
+
+registerResultRenderer('container-design', lazy3dCard('container-design', 'Container Design', () => import('./container-design-card.js').then(m => m.renderContainerDesign), ['container-builder.css']), { match: d => Boolean(d?.design?.modules && d?.design?.levels) });
+registerResultRenderer('structure-model', lazy3dCard('structure-model', '3D Structure', () => import('./structure-card.js').then(m => m.renderStructureModel)), { match: d => Boolean(d?.spec?.objects) });
+registerResultRenderer('lab3d-object', lazy3dCard('lab3d-object', '3D Lab Scene', () => import('./lab3d-card.js').then(m => m.renderLab3dObject), ['lab3d.css']), { match: d => d?.type === 'lab3d-object' && Array.isArray(d?.spec?.items) });
 registerResultRenderer('note', renderNote, { match: d => Boolean(d?.noteId && typeof d?.title === 'string' && d?.status !== 'error') });
 registerResultRenderer('invoice-card', renderInvoiceCard);
 registerResultRenderer('invoice-list', renderInvoiceList);

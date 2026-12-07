@@ -10,7 +10,6 @@
    ============================================================ */
 
 import { detectEnvironment, installTarget, isWebApp, canPromptInstall, promptInstall, onInstallStateChange } from './web-app.js';
-import { GUIDES, guideFlows, mountGuide } from './install-guide.js';
 import { pushBack } from './back-stack.js';
 
 const SNOOZE_KEY = 'toolbox_install_banner_until';
@@ -34,8 +33,9 @@ let open = null;
  * Opens the install panel. `family` ('phone' | 'computer') and `flow` pick what it opens on;
  * by default it opens on this device's own steps.
  */
-export function openInstallGuide({ family, flow } = {}) {
+export async function openInstallGuide({ family, flow } = {}) {
   if (open) return open.focus();
+  const { GUIDES, guideFlows, mountGuide } = await import('./install-guide.js');
   const env = detectEnvironment();
   const target = installTarget(env);
   let currentFamily = family || target.family;

@@ -7,6 +7,7 @@
 import crypto from 'crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { handleSupporterRequest } from './server-supporters.js';
 import { handleBillingRequest } from './server-billing.js';
 import { handleDeviceRequest } from './server-device-specs.js';
@@ -40,17 +41,36 @@ import {
   importWorkspaceArchive
 } from './server-execution-engine.js';
 
-// Idempotency store with TTL (5 minutes)
-const IDEMPOTENCY_TTL_MS = 5 * 60 * 1000;
-const idempotencyStore = new Map();
+function appendVary(existing, token) {
+  const parts = String(existing || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!parts.some((p) => p.toLowerCase() === token.toLowerCase())) parts.push(token);
+  return parts.join(', ');
+}
 
-function cleanIdempotencyStore() {
-  const now = Date.now();
-  for (const [key, record] of idempotencyStore.entries()) {
-    if (now - record.timestamp > IDEMPOTENCY_TTL_MS) {
-      idempotencyStore.delete(key);
-    }
+export function sendJson(request, response, status, payload, extraHeaders = {}) {
+  const json = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  const raw = Buffer.from(json, 'utf8');
+  const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+  const acceptEnc = String(request?.headers?.['accept-encoding'] || '');
+  const canGzip = status !== 204 && raw.length >= 2048 && /\bgzip\b/i.test(acceptEnc);
+  const prevVary = response.getHeader?.('Vary');
+  if (raw.length >= 2048) {
+    response.setHeader?.('Vary', appendVary(prevVary, 'Accept-Encoding'));
   }
+  if (canGzip) {
+    const gz = zlib.gzipSync(raw, { level: zlib.constants.Z_BEST_SPEED });
+    headers['Content-Encoding'] = 'gzip';
+    headers['Content-Length'] = String(gz.length);
+    response.writeHead(status, headers);
+    response.end(gz);
+    return;
+  }
+  headers['Content-Length'] = String(raw.length);
+  response.writeHead(status, headers);
+  response.end(raw);
 }
 
 // Anonymous File Drop P2P WebRTC Signaling Relay
@@ -108,10 +128,9 @@ function filedropLimited(kind, address) {
   const now = Date.now();
   const key = address || 'unknown';
   let bucket = filedropBuckets.get(key);
-  if (!bucket) {
-    bucket = { poll: [], signal: [], miss: [], lastSeen: now };
-    filedropBuckets.set(key, bucket);
-  }
+  if (bucket) filedropBuckets.delete(key);
+  else bucket = { poll: [], signal: [], miss: [], lastSeen: now };
+  filedropBuckets.set(key, bucket);
   bucket.lastSeen = now;
   const limit = FILEDROP_LIMITS[`${kind}PerMinute`];
   bucket[kind] = bucket[kind].filter(at => now - at < 60_000);
@@ -120,6 +139,11 @@ function filedropLimited(kind, address) {
   if (filedropBuckets.size > 5000) {
     for (const [key2, b] of filedropBuckets) {
       if (now - b.lastSeen > 60_000) filedropBuckets.delete(key2);
+    }
+    while (filedropBuckets.size > 5000) {
+      const oldestKey = filedropBuckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      filedropBuckets.delete(oldestKey);
     }
   }
   return false;
@@ -155,9 +179,17 @@ async function proxyAllowed(request, response) {
     return false;
   }
   hits.push(now);
+  anonByAddress.delete(address);
   anonByAddress.set(address, hits);
   anonTotal.push(now);
-  if (anonByAddress.size > 5000) for (const [key, list] of anonByAddress) if (!list.some(at => now - at < ANON_PROXY.windowMs)) anonByAddress.delete(key);
+  if (anonByAddress.size > 5000) {
+    for (const [key, list] of anonByAddress) if (!list.some(at => now - at < ANON_PROXY.windowMs)) anonByAddress.delete(key);
+    while (anonByAddress.size > 5000) {
+      const oldestKey = anonByAddress.keys().next().value;
+      if (oldestKey === undefined) break;
+      anonByAddress.delete(oldestKey);
+    }
+  }
   return true;
 }
 
@@ -263,16 +295,14 @@ export async function handleApiRequest(request, response) {
         const wsId = url.searchParams.get('workspaceId') || url.searchParams.get('id') || 'default';
         if (request.method === 'GET') {
           const archive = await exportWorkspaceArchive(wsId);
-          response.writeHead(200, { 'Content-Type': 'application/json' });
-          response.end(JSON.stringify({ success: true, archive }));
+          sendJson(request, response, 200, { success: true, archive });
           return true;
         }
         if (request.method === 'POST') {
           const data = await readJsonBody();
           const files = Array.isArray(data.files) ? data.files : [];
           const result = await importWorkspaceArchive(wsId, files);
-          response.writeHead(200, { 'Content-Type': 'application/json' });
-          response.end(JSON.stringify({ success: true, ...result }));
+          sendJson(request, response, 200, { success: true, ...result });
           return true;
         }
       }
@@ -283,8 +313,7 @@ export async function handleApiRequest(request, response) {
         const wsId = data.workspaceId || data.id || 'default';
         const files = Array.isArray(data.files) ? data.files : [];
         const result = await syncWorkspace(wsId, files);
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: true, ...result }));
+        sendJson(request, response, 200, { success: true, ...result });
         return true;
       }
 
@@ -292,8 +321,7 @@ export async function handleApiRequest(request, response) {
       if (url.pathname === '/api/ide/workspace/files' && request.method === 'GET') {
         const wsId = url.searchParams.get('workspaceId') || url.searchParams.get('id') || 'default';
         const files = await listWorkspaceFiles(wsId);
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: true, files }));
+        sendJson(request, response, 200, { success: true, files });
         return true;
       }
 
@@ -735,11 +763,9 @@ export async function handleApiRequest(request, response) {
     if (!(await proxyAllowed(request, response))) return true;
     try {
       const data = await linkPreview(url.searchParams.get('url'));
-      response.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=3600' });
-      response.end(JSON.stringify({ success: true, ...data }));
+      sendJson(request, response, 200, { success: true, ...data }, { 'Cache-Control': 'private, max-age=3600' });
     } catch (err) {
-      response.writeHead(err.status || 200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ success: false, error: err.message || 'No preview.' }));
+      sendJson(request, response, err.status || 200, { success: false, error: err.message || 'No preview.' });
     }
     return true;
   }
@@ -1136,23 +1162,21 @@ export async function handleApiRequest(request, response) {
 
         clearTimeout(searchTimer);
 
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: true,
           query: q,
           results: searchResults,
           count: searchResults.length
-        }));
+        });
         return true;
       } catch (err) {
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: false,
           query: q,
           results: [],
           count: 0,
           error: err.message
-        }));
+        });
         return true;
       }
     }
@@ -1161,8 +1185,7 @@ export async function handleApiRequest(request, response) {
     if (url.pathname === '/api/assistant/browser/fetch') {
       const targetUrl = (url.searchParams.get('url') || '').trim();
       if (!targetUrl) {
-        response.writeHead(400, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: false, error: 'Query parameter "url" is required.' }));
+        sendJson(request, response, 400, { success: false, error: 'Query parameter "url" is required.' });
         return true;
       }
 
@@ -1170,14 +1193,12 @@ export async function handleApiRequest(request, response) {
       try {
         parsedU = new URL(targetUrl.startsWith('http') ? targetUrl : `https://${targetUrl}`);
       } catch {
-        response.writeHead(400, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: false, error: 'Invalid URL format.' }));
+        sendJson(request, response, 400, { success: false, error: 'Invalid URL format.' });
         return true;
       }
 
       if (isBlockedHost(parsedU.hostname)) {
-        response.writeHead(403, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({ success: false, error: 'Access to private or local host addresses is prohibited.' }));
+        sendJson(request, response, 403, { success: false, error: 'Access to private or local host addresses is prohibited.' });
         return true;
       }
 
@@ -1199,8 +1220,7 @@ export async function handleApiRequest(request, response) {
         const bodyText = await fetchRes.text();
         const parsed = parseWebPage(bodyText, fetchRes.url || parsedU.href);
 
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: true,
           url: parsedU.href,
           finalUrl: fetchRes.url || parsedU.href,
@@ -1215,16 +1235,15 @@ export async function handleApiRequest(request, response) {
           links: parsed.links || [],
           images: parsed.images || [],
           html: bodyText.slice(0, 150000)
-        }));
+        });
         return true;
       } catch (err) {
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: false,
           url: parsedU.href,
           error: err.name === 'AbortError' ? 'Page request timed out after 20 seconds.' : err.message,
           message: `Could not retrieve ${parsedU.hostname}: ${err.message}`
-        }));
+        });
         return true;
       }
     }
@@ -1300,23 +1319,21 @@ export async function handleApiRequest(request, response) {
           }
         }
 
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: true,
           url: parsedU.href,
           finalUrl: fetchRes.url || parsedU.href,
           status: fetchRes.status,
           ...pageData
-        }));
+        });
         return true;
       } catch (err) {
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: false,
           url: parsedU.href,
           error: err.message,
           message: `Scraping error for ${parsedU.hostname}: ${err.message}`
-        }));
+        });
         return true;
       }
     }
@@ -1394,24 +1411,22 @@ export async function handleApiRequest(request, response) {
         const limit = parseInt(url.searchParams.get('limit') || '50', 10);
         const finalImages = Number.isFinite(limit) && limit > 0 ? pageData.images.slice(0, limit) : pageData.images;
 
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: true,
           url: parsedU.href,
           title: pageData.title,
           images: finalImages,
           count: finalImages.length
-        }));
+        });
         return true;
       } catch (err) {
-        response.writeHead(200, { 'Content-Type': 'application/json' });
-        response.end(JSON.stringify({
+        sendJson(request, response, 200, {
           success: false,
           url: parsedU.href,
           images: [],
           count: 0,
           error: err.message
-        }));
+        });
         return true;
       }
     }

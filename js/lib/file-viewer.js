@@ -30,44 +30,13 @@ export { IMAGE_TOOLS, PDF_TOOLS, AUDIO_TOOLS, VIDEO_TOOLS, actionLabel, isWorksp
 import { createMenubar } from './app-menubar.js';
 import { pushBack } from './back-stack.js';
 import { flowchartMenuItems, queueFileProcessing } from './file-processing.js';
+import { loadToolModule, ensureStyle, ensureToolStyles } from '../registry/loader.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const extOf = (name = '') => { const i = name.lastIndexOf('.'); return i > 0 ? name.slice(i + 1).toLowerCase() : ''; };
 const mimeOf = (name = '') => ({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif', pdf: 'application/pdf' })[extOf(name)] || 'application/octet-stream';
 const formatSize = (b = 0) => (b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(b < 10240 ? 1 : 0)} KB` : `${(b / 1048576).toFixed(1)} MB`);
-const EDITORS = {
-  scribe: () => import('../tools/scribe.js'),
-  ledger: () => import('../tools/ledger.js'),
-  podium: () => import('../tools/podium.js'),
-};
-const IMAGE_TOOL_MODULES = {
-  'image-compressor': () => import('../tools/image-compressor.js'),
-  'image-converter': () => import('../tools/image-converter.js'),
-  'image-resizer': () => import('../tools/image-resizer.js'),
-  'image-cropper': () => import('../tools/image-cropper.js'),
-  'image-metadata': () => import('../tools/image-metadata.js'),
-  'watermark-remover': () => import('../tools/watermark-remover.js'),
-  'image-to-pdf': () => import('../tools/image-to-pdf.js'),
-};
-
-const PDF_TOOL_MODULES = {
-  'pdf-editor': () => import('../tools/pdf-editor.js'),
-  'pdf-merge': () => import('../tools/pdf-merge.js'),
-  'pdf-split': () => import('../tools/pdf-split.js'),
-  'pdf-page-tools': () => import('../tools/pdf-page-tools.js'),
-  'pdf-crop': () => import('../tools/pdf-crop.js'),
-  'pdf-repair': () => import('../tools/pdf-repair.js'),
-  'pdf-protect': () => import('../tools/pdf-protect.js'),
-  'pdf-to-image': () => import('../tools/pdf-to-image.js'),
-  'pdf-tables': () => import('../tools/pdf-tables.js'),
-  'pdf-ocr': () => import('../tools/pdf-ocr.js'),
-  'pdf-compare': () => import('../tools/pdf-compare.js'),
-  'pdf-nup': () => import('../tools/pdf-nup.js'),
-  'pdf-colour': () => import('../tools/pdf-colour.js'),
-  'pdf-workflow': () => import('../tools/pdf-workflow.js'),
-};
-const TOOL_MODULES = { ...IMAGE_TOOL_MODULES, ...PDF_TOOL_MODULES };
-const loadTool = (id) => (TOOL_MODULES[id] ? TOOL_MODULES[id]() : import(`../tools/${id}.js`));
+const loadTool = (id) => loadToolModule(id);
 
 /* ---- Doing more with a file: actions, not "Open in…" ----
    Every other tool that takes this file is offered as what it does. Most run right
@@ -137,7 +106,10 @@ export async function openFileViewer(ref, { list = null, index = -1, onClose = n
   const files = Array.isArray(list) && list.length ? list : [ref];
   let at = index >= 0 && index < files.length ? index : Math.max(0, files.indexOf(ref));
   const returnFocus = document.activeElement;
-  const surface = await import('./file-surface.js');
+  const [surface] = await Promise.all([
+    import('./file-surface.js'),
+    ensureStyle('viewer.css', 'pdf.css', 'docs.css'),
+  ]);
   if (revision !== openRevision) return null;
 
   const root = document.createElement('div');
@@ -699,7 +671,7 @@ pill.hidden = !(view.kind === 'office' || (['pdf', 'audio', 'video'].includes(vi
 
     async office(blob, token) {
       const id = editorIdFor(view.ref.name);
-      const mod = await EDITORS[id]();
+      const [mod] = await Promise.all([loadToolModule(id), ensureToolStyles(id)]);
       if (token !== loadToken) return;
       // An instance of its own, so a Scribe open elsewhere keeps its document.
       const instance = Object.create(mod.default);
@@ -1276,7 +1248,7 @@ if (isMediaKind(view.kind) && toolsFor_(view.kind).some((t) => t.id === mediaToo
     setText('[data-fv-panel-note]', batchRefs ? `${batchRefs.length} ${view.kind === 'pdf' ? 'PDFs' : 'images'}` : view.ref.name);
     root.querySelectorAll('[data-fv-tool]').forEach((b) => b.classList.toggle('is-active', b.dataset.fvTool === id));
     panelBody.innerHTML = '<div class="fv-loading"><span class="fv-spinner" aria-hidden="true"></span></div>';
-    const mod = await loadTool(id);
+    const [mod] = await Promise.all([loadTool(id), ensureToolStyles(id)]);
     const instance = Object.create(mod.default);
     tool = { id, instance };
     panelBody.innerHTML = '';

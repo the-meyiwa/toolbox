@@ -1553,6 +1553,21 @@ export const TOOLS = [
     accepts: ['audio'], produces: ['audio'], related: ['composition-studio','audio-editor','video-editor'], weight: 76, offline: true,
     icon: svg('<path d="M3 12h2M7 7v10M11 3v18M15 6v12M19 9v6M22 12h-1"/>'),
   },
+  {
+    id: 'modules',
+    name: 'Modules',
+    description: 'Build, install, remix and manage custom Modules inside Toolbox',
+    category: 'developer',
+    secondary: ['everyday'],
+    keywords: ['module', 'modules', 'extension', 'plugin', 'custom tool', 'tool builder', 'studio', 'create tool', 'build tool', 'install', 'tbmod', 'remix', 'manifest', 'sandbox', 'app builder'],
+    synonyms: ['module studio', 'custom tools', 'extensions', 'tool maker'],
+    intents: ['build a custom tool', 'create a module', 'manage installed modules', 'import a tbmod file', 'make my own tool'],
+    related: ['code-playground', 'automations', 'assistant'],
+    accepts: ['module', 'html', 'json'],
+    produces: ['module'],
+    weight: 92,
+    icon: svg('<path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/>'),
+  },
   /* ---------- Private tools (owner, and people given access in Toolbox Admin) ---------- */
   {
     id: 'toolbox-admin',

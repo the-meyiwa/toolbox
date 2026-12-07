@@ -9,7 +9,8 @@
 import { LONG_CONTENT_TOOL_IDS, BARE_TOOL_IDS, WIDE_TOOL_IDS, FILL_TOOL_IDS, toolScrollOwner } from './registry/layout.js';
 import './lib/tempo.js';   // one animation speed for the whole app (first, before anything animates)
 import {isUploadOnlyEntry} from './lib/tool-layout.js';
-import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool, listedTool } from './registry/index.js';
+import { TOOLS, PUBLIC_TOOLS, CATEGORY_LABELS, OFFLINE_TOOLS, categorised, popular, resolveRoute, BY_ID, canUseTool, listedTool, onRegistryChange } from './registry/index.js';
+import { hydrateInstalledModulesSync } from './lib/modules/boot.js';
 import { interfaceAvailable } from './registry/mobile.js';
 import { icon } from './lib/icons.js';
 import { installPlaceholderLearning, rankForUser } from './lib/personalization.js';
@@ -25,8 +26,13 @@ import { mountArtifactStrip, incomingBanner } from './lib/artifact-ui.js';
 import { installPalette, openPalette, openSearch, searchRows, detectAiIntent } from './lib/palette.js';
 import { openAssistant, openAssistantTab } from './lib/assistant-popup.js';
 import { getSetting, onSettingsChange } from './lib/settings.js';
-import { quickDeviceLookup, openQuickResult, quickResultHint, quickResultTitle } from './lib/devices/quick-search.js';
-const loadSavedView = () => import('./views/saved.js');
+const DEVICE_QUERY_RE = /\d|\b(?:iphone|ipad|macbook|galaxy|pixel|ryzen|rtx|gtx|snapdragon|vs\.?|versus|airpods|watch|laptop|monitor|tv|phone|tablet|gpu|cpu)\b/i;
+let deviceSearchModPromise = null;
+const loadDeviceQuickSearch = () => (deviceSearchModPromise ||= import('./lib/devices/quick-search.js'));
+const loadSavedView = () => Promise.all([
+  import('./views/saved.js'),
+  ensureStyle('files.css', 'viewer.css'),
+]).then(([m]) => m);
 const offerModuleUpdate = error => import('./lib/app-update.js').then(module => module.offerModuleUpdate(error)).catch(() => false);
 const reloadCurrentApp = async event => {
   if (event?.currentTarget) { event.currentTarget.disabled = true; event.currentTarget.textContent = 'Reloading…'; }
@@ -43,20 +49,17 @@ import { installViewportSize } from './lib/viewport.js';
 import { animateToolGrid, installChipIndicator, installToolCardLight } from './tools-motion.js';
 import { copyText, showToast } from './utils.js';
 import { initTheme } from './lib/theme.js';
-import { installSettingsUI, openSettings } from './lib/settings-ui.js';
+const openSettings = (...args) => import('./lib/settings-ui.js').then(m => m.openSettings(...args));
 import { hasToolSettings } from './lib/tool-settings.js';
 import { installHeaderMenu } from './lib/header-menu.js';
 import { getCurrentUser, parseAuthRedirect, validateSession } from './lib/supabase.js';
 import { isTestAccountEmail, isIssuedAccessToken, TEST_ACCOUNT_MESSAGE } from './lib/account-policy.js';
-import { openAccountModal } from './views/account-modal.js';
+const openAccountModal = (...args) => import('./views/account-modal.js').then(m => m.openAccountModal(...args));
 import { initWorkspace } from './lib/workspace.js';
-import { initScrollNarrative } from './about-scroll.js';
+import { loadToolModule, ensureStyle, ensureToolStyles, preloadTool } from './registry/loader.js';
 import { initSupporterProfile } from './lib/supporter.js';
 import './lib/dialog.js';
-import '../css/automobile-viewer.css';
-import '../css/code-playground.css';
 import { initHomeScrollNarrative } from './home-scroll.js';
-import { listJoinedSpaces } from './lib/space-engine.js';
 import { deliverToFileInput, giveToTool } from './lib/interop.js';
 import { installGlobalMenus, installLongPress } from './lib/global-menus.js';
 import { installTextActions } from './lib/text-actions.js';
@@ -71,17 +74,30 @@ import { installMotion } from './lib/motion.js';
 import { initMessageNotifications } from './lib/message-notifications.js';
 import { installSessionKeeper } from './lib/session-keeper.js';
 import { startReminderClock } from './lib/reminders.js';
-import { startAutomationClock } from './lib/automations.js';
 import { keepToolWork } from './lib/tool-state.js';
 import { isToolboxBirthday } from './lib/calendar-dates.js';
 
+let birthdayTimer = 0;
 function refreshBirthdayBanner() {
   const banner = document.getElementById('home-birthday-banner');
   if (banner) banner.hidden = !isToolboxBirthday();
 }
+function scheduleNextBirthdayTick() {
+  clearTimeout(birthdayTimer);
+  const now = new Date();
+  const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+  const delay = Math.max(1000, Math.min(nextMidnight.getTime() - now.getTime(), 24 * 60 * 60_000 + 5000));
+  birthdayTimer = setTimeout(() => {
+    refreshBirthdayBanner();
+    scheduleNextBirthdayTick();
+  }, delay);
+  birthdayTimer.unref?.();
+}
 refreshBirthdayBanner();
-setInterval(refreshBirthdayBanner, 60000);
-document.addEventListener('visibilitychange', refreshBirthdayBanner);
+scheduleNextBirthdayTick();
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshBirthdayBanner();
+});
 
 installSessionKeeper();
 // Private tools: known before anything renders, so the right tools are on screen at once.
@@ -139,17 +155,6 @@ const donateView = $('donate-view');
 
 const VIEWS = { home: homeView, tools: toolsView, about: supportView, support: supportView, saved: savedView, files: savedView, donate: supportView, tool: viewport };
 
-const toolModules = import.meta.glob('./tools/*.js');
-const moduleJobs=new Map();
-const loadToolModule=id=>{
-  const key=`./tools/${id}.js`,loader=toolModules[key];
-  if(!loader)return Promise.reject(new Error(`No module for "${id}"`));
-  if(!moduleJobs.has(id)){
-    const job=loader().catch(error=>{if(moduleJobs.get(id)===job)moduleJobs.delete(id);throw error;});
-    job.catch(()=>{});moduleJobs.set(id,job);
-  }
-  return moduleJobs.get(id);
-};
 let openingSource=null;
 document.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.isPrimary===false)return;
@@ -157,7 +162,7 @@ document.addEventListener('pointerdown',event=>{
   if (/^(files|saved)(\/|$)/.test(id || '')) { loadSavedView().catch(()=>{}); return; }
   if(!tool||tool.external||!interfaceAvailable(id)||tool.account&&!getCurrentUser()||!canUseTool(tool))return;
   openingSource={source,id,at:performance.now()};
-  loadToolModule(id).catch(()=>{});
+  preloadTool(id).catch(()=>{});
 },{passive:true});
 // Warm the large 3D modules only when someone approaches Container Builder.
 // The blank initial canvas then needs no unit mesh on its first frame.
@@ -185,6 +190,7 @@ function toolCard(tool, { compact = false, index = 0 } = {}) {
       </div>
       ${tool.external ? '<svg class="tool-card-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Opens in a new tab"><path d="M7 17 17 7M8 7h9v9"/></svg>'
         : tool.badge === 'Beta' ? '<span class="tool-card-badge beta-badge">Beta</span>' : tool.badge ? `<span class="tool-card-badge">${escapeHtml(tool.badge)}</span>`
+        : tool.source === 'module' ? `<span class="tool-card-flag">${tool.offline === false ? 'Module · Online' : 'Module'}</span>`
         : tool.offline === false ? '<span class="tool-card-flag" title="Needs an internet connection">Online</span>' : ''}
     </a>`;
 }
@@ -229,8 +235,11 @@ function renderGrid(originalList, { query = '', noResult = false } = {}) {
     grid.innerHTML = `
       <div class="no-results">
         <p class="no-results-title">No tool for “${escapeHtml(query)}” yet</p>
-        <p class="no-results-text">Try describing the job — “compress photo”, “png to webp”, “format json”.</p>
-        <a class="btn btn-secondary btn-sm" href="mailto:meyigbenee@icloud.com?subject=${encodeURIComponent('Toolbox: no tool for "' + query + '"')}">Ask for this tool</a>
+        <p class="no-results-text">Try describing the job — “compress photo”, “png to webp”, “format json”, or build it yourself as a Module.</p>
+        <div class="no-results-actions">
+          <a class="btn btn-primary btn-sm" href="#modules">Build as a Module</a>
+          <a class="btn btn-secondary btn-sm" href="mailto:meyigbenee@icloud.com?subject=${encodeURIComponent('Toolbox: no tool for "' + query + '"')}">Ask for this tool</a>
+        </div>
       </div>
       ${list.length ? `
         <section class="grid-category">
@@ -495,6 +504,18 @@ function showPage(page) {
   for (const link of navLinks) {
     link.classList.toggle('active', link.dataset.page === page || (page === 'about' && link.dataset.page === 'support') || (page === 'support' && link.dataset.page === 'about'));
   }
+  if (page === 'about' || page === 'support') {
+    if (!showPage._aboutInited) {
+      showPage._aboutInited = true;
+      ensureStyle('about.css')
+        .catch(() => {})
+        .then(() => import('./about-scroll.js'))
+        .then(m => m.initScrollNarrative())
+        .catch(() => { showPage._aboutInited = false; });
+    } else {
+      ensureStyle('about.css').catch(() => {});
+    }
+  }
   if (page === 'donate') openSettings('contribution');
 
   requestAnimationFrame(updateMobileNavIndicator);
@@ -634,7 +655,8 @@ async function openTool(id, routeState = {}) {
   // The tool arrives rather than appears: its heading settles first, then its workspace rises in.
   animateToolHeader(viewport);
 
-  for (const link of navLinks) link.classList.toggle('active', link.dataset.page === 'tools');
+  const activeNav = id === 'modules' ? 'modules' : 'tools';
+  for (const link of navLinks) link.classList.toggle('active', link.dataset.page === activeNav);
   requestAnimationFrame(updateMobileNavIndicator);
 
   currentPage = 'tool';
@@ -646,7 +668,7 @@ async function openTool(id, routeState = {}) {
   document.body.dataset.toolScroll = toolScrollOwner(id);
   document.body.classList.toggle('tool-fit-screen', isFitScreenTool(id));
   document.body.classList.toggle('tool-bare', BARE_TOOL_IDS.has(id));
-  document.body.classList.toggle('tool-wide', WIDE_TOOL_IDS.has(id));
+  document.body.classList.toggle('tool-wide', WIDE_TOOL_IDS.has(id) || tool.layout === 'wide');
   document.body.classList.toggle('tool-fill', FILL_TOOL_IDS.has(id));
   currentToolObj = tool;
   currentToolId = id;
@@ -665,7 +687,7 @@ async function openTool(id, routeState = {}) {
   if(navigationVersion!==toolNavigationVersion||currentToolId!==id){finishOpening();return;}
 
   try {
-    const module = await moduleJob;
+    const [module] = await Promise.all([moduleJob, ensureToolStyles(id)]);
     // Guard against a fast back-navigation resolving into a dead viewport.
     if (toolNavigationVersion !== navigationVersion) return;
     currentToolInstance = module.default;
@@ -1104,6 +1126,7 @@ if (homeHeroInput && homeHeroDropdown) {
   const DEVICE_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="12" rx="1.5"/><rect x="13" y="8" width="7" height="12" rx="1.5"/><path d="M7.5 16v2M16.5 20v2"/></svg>';
   let heroTools = [];
   let heroDevice = null;   // quick device/compare match for the current query, once resolved
+  let heroDeviceMod = null;
   let heroGen = 0;
 
   // Desktop: suggestions grow out of the search as a web. Phones and touch: a simple thread
@@ -1121,7 +1144,7 @@ if (homeHeroInput && homeHeroDropdown) {
 
   function suggestionItems(q) {
     const items = [];
-    if (heroDevice) items.push({ key: `device:${quickResultTitle(heroDevice)}`, title: quickResultTitle(heroDevice), hint: quickResultHint(heroDevice), icon: DEVICE_ICON, kind: 'device', device: heroDevice });
+    if (heroDevice && heroDeviceMod) items.push({ key: `device:${heroDeviceMod.quickResultTitle(heroDevice)}`, title: heroDeviceMod.quickResultTitle(heroDevice), hint: heroDeviceMod.quickResultHint(heroDevice), icon: DEVICE_ICON, kind: 'device', device: heroDevice });
     for (const t of heroTools) items.push({ key: `tool:${t.id}`, title: t.name, hint: t.description, icon: t.icon, href: `#${t.id}`, tool: t });
     const ask = { key: 'ask', title: 'Ask Assistant', hint: `“${q.length > 60 ? `${q.slice(0, 60)}…` : q}”: answered here, over this page`, icon: ASK_ICON, kind: 'ai' };
     // A question goes to the Assistant first; a job description finds tools first.
@@ -1147,8 +1170,8 @@ if (homeHeroInput && homeHeroDropdown) {
       <div class="hero-dd-row hero-dd-device" role="option" tabindex="-1" data-key="device">
         <span class="hero-dd-icon">${DEVICE_ICON}</span>
         <span class="hero-dd-text">
-          <span class="hero-dd-name">${escapeHtml(quickResultTitle(hit))}</span>
-          <span class="hero-dd-desc">${escapeHtml(quickResultHint(hit))}</span>
+          <span class="hero-dd-name">${escapeHtml(heroDeviceMod.quickResultTitle(hit))}</span>
+          <span class="hero-dd-desc">${escapeHtml(heroDeviceMod.quickResultHint(hit))}</span>
         </span>
       </div>`;
   }
@@ -1161,7 +1184,7 @@ if (homeHeroInput && homeHeroDropdown) {
     const firstTool = items.find(it => it.tool)?.key;
     const html = items.map((it, i) => {
       const best = i === 0 ? ' is-best' : '';
-      if (it.kind === 'device') return deviceRowHtml(heroDevice).replace('class="hero-dd-row hero-dd-device', `class="hero-dd-row hero-dd-device${best}`);
+      if (it.kind === 'device' && heroDeviceMod) return deviceRowHtml(heroDevice).replace('class="hero-dd-row hero-dd-device', `class="hero-dd-row hero-dd-device${best}`);
       if (it.kind === 'ai') return `
       <div class="hero-dd-row hero-dd-ai${best}" role="option" tabindex="-1" data-key="ask" data-ai-prompt="${escapeHtml(q)}">
         <span class="hero-dd-icon">${ASK_ICON}</span>
@@ -1207,14 +1230,15 @@ if (homeHeroInput && homeHeroDropdown) {
     const isMobile = window.innerWidth <= 768;
     heroTools = rankForUser(search(q, getVisibleTools({ isMobile }), { labels: CATEGORY_LABELS }).results, q).map(r => r.tool).slice(0, 6);
     paintSuggestions();
-    if (q.length >= 3) {
+    if (q.length >= 3 && DEVICE_QUERY_RE.test(q)) {
       setTimeout(() => {
         if (gen !== heroGen) return;
-        quickDeviceLookup(q).then(hit => {
+        loadDeviceQuickSearch().then(mod => mod.quickDeviceLookup(q).then(hit => {
           if (gen !== heroGen || !hit) return;
           heroDevice = hit;
+          heroDeviceMod = mod;
           paintSuggestions();
-        }).catch(() => {});
+        })).catch(() => {});
       }, 150);
     }
   }
@@ -1238,7 +1262,9 @@ if (homeHeroInput && homeHeroDropdown) {
     closeSuggestions();
     homeHeroInput.value = '';
     homeHeroInput.blur();
-    openQuickResult(hit);
+    (heroDeviceMod ? Promise.resolve(heroDeviceMod) : loadDeviceQuickSearch())
+      .then(mod => mod.openQuickResult(hit))
+      .catch(() => {});
   }
 
   function openFirstSuggestion() {
@@ -1331,17 +1357,37 @@ document.addEventListener('click', (e) => {
 
 /* --------------- init --------------- */
 
-// Both the hero eyebrow and the feature tile count come from the registry,
-// so the number on the page can never drift from the number of tools.
-for (const id of ['home-tool-count']) {
-  const el = $(id);
-  if (el) el.textContent = `${PUBLIC_TOOLS.length}`;
+hydrateInstalledModulesSync();
+
+function syncShellCounts() {
+  for (const id of ['home-tool-count']) {
+    const el = $(id);
+    if (el) el.textContent = `${PUBLIC_TOOLS.length}`;
+  }
+  const onlineCount = $('home-online-count');
+  if (onlineCount) onlineCount.textContent = `${PUBLIC_TOOLS.length - OFFLINE_TOOLS.length}`;
 }
 
-// The privacy claim is counted, not asserted: mark one more tool `offline:
-// false` and the sentence on the home page corrects itself.
-const onlineCount = $('home-online-count');
-if (onlineCount) onlineCount.textContent = `${PUBLIC_TOOLS.length - OFFLINE_TOOLS.length}`;
+syncShellCounts();
+
+onRegistryChange(() => {
+  syncShellCounts();
+  runSearch();
+  if (currentPage === 'tool' && currentToolId && !BY_ID.has(currentToolId)) {
+    window.location.hash = '#modules';
+  }
+});
+
+if (getCurrentUser()) {
+  setTimeout(() => {
+    import('./lib/modules/store.js').then(m => m.syncModulesFromAccount()).catch(() => {});
+  }, 2400);
+}
+window.addEventListener('toolbox:authchange', () => {
+  if (getCurrentUser()) {
+    import('./lib/modules/store.js').then(m => m.syncModulesFromAccount()).catch(() => {});
+  }
+});
 
 // "Start fresh" (tool menu): the open tool is opened again with nothing kept.
 window.addEventListener('toolbox:reopen-tool', (e) => { if (currentPage === 'tool' && currentToolId === e.detail?.id) openTool(currentToolId); });
@@ -1384,13 +1430,25 @@ setContextSource(() => ({ page: currentPage === 'files' ? 'saved' : currentPage,
 initTheme();
 installMotion();
 
-installSettingsUI();
+document.getElementById('settings-btn')?.addEventListener('click', () => openSettings());
 import('./lib/policy-notice.js').then(m => m.installPolicyNotice()).catch(() => {});
 initSupporterProfile();
 installHeaderMenu();
 initMessageNotifications();
 startReminderClock();
-startAutomationClock();
+(() => {
+  let started = false;
+  const startClock = () => {
+    if (started) return;
+    started = true;
+    import('./lib/automations.js').then(m => m.startAutomationClock()).catch(() => {});
+  };
+  try {
+    const raw = localStorage.getItem('toolbox_automations_v1');
+    if (raw && raw !== '[]') startClock();
+  } catch {}
+  window.addEventListener('toolbox:automations-updated', startClock);
+})();
 // Newsletters from the owner (Toolbox Admin → Newsletter) arrive in notifications while they are live.
 import('./lib/broadcasts.js').then(m => m.startBroadcasts()).catch(() => {});
 // Signed-in visitors usually ask the Assistant something: wake its service early, off the critical path.
@@ -1400,7 +1458,6 @@ if (getCurrentUser()) (window.requestIdleCallback || ((f) => setTimeout(f, 2500)
   if (!navigator.connection?.saveData) import('./tools/assistant.js').catch(() => {});
 }, { timeout: 6000 });
   initWorkspace({ main: () => ({ id: currentPage === 'tool' ? currentToolId : null, instance: currentToolInstance, host: viewportContent }) });
-  initScrollNarrative();
   initHomeScrollNarrative();
 
 const isStandalone = new URLSearchParams(window.location.search).get('standalone') === 'true';

@@ -6,9 +6,9 @@ import { tbAlert } from './dialog.js';
    Provides access to Themes, Browser Storage, Preferences, and Credits.
    ============================================================ */
 
-import { openSettings } from './settings-ui.js';
+const openSettings = (...args) => import('./settings-ui.js').then((m) => m.openSettings(...args));
+const closeSettings = () => import('./settings-ui.js').then((m) => m.closeSettings());
 import { openStorageModal } from './storage-ui.js';
-import { openAccountModal } from '../views/account-modal.js';
 import { getSettings, updateSettings, exportSettings, importSettings } from './settings.js';
 import { getCurrentUser, syncProfileFromCloud } from './supabase.js';
 import { avatarSrcOf } from './profile-pictures.js';

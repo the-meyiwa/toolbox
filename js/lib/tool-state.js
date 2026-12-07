@@ -90,13 +90,29 @@ async function put(key, value) {
   }
 }
 async function del(key) { const d = await db(); const tx = d.transaction(STORE, 'readwrite'); tx.objectStore(STORE).delete(key); return new Promise(r => { tx.oncomplete = r; tx.onerror = r; }); }
-async function prune() {
+export async function prune() {
   try {
     const d = await db();
-    const all = await wait(d.transaction(STORE).objectStore(STORE).getAll());
-    const keys = await wait(d.transaction(STORE).objectStore(STORE).getAllKeys());
-    const order = keys.map((k, i) => [k, all[i]?.at || 0]).sort((a, b) => b[1] - a[1]);
-    for (const [k] of order.slice(MAX_TOOLS)) await del(k);
+    const roStore = d.transaction(STORE, 'readonly').objectStore(STORE);
+    const total = await wait(roStore.count());
+    if (total <= MAX_TOOLS) return;
+    const entries = await new Promise((resolve, reject) => {
+      const list = [];
+      const req = roStore.openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) return resolve(list);
+        list.push([cur.primaryKey, cur.value?.at || 0]);
+        cur.continue();
+      };
+      req.onerror = () => reject(req.error);
+    });
+    if (entries.length <= MAX_TOOLS) return;
+    entries.sort((a, b) => b[1] - a[1]);
+    const tx = d.transaction(STORE, 'readwrite');
+    const rwStore = tx.objectStore(STORE);
+    for (const [k] of entries.slice(MAX_TOOLS)) rwStore.delete(k);
+    await new Promise(r => { tx.oncomplete = r; tx.onerror = r; });
   } catch { /* best effort */ }
 }
 

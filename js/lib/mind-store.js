@@ -13,7 +13,7 @@ export function afterMindCommit(callback) { if (writing && transactionGraph) com
 const browserRuntime = () => typeof window !== 'undefined' && typeof Document !== 'undefined' && window.document instanceof Document;
 const browserStorage = () => browserRuntime() && !!globalThis.indexedDB;
 const canMigrate = () => writing || !browserRuntime();
-const clone = value => JSON.parse(JSON.stringify(value));
+const clone = (value) => (typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value)));
 async function mindDatabase() {
   database ??= new Promise((resolve, reject) => {
     let blocked = false;

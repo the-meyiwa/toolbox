@@ -6,6 +6,7 @@ import { morphPlayer } from './player-morph.js';
 import { pushBack } from '../back-stack.js';
 import { installSheetDismiss } from '../sheet-dismiss.js';
 import { paintPlaybackGlyph, animateTransportGlyph } from './control-motion.js';
+import { ensureStyle } from '../../registry/loader.js';
 
 const QUEUE='<path d="M3 6h12M3 12h12M3 18h7"/><path d="M18 9v10l4-3"/>';
 const REPEAT='<path d="m17 3 4 4-4 4M3 11V9a2 2 0 0 1 2-2h16M7 21l-4-4 4-4M21 13v2a2 2 0 0 1-2 2H3"/>';
@@ -18,6 +19,7 @@ function unmountFullPlayer(){if(!active)return;const current=active;active=null;
 export function closeFullPlayer(){if(!active||active.closing)return;const current=active;current.closing=true;current.el.inert=true;morphPlayer(()=>{if(active===current)unmountFullPlayer();},{closing:true});}
 export function openFullPlayer(service){
   if(active||opening||!service.now().item)return;opening=true;
+  ensureStyle('music-full-player.css', 'music.css').catch(() => {});
   morphPlayer(()=>{opening=false;mountFullPlayer(service);});
 }
 function mountFullPlayer(service){

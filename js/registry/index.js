@@ -6,7 +6,7 @@
    ============================================================ */
 
 import { TOOLS } from './tools.js';
-import { CATEGORIES, ALIASES, validateRegistry } from './schema.js';
+import { CATEGORIES, CATEGORY_IDS, ALIASES, validateRegistry } from './schema.js';
 import { TASKS, byTask, taskOf } from './kinds.js';
 import {getCurrentUser} from '../lib/supabase.js';
 import { TOOL_MERGES } from './merges.js';
@@ -15,6 +15,15 @@ import { listedTool } from './contextual.js';
 export { listedTool, CONTEXTUAL_CONVERTERS } from './contextual.js';
 
 export { TOOLS, CATEGORIES, ALIASES, TASKS, byTask, taskOf };
+
+/** Core tool IDs cannot be overwritten or removed at runtime. */
+const CORE_TOOL_IDS = new Set(TOOLS.map(t => t.id));
+const DYNAMIC_TOOL_IDS = new Set();
+const registryListeners = new Set();
+
+for (const t of TOOLS) {
+  if (!t.source) t.source = 'core';
+}
 
 /** @type {Map<string, import('./schema.js').Tool>} */
 export const BY_ID = new Map(TOOLS.map(t => [t.id, t]));
@@ -32,10 +41,12 @@ export const canUseTool = (tool) => {
   const override = tool.id === 'toolbox-admin' ? undefined : visibilityGate(tool.id);
   return typeof override === 'boolean' ? override : !tool.admin || gate(tool.id) === true;
 };
-for (const t of TOOLS) {
-  const base = !!t.hidden;
-  Object.defineProperty(t, 'hidden', { get: () => base || !canUseTool(t), enumerable: true, configurable: true });
+function attachVisibilityGetter(tool) {
+  const base = !!tool.hidden;
+  Object.defineProperty(tool, 'hidden', { get: () => base || !canUseTool(tool), enumerable: true, configurable: true });
 }
+for (const t of TOOLS) attachVisibilityGetter(t);
+
 /** The public catalogue: what counts and listings for everyone are built from. */
 export const PUBLIC_TOOLS = TOOLS.filter(t => !t.admin);
 
@@ -101,10 +112,7 @@ export const OFFLINE_TOOLS = TOOLS.filter(t => t.offline !== false && !t.admin);
 
 /* ---------------- capability index ----------------
 
-   Built once from `accepts` / `produces`. This is the whole of the
-   interop story: a tool declares the kinds of work it can take and the
-   kinds it can hand on, and the shell matches them up. No tool ever
-   names another tool, so adding one never means editing another. */
+   Built once from `accepts` / `produces`, updated in place when Modules load or unload. */
 
 /** @type {Map<string, import('./schema.js').Tool[]>} */
 const ACCEPTS = new Map();
@@ -125,11 +133,109 @@ export function toolsAccepting(kind, { exclude } = {}) {
 /** Every kind any tool can open. Used to decide whether an import is useful. */
 export const OPENABLE_KINDS = new Set(ACCEPTS.keys());
 
-/* Structural problems surface loudly in dev and quietly in production:
-   a malformed entry should never take the whole app down. */
-const problems = validateRegistry(TOOLS);
-if (problems.length) {
-  const message = `Tool registry has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`;
-  if (import.meta.env?.DEV) throw new Error(message);
-  console.error(message);
+/* ---------------- dynamic Module runtime API ---------------- */
+
+function notifyRegistryChange(detail) {
+  for (const fn of registryListeners) {
+    try { fn(detail); } catch (err) { console.error('registry listener failed', err); }
+  }
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('toolbox:registrychange', { detail }));
+  }
+}
+
+function removeFromArray(arr, id) {
+  for (let i = arr.length - 1; i >= 0; i--) {
+    if (arr[i]?.id === id) arr.splice(i, 1);
+  }
+}
+
+function removeDynamicInternal(id) {
+  const existing = BY_ID.get(id);
+  if (!existing || CORE_TOOL_IDS.has(id) || !DYNAMIC_TOOL_IDS.has(id)) return false;
+  removeFromArray(TOOLS, id);
+  removeFromArray(PUBLIC_TOOLS, id);
+  removeFromArray(OFFLINE_TOOLS, id);
+  BY_ID.delete(id);
+  DYNAMIC_TOOL_IDS.delete(id);
+  for (const kind of existing.accepts ?? []) {
+    const bucket = ACCEPTS.get(kind);
+    if (!bucket) continue;
+    removeFromArray(bucket, id);
+    if (!bucket.length) {
+      ACCEPTS.delete(kind);
+      OPENABLE_KINDS.delete(kind);
+    }
+  }
+  return true;
+}
+
+export const isCoreTool = (id) => CORE_TOOL_IDS.has(id);
+export const isDynamicTool = (id) => DYNAMIC_TOOL_IDS.has(id);
+export const listDynamicTools = () => TOOLS.filter(t => DYNAMIC_TOOL_IDS.has(t.id));
+
+export function onRegistryChange(fn) {
+  if (typeof fn !== 'function') return () => {};
+  registryListeners.add(fn);
+  return () => registryListeners.delete(fn);
+}
+
+/**
+ * Registers or replaces a runtime Module in the authoritative Toolbox registry.
+ * Mutates live exports (TOOLS, BY_ID, PUBLIC_TOOLS, OFFLINE_TOOLS, ACCEPTS, OPENABLE_KINDS) in place.
+ */
+export function registerDynamicTool(tool) {
+  if (!tool || typeof tool.id !== 'string' || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(tool.id)) {
+    throw new Error('Module id must be 2–64 lowercase letters, numbers, or hyphens.');
+  }
+  if (CORE_TOOL_IDS.has(tool.id)) {
+    throw new Error(`Module id "${tool.id}" conflicts with a built-in Toolbox tool.`);
+  }
+  if (!tool.name || !String(tool.name).trim()) throw new Error('Module name is required.');
+  if (!tool.description || !String(tool.description).trim()) throw new Error('Module description is required.');
+  if (!tool.icon) throw new Error('Module icon is required.');
+  if (!CATEGORY_IDS.has(tool.category) || tool.category === 'private') {
+    throw new Error(`Invalid Module category "${tool.category}".`);
+  }
+  if (!Array.isArray(tool.keywords) || !tool.keywords.length) {
+    throw new Error('Module requires at least one keyword.');
+  }
+
+  removeDynamicInternal(tool.id);
+
+  const entry = {
+    ...tool,
+    description: String(tool.description).trim().replace(/\.+$/, ''),
+    admin: false,
+    source: 'module',
+  };
+  attachVisibilityGetter(entry);
+
+  TOOLS.push(entry);
+  BY_ID.set(entry.id, entry);
+  PUBLIC_TOOLS.push(entry);
+  if (entry.offline !== false) OFFLINE_TOOLS.push(entry);
+  for (const kind of entry.accepts ?? []) {
+    if (!ACCEPTS.has(kind)) ACCEPTS.set(kind, []);
+    ACCEPTS.get(kind).push(entry);
+    OPENABLE_KINDS.add(kind);
+  }
+  DYNAMIC_TOOL_IDS.add(entry.id);
+
+  notifyRegistryChange({ type: 'register', id: entry.id, tool: entry });
+  return entry;
+}
+
+export function unregisterDynamicTool(id) {
+  const removed = removeDynamicInternal(id);
+  if (removed) notifyRegistryChange({ type: 'unregister', id });
+  return removed;
+}
+
+/* Structural problems surface loudly in dev; production builds are validated before ship. */
+if (import.meta.env?.DEV) {
+  const problems = validateRegistry(TOOLS);
+  if (problems.length) {
+    throw new Error(`Tool registry has ${problems.length} problem(s):\n  ${problems.join('\n  ')}`);
+  }
 }

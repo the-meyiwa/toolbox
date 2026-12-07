@@ -63,11 +63,9 @@ export function unseenMessages(messages, { userId, cursor, readAt, now = Date.no
   return messages.filter(m => m.sender_id !== userId && m.created_at > seenUpTo);
 }
 
-async function checkMessages() {
-  if (running) return;
+async function runMessagePoll() {
   const user = getCurrentUser();
   if (!user?.id) return;
-  running = true;
   try {
     const conversations = await listConversations();
     const cursors = readJson(cursorKey(user.id));
@@ -100,14 +98,34 @@ async function checkMessages() {
     }
     writeJson(cursorKey(user.id), cursors);
   } catch { /* Messaging may be unavailable before its database migration is installed. */ }
-  finally { running = false; }
+}
+
+async function checkMessages() {
+  if (running) return;
+  if (typeof document !== 'undefined' && document.hidden) return;
+  const user = getCurrentUser();
+  if (!user?.id) return;
+  running = true;
+  try {
+    const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+    if (locks?.request) {
+      await locks.request('toolbox-msg-poll', { ifAvailable: true }, async (lock) => {
+        if (!lock) return;
+        await runMessagePoll();
+      });
+    } else {
+      await runMessagePoll();
+    }
+  } finally { running = false; }
 }
 
 export function initMessageNotifications() {
   clearInterval(timer);
   void checkMessages();
-  timer = setInterval(checkMessages, 7000);
+  timer = setInterval(checkMessages, 15000);
+  timer.unref?.();
   const restart = () => { running = false; void checkMessages(); };
+  const onVisibility = () => { if (!document.hidden) void checkMessages(); };
   const onOpen = (e) => {
     openConversation = e.detail?.id || null;
     if (openConversation) { markConversationRead(openConversation); void NotificationEngine.clearConversation(openConversation); }
@@ -115,12 +133,14 @@ export function initMessageNotifications() {
   const onHash = () => { if (!/^#messaging\b/.test(location.hash || '')) openConversation = null; };
   window.addEventListener('toolbox:authchange', restart);
   window.addEventListener('focus', restart);
+  document?.addEventListener?.('visibilitychange', onVisibility);
   window.addEventListener('toolbox:conversation-open', onOpen);
   window.addEventListener('hashchange', onHash);
   return () => {
     clearInterval(timer);
     window.removeEventListener('toolbox:authchange', restart);
     window.removeEventListener('focus', restart);
+    document?.removeEventListener?.('visibilitychange', onVisibility);
     window.removeEventListener('toolbox:conversation-open', onOpen);
     window.removeEventListener('hashchange', onHash);
   };

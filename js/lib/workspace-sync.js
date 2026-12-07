@@ -31,8 +31,10 @@ async function request(account, path, { explicit = false, ...options } = {}) {
   if (!active(account,explicit)) throw new Error('The account or save location changed.');
   return response.json();
 }
+let hasPendingOutbox = true;
 export async function queueWorkspace(account, namespace, id, title, value, deleted = false, { explicit = false } = {}) {
   if (!active(account,explicit) && !(explicit && getCurrentUser()?.id===account)) return;
+  hasPendingOutbox = true;
   const key = keyFor(account, namespace, id);
   const at = value?.at || value?.session?.updatedAt || Date.now();
   const save = (enqueues.get(key) || Promise.resolve()).then(async () => {
@@ -53,7 +55,9 @@ export function flushWorkspace(account = getCurrentUser()?.id) {
   const work = (async () => {
     let wrote = false;
     for (;;) {
-      const pending = (await operation('outbox', 'readonly', store => store.getAll())).filter(row => row.account === account && active(account,row.explicit));
+      const allPending = await operation('outbox', 'readonly', store => store.getAll());
+      if (!allPending.length) hasPendingOutbox = false;
+      const pending = allPending.filter(row => row.account === account && active(account,row.explicit));
       const conflicts = pending.filter(row => row.conflict);
       const ready = pending.filter(row => !row.conflict);
       if (!ready.length) { if (conflicts.length) status(account, 'conflict', 'Some work changed on another device. Your local work is preserved.'); else if (wrote) status(account, 'saved'); break; }
@@ -108,9 +112,17 @@ export async function pullWorkspace(account, namespace, id = null, { prefix = nu
   return result;
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('online', () => void flushWorkspace());
-  window.addEventListener('toolbox:storagemodechange', () => void flushWorkspace());
-  window.addEventListener('toolbox:toolsettings', e => { if(e.detail?.id==='code-playground')void flushWorkspace(); });
-  onAuthChange(() => void flushWorkspace());
-  setInterval(() => void flushWorkspace(), 60_000).unref?.();
+  window.addEventListener('online', () => { hasPendingOutbox = true; void flushWorkspace(); });
+  window.addEventListener('toolbox:storagemodechange', () => { hasPendingOutbox = true; void flushWorkspace(); });
+  window.addEventListener('toolbox:toolsettings', e => { if (e.detail?.id === 'code-playground') { hasPendingOutbox = true; void flushWorkspace(); } });
+  onAuthChange(() => { hasPendingOutbox = true; void flushWorkspace(); });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && hasPendingOutbox) void flushWorkspace();
+    });
+  }
+  setInterval(() => {
+    if (globalThis.document?.hidden || !hasPendingOutbox) return;
+    void flushWorkspace();
+  }, 60_000).unref?.();
 }

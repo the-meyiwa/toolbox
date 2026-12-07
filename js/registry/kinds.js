@@ -14,7 +14,7 @@
 
 /**
  * @typedef {'text'|'json'|'csv'|'yaml'|'sql'|'markdown'|'code'|'uml'
- *          |'flowchart'|'html'|'svg'|'colour'|'regex'|'pdf'|'docx'|'image'|'video'|'audio'|'midi'|'music-project'|'archive'|'binary'} ArtifactKind
+ *          |'flowchart'|'html'|'svg'|'colour'|'regex'|'pdf'|'docx'|'image'|'video'|'audio'|'midi'|'music-project'|'module'|'archive'|'binary'} ArtifactKind
  */
 
 /** Everything the artifact layer knows how to hold, name and hand on. */
@@ -38,6 +38,7 @@ export const KINDS = {
   audio:     { label: 'Audio',       ext: 'mp3',  mime: 'audio/mpeg' },
   midi:      { label: 'MIDI',        ext: 'mid',  mime: 'audio/midi' },
   'music-project': { label: 'Music project', ext: 'tbmusic', mime: 'application/vnd.toolbox.music+json' },
+  module:    { label: 'Module',      ext: 'tbmod', mime: 'application/vnd.toolbox.module+json' },
   archive:   { label: 'Archive',     ext: 'zip',  mime: 'application/zip' },
   binary:    { label: 'Binary file', ext: 'bin',  mime: 'application/octet-stream' },
 };
@@ -50,6 +51,7 @@ export const kindMime = (kind) => KINDS[kind]?.mime ?? 'text/plain';
 
 /** Guess a kind from a filename, for imported and dropped files. */
 export function kindFromFilename(name = '') {
+  if (/\.tbmod(?:\.json)?$/i.test(String(name))) return 'module';
   const ext = String(name).toLowerCase().split('.').pop();
   if (ext === 'tbmusic') return 'music-project';
   if (['mid','midi'].includes(ext)) return 'midi';

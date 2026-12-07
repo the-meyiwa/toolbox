@@ -8,6 +8,7 @@
    ============================================================ */
 
 import { sanitizeUserFacingText } from '../../utils.js';
+import { ensureStyle } from '../../registry/loader.js';
 import { isLngLat } from './geo.js';
 
 export const HANDOFF_KEY = 'toolbox.map.handoff';
@@ -62,6 +63,7 @@ function mountMap(stage, data, places, onReady) {
 }
 
 export function renderMapCard(result, container) {
+  ensureStyle('maps.css').catch(() => {});
   const data = (result?.data && (result.data.places || result.data.markers || result.data.mapLayers)) ? result.data : (result || {});
   const places = placesOf(data);
   const dir = data.directions;

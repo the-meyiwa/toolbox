@@ -4,9 +4,15 @@
    Preview file contents, search inside archives, and extract files.
    ============================================================ */
 
+import { extractZip, isZipArchive } from '../lib/archive-engine.js';
+import { escapeHtml } from '../utils.js';
+
 export default {
   render(container) {
     let extractedEntries = [];
+    const createdUrls = new Set();
+    this._urls = createdUrls;
+    this._clearEntries = () => { extractedEntries = []; };
 
     container.innerHTML = `
       <div class="tool-section">
@@ -166,7 +172,7 @@ export default {
 
       tbodyEl.innerHTML = filtered.map((item, idx) => `
         <tr>
-          <td><strong style="word-break:break-all;">${item.name}</strong></td>
+          <td><strong style="word-break:break-all;">${escapeHtml(item.name)}</strong></td>
           <td>${formatBytes(item.size)}</td>
           <td>${formatBytes(item.compressedSize || item.size)}</td>
           <td>
@@ -183,11 +189,13 @@ export default {
           const item = filtered[parseInt(btn.dataset.idx, 10)];
           if (item?.data) {
             const blob = new Blob([item.data]);
+            const url = URL.createObjectURL(blob);
+            createdUrls.add(url);
             const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
+            a.href = url;
             a.download = item.name.split('/').pop() || 'download';
             a.click();
-            URL.revokeObjectURL(a.href);
+            setTimeout(() => { URL.revokeObjectURL(url); createdUrls.delete(url); }, 1000);
           }
         });
       });
@@ -216,77 +224,44 @@ export default {
       extractedEntries.forEach(item => {
         if (item.data) {
           const blob = new Blob([item.data]);
+          const url = URL.createObjectURL(blob);
+          createdUrls.add(url);
           const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
+          a.href = url;
           a.download = item.name.split('/').pop() || 'download';
           a.click();
-          URL.revokeObjectURL(a.href);
+          setTimeout(() => { URL.revokeObjectURL(url); createdUrls.delete(url); }, 1000);
         }
       });
     });
+  },
+
+  destroy() {
+    this._clearEntries?.();
+    if (this._urls) {
+      for (const u of this._urls) URL.revokeObjectURL(u);
+      this._urls.clear();
+    }
   }
 };
 
 /* ============================================================
-   Pure Binary PKZIP (ZIP) Extractor
+   PKZIP (ZIP) Extractor — delegated to js/lib/archive-engine.js
    ============================================================ */
 function isZip(buffer) {
-  if (buffer.byteLength < 4) return false;
-  const view = new DataView(buffer);
-  return view.getUint32(0, true) === 0x04034b50;
+  return isZipArchive(buffer);
 }
 
 async function parseZip(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-  let entries = [];
-  let pos = 0;
-
-  while (pos < bytes.length - 4) {
-    const sig = view.getUint32(pos, true);
-    if (sig === 0x04034b50) { // Local File Header
-      const method = view.getUint16(pos + 8, true);
-      const compSize = view.getUint32(pos + 18, true);
-      const uncompSize = view.getUint32(pos + 22, true);
-      const nameLen = view.getUint16(pos + 26, true);
-      const extraLen = view.getUint16(pos + 28, true);
-
-      const nameBytes = bytes.slice(pos + 30, pos + 30 + nameLen);
-      const name = new TextDecoder().decode(nameBytes);
-
-      const dataOffset = pos + 30 + nameLen + extraLen;
-      const compData = bytes.slice(dataOffset, dataOffset + compSize);
-
-      let decompressed = compData;
-      if (method === 8) { // Deflate
-        try {
-          const ds = new DecompressionStream('deflate-raw');
-          const writer = ds.writable.getWriter();
-          writer.write(compData);
-          writer.close();
-          const buf = await new Response(ds.readable).arrayBuffer();
-          decompressed = new Uint8Array(buf);
-        } catch {}
-      }
-
-      if (!name.endsWith('/')) {
-        entries.push({
-          name,
-          size: uncompSize || decompressed.length,
-          compressedSize: compSize,
-          data: decompressed
-        });
-      }
-
-      pos = dataOffset + compSize;
-    } else if (sig === 0x02014b50 || sig === 0x06054b50) {
-      break;
-    } else {
-      pos++;
-    }
-  }
-
-  return entries;
+  const entries = await extractZip(buffer);
+  return entries
+    .filter((e) => !e.isDirectory)
+    .map((e) => ({
+      name: e.path || e.name,
+      size: e.size,
+      compressedSize: e.compressedSize,
+      data: e.data,
+    }));
 }
 
 /* ============================================================

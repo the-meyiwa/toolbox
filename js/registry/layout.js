@@ -24,7 +24,7 @@ export const WIDE_TOOL_IDS = new Set([
   'watermark-remover', 'math-utility', 'periodic-table', 'data-bot', 'wiki',
   'file-drop', 'compound-database', 'calculator', 'legal-workbench',
   'text-diff', 'tech-device-comparisons', 'chess',
-  'scribe', 'ledger', 'podium', 'cosmetics-database', 'toolbox-admin',
+  'scribe', 'ledger', 'podium', 'cosmetics-database', 'toolbox-admin', 'modules',
 ]);
 /* Tools whose content should stretch to fill the panel's height. */
 export const FILL_TOOL_IDS = new Set([

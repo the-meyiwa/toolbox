@@ -11,6 +11,7 @@ import { choosePlaylist } from './playlist-picker.js';
 import { installPressMenu } from '../press-menu.js';
 import { installSheetDismiss } from '../sheet-dismiss.js';
 import { paintPlaybackGlyph, animateTransportGlyph } from './control-motion.js';
+import { ensureStyle } from '../../registry/loader.js';
 
 const ICON = {
   playlist:'<path d="M4 5h12M4 10h12M4 15h7M17 13v8M13 17h8"/>',
@@ -36,6 +37,7 @@ let mounted = false;
 export function mountMusicDock(service) {
   if (mounted || typeof document === 'undefined') return;
   mounted = true;
+  ensureStyle('music.css', 'music-full-player.css').catch(() => {});
   const dock = document.createElement('section');
   dock.className = 'music-dock';
   dock.hidden = true;

@@ -27,8 +27,8 @@ async function syncWorkspace(id) {
   if (!account) throw new Error('Sign in to save online. Your local workspace is preserved.');
   const meta = await getWorkspace(id), files = await loadFiles(id);
   const db = await openDB();
-  const records = db ? await reqP(db.transaction('objects','readonly').objectStore('objects').getAll()) : [...mem().objects.values()];
-  const objects = Object.fromEntries(records.filter(r=>r.ws===id).map(r=>[r.hash,r.content]));
+  const records = db ? await reqP(db.transaction('objects','readonly').objectStore('objects').index('ws').getAll(id)) : [...mem().objects.values()].filter(r=>r.ws===id);
+  const objects = Object.fromEntries(records.map(r=>[r.hash,r.content]));
   if (!meta || (meta.owner && meta.owner !== account) || getCurrentUser()?.id !== account) throw new Error('The workspace account changed. Local work is preserved.');
   const { queueWorkspace } = await import('../workspace-sync.js');
   await queueWorkspace(account, 'tool', `playground:${id}`, meta.name, { playground: true, meta: { ...meta, owner: account }, files, objects },false,{explicit:true});

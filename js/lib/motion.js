@@ -45,7 +45,7 @@ function enhanceGroup(group) {
   let indicatorAnimation = null;
 
   const measure = (first = false) => {
-    if(!group.isConnected)return;
+    if (!group.isConnected || !group.offsetParent) return;
     const active = items().find(isActive);
     for (const el of items()) el.classList.toggle('mo-active', el === active);
     if (!active || !active.offsetParent) { group.classList.remove('mo-ready'); return; }
@@ -60,10 +60,11 @@ function enhanceGroup(group) {
       active.style.transition = prev;
       // A switcher sitting on a filled track is a pill switcher even if its
       // active item paints nothing; a bare row of tabs is an underline one.
-      const track = !transparent(getComputedStyle(group).backgroundColor);
+      const groupCs = getComputedStyle(group);
+      const track = !transparent(groupCs.backgroundColor);
       style = !transparent(bg) || track ? 'pill' : 'underline';
       group.classList.add('mo-seg', style === 'pill' ? 'mo-pill' : 'mo-underline');
-      if (getComputedStyle(group).position === 'static') group.style.position = 'relative';
+      if (groupCs.position === 'static') group.style.position = 'relative';
       if (!transparent(bg)) ind.style.setProperty('--mo-bg', bg);
       ind.style.setProperty('--mo-r', snapshot.radius);
       if (!transparent(bg)) ind.style.setProperty('--mo-shadow', snapshot.shadow === 'none' ? 'none' : snapshot.shadow);

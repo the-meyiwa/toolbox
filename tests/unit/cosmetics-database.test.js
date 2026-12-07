@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { readStylesheet } from '../helpers/stylesheet.js';
 
 const db = await import('../../js/lib/cosmetics/db.js');
 const { COMPOUNDS_DATA } = await import('../../js/lib/compounds-dataset.js');
@@ -146,5 +147,7 @@ test('tool: registered, and every block has an entrance', () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
   const registry = fs.readFileSync('js/registry/tools.js', 'utf8');
   assert.match(registry, /id: 'cosmetics-database'/);
-  assert.match(fs.readFileSync('css/style.css', 'utf8'), /cosmetics\.css/);
+  const loader = fs.readFileSync('js/registry/loader.js', 'utf8');
+  assert.match(loader, /'cosmetics-database':\s*\['cosmetics\.css'\]/);
+  assert.match(readStylesheet(), /\.cz-/);
 });
