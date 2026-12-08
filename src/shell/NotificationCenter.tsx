@@ -33,6 +33,18 @@ export function NotificationCenter({ open, kernel, onClose }: NotificationCenter
     };
   }, [open, kernel, onClose]);
 
+  useEffect(() => {
+    if (state.toasts.length === 0) return;
+    const timers = state.toasts.map((toast) =>
+      window.setTimeout(() => {
+        kernel.notifications.dismissToast(toast.id);
+      }, 5000),
+    );
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [state.toasts, kernel]);
+
   return (
     <>
       {state.toasts.length > 0 ? (

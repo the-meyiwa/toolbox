@@ -153,9 +153,10 @@ export class IsolatedStorageService {
     }
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const req = tx.objectStore(STORE_NAME).put(record);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('KV put transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('KV put transaction aborted'));
+      tx.objectStore(STORE_NAME).put(record);
     });
   }
 
@@ -168,9 +169,10 @@ export class IsolatedStorageService {
     }
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const req = tx.objectStore(STORE_NAME).delete(ck);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('KV remove transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('KV remove transaction aborted'));
+      tx.objectStore(STORE_NAME).delete(ck);
     });
   }
 
@@ -191,8 +193,13 @@ export class IsolatedStorageService {
       const store = tx.objectStore(STORE_NAME);
       for (const e of entries) store.delete(e.compositeKey);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error || new Error('KV clear transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('KV clear transaction aborted'));
     });
+  }
+
+  isDurable(): boolean {
+    return !this.useMemory && typeof indexedDB !== 'undefined';
   }
 
   async usage(appId: string): Promise<AppStorageUsage> {
@@ -204,6 +211,36 @@ export class IsolatedStorageService {
       maxKeys: this.maxKeysPerApp,
       maxBytes: this.maxBytesPerApp,
     };
+  }
+
+  async exportAll(): Promise<Array<{ appId: string; key: string; value: unknown }>> {
+    const db = await this.openDb();
+    let entries: KvEntry[];
+    if (!db) {
+      entries = [...this.memory.values()];
+    } else {
+      entries = await new Promise<KvEntry[]>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const req = tx.objectStore(STORE_NAME).getAll();
+        req.onsuccess = () => resolve((req.result as KvEntry[] | undefined) || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+    return entries
+      .sort((a, b) => a.compositeKey.localeCompare(b.compositeKey))
+      .map((entry) => ({
+        appId: entry.appId,
+        key: entry.key,
+        value: JSON.parse(entry.valueJson) as unknown,
+      }));
+  }
+
+  async importEntries(
+    items: Array<{ appId: string; key: string; value: unknown }>,
+  ): Promise<void> {
+    for (const item of items) {
+      await this.set(item.appId, item.key, item.value);
+    }
   }
 
   async listAllUsage(): Promise<AppStorageUsage[]> {

@@ -39,7 +39,12 @@ export type IconName =
   | 'download'
   | 'upload'
   | 'move'
-  | 'edit';
+  | 'edit'
+  | 'copy'
+  | 'info'
+  | 'list'
+  | 'image'
+  | 'archive';
 
 const PATHS: Record<IconName, ReactNode> = {
   toolbox: (
@@ -257,7 +262,51 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="m13 7 4 4" />
     </>
   ),
+  copy: (
+    <>
+      <rect x="8.5" y="8.5" width="11" height="11" rx="1.5" />
+      <path d="M5.5 15.5H4.8A1.3 1.3 0 0 1 3.5 14.2V4.8A1.3 1.3 0 0 1 4.8 3.5h9.4A1.3 1.3 0 0 1 15.5 4.8v.7" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5" />
+      <circle cx="12" cy="8" r="0.6" fill="currentColor" />
+    </>
+  ),
+  list: <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />,
+  image: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+      <circle cx="8.5" cy="9.5" r="1.5" />
+      <path d="m20.5 16-5-5-6.5 6.5" />
+    </>
+  ),
+  archive: (
+    <>
+      <rect x="4" y="4.5" width="16" height="4" rx="1" />
+      <path d="M5.5 8.5v10A1.5 1.5 0 0 0 7 20h10a1.5 1.5 0 0 0 1.5-1.5v-10" />
+      <path d="M10 12.5h4" />
+    </>
+  ),
 };
+
+export function getFileIconName(name: string, kind: 'file' | 'directory'): IconName {
+  if (kind === 'directory') return 'folder';
+  const dot = name.lastIndexOf('.');
+  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  if (
+    ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'css', 'html', 'htm', 'py', 'go', 'rs', 'c', 'cpp', 'sh', 'yaml', 'yml', 'sql', 'xml', 'svg'].includes(ext)
+  ) {
+    return 'code';
+  }
+  if (['md', 'txt', 'log', 'csv', 'ini', 'conf'].includes(ext)) return 'text';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico'].includes(ext)) return 'image';
+  if (ext === 'tbapp' || ext === 'tpkg') return 'apps';
+  if (['zip', 'tar', 'gz', 'tgz'].includes(ext)) return 'archive';
+  return 'file';
+}
 
 export interface IconProps {
   name: IconName;

@@ -1,5 +1,5 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from 'react';
-import { Icon, type IconName } from '@design/icons';
+import { getFileIconName, Icon, type IconName } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { DesktopPosition } from '@kernel/workspace-manager/workspace-manager';
 import type { VfsStat } from '@kernel/vfs/types';
@@ -15,6 +15,7 @@ export interface DesktopSurfaceProps {
   onOpenFile?: (filePath: string) => void;
   onDesktopContextMenu: (event: MouseEvent) => void;
   onShortcutContextMenu: (event: MouseEvent, appId: string) => void;
+  onFileContextMenu?: (event: MouseEvent, stat: VfsStat) => void;
 }
 
 interface DesktopItem {
@@ -24,6 +25,7 @@ interface DesktopItem {
   appIcon?: AppIcon;
   appId?: string;
   filePath?: string;
+  stat?: VfsStat;
   kind: 'app' | 'folder' | 'file';
 }
 
@@ -46,6 +48,7 @@ export function DesktopSurface({
   onOpenFile,
   onDesktopContextMenu,
   onShortcutContextMenu,
+  onFileContextMenu,
 }: DesktopSurfaceProps) {
   const settings = useStore(kernel.settings.store);
   const wsState = useStore(kernel.workspaces.store);
@@ -96,11 +99,21 @@ export function DesktopSurface({
     items.push({
       key: `vfs:${node.path}`,
       label: node.name,
-      icon: node.kind === 'directory' ? 'folder' : 'file',
+      icon: getFileIconName(node.name, node.kind === 'directory' ? 'directory' : 'file'),
       filePath: node.path,
+      stat: node,
       kind: node.kind === 'directory' ? 'folder' : 'file',
     });
   }
+
+  const clampDesktopPos = (rawX: number, rawY: number): DesktopPosition => {
+    const maxX = Math.max(MARGIN, winState.viewport.width - CELL_W);
+    const maxY = Math.max(MARGIN, winState.viewport.height - 104 - CELL_H);
+    return {
+      x: Math.min(Math.max(8, Math.round(rawX)), maxX),
+      y: Math.min(Math.max(8, Math.round(rawY)), maxY),
+    };
+  };
 
   const handleDragPointerDown = (
     event: React.PointerEvent<HTMLButtonElement>,
@@ -112,25 +125,33 @@ export function DesktopSurface({
     const startX = event.clientX;
     const startY = event.clientY;
     let moved = false;
+    let lastPos: DesktopPosition = pos;
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
       const dy = moveEv.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 5) return;
       moved = true;
-      kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, {
-        x: Math.max(8, pos.x + dx),
-        y: Math.max(8, pos.y + dy),
-      });
+      lastPos = clampDesktopPos(pos.x + dx, pos.y + dy);
+      kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, lastPos);
     };
 
-    const onUp = () => {
+    const finishDrag = () => {
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
+      if (moved) {
+        const snapped = clampDesktopPos(
+          MARGIN + Math.round((lastPos.x - MARGIN) / CELL_W) * CELL_W,
+          MARGIN + Math.round((lastPos.y - MARGIN) / CELL_H) * CELL_H,
+        );
+        kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, snapped);
+      }
     };
 
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
   };
 
   const handleOsFileDrop = async (event: DragEvent<HTMLElement>) => {
@@ -225,6 +246,7 @@ export function DesktopSurface({
               e.stopPropagation();
               setSelectedKey(item.key);
               if (item.appId) onShortcutContextMenu(e, item.appId);
+              else if (item.stat && onFileContextMenu) onFileContextMenu(e, item.stat);
             }}
           >
             <span className="tb-desktop-item-icon">

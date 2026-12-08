@@ -30,55 +30,36 @@ class NativeErrorBoundary extends Component<BoundaryProps, BoundaryState> {
   }
 }
 
-function DefaultSystemSurface({ sdk, instance }: { sdk: ToolboxSDK; instance: AppInstance }) {
+function MissingAppFallback({
+  instance,
+  onClose,
+}: {
+  instance: AppInstance;
+  onClose: () => void;
+}) {
   return (
-    <div className="tb-phase2-pane">
-      <div className="tb-phase2-header">
-        <div>
-          <h3 style={{ fontSize: 13.5, fontWeight: 600 }}>{instance.manifest.name}</h3>
-          <p style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-            {instance.manifest.description}
-          </p>
-        </div>
-        <Badge>native runtime</Badge>
-      </div>
-      <div className="tb-phase2-grid">
-        <div className="tb-phase2-kv">
-          <div className="tb-phase2-k">Application ID</div>
-          <div className="tb-phase2-v">{sdk.app.id}</div>
-        </div>
-        <div className="tb-phase2-kv">
-          <div className="tb-phase2-k">Instance</div>
-          <div className="tb-phase2-v">{sdk.app.instanceId}</div>
-        </div>
-        <div className="tb-phase2-kv">
-          <div className="tb-phase2-k">Version</div>
-          <div className="tb-phase2-v">{sdk.app.version}</div>
-        </div>
-        <div className="tb-phase2-kv">
-          <div className="tb-phase2-k">SDK Version</div>
-          <div className="tb-phase2-v">{sdk.sdkVersion}</div>
-        </div>
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {instance.manifest.permissions.map((p) => (
-          <Badge key={p}>{p}</Badge>
-        ))}
-      </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Button
-          size="sm"
-          onClick={() =>
-            void sdk.notifications.send({
-              title: `${sdk.app.name} notification`,
-              body: `Instance ${sdk.app.instanceId} is connected to ToolboxSDK v${sdk.sdkVersion}.`,
-            })
-          }
-        >
-          <Icon name="bell" size={13} />
-          <span>Test SDK Notification</span>
-        </Button>
-      </div>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        justifyContent: 'center',
+        gap: 10,
+        height: '100%',
+        padding: 24,
+        background: 'var(--tb-surface)',
+      }}
+    >
+      <Badge tone="danger">Entry Missing</Badge>
+      <h3 style={{ fontSize: 14, fontWeight: 600 }}>{instance.manifest.name}</h3>
+      <p style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)', maxWidth: 420 }}>
+        No native surface loader is registered for <code>{instance.appId}</code> (v
+        {instance.manifest.version}). Close this window or check Application Manager.
+      </p>
+      <Button size="sm" onClick={onClose}>
+        <Icon name="close" size={13} />
+        <span>Close Window</span>
+      </Button>
     </div>
   );
 }
@@ -106,7 +87,10 @@ export function NativeHost({ runtime, instance }: { runtime: AppRuntime; instanc
           <LazyApp sdk={sdk} />
         </Suspense>
       ) : (
-        <DefaultSystemSurface sdk={sdk} instance={instance} />
+        <MissingAppFallback
+          instance={instance}
+          onClose={() => void runtime.closeInstance(instance.instanceId)}
+        />
       )}
     </NativeErrorBoundary>
   );

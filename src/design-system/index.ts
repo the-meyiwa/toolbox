@@ -2,8 +2,13 @@ import './tokens.css';
 import './reset.css';
 import './components.css';
 
-export { Icon, type IconName, type IconProps } from './icons';
+export { Icon, getFileIconName, type IconName, type IconProps } from './icons';
 export { Button, type ButtonProps } from './components/Button';
 export { Input, type InputProps } from './components/Input';
 export { Badge, type BadgeProps } from './components/Badge';
 export { Dialog, type DialogProps } from './components/Dialog';
+export {
+  ContextMenu,
+  type ContextMenuItem,
+  type ContextMenuProps,
+} from './components/ContextMenu';

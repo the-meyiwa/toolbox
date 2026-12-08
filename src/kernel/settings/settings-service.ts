@@ -94,6 +94,7 @@ export class SettingsService {
 
   boot(): void {
     this.applyTheme();
+    this.applyMotion();
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       this.mediaQuery.addEventListener?.('change', this.onMediaChange);
@@ -161,6 +162,15 @@ export class SettingsService {
 
   setReduceMotion(reduceMotion: boolean): void {
     this.store.setState((prev) => ({ ...prev, reduceMotion }));
+    this.applyMotion();
+  }
+
+  private applyMotion(): void {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.reduceMotion = this.store.getState().reduceMotion
+        ? 'true'
+        : 'false';
+    }
   }
 
   private applyTheme(): void {

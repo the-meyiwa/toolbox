@@ -28,10 +28,15 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       ? sdk.app.launchArgs.packagePath
       : null;
 
+  const initialSelectedAppId =
+    typeof sdk.app.launchArgs?.selectedAppId === 'string' && sdk.app.launchArgs.selectedAppId
+      ? sdk.app.launchArgs.selectedAppId
+      : 'com.toolbox.files';
+
   const [tab, setTab] = useState<TabId>(initialPackagePath ? 'package' : 'installed');
   const [classFilter, setClassFilter] = useState<ClassFilter>('all');
   const [query, setQuery] = useState('');
-  const [selectedAppId, setSelectedAppId] = useState<string>('com.toolbox.files');
+  const [selectedAppId, setSelectedAppId] = useState<string>(initialSelectedAppId);
   const [selectedListingId, setSelectedListingId] = useState<string>('dev.toolbox.scratchpad');
   const [appStorage, setAppStorage] = useState<AppStorageUsage | null>(null);
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
@@ -53,7 +58,23 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    const offInspect = sdk.intents.onHandle('inspect-app', (payload) => {
+      const targetId =
+        typeof payload === 'string'
+          ? payload
+          : payload &&
+              typeof payload === 'object' &&
+              typeof (payload as { appId?: unknown }).appId === 'string'
+            ? (payload as { appId: string }).appId
+            : null;
+      if (targetId) {
+        setTab('installed');
+        setSelectedAppId(targetId);
+      }
+      return { appId: targetId };
+    });
     sdk.lifecycle.ready();
+    return () => offInspect();
   }, [sdk]);
 
   const installedList = useMemo(() => {

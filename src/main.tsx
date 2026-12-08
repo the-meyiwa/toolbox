@@ -13,7 +13,7 @@ const runtime = createRuntime(kernel);
 
 async function bootstrap() {
   await kernel.boot();
-  await runtime.boot();
+  await runtime.boot({ restoreSession: true });
   const rootEl = document.getElementById('root');
   if (!rootEl) {
     throw new Error('Root mount element #root not found.');

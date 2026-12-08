@@ -3,13 +3,14 @@ import type { EntitlementService } from '@kernel/entitlements/entitlement-servic
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { SettingsService } from '@kernel/settings/settings-service';
 import type { IsolatedStorageService, AppStorageUsage } from '@kernel/storage/isolated-storage';
+import type { StorageHealthService } from '@kernel/storage/storage-manager';
 import type { ScopedVfs } from '@kernel/vfs/types';
 import type { VfsService } from '@kernel/vfs/vfs-service';
-import type { WindowBounds } from '@kernel/window-manager/window-manager';
+import type { WindowBounds, WindowManager } from '@kernel/window-manager/window-manager';
 import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manager';
 import type { AppRegistry } from '@runtime/app-registry';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
-import type { AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
+import type { AppIcon, AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
 import type { MarketplaceService } from '@runtime/marketplace';
 import type { PermissionDecision, PermissionService } from '@runtime/permissions';
 
@@ -45,11 +46,13 @@ export interface RuntimeLogRecord {
 export interface SystemCapabilityAccess {
   vfsRoot?: VfsService;
   isolatedStorage?: IsolatedStorageService;
+  storageHealth?: StorageHealthService;
   marketplace?: MarketplaceService;
   onVfsChange?: (cb: () => void) => () => void;
   createPreviewBridge?: (rawManifest: AppManifest) => { bridge: HostBridge; dispose: () => void };
   settings?: SettingsService;
   workspaces?: WorkspaceManager;
+  windows?: WindowManager;
   auth?: AuthService;
   entitlements?: EntitlementService;
   registry?: AppRegistry;
@@ -64,12 +67,17 @@ export interface SystemCapabilityAccess {
   };
   launchApp?(appId: string, launchArgs?: Record<string, unknown>): Promise<{ instanceId: string; windowId: string }>;
   openFile?(filePath: string, preferredAppId?: string): Promise<{ instanceId: string; windowId: string }>;
+  getAppsForFile?(filePath: string): Array<{ id: string; name: string; icon: AppIcon }>;
   installPackage?(manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
   updatePackage?(appId: string, manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
   rollbackPackage?(appId: string, version: string): Promise<InstalledAppRecord>;
   setAppEnabled?(appId: string, enabled: boolean): Promise<void>;
   uninstallApp?(appId: string): Promise<void>;
   setPermissionGrant?(appId: string, permission: AppManifest['permissions'][number], decision: PermissionDecision): void;
+  exportWorkspaceSnapshot?(): Promise<string>;
+  importWorkspaceSnapshot?(rawJson: string): Promise<{ importedFiles: number; importedPackages: number }>;
+  resetWindowSession?(): void;
+  closeAllWindows?(): Promise<void>;
 }
 
 export interface ToolboxSDK {

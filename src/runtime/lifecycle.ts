@@ -1,6 +1,7 @@
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monitor';
 import { createStore, type Store } from '@kernel/store';
+import type { WindowBounds, WindowDisplayState } from '@kernel/window-manager/window-manager';
 import type { RuntimeLogRecord, SystemCapabilityAccess } from '@sdk/types';
 import { AppRegistry } from './app-registry';
 import { HostBridge } from './bridge/host-bridge';
@@ -14,7 +15,28 @@ import {
 } from './manifest';
 import { MarketplaceService } from './marketplace';
 import { PermissionService, type PermissionDecision } from './permissions';
+import { exportWorkspaceSnapshot, importWorkspaceSnapshot } from './snapshot';
 import { SYSTEM_APP_MANIFESTS } from './system-manifests';
+
+const SESSION_STORAGE_KEY = 'toolbox.v2.window_session';
+
+interface PersistedWindowEntry {
+  appId: string;
+  workspaceId: string;
+  bounds: WindowBounds;
+  restoreBounds: WindowBounds;
+  state: WindowDisplayState;
+  alwaysOnTop?: boolean;
+  launchArgs?: Record<string, unknown>;
+}
+
+export interface WindowLaunchOverrides {
+  workspaceId?: string;
+  bounds?: WindowBounds;
+  restoreBounds?: WindowBounds;
+  state?: WindowDisplayState;
+  alwaysOnTop?: boolean;
+}
 
 export interface AppInstance {
   instanceId: string;
@@ -37,6 +59,9 @@ export class AppRuntime {
   readonly recentAppIdsStore: Store<string[]> = createStore<string[]>([]);
 
   private nextInstanceNum = 1;
+  private sessionTrackingEnabled = false;
+  private sessionUnsub: (() => void) | null = null;
+  private sessionTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly hostEventListeners = new Map<
     string,
     Set<(event: 'suspend' | 'resume' | 'before-close') => void>
@@ -49,8 +74,124 @@ export class AppRuntime {
     });
   }
 
-  async boot(): Promise<void> {
+  async boot(opts: { restoreSession?: boolean } = {}): Promise<void> {
     await this.registry.boot(SYSTEM_APP_MANIFESTS);
+    await this.marketplace.boot();
+
+    this.sessionTrackingEnabled = false;
+    if (opts.restoreSession && typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const workspaces = this.kernel.workspaces.store.getState().workspaces;
+            const fallbackWs = this.kernel.workspaces.getActiveWorkspace().id;
+            for (const entry of parsed) {
+              if (!entry || typeof entry !== 'object') continue;
+              const rec = entry as Partial<PersistedWindowEntry>;
+              if (typeof rec.appId !== 'string') continue;
+              const app = this.registry.get(rec.appId);
+              if (!app || !app.enabled) continue;
+              const workspaceId =
+                typeof rec.workspaceId === 'string' && workspaces.some((w) => w.id === rec.workspaceId)
+                  ? rec.workspaceId
+                  : fallbackWs;
+              await this.launchApp(
+                rec.appId,
+                rec.launchArgs && typeof rec.launchArgs === 'object' ? rec.launchArgs : undefined,
+                {
+                  workspaceId,
+                  bounds: rec.bounds,
+                  restoreBounds: rec.restoreBounds,
+                  state: rec.state,
+                  alwaysOnTop: Boolean(rec.alwaysOnTop),
+                },
+              );
+            }
+          }
+        }
+      } catch {
+        /* ignore corrupted window session */
+      }
+    }
+
+    this.sessionTrackingEnabled = true;
+    if (!this.sessionUnsub) {
+      this.sessionUnsub = this.kernel.windows.store.subscribe(() => {
+        this.scheduleSessionPersist();
+      });
+    }
+  }
+
+  private scheduleSessionPersist(): void {
+    if (!this.sessionTrackingEnabled || typeof localStorage === 'undefined') return;
+    if (this.sessionTimer) clearTimeout(this.sessionTimer);
+    this.sessionTimer = setTimeout(() => {
+      this.sessionTimer = null;
+      this.persistSessionNow();
+    }, 100);
+  }
+
+  private persistSessionNow(): void {
+    if (!this.sessionTrackingEnabled || typeof localStorage === 'undefined') return;
+    try {
+      const winState = this.kernel.windows.store.getState();
+      const instances = this.instancesStore.getState();
+      const entries: PersistedWindowEntry[] = [];
+      for (const winId of winState.zOrder) {
+        const win = winState.windows[winId];
+        if (!win) continue;
+        const inst = instances[win.instanceId];
+        if (!inst || inst.status === 'closing') continue;
+        let safeArgs: Record<string, unknown> | undefined;
+        if (inst.launchArgs) {
+          try {
+            safeArgs = JSON.parse(JSON.stringify(inst.launchArgs)) as Record<string, unknown>;
+          } catch {
+            safeArgs = undefined;
+          }
+        }
+        entries.push({
+          appId: win.appId,
+          workspaceId: win.workspaceId,
+          bounds: win.bounds,
+          restoreBounds: win.restoreBounds,
+          state: win.state,
+          alwaysOnTop: win.alwaysOnTop,
+          launchArgs: safeArgs,
+        });
+      }
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(entries));
+    } catch {
+      /* ignore session persistence errors */
+    }
+  }
+
+  resetWindowSession(): void {
+    if (this.sessionTimer) {
+      clearTimeout(this.sessionTimer);
+      this.sessionTimer = null;
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  async closeAllWindows(): Promise<void> {
+    const instances = Object.values(this.instancesStore.getState());
+    for (const inst of instances) {
+      await this.closeInstance(inst.instanceId);
+    }
+    const remainingWins = Object.keys(this.kernel.windows.store.getState().windows);
+    for (const winId of remainingWins) {
+      this.kernel.windows.closeWindow(winId);
+    }
+    this.persistSessionNow();
   }
 
   createPreviewBridge(rawManifest: AppManifest): { bridge: HostBridge; dispose: () => void } {
@@ -136,9 +277,15 @@ export class AppRuntime {
     if (perms.has('system:settings')) {
       access.settings = this.kernel.settings;
       access.workspaces = this.kernel.workspaces;
+      access.windows = this.kernel.windows;
       access.auth = this.kernel.auth;
       access.entitlements = this.kernel.entitlements;
       access.permissions = this.permissions;
+      access.storageHealth = this.kernel.storageHealth;
+      access.exportWorkspaceSnapshot = () => exportWorkspaceSnapshot(this.kernel, this);
+      access.importWorkspaceSnapshot = (raw) => importWorkspaceSnapshot(raw, this.kernel, this);
+      access.resetWindowSession = () => this.resetWindowSession();
+      access.closeAllWindows = () => this.closeAllWindows();
     }
 
     if (perms.has('system:apps') || perms.has('system:processes') || perms.has('system:settings')) {
@@ -165,6 +312,7 @@ export class AppRuntime {
     }
 
     if (perms.has('system:processes')) {
+      access.windows = this.kernel.windows;
       access.processes = {
         list: () => this.kernel.processes.list(),
         subscribe: (cb) => this.kernel.processes.store.subscribe(cb),
@@ -185,10 +333,39 @@ export class AppRuntime {
         this.openFile(path, pref).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId }));
     }
 
+    if (perms.has('intents:send') || perms.has('system:apps')) {
+      access.getAppsForFile = (filePath: string) => {
+        const matched = this.interop.getAppsForFile(filePath);
+        const map = new Map<string, { id: string; name: string; icon: AppManifest['icon'] }>();
+        for (const rec of matched) {
+          map.set(rec.manifest.id, {
+            id: rec.manifest.id,
+            name: rec.manifest.name,
+            icon: rec.manifest.icon,
+          });
+        }
+        for (const fallbackId of ['com.toolbox.code', 'com.toolbox.text']) {
+          const fb = this.registry.get(fallbackId);
+          if (fb && fb.enabled && !map.has(fb.manifest.id)) {
+            map.set(fb.manifest.id, {
+              id: fb.manifest.id,
+              name: fb.manifest.name,
+              icon: fb.manifest.icon,
+            });
+          }
+        }
+        return [...map.values()];
+      };
+    }
+
     return access;
   }
 
-  async launchApp(appId: string, launchArgs?: Record<string, unknown>): Promise<AppInstance> {
+  async launchApp(
+    appId: string,
+    launchArgs?: Record<string, unknown>,
+    windowOverrides?: WindowLaunchOverrides,
+  ): Promise<AppInstance> {
     const rec = this.registry.get(appId);
     if (!rec) {
       throw new Error(`Application "${appId}" is not installed.`);
@@ -197,7 +374,8 @@ export class AppRuntime {
       throw new Error(`Application "${rec.manifest.name}" is disabled.`);
     }
 
-    const activeWsId = this.kernel.workspaces.store.getState().activeWorkspaceId;
+    const activeWsId =
+      windowOverrides?.workspaceId || this.kernel.workspaces.store.getState().activeWorkspaceId;
     if (rec.manifest.window.singleton) {
       const existing = Object.values(this.instancesStore.getState()).find((inst) => {
         const win = this.kernel.windows.store.getState().windows[inst.windowId];
@@ -221,6 +399,10 @@ export class AppRuntime {
       minHeight: rec.manifest.window.minHeight,
       resizable: rec.manifest.window.resizable,
       maximizable: rec.manifest.window.maximizable,
+      bounds: windowOverrides?.bounds,
+      restoreBounds: windowOverrides?.restoreBounds,
+      state: windowOverrides?.state,
+      alwaysOnTop: windowOverrides?.alwaysOnTop,
     });
 
     this.kernel.processes.register({

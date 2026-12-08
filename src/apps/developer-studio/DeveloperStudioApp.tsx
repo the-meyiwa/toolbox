@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Dialog, Icon, Input } from '@design/index';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
+import { AppWorkerRunner } from '@runtime/hosts/worker-host';
 import {
   ALL_PERMISSIONS,
   MAX_SOURCE_BYTES,
@@ -23,7 +24,7 @@ import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
-type EditorTab = 'html' | 'css' | 'js' | 'manifest' | 'docs' | 'publish';
+type EditorTab = 'html' | 'css' | 'js' | 'worker' | 'manifest' | 'docs' | 'publish';
 type ConsoleFilter = 'all' | 'info' | 'warn' | 'error';
 
 const DEVELOPER_PERMISSIONS = [...ALL_PERMISSIONS].filter((p) => !SYSTEM_ONLY_PERMISSIONS.has(p));
@@ -36,6 +37,7 @@ const STUDIO_CATEGORIES: AppCategory[] = [
   'communication',
   'experiments',
 ];
+const STARTER_WORKER_SOURCE = `async (payload) => {\n  const n = Number(payload && payload.value ? payload.value : 0);\n  return { doubled: n * 2, processedAt: new Date().toISOString() };\n}`;
 
 interface PreviewState {
   manifest: AppManifest;
@@ -79,11 +81,24 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [permissions, setPermissions] = useState<AppPermission[]>(initialTemplate.permissions);
   const [networkOriginsText, setNetworkOriginsText] = useState('');
   const [svgIcon, setSvgIcon] = useState(initialTemplate.svgIcon);
+  const [defaultWidth, setDefaultWidth] = useState(640);
+  const [defaultHeight, setDefaultHeight] = useState(440);
+  const [minWidth, setMinWidth] = useState(320);
+  const [minHeight, setMinHeight] = useState(220);
+  const [resizable, setResizable] = useState(true);
+  const [maximizable, setMaximizable] = useState(true);
+  const [singleton, setSingleton] = useState(false);
+  const [fileAssocExts, setFileAssocExts] = useState('');
+  const [fileAssocRole, setFileAssocRole] = useState<'viewer' | 'editor'>('viewer');
 
   // Source bundle
   const [html, setHtml] = useState(initialTemplate.source.html);
   const [css, setCss] = useState(initialTemplate.source.css);
   const [js, setJs] = useState(initialTemplate.source.js);
+  const [workerJs, setWorkerJs] = useState(initialTemplate.source.workerJs || '');
+  const [workerPayload, setWorkerPayload] = useState('{"value": 21}');
+  const [workerOutput, setWorkerOutput] = useState<string | null>(null);
+  const [workerRunning, setWorkerRunning] = useState(false);
 
   // Preview + console state
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -111,6 +126,18 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const parsedAssoc = fileAssocExts
+      .split(/[\s,]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+      .map((ext) => (ext.startsWith('.') ? ext : `.${ext}`));
+
+    const cleanWorkerJs = workerJs.trim() ? workerJs : undefined;
+    const winDefaultW = Math.max(240, Number(defaultWidth) || 640);
+    const winDefaultH = Math.max(180, Number(defaultHeight) || 440);
+    const winMinW = Math.max(200, Math.min(winDefaultW, Number(minWidth) || 320));
+    const winMinH = Math.max(150, Math.min(winDefaultH, Number(minHeight) || 220));
+
     const candidate = {
       schemaVersion: 1,
       id: appId.trim(),
@@ -122,19 +149,36 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       category,
       developer: { id: 'local', name: 'Workspace Developer' },
       icon: { kind: 'svg', svg: svgIcon },
-      runtime: { mode: 'sandbox-iframe', entry: 'index.html', minSdkVersion: '1.0.0' },
-      window: { defaultWidth: 640, defaultHeight: 440, minWidth: 320, minHeight: 220 },
+      runtime: {
+        mode: 'sandbox-iframe',
+        entry: 'index.html',
+        workerEntry: cleanWorkerJs ? 'worker.js' : undefined,
+        minSdkVersion: '1.0.0',
+      },
+      window: {
+        defaultWidth: winDefaultW,
+        defaultHeight: winDefaultH,
+        minWidth: winMinW,
+        minHeight: winMinH,
+        resizable,
+        maximizable,
+        singleton,
+      },
       permissions,
       networkAllowlist: permissions.includes('network') ? networkAllowlist : undefined,
+      fileAssociations:
+        parsedAssoc.length > 0 ? [{ extensions: parsedAssoc, role: fileAssocRole }] : undefined,
     };
 
     try {
       const manifest = validateAppManifest(candidate, { allowSystem: false });
-      const source = validateAppSource({ html, css, js });
-      const totalBytes = new TextEncoder().encode(`${source.html}${source.css}${source.js}`).byteLength;
+      const source = validateAppSource({ html, css, js, workerJs: cleanWorkerJs });
+      const totalBytes = new TextEncoder().encode(
+        `${source.html}${source.css}${source.js}${source.workerJs || ''}`,
+      ).byteLength;
       return { ok: true as const, manifest, source, totalBytes };
     } catch (err) {
-      const rawBytes = new TextEncoder().encode(`${html}${css}${js}`).byteLength;
+      const rawBytes = new TextEncoder().encode(`${html}${css}${js}${workerJs}`).byteLength;
       return {
         ok: false as const,
         error: err instanceof Error ? err.message : 'Invalid application draft.',
@@ -147,14 +191,24 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     appName,
     category,
     css,
+    defaultHeight,
+    defaultWidth,
     description,
+    fileAssocExts,
+    fileAssocRole,
     html,
     js,
+    maximizable,
+    minHeight,
+    minWidth,
     networkOriginsText,
     permissions,
+    resizable,
     shortName,
+    singleton,
     svgIcon,
     version,
+    workerJs,
   ]);
 
   const runPreview = () => {
@@ -192,6 +246,34 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const runWorkerTest = async () => {
+    if (!workerJs.trim()) {
+      setWorkerOutput('Enter a Worker function before running a test.');
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(workerPayload);
+    } catch {
+      setWorkerOutput('Test payload must be valid JSON.');
+      return;
+    }
+    const runner = new AppWorkerRunner(workerJs);
+    setWorkerRunning(true);
+    try {
+      const res = await runner.run(parsed, { timeoutMs: 5000 });
+      setWorkerOutput(JSON.stringify(res, null, 2));
+      preview?.bridge.addLog('info', 'Worker task completed', res);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Worker execution failed.';
+      setWorkerOutput(`Error: ${msg}`);
+      preview?.bridge.addLog('error', 'Worker task failed', msg);
+    } finally {
+      runner.terminate();
+      setWorkerRunning(false);
+    }
+  };
+
   const applyTemplate = (templateId: string) => {
     const tpl = SDK_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
@@ -206,6 +288,17 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     setHtml(tpl.source.html);
     setCss(tpl.source.css);
     setJs(tpl.source.js);
+    setWorkerJs(tpl.source.workerJs || '');
+    setWorkerOutput(null);
+    setDefaultWidth(640);
+    setDefaultHeight(440);
+    setMinWidth(320);
+    setMinHeight(220);
+    setResizable(true);
+    setMaximizable(true);
+    setSingleton(false);
+    setFileAssocExts('');
+    setFileAssocRole('viewer');
     setProjectSlug(tpl.id);
     setStudioStatus(`Loaded template: ${tpl.name}`);
   };
@@ -226,6 +319,9 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     await sdk.fs.writeFile(`${baseDir}/index.html`, html, 'text/html');
     await sdk.fs.writeFile(`${baseDir}/styles.css`, css, 'text/css');
     await sdk.fs.writeFile(`${baseDir}/app.js`, js, 'application/javascript');
+    if (workerJs.trim()) {
+      await sdk.fs.writeFile(`${baseDir}/worker.js`, workerJs, 'application/javascript');
+    }
     setStudioStatus(`Saved project to ${baseDir}`);
   };
 
@@ -253,9 +349,23 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     setPermissions([...rawManifest.permissions]);
     setNetworkOriginsText((rawManifest.networkAllowlist || []).join('\n'));
     if (rawManifest.icon.kind === 'svg') setSvgIcon(rawManifest.icon.svg);
+    if (rawManifest.window) {
+      setDefaultWidth(rawManifest.window.defaultWidth);
+      setDefaultHeight(rawManifest.window.defaultHeight);
+      setMinWidth(rawManifest.window.minWidth);
+      setMinHeight(rawManifest.window.minHeight);
+      setResizable(rawManifest.window.resizable !== false);
+      setMaximizable(rawManifest.window.maximizable !== false);
+      setSingleton(Boolean(rawManifest.window.singleton));
+    }
+    const firstAssoc = rawManifest.fileAssociations?.[0];
+    setFileAssocExts(firstAssoc ? firstAssoc.extensions.join(', ') : '');
+    setFileAssocRole(firstAssoc?.role === 'editor' ? 'editor' : 'viewer');
     setHtml(await sdk.fs.readText(`${base}/index.html`).catch(() => ''));
     setCss(await sdk.fs.readText(`${base}/styles.css`).catch(() => ''));
     setJs(await sdk.fs.readText(`${base}/app.js`).catch(() => ''));
+    setWorkerJs(await sdk.fs.readText(`${base}/worker.js`).catch(() => ''));
+    setWorkerOutput(null);
     setProjectSlug(slug);
     setLoadModalOpen(false);
     setStudioStatus(`Loaded project from ${base}`);
@@ -368,6 +478,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 { id: 'html', label: 'HTML' },
                 { id: 'css', label: 'CSS' },
                 { id: 'js', label: 'JavaScript' },
+                { id: 'worker', label: 'Worker' },
                 { id: 'manifest', label: 'Manifest' },
                 { id: 'docs', label: 'SDK Docs' },
                 { id: 'publish', label: 'Package & Publish' },
@@ -414,6 +525,78 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               value={js}
               onChange={(e) => setJs(e.target.value)}
             />
+          ) : null}
+
+          {tab === 'worker' ? (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div className="tb-app-toolbar" style={{ paddingBlock: 6 }}>
+                <span style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
+                  Background Worker entry (<code>worker.js</code>)
+                </span>
+                {!workerJs.trim() ? (
+                  <Button size="sm" onClick={() => setWorkerJs(STARTER_WORKER_SOURCE)}>
+                    Insert Starter Worker
+                  </Button>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => setWorkerJs('')}>
+                    Clear Worker
+                  </Button>
+                )}
+              </div>
+              <textarea
+                aria-label="Worker source editor"
+                className="tb-code-textarea"
+                spellCheck={false}
+                placeholder="// Optional: async (payload) => ({ result: payload })"
+                value={workerJs}
+                onChange={(e) => setWorkerJs(e.target.value)}
+              />
+              <div
+                style={{
+                  borderTop: '1px solid var(--tb-border)',
+                  padding: 10,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  background: 'var(--tb-surface-alt)',
+                }}
+              >
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <Input
+                    aria-label="Worker test payload"
+                    value={workerPayload}
+                    onChange={(e) => setWorkerPayload(e.target.value)}
+                    placeholder='{"value": 21}'
+                    style={{ flex: 1, height: 28, fontFamily: 'var(--tb-font-mono)' }}
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={workerRunning}
+                    onClick={() => void runWorkerTest()}
+                  >
+                    {workerRunning ? 'Running...' : 'Test Worker'}
+                  </Button>
+                </div>
+                {workerOutput !== null ? (
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: 8,
+                      border: '1px solid var(--tb-border)',
+                      borderRadius: 'var(--tb-radius-xs)',
+                      background: 'var(--tb-surface)',
+                      fontFamily: 'var(--tb-font-mono)',
+                      fontSize: 11,
+                      maxHeight: 110,
+                      overflow: 'auto',
+                    }}
+                  >
+                    {workerOutput}
+                  </pre>
+                ) : null}
+              </div>
+            </div>
           ) : null}
 
           {tab === 'manifest' ? (
@@ -559,6 +742,115 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   />
                 </div>
               ) : null}
+
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--tb-text-muted)', marginBottom: 6 }}>
+                  Window Configuration
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div>
+                    <label htmlFor="tb-ds-dw" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                      Default Width
+                    </label>
+                    <Input
+                      id="tb-ds-dw"
+                      type="number"
+                      value={String(defaultWidth)}
+                      onChange={(e) => setDefaultWidth(Number(e.target.value) || 640)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tb-ds-dh" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                      Default Height
+                    </label>
+                    <Input
+                      id="tb-ds-dh"
+                      type="number"
+                      value={String(defaultHeight)}
+                      onChange={(e) => setDefaultHeight(Number(e.target.value) || 440)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tb-ds-mw" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                      Min Width
+                    </label>
+                    <Input
+                      id="tb-ds-mw"
+                      type="number"
+                      value={String(minWidth)}
+                      onChange={(e) => setMinWidth(Number(e.target.value) || 320)}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="tb-ds-mh" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                      Min Height
+                    </label>
+                    <Input
+                      id="tb-ds-mh"
+                      type="number"
+                      value={String(minHeight)}
+                      onChange={(e) => setMinHeight(Number(e.target.value) || 220)}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 8, fontSize: 12 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={resizable}
+                      onChange={(e) => setResizable(e.target.checked)}
+                    />
+                    <span>Resizable</span>
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={maximizable}
+                      onChange={(e) => setMaximizable(e.target.checked)}
+                    />
+                    <span>Maximizable</span>
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={singleton}
+                      onChange={(e) => setSingleton(e.target.checked)}
+                    />
+                    <span>Single Window</span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: 11, color: 'var(--tb-text-muted)', marginBottom: 6 }}>
+                  File Associations (optional)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 8 }}>
+                  <Input
+                    aria-label="Associated file extensions"
+                    placeholder=".txt, .json"
+                    value={fileAssocExts}
+                    onChange={(e) => setFileAssocExts(e.target.value)}
+                  />
+                  <select
+                    aria-label="File association role"
+                    value={fileAssocRole}
+                    onChange={(e) => setFileAssocRole(e.target.value as 'viewer' | 'editor')}
+                    style={{
+                      width: '100%',
+                      height: 30,
+                      border: '1px solid var(--tb-border)',
+                      borderRadius: 'var(--tb-radius-sm)',
+                      background: 'var(--tb-surface)',
+                      color: 'var(--tb-text)',
+                      paddingInline: 8,
+                    }}
+                  >
+                    <option value="viewer">viewer</option>
+                    <option value="editor">editor</option>
+                  </select>
+                </div>
+              </div>
 
               <pre
                 style={{

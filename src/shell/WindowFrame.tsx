@@ -1,13 +1,13 @@
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Badge, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { WindowBounds, WindowRecord } from '@kernel/window-manager/window-manager';
+import type { SnapZone, WindowBounds, WindowRecord } from '@kernel/window-manager/window-manager';
 import { AppWindowHost } from '@runtime/hosts/AppWindowHost';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import { AppIconView } from './AppIconView';
 
-export type SnapPreview = 'left' | 'right' | 'max' | null;
+export type SnapPreview = 'max' | SnapZone | null;
 
 export interface WindowFrameProps {
   kernel: ToolboxKernel;
@@ -30,8 +30,7 @@ export function WindowFrame({
   onDragStateChange,
   onWindowContextMenu,
 }: WindowFrameProps) {
-  if (win.state === 'minimized') return null;
-
+  const isMinimized = win.state === 'minimized';
   const isMaximized = win.state === 'maximized';
 
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -39,10 +38,16 @@ export function WindowFrame({
     if ((event.target as HTMLElement).closest('button')) return;
 
     kernel.windows.focusWindow(win.id);
-    const startX = event.clientX;
-    const startY = event.clientY;
-    const originX = win.bounds.x;
-    const originY = win.bounds.y;
+    let startX = event.clientX;
+    let startY = event.clientY;
+    let originX = win.bounds.x;
+    let originY = win.bounds.y;
+    const wasMaxOrSnap = win.state === 'maximized' || win.state.startsWith('snapped-');
+    const ratioX = Math.min(
+      0.85,
+      Math.max(0.15, (startX - win.bounds.x) / Math.max(1, win.bounds.width)),
+    );
+    let restoredFromDrag = false;
     let moved = false;
     let snapTarget: SnapPreview = null;
 
@@ -54,32 +59,72 @@ export function WindowFrame({
       if (!moved && Math.hypot(dx, dy) < 4) return;
       moved = true;
 
-      if (win.state === 'maximized') {
-        const restoreW = win.restoreBounds.width;
-        kernel.windows.moveWindow(win.id, Math.round(moveEv.clientX - restoreW / 2), 34);
+      if (wasMaxOrSnap && !restoredFromDrag) {
+        restoredFromDrag = true;
+        const restored = kernel.windows.beginDragRestore(
+          win.id,
+          moveEv.clientX,
+          moveEv.clientY,
+          ratioX,
+        );
+        if (restored) {
+          originX = restored.x;
+          originY = restored.y;
+          startX = moveEv.clientX;
+          startY = moveEv.clientY;
+        }
       } else {
         kernel.windows.moveWindow(win.id, originX + dx, originY + dy);
       }
 
-      const vw = kernel.windows.store.getState().viewport.width;
-      if (moveEv.clientY <= 40 && win.maximizable) snapTarget = 'max';
-      else if (moveEv.clientX <= 20 && win.resizable) snapTarget = 'left';
-      else if (moveEv.clientX >= vw - 20 && win.resizable) snapTarget = 'right';
-      else snapTarget = null;
+      const { width: vw, height: vh } = kernel.windows.store.getState().viewport;
+      const nearLeft = moveEv.clientX <= 18;
+      const nearRight = moveEv.clientX >= vw - 18;
+      const nearTop = moveEv.clientY <= 44;
+      const nearBottom = moveEv.clientY >= vh - 76;
+
+      if (win.resizable && ((nearLeft && moveEv.clientY <= 120) || (nearTop && moveEv.clientX <= 96))) {
+        snapTarget = 'top-left';
+      } else if (
+        win.resizable &&
+        ((nearRight && moveEv.clientY <= 120) || (nearTop && moveEv.clientX >= vw - 96))
+      ) {
+        snapTarget = 'top-right';
+      } else if (
+        win.resizable &&
+        ((nearLeft && moveEv.clientY >= vh - 160) || (nearBottom && moveEv.clientX <= 96))
+      ) {
+        snapTarget = 'bottom-left';
+      } else if (
+        win.resizable &&
+        ((nearRight && moveEv.clientY >= vh - 160) || (nearBottom && moveEv.clientX >= vw - 96))
+      ) {
+        snapTarget = 'bottom-right';
+      } else if (nearTop && win.maximizable) {
+        snapTarget = 'max';
+      } else if (nearLeft && win.resizable) {
+        snapTarget = 'left';
+      } else if (nearRight && win.resizable) {
+        snapTarget = 'right';
+      } else {
+        snapTarget = null;
+      }
+
       onDragStateChange(true, snapTarget);
     };
 
-    const onUp = () => {
+    const finishDrag = () => {
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointerup', finishDrag);
+      window.removeEventListener('pointercancel', finishDrag);
       onDragStateChange(false, null);
-      if (snapTarget === 'left') kernel.windows.snapWindow(win.id, 'left');
-      else if (snapTarget === 'right') kernel.windows.snapWindow(win.id, 'right');
-      else if (snapTarget === 'max') kernel.windows.toggleMaximize(win.id);
+      if (snapTarget === 'max') kernel.windows.toggleMaximize(win.id);
+      else if (snapTarget) kernel.windows.snapWindow(win.id, snapTarget);
     };
 
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', finishDrag);
+    window.addEventListener('pointercancel', finishDrag);
   };
 
   const startResize = (dir: ResizeDirection) => (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -114,21 +159,25 @@ export function WindowFrame({
       kernel.windows.resizeWindow(win.id, { x, y, width, height });
     };
 
-    const onUp = () => {
+    const finishResize = () => {
       window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointerup', finishResize);
+      window.removeEventListener('pointercancel', finishResize);
       onDragStateChange(false, null);
     };
 
     window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointerup', finishResize);
+    window.addEventListener('pointercancel', finishResize);
   };
 
   return (
     <section
-      className={`tb-window ${focused ? 'is-focused' : ''} ${isMaximized ? 'is-maximized' : ''}`.trim()}
+      className={`tb-window ${focused ? 'is-focused' : ''} ${isMaximized ? 'is-maximized' : ''} ${win.alwaysOnTop ? 'is-pinned' : ''} ${win.attention ? 'is-attention' : ''} ${isMinimized ? 'is-minimized' : ''}`.trim()}
       role="dialog"
       aria-label={win.title}
+      aria-hidden={isMinimized || undefined}
+      hidden={isMinimized}
       data-window-id={win.id}
       data-app-id={win.appId}
       style={{
@@ -137,6 +186,7 @@ export function WindowFrame({
         width: win.bounds.width,
         height: win.bounds.height,
         zIndex: win.zIndex,
+        display: isMinimized ? 'none' : undefined,
       }}
       onPointerDown={() => {
         if (!focused) kernel.windows.focusWindow(win.id);
@@ -160,6 +210,18 @@ export function WindowFrame({
           {win.badge ? <Badge>{win.badge}</Badge> : null}
         </div>
         <div className="tb-window-controls">
+          <button
+            type="button"
+            className={`tb-win-btn ${win.alwaysOnTop ? 'is-pinned' : ''}`.trim()}
+            aria-label={
+              win.alwaysOnTop ? `Unpin ${win.title} from top` : `Keep ${win.title} always on top`
+            }
+            aria-pressed={Boolean(win.alwaysOnTop)}
+            title={win.alwaysOnTop ? 'Unpin Always on Top' : 'Always on Top'}
+            onClick={() => kernel.windows.toggleAlwaysOnTop(win.id)}
+          >
+            <Icon name="pin" size={12} />
+          </button>
           <button
             type="button"
             className="tb-win-btn"
@@ -204,10 +266,26 @@ export function WindowFrame({
 
       {win.resizable && !isMaximized ? (
         <>
-          <div className="tb-resize-handle tb-resize-n" onPointerDown={startResize('n')} />
-          <div className="tb-resize-handle tb-resize-s" onPointerDown={startResize('s')} />
-          <div className="tb-resize-handle tb-resize-e" onPointerDown={startResize('e')} />
-          <div className="tb-resize-handle tb-resize-w" onPointerDown={startResize('w')} />
+          <div
+            className="tb-resize-handle tb-resize-n"
+            onPointerDown={startResize('n')}
+            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'n')}
+          />
+          <div
+            className="tb-resize-handle tb-resize-s"
+            onPointerDown={startResize('s')}
+            onDoubleClick={() => kernel.windows.expandEdge(win.id, 's')}
+          />
+          <div
+            className="tb-resize-handle tb-resize-e"
+            onPointerDown={startResize('e')}
+            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'e')}
+          />
+          <div
+            className="tb-resize-handle tb-resize-w"
+            onPointerDown={startResize('w')}
+            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'w')}
+          />
           <div className="tb-resize-handle tb-resize-nw" onPointerDown={startResize('nw')} />
           <div className="tb-resize-handle tb-resize-ne" onPointerDown={startResize('ne')} />
           <div className="tb-resize-handle tb-resize-sw" onPointerDown={startResize('sw')} />

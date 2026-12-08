@@ -1,4 +1,4 @@
-import type { IconName } from '@design/icons';
+import { getFileIconName, type IconName } from '@design/index';
 
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
@@ -32,21 +32,7 @@ export function formatDurationMs(ms: number): string {
 }
 
 export function iconForVfsNode(name: string, kind: 'file' | 'directory'): IconName {
-  if (kind === 'directory') return 'folder';
-  const dot = name.lastIndexOf('.');
-  const ext = dot >= 0 ? name.slice(dot).toLowerCase() : '';
-  if (
-    ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.json', '.css', '.html', '.svg', '.yaml', '.yml'].includes(
-      ext,
-    )
-  ) {
-    return 'code';
-  }
-  if (['.md', '.markdown', '.txt', '.log', '.csv'].includes(ext)) {
-    return 'text';
-  }
-  if (ext === '.tbapp') return 'apps';
-  return 'file';
+  return getFileIconName(name, kind);
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'application/json'): void {

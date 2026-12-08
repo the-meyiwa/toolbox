@@ -399,49 +399,6 @@
 .tb-resize-sw { bottom: -3px; left: -3px; width: 10px; height: 10px; cursor: nesw-resize; }
 .tb-resize-se { bottom: -3px; right: -3px; width: 10px; height: 10px; cursor: nwse-resize; }
 
-/* Phase 2 Shell Preview Pane inside launched windows */
-.tb-phase2-pane {
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.tb-phase2-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--tb-border-subtle);
-}
-
-.tb-phase2-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px;
-}
-
-.tb-phase2-kv {
-  padding: 9px 10px;
-  border: 1px solid var(--tb-border-subtle);
-  border-radius: var(--tb-radius-sm);
-  background: var(--tb-surface-alt);
-}
-
-.tb-phase2-k {
-  font-size: 11px;
-  color: var(--tb-text-muted);
-  margin-bottom: 2px;
-}
-
-.tb-phase2-v {
-  font-family: var(--tb-font-mono);
-  font-size: 12px;
-  color: var(--tb-text);
-  word-break: break-all;
-}
-
 /* ---------------- Dock / Taskbar ---------------- */
 
 .tb-dock-wrap {
@@ -763,60 +720,6 @@
   border-radius: 99px;
 }
 
-/* ---------------- Context Menu ---------------- */
-
-.tb-context-menu {
-  position: fixed;
-  z-index: var(--tb-z-context);
-  min-width: 196px;
-  padding: 4px;
-  background: var(--tb-surface-elevated);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
-  box-shadow: var(--tb-shadow-menu);
-}
-
-.tb-context-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border: none;
-  border-radius: var(--tb-radius-xs);
-  background: transparent;
-  color: var(--tb-text);
-  font-size: 12.5px;
-  text-align: left;
-}
-
-.tb-context-item:hover:not(:disabled) {
-  background: var(--tb-surface-hover);
-}
-
-.tb-context-item:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.tb-context-item.is-danger {
-  color: var(--tb-danger);
-}
-
-.tb-context-item-left {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tb-context-shortcut {
-  font-family: var(--tb-font-mono);
-  font-size: 11px;
-  color: var(--tb-text-muted);
-}
-
 /* ---------------- Toast Stack ---------------- */
 
 .tb-toast-stack {
@@ -854,6 +757,110 @@
   margin-top: 2px;
   font-size: 12px;
   color: var(--tb-text-secondary);
+}
+
+/* ---------------- Window Pinning, Attention & Minimized State ---------------- */
+
+.tb-win-btn.is-pinned {
+  color: var(--tb-text);
+  background: var(--tb-surface-hover);
+}
+
+.tb-window.is-pinned {
+  box-shadow: var(--tb-shadow-window-active);
+}
+
+.tb-window.is-attention .tb-window-titlebar {
+  border-bottom-color: var(--tb-warn);
+}
+
+.tb-window.is-minimized {
+  display: none;
+}
+
+/* ---------------- Alt+Tab Window Switcher ---------------- */
+
+.tb-switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tb-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.14);
+}
+
+.tb-switcher {
+  min-width: 320px;
+  max-width: min(560px, 92vw);
+  background: var(--tb-surface-elevated);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+  box-shadow: var(--tb-shadow-menu);
+  overflow: hidden;
+}
+
+.tb-switcher-head {
+  padding: 8px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tb-text-muted);
+  border-bottom: 1px solid var(--tb-border-subtle);
+  background: var(--tb-surface-alt);
+}
+
+.tb-switcher-list {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.tb-switcher-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--tb-radius-sm);
+  background: transparent;
+  color: var(--tb-text);
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.tb-switcher-item:hover,
+.tb-switcher-item.is-selected {
+  background: var(--tb-surface-hover);
+  border-color: var(--tb-border);
+}
+
+.tb-switcher-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.tb-switcher-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.tb-switcher-meta {
+  font-size: 11px;
+  color: var(--tb-text-muted);
 }
 
 /* ---------------- Responsive Narrow Viewport (< 768px) ---------------- */

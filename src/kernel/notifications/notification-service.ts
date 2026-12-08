@@ -1,5 +1,5 @@
 import type { EventBus, KernelEvents } from '../event-bus';
-import { createStore, type Store } from '../store';
+import { createPersistedStore, createStore, type Store } from '../store';
 
 export interface NotificationItem {
   id: string;
@@ -27,21 +27,79 @@ export interface PushNotificationInput {
   bypassRateLimit?: boolean;
 }
 
+interface PersistedNotifications {
+  history: NotificationItem[];
+  doNotDisturb: boolean;
+}
+
+const STORAGE_KEY = 'toolbox.v2.notifications';
 const MAX_HISTORY = 50;
 const RATE_LIMIT_MS = 1200;
 
+function sanitizePersisted(raw: unknown): PersistedNotifications | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as Record<string, unknown>;
+  const history: NotificationItem[] = [];
+  if (Array.isArray(obj.history)) {
+    for (const item of obj.history.slice(0, MAX_HISTORY)) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (typeof rec.id !== 'string' || typeof rec.appId !== 'string' || typeof rec.title !== 'string') {
+        continue;
+      }
+      history.push({
+        id: rec.id,
+        appId: rec.appId,
+        appName: typeof rec.appName === 'string' ? rec.appName : rec.appId,
+        title: rec.title,
+        body: typeof rec.body === 'string' ? rec.body : undefined,
+        level: rec.level === 'warn' || rec.level === 'error' ? rec.level : 'info',
+        createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
+        read: Boolean(rec.read),
+      });
+    }
+  }
+  return {
+    history,
+    doNotDisturb: Boolean(obj.doNotDisturb),
+  };
+}
+
 export class NotificationService {
   readonly store: Store<NotificationState>;
+  private readonly persistedStore: Store<PersistedNotifications>;
   private readonly bus: EventBus<KernelEvents>;
   private readonly lastAppPush = new Map<string, number>();
   private nextId = 1;
 
   constructor(bus: EventBus<KernelEvents>) {
     this.bus = bus;
+    this.persistedStore = createPersistedStore<PersistedNotifications>(
+      STORAGE_KEY,
+      { history: [], doNotDisturb: false },
+      sanitizePersisted,
+    );
+    const initial = this.persistedStore.getState();
     this.store = createStore<NotificationState>({
-      history: [],
+      history: initial.history,
       toasts: [],
-      doNotDisturb: false,
+      doNotDisturb: initial.doNotDisturb,
+    });
+    this.persistedStore.subscribe(() => {
+      const persisted = this.persistedStore.getState();
+      this.store.setState((prev) => ({
+        history: persisted.history,
+        doNotDisturb: persisted.doNotDisturb,
+        toasts: persisted.doNotDisturb ? [] : prev.toasts,
+      }));
+    });
+  }
+
+  private syncPersisted(): void {
+    const cur = this.store.getState();
+    this.persistedStore.setState({
+      history: cur.history,
+      doNotDisturb: cur.doNotDisturb,
     });
   }
 
@@ -54,7 +112,7 @@ export class NotificationService {
     }
 
     const item: NotificationItem = {
-      id: `notif-${this.nextId++}`,
+      id: `notif-${now.toString(36)}-${this.nextId++}`,
       appId: input.appId,
       appName: (input.appName || input.appId).slice(0, 48),
       title: String(input.title || '').slice(0, 120),
@@ -69,6 +127,7 @@ export class NotificationService {
       history: [item, ...prev.history].slice(0, MAX_HISTORY),
       toasts: prev.doNotDisturb ? prev.toasts : [item, ...prev.toasts].slice(0, 4),
     }));
+    this.syncPersisted();
 
     this.bus.emit('notification:pushed', {
       id: item.id,
@@ -90,10 +149,12 @@ export class NotificationService {
       ...prev,
       history: prev.history.map((n) => (n.read ? n : { ...n, read: true })),
     }));
+    this.syncPersisted();
   }
 
   clearHistory(): void {
     this.store.setState((prev) => ({ ...prev, history: [], toasts: [] }));
+    this.syncPersisted();
   }
 
   setDoNotDisturb(enabled: boolean): void {
@@ -102,5 +163,6 @@ export class NotificationService {
       doNotDisturb: enabled,
       toasts: enabled ? [] : prev.toasts,
     }));
+    this.syncPersisted();
   }
 }

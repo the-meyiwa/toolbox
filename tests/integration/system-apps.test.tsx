@@ -23,23 +23,44 @@ describe('Built-in System Applications Integration', () => {
     await runtime.boot();
   });
 
-  it('File Manager browses VFS directories and creates folders', async () => {
+  it('File Manager browses VFS directories without desktop toolbar clutter and creates/duplicates via context menus', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.files');
 
     await waitFor(() => {
       expect(screen.getAllByText('Documents').length).toBeGreaterThanOrEqual(2);
     });
+
+    // Desktop toolbar pushes creation/import into right-click context menu instead of top buttons
+    expect(screen.queryByRole('button', { name: 'New Folder' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New File' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+
     const docMatches = screen.getAllByText('Documents');
     fireEvent.doubleClick(docMatches[docMatches.length - 1]!);
     expect(await screen.findByText('Welcome.md')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'New Folder' }));
+    fireEvent.contextMenu(screen.getByLabelText('Directory contents'), {
+      clientX: 180,
+      clientY: 180,
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New Folder' }));
     fireEvent.change(screen.getByLabelText(/Name inside/), { target: { value: 'Notes' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     expect(await screen.findByText('Notes')).toBeTruthy();
     expect(await kernel.vfs.exists('/home/Documents/Notes')).toBe(true);
+
+    // Right-click a file row to open item context menu with Open With submenu and Duplicate
+    fireEvent.contextMenu(screen.getByText('Welcome.md').closest('tr')!, {
+      clientX: 220,
+      clientY: 220,
+    });
+    expect(screen.getByRole('menuitem', { name: 'Open With' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
+    await waitFor(async () => {
+      expect(await kernel.vfs.exists('/home/Documents/Welcome copy.md')).toBe(true);
+    });
   });
 
   it('Terminal executes VFS commands, redirection, and inline calculations', async () => {
@@ -142,7 +163,7 @@ describe('Built-in System Applications Integration', () => {
     expect(runtime.permissions.getDecision('dev.toolbox.scratchpad', 'storage')).toBe('granted');
   });
 
-  it('Developer Studio previews inside sandbox iframe, installs locally, and exports valid .tbapp', async () => {
+  it('Developer Studio supports Worker scripts, Manifest window/fileAssociation fields, sandbox preview, and .tbapp export', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.studio');
 
@@ -150,12 +171,25 @@ describe('Built-in System Applications Integration', () => {
     const sandboxIframe = document.querySelector('iframe[sandbox="allow-scripts"]');
     expect(sandboxIframe).toBeTruthy();
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Worker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Insert Starter Worker' }));
+    expect((screen.getByLabelText('Worker source editor') as HTMLTextAreaElement).value).toContain(
+      'doubled',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Manifest' }));
+    expect(screen.getByLabelText('Default Width')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Associated file extensions'), {
+      target: { value: '.csv, .tsv' },
+    });
+
     fireEvent.click(screen.getByRole('tab', { name: 'Package & Publish' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Install Locally' }));
 
     await waitFor(() => {
       expect(runtime.registry.get('dev.local.starter')).toBeTruthy();
     });
+    expect(runtime.registry.get('dev.local.starter')?.source?.workerJs).toContain('doubled');
 
     fireEvent.click(screen.getByRole('button', { name: 'Export .tbapp' }));
     const expectedPkgPath = '/home/Projects/starter-app/dev.local.starter-1.0.0.tbapp';
@@ -166,6 +200,7 @@ describe('Built-in System Applications Integration', () => {
     const pkgText = await kernel.vfs.readText(expectedPkgPath);
     const parsed = await parseAppPackage(pkgText);
     expect(parsed.manifest.id).toBe('dev.local.starter');
+    expect(parsed.manifest.fileAssociations?.[0]?.extensions).toEqual(['.csv', '.tsv']);
   });
 
   it('System Monitor displays live processes, terminates instances, and shows storage partitions', async () => {
@@ -184,7 +219,7 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('Workspace Virtual Filesystem')).toBeTruthy();
   });
 
-  it('Assistant responds to local commands, lists apps, and handles intents', async () => {
+  it('Assistant responds to local commands, inspects VFS files, lists apps, and contains no placeholder copy', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.assistant');
 
@@ -194,18 +229,29 @@ describe('Built-in System Applications Integration', () => {
 
     expect(await screen.findByText('9 * 9 = 81')).toBeTruthy();
 
+    fireEvent.change(promptInput, { target: { value: 'files /home/Documents' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(/Welcome\.md/)).toBeTruthy();
+
     fireEvent.change(promptInput, { target: { value: 'apps' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText(/Installed applications/i)).toBeTruthy();
+
+    expect(screen.queryByText(/scheduled next/i)).toBeNull();
   });
 
-  it('Settings manages theme, workspaces, and separated developer account status', async () => {
+  it('Settings manages theme, workspaces, storage health, backup controls, and separated developer account status', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.settings');
 
     const darkBtn = await screen.findByRole('button', { name: 'Dark' });
     fireEvent.click(darkBtn);
     expect(kernel.settings.resolvedThemeStore.getState()).toBe('dark');
+
+    fireEvent.click(screen.getByText('Storage'));
+    expect(await screen.findByText('Storage Durability & Health')).toBeTruthy();
+    expect(screen.getByText('Workspace Backup & Restore')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Export Backup' })).toBeTruthy();
 
     fireEvent.click(screen.getByText('Workspaces'));
     fireEvent.change(screen.getByLabelText('New workspace name'), { target: { value: 'Research' } });

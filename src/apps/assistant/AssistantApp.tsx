@@ -23,7 +23,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     {
       id: 1,
       role: 'assistant',
-      text: 'Toolbox Assistant is running in local workspace mode with integration hooks ready. Try "help", "apps", "open files", "calc 12 * 8", or "status".',
+      text: 'Toolbox Assistant is ready. Type "help" to view available workspace commands (apps, open, files, calc, windows, status).',
     },
   ]);
   const [input, setInput] = useState('');
@@ -44,20 +44,45 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
       if (lower === 'help') {
         reply =
-          'Local workspace commands: "apps" (list installed applications), "open <app>" (launch an app), "calc <expression>" (evaluate math), "status" (workspace summary). External intelligence integrations can be wired via system intents later.';
+          'Available commands: "apps" (list installed applications), "open <app>" (launch an app), "files [path]" (list files in directory), "calc <expression>" (evaluate math), "windows" (list running instances), "status" (workspace summary).';
       } else if (lower === 'apps' || lower === 'list apps') {
         const list = Object.values(registryState)
           .filter((r) => r.enabled)
           .map((r) => `${r.manifest.name} (${r.manifest.id})`)
           .sort();
         reply = `Installed applications (${list.length}): ${list.join(', ')}.`;
+      } else if (lower === 'windows') {
+        const procs = sdk.system?.processes?.list() || [];
+        if (procs.length === 0) {
+          reply = 'No application windows are currently open.';
+        } else {
+          reply = `Running applications (${procs.length}): ${procs
+            .map((p) => `${p.appName} [${p.status}]`)
+            .join(', ')}.`;
+        }
+      } else if (lower === 'files' || lower.startsWith('files ')) {
+        const targetPath = prompt.slice(5).trim() || '/home';
+        try {
+          const items = await sdk.fs.readdir(targetPath);
+          if (items.length === 0) {
+            reply = `${targetPath} is empty.`;
+          } else {
+            const formatted = items
+              .map((entry) => (entry.kind === 'directory' ? `${entry.name}/` : entry.name))
+              .join(', ');
+            reply = `${targetPath} (${items.length}): ${formatted}`;
+          }
+        } catch (err) {
+          reply = err instanceof Error ? err.message : `Unable to read ${targetPath}.`;
+        }
       } else if (lower === 'status') {
         const total = Object.keys(registryState).length;
         const sysCount = Object.values(registryState).filter(
           (r) => r.manifest.class === 'system',
         ).length;
         const thirdParty = total - sysCount;
-        reply = `Environment active. ${total} applications installed (${sysCount} system, ${thirdParty} community/private).`;
+        const procCount = sdk.system?.processes?.list().length ?? 0;
+        reply = `Environment active. ${total} applications installed (${sysCount} system, ${thirdParty} community/private), ${procCount} running.`;
       } else if (lower.startsWith('open ')) {
         const target = prompt.slice(5).trim().toLowerCase();
         const match = Object.values(registryState).find(
@@ -95,7 +120,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         }
       } else {
         reply =
-          `Received "${prompt}". External assistant provider integrations are scheduled next; meanwhile type "help" for built-in local workspace commands.`;
+          'Unrecognized command. Type "help" to see supported commands (apps, open, files, calc, windows, status).';
       }
 
       const now = Date.now();
@@ -106,7 +131,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       ]);
       return reply;
     },
-    [messages, persistMessages, registryState, sdk.intents, sdk.system],
+    [messages, persistMessages, registryState, sdk.fs, sdk.intents, sdk.system],
   );
 
   useEffect(() => {

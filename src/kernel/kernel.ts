@@ -6,6 +6,7 @@ import { NotificationService } from './notifications/notification-service';
 import { ProcessMonitor } from './process-monitor/process-monitor';
 import { SettingsService } from './settings/settings-service';
 import { IsolatedStorageService } from './storage/isolated-storage';
+import { StorageHealthService } from './storage/storage-manager';
 import { IndexedDbVfsDriver, MemoryVfsDriver } from './vfs/idb-driver';
 import { VfsService } from './vfs/vfs-service';
 import { WindowManager } from './window-manager/window-manager';
@@ -15,6 +16,7 @@ export interface ToolboxKernel {
   readonly bus: EventBus<KernelEvents>;
   readonly vfs: VfsService;
   readonly isolatedStorage: IsolatedStorageService;
+  readonly storageHealth: StorageHealthService;
   readonly windows: WindowManager;
   readonly workspaces: WorkspaceManager;
   readonly notifications: NotificationService;
@@ -37,6 +39,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const vfsDriver = options.inMemoryVfs ? new MemoryVfsDriver() : new IndexedDbVfsDriver();
   const vfs = new VfsService(bus, vfsDriver);
   const isolatedStorage = new IsolatedStorageService();
+  const storageHealth = new StorageHealthService(vfs, isolatedStorage);
   const windows = new WindowManager(bus, options.viewport);
   const workspaces = new WorkspaceManager(bus);
   const notifications = new NotificationService(bus);
@@ -55,6 +58,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     bus,
     vfs,
     isolatedStorage,
+    storageHealth,
     windows,
     workspaces,
     notifications,
@@ -69,6 +73,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     },
     dispose() {
       settings.dispose();
+      vfs.dispose();
       bus.clear();
     },
   };

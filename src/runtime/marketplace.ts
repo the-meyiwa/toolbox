@@ -1,4 +1,4 @@
-import { createPersistedStore, type Store } from '@kernel/store';
+import { createStore, type Store } from '@kernel/store';
 import { SDK_TEMPLATES } from '@sdk/templates';
 import {
   ManifestValidationError,
@@ -181,15 +181,118 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
   return { listings: merged };
 }
 
+const DB_NAME = 'toolbox_marketplace_v2';
+const STORE_NAME = 'listings';
+const DB_VERSION = 1;
+
+class MarketplaceIdbDriver {
+  private readonly memory = new Map<string, MarketplaceListing>();
+  private dbPromise: Promise<IDBDatabase> | null = null;
+  private useMemory = false;
+
+  private async openDb(): Promise<IDBDatabase | null> {
+    if (this.useMemory || typeof indexedDB === 'undefined') {
+      this.useMemory = true;
+      return null;
+    }
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME, { keyPath: 'appId' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('Marketplace IDB open failed'));
+        } catch (err) {
+          reject(err);
+        }
+      }).catch(() => {
+        this.useMemory = true;
+        this.dbPromise = null;
+        throw new Error('fallback');
+      });
+    }
+    try {
+      return await this.dbPromise;
+    } catch {
+      this.useMemory = true;
+      return null;
+    }
+  }
+
+  async listAll(): Promise<MarketplaceListing[]> {
+    const db = await this.openDb();
+    if (!db) return Array.from(this.memory.values());
+    return new Promise<MarketplaceListing[]>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => resolve((req.result || []) as MarketplaceListing[]);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async put(listing: MarketplaceListing): Promise<void> {
+    const db = await this.openDb();
+    if (!db) {
+      this.memory.set(listing.appId, listing);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'));
+      tx.objectStore(STORE_NAME).put(listing);
+    });
+  }
+}
+
 export class MarketplaceService {
   readonly store: Store<MarketplaceState>;
+  private readonly driver = new MarketplaceIdbDriver();
+  private booted = false;
 
   constructor() {
-    this.store = createPersistedStore<MarketplaceState>(
-      STORAGE_KEY,
-      createInitialState(),
-      sanitizeState,
-    );
+    this.store = createStore<MarketplaceState>(createInitialState());
+  }
+
+  async boot(): Promise<void> {
+    if (this.booted) return;
+    this.booted = true;
+    try {
+      const saved = await this.driver.listAll();
+      if (saved.length > 0) {
+        const rawMap: Record<string, unknown> = {};
+        for (const item of saved) {
+          if (item && typeof item.appId === 'string') {
+            rawMap[item.appId] = item;
+          }
+        }
+        const merged = sanitizeState({ listings: rawMap });
+        if (merged) {
+          this.store.setState(merged);
+        }
+        return;
+      }
+
+      if (typeof localStorage !== 'undefined') {
+        const legacyRaw = localStorage.getItem(STORAGE_KEY);
+        if (legacyRaw) {
+          const parsed = sanitizeState(JSON.parse(legacyRaw));
+          if (parsed) {
+            this.store.setState(parsed);
+            await Promise.all(Object.values(parsed.listings).map((item) => this.driver.put(item)));
+          }
+          localStorage.removeItem(STORAGE_KEY);
+        }
+      }
+    } catch {
+      /* fallback cleanly to seeded in-memory catalog */
+    }
   }
 
   list(filter?: { query?: string; category?: string }): MarketplaceListing[] {
@@ -254,6 +357,7 @@ export class MarketplaceService {
         [manifest.id]: next,
       },
     }));
+    void this.driver.put(next).catch(() => {});
 
     return next;
   }
@@ -275,6 +379,11 @@ export class MarketplaceService {
       createdAt: Date.now(),
     };
 
+    const nextListing: MarketplaceListing = {
+      ...existing,
+      reviews: [record, ...existing.reviews],
+    };
+
     this.store.setState((prev) => {
       const cur = prev.listings[appId];
       if (!cur) return prev;
@@ -288,6 +397,7 @@ export class MarketplaceService {
         },
       };
     });
+    void this.driver.put(nextListing).catch(() => {});
 
     return record;
   }
@@ -308,6 +418,11 @@ export class MarketplaceService {
       createdAt: Date.now(),
     };
 
+    const nextListing: MarketplaceListing = {
+      ...existing,
+      reports: [record, ...existing.reports],
+    };
+
     this.store.setState((prev) => {
       const cur = prev.listings[appId];
       if (!cur) return prev;
@@ -321,6 +436,7 @@ export class MarketplaceService {
         },
       };
     });
+    void this.driver.put(nextListing).catch(() => {});
 
     return record;
   }

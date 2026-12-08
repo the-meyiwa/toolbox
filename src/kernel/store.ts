@@ -78,6 +78,24 @@ export function createPersistedStore<T>(
   }
 
   const base = createStore<T>(initial);
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('storage', (ev) => {
+      if (ev.key !== storageKey || ev.newValue === null) return;
+      try {
+        const parsed: unknown = JSON.parse(ev.newValue);
+        if (sanitize) {
+          const validated = sanitize(parsed);
+          if (validated !== null) base.setState(validated);
+        } else if (parsed !== null && typeof parsed === 'object') {
+          base.setState(parsed as T);
+        }
+      } catch {
+        /* ignore malformed cross-tab update */
+      }
+    });
+  }
+
   return {
     getState: base.getState,
     subscribe: base.subscribe,

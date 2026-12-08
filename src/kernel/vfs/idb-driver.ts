@@ -7,6 +7,7 @@ export interface VfsDriver {
   listByParent(parent: string): Promise<VfsNode[]>;
   listAll(): Promise<VfsNode[]>;
   clear(): Promise<void>;
+  isDurable(): boolean;
 }
 
 const DB_NAME = 'toolbox_vfs_v2';
@@ -15,6 +16,10 @@ const DB_VERSION = 1;
 
 export class MemoryVfsDriver implements VfsDriver {
   private readonly nodes = new Map<string, VfsNode>();
+
+  isDurable(): boolean {
+    return false;
+  }
 
   async get(path: string): Promise<VfsNode | undefined> {
     const node = this.nodes.get(path);
@@ -52,6 +57,10 @@ export class IndexedDbVfsDriver implements VfsDriver {
   private dbPromise: Promise<IDBDatabase> | null = null;
   private readonly fallback = new MemoryVfsDriver();
   private useFallback = false;
+
+  isDurable(): boolean {
+    return !this.useFallback && typeof indexedDB !== 'undefined';
+  }
 
   private async openDb(): Promise<IDBDatabase | null> {
     if (this.useFallback || typeof indexedDB === 'undefined') {
@@ -108,9 +117,10 @@ export class IndexedDbVfsDriver implements VfsDriver {
     const cloned = cloneNode(node);
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const req = tx.objectStore(STORE_NAME).put(cloned);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('VFS write transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('VFS write transaction aborted'));
+      tx.objectStore(STORE_NAME).put(cloned);
     });
   }
 
@@ -119,9 +129,10 @@ export class IndexedDbVfsDriver implements VfsDriver {
     if (!db) return this.fallback.delete(path);
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const req = tx.objectStore(STORE_NAME).delete(path);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('VFS delete transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('VFS delete transaction aborted'));
+      tx.objectStore(STORE_NAME).delete(path);
     });
   }
 
@@ -159,9 +170,10 @@ export class IndexedDbVfsDriver implements VfsDriver {
     if (!db) return this.fallback.clear();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
-      const req = tx.objectStore(STORE_NAME).clear();
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('VFS clear transaction failed'));
+      tx.onabort = () => reject(tx.error || new Error('VFS clear transaction aborted'));
+      tx.objectStore(STORE_NAME).clear();
     });
   }
 }

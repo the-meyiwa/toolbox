@@ -19,3 +19,4 @@ export * from './marketplace';
 export * from './interop';
 export * from './lifecycle';
 export * from './system-manifests';
+export * from './snapshot';

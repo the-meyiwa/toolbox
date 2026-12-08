@@ -33,6 +33,7 @@ export class VfsService {
   readonly usageStore: Store<VfsUsage>;
   private booted = false;
   private writeQueue: Promise<unknown> = Promise.resolve();
+  private channel: BroadcastChannel | null = null;
 
   constructor(
     bus: EventBus<KernelEvents>,
@@ -48,6 +49,39 @@ export class VfsService {
       directoryCount: 0,
       quotaBytes,
     });
+    if (typeof BroadcastChannel !== 'undefined' && this.driver.isDurable()) {
+      try {
+        this.channel = new BroadcastChannel('toolbox_vfs_v2');
+        this.channel.onmessage = () => {
+          void this.refreshUsage().then(() => {
+            this.bus.emit('vfs:change', { type: 'write', path: '/' });
+          });
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+  }
+
+  dispose(): void {
+    try {
+      this.channel?.close();
+    } catch {
+      /* ignore */
+    }
+    this.channel = null;
+  }
+
+  isDurable(): boolean {
+    return this.driver.isDurable();
+  }
+
+  private broadcastChange(): void {
+    try {
+      this.channel?.postMessage({ at: Date.now() });
+    } catch {
+      /* ignore */
+    }
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
@@ -175,6 +209,7 @@ export class VfsService {
       };
       await this.driver.put(node);
       await this.refreshUsage();
+      this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'mkdir', path });
       return toStat(node);
     });
@@ -251,6 +286,7 @@ export class VfsService {
       };
       await this.driver.put(node);
       await this.refreshUsage();
+      this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'write', path });
       return toStat(node);
     });
@@ -274,6 +310,7 @@ export class VfsService {
         await this.driver.delete(path);
       }
       await this.refreshUsage();
+      this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'delete', path });
     });
   }
@@ -335,6 +372,7 @@ export class VfsService {
         });
       }
       await this.refreshUsage();
+      this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'rename', path: fromPath, targetPath: toPath });
       return this.stat(toPath);
     });
@@ -358,6 +396,38 @@ export class VfsService {
 
   async getUsage(): Promise<VfsUsage> {
     return this.refreshUsage();
+  }
+
+  async exportNodes(): Promise<VfsNode[]> {
+    return this.driver.listAll();
+  }
+
+  async importNodes(nodes: VfsNode[]): Promise<void> {
+    return this.enqueue(async () => {
+      await this.driver.clear();
+      const now = Date.now();
+      for (const node of nodes) {
+        await this.driver.put(node);
+      }
+      for (const dir of SYSTEM_DIRS) {
+        if (!(await this.driver.get(dir))) {
+          await this.driver.put({
+            path: dir,
+            name: dir === '/' ? '/' : basename(dir),
+            parent: dirname(dir),
+            kind: 'directory',
+            mimeType: 'inode/directory',
+            size: 0,
+            createdAt: now,
+            updatedAt: now,
+            revision: 1,
+          });
+        }
+      }
+      await this.refreshUsage();
+      this.broadcastChange();
+      this.bus.emit('vfs:change', { type: 'write', path: '/' });
+    });
   }
 
   private async computeUsage(): Promise<VfsUsage> {

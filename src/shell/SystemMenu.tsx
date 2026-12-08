@@ -9,13 +9,22 @@ export interface SystemMenuProps {
   kernel: ToolboxKernel;
   onClose: () => void;
   onLaunchApp: (appId: string) => void;
+  onTileWindows?: () => void;
+  onCloseAllWindows?: () => void;
 }
 
 function formatMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-export function SystemMenu({ open, kernel, onClose, onLaunchApp }: SystemMenuProps) {
+export function SystemMenu({
+  open,
+  kernel,
+  onClose,
+  onLaunchApp,
+  onTileWindows,
+  onCloseAllWindows,
+}: SystemMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const settings = useStore(kernel.settings.store);
   const auth = useStore(kernel.auth.store);
@@ -144,6 +153,38 @@ export function SystemMenu({ open, kernel, onClose, onLaunchApp }: SystemMenuPro
           </span>
           <Icon name="chevronRight" size={13} />
         </button>
+
+        {onTileWindows ? (
+          <button
+            type="button"
+            className="tb-sys-row"
+            onClick={() => {
+              onTileWindows();
+              onClose();
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Icon name="columns" size={14} />
+              <span>Tile Workspace Windows</span>
+            </span>
+          </button>
+        ) : null}
+
+        {onCloseAllWindows ? (
+          <button
+            type="button"
+            className="tb-sys-row"
+            onClick={() => {
+              onCloseAllWindows();
+              onClose();
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Icon name="close" size={14} />
+              <span>Close All Windows</span>
+            </span>
+          </button>
+        ) : null}
       </div>
 
       <div className="tb-popover-section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

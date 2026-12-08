@@ -25,6 +25,14 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+[data-reduce-motion='true'] *,
+[data-reduce-motion='true'] *::before,
+[data-reduce-motion='true'] *::after {
+  transition-duration: 0.001ms !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+}
+
 button,
 input,
 select,

@@ -13,6 +13,8 @@ export interface TopBarProps {
   onToggleNotif: () => void;
   onOpenLauncher: () => void;
   onOpenWorkspaceContext: (event: MouseEvent, workspaceId: string) => void;
+  renameRequestWorkspaceId?: string | null;
+  onRenameRequestHandled?: () => void;
 }
 
 function formatBytesShort(bytes: number): string {
@@ -30,6 +32,8 @@ export function TopBar({
   onToggleNotif,
   onOpenLauncher,
   onOpenWorkspaceContext,
+  renameRequestWorkspaceId,
+  onRenameRequestHandled,
 }: TopBarProps) {
   const wsState = useStore(kernel.workspaces.store);
   const winState = useStore(kernel.windows.store);
@@ -47,6 +51,16 @@ export function TopBar({
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!renameRequestWorkspaceId) return;
+    const target = wsState.workspaces.find((w) => w.id === renameRequestWorkspaceId);
+    if (target) {
+      setRenamingId(target.id);
+      setRenameDraft(target.name);
+    }
+    onRenameRequestHandled?.();
+  }, [renameRequestWorkspaceId, wsState.workspaces, onRenameRequestHandled]);
 
   const focusedWindow = winState.focusedWindowId
     ? winState.windows[winState.focusedWindowId]

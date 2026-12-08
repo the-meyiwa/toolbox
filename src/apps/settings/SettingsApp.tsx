@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
 import type { AuthState } from '@kernel/auth/auth-service';
 import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entitlement-service';
 import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
+import type { StorageHealthStatus } from '@kernel/storage/storage-manager';
 import type { VfsUsage } from '@kernel/vfs/types';
 import type { WorkspaceState } from '@kernel/workspace-manager/workspace-manager';
 import type { AppPermission, InstalledAppRecord } from '@runtime/manifest';
 import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
 import type { ToolboxSDK } from '@sdk/types';
-import { formatBytes } from '../shared/format';
+import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
 type SectionId = 'appearance' | 'workspaces' | 'permissions' | 'storage' | 'account';
@@ -76,6 +77,10 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const [vfsUsage, setVfsUsage] = useState<VfsUsage | null>(null);
   const [appUsages, setAppUsages] = useState<AppStorageUsage[]>([]);
+  const [storageHealth, setStorageHealth] = useState<StorageHealthStatus | null>(null);
+  const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,6 +97,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     if (sdk.system?.isolatedStorage) {
       try {
         setAppUsages(await sdk.system.isolatedStorage.listAllUsage());
+      } catch {
+        /* ignore */
+      }
+    }
+    if (sdk.system?.storageHealth) {
+      try {
+        setStorageHealth(await sdk.system.storageHealth.getStatus());
       } catch {
         /* ignore */
       }
@@ -427,6 +439,43 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
           {section === 'storage' ? (
             <div className="tb-settings-section">
+              {storageHealth ? (
+                <div className="tb-settings-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong>Storage Durability & Health</strong>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <Badge tone={storageHealth.durable ? 'ok' : 'warn'}>
+                        {storageHealth.durable ? 'Durable Storage' : 'Session Memory'}
+                      </Badge>
+                      <Badge tone={storageHealth.persisted ? 'ok' : 'neutral'}>
+                        {storageHealth.persisted === true
+                          ? 'Protected'
+                          : storageHealth.persisted === false
+                            ? 'Standard Policy'
+                            : 'Local Default'}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                    Files: {formatBytes(storageHealth.vfsBytes)} · App Data:{' '}
+                    {formatBytes(storageHealth.kvBytes)} · Available Space:{' '}
+                    {formatBytes(storageHealth.quotaBytes)}
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Button
+                      size="sm"
+                      disabled={storageHealth.persisted === true}
+                      onClick={async () => {
+                        await sdk.system?.storageHealth?.requestPersistence();
+                        await refreshStorage();
+                      }}
+                    >
+                      {storageHealth.persisted === true ? 'Storage Protected' : 'Protect Storage'}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
               {vfsUsage ? (
                 <div className="tb-settings-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
@@ -445,6 +494,88 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                 </div>
               ) : null}
+
+              <div className="tb-settings-card">
+                <strong>Workspace Backup & Restore</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Download a complete archive of your workspace files, settings, virtual workspaces,
+                  and installed packages, or restore from a previous backup.
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={async () => {
+                      try {
+                        const json = await sdk.system?.exportWorkspaceSnapshot?.();
+                        if (!json) throw new Error('Backup export is unavailable.');
+                        const stamp = new Date().toISOString().slice(0, 10);
+                        downloadTextFile(`toolbox-backup-${stamp}.tbbackup.json`, json);
+                        setSnapshotError(null);
+                        setSnapshotMsg(`Exported workspace backup (${formatBytes(json.length)}).`);
+                      } catch (err) {
+                        setSnapshotMsg(null);
+                        setSnapshotError(
+                          err instanceof Error ? err.message : 'Unable to export backup.',
+                        );
+                      }
+                    }}
+                  >
+                    <Icon name="download" size={13} />
+                    <span>Export Backup</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => restoreInputRef.current?.click()}
+                  >
+                    <Icon name="upload" size={13} />
+                    <span>Restore Backup</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      sdk.system?.resetWindowSession?.();
+                      setSnapshotError(null);
+                      setSnapshotMsg('Cleared saved window layout for next startup.');
+                    }}
+                  >
+                    Reset Saved Window Session
+                  </Button>
+                  <input
+                    ref={restoreInputRef}
+                    type="file"
+                    accept=".json,.tbbackup.json"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      try {
+                        const raw = await file.text();
+                        const res = await sdk.system?.importWorkspaceSnapshot?.(raw);
+                        if (!res) throw new Error('Backup restore is unavailable.');
+                        await refreshStorage();
+                        setSnapshotError(null);
+                        setSnapshotMsg(
+                          `Restored ${res.importedFiles} files and ${res.importedPackages} packages.`,
+                        );
+                      } catch (err) {
+                        setSnapshotMsg(null);
+                        setSnapshotError(
+                          err instanceof Error ? err.message : 'Invalid backup archive.',
+                        );
+                      }
+                    }}
+                  />
+                </div>
+                {snapshotMsg ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-ok)' }}>{snapshotMsg}</div>
+                ) : null}
+                {snapshotError ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-danger)' }}>{snapshotError}</div>
+                ) : null}
+              </div>
 
               <div className="tb-settings-card">
                 <strong>Application Storage Partitions</strong>
