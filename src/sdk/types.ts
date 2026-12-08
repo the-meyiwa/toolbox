@@ -1,5 +1,6 @@
 import type { AuthService } from '@kernel/auth/auth-service';
 import type { EntitlementService } from '@kernel/entitlements/entitlement-service';
+import type { ExecutionService } from '@kernel/execution/execution-service';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { SettingsService } from '@kernel/settings/settings-service';
 import type { IsolatedStorageService, AppStorageUsage } from '@kernel/storage/isolated-storage';
@@ -48,6 +49,7 @@ export interface SystemCapabilityAccess {
   isolatedStorage?: IsolatedStorageService;
   storageHealth?: StorageHealthService;
   marketplace?: MarketplaceService;
+  execution?: ExecutionService;
   onVfsChange?: (cb: () => void) => () => void;
   createPreviewBridge?: (rawManifest: AppManifest) => { bridge: HostBridge; dispose: () => void };
   settings?: SettingsService;

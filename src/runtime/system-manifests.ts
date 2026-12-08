@@ -112,7 +112,7 @@ const RAW_SYSTEM_MANIFESTS = [
     name: 'Application Manager',
     shortName: 'Apps',
     version: '2.0.0',
-    description: 'Manage installed System, Community, and Private applications, permissions, and updates.',
+    description: 'Manage installed System, Community, and Private applications, permissions, Store catalog, and updates.',
     class: 'system',
     category: 'system',
     developer: TOOLBOX_DEV,
@@ -120,7 +120,12 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/app-manager', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 840, defaultHeight: 560, minWidth: 540, minHeight: 360, resizable: true, maximizable: true, singleton: true },
     permissions: ['system:apps', 'fs:read', 'notifications', 'window:manage', 'intents:receive'],
-    intents: { handles: [{ action: 'inspect-app', description: 'Inspect an installed application in Application Manager' }] },
+    intents: {
+      handles: [
+        { action: 'inspect-app', description: 'Inspect an installed application in Application Manager' },
+        { action: 'open-store', description: 'Open the Toolbox Store catalog in Application Manager' },
+      ],
+    },
   },
   {
     schemaVersion: 1,

@@ -1,13 +1,11 @@
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { Badge, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { SnapZone, WindowBounds, WindowRecord } from '@kernel/window-manager/window-manager';
+import type { WindowBounds, WindowRecord } from '@kernel/window-manager/window-manager';
 import { AppWindowHost } from '@runtime/hosts/AppWindowHost';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import { AppIconView } from './AppIconView';
-
-export type SnapPreview = 'max' | SnapZone | null;
 
 export interface WindowFrameProps {
   kernel: ToolboxKernel;
@@ -15,7 +13,7 @@ export interface WindowFrameProps {
   win: WindowRecord;
   app?: AppManifest;
   focused: boolean;
-  onDragStateChange: (active: boolean, snapPreview: SnapPreview) => void;
+  onDragStateChange: (active: boolean) => void;
   onWindowContextMenu: (event: ReactMouseEvent, windowId: string) => void;
 }
 
@@ -32,6 +30,7 @@ export function WindowFrame({
 }: WindowFrameProps) {
   const isMinimized = win.state === 'minimized';
   const isMaximized = win.state === 'maximized';
+  const isFullscreen = win.state === 'fullscreen';
 
   const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -42,16 +41,15 @@ export function WindowFrame({
     let startY = event.clientY;
     let originX = win.bounds.x;
     let originY = win.bounds.y;
-    const wasMaxOrSnap = win.state === 'maximized' || win.state.startsWith('snapped-');
+    const wasExpanded = win.state === 'maximized' || win.state === 'fullscreen';
     const ratioX = Math.min(
       0.85,
       Math.max(0.15, (startX - win.bounds.x) / Math.max(1, win.bounds.width)),
     );
     let restoredFromDrag = false;
     let moved = false;
-    let snapTarget: SnapPreview = null;
 
-    onDragStateChange(true, null);
+    onDragStateChange(true);
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
@@ -59,7 +57,7 @@ export function WindowFrame({
       if (!moved && Math.hypot(dx, dy) < 4) return;
       moved = true;
 
-      if (wasMaxOrSnap && !restoredFromDrag) {
+      if (wasExpanded && !restoredFromDrag) {
         restoredFromDrag = true;
         const restored = kernel.windows.beginDragRestore(
           win.id,
@@ -76,50 +74,13 @@ export function WindowFrame({
       } else {
         kernel.windows.moveWindow(win.id, originX + dx, originY + dy);
       }
-
-      const { width: vw, height: vh } = kernel.windows.store.getState().viewport;
-      const nearLeft = moveEv.clientX <= 18;
-      const nearRight = moveEv.clientX >= vw - 18;
-      const nearTop = moveEv.clientY <= 44;
-      const nearBottom = moveEv.clientY >= vh - 76;
-
-      if (win.resizable && ((nearLeft && moveEv.clientY <= 120) || (nearTop && moveEv.clientX <= 96))) {
-        snapTarget = 'top-left';
-      } else if (
-        win.resizable &&
-        ((nearRight && moveEv.clientY <= 120) || (nearTop && moveEv.clientX >= vw - 96))
-      ) {
-        snapTarget = 'top-right';
-      } else if (
-        win.resizable &&
-        ((nearLeft && moveEv.clientY >= vh - 160) || (nearBottom && moveEv.clientX <= 96))
-      ) {
-        snapTarget = 'bottom-left';
-      } else if (
-        win.resizable &&
-        ((nearRight && moveEv.clientY >= vh - 160) || (nearBottom && moveEv.clientX >= vw - 96))
-      ) {
-        snapTarget = 'bottom-right';
-      } else if (nearTop && win.maximizable) {
-        snapTarget = 'max';
-      } else if (nearLeft && win.resizable) {
-        snapTarget = 'left';
-      } else if (nearRight && win.resizable) {
-        snapTarget = 'right';
-      } else {
-        snapTarget = null;
-      }
-
-      onDragStateChange(true, snapTarget);
     };
 
     const finishDrag = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
-      onDragStateChange(false, null);
-      if (snapTarget === 'max') kernel.windows.toggleMaximize(win.id);
-      else if (snapTarget) kernel.windows.snapWindow(win.id, snapTarget);
+      onDragStateChange(false);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -128,7 +89,7 @@ export function WindowFrame({
   };
 
   const startResize = (dir: ResizeDirection) => (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !win.resizable || isMaximized) return;
+    if (event.button !== 0 || !win.resizable || isMaximized || isFullscreen) return;
     event.stopPropagation();
     kernel.windows.focusWindow(win.id);
 
@@ -136,7 +97,7 @@ export function WindowFrame({
     const startY = event.clientY;
     const origin: WindowBounds = { ...win.bounds };
 
-    onDragStateChange(true, null);
+    onDragStateChange(true);
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
@@ -163,7 +124,7 @@ export function WindowFrame({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishResize);
       window.removeEventListener('pointercancel', finishResize);
-      onDragStateChange(false, null);
+      onDragStateChange(false);
     };
 
     window.addEventListener('pointermove', onMove);
@@ -173,7 +134,7 @@ export function WindowFrame({
 
   return (
     <section
-      className={`tb-window ${focused ? 'is-focused' : ''} ${isMaximized ? 'is-maximized' : ''} ${win.alwaysOnTop ? 'is-pinned' : ''} ${win.attention ? 'is-attention' : ''} ${isMinimized ? 'is-minimized' : ''}`.trim()}
+      className={`tb-window ${focused ? 'is-focused' : ''} ${isMaximized ? 'is-maximized' : ''} ${isFullscreen ? 'is-fullscreen' : ''} ${win.alwaysOnTop ? 'is-pinned' : ''} ${win.attention ? 'is-attention' : ''} ${isMinimized ? 'is-minimized' : ''}`.trim()}
       role="dialog"
       aria-label={win.title}
       aria-hidden={isMinimized || undefined}
@@ -204,12 +165,67 @@ export function WindowFrame({
           onWindowContextMenu(e, win.id);
         }}
       >
-        <div className="tb-window-title-left">
-          <AppIconView icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={14} />
+        <div className="tb-win-traffic">
+          <button
+            type="button"
+            className="tb-traffic-btn tb-traffic-close"
+            aria-label={`Close ${win.title}`}
+            title="Close"
+            onClick={() => {
+              void runtime.closeInstance(win.instanceId);
+            }}
+          >
+            <span className="tb-traffic-glyph">
+              <Icon name="close" size={8} />
+            </span>
+          </button>
+          <button
+            type="button"
+            className="tb-traffic-btn tb-traffic-min"
+            aria-label={`Minimize ${win.title}`}
+            title="Minimize"
+            onClick={() => kernel.windows.minimizeWindow(win.id)}
+          >
+            <span className="tb-traffic-glyph">
+              <Icon name="minimize" size={8} />
+            </span>
+          </button>
+          {win.maximizable ? (
+            <button
+              type="button"
+              className="tb-traffic-btn tb-traffic-max"
+              aria-label={isMaximized ? `Restore ${win.title}` : `Maximize ${win.title}`}
+              title={isMaximized ? 'Restore' : 'Maximize'}
+              onClick={() => kernel.windows.toggleMaximize(win.id)}
+            >
+              <span className="tb-traffic-glyph">
+                <Icon name={isMaximized ? 'restore' : 'maximize'} size={8} />
+              </span>
+            </button>
+          ) : null}
+        </div>
+
+        <div className="tb-window-title-center">
+          <AppIconView icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={13} />
           <span className="tb-window-title-text">{win.title}</span>
           {win.badge ? <Badge>{win.badge}</Badge> : null}
         </div>
-        <div className="tb-window-controls">
+
+        <div className="tb-window-util-controls">
+          {win.maximizable ? (
+            <button
+              type="button"
+              className={`tb-win-btn ${isFullscreen ? 'is-pinned' : ''}`.trim()}
+              aria-label={
+                isFullscreen ? `Exit Fullscreen ${win.title}` : `Enter Fullscreen ${win.title}`
+              }
+              aria-pressed={isFullscreen}
+              title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen (Alt+F)'}
+              onClick={() => kernel.windows.toggleFullscreen(win.id)}
+            >
+              <Icon name={isFullscreen ? 'restore' : 'externalLink'} size={12} />
+            </button>
+          ) : null}
           <button
             type="button"
             className={`tb-win-btn ${win.alwaysOnTop ? 'is-pinned' : ''}`.trim()}
@@ -221,34 +237,6 @@ export function WindowFrame({
             onClick={() => kernel.windows.toggleAlwaysOnTop(win.id)}
           >
             <Icon name="pin" size={12} />
-          </button>
-          <button
-            type="button"
-            className="tb-win-btn"
-            aria-label={`Minimize ${win.title}`}
-            onClick={() => kernel.windows.minimizeWindow(win.id)}
-          >
-            <Icon name="minimize" size={13} />
-          </button>
-          {win.maximizable ? (
-            <button
-              type="button"
-              className="tb-win-btn"
-              aria-label={isMaximized ? `Restore ${win.title}` : `Maximize ${win.title}`}
-              onClick={() => kernel.windows.toggleMaximize(win.id)}
-            >
-              <Icon name={isMaximized ? 'restore' : 'maximize'} size={12} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="tb-win-btn tb-win-btn--close"
-            aria-label={`Close ${win.title}`}
-            onClick={() => {
-              void runtime.closeInstance(win.instanceId);
-            }}
-          >
-            <Icon name="close" size={13} />
           </button>
         </div>
       </div>
@@ -264,28 +252,12 @@ export function WindowFrame({
         <AppWindowHost runtime={runtime} instanceId={win.instanceId} />
       </div>
 
-      {win.resizable && !isMaximized ? (
+      {win.resizable && !isMaximized && !isFullscreen ? (
         <>
-          <div
-            className="tb-resize-handle tb-resize-n"
-            onPointerDown={startResize('n')}
-            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'n')}
-          />
-          <div
-            className="tb-resize-handle tb-resize-s"
-            onPointerDown={startResize('s')}
-            onDoubleClick={() => kernel.windows.expandEdge(win.id, 's')}
-          />
-          <div
-            className="tb-resize-handle tb-resize-e"
-            onPointerDown={startResize('e')}
-            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'e')}
-          />
-          <div
-            className="tb-resize-handle tb-resize-w"
-            onPointerDown={startResize('w')}
-            onDoubleClick={() => kernel.windows.expandEdge(win.id, 'w')}
-          />
+          <div className="tb-resize-handle tb-resize-n" onPointerDown={startResize('n')} />
+          <div className="tb-resize-handle tb-resize-s" onPointerDown={startResize('s')} />
+          <div className="tb-resize-handle tb-resize-e" onPointerDown={startResize('e')} />
+          <div className="tb-resize-handle tb-resize-w" onPointerDown={startResize('w')} />
           <div className="tb-resize-handle tb-resize-nw" onPointerDown={startResize('nw')} />
           <div className="tb-resize-handle tb-resize-ne" onPointerDown={startResize('ne')} />
           <div className="tb-resize-handle tb-resize-sw" onPointerDown={startResize('sw')} />

@@ -1,6 +1,7 @@
-import type { MouseEvent } from 'react';
+import { useState, type DragEvent, type MouseEvent } from 'react';
 import { Icon } from '@design/icons';
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { DockPosition, DockSize } from '@kernel/settings/settings-service';
 import type { AppManifest } from '@runtime/manifest';
 import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
@@ -9,22 +10,39 @@ export interface DockProps {
   kernel: ToolboxKernel;
   appsById: Map<string, AppManifest>;
   launcherOpen: boolean;
+  position?: DockPosition;
+  size?: DockSize;
+  autoHide?: boolean;
+  magnification?: boolean;
   onToggleLauncher: () => void;
   onLaunchApp: (appId: string) => void;
   onDockContextMenu: (event: MouseEvent, appId: string) => void;
+  onReorderPinned?: (fromId: string, toId: string) => void;
 }
 
 export function Dock({
   kernel,
   appsById,
   launcherOpen,
+  position,
+  size,
+  autoHide,
+  magnification,
   onToggleLauncher,
   onLaunchApp,
   onDockContextMenu,
+  onReorderPinned,
 }: DockProps) {
   const settings = useStore(kernel.settings.store);
   const winState = useStore(kernel.windows.store);
   const wsState = useStore(kernel.workspaces.store);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+
+  const resolvedPos = position ?? settings.dockPosition;
+  const resolvedSize = size ?? settings.dockSize;
+  const resolvedAutoHide = autoHide ?? settings.dockAutoHide;
+  const resolvedMag = magnification ?? settings.dockMagnification;
 
   const activeWindows = Object.values(winState.windows).filter(
     (w) => w.workspaceId === wsState.activeWorkspaceId,
@@ -34,13 +52,19 @@ export function Dock({
     (id) => !pinnedSet.has(id),
   );
 
-  const renderDockApp = (appId: string) => {
+  const reorder = (fromId: string, toId: string) => {
+    if (onReorderPinned) onReorderPinned(fromId, toId);
+    else kernel.settings.reorderPinnedApps(fromId, toId);
+  };
+
+  const renderDockApp = (appId: string, isPinned: boolean) => {
     const app = appsById.get(appId);
     if (!app) return null;
     const windowsForApp = activeWindows.filter((w) => w.appId === appId);
     const isFocused = windowsForApp.some((w) => w.id === winState.focusedWindowId);
     const allMinimized =
       windowsForApp.length > 0 && windowsForApp.every((w) => w.state === 'minimized');
+    const iconSize = resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18;
 
     const handleClick = () => {
       if (windowsForApp.length === 0) {
@@ -61,29 +85,65 @@ export function Dock({
       if (top) kernel.windows.focusWindow(top.id);
     };
 
+    const handleDragStart = (e: DragEvent<HTMLButtonElement>) => {
+      if (!isPinned) return;
+      setDraggedId(appId);
+      e.dataTransfer?.setData('text/plain', appId);
+    };
+
+    const handleDragOver = (e: DragEvent<HTMLButtonElement>) => {
+      if (!isPinned || !draggedId || draggedId === appId) return;
+      e.preventDefault();
+      if (dragOverId !== appId) setDragOverId(appId);
+    };
+
+    const handleDrop = (e: DragEvent<HTMLButtonElement>) => {
+      if (!isPinned) return;
+      e.preventDefault();
+      const sourceId = draggedId || e.dataTransfer?.getData('text/plain');
+      if (sourceId && sourceId !== appId) {
+        reorder(sourceId, appId);
+      }
+      setDraggedId(null);
+      setDragOverId(null);
+    };
+
     return (
       <button
         key={appId}
         type="button"
-        className={`tb-dock-item ${isFocused ? 'is-focused' : ''} ${allMinimized ? 'is-minimized' : ''}`.trim()}
+        draggable={isPinned}
+        className={`tb-dock-item ${isFocused ? 'is-focused' : ''} ${allMinimized ? 'is-minimized' : ''} ${dragOverId === appId ? 'is-drop-target' : ''}`.trim()}
         aria-label={app.name}
         title={`${app.name}${windowsForApp.length ? ` (${windowsForApp.length} open)` : ''}`}
         onClick={handleClick}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragLeave={() => {
+          if (dragOverId === appId) setDragOverId(null);
+        }}
+        onDrop={handleDrop}
+        onDragEnd={() => {
+          setDraggedId(null);
+          setDragOverId(null);
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
           onDockContextMenu(e, appId);
         }}
       >
-        <AppIconView icon={app.icon} size={18} />
+        <AppIconView icon={app.icon} size={iconSize} />
         {windowsForApp.length > 0 ? <span className="tb-dock-indicator" aria-hidden="true" /> : null}
       </button>
     );
   };
 
   return (
-    <div className="tb-dock-wrap">
-      <nav className="tb-dock" aria-label="Application Dock">
+    <div
+      className={`tb-dock-wrap tb-dock-wrap--pos-${resolvedPos} ${resolvedAutoHide ? 'is-autohide' : ''} ${resolvedMag ? 'has-mag' : ''}`.trim()}
+    >
+      <nav className={`tb-dock tb-dock--size-${resolvedSize}`} aria-label="Application Dock">
         <button
           type="button"
           className={`tb-dock-item ${launcherOpen ? 'is-focused' : ''}`.trim()}
@@ -92,17 +152,17 @@ export function Dock({
           title="Applications (Ctrl+K)"
           onClick={onToggleLauncher}
         >
-          <Icon name="grid" size={18} />
+          <Icon name="grid" size={resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18} />
         </button>
 
         <div className="tb-dock-sep" />
 
-        {settings.pinnedApps.map((id) => renderDockApp(id))}
+        {settings.pinnedApps.map((id) => renderDockApp(id, true))}
 
         {runningUnpinned.length > 0 ? (
           <>
             <div className="tb-dock-sep" />
-            {runningUnpinned.map((id) => renderDockApp(id))}
+            {runningUnpinned.map((id) => renderDockApp(id, false))}
           </>
         ) : null}
       </nav>

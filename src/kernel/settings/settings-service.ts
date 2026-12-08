@@ -2,6 +2,9 @@ import type { EventBus, KernelEvents } from '../event-bus';
 import { createPersistedStore, createStore, type Store } from '../store';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+export type WallpaperPreset = 'minimal' | 'dots' | 'grid' | 'linen' | 'horizon';
+export type DockPosition = 'bottom' | 'left' | 'right';
+export type DockSize = 'sm' | 'md' | 'lg';
 
 export interface EnvironmentSettings {
   theme: ThemePreference;
@@ -9,6 +12,12 @@ export interface EnvironmentSettings {
   desktopPinnedApps: string[];
   clock24h: boolean;
   reduceMotion: boolean;
+  showDesktopIcons: boolean;
+  wallpaper: WallpaperPreset;
+  dockPosition: DockPosition;
+  dockSize: DockSize;
+  dockAutoHide: boolean;
+  dockMagnification: boolean;
 }
 
 const STORAGE_KEY = 'toolbox.v2.settings';
@@ -35,13 +44,23 @@ const DEFAULT_DESKTOP_PINNED = [
   'com.toolbox.monitor',
 ];
 
-const DEFAULT_SETTINGS: EnvironmentSettings = {
+export const DEFAULT_SETTINGS: EnvironmentSettings = {
   theme: 'system',
   pinnedApps: DEFAULT_PINNED,
   desktopPinnedApps: DEFAULT_DESKTOP_PINNED,
   clock24h: false,
   reduceMotion: false,
+  showDesktopIcons: true,
+  wallpaper: 'dots',
+  dockPosition: 'bottom',
+  dockSize: 'md',
+  dockAutoHide: false,
+  dockMagnification: true,
 };
+
+const VALID_WALLPAPERS = new Set<WallpaperPreset>(['minimal', 'dots', 'grid', 'linen', 'horizon']);
+const VALID_DOCK_POS = new Set<DockPosition>(['bottom', 'left', 'right']);
+const VALID_DOCK_SIZE = new Set<DockSize>(['sm', 'md', 'lg']);
 
 function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -56,12 +75,34 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const desktopPinnedApps = Array.isArray(obj.desktopPinnedApps)
     ? obj.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
     : DEFAULT_SETTINGS.desktopPinnedApps;
+  const wallpaper = VALID_WALLPAPERS.has(obj.wallpaper as WallpaperPreset)
+    ? (obj.wallpaper as WallpaperPreset)
+    : DEFAULT_SETTINGS.wallpaper;
+  const dockPosition = VALID_DOCK_POS.has(obj.dockPosition as DockPosition)
+    ? (obj.dockPosition as DockPosition)
+    : DEFAULT_SETTINGS.dockPosition;
+  const dockSize = VALID_DOCK_SIZE.has(obj.dockSize as DockSize)
+    ? (obj.dockSize as DockSize)
+    : DEFAULT_SETTINGS.dockSize;
   return {
     theme,
     pinnedApps,
     desktopPinnedApps,
     clock24h: Boolean(obj.clock24h),
     reduceMotion: Boolean(obj.reduceMotion),
+    showDesktopIcons:
+      typeof obj.showDesktopIcons === 'boolean'
+        ? obj.showDesktopIcons
+        : DEFAULT_SETTINGS.showDesktopIcons,
+    wallpaper,
+    dockPosition,
+    dockSize,
+    dockAutoHide:
+      typeof obj.dockAutoHide === 'boolean' ? obj.dockAutoHide : DEFAULT_SETTINGS.dockAutoHide,
+    dockMagnification:
+      typeof obj.dockMagnification === 'boolean'
+        ? obj.dockMagnification
+        : DEFAULT_SETTINGS.dockMagnification,
   };
 }
 
@@ -163,6 +204,43 @@ export class SettingsService {
   setReduceMotion(reduceMotion: boolean): void {
     this.store.setState((prev) => ({ ...prev, reduceMotion }));
     this.applyMotion();
+  }
+
+  setShowDesktopIcons(showDesktopIcons: boolean): void {
+    this.store.setState((prev) => ({ ...prev, showDesktopIcons }));
+  }
+
+  setWallpaper(wallpaper: WallpaperPreset): void {
+    this.store.setState((prev) => ({ ...prev, wallpaper }));
+  }
+
+  setDockPosition(dockPosition: DockPosition): void {
+    this.store.setState((prev) => ({ ...prev, dockPosition }));
+  }
+
+  setDockSize(dockSize: DockSize): void {
+    this.store.setState((prev) => ({ ...prev, dockSize }));
+  }
+
+  setDockAutoHide(dockAutoHide: boolean): void {
+    this.store.setState((prev) => ({ ...prev, dockAutoHide }));
+  }
+
+  setDockMagnification(dockMagnification: boolean): void {
+    this.store.setState((prev) => ({ ...prev, dockMagnification }));
+  }
+
+  reorderPinnedApps(fromId: string, toId: string): void {
+    if (!fromId || !toId || fromId === toId) return;
+    this.store.setState((prev) => {
+      const fromIdx = prev.pinnedApps.indexOf(fromId);
+      const toIdx = prev.pinnedApps.indexOf(toId);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev.pinnedApps];
+      next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, fromId);
+      return { ...prev, pinnedApps: next };
+    });
   }
 
   private applyMotion(): void {

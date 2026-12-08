@@ -1,6 +1,7 @@
 import { useEffect, useState, type DragEvent, type MouseEvent } from 'react';
 import { getFileIconName, Icon, type IconName } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { WallpaperPreset } from '@kernel/settings/settings-service';
 import type { DesktopPosition } from '@kernel/workspace-manager/workspace-manager';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { AppIcon, AppManifest } from '@runtime/manifest';
@@ -11,6 +12,8 @@ export interface DesktopSurfaceProps {
   kernel: ToolboxKernel;
   apps: AppManifest[];
   appsById: Map<string, AppManifest>;
+  wallpaper?: WallpaperPreset;
+  showDesktopIcons?: boolean;
   onLaunchApp: (appId: string, openArgs?: { filePath?: string }) => void;
   onOpenFile?: (filePath: string) => void;
   onDesktopContextMenu: (event: MouseEvent) => void;
@@ -44,6 +47,8 @@ function defaultGridPosition(index: number, viewportHeight: number): DesktopPosi
 export function DesktopSurface({
   kernel,
   appsById,
+  wallpaper,
+  showDesktopIcons,
   onLaunchApp,
   onOpenFile,
   onDesktopContextMenu,
@@ -51,6 +56,8 @@ export function DesktopSurface({
   onFileContextMenu,
 }: DesktopSurfaceProps) {
   const settings = useStore(kernel.settings.store);
+  const resolvedWallpaper = wallpaper ?? settings.wallpaper;
+  const iconsVisible = showDesktopIcons ?? settings.showDesktopIcons;
   const wsState = useStore(kernel.workspaces.store);
   const winState = useStore(kernel.windows.store);
   const activeWs =
@@ -177,6 +184,7 @@ export function DesktopSurface({
   return (
     <main
       className={`tb-desktop-surface ${dropActive ? 'is-drop-target' : ''}`.trim()}
+      data-wallpaper={resolvedWallpaper}
       aria-label="Desktop Workspace"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -203,7 +211,8 @@ export function DesktopSurface({
       }}
     >
       {dropActive ? <div className="tb-drop-hint">Drop files to save into /home/Desktop</div> : null}
-      {items.map((item, idx) => {
+      {iconsVisible
+        ? items.map((item, idx) => {
         const pos =
           activeWs.desktopPositions[item.key] ||
           defaultGridPosition(idx, winState.viewport.height);
@@ -259,7 +268,8 @@ export function DesktopSurface({
             <span className="tb-desktop-item-label">{item.label}</span>
           </button>
         );
-      })}
+      })
+        : null}
     </main>
   );
 }

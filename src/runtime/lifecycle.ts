@@ -104,7 +104,12 @@ export class AppRuntime {
                   workspaceId,
                   bounds: rec.bounds,
                   restoreBounds: rec.restoreBounds,
-                  state: rec.state,
+                  state:
+                    rec.state === 'minimized' ||
+                    rec.state === 'maximized' ||
+                    rec.state === 'fullscreen'
+                      ? rec.state
+                      : 'normal',
                   alwaysOnTop: Boolean(rec.alwaysOnTop),
                 },
               );
@@ -297,6 +302,7 @@ export class AppRuntime {
       access.permissions = this.permissions;
       access.entitlements = this.kernel.entitlements;
       access.marketplace = this.marketplace;
+      access.settings = this.kernel.settings;
       access.createPreviewBridge = (m) => this.createPreviewBridge(m);
       access.installPackage = (m, s) => this.installPackage(m, s);
       access.updatePackage = (id, m, s) => this.updatePackage(id, m, s);
@@ -309,6 +315,14 @@ export class AppRuntime {
         this.openFile(path, pref).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId }));
       access.setPermissionGrant = (id, perm: AppPermission, dec: PermissionDecision) =>
         this.permissions.setGrant(id, perm, dec);
+    }
+
+    if (
+      manifest.id === 'com.toolbox.terminal' ||
+      manifest.id === 'com.toolbox.code' ||
+      manifest.id === 'com.toolbox.studio'
+    ) {
+      access.execution = this.kernel.execution;
     }
 
     if (perms.has('system:processes')) {

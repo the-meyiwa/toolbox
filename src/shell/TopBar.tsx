@@ -13,9 +13,18 @@ export interface TopBarProps {
   onToggleNotif: () => void;
   onOpenLauncher: () => void;
   onOpenWorkspaceContext: (event: MouseEvent, workspaceId: string) => void;
+  onLaunchApp?: (appId: string) => void;
+  onCloseInstance?: (instanceId: string) => void;
+  onOpenMissionControl?: () => void;
+  onOpenExpose?: (appId: string) => void;
+  onOpenStore?: () => void;
+  onNewDesktopFolder?: () => void;
+  onNewDesktopNote?: () => void;
   renameRequestWorkspaceId?: string | null;
   onRenameRequestHandled?: () => void;
 }
+
+type ActiveTopMenu = 'file' | 'view' | 'window' | 'desktop' | 'workspaces' | 'store' | null;
 
 function formatBytesShort(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -32,6 +41,13 @@ export function TopBar({
   onToggleNotif,
   onOpenLauncher,
   onOpenWorkspaceContext,
+  onLaunchApp,
+  onCloseInstance,
+  onOpenMissionControl,
+  onOpenExpose,
+  onOpenStore,
+  onNewDesktopFolder,
+  onNewDesktopNote,
   renameRequestWorkspaceId,
   onRenameRequestHandled,
 }: TopBarProps) {
@@ -46,11 +62,48 @@ export function TopBar({
   const [now, setNow] = useState(() => new Date());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [openMenu, setOpenMenu] = useState<ActiveTopMenu>(null);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('.tb-menubar')) {
+        setOpenMenu(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpenMenu(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [openMenu]);
 
   useEffect(() => {
     if (!renameRequestWorkspaceId) return;
@@ -87,7 +140,10 @@ export function TopBar({
           className="tb-topbar-brand"
           aria-expanded={systemMenuOpen}
           aria-haspopup="menu"
-          onClick={onToggleSystemMenu}
+          onClick={() => {
+            setOpenMenu(null);
+            onToggleSystemMenu();
+          }}
           title="Toolbox System Menu"
         >
           <Icon name="toolbox" size={14} />
@@ -99,6 +155,309 @@ export function TopBar({
         <span className="tb-topbar-active-app" title={focusedApp?.name || 'Desktop'}>
           {focusedApp ? focusedApp.shortName : 'Desktop'}
         </span>
+
+        <div className="tb-menubar" role="menubar" aria-label="Application Menu">
+          {focusedWindow && focusedApp ? (
+            <>
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'file'}
+                  onClick={() => setOpenMenu((m) => (m === 'file' ? null : 'file'))}
+                >
+                  File
+                </button>
+                {openMenu === 'file' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    {onLaunchApp ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="tb-menu-item"
+                        onClick={() => {
+                          onLaunchApp(focusedApp.id);
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>New {focusedApp.shortName} Window</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        onCloseInstance?.(focusedWindow.instanceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Close Window</span>
+                      <span className="muted">Alt+W</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'view'}
+                  onClick={() => setOpenMenu((m) => (m === 'view' ? null : 'view'))}
+                >
+                  View
+                </button>
+                {openMenu === 'view' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      disabled={!focusedWindow.maximizable}
+                      onClick={() => {
+                        kernel.windows.toggleMaximize(focusedWindow.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>
+                        {focusedWindow.state === 'maximized' ? 'Restore Size' : 'Toggle Maximize'}
+                      </span>
+                      <span className="muted">Alt+Enter</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      disabled={!focusedWindow.maximizable}
+                      onClick={() => {
+                        kernel.windows.toggleFullscreen(focusedWindow.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>
+                        {focusedWindow.state === 'fullscreen' ? 'Exit Fullscreen' : 'Toggle Fullscreen'}
+                      </span>
+                      <span className="muted">Alt+F</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.centerWindow(focusedWindow.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Center Window</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.toggleAlwaysOnTop(focusedWindow.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>{focusedWindow.alwaysOnTop ? 'Unpin from Top' : 'Always on Top'}</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'window'}
+                  onClick={() => setOpenMenu((m) => (m === 'window' ? null : 'window'))}
+                >
+                  Window
+                </button>
+                {openMenu === 'window' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.minimizeWindow(focusedWindow.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Minimize</span>
+                      <span className="muted">Alt+M</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.cascadeWorkspaceWindows(wsState.activeWorkspaceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Cascade Windows</span>
+                    </button>
+                    <div className="tb-menu-sep" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        onOpenExpose?.(focusedWindow.appId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Show All Windows</span>
+                      <span className="muted">Alt+Down</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        onOpenMissionControl?.();
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Mission Control</span>
+                      <span className="muted">Alt+Up</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'desktop'}
+                  onClick={() => setOpenMenu((m) => (m === 'desktop' ? null : 'desktop'))}
+                >
+                  Desktop
+                </button>
+                {openMenu === 'desktop' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    {onNewDesktopFolder ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="tb-menu-item"
+                        onClick={() => {
+                          onNewDesktopFolder();
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>New Folder</span>
+                      </button>
+                    ) : null}
+                    {onNewDesktopNote ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="tb-menu-item"
+                        onClick={() => {
+                          onNewDesktopNote();
+                          setOpenMenu(null);
+                        }}
+                      >
+                        <span>New Text File</span>
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.settings.setShowDesktopIcons(!settings.showDesktopIcons);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>
+                        {settings.showDesktopIcons ? 'Hide Desktop Icons' : 'Show Desktop Icons'}
+                      </span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'workspaces'}
+                  onClick={() => setOpenMenu((m) => (m === 'workspaces' ? null : 'workspaces'))}
+                >
+                  Workspaces
+                </button>
+                {openMenu === 'workspaces' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        const ws = kernel.workspaces.createWorkspace();
+                        kernel.windows.focusWorkspaceTop(ws.id);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>New Workspace</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        onOpenMissionControl?.();
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Mission Control</span>
+                      <span className="muted">Alt+Up</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="tb-menu-wrap">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-trigger"
+                  aria-expanded={openMenu === 'store'}
+                  onClick={() => setOpenMenu((m) => (m === 'store' ? null : 'store'))}
+                >
+                  Store
+                </button>
+                {openMenu === 'store' ? (
+                  <div className="tb-menu-dropdown" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        onOpenStore?.();
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Browse Toolbox Store</span>
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
 
         <div className="tb-topbar-sep" />
 
@@ -179,12 +538,35 @@ export function TopBar({
           <span>Search</span>
         </button>
 
+        {onOpenMissionControl ? (
+          <button
+            type="button"
+            className="tb-topbar-chip"
+            onClick={onOpenMissionControl}
+            title="Mission Control (Alt+Up)"
+            aria-label="Mission Control"
+          >
+            <Icon name="layers" size={13} />
+          </button>
+        ) : null}
+
         <span
           className="tb-topbar-chip tb-topbar-chip-static"
           title={`${usage.fileCount} files in local VFS`}
         >
           <Icon name="hardDrive" size={13} />
           <span>{formatBytesShort(usage.totalBytes)}</span>
+        </span>
+
+        <span
+          className="tb-topbar-chip tb-topbar-chip-static tb-net-chip"
+          title={isOnline ? 'Network connected' : 'Offline mode'}
+        >
+          <span
+            className={`tb-net-dot ${isOnline ? 'is-online' : 'is-offline'}`.trim()}
+            aria-hidden="true"
+          />
+          <span>{isOnline ? 'Online' : 'Offline'}</span>
         </span>
 
         <button

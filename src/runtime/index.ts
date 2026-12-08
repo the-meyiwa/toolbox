@@ -16,6 +16,7 @@ export {
 } from './packaging';
 export * from './app-registry';
 export * from './marketplace';
+export { createMadselkieStoreListings } from './store-catalog';
 export * from './interop';
 export * from './lifecycle';
 export * from './system-manifests';

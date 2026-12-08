@@ -1,17 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Icon } from '@design/index';
+import { Badge, Button, getFileIconName, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppCategory, AppManifest } from '@runtime/manifest';
+import type { MarketplaceListing } from '@runtime/marketplace';
 import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
+
+export interface LauncherFileEntry {
+  path: string;
+  name: string;
+  kind: 'file' | 'directory';
+}
 
 export interface AppLauncherProps {
   open: boolean;
   kernel: ToolboxKernel;
   apps: AppManifest[];
   recentAppIds: string[];
+  storeListings?: MarketplaceListing[];
+  vfsFiles?: LauncherFileEntry[];
   onClose: () => void;
   onLaunchApp: (appId: string) => void;
+  onOpenStore?: (appId?: string) => void;
+  onInstallAndLaunch?: (listing: MarketplaceListing) => void;
+  onOpenFile?: (filePath: string) => void;
 }
 
 const CATEGORY_ORDER: Array<{ id: 'all' | AppCategory; label: string }> = [
@@ -32,14 +44,21 @@ export function AppLauncher({
   kernel,
   apps,
   recentAppIds,
+  storeListings = [],
+  vfsFiles = [],
   onClose,
   onLaunchApp,
+  onOpenStore,
+  onInstallAndLaunch,
+  onOpenFile,
 }: AppLauncherProps) {
   const settings = useStore(kernel.settings.store);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'all' | AppCategory>('all');
   const [highlightIndex, setHighlightIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const installedIds = useMemo(() => new Set(apps.map((a) => a.id)), [apps]);
 
   const visibleCategories = useMemo(() => {
     const present = new Set(apps.map((a) => a.category));
@@ -73,6 +92,28 @@ export function AppLauncher({
         .includes(q);
     });
   }, [apps, category, query]);
+
+  const matchingStoreListings = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return storeListings
+      .filter((item) => {
+        if (installedIds.has(item.appId)) return false;
+        if (category !== 'all' && item.manifest.category !== category) return false;
+        return `${item.manifest.name} ${item.manifest.description} ${item.manifest.developer.name} ${item.appId}`
+          .toLowerCase()
+          .includes(q);
+      })
+      .slice(0, 5);
+  }, [storeListings, installedIds, category, query]);
+
+  const matchingFiles = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return vfsFiles
+      .filter((entry) => entry.name.toLowerCase().includes(q) || entry.path.toLowerCase().includes(q))
+      .slice(0, 5);
+  }, [vfsFiles, query]);
 
   const recentApps = useMemo(
     () =>
@@ -130,7 +171,7 @@ export function AppLauncher({
             ref={inputRef}
             type="text"
             className="tb-launcher-input"
-            placeholder="Search installed applications..."
+            placeholder="Search apps, Store tools, and files..."
             aria-label="Search installed applications"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -180,7 +221,7 @@ export function AppLauncher({
           </div>
 
           {filtered.length === 0 ? (
-            <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--tb-text-muted)' }}>
+            <div style={{ padding: '16px 12px', textAlign: 'center', color: 'var(--tb-text-muted)' }}>
               No installed applications match "{query}".
             </div>
           ) : (
@@ -229,11 +270,108 @@ export function AppLauncher({
               );
             })
           )}
+
+          {matchingStoreListings.length > 0 ? (
+            <div style={{ marginTop: 10 }}>
+              <div className="tb-launcher-section-title">
+                Available in Store ({matchingStoreListings.length})
+              </div>
+              {matchingStoreListings.map((listing) => (
+                <div
+                  key={`store:${listing.appId}`}
+                  className="tb-launcher-row"
+                  onClick={() => {
+                    onOpenStore?.(listing.appId);
+                    onClose();
+                  }}
+                >
+                  <div className="tb-launcher-row-main">
+                    <span className="tb-launcher-row-icon">
+                      <AppIconView icon={listing.manifest.icon} size={17} />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className="tb-launcher-row-name">{listing.manifest.name}</span>
+                        <Badge>by {listing.manifest.developer.name}</Badge>
+                      </div>
+                      <div className="tb-launcher-row-desc">{listing.manifest.description}</div>
+                    </div>
+                  </div>
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {onInstallAndLaunch ? (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          onInstallAndLaunch(listing);
+                          onClose();
+                        }}
+                      >
+                        Install
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {matchingFiles.length > 0 ? (
+            <div style={{ marginTop: 10 }}>
+              <div className="tb-launcher-section-title">Files ({matchingFiles.length})</div>
+              {matchingFiles.map((file) => (
+                <div
+                  key={`file:${file.path}`}
+                  className="tb-launcher-row"
+                  onClick={() => {
+                    onOpenFile?.(file.path);
+                    onClose();
+                  }}
+                >
+                  <div className="tb-launcher-row-main">
+                    <span className="tb-launcher-row-icon">
+                      <Icon
+                        name={getFileIconName(
+                          file.name,
+                          file.kind === 'directory' ? 'directory' : 'file',
+                        )}
+                        size={16}
+                      />
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span className="tb-launcher-row-name">{file.name}</span>
+                        <Badge>{file.kind === 'directory' ? 'Folder' : 'File'}</Badge>
+                      </div>
+                      <div className="tb-launcher-row-desc">{file.path}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="tb-launcher-foot">
           <span>Arrows to navigate · Enter to launch</span>
-          <span>Toolbox Desktop 2.0</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {onOpenStore ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  onOpenStore();
+                  onClose();
+                }}
+              >
+                Browse Store
+              </Button>
+            ) : null}
+            <span>Toolbox Environment</span>
+          </div>
         </div>
       </div>
     </div>

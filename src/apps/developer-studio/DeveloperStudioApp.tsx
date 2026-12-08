@@ -953,9 +953,9 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
               <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Marketplace Publishing</strong>
+                  <strong>Store Publishing</strong>
                   <Badge tone={canPublish ? 'ok' : 'warn'}>
-                    {canPublish ? 'Developer Account Active' : 'Developer Account Required'}
+                    {canPublish ? 'Developer License Active' : 'Developer License Required'}
                   </Badge>
                 </div>
                 {canPublish ? (
@@ -977,19 +977,19 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                             draftValidation.source,
                             { changelog, pricing: { model: 'free' } },
                           );
-                          setStudioStatus(`Published ${draftValidation.manifest.name} to Marketplace.`);
+                          setStudioStatus(`Uploaded ${draftValidation.manifest.name} to the Store.`);
                         }}
                       >
-                        Publish to Marketplace
+                        Upload to Store
                       </Button>
                     </div>
                   </>
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                     <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                      Local development, testing, and .tbapp packaging are available to all users.
-                      Public Marketplace distribution requires a verified Toolbox Developer Account
-                      {' '}(status: {entitlements.developer.subscriptionStatus}).
+                      Creating, testing, packaging (.tbapp), and installing Private applications is
+                      free for all users. Uploading applications to the Store requires a verified
+                      Developer License (status: {entitlements.developer.subscriptionStatus}).
                     </div>
                     <div>
                       <Button

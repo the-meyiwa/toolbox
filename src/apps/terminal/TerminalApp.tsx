@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { Badge, Button, Icon } from '@design/index';
+import { createSampleWasmAddModule } from '@kernel/execution/execution-service';
 import { joinPath, normalizePath } from '@kernel/vfs/path';
 import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
 import type { ToolboxSDK } from '@sdk/types';
@@ -9,6 +11,17 @@ interface TerminalLine {
   id: number;
   text: string;
   tone?: 'normal' | 'muted' | 'error';
+}
+
+interface TerminalSession {
+  id: string;
+  title: string;
+  cwd: string;
+  input: string;
+  history: string[];
+  histIndex: number;
+  env: Record<string, string>;
+  lines: TerminalLine[];
 }
 
 function tokenizeArgs(line: string): { args: string[]; redirect?: { mode: 'overwrite' | 'append'; file: string } } {
@@ -80,23 +93,54 @@ function resolveVfsPath(cwd: string, raw: string): string {
 
 export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
   const vfs = sdk.system?.vfsRoot;
-  const [cwd, setCwd] = useState('/home');
-  const [input, setInput] = useState('');
-  const [history, setHistory] = useState<string[]>([]);
-  const [histIndex, setHistIndex] = useState(-1);
-  const [lines, setLines] = useState<TerminalLine[]>([
-    { id: 1, text: 'Toolbox Terminal v2.0 — Type "help" to list commands.', tone: 'muted' },
-  ]);
+  const execution = sdk.system?.execution;
+  const initialCwd =
+    typeof sdk.app.launchArgs?.cwd === 'string' && sdk.app.launchArgs.cwd
+      ? sdk.app.launchArgs.cwd
+      : '/home';
 
-  const nextId = useRef(2);
+  const nextLineId = useRef(2);
+  const nextTabNum = useRef(2);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const appendLines = (items: Array<{ text: string; tone?: TerminalLine['tone'] }>) => {
-    setLines((prev) => [
-      ...prev.slice(-400),
-      ...items.map((item) => ({ id: nextId.current++, text: item.text, tone: item.tone })),
-    ]);
+  const createSession = (num: number, startCwd = '/home'): TerminalSession => ({
+    id: `term-${num}`,
+    title: `Shell ${num}`,
+    cwd: startCwd,
+    input: '',
+    history: [],
+    histIndex: -1,
+    env: { HOME: '/home', USER: 'user', SHELL: 'toolbox-sh' },
+    lines: [
+      {
+        id: nextLineId.current++,
+        text: 'Toolbox Terminal v2.0 — Type "help" for shell, JS Worker, and Wasm commands.',
+        tone: 'muted',
+      },
+    ],
+  });
+
+  const [sessions, setSessions] = useState<TerminalSession[]>(() => [createSession(1, initialCwd)]);
+  const [activeSessionId, setActiveSessionId] = useState<string>('term-1');
+
+  const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0]!;
+
+  const updateSession = (sessionId: string, updater: (prev: TerminalSession) => TerminalSession) => {
+    setSessions((prev) => prev.map((s) => (s.id === sessionId ? updater(s) : s)));
+  };
+
+  const appendLines = (
+    sessionId: string,
+    items: Array<{ text: string; tone?: TerminalLine['tone'] }>,
+  ) => {
+    updateSession(sessionId, (s) => ({
+      ...s,
+      lines: [
+        ...s.lines.slice(-400),
+        ...items.map((item) => ({ id: nextLineId.current++, text: item.text, tone: item.tone })),
+      ],
+    }));
   };
 
   useEffect(() => {
@@ -105,15 +149,19 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [lines]);
+  }, [activeSession.lines, activeSessionId]);
 
-  const execCommand = async (rawLine: string) => {
+  const execCommand = async (session: TerminalSession, rawLine: string) => {
     const trimmed = rawLine.trim();
-    appendLines([{ text: `user@toolbox:${cwd}$ ${rawLine}`, tone: 'muted' }]);
+    const sessionCwd = session.cwd;
+    appendLines(session.id, [{ text: `user@toolbox:${sessionCwd}$ ${rawLine}`, tone: 'muted' }]);
     if (!trimmed) return;
 
-    setHistory((prev) => [trimmed, ...prev].slice(0, 100));
-    setHistIndex(-1);
+    updateSession(session.id, (s) => ({
+      ...s,
+      history: [trimmed, ...s.history].slice(0, 100),
+      histIndex: -1,
+    }));
 
     const { args, redirect } = tokenizeArgs(trimmed);
     const cmd = (args[0] || '').toLowerCase();
@@ -131,7 +179,9 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
               'Built-in commands:',
               '  pwd, ls [-l] [path], cd [path], tree [path], find [path] [pattern]',
               '  cat <file>, touch <file>, mkdir [-p] <dir>, rm [-r] <path>, mv <src> <dst>, cp <src> <dst>',
-              '  echo <text> [> file], stat <path>, calc <expr>',
+              '  echo <text> [> file], stat <path>, calc <expr>, env, export KEY=VAL, history',
+              '  runtimes, node -e "<code>" | node <file.js>, js <code>',
+              '  wasm --demo [a] [b] | wasm <file.wasm> [export] [args...], run <file.js|file.wasm>',
               '  apps, open <appId|alias|filePath>, ps, kill <instanceId>',
               '  whoami, date, clear',
             ].join('\n'),
@@ -139,11 +189,11 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           break;
 
         case 'clear':
-          setLines([]);
+          updateSession(session.id, (s) => ({ ...s, lines: [] }));
           return;
 
         case 'pwd':
-          print(cwd);
+          print(sessionCwd);
           break;
 
         case 'whoami':
@@ -154,12 +204,154 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           print(new Date().toString());
           break;
 
+        case 'env':
+          for (const [k, v] of Object.entries(session.env).sort(([a], [b]) => a.localeCompare(b))) {
+            print(`${k}=${v}`);
+          }
+          break;
+
+        case 'export': {
+          const assignment = rest.join(' ');
+          const eq = assignment.indexOf('=');
+          if (eq <= 0) throw new Error('Usage: export KEY=VALUE');
+          const key = assignment.slice(0, eq).trim();
+          const val = assignment.slice(eq + 1);
+          updateSession(session.id, (s) => ({
+            ...s,
+            env: { ...s.env, [key]: val },
+          }));
+          break;
+        }
+
+        case 'history':
+          if (session.history.length === 0) {
+            print('(no command history)', 'muted');
+          } else {
+            const ordered = [...session.history].reverse();
+            ordered.forEach((h, i) => print(`${String(i + 1).padStart(3)}  ${h}`));
+          }
+          break;
+
+        case 'runtimes': {
+          if (!execution) {
+            print('Kernel execution service unavailable.', 'error');
+            break;
+          }
+          for (const prov of execution.listProviders()) {
+            print(`${prov.id.padEnd(12)} ${prov.available ? 'ready' : 'unavailable'}  ${prov.label}`);
+          }
+          break;
+        }
+
+        case 'js':
+        case 'node': {
+          if (!execution) throw new Error('Execution runtime unavailable.');
+          let code = '';
+          let runArgs: string[] = [];
+          if (cmd === 'js') {
+            code = rest.join(' ');
+          } else if (rest[0] === '-e') {
+            code = rest.slice(1).join(' ');
+          } else if (rest[0]) {
+            if (!vfs) throw new Error('VFS unavailable.');
+            const target = resolveVfsPath(sessionCwd, rest[0]);
+            code = await vfs.readText(target);
+            runArgs = rest.slice(1);
+          }
+          if (!code.trim()) throw new Error('Usage: node -e "<code>" | node <file.js> | js <code>');
+          const res = await execution.execute({
+            runtime: 'js-worker',
+            code,
+            cwd: sessionCwd,
+            args: runArgs,
+            env: session.env,
+          });
+          for (const chunk of res.outputs) {
+            print(chunk.text, chunk.stream === 'stderr' ? 'error' : 'normal');
+          }
+          if (res.exitCode !== 0) {
+            print(`[exit ${res.exitCode}]`, 'error');
+          }
+          break;
+        }
+
+        case 'wasm': {
+          if (!execution) throw new Error('Execution runtime unavailable.');
+          let binary: Uint8Array;
+          let entryExport: string | undefined;
+          let runArgs: string[] = [];
+          if (rest[0] === '--demo') {
+            binary = createSampleWasmAddModule();
+            entryExport = 'add';
+            runArgs = [rest[1] ?? '19', rest[2] ?? '23'];
+          } else if (rest[0]) {
+            if (!vfs) throw new Error('VFS unavailable.');
+            const target = resolveVfsPath(sessionCwd, rest[0]);
+            binary = await vfs.readFile(target);
+            entryExport = rest[1] && !/^-?\d+(\.\d+)?$/.test(rest[1]) ? rest[1] : undefined;
+            runArgs = entryExport ? rest.slice(2) : rest.slice(1);
+          } else {
+            throw new Error('Usage: wasm --demo [a] [b] | wasm <file.wasm> [exportName] [args...]');
+          }
+          const res = await execution.execute({
+            runtime: 'wasm',
+            code: '',
+            binary,
+            entryExport,
+            cwd: sessionCwd,
+            args: runArgs,
+          });
+          for (const chunk of res.outputs) {
+            print(chunk.text, chunk.stream === 'stderr' ? 'error' : 'normal');
+          }
+          if (res.exitCode !== 0) {
+            print(`[exit ${res.exitCode}]`, 'error');
+          }
+          break;
+        }
+
+        case 'run': {
+          if (!execution) throw new Error('Execution runtime unavailable.');
+          if (!vfs) throw new Error('VFS unavailable.');
+          const fileArg = rest[0];
+          if (!fileArg) throw new Error('Usage: run <file.js|file.wasm> [args...]');
+          const resolved = resolveVfsPath(sessionCwd, fileArg);
+          if (resolved.endsWith('.wasm')) {
+            const binary = await vfs.readFile(resolved);
+            const res = await execution.execute({
+              runtime: 'wasm',
+              code: '',
+              binary,
+              cwd: sessionCwd,
+              args: rest.slice(1),
+            });
+            for (const chunk of res.outputs) {
+              print(chunk.text, chunk.stream === 'stderr' ? 'error' : 'normal');
+            }
+          } else if (/\.(js|mjs)$/i.test(resolved)) {
+            const code = await vfs.readText(resolved);
+            const res = await execution.execute({
+              runtime: 'js-worker',
+              code,
+              cwd: sessionCwd,
+              args: rest.slice(1),
+              env: session.env,
+            });
+            for (const chunk of res.outputs) {
+              print(chunk.text, chunk.stream === 'stderr' ? 'error' : 'normal');
+            }
+          } else {
+            throw new Error(`Unsupported executable file: ${resolved}. Use .js, .mjs, or .wasm.`);
+          }
+          break;
+        }
+
         case 'cd': {
-          const target = resolveVfsPath(cwd, rest[0] || '/home');
+          const target = resolveVfsPath(sessionCwd, rest[0] || '/home');
           if (!vfs) throw new Error('VFS unavailable.');
           const stat = await vfs.stat(target);
           if (stat.kind !== 'directory') throw new Error(`Not a directory: ${target}`);
-          setCwd(target);
+          updateSession(session.id, (s) => ({ ...s, cwd: target }));
           break;
         }
 
@@ -167,7 +359,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           if (!vfs) throw new Error('VFS unavailable.');
           const long = rest.includes('-l') || rest.includes('-la');
           const pathArg = rest.find((a) => !a.startsWith('-')) || '.';
-          const target = resolveVfsPath(cwd, pathArg);
+          const target = resolveVfsPath(sessionCwd, pathArg);
           const stat = await vfs.stat(target);
           if (stat.kind === 'file') {
             print(long ? `file  ${formatBytes(stat.size).padStart(8)}  ${stat.name}` : stat.name);
@@ -191,7 +383,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
         case 'cat': {
           if (!vfs) throw new Error('VFS unavailable.');
           if (!rest[0]) throw new Error('Usage: cat <file>');
-          const target = resolveVfsPath(cwd, rest[0]);
+          const target = resolveVfsPath(sessionCwd, rest[0]);
           print(await vfs.readText(target));
           break;
         }
@@ -199,7 +391,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
         case 'touch': {
           if (!vfs) throw new Error('VFS unavailable.');
           if (!rest[0]) throw new Error('Usage: touch <file>');
-          const target = resolveVfsPath(cwd, rest[0]);
+          const target = resolveVfsPath(sessionCwd, rest[0]);
           if (!(await vfs.exists(target))) {
             await vfs.writeFile(target, '', 'text/plain; charset=utf-8');
           }
@@ -211,7 +403,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           const recursive = rest.includes('-p');
           const dirArg = rest.find((a) => a !== '-p');
           if (!dirArg) throw new Error('Usage: mkdir [-p] <dir>');
-          await vfs.mkdir(resolveVfsPath(cwd, dirArg), { recursive });
+          await vfs.mkdir(resolveVfsPath(sessionCwd, dirArg), { recursive });
           break;
         }
 
@@ -220,28 +412,28 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           const recursive = rest.includes('-r') || rest.includes('-rf');
           const targetArg = rest.find((a) => !a.startsWith('-'));
           if (!targetArg) throw new Error('Usage: rm [-r] <path>');
-          await vfs.delete(resolveVfsPath(cwd, targetArg), { recursive });
+          await vfs.delete(resolveVfsPath(sessionCwd, targetArg), { recursive });
           break;
         }
 
         case 'mv': {
           if (!vfs) throw new Error('VFS unavailable.');
           if (!rest[0] || !rest[1]) throw new Error('Usage: mv <src> <dst>');
-          await vfs.rename(resolveVfsPath(cwd, rest[0]), resolveVfsPath(cwd, rest[1]));
+          await vfs.rename(resolveVfsPath(sessionCwd, rest[0]), resolveVfsPath(sessionCwd, rest[1]));
           break;
         }
 
         case 'cp': {
           if (!vfs) throw new Error('VFS unavailable.');
           if (!rest[0] || !rest[1]) throw new Error('Usage: cp <src> <dst>');
-          await vfs.copy(resolveVfsPath(cwd, rest[0]), resolveVfsPath(cwd, rest[1]));
+          await vfs.copy(resolveVfsPath(sessionCwd, rest[0]), resolveVfsPath(sessionCwd, rest[1]));
           break;
         }
 
         case 'stat': {
           if (!vfs) throw new Error('VFS unavailable.');
           if (!rest[0]) throw new Error('Usage: stat <path>');
-          const s = await vfs.stat(resolveVfsPath(cwd, rest[0]));
+          const s = await vfs.stat(resolveVfsPath(sessionCwd, rest[0]));
           print(
             `Path: ${s.path}\nKind: ${s.kind}\nMIME: ${s.mimeType}\nSize: ${s.size} B\nRevision: ${s.revision}`,
           );
@@ -254,7 +446,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
 
         case 'tree': {
           if (!vfs) throw new Error('VFS unavailable.');
-          const root = resolveVfsPath(cwd, rest[0] || '.');
+          const root = resolveVfsPath(sessionCwd, rest[0] || '.');
           const walk = async (dirPath: string, prefix: string, depth: number) => {
             if (depth > 4) return;
             const list = await vfs.readdir(dirPath);
@@ -274,7 +466,8 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
 
         case 'find': {
           if (!vfs) throw new Error('VFS unavailable.');
-          const startPath = rest[0]?.startsWith('/') || rest[0] === '.' ? resolveVfsPath(cwd, rest[0]) : cwd;
+          const startPath =
+            rest[0]?.startsWith('/') || rest[0] === '.' ? resolveVfsPath(sessionCwd, rest[0]) : sessionCwd;
           const pattern = ((rest[0]?.startsWith('/') || rest[0] === '.' ? rest[1] : rest[0]) || '').toLowerCase();
           const walk = async (dirPath: string, depth: number) => {
             if (depth > 6) return;
@@ -320,7 +513,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
             const opened = await sdk.system.launchApp(target);
             print(`Launched ${target} (${opened.instanceId})`);
           } else if (sdk.system?.openFile) {
-            const resolved = resolveVfsPath(cwd, target);
+            const resolved = resolveVfsPath(sessionCwd, target);
             const opened = await sdk.system.openFile(resolved);
             print(`Opened ${resolved} in ${opened.instanceId}`);
           }
@@ -353,7 +546,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
       }
 
       if (redirect && vfs && outBuffer.length > 0) {
-        const fileTarget = resolveVfsPath(cwd, redirect.file);
+        const fileTarget = resolveVfsPath(sessionCwd, redirect.file);
         const text = outBuffer.map((o) => o.text).join('\n');
         let finalText = text;
         if (redirect.mode === 'append' && (await vfs.exists(fileTarget))) {
@@ -367,93 +560,180 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
       print(err instanceof Error ? err.message : 'Command failed.', 'error');
     }
 
-    if (outBuffer.length > 0) appendLines(outBuffer);
+    if (outBuffer.length > 0) appendLines(session.id, outBuffer);
   };
 
   const handleTabComplete = async () => {
-    const parts = input.split(/\s+/);
+    const parts = activeSession.input.split(/\s+/);
     const prefix = parts[parts.length - 1] || '';
     if (parts.length <= 1) {
       const cmds = [
         'help', 'pwd', 'ls', 'cd', 'cat', 'touch', 'mkdir', 'rm', 'mv', 'cp',
         'echo', 'stat', 'tree', 'find', 'apps', 'open', 'ps', 'kill', 'calc', 'clear',
+        'run', 'node', 'js', 'wasm', 'runtimes', 'env', 'export', 'history',
       ];
       const match = cmds.find((c) => c.startsWith(prefix));
-      if (match) setInput(match);
+      if (match) {
+        updateSession(activeSession.id, (s) => ({ ...s, input: match }));
+      }
       return;
     }
     if (!vfs) return;
     try {
-      const list = await vfs.readdir(cwd);
+      const list = await vfs.readdir(activeSession.cwd);
       const match = list.find((item) => item.name.startsWith(prefix));
       if (match) {
         parts[parts.length - 1] = match.name;
-        setInput(parts.join(' '));
+        const completed = parts.join(' ');
+        updateSession(activeSession.id, (s) => ({ ...s, input: completed }));
       }
     } catch {
       /* ignore completion errors */
     }
   };
 
-  return (
-    <div
-      className="tb-terminal"
-      onClick={() => inputRef.current?.focus()}
-      aria-label="Terminal Console"
-    >
-      {lines.map((line) => (
-        <div
-          key={line.id}
-          className={`tb-terminal-line ${line.tone === 'error' ? 'is-error' : line.tone === 'muted' ? 'is-muted' : ''}`.trim()}
-        >
-          {line.text}
-        </div>
-      ))}
+  const addTab = () => {
+    const num = nextTabNum.current++;
+    const next = createSession(num, activeSession.cwd);
+    setSessions((prev) => [...prev, next]);
+    setActiveSessionId(next.id);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
 
-      <div className="tb-terminal-prompt-row">
-        <span className="tb-terminal-prompt-label">user@toolbox:{cwd}$</span>
-        <input
-          ref={inputRef}
-          type="text"
-          aria-label="Terminal command input"
-          className="tb-terminal-input"
-          autoFocus
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              const cmdLine = input;
-              setInput('');
-              void execCommand(cmdLine);
-            } else if (e.key === 'ArrowUp') {
-              e.preventDefault();
-              const nextIdx = Math.min(history.length - 1, histIndex + 1);
-              if (history[nextIdx] !== undefined) {
-                setHistIndex(nextIdx);
-                setInput(history[nextIdx]!);
-              }
-            } else if (e.key === 'ArrowDown') {
-              e.preventDefault();
-              const nextIdx = histIndex - 1;
-              if (nextIdx < 0) {
-                setHistIndex(-1);
-                setInput('');
-              } else if (history[nextIdx] !== undefined) {
-                setHistIndex(nextIdx);
-                setInput(history[nextIdx]!);
-              }
-            } else if (e.key === 'Tab') {
-              e.preventDefault();
-              void handleTabComplete();
-            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
-              e.preventDefault();
-              setLines([]);
-            }
-          }}
-        />
+  const closeTab = (id: string) => {
+    if (sessions.length <= 1) return;
+    setSessions((prev) => {
+      const filtered = prev.filter((s) => s.id !== id);
+      if (activeSessionId === id && filtered[0]) {
+        setActiveSessionId(filtered[0].id);
+      }
+      return filtered;
+    });
+  };
+
+  return (
+    <div className="tb-term-root">
+      <div className="tb-term-tabs" role="tablist" aria-label="Terminal sessions">
+        <div className="tb-term-tab-list">
+          {sessions.map((sess) => {
+            const isActive = sess.id === activeSession.id;
+            return (
+              <div
+                key={sess.id}
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={0}
+                className={`tb-term-tab ${isActive ? 'is-active' : ''}`.trim()}
+                onClick={() => {
+                  setActiveSessionId(sess.id);
+                  window.setTimeout(() => inputRef.current?.focus(), 0);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveSessionId(sess.id);
+                  }
+                }}
+              >
+                <span>{sess.title}</span>
+                {sessions.length > 1 ? (
+                  <button
+                    type="button"
+                    className="tb-term-tab-close"
+                    aria-label={`Close ${sess.title}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeTab(sess.id);
+                    }}
+                  >
+                    <Icon name="close" size={10} />
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label="New terminal tab"
+            title="New Terminal Tab"
+            onClick={addTab}
+          >
+            <Icon name="plus" size={12} />
+          </Button>
+        </div>
+
+        <Badge>{execution ? 'JS · Wasm' : 'Shell'}</Badge>
       </div>
-      <div ref={bottomRef} />
+
+      <div
+        className="tb-terminal"
+        onClick={() => inputRef.current?.focus()}
+        aria-label="Terminal Console"
+      >
+        {activeSession.lines.map((line) => (
+          <div
+            key={line.id}
+            className={`tb-terminal-line ${line.tone === 'error' ? 'is-error' : line.tone === 'muted' ? 'is-muted' : ''}`.trim()}
+          >
+            {line.text}
+          </div>
+        ))}
+
+        <div className="tb-terminal-prompt-row">
+          <span className="tb-terminal-prompt-label">user@toolbox:{activeSession.cwd}$</span>
+          <input
+            ref={inputRef}
+            type="text"
+            aria-label="Terminal command input"
+            className="tb-terminal-input"
+            autoFocus
+            value={activeSession.input}
+            onChange={(e) => {
+              const val = e.target.value;
+              updateSession(activeSession.id, (s) => ({ ...s, input: val }));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const cmdLine = activeSession.input;
+                const snap = activeSession;
+                updateSession(activeSession.id, (s) => ({ ...s, input: '' }));
+                void execCommand(snap, cmdLine);
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                const nextIdx = Math.min(activeSession.history.length - 1, activeSession.histIndex + 1);
+                if (activeSession.history[nextIdx] !== undefined) {
+                  updateSession(activeSession.id, (s) => ({
+                    ...s,
+                    histIndex: nextIdx,
+                    input: s.history[nextIdx]!,
+                  }));
+                }
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                const nextIdx = activeSession.histIndex - 1;
+                if (nextIdx < 0) {
+                  updateSession(activeSession.id, (s) => ({ ...s, histIndex: -1, input: '' }));
+                } else if (activeSession.history[nextIdx] !== undefined) {
+                  updateSession(activeSession.id, (s) => ({
+                    ...s,
+                    histIndex: nextIdx,
+                    input: s.history[nextIdx]!,
+                  }));
+                }
+              } else if (e.key === 'Tab') {
+                e.preventDefault();
+                void handleTabComplete();
+              } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+                e.preventDefault();
+                updateSession(activeSession.id, (s) => ({ ...s, lines: [] }));
+              }
+            }}
+          />
+        </div>
+        <div ref={bottomRef} />
+      </div>
     </div>
   );
 }

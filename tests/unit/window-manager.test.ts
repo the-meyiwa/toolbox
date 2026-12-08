@@ -28,7 +28,7 @@ describe('WindowManager', () => {
     );
   });
 
-  it('supports minimize, restore, maximize, 6-zone snapping, and viewport adjustment', () => {
+  it('supports minimize, restore, maximize, fullscreen, and viewport adjustment', () => {
     const w = wm.openWindow({
       appId: 'app.one',
       title: 'One',
@@ -48,30 +48,23 @@ describe('WindowManager', () => {
     expect(restored.state).toBe('normal');
     expect(restored.bounds).toEqual(initialBounds);
 
-    wm.snapWindow(w.id, 'left');
-    expect(wm.store.getState().windows[w.id]!.bounds.width).toBe(640);
-    wm.snapWindow(w.id, 'right');
-    expect(wm.store.getState().windows[w.id]!.bounds.x).toBe(640);
-
-    // Work area for 1280x800: top=32, maxHeight=704
-    wm.snapWindow(w.id, 'top-left');
-    expect(wm.store.getState().windows[w.id]!.bounds).toEqual({
-      x: 0,
-      y: 32,
-      width: 640,
-      height: 352,
-    });
-
-    wm.snapWindow(w.id, 'bottom-right');
-    expect(wm.store.getState().windows[w.id]!.bounds).toEqual({
-      x: 640,
-      y: 384,
-      width: 640,
-      height: 352,
-    });
+    wm.toggleFullscreen(w.id);
+    const fsWin = wm.store.getState().windows[w.id]!;
+    expect(fsWin.state).toBe('fullscreen');
+    expect(fsWin.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
+    expect(fsWin.zIndex).toBeGreaterThan(9100);
+    expect(fsWin.zIndex).toBeLessThan(9600);
 
     wm.setViewport(1600, 1000);
-    expect(wm.store.getState().windows[w.id]!.bounds.x).toBe(800);
+    expect(wm.store.getState().windows[w.id]!.bounds).toEqual({
+      x: 0,
+      y: 0,
+      width: 1600,
+      height: 1000,
+    });
+
+    wm.restoreWindow(w.id);
+    expect(wm.store.getState().windows[w.id]!.state).toBe('normal');
 
     wm.minimizeWindow(w.id);
     expect(wm.store.getState().windows[w.id]!.state).toBe('minimized');
@@ -106,7 +99,7 @@ describe('WindowManager', () => {
     expect(state[pinned.id]!.zIndex).toBeGreaterThan(state[normal.id]!.zIndex);
   });
 
-  it('supports drag-restore, centerWindow, expandEdge, tiling, cascading, minimize all, and persisted resize bounds', () => {
+  it('supports drag-restore from maximize/fullscreen, centerWindow, cascading, minimize all, and persisted resize bounds', () => {
     const w1 = wm.openWindow({
       appId: 'app.size.pref',
       title: 'Pref',
@@ -120,11 +113,16 @@ describe('WindowManager', () => {
     expect(dragRestored?.width).toBe(500);
     expect(wm.store.getState().windows[w1.id]!.state).toBe('normal');
 
+    wm.toggleFullscreen(w1.id);
+    const fsZ = wm.store.getState().windows[w1.id]!.zIndex;
+    expect(fsZ).toBeGreaterThan(9100);
+    const fsDragRestored = wm.beginDragRestore(w1.id, 640, 48, 0.5);
+    expect(fsDragRestored?.width).toBe(500);
+    expect(wm.store.getState().windows[w1.id]!.state).toBe('normal');
+    expect(wm.store.getState().windows[w1.id]!.zIndex).toBeLessThan(1000);
+
     wm.centerWindow(w1.id);
     expect(wm.store.getState().windows[w1.id]!.bounds.x).toBe(390);
-
-    wm.expandEdge(w1.id, 'w');
-    expect(wm.store.getState().windows[w1.id]!.bounds.x).toBe(0);
 
     wm.resizeWindow(w1.id, { x: 40, y: 40, width: 720, height: 480 });
     const w2 = wm.openWindow({
@@ -136,12 +134,6 @@ describe('WindowManager', () => {
     });
     expect(w2.bounds.width).toBe(720);
     expect(w2.bounds.height).toBe(480);
-
-    wm.tileWorkspaceWindows('ws-1');
-    const tiled1 = wm.store.getState().windows[w1.id]!.bounds;
-    const tiled2 = wm.store.getState().windows[w2.id]!.bounds;
-    expect(tiled1.width).toBe(640);
-    expect(tiled2.x).toBe(640);
 
     wm.cascadeWorkspaceWindows('ws-1');
     const c1 = wm.store.getState().windows[w1.id]!.bounds;

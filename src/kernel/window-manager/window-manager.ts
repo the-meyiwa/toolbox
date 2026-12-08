@@ -8,24 +8,7 @@ export interface WindowBounds {
   height: number;
 }
 
-export type SnapZone =
-  | 'left'
-  | 'right'
-  | 'top-left'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-right';
-
-export type WindowDisplayState =
-  | 'normal'
-  | 'minimized'
-  | 'maximized'
-  | 'snapped-left'
-  | 'snapped-right'
-  | 'snapped-top-left'
-  | 'snapped-top-right'
-  | 'snapped-bottom-left'
-  | 'snapped-bottom-right';
+export type WindowDisplayState = 'normal' | 'minimized' | 'maximized' | 'fullscreen';
 
 export interface WindowRecord {
   id: string;
@@ -76,32 +59,8 @@ const TOPBAR_HEIGHT = 32;
 const DOCK_RESERVE = 64;
 const BASE_Z = 100;
 const ALWAYS_ON_TOP_OFFSET = 1000;
+const FULLSCREEN_Z_OFFSET = 9150;
 const PREFS_STORAGE_KEY = 'toolbox.v2.window_prefs';
-
-function computeSnapBounds(
-  zone: SnapZone,
-  area: { minX: number; minY: number; maxWidth: number; maxHeight: number },
-): WindowBounds {
-  const halfW = Math.floor(area.maxWidth / 2);
-  const remW = area.maxWidth - halfW;
-  const halfH = Math.floor(area.maxHeight / 2);
-  const remH = area.maxHeight - halfH;
-
-  switch (zone) {
-    case 'left':
-      return { x: area.minX, y: area.minY, width: halfW, height: area.maxHeight };
-    case 'right':
-      return { x: area.minX + halfW, y: area.minY, width: remW, height: area.maxHeight };
-    case 'top-left':
-      return { x: area.minX, y: area.minY, width: halfW, height: halfH };
-    case 'top-right':
-      return { x: area.minX + halfW, y: area.minY, width: remW, height: halfH };
-    case 'bottom-left':
-      return { x: area.minX, y: area.minY + halfH, width: halfW, height: remH };
-    case 'bottom-right':
-      return { x: area.minX + halfW, y: area.minY + halfH, width: remW, height: remH };
-  }
-}
 
 function readWindowPrefs(): Record<string, { width: number; height: number }> {
   if (typeof localStorage === 'undefined') return {};
@@ -172,10 +131,13 @@ export class WindowManager {
     const next = { ...windows };
     let normalIdx = 0;
     let pinnedIdx = 0;
+    let fullscreenIdx = 0;
     zOrder.forEach((id) => {
       const win = next[id];
       if (!win) return;
-      if (win.alwaysOnTop) {
+      if (win.state === 'fullscreen') {
+        next[id] = { ...win, zIndex: BASE_Z + FULLSCREEN_Z_OFFSET + fullscreenIdx++ };
+      } else if (win.alwaysOnTop) {
         next[id] = { ...win, zIndex: BASE_Z + ALWAYS_ON_TOP_OFFSET + pinnedIdx++ };
       } else {
         next[id] = { ...win, zIndex: BASE_Z + normalIdx++ };
@@ -197,16 +159,15 @@ export class WindowManager {
       };
       const windows: Record<string, WindowRecord> = {};
       for (const [id, win] of Object.entries(prev.windows)) {
-        if (win.state === 'maximized') {
+        if (win.state === 'fullscreen') {
+          windows[id] = {
+            ...win,
+            bounds: { x: 0, y: 0, width: safeW, height: safeH },
+          };
+        } else if (win.state === 'maximized') {
           windows[id] = {
             ...win,
             bounds: { x: area.minX, y: area.minY, width: area.maxWidth, height: area.maxHeight },
-          };
-        } else if (win.state.startsWith('snapped-')) {
-          const zone = win.state.slice('snapped-'.length) as SnapZone;
-          windows[id] = {
-            ...win,
-            bounds: computeSnapBounds(zone, area),
           };
         } else {
           const w = Math.min(Math.max(win.bounds.width, win.minWidth), area.maxWidth);
@@ -254,11 +215,10 @@ export class WindowManager {
     let initialState: WindowDisplayState = opts.state || 'normal';
     let bounds = defaultBounds;
 
-    if (initialState === 'maximized' && maximizable) {
+    if (initialState === 'fullscreen' && maximizable) {
+      bounds = { x: 0, y: 0, width: state.viewport.width, height: state.viewport.height };
+    } else if (initialState === 'maximized' && maximizable) {
       bounds = { x: area.minX, y: area.minY, width: area.maxWidth, height: area.maxHeight };
-    } else if (initialState.startsWith('snapped-') && resizable) {
-      const zone = initialState.slice('snapped-'.length) as SnapZone;
-      bounds = computeSnapBounds(zone, area);
     } else if (initialState !== 'minimized') {
       initialState = 'normal';
     }
@@ -389,7 +349,7 @@ export class WindowManager {
   toggleMaximize(id: string): void {
     const existing = this.store.getState().windows[id];
     if (!existing || !existing.maximizable) return;
-    if (existing.state === 'maximized') {
+    if (existing.state === 'maximized' || existing.state === 'fullscreen') {
       this.restoreWindow(id);
       return;
     }
@@ -413,16 +373,13 @@ export class WindowManager {
     });
   }
 
-  snapWindow(id: string, zone: SnapZone): void {
+  toggleFullscreen(id: string): void {
     const existing = this.store.getState().windows[id];
-    if (!existing || !existing.resizable) return;
-    const targetState = `snapped-${zone}` as WindowDisplayState;
-    if (existing.state === targetState) {
+    if (!existing || !existing.maximizable) return;
+    if (existing.state === 'fullscreen') {
       this.restoreWindow(id);
       return;
     }
-
-    const bounds = computeSnapBounds(zone, this.workArea());
 
     this.store.setState((prev) => {
       const win = prev.windows[id];
@@ -431,7 +388,12 @@ export class WindowManager {
       const zOrder = [...prev.zOrder.filter((w) => w !== id), id];
       const windows = this.recomputeZ(zOrder, {
         ...prev.windows,
-        [id]: { ...win, state: targetState, restoreBounds, bounds },
+        [id]: {
+          ...win,
+          state: 'fullscreen',
+          restoreBounds,
+          bounds: { x: 0, y: 0, width: prev.viewport.width, height: prev.viewport.height },
+        },
       });
       return { ...prev, windows, zOrder, focusedWindowId: id };
     });
@@ -440,7 +402,7 @@ export class WindowManager {
   beginDragRestore(id: string, pointerX: number, pointerY: number, ratioX = 0.5): WindowBounds | null {
     const existing = this.store.getState().windows[id];
     if (!existing) return null;
-    if (existing.state !== 'maximized' && !existing.state.startsWith('snapped-')) {
+    if (existing.state !== 'maximized' && existing.state !== 'fullscreen') {
       return existing.bounds;
     }
 
@@ -461,17 +423,18 @@ export class WindowManager {
     this.store.setState((prev) => {
       const win = prev.windows[id];
       if (!win) return prev;
+      const windows = this.recomputeZ(prev.zOrder, {
+        ...prev.windows,
+        [id]: {
+          ...win,
+          state: 'normal',
+          bounds,
+          restoreBounds: bounds,
+        },
+      });
       return {
         ...prev,
-        windows: {
-          ...prev.windows,
-          [id]: {
-            ...win,
-            state: 'normal',
-            bounds,
-            restoreBounds: bounds,
-          },
-        },
+        windows,
       };
     });
 
@@ -561,72 +524,6 @@ export class WindowManager {
       return { ...prev, windows, zOrder, focusedWindowId: id };
     });
     this.bus.emit('window:focused', { windowId: id, appId: existing.appId });
-  }
-
-  expandEdge(id: string, edge: 'n' | 's' | 'e' | 'w'): void {
-    const existing = this.store.getState().windows[id];
-    if (!existing || !existing.resizable) return;
-    const area = this.workArea();
-    const b = existing.bounds;
-    let next: WindowBounds;
-    if (edge === 'w') {
-      next = { x: area.minX, y: b.y, width: b.x + b.width - area.minX, height: b.height };
-    } else if (edge === 'e') {
-      next = { x: b.x, y: b.y, width: area.minX + area.maxWidth - b.x, height: b.height };
-    } else if (edge === 'n') {
-      next = { x: b.x, y: area.minY, width: b.width, height: b.y + b.height - area.minY };
-    } else {
-      next = { x: b.x, y: b.y, width: b.width, height: area.minY + area.maxHeight - b.y };
-    }
-    const clamped = this.clampBounds(next, existing.minWidth, existing.minHeight);
-    this.resizeWindow(id, clamped);
-  }
-
-  tileWorkspaceWindows(workspaceId: string): void {
-    const state = this.store.getState();
-    const visible = state.zOrder
-      .map((id) => state.windows[id])
-      .filter((w): w is WindowRecord => Boolean(w && w.workspaceId === workspaceId && w.state !== 'minimized'));
-    if (visible.length === 0) return;
-
-    const area = this.workArea();
-    const cols = Math.ceil(Math.sqrt(visible.length));
-    const rows = Math.ceil(visible.length / cols);
-    const cellH = Math.floor(area.maxHeight / rows);
-
-    this.store.setState((prev) => {
-      const nextWindows = { ...prev.windows };
-      visible.forEach((win, idx) => {
-        const row = Math.floor(idx / cols);
-        const col = idx % cols;
-        const itemsInRow = row === rows - 1 ? visible.length - row * cols : cols;
-        const cellW = Math.floor(area.maxWidth / itemsInRow);
-        const x = area.minX + col * cellW;
-        const y = area.minY + row * cellH;
-        const w = col === itemsInRow - 1 ? area.minX + area.maxWidth - x : cellW;
-        const h = row === rows - 1 ? area.minY + area.maxHeight - y : cellH;
-
-        const targetBounds = win.resizable
-          ? this.clampBounds({ x, y, width: w, height: h }, win.minWidth, win.minHeight)
-          : this.clampBounds(
-              {
-                x: x + Math.max(0, Math.floor((w - win.bounds.width) / 2)),
-                y: y + Math.max(0, Math.floor((h - win.bounds.height) / 2)),
-                width: win.bounds.width,
-                height: win.bounds.height,
-              },
-              win.minWidth,
-              win.minHeight,
-            );
-        nextWindows[win.id] = {
-          ...win,
-          state: 'normal',
-          bounds: targetBounds,
-          restoreBounds: targetBounds,
-        };
-      });
-      return { ...prev, windows: nextWindows };
-    });
   }
 
   cascadeWorkspaceWindows(workspaceId: string): void {

@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
 import type { AuthState } from '@kernel/auth/auth-service';
 import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entitlement-service';
-import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
+import {
+  DEFAULT_SETTINGS,
+  type DockPosition,
+  type DockSize,
+  type EnvironmentSettings,
+  type ThemePreference,
+  type WallpaperPreset,
+} from '@kernel/settings/settings-service';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { StorageHealthStatus } from '@kernel/storage/storage-manager';
 import type { VfsUsage } from '@kernel/vfs/types';
@@ -14,14 +21,6 @@ import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
 type SectionId = 'appearance' | 'workspaces' | 'permissions' | 'storage' | 'account';
-
-const DEFAULT_SETTINGS: EnvironmentSettings = {
-  theme: 'system',
-  pinnedApps: [],
-  desktopPinnedApps: [],
-  clock24h: false,
-  reduceMotion: false,
-};
 
 const DEFAULT_WS: WorkspaceState = {
   workspaces: [],
@@ -119,10 +118,10 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const thirdPartyApps = Object.values(registry).filter((r) => r.manifest.class !== 'system');
   const capabilityMatrix: Array<{ cap: Capability; label: string }> = [
-    { cap: 'app.install.community', label: 'Install Community Applications' },
+    { cap: 'app.install.community', label: 'Install Store Applications' },
     { cap: 'app.run', label: 'Run Applications' },
     { cap: 'dev.studio.local', label: 'Local Development in Developer Studio' },
-    { cap: 'dev.publish', label: 'Publish to Marketplace' },
+    { cap: 'dev.publish', label: 'Upload & Publish to Store' },
     { cap: 'dev.analytics', label: 'Developer Analytics' },
     { cap: 'dev.monetize', label: 'Paid Application Distribution' },
   ];
@@ -171,6 +170,86 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     </Button>
                   ))}
                 </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Desktop Surface &amp; Wallpaper</strong>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(['minimal', 'dots', 'grid', 'linen', 'horizon'] as WallpaperPreset[]).map(
+                    (preset) => (
+                      <Button
+                        key={preset}
+                        size="sm"
+                        variant={settings.wallpaper === preset ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setWallpaper(preset)}
+                      >
+                        {preset[0]!.toUpperCase() + preset.slice(1)}
+                      </Button>
+                    ),
+                  )}
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.showDesktopIcons}
+                    onChange={(e) => sdk.system?.settings?.setShowDesktopIcons(e.target.checked)}
+                  />
+                  <span>Show desktop icons and /home/Desktop items</span>
+                </label>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Dock Preferences</strong>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>Position:</span>
+                    {(['bottom', 'left', 'right'] as DockPosition[]).map((pos) => (
+                      <Button
+                        key={pos}
+                        size="sm"
+                        variant={settings.dockPosition === pos ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setDockPosition(pos)}
+                      >
+                        {pos[0]!.toUpperCase() + pos.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>Size:</span>
+                    {(
+                      [
+                        { id: 'sm', label: 'Small' },
+                        { id: 'md', label: 'Medium' },
+                        { id: 'lg', label: 'Large' },
+                      ] as const
+                    ).map((sz) => (
+                      <Button
+                        key={sz.id}
+                        size="sm"
+                        variant={settings.dockSize === sz.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setDockSize(sz.id)}
+                      >
+                        {sz.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.dockAutoHide}
+                    onChange={(e) => sdk.system?.settings?.setDockAutoHide(e.target.checked)}
+                  />
+                  <span>Auto-hide Dock</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.dockMagnification}
+                    onChange={(e) => sdk.system?.settings?.setDockMagnification(e.target.checked)}
+                  />
+                  <span>Enable subtle Dock icon magnification</span>
+                </label>
               </div>
 
               <div className="tb-settings-card">

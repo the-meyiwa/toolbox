@@ -2,20 +2,23 @@ import './shell.css';
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Button, Dialog, Input, getFileIconName } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { WallpaperPreset } from '@kernel/settings/settings-service';
 import { dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat } from '@kernel/vfs/types';
-import type { SnapZone, WindowRecord } from '@kernel/window-manager/window-manager';
+import type { WindowRecord } from '@kernel/window-manager/window-manager';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
-import { AppLauncher } from './AppLauncher';
+import type { MarketplaceListing } from '@runtime/marketplace';
+import { AppLauncher, type LauncherFileEntry } from './AppLauncher';
 import { ContextMenu } from './ContextMenu';
 import { DesktopSurface } from './DesktopSurface';
 import { Dock } from './Dock';
+import { MissionControl, type MissionControlMode } from './MissionControl';
 import { NotificationCenter } from './NotificationCenter';
 import { PermissionDialog } from './PermissionDialog';
 import { SystemMenu } from './SystemMenu';
 import { TopBar } from './TopBar';
-import { WindowFrame, type SnapPreview } from './WindowFrame';
+import { WindowFrame } from './WindowFrame';
 import { WindowSwitcher } from './WindowSwitcher';
 import type { ContextMenuItem } from './types';
 import { useStore } from './useStore';
@@ -29,6 +32,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const installedApps = useStore(runtime.registry.store);
   const recentAppIds = useStore(runtime.recentAppIdsStore);
   const instances = useStore(runtime.instancesStore);
+  const storeState = useStore(runtime.marketplace.store);
   const pendingPermission = useStore(runtime.permissions.pendingRequestStore);
 
   const apps = useMemo<AppManifest[]>(
@@ -44,15 +48,22 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     [installedApps],
   );
 
+  const storeListings = useMemo(
+    () => Object.values(storeState.listings).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name)),
+    [storeState.listings],
+  );
+
   const winState = useStore(kernel.windows.store);
   const wsState = useStore(kernel.workspaces.store);
   const settings = useStore(kernel.settings.store);
 
   const [launcherOpen, setLauncherOpen] = useState(false);
+  const [launcherFiles, setLauncherFiles] = useState<LauncherFileEntry[]>([]);
   const [systemMenuOpen, setSystemMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
-  const [snapPreview, setSnapPreview] = useState<SnapPreview>(null);
+  const [missionMode, setMissionMode] = useState<MissionControlMode>(null);
+  const [exposeAppId, setExposeAppId] = useState<string | null>(null);
   const [switcher, setSwitcher] = useState<{ open: boolean; selectedIndex: number }>({
     open: false,
     selectedIndex: 0,
@@ -85,6 +96,35 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     window.addEventListener('resize', syncViewport);
     return () => window.removeEventListener('resize', syncViewport);
   }, [kernel]);
+
+  useEffect(() => {
+    if (!launcherOpen) return;
+    let active = true;
+    const scanHome = async () => {
+      const results: LauncherFileEntry[] = [];
+      const queue = ['/home'];
+      while (queue.length > 0 && results.length < 150) {
+        const dir = queue.shift()!;
+        try {
+          const entries = await kernel.vfs.readdir(dir);
+          for (const entry of entries) {
+            if (results.length >= 150) break;
+            results.push({ path: entry.path, name: entry.name, kind: entry.kind });
+            if (entry.kind === 'directory' && entry.path !== '/home/Trash') {
+              queue.push(entry.path);
+            }
+          }
+        } catch {
+          /* ignore inaccessible directories */
+        }
+      }
+      if (active) setLauncherFiles(results);
+    };
+    void scanHome();
+    return () => {
+      active = false;
+    };
+  }, [launcherOpen, kernel]);
 
   const switcherWindows = useMemo<WindowRecord[]>(
     () =>
@@ -166,6 +206,45 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     [kernel, runtime],
   );
 
+  const openStore = useCallback(
+    (storeAppId?: string) => {
+      const existing = Object.values(instances).find((i) => i.appId === 'com.toolbox.apps');
+      if (existing) {
+        kernel.windows.focusWindow(existing.windowId);
+        void runtime.interop.dispatch('open-store', { appId: storeAppId }, 'com.toolbox.apps');
+      } else {
+        launchApp('com.toolbox.apps', { tab: 'store', storeAppId });
+      }
+    },
+    [instances, kernel, runtime, launchApp],
+  );
+
+  const handleInstallAndLaunch = useCallback(
+    (listing: MarketplaceListing) => {
+      void (async () => {
+        await runtime.installPackage(listing.manifest, listing.source);
+        await runtime.launchApp(listing.appId);
+        kernel.notifications.push({
+          appId: 'com.toolbox.apps',
+          appName: 'Toolbox Store',
+          title: `Installed ${listing.manifest.name}`,
+          body: 'Launched from Store.',
+          bypassRateLimit: true,
+        });
+      })().catch((err) => {
+        kernel.notifications.push({
+          appId: 'com.toolbox.apps',
+          appName: 'Toolbox Store',
+          title: 'Install failed',
+          body: err instanceof Error ? err.message : 'Unable to install package.',
+          level: 'error',
+          bypassRateLimit: true,
+        });
+      });
+    },
+    [kernel, runtime],
+  );
+
   // Desktop environment keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -217,6 +296,32 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         return;
       }
 
+      if (event.key === 'Escape' && focused?.state === 'fullscreen') {
+        event.preventDefault();
+        kernel.windows.restoreWindow(focused.id);
+        return;
+      }
+
+      if ((event.altKey || event.ctrlKey) && !event.shiftKey && event.key === 'ArrowUp') {
+        event.preventDefault();
+        setExposeAppId(null);
+        setMissionMode((m) => (m === 'mission-control' ? null : 'mission-control'));
+        return;
+      }
+
+      if (event.altKey && event.key === 'ArrowDown' && focused) {
+        event.preventDefault();
+        setExposeAppId(focused.appId);
+        setMissionMode((m) => (m === 'expose' ? null : 'expose'));
+        return;
+      }
+
+      if (event.altKey && event.key.toLowerCase() === 'f' && focused) {
+        event.preventDefault();
+        kernel.windows.toggleFullscreen(focused.id);
+        return;
+      }
+
       if (event.altKey && event.key.toLowerCase() === 'w' && focused) {
         event.preventDefault();
         void runtime.closeInstance(focused.instanceId);
@@ -229,21 +334,9 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         return;
       }
 
-      if (event.altKey && (event.key === 'Enter' || event.key === 'ArrowUp') && focused) {
+      if (event.altKey && event.key === 'Enter' && focused) {
         event.preventDefault();
         kernel.windows.toggleMaximize(focused.id);
-        return;
-      }
-
-      if (event.altKey && event.key === 'ArrowLeft' && focused) {
-        event.preventDefault();
-        kernel.windows.snapWindow(focused.id, 'left');
-        return;
-      }
-
-      if (event.altKey && event.key === 'ArrowRight' && focused) {
-        event.preventDefault();
-        kernel.windows.snapWindow(focused.id, 'right');
         return;
       }
 
@@ -275,6 +368,14 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const hasVisibleWindows = workspaceWindows.some((w) => w.state !== 'minimized');
 
   const openDesktopContext = (e: MouseEvent) => {
+    const wallpaperOptions: Array<{ id: WallpaperPreset; label: string }> = [
+      { id: 'minimal', label: 'Minimal' },
+      { id: 'dots', label: 'Dots' },
+      { id: 'grid', label: 'Grid' },
+      { id: 'linen', label: 'Linen' },
+      { id: 'horizon', label: 'Horizon' },
+    ];
+
     setCtxMenu({
       open: true,
       x: e.clientX,
@@ -308,20 +409,23 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         {
           id: 'win-layout',
           label: 'Arrange Windows',
-          icon: 'columns',
+          icon: 'layers',
           dividerBefore: true,
           submenu: [
             {
-              id: 'tile-wins',
-              label: 'Tile Windows',
-              icon: 'columns',
-              disabled: !hasVisibleWindows,
-              onSelect: () => kernel.windows.tileWorkspaceWindows(wsState.activeWorkspaceId),
+              id: 'mission-ctrl',
+              label: 'Mission Control',
+              icon: 'layers',
+              shortcut: 'Alt+Up',
+              onSelect: () => {
+                setExposeAppId(null);
+                setMissionMode('mission-control');
+              },
             },
             {
               id: 'cascade-wins',
               label: 'Cascade Windows',
-              icon: 'layers',
+              icon: 'columns',
               disabled: !hasVisibleWindows,
               onSelect: () => kernel.windows.cascadeWorkspaceWindows(wsState.activeWorkspaceId),
             },
@@ -343,6 +447,12 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           onSelect: () => setLauncherOpen(true),
         },
         {
+          id: 'browse-store',
+          label: 'Browse Toolbox Store',
+          icon: 'apps',
+          onSelect: () => openStore(),
+        },
+        {
           id: 'new-workspace',
           label: 'Create New Workspace',
           icon: 'layers',
@@ -352,10 +462,28 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           },
         },
         {
+          id: 'wallpaper-submenu',
+          label: 'Wallpaper',
+          icon: 'image',
+          dividerBefore: true,
+          submenu: wallpaperOptions.map((wp) => ({
+            id: `wp-${wp.id}`,
+            label: wp.label,
+            checked: settings.wallpaper === wp.id,
+            onSelect: () => kernel.settings.setWallpaper(wp.id),
+          })),
+        },
+        {
+          id: 'show-desktop-icons',
+          label: 'Show Desktop Icons',
+          icon: 'grid',
+          checked: settings.showDesktopIcons,
+          onSelect: () => kernel.settings.setShowDesktopIcons(!settings.showDesktopIcons),
+        },
+        {
           id: 'arrange-desktop',
           label: 'Reset Desktop Arrangement',
           icon: 'refresh',
-          dividerBefore: true,
           onSelect: () => kernel.workspaces.resetDesktopLayout(wsState.activeWorkspaceId),
         },
         {
@@ -574,6 +702,17 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         },
         ...(openForApp.length > 0
           ? [
+              {
+                id: 'expose-app',
+                label: 'Show All Windows',
+                icon: 'layers' as const,
+                shortcut: 'Alt+↓',
+                dividerBefore: true,
+                onSelect: () => {
+                  setExposeAppId(appId);
+                  setMissionMode('expose');
+                },
+              },
               ...(openForApp.some((w) => w.state !== 'minimized')
                 ? [
                     {
@@ -613,15 +752,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     const instance = instances[win.instanceId];
     const isSuspended = instance?.status === 'suspended';
 
-    const snapZoneItems: Array<{ zone: SnapZone; label: string; shortcut?: string }> = [
-      { zone: 'left', label: 'Left Half', shortcut: 'Alt+←' },
-      { zone: 'right', label: 'Right Half', shortcut: 'Alt+→' },
-      { zone: 'top-left', label: 'Top-Left Quarter' },
-      { zone: 'top-right', label: 'Top-Right Quarter' },
-      { zone: 'bottom-left', label: 'Bottom-Left Quarter' },
-      { zone: 'bottom-right', label: 'Bottom-Right Quarter' },
-    ];
-
     setCtxMenu({
       open: true,
       x: e.clientX,
@@ -643,6 +773,14 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           onSelect: () => kernel.windows.toggleMaximize(win.id),
         },
         {
+          id: 'fullscreen-toggle',
+          label: win.state === 'fullscreen' ? 'Exit Fullscreen' : 'Toggle Fullscreen',
+          icon: win.state === 'fullscreen' ? 'restore' : 'externalLink',
+          shortcut: 'Alt+F',
+          disabled: !win.maximizable,
+          onSelect: () => kernel.windows.toggleFullscreen(win.id),
+        },
+        {
           id: 'center-win',
           label: 'Center Window',
           icon: 'move',
@@ -656,18 +794,15 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           onSelect: () => kernel.windows.toggleAlwaysOnTop(win.id),
         },
         {
-          id: 'snap-submenu',
-          label: 'Snap Window',
-          icon: 'columns',
-          disabled: !win.resizable,
+          id: 'expose-win',
+          label: 'Show All App Windows',
+          icon: 'layers',
+          shortcut: 'Alt+↓',
           dividerBefore: true,
-          submenu: snapZoneItems.map((entry) => ({
-            id: `snap-${entry.zone}`,
-            label: entry.label,
-            shortcut: entry.shortcut,
-            checked: win.state === `snapped-${entry.zone}`,
-            onSelect: () => kernel.windows.snapWindow(win.id, entry.zone),
-          })),
+          onSelect: () => {
+            setExposeAppId(win.appId);
+            setMissionMode('expose');
+          },
         },
         {
           id: 'move-ws-submenu',
@@ -752,16 +887,10 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           },
         },
         {
-          id: 'tile-ws-wins',
-          label: 'Tile Windows in Workspace',
-          icon: 'columns',
-          dividerBefore: true,
-          onSelect: () => kernel.windows.tileWorkspaceWindows(ws.id),
-        },
-        {
           id: 'cascade-ws-wins',
           label: 'Cascade Windows in Workspace',
           icon: 'layers',
+          dividerBefore: true,
           onSelect: () => kernel.windows.cascadeWorkspaceWindows(ws.id),
         },
         {
@@ -780,34 +909,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
       ],
     });
   };
-
-  const snapStyle = (() => {
-    if (!snapPreview) return null;
-    const vw = winState.viewport.width;
-    const vh = winState.viewport.height;
-    const h = Math.max(240, vh - 32 - 64);
-    const halfW = Math.floor(vw / 2);
-    const remW = vw - halfW;
-    const halfH = Math.floor(h / 2);
-    const remH = h - halfH;
-
-    switch (snapPreview) {
-      case 'max':
-        return { left: 0, top: 32, width: vw, height: h };
-      case 'left':
-        return { left: 0, top: 32, width: halfW, height: h };
-      case 'right':
-        return { left: halfW, top: 32, width: remW, height: h };
-      case 'top-left':
-        return { left: 0, top: 32, width: halfW, height: halfH };
-      case 'top-right':
-        return { left: halfW, top: 32, width: remW, height: halfH };
-      case 'bottom-left':
-        return { left: 0, top: 32 + halfH, width: halfW, height: remH };
-      case 'bottom-right':
-        return { left: halfW, top: 32 + halfH, width: remW, height: remH };
-    }
-  })();
 
   const handleCreateDesktopEntry = async () => {
     const clean = newEntryName.trim();
@@ -873,7 +974,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   };
 
   return (
-    <div className="tb-shell">
+    <div className="tb-shell" data-wallpaper={settings.wallpaper}>
       <TopBar
         kernel={kernel}
         appsById={appsById}
@@ -893,6 +994,25 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           setNotifOpen(false);
         }}
         onOpenWorkspaceContext={openWorkspaceContext}
+        onLaunchApp={launchApp}
+        onCloseInstance={(instId) => void runtime.closeInstance(instId)}
+        onOpenMissionControl={() => {
+          setExposeAppId(null);
+          setMissionMode((m) => (m === 'mission-control' ? null : 'mission-control'));
+        }}
+        onOpenExpose={(appId) => {
+          setExposeAppId(appId);
+          setMissionMode('expose');
+        }}
+        onOpenStore={() => openStore()}
+        onNewDesktopFolder={() => {
+          setNewEntryName('New Folder');
+          setNewEntryDialog({ kind: 'folder' });
+        }}
+        onNewDesktopNote={() => {
+          setNewEntryName('Untitled.txt');
+          setNewEntryDialog({ kind: 'file' });
+        }}
         renameRequestWorkspaceId={renameWorkspaceId}
         onRenameRequestHandled={() => setRenameWorkspaceId(null)}
       />
@@ -901,6 +1021,8 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         kernel={kernel}
         apps={apps}
         appsById={appsById}
+        wallpaper={settings.wallpaper}
+        showDesktopIcons={settings.showDesktopIcons}
         onLaunchApp={launchApp}
         onOpenFile={openFile}
         onDesktopContextMenu={openDesktopContext}
@@ -909,7 +1031,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
       />
 
       {dragActive ? <div className="tb-drag-shield" aria-hidden="true" /> : null}
-      {snapStyle ? <div className="tb-snap-preview" style={snapStyle} aria-hidden="true" /> : null}
 
       {workspaceWindows.map((win) => (
         <WindowFrame
@@ -919,10 +1040,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           win={win}
           app={appsById.get(win.appId)}
           focused={winState.focusedWindowId === win.id}
-          onDragStateChange={(active, preview) => {
-            setDragActive(active);
-            setSnapPreview(preview);
-          }}
+          onDragStateChange={(active) => setDragActive(active)}
           onWindowContextMenu={openWindowContext}
         />
       ))}
@@ -931,9 +1049,14 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         kernel={kernel}
         appsById={appsById}
         launcherOpen={launcherOpen}
+        position={settings.dockPosition}
+        size={settings.dockSize}
+        autoHide={settings.dockAutoHide}
+        magnification={settings.dockMagnification}
         onToggleLauncher={() => setLauncherOpen((v) => !v)}
         onLaunchApp={launchApp}
         onDockContextMenu={openDockContext}
+        onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
       />
 
       <AppLauncher
@@ -941,8 +1064,13 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         kernel={kernel}
         apps={apps}
         recentAppIds={recentAppIds}
+        storeListings={storeListings}
+        vfsFiles={launcherFiles}
         onClose={() => setLauncherOpen(false)}
         onLaunchApp={launchApp}
+        onOpenStore={openStore}
+        onInstallAndLaunch={handleInstallAndLaunch}
+        onOpenFile={openFile}
       />
 
       <SystemMenu
@@ -950,7 +1078,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         kernel={kernel}
         onClose={() => setSystemMenuOpen(false)}
         onLaunchApp={launchApp}
-        onTileWindows={() => kernel.windows.tileWorkspaceWindows(wsState.activeWorkspaceId)}
+        onOpenStore={() => openStore()}
         onCloseAllWindows={() => void runtime.closeAllWindows()}
       />
 
@@ -968,6 +1096,36 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onSelect={(winId) => {
           setSwitcher({ open: false, selectedIndex: 0 });
           kernel.windows.focusWindow(winId);
+        }}
+      />
+
+      <MissionControl
+        mode={missionMode}
+        exposeAppId={exposeAppId}
+        kernel={kernel}
+        windows={Object.values(winState.windows)}
+        workspaces={wsState.workspaces}
+        activeWorkspaceId={wsState.activeWorkspaceId}
+        appsById={appsById}
+        onSelectWindow={(win) => {
+          if (win.workspaceId !== wsState.activeWorkspaceId) {
+            kernel.workspaces.switchWorkspace(win.workspaceId);
+          }
+          kernel.windows.focusWindow(win.id);
+        }}
+        onCloseWindow={(instanceId) => void runtime.closeInstance(instanceId)}
+        onMoveWindowToWorkspace={(windowId, wsId) => kernel.windows.moveWindowToWorkspace(windowId, wsId)}
+        onSwitchWorkspace={(wsId) => {
+          kernel.workspaces.switchWorkspace(wsId);
+          kernel.windows.focusWorkspaceTop(wsId);
+        }}
+        onCreateWorkspace={() => {
+          const ws = kernel.workspaces.createWorkspace();
+          kernel.windows.focusWorkspaceTop(ws.id);
+        }}
+        onClose={() => {
+          setMissionMode(null);
+          setExposeAppId(null);
         }}
       />
 

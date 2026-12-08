@@ -9,7 +9,7 @@ export interface SystemMenuProps {
   kernel: ToolboxKernel;
   onClose: () => void;
   onLaunchApp: (appId: string) => void;
-  onTileWindows?: () => void;
+  onOpenStore?: () => void;
   onCloseAllWindows?: () => void;
 }
 
@@ -22,7 +22,7 @@ export function SystemMenu({
   kernel,
   onClose,
   onLaunchApp,
-  onTileWindows,
+  onOpenStore,
   onCloseAllWindows,
 }: SystemMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -154,21 +154,21 @@ export function SystemMenu({
           <Icon name="chevronRight" size={13} />
         </button>
 
-        {onTileWindows ? (
-          <button
-            type="button"
-            className="tb-sys-row"
-            onClick={() => {
-              onTileWindows();
-              onClose();
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Icon name="columns" size={14} />
-              <span>Tile Workspace Windows</span>
-            </span>
-          </button>
-        ) : null}
+        <button
+          type="button"
+          className="tb-sys-row"
+          onClick={() => {
+            if (onOpenStore) onOpenStore();
+            else onLaunchApp('com.toolbox.apps');
+            onClose();
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Icon name="apps" size={14} />
+            <span>Toolbox Store</span>
+          </span>
+          <Icon name="chevronRight" size={13} />
+        </button>
 
         {onCloseAllWindows ? (
           <button

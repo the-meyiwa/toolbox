@@ -8,13 +8,20 @@ import {
   Input,
   type ContextMenuItem,
 } from '@design/index';
-import { dirname, joinPath } from '@kernel/vfs/path';
+import { basename, dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
 import { formatBytes, formatTimestamp, iconForVfsNode } from '../shared/format';
 
-type ViewMode = 'list' | 'grid';
+type ViewMode = 'list' | 'grid' | 'columns';
 type SortField = 'name' | 'size' | 'updatedAt';
+
+interface QuickLookContent {
+  kind: 'text' | 'image' | 'binary';
+  text?: string;
+  imageUrl?: string;
+  loading?: boolean;
+}
 
 const QUICK_LOCATIONS = [
   { label: 'Home', path: '/home', icon: 'folder' as const },
@@ -36,7 +43,10 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [history, setHistory] = useState<string[]>([initialDir]);
   const [historyIdx, setHistoryIdx] = useState(0);
   const [entries, setEntries] = useState<VfsStat[]>([]);
+  const [columnEntries, setColumnEntries] = useState<Record<string, VfsStat[]>>({});
   const [selected, setSelected] = useState<VfsStat | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
+  const [anchorPath, setAnchorPath] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [sortBy, setSortBy] = useState<SortField>('name');
@@ -59,9 +69,40 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [newName, setNewName] = useState('');
   const [renameTarget, setRenameTarget] = useState<VfsStat | null>(null);
   const [renameValue, setRenameValue] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<VfsStat | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
+  const [quickLookTarget, setQuickLookTarget] = useState<VfsStat | null>(null);
+  const [quickLookContent, setQuickLookContent] = useState<QuickLookContent>({ kind: 'binary' });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const sortList = useCallback(
+    (list: VfsStat[]) =>
+      [...list].sort((a, b) => {
+        if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+        if (sortBy === 'size') return b.size - a.size || a.name.localeCompare(b.name);
+        if (sortBy === 'updatedAt') return b.updatedAt - a.updatedAt || a.name.localeCompare(b.name);
+        return a.name.localeCompare(b.name);
+      }),
+    [sortBy],
+  );
+
+  const columnPaths = useMemo(() => {
+    if (cwd === '/') return ['/'];
+    const parts = cwd.split('/').filter(Boolean);
+    const chain: string[] = [];
+    if (parts[0] === 'home') {
+      chain.push('/home');
+      for (let i = 1; i < parts.length; i++) {
+        chain.push(`/${parts.slice(0, i + 1).join('/')}`);
+      }
+    } else {
+      chain.push('/');
+      for (let i = 0; i < parts.length; i++) {
+        chain.push(`/${parts.slice(0, i + 1).join('/')}`);
+      }
+    }
+    return chain;
+  }, [cwd]);
 
   const loadDir = useCallback(
     async (targetPath: string) => {
@@ -70,9 +111,25 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         setEntries(list);
         setErrorMsg(null);
         setSelected((prev) => (prev ? list.find((e) => e.path === prev.path) || null : null));
+        setSelectedPaths((prev) => {
+          const valid = new Set(list.map((e) => e.path));
+          const next = new Set([...prev].filter((p) => valid.has(p)));
+          return next.size === prev.size ? prev : next;
+        });
       } catch (err) {
         setEntries([]);
         setErrorMsg(err instanceof Error ? err.message : `Cannot read ${targetPath}`);
+      }
+      if (viewMode === 'columns') {
+        const nextCols: Record<string, VfsStat[]> = {};
+        for (const colPath of columnPaths) {
+          try {
+            nextCols[colPath] = await vfs.readdir(colPath);
+          } catch {
+            nextCols[colPath] = [];
+          }
+        }
+        setColumnEntries(nextCols);
       }
       if (sdk.system?.vfsRoot) {
         try {
@@ -82,13 +139,15 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         }
       }
     },
-    [sdk.system, vfs],
+    [sdk.system, vfs, viewMode, columnPaths],
   );
 
   const navigate = useCallback(
     (nextPath: string) => {
       setCwd(nextPath);
       setSelected(null);
+      setSelectedPaths(new Set());
+      setAnchorPath(null);
       setHistory((prev) => [...prev.slice(0, historyIdx + 1), nextPath]);
       setHistoryIdx((idx) => idx + 1);
       void sdk.window.setTitle(`File Manager — ${nextPath}`).catch(() => {});
@@ -121,16 +180,71 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     };
   }, [cwd, loadDir, navigate, sdk]);
 
+  useEffect(() => {
+    if (!quickLookTarget) {
+      setQuickLookContent({ kind: 'binary' });
+      return;
+    }
+    if (quickLookTarget.kind === 'directory') {
+      setQuickLookContent({ kind: 'binary' });
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    setQuickLookContent({ kind: 'binary', loading: true });
+
+    const loadPreview = async () => {
+      try {
+        if (quickLookTarget.mimeType.startsWith('image/') && typeof URL.createObjectURL === 'function') {
+          const bytes = await vfs.readFile(quickLookTarget.path);
+          if (!active) return;
+          const copy = new Uint8Array(bytes.byteLength);
+          copy.set(bytes);
+          objectUrl = URL.createObjectURL(new Blob([copy.buffer], { type: quickLookTarget.mimeType }));
+          setQuickLookContent({ kind: 'image', imageUrl: objectUrl });
+          return;
+        }
+        const isTextLike =
+          quickLookTarget.mimeType.startsWith('text/') ||
+          quickLookTarget.mimeType.includes('json') ||
+          quickLookTarget.mimeType.includes('javascript') ||
+          quickLookTarget.mimeType.includes('typescript') ||
+          quickLookTarget.mimeType.includes('xml') ||
+          quickLookTarget.mimeType.includes('svg') ||
+          /\.(md|txt|json|ts|tsx|js|jsx|css|html|svg|yaml|yml|csv|log)$/i.test(
+            quickLookTarget.name,
+          );
+        if (isTextLike && quickLookTarget.size <= 256 * 1024) {
+          let raw = await vfs.readText(quickLookTarget.path);
+          if (!active) return;
+          if (quickLookTarget.name.endsWith('.json')) {
+            try {
+              raw = JSON.stringify(JSON.parse(raw), null, 2);
+            } catch {
+              /* show raw JSON if malformed */
+            }
+          }
+          setQuickLookContent({ kind: 'text', text: raw.slice(0, 32768) });
+          return;
+        }
+        if (active) setQuickLookContent({ kind: 'binary' });
+      } catch {
+        if (active) setQuickLookContent({ kind: 'binary' });
+      }
+    };
+
+    void loadPreview();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [quickLookTarget, vfs]);
+
   const filteredEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
     const visible = q ? entries.filter((e) => e.name.toLowerCase().includes(q)) : entries;
-    return [...visible].sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
-      if (sortBy === 'size') return b.size - a.size || a.name.localeCompare(b.name);
-      if (sortBy === 'updatedAt') return b.updatedAt - a.updatedAt || a.name.localeCompare(b.name);
-      return a.name.localeCompare(b.name);
-    });
-  }, [entries, query, sortBy]);
+    return sortList(visible);
+  }, [entries, query, sortList]);
 
   const breadcrumbs = useMemo(() => {
     if (cwd === '/') return [{ label: '/', path: '/' }];
@@ -143,6 +257,40 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       })),
     ];
   }, [cwd]);
+
+  const selectSingle = (item: VfsStat) => {
+    setSelected(item);
+    setSelectedPaths(new Set([item.path]));
+    setAnchorPath(item.path);
+  };
+
+  const handleSelectItem = (item: VfsStat, event: MouseEvent, listScope = filteredEntries) => {
+    if (event.shiftKey && anchorPath) {
+      const idxA = listScope.findIndex((e) => e.path === anchorPath);
+      const idxB = listScope.findIndex((e) => e.path === item.path);
+      if (idxA >= 0 && idxB >= 0) {
+        const [lo, hi] = idxA < idxB ? [idxA, idxB] : [idxB, idxA];
+        setSelectedPaths(new Set(listScope.slice(lo, hi + 1).map((e) => e.path)));
+        setSelected(item);
+        return;
+      }
+    }
+    if (event.ctrlKey || event.metaKey) {
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.path)) {
+          next.delete(item.path);
+        } else {
+          next.add(item.path);
+        }
+        return next;
+      });
+      setSelected(item);
+      setAnchorPath(item.path);
+      return;
+    }
+    selectSingle(item);
+  };
 
   const handleOpenEntry = async (item: VfsStat) => {
     if (item.kind === 'directory') {
@@ -158,25 +306,27 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     }
   };
 
-  const handleDuplicate = async (item: VfsStat) => {
+  const handleDuplicate = async (items: VfsStat[]) => {
     try {
-      const parentDir = dirname(item.path);
-      const dot = item.name.lastIndexOf('.');
-      const base = item.kind === 'file' && dot > 0 ? item.name.slice(0, dot) : item.name;
-      const ext = item.kind === 'file' && dot > 0 ? item.name.slice(dot) : '';
-      let candidate = joinPath(parentDir, `${base} copy${ext}`);
-      let idx = 2;
-      while (await vfs.exists(candidate)) {
-        candidate = joinPath(parentDir, `${base} copy ${idx}${ext}`);
-        idx++;
-      }
-      if (sdk.system?.vfsRoot) {
-        await sdk.system.vfsRoot.copy(item.path, candidate);
-      } else if (item.kind === 'file') {
-        const bytes = await vfs.readFile(item.path);
-        await vfs.writeFile(candidate, bytes, item.mimeType);
-      } else {
-        throw new Error('Folder duplication is unavailable.');
+      for (const item of items) {
+        const parentDir = dirname(item.path);
+        const dot = item.name.lastIndexOf('.');
+        const base = item.kind === 'file' && dot > 0 ? item.name.slice(0, dot) : item.name;
+        const ext = item.kind === 'file' && dot > 0 ? item.name.slice(dot) : '';
+        let candidate = joinPath(parentDir, `${base} copy${ext}`);
+        let idx = 2;
+        while (await vfs.exists(candidate)) {
+          candidate = joinPath(parentDir, `${base} copy ${idx}${ext}`);
+          idx++;
+        }
+        if (sdk.system?.vfsRoot) {
+          await sdk.system.vfsRoot.copy(item.path, candidate);
+        } else if (item.kind === 'file') {
+          const bytes = await vfs.readFile(item.path);
+          await vfs.writeFile(candidate, bytes, item.mimeType);
+        } else {
+          throw new Error('Folder duplication is unavailable.');
+        }
       }
       await loadDir(cwd);
     } catch (err) {
@@ -220,11 +370,14 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (deleteTargets.length === 0) return;
     try {
-      await vfs.delete(deleteTarget.path, { recursive: true });
-      setDeleteTarget(null);
+      for (const target of deleteTargets) {
+        await vfs.delete(target.path, { recursive: true });
+      }
+      setDeleteTargets([]);
       setSelected(null);
+      setSelectedPaths(new Set());
       await loadDir(cwd);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Delete failed');
@@ -265,7 +418,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const openItemContext = (e: MouseEvent, item: VfsStat) => {
     e.preventDefault();
     e.stopPropagation();
-    setSelected(item);
+
+    const activeBatch =
+      selectedPaths.size > 1 && selectedPaths.has(item.path)
+        ? filteredEntries.filter((entry) => selectedPaths.has(entry.path))
+        : [item];
+    if (!selectedPaths.has(item.path)) {
+      selectSingle(item);
+    } else {
+      setSelected(item);
+    }
 
     const openLabel = item.name.endsWith('.tbapp')
       ? 'Install Package'
@@ -288,6 +450,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           label: openLabel,
           icon: iconForVfsNode(item.name, item.kind),
           onSelect: () => void handleOpenEntry(item),
+        },
+        {
+          id: 'quick-look',
+          label: 'Quick Look',
+          icon: 'info',
+          shortcut: 'Space',
+          onSelect: () => setQuickLookTarget(item),
         },
         ...(openWithApps.length > 0
           ? [
@@ -319,9 +488,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         },
         {
           id: 'duplicate-item',
-          label: 'Duplicate',
+          label: activeBatch.length > 1 ? `Duplicate (${activeBatch.length})` : 'Duplicate',
           icon: 'copy',
-          onSelect: () => void handleDuplicate(item),
+          onSelect: () => void handleDuplicate(activeBatch),
         },
         {
           id: 'copy-item-path',
@@ -341,12 +510,12 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           : []),
         {
           id: 'delete-item',
-          label: 'Delete',
+          label: activeBatch.length > 1 ? `Delete (${activeBatch.length})` : 'Delete',
           icon: 'trash',
           shortcut: 'Del',
           danger: true,
           dividerBefore: true,
-          onSelect: () => setDeleteTarget(item),
+          onSelect: () => setDeleteTargets(activeBatch),
         },
       ],
     });
@@ -388,7 +557,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {
           id: 'view-submenu',
           label: 'View',
-          icon: viewMode === 'list' ? 'list' : 'grid',
+          icon: viewMode === 'columns' ? 'columns' : viewMode === 'grid' ? 'grid' : 'list',
           dividerBefore: true,
           submenu: [
             {
@@ -404,6 +573,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               icon: 'grid',
               checked: viewMode === 'grid',
               onSelect: () => setViewMode('grid'),
+            },
+            {
+              id: 'view-columns',
+              label: 'Column View',
+              icon: 'columns',
+              checked: viewMode === 'columns',
+              onSelect: () => setViewMode('columns'),
             },
           ],
         },
@@ -460,6 +636,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   };
 
   const canGoBack = historyIdx > 0;
+  const canGoForward = historyIdx < history.length - 1;
   const canGoUp = cwd !== '/';
 
   return (
@@ -473,13 +650,26 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         ) {
           return;
         }
-        if (e.key === 'F2' && selected) {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
+          e.preventDefault();
+          setSelectedPaths(new Set(filteredEntries.map((item) => item.path)));
+          if (!selected && filteredEntries[0]) setSelected(filteredEntries[0]);
+          return;
+        }
+        if (e.key === ' ' && selected && target?.tagName !== 'BUTTON') {
+          e.preventDefault();
+          setQuickLookTarget((prev) => (prev?.path === selected.path ? null : selected));
+        } else if (e.key === 'F2' && selected) {
           e.preventDefault();
           setRenameTarget(selected);
           setRenameValue(selected.name);
         } else if (e.key === 'Delete' && selected) {
           e.preventDefault();
-          setDeleteTarget(selected);
+          const targets =
+            selectedPaths.size > 1
+              ? filteredEntries.filter((entry) => selectedPaths.has(entry.path))
+              : [selected];
+          setDeleteTargets(targets);
         } else if (e.key === 'Enter' && selected && target?.tagName !== 'BUTTON') {
           e.preventDefault();
           void handleOpenEntry(selected);
@@ -500,10 +690,32 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             if (target) {
               setHistoryIdx(prevIdx);
               setCwd(target);
+              setSelected(null);
+              setSelectedPaths(new Set());
             }
           }}
         >
           Back
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={!canGoForward}
+          aria-label="Forward"
+          title="Forward"
+          onClick={() => {
+            if (!canGoForward) return;
+            const nextIdx = historyIdx + 1;
+            const target = history[nextIdx];
+            if (target) {
+              setHistoryIdx(nextIdx);
+              setCwd(target);
+              setSelected(null);
+              setSelectedPaths(new Set());
+            }
+          }}
+        >
+          Forward
         </Button>
         <Button
           size="sm"
@@ -548,11 +760,19 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => setViewMode((v) => (v === 'list' ? 'grid' : 'list'))}
+          onClick={() =>
+            setViewMode((v) => (v === 'list' ? 'grid' : v === 'grid' ? 'columns' : 'list'))
+          }
           aria-label="Toggle view mode"
-          title={viewMode === 'list' ? 'Switch to Grid View' : 'Switch to List View'}
+          title={
+            viewMode === 'list'
+              ? 'Switch to Grid View'
+              : viewMode === 'grid'
+                ? 'Switch to Column View'
+                : 'Switch to List View'
+          }
         >
-          <Icon name={viewMode === 'list' ? 'grid' : 'list'} size={14} />
+          <Icon name={viewMode === 'columns' ? 'columns' : viewMode === 'grid' ? 'grid' : 'list'} size={14} />
         </Button>
 
         <input
@@ -619,6 +839,63 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                 Return to /home
               </Button>
             </div>
+          ) : viewMode === 'columns' ? (
+            <div className="tb-miller-wrap" aria-label="Miller columns">
+              {columnPaths.map((colPath, colIdx) => {
+                const rawList = columnEntries[colPath] || (colPath === cwd ? entries : []);
+                const q = query.trim().toLowerCase();
+                const colList = sortList(
+                  colPath === cwd && q ? rawList.filter((e) => e.name.toLowerCase().includes(q)) : rawList,
+                );
+                const nextInChain = columnPaths[colIdx + 1];
+                return (
+                  <div key={colPath} className="tb-miller-col" aria-label={`Column ${colPath}`}>
+                    <div className="tb-miller-col-head">
+                      {colPath === '/' ? '/' : basename(colPath)}
+                    </div>
+                    {colList.length === 0 ? (
+                      <div style={{ padding: 12, fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                        (empty)
+                      </div>
+                    ) : (
+                      colList.map((item) => {
+                        const isActiveDir = nextInChain === item.path;
+                        const isSel = selectedPaths.has(item.path) || selected?.path === item.path;
+                        return (
+                          <button
+                            key={item.path}
+                            type="button"
+                            className={`tb-miller-item ${isActiveDir || isSel ? 'is-selected' : ''}`.trim()}
+                            onClick={(e) => {
+                              if (item.kind === 'directory') {
+                                navigate(item.path);
+                              } else {
+                                if (colPath !== cwd) {
+                                  setCwd(colPath);
+                                  setHistory((prev) => [...prev.slice(0, historyIdx + 1), colPath]);
+                                  setHistoryIdx((idx) => idx + 1);
+                                }
+                                handleSelectItem(item, e, colList);
+                              }
+                            }}
+                            onDoubleClick={() => void handleOpenEntry(item)}
+                            onContextMenu={(e) => openItemContext(e, item)}
+                          >
+                            <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                              <Icon name={iconForVfsNode(item.name, item.kind)} size={14} />
+                              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                {item.name}
+                              </span>
+                            </span>
+                            {item.kind === 'directory' ? <Icon name="chevronRight" size={12} /> : null}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           ) : filteredEntries.length === 0 ? (
             <div className="tb-app-empty">
               <Icon name="folder" size={22} />
@@ -639,12 +916,12 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               </thead>
               <tbody>
                 {filteredEntries.map((item) => {
-                  const isSel = selected?.path === item.path;
+                  const isSel = selectedPaths.has(item.path) || selected?.path === item.path;
                   return (
                     <tr
                       key={item.path}
                       className={isSel ? 'is-selected' : ''}
-                      onClick={() => setSelected(item)}
+                      onClick={(e) => handleSelectItem(item, e)}
                       onDoubleClick={() => void handleOpenEntry(item)}
                       onContextMenu={(e) => openItemContext(e, item)}
                     >
@@ -671,13 +948,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           ) : (
             <div className="tb-app-grid">
               {filteredEntries.map((item) => {
-                const isSel = selected?.path === item.path;
+                const isSel = selectedPaths.has(item.path) || selected?.path === item.path;
                 return (
                   <button
                     key={item.path}
                     type="button"
                     className={`tb-app-grid-card ${isSel ? 'is-selected' : ''}`.trim()}
-                    onClick={() => setSelected(item)}
+                    onClick={(e) => handleSelectItem(item, e)}
                     onDoubleClick={() => void handleOpenEntry(item)}
                     onContextMenu={(e) => openItemContext(e, item)}
                   >
@@ -737,6 +1014,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     ? 'Open Folder'
                     : 'Open File'}
               </Button>
+              <Button size="sm" onClick={() => setQuickLookTarget(selected)}>
+                Quick Look
+              </Button>
               <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
                 Right-click item for more actions
               </div>
@@ -747,7 +1027,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
       <div className="tb-app-statusbar">
         <span>{cwd}</span>
-        <span>{filteredEntries.length} items</span>
+        <span>
+          {selectedPaths.size > 1
+            ? `${filteredEntries.length} items · ${selectedPaths.size} selected`
+            : `${filteredEntries.length} items`}
+        </span>
       </div>
 
       <ContextMenu
@@ -757,6 +1041,57 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         items={ctxMenu.items}
         onClose={() => setCtxMenu((prev) => ({ ...prev, open: false }))}
       />
+
+      <Dialog
+        open={Boolean(quickLookTarget)}
+        title={`Quick Look — ${quickLookTarget?.name || ''}`}
+        onClose={() => setQuickLookTarget(null)}
+        footer={
+          <>
+            <Button onClick={() => setQuickLookTarget(null)}>Close</Button>
+            {quickLookTarget ? (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const target = quickLookTarget;
+                  setQuickLookTarget(null);
+                  void handleOpenEntry(target);
+                }}
+              >
+                Open
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {quickLookTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
+              <Badge>{quickLookTarget.kind}</Badge>
+              <span>{quickLookTarget.mimeType}</span>
+              {quickLookTarget.kind === 'file' ? <span>{formatBytes(quickLookTarget.size)}</span> : null}
+            </div>
+            {quickLookContent.loading ? (
+              <div style={{ padding: 16, color: 'var(--tb-text-muted)' }}>Loading preview...</div>
+            ) : quickLookContent.kind === 'image' && quickLookContent.imageUrl ? (
+              <img
+                src={quickLookContent.imageUrl}
+                alt={quickLookTarget.name}
+                className="tb-quicklook-img"
+              />
+            ) : quickLookContent.kind === 'text' ? (
+              <pre className="tb-quicklook-pre">{quickLookContent.text}</pre>
+            ) : (
+              <div style={{ padding: 12, border: '1px solid var(--tb-border)', borderRadius: 6 }}>
+                <div style={{ fontWeight: 600 }}>{quickLookTarget.path}</div>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', marginTop: 4 }}>
+                  Modified {formatTimestamp(quickLookTarget.updatedAt)} · Revision r{quickLookTarget.revision}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </Dialog>
 
       <Dialog
         open={Boolean(createDialog)}
@@ -813,21 +1148,27 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       </Dialog>
 
       <Dialog
-        open={Boolean(deleteTarget)}
-        title="Delete Item"
-        onClose={() => setDeleteTarget(null)}
+        open={deleteTargets.length > 0}
+        title={deleteTargets.length > 1 ? `Delete ${deleteTargets.length} Items` : 'Delete Item'}
+        onClose={() => setDeleteTargets([])}
         footer={
           <>
-            <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
+            <Button onClick={() => setDeleteTargets([])}>Cancel</Button>
             <Button variant="danger" onClick={() => void handleDelete()}>
               Delete
             </Button>
           </>
         }
       >
-        <p>
-          Permanently remove <strong>{deleteTarget?.path}</strong>?
-        </p>
+        {deleteTargets.length === 1 ? (
+          <p>
+            Permanently remove <strong>{deleteTargets[0]?.path}</strong>?
+          </p>
+        ) : (
+          <p>
+            Permanently remove <strong>{deleteTargets.length} selected items</strong>?
+          </p>
+        )}
       </Dialog>
     </div>
   );

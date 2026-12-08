@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AppRegistry } from '@runtime/app-registry';
 import { validateAppManifest } from '@runtime/manifest';
-import { MarketplaceService } from '@runtime/marketplace';
+import { MarketplaceService, StoreService } from '@runtime/marketplace';
+import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
 
-describe('MarketplaceService', () => {
+describe('MarketplaceService / StoreService', () => {
   beforeEach(() => {
     localStorage.clear();
   });
 
-  it('seeds initial community applications from SDK templates', () => {
-    const mp = new MarketplaceService();
+  it('seeds initial community and madselkie Store applications without pre-installing them', async () => {
+    const mp = new StoreService();
     const list = mp.list();
-    expect(list.length).toBeGreaterThanOrEqual(3);
+    expect(list.length).toBeGreaterThanOrEqual(13);
     expect(list.map((l) => l.appId)).toEqual(
       expect.arrayContaining([
         'dev.toolbox.scratchpad',
@@ -18,10 +20,16 @@ describe('MarketplaceService', () => {
         'dev.toolbox.vfs-inspector',
       ]),
     );
-    for (const item of list) {
+    const madselkieApps = mp.list({ developer: 'madselkie' });
+    expect(madselkieApps).toHaveLength(10);
+
+    const registry = new AppRegistry();
+    await registry.boot(SYSTEM_APP_MANIFESTS);
+    for (const item of madselkieApps) {
       expect(item.manifest.class).toBe('community');
       expect(item.manifest.runtime.mode).toBe('sandbox-iframe');
       expect(item.pricing.model).toBe('free');
+      expect(registry.get(item.appId)).toBeUndefined();
     }
   });
 

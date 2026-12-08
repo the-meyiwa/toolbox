@@ -2,6 +2,7 @@ import { AuthService } from './auth/auth-service';
 import { ClipboardService } from './clipboard/clipboard-service';
 import { EntitlementService } from './entitlements/entitlement-service';
 import { EventBus, type KernelEvents } from './event-bus';
+import { ExecutionService } from './execution/execution-service';
 import { NotificationService } from './notifications/notification-service';
 import { ProcessMonitor } from './process-monitor/process-monitor';
 import { SettingsService } from './settings/settings-service';
@@ -25,6 +26,7 @@ export interface ToolboxKernel {
   readonly auth: AuthService;
   readonly entitlements: EntitlementService;
   readonly processes: ProcessMonitor;
+  readonly execution: ExecutionService;
   boot(): Promise<void>;
   dispose(): void;
 }
@@ -48,6 +50,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const auth = new AuthService();
   const entitlements = new EntitlementService();
   const processes = new ProcessMonitor(bus);
+  const execution = new ExecutionService();
 
   const authUser = auth.store.getState().user;
   if (authUser) {
@@ -67,6 +70,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     auth,
     entitlements,
     processes,
+    execution,
     async boot() {
       settings.boot();
       await vfs.boot();

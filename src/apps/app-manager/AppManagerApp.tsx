@@ -9,7 +9,9 @@ import type { ToolboxSDK } from '@sdk/types';
 import { formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
-type TabId = 'installed' | 'marketplace' | 'package';
+import { DEFAULT_SETTINGS, type EnvironmentSettings } from '@kernel/settings/settings-service';
+
+type TabId = 'installed' | 'store' | 'package';
 type ClassFilter = 'all' | AppClass;
 
 export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
@@ -22,6 +24,10 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const marketplaceState = useOptionalStore(sdk.system?.marketplace?.store, {
     listings: {} as Record<string, MarketplaceListing>,
   });
+  const settingsState = useOptionalStore<EnvironmentSettings>(
+    sdk.system?.settings?.store,
+    DEFAULT_SETTINGS,
+  );
 
   const initialPackagePath =
     typeof sdk.app.launchArgs?.packagePath === 'string' && sdk.app.launchArgs.packagePath
@@ -33,16 +39,28 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       ? sdk.app.launchArgs.selectedAppId
       : 'com.toolbox.files';
 
-  const [tab, setTab] = useState<TabId>(initialPackagePath ? 'package' : 'installed');
+  const initialStoreAppId =
+    typeof sdk.app.launchArgs?.storeAppId === 'string' && sdk.app.launchArgs.storeAppId
+      ? sdk.app.launchArgs.storeAppId
+      : 'dev.madselkie.unit-converter';
+
+  const initialTab: TabId = initialPackagePath
+    ? 'package'
+    : sdk.app.launchArgs?.tab === 'store'
+      ? 'store'
+      : 'installed';
+
+  const [tab, setTab] = useState<TabId>(initialTab);
   const [classFilter, setClassFilter] = useState<ClassFilter>('all');
   const [query, setQuery] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string>(initialSelectedAppId);
-  const [selectedListingId, setSelectedListingId] = useState<string>('dev.toolbox.scratchpad');
+  const [selectedListingId, setSelectedListingId] = useState<string>(initialStoreAppId);
   const [appStorage, setAppStorage] = useState<AppStorageUsage | null>(null);
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
 
-  // Marketplace reviews & reports state
+  // Store catalog reviews & reports state
   const [mpCategory, setMpCategory] = useState('all');
+  const [mpDevFilter, setMpDevFilter] = useState<'all' | 'madselkie'>('all');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reportReason, setReportReason] = useState('');
@@ -73,8 +91,26 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       }
       return { appId: targetId };
     });
+    const offStore = sdk.intents.onHandle('open-store', (payload) => {
+      setTab('store');
+      const targetId =
+        typeof payload === 'string'
+          ? payload
+          : payload &&
+              typeof payload === 'object' &&
+              typeof (payload as { appId?: unknown }).appId === 'string'
+            ? (payload as { appId: string }).appId
+            : null;
+      if (targetId) {
+        setSelectedListingId(targetId);
+      }
+      return { tab: 'store', appId: targetId };
+    });
     sdk.lifecycle.ready();
-    return () => offInspect();
+    return () => {
+      offInspect();
+      offStore();
+    };
   }, [sdk]);
 
   const installedList = useMemo(() => {
@@ -106,21 +142,22 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     };
   }, [selectedRecord, sdk.system]);
 
-  const marketplaceListings = useMemo(() => {
+  const storeListings = useMemo(() => {
     const q = query.trim().toLowerCase();
     return Object.values(marketplaceState.listings)
       .filter((item) => {
         if (mpCategory !== 'all' && item.manifest.category !== mpCategory) return false;
+        if (mpDevFilter === 'madselkie' && item.manifest.developer.id !== 'madselkie') return false;
         if (!q) return true;
         return `${item.manifest.name} ${item.manifest.description} ${item.manifest.developer.name} ${item.appId}`
           .toLowerCase()
           .includes(q);
       })
       .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
-  }, [marketplaceState.listings, mpCategory, query]);
+  }, [marketplaceState.listings, mpCategory, mpDevFilter, query]);
 
   const selectedListing =
-    marketplaceState.listings[selectedListingId] || marketplaceListings[0] || null;
+    marketplaceState.listings[selectedListingId] || storeListings[0] || null;
 
   const inspectPackageText = async (rawText: string) => {
     try {
@@ -234,7 +271,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {(
           [
             { id: 'installed', label: `Installed (${Object.keys(registryState).length})` },
-            { id: 'marketplace', label: `Marketplace (${Object.keys(marketplaceState.listings).length})` },
+            { id: 'store', label: `Store (${Object.keys(marketplaceState.listings).length})` },
             { id: 'package', label: 'Install Package' },
           ] as const
         ).map((item) => (
@@ -429,9 +466,25 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         </div>
       ) : null}
 
-      {tab === 'marketplace' ? (
+      {tab === 'store' ? (
         <div className="tb-app-split">
-          <aside className="tb-app-sidebar" style={{ width: 240 }}>
+          <aside className="tb-app-sidebar" style={{ width: 250 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingBottom: 6 }}>
+              <Button
+                size="sm"
+                variant={mpDevFilter === 'all' ? 'primary' : 'default'}
+                onClick={() => setMpDevFilter('all')}
+              >
+                All Publishers
+              </Button>
+              <Button
+                size="sm"
+                variant={mpDevFilter === 'madselkie' ? 'primary' : 'default'}
+                onClick={() => setMpDevFilter('madselkie')}
+              >
+                by madselkie
+              </Button>
+            </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingBottom: 6 }}>
               {['all', 'productivity', 'development', 'files', 'utilities'].map((cat) => (
                 <Button
@@ -445,7 +498,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               ))}
             </div>
             <div className="tb-app-list">
-              {marketplaceListings.map((item) => {
+              {storeListings.map((item) => {
                 const isInstalled = Boolean(registryState[item.appId]);
                 return (
                   <button
@@ -463,7 +516,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                         {item.manifest.name}
                       </span>
                     </span>
-                    <Badge>{isInstalled ? 'Installed' : 'Community'}</Badge>
+                    <Badge>{isInstalled ? 'Installed' : item.manifest.developer.name}</Badge>
                   </button>
                 );
               })}
@@ -474,6 +527,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             {selectedListing ? (
               (() => {
                 const isInstalled = Boolean(registryState[selectedListing.appId]);
+                const isPinned = settingsState.pinnedApps.includes(selectedListing.appId);
                 const avg = sdk.system?.marketplace?.getAverageRating(selectedListing.appId) || {
                   average: 0,
                   count: 0,
@@ -511,7 +565,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {isInstalled ? (
                           <>
                             <Button
@@ -520,6 +574,12 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               onClick={() => void sdk.system?.launchApp?.(selectedListing.appId)}
                             >
                               Open
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => sdk.system?.settings?.toggleDockPin(selectedListing.appId)}
+                            >
+                              {isPinned ? 'Unpin from Dock' : 'Pin to Dock'}
                             </Button>
                             <Button
                               size="sm"
@@ -540,7 +600,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               );
                               await sdk.notifications.send({
                                 title: `Installed ${selectedListing.manifest.name}`,
-                                body: 'Ready to launch from Application Launcher.',
+                                body: 'Ready to launch from Application Launcher or Pin to Dock.',
                               });
                             }}
                           >
@@ -553,6 +613,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     <p style={{ margin: 0, color: 'var(--tb-text-secondary)' }}>
                       {selectedListing.manifest.description}
                     </p>
+
+                    <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                      Installing Store applications and creating Private apps are free. Uploading to
+                      the Store requires a Developer License.
+                    </div>
 
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       {selectedListing.manifest.permissions.map((p) => (
@@ -657,7 +722,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                 );
               })()
             ) : (
-              <div className="tb-app-empty">No matching marketplace listings.</div>
+              <div className="tb-app-empty">No matching Store applications.</div>
             )}
           </div>
         </div>

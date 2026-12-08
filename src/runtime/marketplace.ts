@@ -1,5 +1,6 @@
 import { createStore, type Store } from '@kernel/store';
 import { SDK_TEMPLATES } from '@sdk/templates';
+import { createMadselkieStoreListings } from './store-catalog';
 import {
   ManifestValidationError,
   validateAppManifest,
@@ -142,12 +143,16 @@ function createInitialState(): MarketplaceState {
     'Dir Inspector',
     'Initial release with permission-checked virtual filesystem browsing.',
   );
+  const seeded: Record<string, MarketplaceListing> = {
+    [scratchpad.appId]: scratchpad,
+    [jsonFormatter.appId]: jsonFormatter,
+    [vfsInspector.appId]: vfsInspector,
+  };
+  for (const item of createMadselkieStoreListings()) {
+    seeded[item.appId] = item;
+  }
   return {
-    listings: {
-      [scratchpad.appId]: scratchpad,
-      [jsonFormatter.appId]: jsonFormatter,
-      [vfsInspector.appId]: vfsInspector,
-    },
+    listings: seeded,
   };
 }
 
@@ -295,12 +300,16 @@ export class MarketplaceService {
     }
   }
 
-  list(filter?: { query?: string; category?: string }): MarketplaceListing[] {
+  list(filter?: { query?: string; category?: string; developer?: string }): MarketplaceListing[] {
     const q = filter?.query?.trim().toLowerCase() || '';
     const cat = filter?.category?.trim().toLowerCase() || 'all';
+    const dev = filter?.developer?.trim().toLowerCase() || '';
     return Object.values(this.store.getState().listings)
       .filter((item) => {
         if (cat && cat !== 'all' && item.manifest.category !== cat) return false;
+        if (dev && item.manifest.developer.id.toLowerCase() !== dev && item.manifest.developer.name.toLowerCase() !== dev) {
+          return false;
+        }
         if (!q) return true;
         return `${item.manifest.name} ${item.manifest.description} ${item.manifest.developer.name} ${item.appId}`
           .toLowerCase()
@@ -453,3 +462,10 @@ export class MarketplaceService {
     };
   }
 }
+
+export type StorePricing = MarketplacePricing;
+export type StoreReview = MarketplaceReview;
+export type StoreReport = MarketplaceReport;
+export type StoreChangelogEntry = MarketplaceChangelogEntry;
+export type StoreListing = MarketplaceListing;
+export { MarketplaceService as StoreService };

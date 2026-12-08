@@ -40,6 +40,14 @@ describe('Built-in System Applications Integration', () => {
     fireEvent.doubleClick(docMatches[docMatches.length - 1]!);
     expect(await screen.findByText('Welcome.md')).toBeTruthy();
 
+    // Test Back & Forward navigation
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Welcome.md')).toBeNull();
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
+    expect(await screen.findByText('Welcome.md')).toBeTruthy();
+
     fireEvent.contextMenu(screen.getByLabelText('Directory contents'), {
       clientX: 180,
       clientY: 180,
@@ -51,19 +59,39 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('Notes')).toBeTruthy();
     expect(await kernel.vfs.exists('/home/Documents/Notes')).toBe(true);
 
-    // Right-click a file row to open item context menu with Open With submenu and Duplicate
-    fireEvent.contextMenu(screen.getByText('Welcome.md').closest('tr')!, {
+    // Right-click a file row to open item context menu with Quick Look, Open With submenu, and Duplicate
+    const welcomeRow = () => screen.getAllByText('Welcome.md').map((el) => el.closest('tr')).find(Boolean)!;
+    fireEvent.contextMenu(welcomeRow(), {
       clientX: 220,
       clientY: 220,
     });
     expect(screen.getByRole('menuitem', { name: 'Open With' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Quick Look/i }));
+    expect(await screen.findByRole('dialog', { name: /Quick Look/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.contextMenu(welcomeRow(), {
+      clientX: 220,
+      clientY: 220,
+    });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(async () => {
       expect(await kernel.vfs.exists('/home/Documents/Welcome copy.md')).toBe(true);
     });
+
+    // Switch to Miller Column View via context menu
+    fireEvent.contextMenu(screen.getByLabelText('Directory contents'), {
+      clientX: 180,
+      clientY: 180,
+    });
+    const viewItems = screen.getAllByRole('menuitem', { name: 'View' });
+    fireEvent.mouseEnter(viewItems[viewItems.length - 1]!);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Column View' }));
+    expect(await screen.findByLabelText('Miller columns')).toBeTruthy();
+    expect(screen.getByLabelText('Column /home/Documents')).toBeTruthy();
   });
 
-  it('Terminal executes VFS commands, redirection, and inline calculations', async () => {
+  it('Terminal executes VFS commands, redirection, inline calculations, JS Worker, Wasm, and multi-tab sessions', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.terminal');
 
@@ -86,6 +114,24 @@ describe('Built-in System Applications Integration', () => {
     fireEvent.change(cmdInput, { target: { value: 'calc 6 * 7' } });
     fireEvent.keyDown(cmdInput, { key: 'Enter' });
     expect(await screen.findByText('42')).toBeTruthy();
+
+    fireEvent.change(cmdInput, { target: { value: 'runtimes' } });
+    fireEvent.keyDown(cmdInput, { key: 'Enter' });
+    expect(await screen.findByText(/js-worker/i)).toBeTruthy();
+
+    fireEvent.change(cmdInput, { target: { value: 'node -e "console.log(\'worker-ok\')"' } });
+    fireEvent.keyDown(cmdInput, { key: 'Enter' });
+    expect(await screen.findByText('worker-ok')).toBeTruthy();
+
+    fireEvent.change(cmdInput, { target: { value: 'wasm --demo 19 23' } });
+    fireEvent.keyDown(cmdInput, { key: 'Enter' });
+    await waitFor(() => {
+      expect(screen.getAllByText('42').length).toBeGreaterThanOrEqual(2);
+    });
+
+    // Open second terminal tab
+    fireEvent.click(screen.getByRole('button', { name: 'New terminal tab' }));
+    expect(await screen.findByRole('tab', { name: 'Shell 2' })).toBeTruthy();
   });
 
   it('Code Editor opens VFS files by association and persists edits', async () => {
@@ -140,12 +186,15 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('HEX: 0x3C')).toBeTruthy();
   });
 
-  it('Application Manager installs a Marketplace app and enables permission toggling', async () => {
+  it('Application Manager installs a Store app and enables permission toggling', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.apps');
 
-    const marketTab = await screen.findByRole('tab', { name: /Marketplace/i });
-    fireEvent.click(marketTab);
+    const storeTab = await screen.findByRole('tab', { name: /Store/i });
+    fireEvent.click(storeTab);
+
+    expect(screen.getByRole('button', { name: 'by madselkie' })).toBeTruthy();
+    expect((await screen.findAllByText('Unit Converter')).length).toBeGreaterThan(0);
 
     const scratchListMatches = await screen.findAllByText('Isolated Scratchpad');
     fireEvent.click(scratchListMatches[0]!);
@@ -154,6 +203,9 @@ describe('Built-in System Applications Integration', () => {
     await waitFor(() => {
       expect(runtime.registry.get('dev.toolbox.scratchpad')).toBeTruthy();
     });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Pin to Dock' }));
+    expect(kernel.settings.store.getState().pinnedApps).toContain('dev.toolbox.scratchpad');
 
     // Switch back to Installed tab and confirm permission grant button works
     fireEvent.click(screen.getByRole('tab', { name: /Installed/i }));
@@ -263,6 +315,6 @@ describe('Built-in System Applications Integration', () => {
 
     fireEvent.click(await screen.findByText('Account & Developer'));
     expect(await screen.findByText('Not Registered')).toBeTruthy();
-    expect(screen.getByText('Install Community Applications')).toBeTruthy();
+    expect(screen.getByText('Install Store Applications')).toBeTruthy();
   });
 });

@@ -73,7 +73,11 @@ describe('Wave 5 Context Menus, Window State Preservation & Interactions', () =>
     });
     const arrangeItem = screen.getByRole('menuitem', { name: 'Arrange Windows' });
     fireEvent.mouseEnter(arrangeItem);
-    expect(screen.getByRole('menuitem', { name: 'Tile Windows' })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'Tile Windows' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'Cascade Windows' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Mission Control/i })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Wallpaper/i })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: 'Browse Toolbox Store' })).toBeTruthy();
 
     // Close menu and right-click Desktop file
     fireEvent.keyDown(window, { key: 'Escape' });
@@ -102,7 +106,7 @@ describe('Wave 5 Context Menus, Window State Preservation & Interactions', () =>
     });
   });
 
-  it('toggles Always on Top & quarter snap via Window titlebar context menu and preserves Calculator state across minimize/restore', async () => {
+  it('toggles Always on Top & Fullscreen via Window titlebar context menu and preserves Calculator state across minimize/restore', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     const calcInst = await runtime.launchApp('com.toolbox.calculator');
 
@@ -115,13 +119,13 @@ describe('Wave 5 Context Menus, Window State Preservation & Interactions', () =>
     const titlebar = dialog.querySelector('.tb-window-titlebar')!;
 
     fireEvent.contextMenu(titlebar, { clientX: 220, clientY: 90 });
+    expect(screen.queryByRole('menuitem', { name: 'Snap Window' })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: /Always on Top/i }));
     expect(kernel.windows.store.getState().windows[calcInst.windowId]?.alwaysOnTop).toBe(true);
 
     fireEvent.contextMenu(titlebar, { clientX: 220, clientY: 90 });
-    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Snap Window' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Top-Left Quarter' }));
-    expect(kernel.windows.store.getState().windows[calcInst.windowId]?.state).toBe('snapped-top-left');
+    fireEvent.click(screen.getByRole('menuitem', { name: /Toggle Fullscreen/i }));
+    expect(kernel.windows.store.getState().windows[calcInst.windowId]?.state).toBe('fullscreen');
 
     // Minimize and restore from Dock: state must survive because WindowFrame stays mounted
     fireEvent.click(screen.getByRole('button', { name: 'Minimize Calculator' }));

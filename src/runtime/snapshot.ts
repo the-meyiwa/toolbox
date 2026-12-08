@@ -218,20 +218,45 @@ export async function importWorkspaceSnapshot(
   // 5. Restore settings
   if (obj.settings && typeof obj.settings === 'object') {
     const s = obj.settings as Record<string, unknown>;
+    const current = kernel.settings.store.getState();
     const theme: ThemePreference =
       s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : 'system';
     const pinnedApps = Array.isArray(s.pinnedApps)
       ? s.pinnedApps.filter((x): x is string => typeof x === 'string')
-      : kernel.settings.store.getState().pinnedApps;
+      : current.pinnedApps;
     const desktopPinnedApps = Array.isArray(s.desktopPinnedApps)
       ? s.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
-      : kernel.settings.store.getState().desktopPinnedApps;
+      : current.desktopPinnedApps;
+    const wallpaper =
+      s.wallpaper === 'minimal' ||
+      s.wallpaper === 'dots' ||
+      s.wallpaper === 'grid' ||
+      s.wallpaper === 'linen' ||
+      s.wallpaper === 'horizon'
+        ? s.wallpaper
+        : current.wallpaper;
+    const dockPosition =
+      s.dockPosition === 'bottom' || s.dockPosition === 'left' || s.dockPosition === 'right'
+        ? s.dockPosition
+        : current.dockPosition;
+    const dockSize =
+      s.dockSize === 'sm' || s.dockSize === 'md' || s.dockSize === 'lg' ? s.dockSize : current.dockSize;
     kernel.settings.store.setState({
       theme,
       pinnedApps,
       desktopPinnedApps,
       clock24h: Boolean(s.clock24h),
       reduceMotion: Boolean(s.reduceMotion),
+      showDesktopIcons:
+        typeof s.showDesktopIcons === 'boolean' ? s.showDesktopIcons : current.showDesktopIcons,
+      wallpaper,
+      dockPosition,
+      dockSize,
+      dockAutoHide: typeof s.dockAutoHide === 'boolean' ? s.dockAutoHide : current.dockAutoHide,
+      dockMagnification:
+        typeof s.dockMagnification === 'boolean'
+          ? s.dockMagnification
+          : current.dockMagnification,
     });
     kernel.settings.setTheme(theme);
     kernel.settings.setReduceMotion(Boolean(s.reduceMotion));
