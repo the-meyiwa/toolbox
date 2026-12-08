@@ -21,7 +21,7 @@ import { handleBrowserRequest } from './server-browser-routes.js';
 import { handleResearch } from './server-research.js';
 import { handleSpeechRequest } from './server-speech.js';
 import { linkPreview } from './server-link-preview.js';
-import { isBlockedHost, parseWebPage } from './js/lib/web-scraper-engine.js';
+import { isBlockedHost, parseWebPage } from './server-lib/web-scraper-engine.js';
 import { fetchPublicUrl, isAllowedRequestOrigin, isLocalDevelopmentRequest, privateResponseHeaders } from './server-security.js';
 import {
   getWorkspaceDir,

@@ -10,7 +10,7 @@
    Read at most once a minute; public read, no secrets, no people.
    ============================================================ */
 
-import { setPlanOverrides } from './js/lib/plans.js';
+import { setPlanOverrides } from './server-lib/plans.js';
 
 const TTL = 60_000;
 let last = 0;

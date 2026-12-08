@@ -29,7 +29,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { isLocalDevelopmentRequest, isAllowedRequestOrigin, sessionCacheKey } from './server-security.js';
-import { isTestAccountEmail, TEST_ACCOUNT_MESSAGE } from './js/lib/account-policy.js';
+import { isTestAccountEmail, TEST_ACCOUNT_MESSAGE } from './server-lib/account-policy.js';
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const GRAPH = 'https://graph.microsoft.com/v1.0/me';

@@ -37,8 +37,8 @@ import { handleImageContext } from './server-image-context.js';
    ============================================================ */
 
 import { isLocalDevelopmentRequest, sessionCacheKey, safeProviderError } from './server-security.js';
-import { isTestAccountEmail } from './js/lib/account-policy.js';
-import { isLightPrompt, LIGHT_MAX_TOKENS } from './js/lib/assistant/light-turn.js';
+import { isTestAccountEmail } from './server-lib/account-policy.js';
+import { isLightPrompt, LIGHT_MAX_TOKENS } from './server-lib/light-turn.js';
 
 // The most a quick-lane reply may run to (about 900 words).
 const QUICK_MAX_TOKENS = 1600;

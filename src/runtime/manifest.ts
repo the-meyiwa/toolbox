@@ -1,0 +1,463 @@
+import type { IconName } from '@design/icons';
+
+export type AppClass = 'system' | 'community' | 'private';
+export type AppRuntimeMode = 'native' | 'sandbox-iframe';
+export type AppCategory =
+  | 'system'
+  | 'files'
+  | 'development'
+  | 'productivity'
+  | 'utilities'
+  | 'media'
+  | 'communication'
+  | 'assistant'
+  | 'experiments';
+
+export type AppPermission =
+  | 'storage'
+  | 'notifications'
+  | 'clipboard:read'
+  | 'clipboard:write'
+  | 'fs:read'
+  | 'fs:write'
+  | 'network'
+  | 'intents:send'
+  | 'intents:receive'
+  | 'window:manage'
+  | 'system:processes'
+  | 'system:apps'
+  | 'system:settings';
+
+export const SYSTEM_ONLY_PERMISSIONS = new Set<AppPermission>([
+  'system:processes',
+  'system:apps',
+  'system:settings',
+]);
+
+export const ALL_PERMISSIONS = new Set<AppPermission>([
+  'storage',
+  'notifications',
+  'clipboard:read',
+  'clipboard:write',
+  'fs:read',
+  'fs:write',
+  'network',
+  'intents:send',
+  'intents:receive',
+  'window:manage',
+  'system:processes',
+  'system:apps',
+  'system:settings',
+]);
+
+export type AppIcon =
+  | { kind: 'builtin'; name: IconName }
+  | { kind: 'svg'; svg: string };
+
+export interface AppSourceBundle {
+  html: string;
+  css: string;
+  js: string;
+  workerJs?: string;
+}
+
+export interface FileAssociation {
+  extensions: string[];
+  mimeTypes?: string[];
+  role: 'viewer' | 'editor';
+}
+
+export interface IntentHandleSpec {
+  action: string;
+  description: string;
+  inputMimeTypes?: string[];
+}
+
+export interface AppManifest {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  shortName: string;
+  version: string;
+  description: string;
+  class: AppClass;
+  category: AppCategory;
+  developer: {
+    id: string;
+    name: string;
+    website?: string;
+    verified?: boolean;
+  };
+  icon: AppIcon;
+  runtime: {
+    mode: AppRuntimeMode;
+    entry: string;
+    workerEntry?: string;
+    minSdkVersion: string;
+  };
+  window: {
+    defaultWidth: number;
+    defaultHeight: number;
+    minWidth: number;
+    minHeight: number;
+    resizable: boolean;
+    maximizable: boolean;
+    singleton: boolean;
+  };
+  permissions: AppPermission[];
+  networkAllowlist?: string[];
+  dependencies?: Record<string, string>;
+  fileAssociations?: FileAssociation[];
+  intents?: {
+    handles?: IntentHandleSpec[];
+  };
+  lifecycle?: {
+    supportsSuspend?: boolean;
+    backgroundKeepAlive?: boolean;
+  };
+  distribution?: {
+    packageHash?: string;
+    changelog?: string;
+    screenshots?: string[];
+    pricing?: { model: 'free' | 'paid' | 'subscription'; sku?: string };
+  };
+}
+
+export interface AppVersionSnapshot {
+  version: string;
+  updatedAt: number;
+  manifest: AppManifest;
+  source?: AppSourceBundle;
+}
+
+export interface InstalledAppRecord {
+  manifest: AppManifest;
+  source?: AppSourceBundle;
+  installedAt: number;
+  updatedAt: number;
+  enabled: boolean;
+  versionHistory: AppVersionSnapshot[];
+}
+
+export const MAX_SOURCE_BYTES = 512 * 1024; // 512 KiB per sandbox source package
+const APP_ID_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const EMOJI_RE = /\p{Extended_Pictographic}/u;
+
+const CATEGORIES = new Set<AppCategory>([
+  'system',
+  'files',
+  'development',
+  'productivity',
+  'utilities',
+  'media',
+  'communication',
+  'assistant',
+  'experiments',
+]);
+
+export class ManifestValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ManifestValidationError';
+  }
+}
+
+export function sanitizeAppSvg(rawSvg: string): string {
+  if (typeof rawSvg !== 'string') {
+    throw new ManifestValidationError('SVG icon must be a string.');
+  }
+  const trimmed = rawSvg.trim();
+  if (!trimmed.startsWith('<svg') || !trimmed.endsWith('</svg>')) {
+    throw new ManifestValidationError('App SVG icon must be a single <svg>...</svg> element.');
+  }
+  if (EMOJI_RE.test(trimmed)) {
+    throw new ManifestValidationError('App icons cannot contain emojis.');
+  }
+  const stripped = trimmed
+    .replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    .replace(/<iframe\b[\s\S]*?<\/iframe\s*>/gi, '')
+    .replace(/<object\b[\s\S]*?<\/object\s*>/gi, '')
+    .replace(/<embed\b[^>]*\/?>/gi, '')
+    .replace(/<foreignObject\b[\s\S]*?<\/foreignObject\s*>/gi, '')
+    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/(?:href|xlink:href|src)\s*=\s*(?:"(?:javascript:|vbscript:|data:text\/html)[^"]*"|'(?:javascript:|vbscript:|data:text\/html)[^']*')/gi, '');
+
+  if (!stripped.startsWith('<svg') || !stripped.endsWith('</svg>')) {
+    throw new ManifestValidationError('Invalid SVG markup after sanitization.');
+  }
+  return stripped;
+}
+
+export function normalizeHttpsOrigin(origin: string): string {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new ManifestValidationError(`Invalid networkAllowlist origin: "${origin}"`);
+  }
+  if (url.protocol !== 'https:' || url.origin !== origin.replace(/\/$/, '')) {
+    throw new ManifestValidationError(
+      `networkAllowlist entries must be exact HTTPS origins (got "${origin}").`,
+    );
+  }
+  return url.origin;
+}
+
+export function validateAppManifest(
+  raw: unknown,
+  opts: { allowSystem?: boolean } = {},
+): AppManifest {
+  if (!raw || typeof raw !== 'object') {
+    throw new ManifestValidationError('Manifest must be an object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const allowSystem = Boolean(opts.allowSystem);
+
+  if (obj.schemaVersion !== undefined && obj.schemaVersion !== 1) {
+    throw new ManifestValidationError(`Unsupported manifest schemaVersion: ${String(obj.schemaVersion)}`);
+  }
+
+  const id = typeof obj.id === 'string' ? obj.id.trim() : '';
+  if (!APP_ID_RE.test(id)) {
+    throw new ManifestValidationError(
+      `Invalid app id "${id}": use 3-64 lowercase alphanumeric, dot, dash, or underscore characters.`,
+    );
+  }
+
+  const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+  if (name.length < 2 || name.length > 48 || EMOJI_RE.test(name)) {
+    throw new ManifestValidationError('App name must be 2-48 characters and contain no emojis.');
+  }
+
+  const shortName =
+    typeof obj.shortName === 'string' && obj.shortName.trim()
+      ? obj.shortName.trim().slice(0, 24)
+      : name.slice(0, 24);
+  if (EMOJI_RE.test(shortName)) {
+    throw new ManifestValidationError('App shortName cannot contain emojis.');
+  }
+
+  const version = typeof obj.version === 'string' ? obj.version.trim() : '';
+  if (!SEMVER_RE.test(version)) {
+    throw new ManifestValidationError(`Invalid SemVer version "${version}".`);
+  }
+
+  const description = typeof obj.description === 'string' ? obj.description.trim() : '';
+  if (description.length < 4 || description.length > 240 || EMOJI_RE.test(description)) {
+    throw new ManifestValidationError(
+      'App description must be 4-240 characters and contain no emojis.',
+    );
+  }
+
+  const appClass = (typeof obj.class === 'string' ? obj.class : 'private') as AppClass;
+  if (!['system', 'community', 'private'].includes(appClass)) {
+    throw new ManifestValidationError(`Invalid application class "${String(obj.class)}".`);
+  }
+  if (appClass === 'system' && !allowSystem) {
+    throw new ManifestValidationError(
+      'Community and Private packages cannot declare class "system".',
+    );
+  }
+
+  const category = (typeof obj.category === 'string' ? obj.category : 'utilities') as AppCategory;
+  if (!CATEGORIES.has(category)) {
+    throw new ManifestValidationError(`Unsupported app category "${category}".`);
+  }
+
+  const devObj = (obj.developer && typeof obj.developer === 'object' ? obj.developer : {}) as Record<
+    string,
+    unknown
+  >;
+  const devId = typeof devObj.id === 'string' && devObj.id.trim() ? devObj.id.trim() : 'local';
+  const devName =
+    typeof devObj.name === 'string' && devObj.name.trim() ? devObj.name.trim() : 'Local Developer';
+  if (EMOJI_RE.test(devName)) {
+    throw new ManifestValidationError('Developer name cannot contain emojis.');
+  }
+
+  const rawIcon = obj.icon as Record<string, unknown> | undefined;
+  let icon: AppIcon;
+  if (rawIcon && rawIcon.kind === 'builtin' && typeof rawIcon.name === 'string') {
+    icon = { kind: 'builtin', name: rawIcon.name as IconName };
+  } else if (rawIcon && rawIcon.kind === 'svg' && typeof rawIcon.svg === 'string') {
+    icon = { kind: 'svg', svg: sanitizeAppSvg(rawIcon.svg) };
+  } else {
+    icon = {
+      kind: 'svg',
+      svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/></svg>',
+    };
+  }
+
+  const rtObj = (obj.runtime && typeof obj.runtime === 'object' ? obj.runtime : {}) as Record<
+    string,
+    unknown
+  >;
+  const mode = (typeof rtObj.mode === 'string' ? rtObj.mode : 'sandbox-iframe') as AppRuntimeMode;
+  if (mode !== 'native' && mode !== 'sandbox-iframe') {
+    throw new ManifestValidationError(`Invalid runtime mode "${String(mode)}".`);
+  }
+  if (mode === 'native' && (!allowSystem || appClass !== 'system')) {
+    throw new ManifestValidationError(
+      'Third-party and Private applications must execute in "sandbox-iframe" mode.',
+    );
+  }
+  const entry = typeof rtObj.entry === 'string' && rtObj.entry.trim() ? rtObj.entry.trim() : 'index.html';
+  const minSdkVersion =
+    typeof rtObj.minSdkVersion === 'string' && SEMVER_RE.test(rtObj.minSdkVersion)
+      ? rtObj.minSdkVersion
+      : '1.0.0';
+
+  const winObj = (obj.window && typeof obj.window === 'object' ? obj.window : {}) as Record<
+    string,
+    unknown
+  >;
+  const minWidth = typeof winObj.minWidth === 'number' ? Math.max(240, winObj.minWidth) : 320;
+  const minHeight = typeof winObj.minHeight === 'number' ? Math.max(180, winObj.minHeight) : 220;
+  const defaultWidth =
+    typeof winObj.defaultWidth === 'number'
+      ? Math.max(minWidth, Math.min(1600, winObj.defaultWidth))
+      : Math.max(minWidth, 680);
+  const defaultHeight =
+    typeof winObj.defaultHeight === 'number'
+      ? Math.max(minHeight, Math.min(1200, winObj.defaultHeight))
+      : Math.max(minHeight, 480);
+
+  const rawPerms = Array.isArray(obj.permissions) ? obj.permissions : [];
+  const permissions: AppPermission[] = [];
+  for (const item of rawPerms) {
+    if (typeof item !== 'string' || !ALL_PERMISSIONS.has(item as AppPermission)) {
+      throw new ManifestValidationError(`Unknown permission "${String(item)}".`);
+    }
+    const perm = item as AppPermission;
+    if (SYSTEM_ONLY_PERMISSIONS.has(perm) && (!allowSystem || appClass !== 'system')) {
+      throw new ManifestValidationError(
+        `Permission "${perm}" is restricted to built-in System applications.`,
+      );
+    }
+    if (!permissions.includes(perm)) permissions.push(perm);
+  }
+
+  let networkAllowlist: string[] | undefined;
+  if (permissions.includes('network')) {
+    const rawList = Array.isArray(obj.networkAllowlist) ? obj.networkAllowlist : [];
+    if (rawList.length === 0) {
+      throw new ManifestValidationError(
+        'Applications declaring "network" permission must provide a non-empty networkAllowlist of HTTPS origins.',
+      );
+    }
+    networkAllowlist = rawList.map((origin) => {
+      if (typeof origin !== 'string') {
+        throw new ManifestValidationError('networkAllowlist entries must be HTTPS origin strings.');
+      }
+      return normalizeHttpsOrigin(origin);
+    });
+  }
+
+  const fileAssociations = Array.isArray(obj.fileAssociations)
+    ? obj.fileAssociations
+        .filter((fa): fa is Record<string, unknown> => Boolean(fa && typeof fa === 'object'))
+        .map((fa) => ({
+          extensions: Array.isArray(fa.extensions)
+            ? fa.extensions
+                .filter((e): e is string => typeof e === 'string' && e.startsWith('.'))
+                .map((e) => e.toLowerCase())
+            : [],
+          mimeTypes: Array.isArray(fa.mimeTypes)
+            ? fa.mimeTypes.filter((m): m is string => typeof m === 'string')
+            : undefined,
+          role: (fa.role === 'editor' ? 'editor' : 'viewer') as 'viewer' | 'editor',
+        }))
+        .filter((fa) => fa.extensions.length > 0)
+    : undefined;
+
+  const intentsRaw =
+    obj.intents && typeof obj.intents === 'object'
+      ? (obj.intents as Record<string, unknown>)
+      : undefined;
+  const handles = Array.isArray(intentsRaw?.handles)
+    ? intentsRaw.handles
+        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+        .filter((h) => typeof h.action === 'string' && h.action.trim().length > 0)
+        .map((h) => ({
+          action: String(h.action).trim(),
+          description: typeof h.description === 'string' ? h.description : '',
+          inputMimeTypes: Array.isArray(h.inputMimeTypes)
+            ? h.inputMimeTypes.filter((m): m is string => typeof m === 'string')
+            : undefined,
+        }))
+    : undefined;
+
+  return {
+    schemaVersion: 1,
+    id,
+    name,
+    shortName,
+    version,
+    description,
+    class: appClass,
+    category,
+    developer: {
+      id: devId,
+      name: devName,
+      website: typeof devObj.website === 'string' ? devObj.website : undefined,
+      verified: typeof devObj.verified === 'boolean' ? devObj.verified : appClass === 'system',
+    },
+    icon,
+    runtime: {
+      mode,
+      entry,
+      workerEntry: typeof rtObj.workerEntry === 'string' ? rtObj.workerEntry : undefined,
+      minSdkVersion,
+    },
+    window: {
+      defaultWidth,
+      defaultHeight,
+      minWidth,
+      minHeight,
+      resizable: winObj.resizable !== false,
+      maximizable: winObj.maximizable !== false,
+      singleton: Boolean(winObj.singleton),
+    },
+    permissions,
+    networkAllowlist,
+    dependencies:
+      obj.dependencies && typeof obj.dependencies === 'object'
+        ? (obj.dependencies as Record<string, string>)
+        : undefined,
+    fileAssociations,
+    intents: handles ? { handles } : undefined,
+    lifecycle:
+      obj.lifecycle && typeof obj.lifecycle === 'object'
+        ? {
+            supportsSuspend: Boolean((obj.lifecycle as Record<string, unknown>).supportsSuspend),
+            backgroundKeepAlive: Boolean(
+              (obj.lifecycle as Record<string, unknown>).backgroundKeepAlive,
+            ),
+          }
+        : undefined,
+    distribution:
+      obj.distribution && typeof obj.distribution === 'object'
+        ? (obj.distribution as AppManifest['distribution'])
+        : undefined,
+  };
+}
+
+export function validateAppSource(raw: unknown): AppSourceBundle {
+  if (!raw || typeof raw !== 'object') {
+    throw new ManifestValidationError('Application source bundle must be an object.');
+  }
+  const obj = raw as Record<string, unknown>;
+  const html = typeof obj.html === 'string' ? obj.html : '';
+  const css = typeof obj.css === 'string' ? obj.css : '';
+  const js = typeof obj.js === 'string' ? obj.js : '';
+  const workerJs = typeof obj.workerJs === 'string' ? obj.workerJs : undefined;
+
+  const totalBytes = new TextEncoder().encode(`${html}${css}${js}${workerJs || ''}`).byteLength;
+  if (totalBytes > MAX_SOURCE_BYTES) {
+    throw new ManifestValidationError(
+      `Application bundle exceeds ${MAX_SOURCE_BYTES} byte limit (${totalBytes} bytes).`,
+    );
+  }
+  return { html, css, js, workerJs };
+}

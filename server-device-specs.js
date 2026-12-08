@@ -1,4 +1,4 @@
-import { normalizeIcecat } from './js/lib/device-specs-provider.js';
+import { normalizeIcecat } from './server-lib/device-specs-provider.js';
 
 // Fixed upstream and server-only credentials; never accept a user-supplied URL.
 export async function handleDeviceRequest(request, response, url) {

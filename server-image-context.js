@@ -1,4 +1,4 @@
-import { imageContextResult } from './js/lib/image-context-schema.js';
+import { imageContextResult } from './server-lib/image-context-schema.js';
 import { reserveAssistantTurn, commitAssistantTurn, releaseAssistantTurn } from './server-assistant-quota.js';
 import { creditsEnabled, createCreditSession } from './server-assistant-credits.js';
 

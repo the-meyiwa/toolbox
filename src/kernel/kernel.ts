@@ -1,0 +1,75 @@
+import { AuthService } from './auth/auth-service';
+import { ClipboardService } from './clipboard/clipboard-service';
+import { EntitlementService } from './entitlements/entitlement-service';
+import { EventBus, type KernelEvents } from './event-bus';
+import { NotificationService } from './notifications/notification-service';
+import { ProcessMonitor } from './process-monitor/process-monitor';
+import { SettingsService } from './settings/settings-service';
+import { IsolatedStorageService } from './storage/isolated-storage';
+import { IndexedDbVfsDriver, MemoryVfsDriver } from './vfs/idb-driver';
+import { VfsService } from './vfs/vfs-service';
+import { WindowManager } from './window-manager/window-manager';
+import { WorkspaceManager } from './workspace-manager/workspace-manager';
+
+export interface ToolboxKernel {
+  readonly bus: EventBus<KernelEvents>;
+  readonly vfs: VfsService;
+  readonly isolatedStorage: IsolatedStorageService;
+  readonly windows: WindowManager;
+  readonly workspaces: WorkspaceManager;
+  readonly notifications: NotificationService;
+  readonly clipboard: ClipboardService;
+  readonly settings: SettingsService;
+  readonly auth: AuthService;
+  readonly entitlements: EntitlementService;
+  readonly processes: ProcessMonitor;
+  boot(): Promise<void>;
+  dispose(): void;
+}
+
+export interface CreateKernelOptions {
+  inMemoryVfs?: boolean;
+  viewport?: { width: number; height: number };
+}
+
+export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
+  const bus = new EventBus<KernelEvents>();
+  const vfsDriver = options.inMemoryVfs ? new MemoryVfsDriver() : new IndexedDbVfsDriver();
+  const vfs = new VfsService(bus, vfsDriver);
+  const isolatedStorage = new IsolatedStorageService();
+  const windows = new WindowManager(bus, options.viewport);
+  const workspaces = new WorkspaceManager(bus);
+  const notifications = new NotificationService(bus);
+  const clipboard = new ClipboardService();
+  const settings = new SettingsService(bus);
+  const auth = new AuthService();
+  const entitlements = new EntitlementService();
+  const processes = new ProcessMonitor(bus);
+
+  const authUser = auth.store.getState().user;
+  if (authUser) {
+    entitlements.setAuthenticatedUser(authUser.userId);
+  }
+
+  return {
+    bus,
+    vfs,
+    isolatedStorage,
+    windows,
+    workspaces,
+    notifications,
+    clipboard,
+    settings,
+    auth,
+    entitlements,
+    processes,
+    async boot() {
+      settings.boot();
+      await vfs.boot();
+    },
+    dispose() {
+      settings.dispose();
+      bus.clear();
+    },
+  };
+}

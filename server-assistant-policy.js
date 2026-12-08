@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import { isLocalDevelopmentRequest } from './server-security.js';
-import { usesPinnedAssistantProviders } from './js/lib/account-policy.js';
+import { usesPinnedAssistantProviders } from './server-lib/account-policy.js';
 
 export const OPENAI_MODELS = ['gpt-6-luna','gpt-6.1-sol','gpt-5-mini','gpt-4.1-mini','gpt-4.1-nano'];
 export const OPENAI_CALL_USD = .05;

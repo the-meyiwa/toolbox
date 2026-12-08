@@ -1,0 +1,93 @@
+/// <reference types="vitest/config" />
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import react from '@vitejs/plugin-react';
+import { defineConfig, loadEnv } from 'vite';
+import { handleApiRequest } from './server-handler.js';
+
+const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig(({ command, mode }) => {
+  const env = loadEnv(mode, ROOT_DIR, '');
+  for (const [key, value] of Object.entries(env)) {
+    if (!process.env[key]) process.env[key] = value;
+  }
+
+  const buildId =
+    command === 'build'
+      ? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+      : 'dev';
+
+  return {
+    root: ROOT_DIR,
+    plugins: [
+      react(),
+      {
+        name: 'toolbox-version',
+        apply: 'build',
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'version.json',
+            source: JSON.stringify({ build: buildId, version: '2.0.0' }),
+          });
+        },
+      },
+      {
+        name: 'toolbox-api-middleware',
+        configureServer(server) {
+          server.middlewares.use(async (req, res, next) => {
+            const urlPath = req.url?.split('?')[0] || '';
+            if (urlPath.startsWith('/api/')) {
+              try {
+                const handled = await handleApiRequest(req, res);
+                if (handled) return;
+              } catch {
+                console.error('[API Middleware] Request failed.');
+                if (!res.headersSent) {
+                  res.writeHead(500, { 'Content-Type': 'application/json' });
+                  res.end(
+                    JSON.stringify({
+                      success: false,
+                      error: 'The request could not be completed.',
+                    }),
+                  );
+                }
+                return;
+              }
+            }
+            next();
+          });
+        },
+      },
+    ],
+    define: {
+      __TOOLBOX_BUILD__: JSON.stringify(buildId),
+    },
+    resolve: {
+      alias: {
+        '@design': path.resolve(ROOT_DIR, 'src/design-system'),
+        '@kernel': path.resolve(ROOT_DIR, 'src/kernel'),
+        '@runtime': path.resolve(ROOT_DIR, 'src/runtime'),
+        '@sdk': path.resolve(ROOT_DIR, 'src/sdk'),
+        '@shell': path.resolve(ROOT_DIR, 'src/shell'),
+        '@apps': path.resolve(ROOT_DIR, 'src/apps'),
+      },
+    },
+    server: {
+      port: 3000,
+      open: false,
+      watch: {
+        ignored: ['**/.chrome/**'],
+      },
+      fs: {
+        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.workspaces/**'],
+      },
+    },
+    test: {
+      environment: 'jsdom',
+      globals: false,
+      include: ['tests/**/*.test.{ts,tsx}'],
+    },
+  };
+});

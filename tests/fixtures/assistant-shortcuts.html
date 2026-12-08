@@ -1,9 +1,0 @@
-<!doctype html><html data-theme="light"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Assistant shortcut verification</title><link rel="stylesheet" href="/css/style.css"><link rel="stylesheet" href="/css/assistant.css"></head><body data-tool-id="calculator"><main id="viewport-content"><h1>Calculator</h1><button id="test-focus">Test shortcuts</button></main><script type="module">
-const data=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)}});
-localStorage.setItem('toolbox_supabase_session',JSON.stringify({id:'shortcut-fixture',token:'fixture-only',email:'fixture@example.invalid'}));
-localStorage.setItem('toolbox_settings',JSON.stringify({assistantOpenTo:'new'}));
-localStorage.setItem('toolbox_assistant_conversations_v1_shortcut-fixture',JSON.stringify({activeId:'previous',conversations:[{id:'previous',title:'Previous test conversation',createdAt:1,updatedAt:2,messages:[{role:'user',content:'Previous context test'},{role:'assistant',content:'Previous reply for shortcut verification.'}]}]}));
-const realFetch=window.fetch.bind(window);window.fetch=(url,options)=>/^https?:/.test(String(url))&&!String(url).startsWith(location.origin)?Promise.resolve(Response.json({})):realFetch(url,options);
-const {setContextSource}=await import('/js/lib/assistant-context.js');setContextSource(()=>({page:'tool',tool:{id:'calculator',name:'Calculator',description:'Calculate expressions'},root:document.querySelector('main')}));
-const {installAssistantShortcut}=await import('/js/lib/assistant-shortcut.js');installAssistantShortcut();
-</script></body></html>

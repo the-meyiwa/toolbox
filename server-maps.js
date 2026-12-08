@@ -19,7 +19,7 @@
 import { activeProviders, searchProviders, mergePlaces } from './server-place-providers.js';
 import {
   distanceM, bearing, compass, projectOnLine, simplify, lineLength, pointAlong, isLngLat, parseLatLng,
-} from './js/lib/maps/geo.js';
+} from './server-lib/geo.js';
 
 const UA = 'Toolbox/1.0 (+https://github.com/the-meyiwa/toolbox)';
 const PHOTON = 'https://photon.komoot.io';

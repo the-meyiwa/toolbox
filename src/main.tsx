@@ -1,0 +1,28 @@
+import '@design/index';
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { registerSystemApps } from '@apps/register-system-apps';
+import { createKernel } from '@kernel/kernel';
+import { createRuntime } from '@runtime/index';
+import { DesktopShell } from '@shell/DesktopShell';
+
+registerSystemApps();
+
+const kernel = createKernel();
+const runtime = createRuntime(kernel);
+
+async function bootstrap() {
+  await kernel.boot();
+  await runtime.boot();
+  const rootEl = document.getElementById('root');
+  if (!rootEl) {
+    throw new Error('Root mount element #root not found.');
+  }
+  createRoot(rootEl).render(
+    <StrictMode>
+      <DesktopShell kernel={kernel} runtime={runtime} />
+    </StrictMode>,
+  );
+}
+
+void bootstrap();

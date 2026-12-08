@@ -1,9 +1,0 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Toolbox Video Editor · component verification</title><link rel="stylesheet" href="/css/style.css"><style>body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}header{height:54px;flex:none;padding:16px}#viewport-content{min-height:0;display:flex;flex:1;padding:8px;overflow:auto}</style></head><body class="in-tool tool-bare" data-tool-id="video-editor"><header id="viewport-title">Video Editor</header><main id="viewport-content"></main><script type="module">
-// Verify the editor's Express/Pro component without changing the production phone catalogue.
-// A private preview store prevents this fixture from accessing real projects or credentials.
-const preferences=new Map();Object.defineProperty(window,'localStorage',{value:{getItem:key=>preferences.get(key)||null,setItem:(key,value)=>preferences.set(key,String(value)),removeItem:key=>preferences.delete(key)}});
-const db=window.indexedDB;Object.defineProperty(window,'indexedDB',{value:{open:(name,version)=>db.open('toolbox-video-component-qa:'+name,version)}});
-const NativeContext=window.AudioContext;if(NativeContext&&NativeContext.prototype.setSinkId)window.AudioContext=class extends NativeContext{constructor(options){super({...options,sinkId:{type:'none'}});}};
-const {default:editor}=await import('/js/tools/video-editor.js');editor.render(document.querySelector('main'));
-window.addEventListener('hashchange',()=>{if(location.hash==='#tools'){editor.destroy();document.querySelector('main').innerHTML='';document.body.classList.remove('in-tool');document.body.dataset.toolId='';}else if(location.hash==='#video-editor'){document.body.classList.add('in-tool');document.body.dataset.toolId='video-editor';editor.render(document.querySelector('main'));}});
-</script></body></html>

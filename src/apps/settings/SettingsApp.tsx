@@ -1,0 +1,606 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Badge, Button, Icon, Input } from '@design/index';
+import type { AuthState } from '@kernel/auth/auth-service';
+import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entitlement-service';
+import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
+import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
+import type { VfsUsage } from '@kernel/vfs/types';
+import type { WorkspaceState } from '@kernel/workspace-manager/workspace-manager';
+import type { AppPermission, InstalledAppRecord } from '@runtime/manifest';
+import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
+import type { ToolboxSDK } from '@sdk/types';
+import { formatBytes } from '../shared/format';
+import { useOptionalStore } from '../shared/useExternalStore';
+
+type SectionId = 'appearance' | 'workspaces' | 'permissions' | 'storage' | 'account';
+
+const DEFAULT_SETTINGS: EnvironmentSettings = {
+  theme: 'system',
+  pinnedApps: [],
+  desktopPinnedApps: [],
+  clock24h: false,
+  reduceMotion: false,
+};
+
+const DEFAULT_WS: WorkspaceState = {
+  workspaces: [],
+  activeWorkspaceId: '',
+};
+
+const DEFAULT_AUTH: AuthState = {
+  status: 'guest',
+  configured: false,
+  user: null,
+  error: null,
+};
+
+const DEFAULT_ENTITLEMENTS: EntitlementSnapshot = {
+  user: { accountId: null, authenticated: false, cloudSyncEnabled: false, cloudQuotaBytes: 0 },
+  developer: {
+    registered: false,
+    developerId: null,
+    publisherName: null,
+    verified: false,
+    subscriptionStatus: 'none',
+    currentPeriodEnd: null,
+  },
+  syncedAt: null,
+  source: 'local-default',
+};
+
+export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
+  const initialSection =
+    typeof sdk.app.launchArgs?.section === 'string' &&
+    ['appearance', 'workspaces', 'permissions', 'storage', 'account'].includes(
+      sdk.app.launchArgs.section,
+    )
+      ? (sdk.app.launchArgs.section as SectionId)
+      : 'appearance';
+
+  const [section, setSection] = useState<SectionId>(initialSection);
+
+  const settings = useOptionalStore(sdk.system?.settings?.store, DEFAULT_SETTINGS);
+  const workspaces = useOptionalStore(sdk.system?.workspaces?.store, DEFAULT_WS);
+  const registry = useOptionalStore(
+    sdk.system?.registry?.store,
+    {} as Record<string, InstalledAppRecord>,
+  );
+  const _permStore = useOptionalStore(sdk.system?.permissions?.store, {});
+  void _permStore;
+  const auth = useOptionalStore(sdk.system?.auth?.store, DEFAULT_AUTH);
+  const entitlements = useOptionalStore(sdk.system?.entitlements?.store, DEFAULT_ENTITLEMENTS);
+
+  const [newWsName, setNewWsName] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
+
+  const [vfsUsage, setVfsUsage] = useState<VfsUsage | null>(null);
+  const [appUsages, setAppUsages] = useState<AppStorageUsage[]>([]);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
+
+  const refreshStorage = useCallback(async () => {
+    if (sdk.system?.vfsRoot) {
+      try {
+        setVfsUsage(await sdk.system.vfsRoot.getUsage());
+      } catch {
+        /* ignore */
+      }
+    }
+    if (sdk.system?.isolatedStorage) {
+      try {
+        setAppUsages(await sdk.system.isolatedStorage.listAllUsage());
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [sdk.system]);
+
+  useEffect(() => {
+    void refreshStorage();
+    const unsub = sdk.system?.onVfsChange?.(() => void refreshStorage());
+    sdk.lifecycle.ready();
+    return () => unsub?.();
+  }, [refreshStorage, sdk]);
+
+  const thirdPartyApps = Object.values(registry).filter((r) => r.manifest.class !== 'system');
+  const capabilityMatrix: Array<{ cap: Capability; label: string }> = [
+    { cap: 'app.install.community', label: 'Install Community Applications' },
+    { cap: 'app.run', label: 'Run Applications' },
+    { cap: 'dev.studio.local', label: 'Local Development in Developer Studio' },
+    { cap: 'dev.publish', label: 'Publish to Marketplace' },
+    { cap: 'dev.analytics', label: 'Developer Analytics' },
+    { cap: 'dev.monetize', label: 'Paid Application Distribution' },
+  ];
+
+  return (
+    <div className="tb-app">
+      <div className="tb-app-split">
+        <aside className="tb-app-sidebar" aria-label="Settings categories">
+          <div className="tb-app-section-label">Environment</div>
+          {(
+            [
+              { id: 'appearance', label: 'Appearance', icon: 'sun' as const },
+              { id: 'workspaces', label: 'Workspaces', icon: 'layers' as const },
+              { id: 'permissions', label: 'Permissions', icon: 'shield' as const },
+              { id: 'storage', label: 'Storage', icon: 'hardDrive' as const },
+              { id: 'account', label: 'Account & Developer', icon: 'user' as const },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`tb-app-list-item ${section === item.id ? 'is-selected' : ''}`.trim()}
+              onClick={() => setSection(item.id)}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Icon name={item.icon} size={14} />
+                <span>{item.label}</span>
+              </span>
+            </button>
+          ))}
+        </aside>
+
+        <div className="tb-app-main">
+          {section === 'appearance' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Theme Appearance</strong>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {(['light', 'dark', 'system'] as ThemePreference[]).map((pref) => (
+                    <Button
+                      key={pref}
+                      variant={settings.theme === pref ? 'primary' : 'default'}
+                      onClick={() => sdk.system?.settings?.setTheme(pref)}
+                    >
+                      {pref[0]!.toUpperCase() + pref.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Shell Preferences</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.clock24h}
+                    onChange={(e) => sdk.system?.settings?.setClock24h(e.target.checked)}
+                  />
+                  <span>Use 24-hour clock in Top Bar</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.reduceMotion}
+                    onChange={(e) => sdk.system?.settings?.setReduceMotion(e.target.checked)}
+                  />
+                  <span>Reduce UI motion and transitions</span>
+                </label>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Dock & Desktop Pins</strong>
+                {SYSTEM_APP_MANIFESTS.map((app) => {
+                  const inDock = settings.pinnedApps.includes(app.id);
+                  const onDesktop = settings.desktopPinnedApps.includes(app.id);
+                  return (
+                    <div
+                      key={app.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingBlock: 3,
+                        borderBottom: '1px solid var(--tb-border-subtle)',
+                      }}
+                    >
+                      <span>{app.name}</span>
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        <Button
+                          size="sm"
+                          variant={inDock ? 'primary' : 'default'}
+                          onClick={() => sdk.system?.settings?.toggleDockPin(app.id)}
+                        >
+                          {inDock ? 'Pinned in Dock' : 'Pin Dock'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={onDesktop ? 'primary' : 'default'}
+                          onClick={() =>
+                            sdk.system?.settings?.setDesktopShortcut(app.id, !onDesktop)
+                          }
+                        >
+                          {onDesktop ? 'On Desktop' : 'Add Desktop'}
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'workspaces' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Create Workspace</strong>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Input
+                    placeholder="Workspace name (optional)"
+                    aria-label="New workspace name"
+                    value={newWsName}
+                    onChange={(e) => setNewWsName(e.target.value)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    variant="primary"
+                    onClick={() => {
+                      sdk.system?.workspaces?.createWorkspace(newWsName || undefined);
+                      setNewWsName('');
+                    }}
+                  >
+                    Create
+                  </Button>
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Virtual Workspaces ({workspaces.workspaces.length})</strong>
+                {workspaces.workspaces.map((ws) => {
+                  const isActive = ws.id === workspaces.activeWorkspaceId;
+                  return (
+                    <div
+                      key={ws.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        paddingBlock: 6,
+                        borderBottom: '1px solid var(--tb-border-subtle)',
+                      }}
+                    >
+                      {renamingId === ws.id ? (
+                        <div style={{ display: 'flex', gap: 6, flex: 1 }}>
+                          <Input
+                            value={renameText}
+                            onChange={(e) => setRenameText(e.target.value)}
+                            style={{ flex: 1 }}
+                          />
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => {
+                              sdk.system?.workspaces?.renameWorkspace(ws.id, renameText);
+                              setRenamingId(null);
+                            }}
+                          >
+                            Save
+                          </Button>
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ fontWeight: isActive ? 600 : 400 }}>{ws.name}</span>
+                          {isActive ? <Badge tone="ok">Active</Badge> : null}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {!isActive ? (
+                          <Button
+                            size="sm"
+                            onClick={() => sdk.system?.workspaces?.switchWorkspace(ws.id)}
+                          >
+                            Switch
+                          </Button>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setRenamingId(ws.id);
+                            setRenameText(ws.name);
+                          }}
+                        >
+                          Rename
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => sdk.system?.workspaces?.resetDesktopLayout(ws.id)}
+                        >
+                          Reset Grid
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={workspaces.workspaces.length <= 1}
+                          onClick={() => sdk.system?.workspaces?.deleteWorkspace(ws.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'permissions' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Third-Party & Private Application Permissions</strong>
+                {thirdPartyApps.length === 0 ? (
+                  <div style={{ color: 'var(--tb-text-muted)' }}>
+                    No Community or Private applications are currently installed.
+                  </div>
+                ) : (
+                  thirdPartyApps.map((rec) => {
+                    const perms = sdk.system?.permissions?.getAppPermissions(rec.manifest) || [];
+                    return (
+                      <div
+                        key={rec.manifest.id}
+                        style={{
+                          borderTop: '1px solid var(--tb-border)',
+                          paddingTop: 10,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div>
+                            <strong>{rec.manifest.name}</strong>{' '}
+                            <Badge>{rec.manifest.class}</Badge>
+                          </div>
+                          <Button
+                            size="sm"
+                            onClick={() => sdk.system?.permissions?.revokeAll(rec.manifest.id)}
+                          >
+                            Reset All
+                          </Button>
+                        </div>
+                        {perms.map((p) => (
+                          <div
+                            key={p.permission}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              fontSize: 12,
+                            }}
+                          >
+                            <span>
+                              {p.meta.label} <Badge>{p.permission}</Badge>
+                            </span>
+                            <div style={{ display: 'flex', gap: 4 }}>
+                              <Button
+                                size="sm"
+                                variant={p.status === 'granted' ? 'primary' : 'default'}
+                                onClick={() =>
+                                  sdk.system?.setPermissionGrant?.(
+                                    rec.manifest.id,
+                                    p.permission as AppPermission,
+                                    'granted',
+                                  )
+                                }
+                              >
+                                Allow
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={p.status === 'denied' ? 'danger' : 'default'}
+                                onClick={() =>
+                                  sdk.system?.setPermissionGrant?.(
+                                    rec.manifest.id,
+                                    p.permission as AppPermission,
+                                    'denied',
+                                  )
+                                }
+                              >
+                                Deny
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant={p.status === 'prompt' ? 'primary' : 'ghost'}
+                                onClick={() =>
+                                  sdk.system?.permissions?.revokePermission(
+                                    rec.manifest.id,
+                                    p.permission as AppPermission,
+                                  )
+                                }
+                              >
+                                Ask
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'storage' ? (
+            <div className="tb-settings-section">
+              {vfsUsage ? (
+                <div className="tb-settings-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <strong>Workspace Filesystem Storage</strong>
+                    <span>
+                      {formatBytes(vfsUsage.totalBytes)} / {formatBytes(vfsUsage.quotaBytes)}
+                    </span>
+                  </div>
+                  <div className="tb-meter">
+                    <div
+                      className="tb-meter-fill"
+                      style={{
+                        width: `${Math.min(100, Math.round((vfsUsage.totalBytes / Math.max(1, vfsUsage.quotaBytes)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="tb-settings-card">
+                <strong>Application Storage Partitions</strong>
+                {appUsages.length === 0 ? (
+                  <div style={{ color: 'var(--tb-text-muted)' }}>
+                    No application storage partitions currently in use.
+                  </div>
+                ) : (
+                  appUsages.map((u) => (
+                    <div
+                      key={u.appId}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingBlock: 5,
+                        borderBottom: '1px solid var(--tb-border-subtle)',
+                      }}
+                    >
+                      <span>
+                        <code style={{ fontFamily: 'var(--tb-font-mono)' }}>{u.appId}</code> ·{' '}
+                        {u.keyCount} keys · {formatBytes(u.bytesUsed)}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={async () => {
+                          await sdk.system?.isolatedStorage?.clear(u.appId);
+                          await refreshStorage();
+                        }}
+                      >
+                        Clear
+                      </Button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'account' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Toolbox User Account</strong>
+                  <Badge tone={auth.status === 'authenticated' ? 'ok' : 'neutral'}>
+                    {auth.status === 'authenticated' ? 'Signed In' : 'Local Session'}
+                  </Badge>
+                </div>
+
+                {auth.status === 'authenticated' && auth.user ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div>
+                      <div style={{ fontWeight: 600 }}>{auth.user.displayName}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                        {auth.user.email}
+                      </div>
+                    </div>
+                    <Button size="sm" onClick={() => sdk.system?.auth?.signOut()}>
+                      Sign Out
+                    </Button>
+                  </div>
+                ) : auth.configured ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <Input
+                      type="email"
+                      placeholder="Email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                    />
+                    <Input
+                      type="password"
+                      placeholder="Password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={async () => {
+                          try {
+                            await sdk.system?.auth?.signInWithPassword(email, password);
+                            setAuthMsg(null);
+                          } catch (err) {
+                            setAuthMsg(err instanceof Error ? err.message : 'Sign in failed.');
+                          }
+                        }}
+                      >
+                        Sign In
+                      </Button>
+                      {authMsg || auth.error ? (
+                        <span style={{ color: 'var(--tb-danger)', fontSize: 11.5 }}>
+                          {authMsg || auth.error}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                    You are using a local workspace session. You can install Community applications,
+                    customize workspaces, and build locally without signing in.
+                  </div>
+                )}
+              </div>
+
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Developer Account & Capabilities</strong>
+                  <Badge
+                    tone={
+                      entitlements.developer.subscriptionStatus === 'active' ||
+                      entitlements.developer.subscriptionStatus === 'trialing'
+                        ? 'ok'
+                        : 'neutral'
+                    }
+                  >
+                    {entitlements.developer.registered
+                      ? `${entitlements.developer.subscriptionStatus}`
+                      : 'Not Registered'}
+                  </Badge>
+                </div>
+
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Developer publishing entitlements are managed separately from ordinary Toolbox user
+                  accounts. Installing and running approved Community applications requires no developer
+                  subscription.
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {capabilityMatrix.map((item) => {
+                    const allowed = sdk.system?.entitlements?.can(item.cap) || false;
+                    return (
+                      <div
+                        key={item.cap}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          paddingBlock: 4,
+                          borderBottom: '1px solid var(--tb-border-subtle)',
+                        }}
+                      >
+                        <span>{item.label}</span>
+                        <Badge tone={allowed ? 'ok' : 'neutral'}>
+                          {allowed ? 'Included' : 'Developer Plan Required'}
+                        </Badge>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}

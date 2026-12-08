@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createFlutterwaveClient, FlutterwaveError } from './server-flutterwave.js';
-import { isTestAccountEmail, TEST_ACCOUNT_MESSAGE } from './js/lib/account-policy.js';
+import { isTestAccountEmail, TEST_ACCOUNT_MESSAGE } from './server-lib/account-policy.js';
 
 export const SUPPORTER_THRESHOLD_NGN = 5000;
 export const PROFILE_STYLES = ['classic', 'etched', 'halo', 'orbit'];

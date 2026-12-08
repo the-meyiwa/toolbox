@@ -1,0 +1,269 @@
+import { createStore, type Store } from '@kernel/store';
+import {
+  ManifestValidationError,
+  validateAppManifest,
+  validateAppSource,
+  type AppManifest,
+  type AppSourceBundle,
+  type InstalledAppRecord,
+} from './manifest';
+
+const DB_NAME = 'toolbox_apps_v2';
+const STORE_NAME = 'installed_apps';
+const DB_VERSION = 1;
+const MAX_VERSION_HISTORY = 10;
+
+interface StoredPackageEntry {
+  id: string;
+  record: InstalledAppRecord;
+}
+
+class AppRegistryDriver {
+  private readonly memory = new Map<string, InstalledAppRecord>();
+  private dbPromise: Promise<IDBDatabase> | null = null;
+  private useMemory = false;
+
+  private async openDb(): Promise<IDBDatabase | null> {
+    if (this.useMemory || typeof indexedDB === 'undefined') {
+      this.useMemory = true;
+      return null;
+    }
+    if (!this.dbPromise) {
+      this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+        try {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('Apps DB failed'));
+        } catch (err) {
+          reject(err);
+        }
+      }).catch(() => {
+        this.useMemory = true;
+        this.dbPromise = null;
+        throw new Error('fallback');
+      });
+    }
+    try {
+      return await this.dbPromise;
+    } catch {
+      return null;
+    }
+  }
+
+  async listAll(): Promise<InstalledAppRecord[]> {
+    const db = await this.openDb();
+    if (!db) return [...this.memory.values()];
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const req = tx.objectStore(STORE_NAME).getAll();
+      req.onsuccess = () => {
+        const rows = (req.result as StoredPackageEntry[] | undefined) || [];
+        resolve(rows.map((r) => r.record));
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async put(record: InstalledAppRecord): Promise<void> {
+    const db = await this.openDb();
+    if (!db) {
+      this.memory.set(record.manifest.id, record);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const req = tx.objectStore(STORE_NAME).put({ id: record.manifest.id, record });
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async delete(id: string): Promise<void> {
+    const db = await this.openDb();
+    if (!db) {
+      this.memory.delete(id);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const req = tx.objectStore(STORE_NAME).delete(id);
+      req.onsuccess = () => resolve();
+      req.onerror = () => reject(req.error);
+    });
+  }
+}
+
+export class AppRegistry {
+  readonly store: Store<Record<string, InstalledAppRecord>>;
+  private readonly driver = new AppRegistryDriver();
+
+  constructor() {
+    this.store = createStore<Record<string, InstalledAppRecord>>({});
+  }
+
+  async boot(systemManifests: AppManifest[]): Promise<void> {
+    const now = Date.now();
+    const map: Record<string, InstalledAppRecord> = {};
+
+    for (const manifest of systemManifests) {
+      map[manifest.id] = {
+        manifest,
+        installedAt: 1,
+        updatedAt: 1,
+        enabled: true,
+        versionHistory: [],
+      };
+    }
+
+    const saved = await this.driver.listAll();
+    for (const rec of saved) {
+      try {
+        const validated = validateAppManifest(rec.manifest, { allowSystem: false });
+        if (validated.id in map && map[validated.id]!.manifest.class === 'system') continue;
+        map[validated.id] = {
+          manifest: validated,
+          source: rec.source ? validateAppSource(rec.source) : undefined,
+          installedAt: rec.installedAt || now,
+          updatedAt: rec.updatedAt || now,
+          enabled: rec.enabled !== false,
+          versionHistory: Array.isArray(rec.versionHistory) ? rec.versionHistory : [],
+        };
+      } catch {
+        /* ignore corrupted persisted package entry */
+      }
+    }
+
+    this.store.setState(map);
+  }
+
+  list(opts: { includeDisabled?: boolean } = {}): InstalledAppRecord[] {
+    const all = Object.values(this.store.getState());
+    const filtered = opts.includeDisabled ? all : all.filter((r) => r.enabled);
+    return filtered.sort((a, b) => {
+      if (a.manifest.class === 'system' && b.manifest.class !== 'system') return -1;
+      if (a.manifest.class !== 'system' && b.manifest.class === 'system') return 1;
+      return a.manifest.name.localeCompare(b.manifest.name);
+    });
+  }
+
+  get(appId: string): InstalledAppRecord | undefined {
+    return this.store.getState()[appId];
+  }
+
+  async install(rawManifest: unknown, rawSource: unknown): Promise<InstalledAppRecord> {
+    const manifest = validateAppManifest(rawManifest, { allowSystem: false });
+    const source = validateAppSource(rawSource);
+
+    const existing = this.store.getState()[manifest.id];
+    if (existing?.manifest.class === 'system') {
+      throw new ManifestValidationError(
+        `App id "${manifest.id}" conflicts with a built-in System Application.`,
+      );
+    }
+
+    if (existing) {
+      return this.update(manifest.id, manifest, source);
+    }
+
+    const now = Date.now();
+    const record: InstalledAppRecord = {
+      manifest,
+      source,
+      installedAt: now,
+      updatedAt: now,
+      enabled: true,
+      versionHistory: [],
+    };
+    await this.driver.put(record);
+    this.store.setState((prev) => ({ ...prev, [manifest.id]: record }));
+    return record;
+  }
+
+  async update(
+    appId: string,
+    rawManifest: unknown,
+    rawSource: unknown,
+  ): Promise<InstalledAppRecord> {
+    const existing = this.store.getState()[appId];
+    if (!existing) {
+      throw new ManifestValidationError(`Application "${appId}" is not installed.`);
+    }
+    if (existing.manifest.class === 'system') {
+      throw new ManifestValidationError('Built-in System Applications cannot be modified here.');
+    }
+
+    const manifest = validateAppManifest(rawManifest, { allowSystem: false });
+    if (manifest.id !== appId) {
+      throw new ManifestValidationError(`Update manifest id "${manifest.id}" must match "${appId}".`);
+    }
+    const source = validateAppSource(rawSource);
+    const now = Date.now();
+
+    const history = [
+      {
+        version: existing.manifest.version,
+        updatedAt: existing.updatedAt,
+        manifest: existing.manifest,
+        source: existing.source,
+      },
+      ...existing.versionHistory,
+    ].slice(0, MAX_VERSION_HISTORY);
+
+    const updated: InstalledAppRecord = {
+      manifest,
+      source,
+      installedAt: existing.installedAt,
+      updatedAt: now,
+      enabled: existing.enabled,
+      versionHistory: history,
+    };
+    await this.driver.put(updated);
+    this.store.setState((prev) => ({ ...prev, [appId]: updated }));
+    return updated;
+  }
+
+  async rollback(appId: string, version: string): Promise<InstalledAppRecord> {
+    const existing = this.store.getState()[appId];
+    if (!existing || existing.manifest.class === 'system') {
+      throw new ManifestValidationError(`Cannot roll back "${appId}".`);
+    }
+    const target = existing.versionHistory.find((v) => v.version === version);
+    if (!target || !target.source) {
+      throw new ManifestValidationError(`Version "${version}" is not available for rollback.`);
+    }
+    return this.update(appId, target.manifest, target.source);
+  }
+
+  async setEnabled(appId: string, enabled: boolean): Promise<InstalledAppRecord> {
+    const existing = this.store.getState()[appId];
+    if (!existing) throw new ManifestValidationError(`Application "${appId}" is not installed.`);
+    if (existing.manifest.class === 'system' && !enabled) {
+      throw new ManifestValidationError('System Applications cannot be disabled.');
+    }
+    const updated: InstalledAppRecord = { ...existing, enabled };
+    if (existing.manifest.class !== 'system') {
+      await this.driver.put(updated);
+    }
+    this.store.setState((prev) => ({ ...prev, [appId]: updated }));
+    return updated;
+  }
+
+  async uninstall(appId: string): Promise<void> {
+    const existing = this.store.getState()[appId];
+    if (!existing) return;
+    if (existing.manifest.class === 'system') {
+      throw new ManifestValidationError('Built-in System Applications cannot be uninstalled.');
+    }
+    await this.driver.delete(appId);
+    this.store.setState((prev) => {
+      const { [appId]: _removed, ...rest } = prev;
+      return rest;
+    });
+  }
+}

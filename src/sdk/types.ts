@@ -1,0 +1,131 @@
+import type { AuthService } from '@kernel/auth/auth-service';
+import type { EntitlementService } from '@kernel/entitlements/entitlement-service';
+import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
+import type { SettingsService } from '@kernel/settings/settings-service';
+import type { IsolatedStorageService, AppStorageUsage } from '@kernel/storage/isolated-storage';
+import type { ScopedVfs } from '@kernel/vfs/types';
+import type { VfsService } from '@kernel/vfs/vfs-service';
+import type { WindowBounds } from '@kernel/window-manager/window-manager';
+import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manager';
+import type { AppRegistry } from '@runtime/app-registry';
+import type { HostBridge } from '@runtime/bridge/host-bridge';
+import type { AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
+import type { MarketplaceService } from '@runtime/marketplace';
+import type { PermissionDecision, PermissionService } from '@runtime/permissions';
+
+export const SDK_VERSION = '1.0.0';
+
+export interface NotificationInput {
+  title: string;
+  body?: string;
+  level?: 'info' | 'warn' | 'error';
+}
+
+export interface NetFetchInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  headers?: Record<string, string>;
+  body?: string;
+}
+
+export interface NetFetchResult {
+  status: number;
+  ok: boolean;
+  headers: Record<string, string>;
+  text: string;
+}
+
+export interface RuntimeLogRecord {
+  id: number;
+  at: number;
+  level: 'info' | 'warn' | 'error';
+  message: string;
+  detail?: string;
+}
+
+export interface SystemCapabilityAccess {
+  vfsRoot?: VfsService;
+  isolatedStorage?: IsolatedStorageService;
+  marketplace?: MarketplaceService;
+  onVfsChange?: (cb: () => void) => () => void;
+  createPreviewBridge?: (rawManifest: AppManifest) => { bridge: HostBridge; dispose: () => void };
+  settings?: SettingsService;
+  workspaces?: WorkspaceManager;
+  auth?: AuthService;
+  entitlements?: EntitlementService;
+  registry?: AppRegistry;
+  permissions?: PermissionService;
+  processes?: {
+    list(): ProcessRecord[];
+    subscribe(cb: () => void): () => void;
+    terminate(instanceId: string): void;
+    suspend(instanceId: string): void;
+    resume(instanceId: string): void;
+    logsOf(instanceId: string): RuntimeLogRecord[];
+  };
+  launchApp?(appId: string, launchArgs?: Record<string, unknown>): Promise<{ instanceId: string; windowId: string }>;
+  openFile?(filePath: string, preferredAppId?: string): Promise<{ instanceId: string; windowId: string }>;
+  installPackage?(manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
+  updatePackage?(appId: string, manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
+  rollbackPackage?(appId: string, version: string): Promise<InstalledAppRecord>;
+  setAppEnabled?(appId: string, enabled: boolean): Promise<void>;
+  uninstallApp?(appId: string): Promise<void>;
+  setPermissionGrant?(appId: string, permission: AppManifest['permissions'][number], decision: PermissionDecision): void;
+}
+
+export interface ToolboxSDK {
+  readonly sdkVersion: string;
+  readonly app: {
+    readonly id: string;
+    readonly name: string;
+    readonly version: string;
+    readonly instanceId: string;
+    readonly launchArgs?: Record<string, unknown>;
+  };
+  readonly lifecycle: {
+    ready(): void;
+    onSuspend(cb: () => void): () => void;
+    onResume(cb: () => void): () => void;
+    onBeforeClose(cb: () => void | Promise<void>): () => void;
+  };
+  readonly window: {
+    setTitle(title: string): Promise<void>;
+    setBadge(badge?: string): Promise<void>;
+    requestAttention(): Promise<void>;
+    close(): Promise<void>;
+    getBounds(): Promise<WindowBounds | null>;
+  };
+  readonly fs: ScopedVfs;
+  readonly storage: {
+    get<T = unknown>(key: string): Promise<T | null>;
+    set(key: string, value: unknown): Promise<void>;
+    remove(key: string): Promise<void>;
+    keys(): Promise<string[]>;
+    clear(): Promise<void>;
+    usage(): Promise<AppStorageUsage>;
+  };
+  readonly clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
+  };
+  readonly notifications: {
+    send(input: NotificationInput): Promise<void>;
+  };
+  readonly theme: {
+    get(): 'light' | 'dark';
+    onChange(cb: (theme: 'light' | 'dark') => void): () => void;
+  };
+  readonly intents: {
+    dispatch(action: string, payload?: unknown, targetAppId?: string): Promise<unknown>;
+    onHandle(action: string, handler: (payload: unknown) => unknown | Promise<unknown>): () => void;
+    listHandlers(action: string): Promise<Array<{ appId: string; appName: string }>>;
+  };
+  readonly net: {
+    fetch(url: string, init?: NetFetchInit): Promise<NetFetchResult>;
+  };
+  readonly log: {
+    info(message: string, detail?: unknown): void;
+    warn(message: string, detail?: unknown): void;
+    error(message: string, detail?: unknown): void;
+  };
+  readonly system?: SystemCapabilityAccess;
+}

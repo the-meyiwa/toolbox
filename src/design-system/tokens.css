@@ -1,0 +1,137 @@
+/* ============================================================================
+   TOOLBOX 2.0 — Monochromatic Design Tokens
+   Black, white, and neutral grayscale palette across light and dark modes.
+   ============================================================================ */
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --tb-desktop-bg: #eeeeee;
+  --tb-desktop-grid-dot: rgba(17, 17, 17, 0.08);
+  --tb-surface: #ffffff;
+  --tb-surface-alt: #f7f7f7;
+  --tb-surface-subtle: #f1f1f1;
+  --tb-surface-hover: #eaeaea;
+  --tb-surface-active: #e2e2e2;
+  --tb-surface-elevated: #ffffff;
+  --tb-scrim: rgba(17, 17, 17, 0.36);
+
+  /* Text */
+  --tb-text: #111111;
+  --tb-text-secondary: #525252;
+  --tb-text-muted: #767676;
+  --tb-text-inverted: #ffffff;
+
+  /* Borders */
+  --tb-border: #dfdfdf;
+  --tb-border-subtle: #ebebeb;
+  --tb-border-strong: #c4c4c4;
+  --tb-border-focus: #111111;
+
+  /* Brand / Primary Action */
+  --tb-accent: #111111;
+  --tb-accent-hover: #292929;
+  --tb-accent-fg: #ffffff;
+
+  /* Restrained Semantic Status (Strictly Functional) */
+  --tb-danger: #b91c1c;
+  --tb-danger-bg: #fef2f2;
+  --tb-danger-border: #fecaca;
+  --tb-warn: #92400e;
+  --tb-warn-bg: #fffbeb;
+  --tb-warn-border: #fde68a;
+  --tb-ok: #166534;
+  --tb-ok-bg: #f0fdf4;
+  --tb-ok-border: #bbf7d0;
+
+  /* Shadows */
+  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
+  --tb-shadow-window: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
+  --tb-shadow-window-active: 0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08);
+  --tb-shadow-menu: 0 10px 28px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --tb-desktop-bg: #0c0c0c;
+  --tb-desktop-grid-dot: rgba(255, 255, 255, 0.08);
+  --tb-surface: #141414;
+  --tb-surface-alt: #1a1a1a;
+  --tb-surface-subtle: #1f1f1f;
+  --tb-surface-hover: #262626;
+  --tb-surface-active: #2e2e2e;
+  --tb-surface-elevated: #1c1c1c;
+  --tb-scrim: rgba(0, 0, 0, 0.62);
+
+  /* Text */
+  --tb-text: #f3f3f3;
+  --tb-text-secondary: #a3a3a3;
+  --tb-text-muted: #787878;
+  --tb-text-inverted: #0c0c0c;
+
+  /* Borders */
+  --tb-border: #2a2a2a;
+  --tb-border-subtle: #222222;
+  --tb-border-strong: #3d3d3d;
+  --tb-border-focus: #f3f3f3;
+
+  /* Brand / Primary Action */
+  --tb-accent: #f3f3f3;
+  --tb-accent-hover: #dbdbdb;
+  --tb-accent-fg: #0c0c0c;
+
+  /* Restrained Semantic Status (Strictly Functional) */
+  --tb-danger: #f87171;
+  --tb-danger-bg: rgba(185, 28, 28, 0.18);
+  --tb-danger-border: rgba(248, 113, 113, 0.35);
+  --tb-warn: #fbbf24;
+  --tb-warn-bg: rgba(180, 83, 9, 0.18);
+  --tb-warn-border: rgba(251, 191, 36, 0.32);
+  --tb-ok: #4ade80;
+  --tb-ok-bg: rgba(22, 101, 52, 0.18);
+  --tb-ok-border: rgba(74, 222, 128, 0.32);
+
+  /* Shadows */
+  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --tb-shadow-window: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --tb-shadow-window-active: 0 18px 42px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --tb-shadow-menu: 0 14px 36px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+:root {
+  /* Typography */
+  --tb-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --tb-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  /* Sizing & Chrome Metrics */
+  --tb-topbar-h: 32px;
+  --tb-dock-h: 52px;
+  --tb-titlebar-h: 34px;
+
+  /* Radii (crisp, restrained) */
+  --tb-radius-xs: 3px;
+  --tb-radius-sm: 4px;
+  --tb-radius-md: 6px;
+  --tb-radius-lg: 8px;
+
+  /* Timing */
+  --tb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --tb-dur-fast: 120ms;
+  --tb-dur-med: 180ms;
+
+  /* Layers */
+  --tb-z-desktop: 1;
+  --tb-z-window-base: 100;
+  --tb-z-drag-shield: 8900;
+  --tb-z-topbar: 9000;
+  --tb-z-dock: 9100;
+  --tb-z-popover: 9300;
+  --tb-z-launcher: 9400;
+  --tb-z-modal: 9600;
+  --tb-z-toast: 9800;
+  --tb-z-context: 9900;
+}

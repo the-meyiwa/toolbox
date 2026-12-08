@@ -17,7 +17,7 @@
 import crypto, { randomUUID } from 'node:crypto';
 import {
   activePlan, entitlementsFor, isInterval, isPaidPlan, isPlanId, planPrice, quotePlan, PLANS,
-} from './js/lib/plans.js';
+} from './server-lib/plans.js';
 import { createFlutterwaveClient, FlutterwaveError } from './server-flutterwave.js';
 import { refreshPlanOverrides } from './server-plan-limits.js';
 

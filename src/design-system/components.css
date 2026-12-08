@@ -1,0 +1,187 @@
+/* ============================================================================
+   TOOLBOX 2.0 — Core Primitive Styles
+   Shared buttons, inputs, badges, menus, and modal dialogs.
+   Notice: transitions only specific cheap properties.
+   ============================================================================ */
+
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color var(--tb-dur-fast) var(--tb-ease),
+    border-color var(--tb-dur-fast) var(--tb-ease),
+    color var(--tb-dur-fast) var(--tb-ease);
+}
+
+.tb-btn:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+  border-color: var(--tb-border-strong);
+}
+
+.tb-btn:active:not(:disabled) {
+  background: var(--tb-surface-active);
+}
+
+.tb-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tb-btn--sm {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.tb-btn--primary {
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: var(--tb-accent-fg);
+}
+
+.tb-btn--primary:hover:not(:disabled) {
+  background: var(--tb-accent-hover);
+  border-color: var(--tb-accent-hover);
+}
+
+.tb-btn--ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+.tb-btn--ghost:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+  border-color: transparent;
+}
+
+.tb-btn--danger {
+  color: var(--tb-danger);
+  border-color: var(--tb-danger-border);
+  background: var(--tb-danger-bg);
+}
+
+.tb-btn--danger:hover:not(:disabled) {
+  border-color: var(--tb-danger);
+}
+
+.tb-input {
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font-size: 12.5px;
+  transition: border-color var(--tb-dur-fast) var(--tb-ease);
+}
+
+.tb-input::placeholder {
+  color: var(--tb-text-muted);
+}
+
+.tb-input:focus {
+  outline: none;
+  border-color: var(--tb-border-focus);
+}
+
+.tb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-xs);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.tb-badge--warn {
+  color: var(--tb-warn);
+  background: var(--tb-warn-bg);
+  border-color: var(--tb-warn-border);
+}
+
+.tb-badge--danger {
+  color: var(--tb-danger);
+  background: var(--tb-danger-bg);
+  border-color: var(--tb-danger-border);
+}
+
+.tb-badge--ok {
+  color: var(--tb-ok);
+  background: var(--tb-ok-bg);
+  border-color: var(--tb-ok-border);
+}
+
+.tb-divider {
+  height: 1px;
+  width: 100%;
+  background: var(--tb-border-subtle);
+  margin: 4px 0;
+}
+
+.tb-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tb-z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--tb-scrim);
+}
+
+.tb-dialog {
+  width: 100%;
+  max-width: 440px;
+  background: var(--tb-surface-elevated);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+  box-shadow: var(--tb-shadow-menu);
+  overflow: hidden;
+}
+
+.tb-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--tb-border-subtle);
+}
+
+.tb-dialog-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tb-dialog-body {
+  padding: 14px;
+  color: var(--tb-text-secondary);
+  font-size: 12.5px;
+}
+
+.tb-dialog-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--tb-border-subtle);
+  background: var(--tb-surface-alt);
+}

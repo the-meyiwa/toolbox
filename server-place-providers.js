@@ -7,7 +7,7 @@
    into one list, one entry per real place.
    ============================================================ */
 
-import { distanceM } from './js/lib/maps/geo.js';
+import { distanceM } from './server-lib/geo.js';
 
 const TIMEOUT_MS = 6_000;
 const CACHE_MS = 30 * 60_000;

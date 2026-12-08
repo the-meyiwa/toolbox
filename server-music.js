@@ -25,7 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { encryptTokens, decryptTokens, encodeMailState, decodeMailState } from './server-mail.js';
 import { isAllowedRequestOrigin, isLocalDevelopmentRequest, sessionCacheKey } from './server-security.js';
-import { isTestAccountEmail } from './js/lib/account-policy.js';
+import { isTestAccountEmail } from './server-lib/account-policy.js';
 
 const YT = 'https://www.googleapis.com/youtube/v3';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
