@@ -93,4 +93,23 @@ describe('Wave R6 Desktop Polish, Spotlight Commands, Dock Tray & Rich Previews'
     fireEvent.change(findInput, { target: { value: 'Shell' } });
     expect(await screen.findByText('1 match')).toBeTruthy();
   });
+
+  it('uses stationary speech-bubble Dock labels without magnification and keeps File Manager inspector floating on demand', async () => {
+    render(<DesktopShell kernel={kernel} runtime={runtime} />);
+
+    // Dock must not use magnification class and must expose speech-bubble tooltips
+    expect(document.querySelector('.has-mag')).toBeNull();
+    const dockItems = document.querySelectorAll('.tb-dock-item[data-tooltip]');
+    expect(dockItems.length).toBeGreaterThan(0);
+
+    // File Manager single-click selection must not show persistent inspector sidebar by default
+    await runtime.launchApp('com.toolbox.files', { path: '/home/Documents' });
+    const welcomeRow = await screen.findByText('Welcome.md');
+    fireEvent.click(welcomeRow);
+    expect(document.querySelector('.tb-app-inspector')).toBeNull();
+
+    // Ctrl+I opens floating Get Info dialog cleanly
+    fireEvent.keyDown(welcomeRow, { key: 'i', ctrlKey: true });
+    expect(await screen.findByText('Info — Welcome.md')).toBeTruthy();
+  });
 });

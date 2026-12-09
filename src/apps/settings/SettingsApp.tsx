@@ -269,14 +269,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   />
                   <span>Auto-hide Dock</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={settings.dockMagnification}
-                    onChange={(e) => sdk.system?.settings?.setDockMagnification(e.target.checked)}
-                  />
-                  <span>Enable subtle Dock icon magnification</span>
-                </label>
               </div>
 
               <div className="tb-settings-card">

@@ -112,6 +112,7 @@
   align-items: center;
   gap: 4px;
   height: 19px;
+  max-width: 150px;
   padding: 0 6px;
   border: 1px solid var(--tb-border);
   border-radius: var(--tb-radius-xs);
@@ -120,6 +121,10 @@
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
 }
 
 .tb-badge--warn {
@@ -156,15 +161,19 @@
   justify-content: center;
   padding: 16px;
   background: var(--tb-scrim);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .tb-dialog {
   width: 100%;
-  max-width: 440px;
-  background: var(--tb-surface-elevated);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
-  box-shadow: var(--tb-shadow-menu);
+  max-width: 480px;
+  background: var(--tb-glass-bg-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--tb-glass-border);
+  border-radius: var(--tb-radius-lg);
+  box-shadow: var(--tb-shadow-menu), var(--tb-glass-highlight);
   overflow: hidden;
 }
 
@@ -172,6 +181,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--tb-border-subtle);
 }
@@ -179,12 +189,18 @@
 .tb-dialog-title {
   font-size: 13.5px;
   font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tb-dialog-body {
   padding: 14px;
   color: var(--tb-text-secondary);
   font-size: 12.5px;
+  max-height: 70vh;
+  overflow: auto;
 }
 
 .tb-dialog-foot {
@@ -194,7 +210,7 @@
   gap: 8px;
   padding: 10px 14px;
   border-top: 1px solid var(--tb-border-subtle);
-  background: var(--tb-surface-alt);
+  background: color-mix(in srgb, var(--tb-surface-alt) 85%, transparent);
 }
 
 /* ---------------- Context Menus (Shared Primitive) ---------------- */
@@ -205,11 +221,20 @@
   min-width: 210px;
   max-width: 280px;
   padding: 5px;
-  background: var(--tb-surface-elevated);
-  border: 1px solid var(--tb-border);
+  background: var(--tb-glass-bg-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--tb-glass-border);
   border-radius: var(--tb-radius-md);
-  box-shadow: var(--tb-shadow-menu);
+  box-shadow: var(--tb-shadow-menu), var(--tb-glass-highlight);
   outline: none;
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .tb-dialog,
+  .tb-ctx-menu {
+    background: var(--tb-surface-elevated);
+  }
 }
 
 .tb-ctx-submenu {

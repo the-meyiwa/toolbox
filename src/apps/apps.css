@@ -935,3 +935,131 @@
   flex-shrink: 0;
 }
 
+/* Global Text Containment & Interactive Status Controls */
+.tb-truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-status-btn {
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: var(--tb-radius-xs);
+  background: transparent;
+  color: var(--tb-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tb-status-btn:hover {
+  background: var(--tb-surface-hover);
+  color: var(--tb-text);
+}
+
+/* Store Destination Grid & Product Detail */
+.tb-store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.tb-store-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: border-color var(--tb-dur-fast) var(--tb-ease),
+    background-color var(--tb-dur-fast) var(--tb-ease);
+}
+
+.tb-store-card:hover {
+  border-color: var(--tb-border-strong);
+  background: var(--tb-surface-hover);
+}
+
+.tb-store-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tb-store-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface);
+  flex-shrink: 0;
+}
+
+.tb-store-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tb-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-store-card-dev {
+  font-size: 11px;
+  color: var(--tb-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-store-card-desc {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tb-text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tb-store-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 720px;
+}
+
+.tb-store-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.tb-store-hero-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-md);
+  background: var(--tb-surface-alt);
+  flex-shrink: 0;
+}
+
+

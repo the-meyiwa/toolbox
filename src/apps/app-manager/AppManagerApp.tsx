@@ -58,7 +58,13 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [appStorage, setAppStorage] = useState<AppStorageUsage | null>(null);
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
 
-  // Store catalog reviews & reports state
+  // Store catalog browsing, detail progressive-disclosure, reviews & reports state
+  const [storeDetailId, setStoreDetailId] = useState<string | null>(
+    typeof sdk.app.launchArgs?.storeAppId === 'string' && sdk.app.launchArgs.storeAppId
+      ? sdk.app.launchArgs.storeAppId
+      : null,
+  );
+  const [storeDetailSection, setStoreDetailSection] = useState<'overview' | 'permissions' | 'reviews'>('overview');
   const [mpCategory, setMpCategory] = useState('all');
   const [mpDevFilter, setMpDevFilter] = useState<'all' | 'madselkie'>('all');
   const [reviewRating, setReviewRating] = useState(5);
@@ -467,173 +473,161 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       ) : null}
 
       {tab === 'store' ? (
-        <div className="tb-app-split">
-          <aside className="tb-app-sidebar" style={{ width: 250 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingBottom: 6 }}>
-              <Button
-                size="sm"
-                variant={mpDevFilter === 'all' ? 'primary' : 'default'}
-                onClick={() => setMpDevFilter('all')}
-              >
-                All Publishers
-              </Button>
-              <Button
-                size="sm"
-                variant={mpDevFilter === 'madselkie' ? 'primary' : 'default'}
-                onClick={() => setMpDevFilter('madselkie')}
-              >
-                by madselkie
-              </Button>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingBottom: 6 }}>
-              {['all', 'productivity', 'development', 'files', 'utilities'].map((cat) => (
-                <Button
-                  key={cat}
-                  size="sm"
-                  variant={mpCategory === cat ? 'primary' : 'default'}
-                  onClick={() => setMpCategory(cat)}
-                >
-                  {cat[0]!.toUpperCase() + cat.slice(1)}
-                </Button>
-              ))}
-            </div>
-            <div className="tb-app-list">
-              {storeListings.map((item) => {
-                const isInstalled = Boolean(registryState[item.appId]);
-                return (
-                  <button
-                    key={item.appId}
-                    type="button"
-                    className={`tb-app-list-item ${selectedListing?.appId === item.appId ? 'is-selected' : ''}`.trim()}
-                    onClick={() => {
-                      setSelectedListingId(item.appId);
-                      setMpFeedback(null);
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                      <AppIconView icon={item.manifest.icon} size={15} />
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {item.manifest.name}
-                      </span>
-                    </span>
-                    <Badge>{isInstalled ? 'Installed' : item.manifest.developer.name}</Badge>
-                  </button>
-                );
-              })}
-            </div>
-          </aside>
-
-          <div className="tb-app-main" style={{ padding: 16, gap: 16 }}>
-            {selectedListing ? (
-              (() => {
-                const isInstalled = Boolean(registryState[selectedListing.appId]);
-                const isPinned = settingsState.pinnedApps.includes(selectedListing.appId);
-                const avg = sdk.system?.marketplace?.getAverageRating(selectedListing.appId) || {
-                  average: 0,
-                  count: 0,
-                };
-                return (
-                  <>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'flex-start',
-                        gap: 12,
-                        borderBottom: '1px solid var(--tb-border)',
-                        paddingBottom: 12,
+        <div className="tb-app-main" style={{ padding: 16, gap: 16 }}>
+          {storeDetailId && selectedListing && selectedListing.appId === storeDetailId ? (
+            (() => {
+              const isInstalled = Boolean(registryState[selectedListing.appId]);
+              const isPinned = settingsState.pinnedApps.includes(selectedListing.appId);
+              const avg = sdk.system?.marketplace?.getAverageRating(selectedListing.appId) || {
+                average: 0,
+                count: 0,
+              };
+              return (
+                <div className="tb-store-detail">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setStoreDetailId(null);
+                        setMpFeedback(null);
                       }}
                     >
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                        <AppIconView icon={selectedListing.manifest.icon} size={28} />
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                              {selectedListing.manifest.name}
-                            </h2>
-                            <Badge>v{selectedListing.manifest.version}</Badge>
-                            <Badge>
-                              {selectedListing.pricing.model === 'free'
-                                ? 'Free'
-                                : `${(selectedListing.pricing.amountMinorUnits / 100).toFixed(2)} ${selectedListing.pricing.currency}`}
-                            </Badge>
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', marginTop: 2 }}>
-                            {selectedListing.manifest.developer.name} · Rating:{' '}
-                            {avg.count > 0 ? `${avg.average}/5 (${avg.count})` : 'No ratings yet'}
-                          </div>
+                      <Icon name="arrowLeft" size={13} />
+                      <span>Back to Store</span>
+                    </Button>
+                  </div>
+
+                  <div className="tb-store-hero">
+                    <div style={{ display: 'flex', gap: 14, alignItems: 'center', minWidth: 0, flex: 1 }}>
+                      <div className="tb-store-hero-icon">
+                        <AppIconView icon={selectedListing.manifest.icon} size={30} />
+                      </div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                          <h2 className="tb-truncate" style={{ margin: 0, fontSize: 18, fontWeight: 600 }} title={selectedListing.manifest.name}>
+                            {selectedListing.manifest.name}
+                          </h2>
+                          <Badge>v{selectedListing.manifest.version}</Badge>
+                          <Badge>
+                            {selectedListing.pricing.model === 'free'
+                              ? 'Free'
+                              : `${(selectedListing.pricing.amountMinorUnits / 100).toFixed(2)} ${selectedListing.pricing.currency}`}
+                          </Badge>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--tb-text-muted)', marginTop: 3 }}>
+                          {selectedListing.manifest.developer.name}
+                          {selectedListing.manifest.developer.verified ? ' · Verified' : ''} ·{' '}
+                          {selectedListing.manifest.category} ·{' '}
+                          {avg.count > 0 ? `${avg.average}/5 (${avg.count})` : 'No ratings yet'}
                         </div>
                       </div>
+                    </div>
 
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {isInstalled ? (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="primary"
-                              onClick={() => void sdk.system?.launchApp?.(selectedListing.appId)}
-                            >
-                              Open
-                            </Button>
-                            <Button
-                              size="sm"
-                              onClick={() => sdk.system?.settings?.toggleDockPin(selectedListing.appId)}
-                            >
-                              {isPinned ? 'Unpin from Dock' : 'Pin to Dock'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              onClick={() => setUninstallConfirmId(selectedListing.appId)}
-                            >
-                              Uninstall
-                            </Button>
-                          </>
-                        ) : (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
+                      {isInstalled ? (
+                        <>
                           <Button
                             size="sm"
                             variant="primary"
-                            onClick={async () => {
-                              await sdk.system?.installPackage?.(
-                                selectedListing.manifest,
-                                selectedListing.source,
-                              );
-                              await sdk.notifications.send({
-                                title: `Installed ${selectedListing.manifest.name}`,
-                                body: 'Ready to launch from Application Launcher or Pin to Dock.',
-                              });
-                            }}
+                            onClick={() => void sdk.system?.launchApp?.(selectedListing.appId)}
                           >
-                            Install
+                            Open
                           </Button>
-                        )}
+                          <Button
+                            size="sm"
+                            onClick={() => sdk.system?.settings?.toggleDockPin(selectedListing.appId)}
+                          >
+                            {isPinned ? 'Unpin from Dock' : 'Pin to Dock'}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => setUninstallConfirmId(selectedListing.appId)}
+                          >
+                            Uninstall
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          onClick={async () => {
+                            await sdk.system?.installPackage?.(
+                              selectedListing.manifest,
+                              selectedListing.source,
+                            );
+                            await sdk.notifications.send({
+                              title: `Installed ${selectedListing.manifest.name}`,
+                              body: 'Ready to launch from Application Launcher or Pin to Dock.',
+                            });
+                          }}
+                        >
+                          Install
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="tb-app-tabs" role="tablist" aria-label="Application detail sections" style={{ padding: 0, background: 'transparent' }}>
+                    {(
+                      [
+                        { id: 'overview', label: 'Overview' },
+                        { id: 'permissions', label: `Permissions (${selectedListing.manifest.permissions.length})` },
+                        { id: 'reviews', label: `Reviews (${selectedListing.reviews.length})` },
+                      ] as const
+                    ).map((sec) => (
+                      <button
+                        key={sec.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={storeDetailSection === sec.id}
+                        className={`tb-app-tab ${storeDetailSection === sec.id ? 'is-active' : ''}`.trim()}
+                        onClick={() => setStoreDetailSection(sec.id)}
+                      >
+                        {sec.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {storeDetailSection === 'overview' ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                      <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.6, color: 'var(--tb-text)' }}>
+                        {selectedListing.manifest.description}
+                      </p>
+                      <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                        Installing Store applications and creating Private apps are free. Publishing to
+                        the Store requires a Developer License.
+                      </div>
+                      <div className="tb-settings-card">
+                        <div style={{ fontWeight: 600 }}>Version History</div>
+                        {selectedListing.changelog.map((c, idx) => (
+                          <div key={`${c.version}-${idx}`} style={{ fontSize: 12 }}>
+                            <strong>v{c.version}</strong> ({c.date}) — {c.summary}
+                          </div>
+                        ))}
                       </div>
                     </div>
+                  ) : null}
 
-                    <p style={{ margin: 0, color: 'var(--tb-text-secondary)' }}>
-                      {selectedListing.manifest.description}
-                    </p>
-
-                    <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
-                      Installing Store applications and creating Private apps are free. Uploading to
-                      the Store requires a Developer License.
-                    </div>
-
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {selectedListing.manifest.permissions.map((p) => (
-                        <Badge key={p}>{p}</Badge>
-                      ))}
-                    </div>
-
+                  {storeDetailSection === 'permissions' ? (
                     <div className="tb-settings-card">
-                      <div style={{ fontWeight: 600 }}>Changelog</div>
-                      {selectedListing.changelog.map((c, idx) => (
-                        <div key={`${c.version}-${idx}`} style={{ fontSize: 12 }}>
-                          <strong>v{c.version}</strong> ({c.date}) — {c.summary}
+                      <div style={{ fontWeight: 600 }}>Declared Runtime Permissions</div>
+                      {selectedListing.manifest.permissions.length === 0 ? (
+                        <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                          This application requests no elevated permissions.
                         </div>
-                      ))}
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {selectedListing.manifest.permissions.map((p) => (
+                            <Badge key={p}>{p}</Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
+                  ) : null}
 
+                  {storeDetailSection === 'reviews' ? (
                     <div className="tb-settings-card">
                       <div style={{ fontWeight: 600 }}>Reviews & Rating</div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -718,13 +712,85 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       </div>
                       {mpFeedback ? <Badge tone="ok">{mpFeedback}</Badge> : null}
                     </div>
-                  </>
-                );
-              })()
-            ) : (
-              <div className="tb-app-empty">No matching Store applications.</div>
-            )}
-          </div>
+                  ) : null}
+                </div>
+              );
+            })()
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {['all', 'productivity', 'development', 'files', 'utilities'].map((cat) => (
+                    <Button
+                      key={cat}
+                      size="sm"
+                      variant={mpCategory === cat ? 'primary' : 'ghost'}
+                      onClick={() => setMpCategory(cat)}
+                    >
+                      {cat[0]!.toUpperCase() + cat.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <Button
+                    size="sm"
+                    variant={mpDevFilter === 'all' ? 'default' : 'ghost'}
+                    onClick={() => setMpDevFilter('all')}
+                  >
+                    All Publishers
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={mpDevFilter === 'madselkie' ? 'default' : 'ghost'}
+                    onClick={() => setMpDevFilter('madselkie')}
+                  >
+                    by madselkie
+                  </Button>
+                </div>
+              </div>
+
+              {storeListings.length === 0 ? (
+                <div className="tb-app-empty">No matching Store applications.</div>
+              ) : (
+                <div className="tb-store-grid">
+                  {storeListings.map((item) => {
+                    const isInstalled = Boolean(registryState[item.appId]);
+                    return (
+                      <button
+                        key={item.appId}
+                        type="button"
+                        className="tb-store-card"
+                        onClick={() => {
+                          setSelectedListingId(item.appId);
+                          setStoreDetailId(item.appId);
+                          setStoreDetailSection('overview');
+                          setMpFeedback(null);
+                        }}
+                      >
+                        <div className="tb-store-card-head">
+                          <div className="tb-store-card-icon">
+                            <AppIconView icon={item.manifest.icon} size={22} />
+                          </div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="tb-store-card-title" title={item.manifest.name}>
+                              {item.manifest.name}
+                            </div>
+                            <div className="tb-store-card-dev" title={item.manifest.developer.name}>
+                              {item.manifest.developer.name}
+                            </div>
+                          </div>
+                          <Badge tone={isInstalled ? 'ok' : 'neutral'}>
+                            {isInstalled ? 'Installed' : `v${item.manifest.version}`}
+                          </Badge>
+                        </div>
+                        <div className="tb-store-card-desc">{item.manifest.description}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : null}
 

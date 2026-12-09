@@ -52,6 +52,9 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const [bottomTab, setBottomTab] = useState<'output' | 'problems'>('output');
+  const [wordWrap, setWordWrap] = useState(false);
+  const [tabSize, setTabSize] = useState<2 | 4>(2);
   const [runOutput, setRunOutput] = useState<string>('');
   const [runExitCode, setRunExitCode] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
@@ -641,15 +644,29 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                     key={key}
                     type="button"
                     role="tab"
+                    title={tab.path}
                     aria-selected={key === activeKey}
                     className={`tb-app-tab ${key === activeKey ? 'is-active' : ''}`.trim()}
                     onClick={() => setActiveKey(key)}
                   >
-                    <span>
+                    <Icon name={iconForVfsNode(tab.name, 'file')} size={12} />
+                    <span className="tb-truncate" style={{ maxWidth: 160 }}>
                       {tab.name}
-                      {tab.source === 'linux' ? ' [Linux]' : ''}
-                      {isDirty ? ' *' : ''}
                     </span>
+                    {tab.source === 'linux' ? <Badge>Linux</Badge> : null}
+                    {isDirty ? (
+                      <span
+                        title="Unsaved changes"
+                        aria-label="Unsaved changes"
+                        style={{
+                          width: 6,
+                          height: 6,
+                          borderRadius: 99,
+                          background: 'var(--tb-text)',
+                          flexShrink: 0,
+                        }}
+                      />
+                    ) : null}
                     <span
                       role="button"
                       aria-label={`Close ${tab.name}`}
@@ -664,9 +681,15 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                           return remaining;
                         });
                       }}
-                      style={{ marginLeft: 4, opacity: 0.7 }}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginLeft: 2,
+                        opacity: 0.65,
+                      }}
                     >
-                      x
+                      <Icon name="close" size={11} />
                     </span>
                   </button>
                 );
@@ -680,6 +703,8 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                 filePath={tabKey(activeTab.source, activeTab.path)}
                 value={activeTab.content}
                 theme={theme}
+                wordWrap={wordWrap}
+                tabSize={tabSize}
                 onCursorChange={setCursor}
                 onSave={() => void saveActive()}
                 onOpenFind={() => setFindOpen(true)}
@@ -695,76 +720,185 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
               />
             </div>
           ) : (
-            <div className="tb-app-empty">
-              <Icon name="code" size={24} />
-              <div>Select a file from Explorer or create a new file to begin editing.</div>
+            <div className="tb-app-empty" style={{ gap: 12 }}>
+              <Icon name="code" size={26} />
+              <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--tb-text)' }}>
+                Toolbox Code Editor
+              </div>
+              <div style={{ maxWidth: 320, fontSize: 12 }}>
+                Open a file from the project explorer or create a new file to start coding in Local VFS or Remote Linux.
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={() => {
+                    setNewFilePath(source === 'linux' ? 'app.py' : '/home/Projects/untitled.ts');
+                    setNewFileOpen(true);
+                  }}
+                >
+                  New File
+                </Button>
+                <Button size="sm" onClick={() => void openFile('/home/Documents/Welcome.md', 'local')}>
+                  Open Welcome.md
+                </Button>
+              </div>
             </div>
           )}
 
           {consoleOpen ? (
-            <div className="tb-console" aria-label="Integrated execution output">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '4px 10px',
-                  borderBottom: '1px solid var(--tb-border)',
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                }}
-              >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span>Execution Output</span>
-                  {runExitCode !== null ? (
-                    <Badge tone={runExitCode === 0 ? 'ok' : 'danger'}>exit {runExitCode}</Badge>
-                  ) : null}
-                </span>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void sdk.system?.launchApp?.('com.toolbox.terminal')}
-                  >
-                    Open Terminal
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConsoleOpen(false)}>
-                    Close
-                  </Button>
-                </div>
-              </div>
-              <pre
-                className="tb-console-body"
-                style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-              >
-                {runOutput || 'Run a script file to see output here.'}
-              </pre>
+            <div className="tb-console" aria-label="Integrated bottom panel">
+              {(() => {
+                const diagnostics: Array<{ file: string; message: string }> = [];
+                if (activeTab) {
+                  const lower = activeTab.path.toLowerCase();
+                  if (lower.endsWith('.json')) {
+                    try {
+                      JSON.parse(activeTab.content);
+                    } catch (err) {
+                      diagnostics.push({
+                        file: activeTab.name,
+                        message: err instanceof Error ? err.message : 'Invalid JSON syntax',
+                      });
+                    }
+                  } else if (lower.endsWith('.js') || lower.endsWith('.mjs')) {
+                    try {
+                      // Syntax-only parse check without executing user code
+                      new Function(activeTab.content);
+                    } catch (err) {
+                      diagnostics.push({
+                        file: activeTab.name,
+                        message: err instanceof Error ? err.message : 'Syntax error',
+                      });
+                    }
+                  }
+                }
+                return (
+                  <>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '4px 10px',
+                        borderBottom: '1px solid var(--tb-border)',
+                        fontSize: 11.5,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <Button
+                          size="sm"
+                          variant={bottomTab === 'output' ? 'default' : 'ghost'}
+                          onClick={() => setBottomTab('output')}
+                        >
+                          Output
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant={bottomTab === 'problems' ? 'default' : 'ghost'}
+                          onClick={() => setBottomTab('problems')}
+                        >
+                          Problems ({diagnostics.length})
+                        </Button>
+                        {runExitCode !== null && bottomTab === 'output' ? (
+                          <Badge tone={runExitCode === 0 ? 'ok' : 'danger'}>exit {runExitCode}</Badge>
+                        ) : null}
+                      </div>
+                      <div style={{ display: 'flex', gap: 4 }}>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          aria-label="Open Terminal"
+                          title="Open Terminal"
+                          onClick={() => void sdk.system?.launchApp?.('com.toolbox.terminal')}
+                        >
+                          <Icon name="terminal" size={13} />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          iconOnly
+                          aria-label="Close panel"
+                          title="Close panel"
+                          onClick={() => setConsoleOpen(false)}
+                        >
+                          <Icon name="close" size={13} />
+                        </Button>
+                      </div>
+                    </div>
+                    {bottomTab === 'output' ? (
+                      <pre
+                        className="tb-console-body"
+                        style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+                      >
+                        {runOutput || 'Run a script file to see output here.'}
+                      </pre>
+                    ) : (
+                      <div className="tb-console-body">
+                        {diagnostics.length === 0 ? (
+                          <span style={{ color: 'var(--tb-text-muted)' }}>
+                            No syntax problems detected in active file.
+                          </span>
+                        ) : (
+                          diagnostics.map((d, idx) => (
+                            <div
+                              key={idx}
+                              style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0' }}
+                            >
+                              <Badge tone="danger">Error</Badge>
+                              <strong style={{ fontSize: 11.5 }}>{d.file}</strong>
+                              <span>{d.message}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           ) : null}
         </div>
       </div>
 
       <div className="tb-app-statusbar">
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, overflow: 'hidden' }}>
           {activeTab ? (
             <>
-              <span>
+              <span className="tb-truncate" title={activeTab.path}>
                 {activeTab.source === 'linux' ? `linux:${activeTab.path}` : activeTab.path}
               </span>
-              <span style={{ marginLeft: 10 }}>{detectLanguage(activeTab.path)}</span>
+              <Badge>{detectLanguage(activeTab.path)}</Badge>
             </>
           ) : (
-            <span>No file open</span>
+            <span>Ready</span>
           )}
         </div>
-        <div className="tb-num">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }} className="tb-num">
+          <button
+            type="button"
+            className="tb-status-btn"
+            title="Toggle Word Wrap"
+            onClick={() => setWordWrap((v) => !v)}
+          >
+            Wrap: {wordWrap ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            className="tb-status-btn"
+            title="Toggle Indentation Size"
+            onClick={() => setTabSize((s) => (s === 2 ? 4 : 2))}
+          >
+            Spaces: {tabSize}
+          </button>
           {activeTab ? (
-            <>
-              Ln {cursor.line}, Col {cursor.col} · {activeTab.content.length} chars ·{' '}
+            <span>
+              Ln {cursor.line}, Col {cursor.col} ·{' '}
               {activeTab.content === activeTab.savedContent ? 'Saved' : 'Modified'}
-            </>
+            </span>
           ) : (
-            'UTF-8 · CodeMirror 6'
+            <span>UTF-8</span>
           )}
         </div>
       </div>

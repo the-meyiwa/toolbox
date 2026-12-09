@@ -133,7 +133,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
   const [quickLookTarget, setQuickLookTarget] = useState<VfsStat | null>(null);
   const [quickLookContent, setQuickLookContent] = useState<QuickLookContent>({ kind: 'binary' });
-  const [showInspector, setShowInspector] = useState(true);
+  const [infoTarget, setInfoTarget] = useState<VfsStat | null>(null);
+  const [showInspector, setShowInspector] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
@@ -684,9 +686,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {
           id: 'quick-look',
           label: 'Quick Look',
-          icon: 'info',
+          icon: 'eye',
           shortcut: 'Space',
           onSelect: () => setQuickLookTarget(item),
+        },
+        {
+          id: 'get-info',
+          label: 'Get Info',
+          icon: 'info',
+          shortcut: 'Ctrl+I',
+          onSelect: () => setInfoTarget(item),
         },
         ...(openWithApps.length > 0
           ? [
@@ -886,9 +895,18 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           if (!selected && filteredEntries[0]) setSelected(filteredEntries[0]);
           return;
         }
-        if (e.key === ' ' && selected && target?.tagName !== 'BUTTON') {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i' && selected) {
           e.preventDefault();
-          setQuickLookTarget((prev) => (prev?.path === selected.path ? null : selected));
+          setInfoTarget((prev) => (prev?.path === selected.path ? null : selected));
+          return;
+        }
+        if (e.key === ' ' && (selected || quickLookTarget) && target?.tagName !== 'BUTTON') {
+          e.preventDefault();
+          if (quickLookTarget) {
+            setQuickLookTarget(null);
+          } else if (selected) {
+            setQuickLookTarget(selected);
+          }
         } else if (e.key === 'F2' && selected) {
           e.preventDefault();
           setRenameTarget(selected);
@@ -910,6 +928,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       }}
     >
       <div className="tb-app-toolbar">
+        <Button
+          size="sm"
+          variant={showSidebar ? 'default' : 'ghost'}
+          iconOnly
+          aria-label="Toggle Locations Sidebar"
+          title="Toggle Locations Sidebar"
+          onClick={() => setShowSidebar((v) => !v)}
+        >
+          <Icon name="sidebar" size={14} />
+        </Button>
         <Button
           size="sm"
           variant="ghost"
@@ -1025,7 +1053,8 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       </div>
 
       <div className="tb-app-split">
-        <aside className="tb-app-sidebar" aria-label="Locations">
+        {showSidebar ? (
+          <aside className="tb-app-sidebar" aria-label="Locations">
           <div className="tb-app-section-label">Locations</div>
           <div className="tb-app-list">
             {QUICK_LOCATIONS.map((loc) => (
@@ -1081,7 +1110,8 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
             </div>
           ) : null}
-        </aside>
+          </aside>
+        ) : null}
 
         <div
           className="tb-app-main"
@@ -1463,6 +1493,58 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             Permanently remove <strong>{deleteTargets.length} selected items</strong>?
           </p>
         )}
+      </Dialog>
+
+      <Dialog
+        open={Boolean(infoTarget)}
+        title={`Info — ${infoTarget?.name || ''}`}
+        onClose={() => setInfoTarget(null)}
+        footer={
+          <>
+            <Button onClick={() => setInfoTarget(null)}>Close</Button>
+            {infoTarget ? (
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const target = infoTarget;
+                  setInfoTarget(null);
+                  setQuickLookTarget(target);
+                }}
+              >
+                Quick Look
+              </Button>
+            ) : null}
+          </>
+        }
+      >
+        {infoTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Icon name={iconForVfsNode(infoTarget.name, infoTarget.kind)} size={24} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, color: 'var(--tb-text)', wordBreak: 'break-word' }}>
+                  {infoTarget.name}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', wordBreak: 'break-all' }}>
+                  {infoTarget.path}
+                </div>
+              </div>
+            </div>
+            <div className="tb-divider" />
+            <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: '6px 10px', fontSize: 12 }}>
+              <span style={{ color: 'var(--tb-text-muted)' }}>Kind</span>
+              <span>{infoTarget.kind === 'directory' ? 'Folder' : infoTarget.mimeType}</span>
+              <span style={{ color: 'var(--tb-text-muted)' }}>Size</span>
+              <span className="tb-num">
+                {infoTarget.kind === 'directory' ? '—' : formatBytes(infoTarget.size)}
+              </span>
+              <span style={{ color: 'var(--tb-text-muted)' }}>Modified</span>
+              <span className="tb-num">{formatTimestamp(infoTarget.updatedAt)}</span>
+              <span style={{ color: 'var(--tb-text-muted)' }}>Revision</span>
+              <span className="tb-num">r{infoTarget.revision}</span>
+            </div>
+          </div>
+        ) : null}
       </Dialog>
     </div>
   );

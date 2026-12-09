@@ -42,7 +42,7 @@ export function Dock({
   const resolvedPos = position ?? settings.dockPosition;
   const resolvedSize = size ?? settings.dockSize;
   const resolvedAutoHide = autoHide ?? settings.dockAutoHide;
-  const resolvedMag = magnification ?? settings.dockMagnification;
+  void magnification;
 
   const activeWindows = Object.values(winState.windows).filter(
     (w) => w.workspaceId === wsState.activeWorkspaceId,
@@ -115,7 +115,7 @@ export function Dock({
         draggable={isPinned}
         className={`tb-dock-item ${isFocused ? 'is-focused' : ''} ${allMinimized ? 'is-minimized' : ''} ${dragOverId === appId ? 'is-drop-target' : ''}`.trim()}
         aria-label={app.name}
-        title={`${app.name}${windowsForApp.length ? ` (${windowsForApp.length} open)` : ''}`}
+        data-tooltip={app.name}
         onClick={handleClick}
         onDragStart={handleDragStart}
         onDragOver={handleDragOver}
@@ -141,7 +141,7 @@ export function Dock({
 
   return (
     <div
-      className={`tb-dock-wrap tb-dock-wrap--pos-${resolvedPos} ${resolvedAutoHide ? 'is-autohide' : ''} ${resolvedMag ? 'has-mag' : ''}`.trim()}
+      className={`tb-dock-wrap tb-dock-wrap--pos-${resolvedPos} ${resolvedAutoHide ? 'is-autohide' : ''}`.trim()}
     >
       <nav className={`tb-dock tb-dock--size-${resolvedSize}`} aria-label="Application Dock">
         <button
@@ -149,7 +149,7 @@ export function Dock({
           className={`tb-dock-item ${launcherOpen ? 'is-focused' : ''}`.trim()}
           aria-label="Application Launcher"
           aria-expanded={launcherOpen}
-          title="Applications (Ctrl+K)"
+          data-tooltip="Applications"
           onClick={onToggleLauncher}
         >
           <Icon name="grid" size={resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18} />
@@ -181,7 +181,7 @@ export function Dock({
                     type="button"
                     className="tb-dock-item tb-dock-minimized-win"
                     aria-label={`Restore ${win.title}`}
-                    title={`Restore minimized window: ${win.title}`}
+                    data-tooltip={win.title}
                     onClick={() => kernel.windows.focusWindow(win.id)}
                   >
                     {app ? (

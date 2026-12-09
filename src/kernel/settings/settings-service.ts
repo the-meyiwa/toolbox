@@ -59,7 +59,7 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   dockPosition: 'bottom',
   dockSize: 'md',
   dockAutoHide: false,
-  dockMagnification: true,
+  dockMagnification: false,
   manualTilingEnabled: false,
 };
 

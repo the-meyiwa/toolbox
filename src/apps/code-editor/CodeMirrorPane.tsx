@@ -22,6 +22,8 @@ export interface CodeMirrorPaneProps {
   value: string;
   theme: 'light' | 'dark';
   ariaLabel?: string;
+  wordWrap?: boolean;
+  tabSize?: number;
   onChange: (value: string) => void;
   onCursorChange?: (cursor: { line: number; col: number }) => void;
   onSave?: () => void;
@@ -56,16 +58,17 @@ function buildMonochromeTheme(mode: 'light' | 'dark') {
       '.cm-scroller': {
         overflow: 'auto',
         fontFamily: 'var(--tb-font-mono)',
-        lineHeight: '1.55',
+        lineHeight: '1.6',
       },
       '.cm-gutters': {
         backgroundColor: 'var(--tb-surface-alt)',
         color: 'var(--tb-text-muted)',
-        borderRight: '1px solid var(--tb-border)',
+        borderRight: '1px solid var(--tb-border-subtle)',
+        paddingRight: '4px',
       },
       '.cm-activeLine': {
         backgroundColor:
-          mode === 'dark' ? 'rgba(242, 241, 237, 0.045)' : 'rgba(20, 20, 19, 0.035)',
+          mode === 'dark' ? 'rgba(242, 241, 237, 0.045)' : 'rgba(20, 20, 19, 0.032)',
       },
       '.cm-activeLineGutter': {
         backgroundColor: 'var(--tb-surface-subtle)',
@@ -87,6 +90,8 @@ export function CodeMirrorPane({
   value,
   theme,
   ariaLabel = 'Source code editor',
+  wordWrap = false,
+  tabSize = 2,
   onChange,
   onCursorChange,
   onSave,
@@ -97,6 +102,8 @@ export function CodeMirrorPane({
   const viewRef = useRef<EditorView | null>(null);
   const themeCompRef = useRef(new Compartment());
   const langCompRef = useRef(new Compartment());
+  const wrapCompRef = useRef(new Compartment());
+  const tabCompRef = useRef(new Compartment());
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -117,6 +124,8 @@ export function CodeMirrorPane({
         basicSetup,
         themeCompRef.current.of(buildMonochromeTheme(theme)),
         langCompRef.current.of(languageExtensionFor(filePath)),
+        wrapCompRef.current.of(wordWrap ? EditorView.lineWrapping : []),
+        tabCompRef.current.of(EditorState.tabSize.of(tabSize)),
         EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
         keymap.of([
           {
@@ -210,6 +219,18 @@ export function CodeMirrorPane({
       effects: langCompRef.current.reconfigure(languageExtensionFor(filePath)),
     });
   }, [filePath]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: wrapCompRef.current.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: tabCompRef.current.reconfigure(EditorState.tabSize.of(tabSize)),
+    });
+  }, [tabSize]);
 
   return <div ref={containerRef} className="tb-cm-host" />;
 }

@@ -46,6 +46,12 @@
   --tb-ok-bg: #f0fdf4;
   --tb-ok-border: #bbf7d0;
 
+  /* Selective Floating Glass Surfaces (Light) */
+  --tb-glass-bg: color-mix(in srgb, #ffffff 80%, transparent);
+  --tb-glass-bg-strong: color-mix(in srgb, #ffffff 90%, transparent);
+  --tb-glass-border: rgba(20, 20, 19, 0.11);
+  --tb-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+
   /* Shadows */
   --tb-shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.05);
   --tb-shadow-window: 0 4px 16px rgba(20, 20, 19, 0.075), 0 1px 2px rgba(20, 20, 19, 0.045);
@@ -94,6 +100,12 @@
   --tb-ok: #4ade80;
   --tb-ok-bg: rgba(22, 101, 52, 0.18);
   --tb-ok-border: rgba(74, 222, 128, 0.32);
+
+  /* Selective Floating Glass Surfaces (Dark) */
+  --tb-glass-bg: color-mix(in srgb, #1c1c1a 78%, transparent);
+  --tb-glass-bg-strong: color-mix(in srgb, #1c1c1a 88%, transparent);
+  --tb-glass-border: rgba(242, 241, 237, 0.11);
+  --tb-glass-highlight: inset 0 1px 0 rgba(242, 241, 237, 0.07);
 
   /* Shadows */
   --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
