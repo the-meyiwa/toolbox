@@ -332,6 +332,12 @@ export class AppRuntime {
       access.execution = this.kernel.execution;
     }
 
+    if (manifest.id === 'com.toolbox.assistant') {
+      access.auth = this.kernel.auth;
+      access.workspaces = this.kernel.workspaces;
+      access.settings = this.kernel.settings;
+    }
+
     if (perms.has('system:processes')) {
       access.windows = this.kernel.windows;
       access.processes = {

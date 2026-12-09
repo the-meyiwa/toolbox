@@ -131,8 +131,10 @@ export class PermissionService {
 
   isGranted(manifest: AppManifest, permission: AppPermission): boolean {
     if (!manifest.permissions.includes(permission)) return false;
+    const decision = this.getDecision(manifest.id, permission);
+    if (decision === 'denied') return false;
     if (manifest.class === 'system') return true;
-    return this.getDecision(manifest.id, permission) === 'granted';
+    return decision === 'granted';
   }
 
   setGrant(appId: string, permission: AppPermission, decision: PermissionDecision): void {
@@ -164,14 +166,14 @@ export class PermissionService {
   getAppPermissions(
     manifest: AppManifest,
   ): Array<{ permission: AppPermission; meta: PermissionMetadata; status: PermissionDecision | 'prompt' }> {
-    return manifest.permissions.map((permission) => ({
-      permission,
-      meta: PERMISSION_META[permission],
-      status:
-        manifest.class === 'system'
-          ? 'granted'
-          : this.getDecision(manifest.id, permission) || 'prompt',
-    }));
+    return manifest.permissions.map((permission) => {
+      const decision = this.getDecision(manifest.id, permission);
+      return {
+        permission,
+        meta: PERMISSION_META[permission],
+        status: decision ?? (manifest.class === 'system' ? 'granted' : 'prompt'),
+      };
+    });
   }
 
   async ensure(
@@ -187,8 +189,6 @@ export class PermissionService {
       );
     }
 
-    if (manifest.class === 'system') return true;
-
     const existing = this.getDecision(manifest.id, permission);
     if (existing === 'granted') return true;
     if (existing === 'denied') {
@@ -198,6 +198,8 @@ export class PermissionService {
         `Access to "${permission}" is denied for "${manifest.name}". You can grant it in Settings or Application Manager.`,
       );
     }
+
+    if (manifest.class === 'system') return true;
 
     const granted = await this.enqueuePrompt({
       id: `perm-${this.nextPromptId++}`,

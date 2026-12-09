@@ -294,25 +294,89 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('Workspace Virtual Filesystem')).toBeTruthy();
   });
 
-  it('Assistant responds to local commands, inspects VFS files, lists apps, and contains no placeholder copy', async () => {
-    render(<DesktopShell kernel={kernel} runtime={runtime} />);
-    await runtime.launchApp('com.toolbox.assistant');
+  it('Assistant streams real AI gateway tool calls to list installed apps and avoids fake placeholder copy', async () => {
+    const prevFetch = globalThis.fetch;
+    const encoder = new TextEncoder();
+    let turn = 0;
 
-    const promptInput = await screen.findByLabelText('Assistant prompt input');
-    fireEvent.change(promptInput, { target: { value: 'calc 9 * 9' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/assistant/v2/providers')) {
+        return new Response(JSON.stringify({ available: true }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/assistant/v2/warm')) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/api/assistant/v2/chat')) {
+        turn += 1;
+        const frames =
+          turn === 1
+            ? [
+                `data: ${JSON.stringify({
+                  choices: [
+                    {
+                      delta: {
+                        tool_calls: [
+                          {
+                            index: 0,
+                            id: 'call_apps_1',
+                            type: 'function',
+                            function: { name: 'list_installed_apps', arguments: '{}' },
+                          },
+                        ],
+                      },
+                      finish_reason: 'tool_calls',
+                    },
+                  ],
+                })}\n\n`,
+                'data: [DONE]\n\n',
+              ]
+            : [
+                `data: ${JSON.stringify({
+                  choices: [
+                    {
+                      delta: { content: 'Installed system applications include File Manager, Terminal, and Code Editor.' },
+                      finish_reason: 'stop',
+                    },
+                  ],
+                })}\n\n`,
+                'data: [DONE]\n\n',
+              ];
+        return new Response(
+          new ReadableStream({
+            start(c) {
+              for (const f of frames) c.enqueue(encoder.encode(f));
+              c.close();
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      return new Response(JSON.stringify({ available: false, authorized: false }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }) as typeof fetch;
 
-    expect(await screen.findByText('9 * 9 = 81')).toBeTruthy();
+    try {
+      render(<DesktopShell kernel={kernel} runtime={runtime} />);
+      await runtime.launchApp('com.toolbox.assistant');
 
-    fireEvent.change(promptInput, { target: { value: 'files /home/Documents' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await screen.findByText(/Welcome\.md/)).toBeTruthy();
+      const promptInput = await screen.findByLabelText('Assistant prompt input');
+      fireEvent.change(promptInput, { target: { value: 'Which system apps are installed?' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    fireEvent.change(promptInput, { target: { value: 'apps' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(await screen.findByText(/Installed applications/i)).toBeTruthy();
-
-    expect(screen.queryByText(/scheduled next/i)).toBeNull();
+      expect(
+        await screen.findByText(/Installed system applications include File Manager, Terminal, and Code Editor\./),
+      ).toBeTruthy();
+      expect(screen.getByText('list_installed_apps')).toBeTruthy();
+      expect(screen.queryByText(/scheduled next/i)).toBeNull();
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
   });
 
   it('Settings manages theme, workspaces, storage health, backup controls, and separated developer account status', async () => {
