@@ -220,6 +220,16 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
     };
   }, []);
 
+  useEffect(() => {
+    return runtime.kernel.menus.onAction(instance.instanceId, (actionId) => {
+      portRef.current?.postMessage({
+        kind: 'tb:host-event',
+        event: 'menu-action',
+        payload: { actionId },
+      });
+    });
+  }, [instance.instanceId, runtime]);
+
   const subscribeLifecycle = useMemo(
     () => (listener: (event: 'suspend' | 'resume' | 'before-close') => void) =>
       runtime.onHostLifecycleEvent(instance.instanceId, listener),

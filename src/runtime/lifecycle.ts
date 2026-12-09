@@ -226,6 +226,7 @@ export class AppRuntime {
       dispose: () => {
         disposed = true;
         this.interop.unregisterInstance(previewId);
+        this.kernel.menus.clearMenus(previewId);
       },
     };
   }
@@ -541,6 +542,7 @@ export class AppRuntime {
     this.emitHostLifecycleEvent(instanceId, 'before-close');
     await inst.bridge.runBeforeClose();
     this.interop.unregisterInstance(instanceId);
+    this.kernel.menus.clearMenus(instanceId);
     this.hostEventListeners.delete(instanceId);
     this.kernel.processes.unregister(instanceId);
 

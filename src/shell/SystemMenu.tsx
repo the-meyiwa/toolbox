@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Badge, Button, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { ThemePreference } from '@kernel/settings/settings-service';
+import type { ThemePreference, TypographyPreset } from '@kernel/settings/settings-service';
 import { useStore } from './useStore';
 
 export interface SystemMenuProps {
@@ -27,6 +27,7 @@ export function SystemMenu({
 }: SystemMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const settings = useStore(kernel.settings.store);
+  const notifState = useStore(kernel.notifications.store);
   const auth = useStore(kernel.auth.store);
   const ent = useStore(kernel.entitlements.store);
   const usage = useStore(kernel.vfs.usageStore);
@@ -60,9 +61,10 @@ export function SystemMenu({
     ? Math.min(100, Math.round((usage.totalBytes / usage.quotaBytes) * 100))
     : 0;
   const activeProcCount = Object.keys(procs).length;
+  const activeWs = kernel.workspaces.getActiveWorkspace();
 
   return (
-    <div ref={ref} className="tb-popover tb-popover--left" role="menu" aria-label="System Menu">
+    <div ref={ref} className="tb-popover tb-popover--left tb-quick-settings" role="menu" aria-label="Quick Settings">
       <div className="tb-popover-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
@@ -70,7 +72,7 @@ export function SystemMenu({
               {auth.user ? auth.user.displayName : 'Local Session'}
             </div>
             <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
-              {auth.user ? auth.user.email : 'Offline local-first workspace'}
+              {auth.user ? auth.user.email : `Workspace: ${activeWs.name}`}
             </div>
           </div>
           <Badge tone={ent.developer.subscriptionStatus === 'active' ? 'ok' : 'neutral'}>
@@ -96,12 +98,85 @@ export function SystemMenu({
       </div>
 
       <div className="tb-popover-section">
+        <div className="tb-popover-label">Typography</div>
+        <div className="tb-theme-seg">
+          {(
+            [
+              { id: 'geist', label: 'Geist' },
+              { id: 'manrope', label: 'Manrope' },
+              { id: 'system', label: 'System' },
+            ] as Array<{ id: TypographyPreset; label: string }>
+          ).map((preset) => (
+            <Button
+              key={preset.id}
+              size="sm"
+              variant={settings.typography === preset.id ? 'primary' : 'default'}
+              onClick={() => kernel.settings.setTypography(preset.id)}
+            >
+              {preset.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tb-popover-section">
+        <div className="tb-popover-label">Quick Controls</div>
+        <div className="tb-quick-grid">
+          <button
+            type="button"
+            className={`tb-quick-toggle ${settings.manualTilingEnabled ? 'is-active' : ''}`.trim()}
+            aria-pressed={settings.manualTilingEnabled}
+            onClick={() => {
+              const next = !settings.manualTilingEnabled;
+              kernel.settings.setManualTilingEnabled(next);
+              if (next) kernel.windows.applyManualTiling(activeWs.id);
+            }}
+          >
+            <Icon name="layers" size={13} />
+            <span>Manual Tiling</span>
+          </button>
+
+          <button
+            type="button"
+            className={`tb-quick-toggle ${notifState.doNotDisturb ? 'is-active' : ''}`.trim()}
+            aria-pressed={notifState.doNotDisturb}
+            onClick={() => kernel.notifications.setDoNotDisturb(!notifState.doNotDisturb)}
+          >
+            <Icon name="bell" size={13} />
+            <span>Do Not Disturb</span>
+          </button>
+
+          <button
+            type="button"
+            className={`tb-quick-toggle ${settings.showDesktopIcons ? 'is-active' : ''}`.trim()}
+            aria-pressed={settings.showDesktopIcons}
+            onClick={() => kernel.settings.setShowDesktopIcons(!settings.showDesktopIcons)}
+          >
+            <Icon name="folder" size={13} />
+            <span>Desktop Icons</span>
+          </button>
+
+          <button
+            type="button"
+            className={`tb-quick-toggle ${settings.reduceMotion ? 'is-active' : ''}`.trim()}
+            aria-pressed={settings.reduceMotion}
+            onClick={() => kernel.settings.setReduceMotion(!settings.reduceMotion)}
+          >
+            <Icon name="restore" size={13} />
+            <span>Reduce Motion</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="tb-popover-section">
         <div className="tb-popover-label">Virtual Filesystem</div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-          <span>
+          <span className="tb-num">
             {formatMb(usage.totalBytes)} / {Math.round(usage.quotaBytes / (1024 * 1024))} MB
           </span>
-          <span style={{ color: 'var(--tb-text-secondary)' }}>{usage.fileCount} files</span>
+          <span className="tb-num" style={{ color: 'var(--tb-text-secondary)' }}>
+            {usage.fileCount} files
+          </span>
         </div>
         <div className="tb-meter-track" aria-hidden="true">
           <div className="tb-meter-fill" style={{ width: `${Math.max(pct, 2)}%` }} />

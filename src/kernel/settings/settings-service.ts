@@ -2,12 +2,14 @@ import type { EventBus, KernelEvents } from '../event-bus';
 import { createPersistedStore, createStore, type Store } from '../store';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
+export type TypographyPreset = 'geist' | 'manrope' | 'system';
 export type WallpaperPreset = 'minimal' | 'dots' | 'grid' | 'linen' | 'horizon';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type DockSize = 'sm' | 'md' | 'lg';
 
 export interface EnvironmentSettings {
   theme: ThemePreference;
+  typography: TypographyPreset;
   pinnedApps: string[];
   desktopPinnedApps: string[];
   clock24h: boolean;
@@ -18,6 +20,7 @@ export interface EnvironmentSettings {
   dockSize: DockSize;
   dockAutoHide: boolean;
   dockMagnification: boolean;
+  manualTilingEnabled: boolean;
 }
 
 const STORAGE_KEY = 'toolbox.v2.settings';
@@ -46,6 +49,7 @@ const DEFAULT_DESKTOP_PINNED = [
 
 export const DEFAULT_SETTINGS: EnvironmentSettings = {
   theme: 'system',
+  typography: 'geist',
   pinnedApps: DEFAULT_PINNED,
   desktopPinnedApps: DEFAULT_DESKTOP_PINNED,
   clock24h: false,
@@ -56,8 +60,10 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   dockSize: 'md',
   dockAutoHide: false,
   dockMagnification: true,
+  manualTilingEnabled: false,
 };
 
+const VALID_TYPOGRAPHY = new Set<TypographyPreset>(['geist', 'manrope', 'system']);
 const VALID_WALLPAPERS = new Set<WallpaperPreset>(['minimal', 'dots', 'grid', 'linen', 'horizon']);
 const VALID_DOCK_POS = new Set<DockPosition>(['bottom', 'left', 'right']);
 const VALID_DOCK_SIZE = new Set<DockSize>(['sm', 'md', 'lg']);
@@ -69,6 +75,9 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
     obj.theme === 'light' || obj.theme === 'dark' || obj.theme === 'system'
       ? obj.theme
       : DEFAULT_SETTINGS.theme;
+  const typography = VALID_TYPOGRAPHY.has(obj.typography as TypographyPreset)
+    ? (obj.typography as TypographyPreset)
+    : DEFAULT_SETTINGS.typography;
   const pinnedApps = Array.isArray(obj.pinnedApps)
     ? obj.pinnedApps.filter((x): x is string => typeof x === 'string')
     : DEFAULT_SETTINGS.pinnedApps;
@@ -86,6 +95,7 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
     : DEFAULT_SETTINGS.dockSize;
   return {
     theme,
+    typography,
     pinnedApps,
     desktopPinnedApps,
     clock24h: Boolean(obj.clock24h),
@@ -103,6 +113,10 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
       typeof obj.dockMagnification === 'boolean'
         ? obj.dockMagnification
         : DEFAULT_SETTINGS.dockMagnification,
+    manualTilingEnabled:
+      typeof obj.manualTilingEnabled === 'boolean'
+        ? obj.manualTilingEnabled
+        : DEFAULT_SETTINGS.manualTilingEnabled,
   };
 }
 
@@ -135,6 +149,7 @@ export class SettingsService {
 
   boot(): void {
     this.applyTheme();
+    this.applyTypography();
     this.applyMotion();
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
@@ -159,6 +174,12 @@ export class SettingsService {
   toggleTheme(): void {
     const next = this.resolvedThemeStore.getState() === 'dark' ? 'light' : 'dark';
     this.setTheme(next);
+  }
+
+  setTypography(typography: TypographyPreset): void {
+    const clean = VALID_TYPOGRAPHY.has(typography) ? typography : 'geist';
+    this.store.setState((prev) => ({ ...prev, typography: clean }));
+    this.applyTypography();
   }
 
   pinToDock(appId: string): void {
@@ -230,6 +251,10 @@ export class SettingsService {
     this.store.setState((prev) => ({ ...prev, dockMagnification }));
   }
 
+  setManualTilingEnabled(manualTilingEnabled: boolean): void {
+    this.store.setState((prev) => ({ ...prev, manualTilingEnabled: Boolean(manualTilingEnabled) }));
+  }
+
   reorderPinnedApps(fromId: string, toId: string): void {
     if (!fromId || !toId || fromId === toId) return;
     this.store.setState((prev) => {
@@ -241,6 +266,12 @@ export class SettingsService {
       next.splice(toIdx, 0, fromId);
       return { ...prev, pinnedApps: next };
     });
+  }
+
+  private applyTypography(): void {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.typography = this.store.getState().typography;
+    }
   }
 
   private applyMotion(): void {

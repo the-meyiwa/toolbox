@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, Icon, Input } from '@design/index';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
@@ -114,10 +114,35 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [changelog, setChangelog] = useState('Initial release');
   const [studioStatus, setStudioStatus] = useState<string | null>(null);
 
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'studio:reload-preview') {
+      runPreview();
+    } else if (actionId === 'studio:install') {
+      void handleInstallLocally();
+    }
+  };
+
   useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'project',
+          label: 'Project',
+          items: [
+            { id: 'studio:reload-preview', label: 'Reload Preview' },
+            { id: 'studio:install', label: 'Package & Install' },
+          ],
+        },
+      ])
+      .catch(() => {});
+    const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
     const offTheme = sdk.theme.onChange(setTheme);
     sdk.lifecycle.ready();
-    return () => offTheme();
+    return () => {
+      offMenu();
+      offTheme();
+    };
   }, [sdk]);
 
   const draftValidation = useMemo(() => {

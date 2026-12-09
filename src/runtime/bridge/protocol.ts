@@ -23,7 +23,7 @@ export interface RpcResponse {
 
 export interface RpcHostEvent {
   kind: 'tb:host-event';
-  event: 'theme' | 'suspend' | 'resume' | 'before-close' | 'ping';
+  event: 'theme' | 'suspend' | 'resume' | 'before-close' | 'ping' | 'menu-action';
   payload?: unknown;
 }
 

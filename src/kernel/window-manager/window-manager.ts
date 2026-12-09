@@ -597,6 +597,148 @@ export class WindowManager {
     });
   }
 
+  /**
+   * Explicitly invokes Pop!_OS-inspired master/stack manual tiling on visible
+   * windows in a workspace. Never triggered automatically on window drag.
+   */
+  applyManualTiling(workspaceId: string): void {
+    const state = this.store.getState();
+    const visible = Object.values(state.windows)
+      .filter(
+        (w) =>
+          w.workspaceId === workspaceId &&
+          w.state !== 'minimized' &&
+          w.state !== 'fullscreen',
+      )
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+
+    if (visible.length === 0) return;
+
+    const area = this.workArea();
+    const GAP = 8;
+    const usableW = Math.max(320, area.maxWidth - GAP * 2);
+    const usableH = Math.max(240, area.maxHeight - GAP * 2);
+    const originX = area.minX + GAP;
+    const originY = area.minY + GAP;
+
+    const targets = new Map<string, WindowBounds>();
+    if (visible.length === 1) {
+      targets.set(visible[0]!.id, {
+        x: originX,
+        y: originY,
+        width: usableW,
+        height: usableH,
+      });
+    } else if (visible.length === 2) {
+      const colW = Math.floor((usableW - GAP) / 2);
+      targets.set(visible[0]!.id, {
+        x: originX,
+        y: originY,
+        width: colW,
+        height: usableH,
+      });
+      targets.set(visible[1]!.id, {
+        x: originX + colW + GAP,
+        y: originY,
+        width: usableW - colW - GAP,
+        height: usableH,
+      });
+    } else {
+      const masterW = Math.floor(usableW * 0.52);
+      const stackW = usableW - masterW - GAP;
+      const stackCount = visible.length - 1;
+      const slotH = Math.floor((usableH - GAP * (stackCount - 1)) / stackCount);
+
+      targets.set(visible[0]!.id, {
+        x: originX,
+        y: originY,
+        width: masterW,
+        height: usableH,
+      });
+
+      for (let i = 1; i < visible.length; i++) {
+        const stackIdx = i - 1;
+        const y = originY + stackIdx * (slotH + GAP);
+        const isLast = i === visible.length - 1;
+        const h = isLast ? originY + usableH - y : slotH;
+        targets.set(visible[i]!.id, {
+          x: originX + masterW + GAP,
+          y,
+          width: stackW,
+          height: h,
+        });
+      }
+    }
+
+    this.store.setState((prev) => {
+      const windows = { ...prev.windows };
+      for (const win of visible) {
+        const current = windows[win.id];
+        const rawTarget = targets.get(win.id);
+        if (!current || !rawTarget) continue;
+        const clamped = this.clampBounds(rawTarget, current.minWidth, current.minHeight);
+        const restoreBounds = current.state === 'normal' ? current.bounds : current.restoreBounds;
+        windows[win.id] = {
+          ...current,
+          state: 'normal',
+          bounds: clamped,
+          restoreBounds,
+        };
+      }
+      return { ...prev, windows };
+    });
+  }
+
+  /**
+   * Swaps the tiled slot between the given window and its previous/next sibling
+   * inside the same workspace.
+   */
+  swapTiledWindow(windowId: string, direction: 'prev' | 'next'): void {
+    const state = this.store.getState();
+    const target = state.windows[windowId];
+    if (!target || target.state === 'minimized' || target.state === 'fullscreen') return;
+
+    const visible = Object.values(state.windows)
+      .filter(
+        (w) =>
+          w.workspaceId === target.workspaceId &&
+          w.state !== 'minimized' &&
+          w.state !== 'fullscreen',
+      )
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+
+    if (visible.length < 2) return;
+    const idx = visible.findIndex((w) => w.id === windowId);
+    if (idx === -1) return;
+
+    const delta = direction === 'prev' ? -1 : 1;
+    const otherIdx = (idx + delta + visible.length) % visible.length;
+    const other = visible[otherIdx];
+    if (!other || other.id === target.id) return;
+
+    this.store.setState((prev) => {
+      const a = prev.windows[target.id];
+      const b = prev.windows[other.id];
+      if (!a || !b) return prev;
+      const boundsA = this.clampBounds(b.bounds, a.minWidth, a.minHeight);
+      const boundsB = this.clampBounds(a.bounds, b.minWidth, b.minHeight);
+      const nextWindows = this.recomputeZ([...prev.zOrder.filter((id) => id !== a.id), a.id], {
+        ...prev.windows,
+        [a.id]: { ...a, state: 'normal', bounds: boundsA, createdAt: b.createdAt },
+        [b.id]: { ...b, state: 'normal', bounds: boundsB, createdAt: a.createdAt },
+      });
+      const zOrder = [...prev.zOrder.filter((id) => id !== a.id), a.id];
+      return {
+        ...prev,
+        windows: nextWindows,
+        zOrder,
+        focusedWindowId: a.id,
+      };
+    });
+
+    this.bus.emit('window:focused', { windowId: target.id, appId: target.appId });
+  }
+
   updateWindowMeta(id: string, patch: { title?: string; badge?: string; attention?: boolean }): void {
     this.store.setState((prev) => {
       const win = prev.windows[id];

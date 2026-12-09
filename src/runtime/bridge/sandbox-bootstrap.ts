@@ -13,32 +13,32 @@ export function getSandboxThemeCss(theme: 'light' | 'dark'): string {
   if (theme === 'dark') {
     return `:root {
   color-scheme: dark;
-  --tb-surface: #141414;
-  --tb-surface-alt: #1a1a1a;
-  --tb-surface-hover: #262626;
-  --tb-text: #f3f3f3;
-  --tb-text-secondary: #a3a3a3;
-  --tb-text-muted: #787878;
-  --tb-border: #2a2a2a;
-  --tb-accent: #f3f3f3;
-  --tb-accent-fg: #0c0c0c;
-  --tb-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --tb-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --tb-surface: #141413;
+  --tb-surface-alt: #1a1a18;
+  --tb-surface-hover: #292925;
+  --tb-text: #f2f1ed;
+  --tb-text-secondary: #a6a49d;
+  --tb-text-muted: #7a7871;
+  --tb-border: #2a2a27;
+  --tb-accent: #f2f1ed;
+  --tb-accent-fg: #0d0d0c;
+  --tb-font-sans: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --tb-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }`;
   }
   return `:root {
   color-scheme: light;
   --tb-surface: #ffffff;
-  --tb-surface-alt: #f7f7f7;
-  --tb-surface-hover: #eaeaea;
-  --tb-text: #111111;
-  --tb-text-secondary: #525252;
-  --tb-text-muted: #767676;
-  --tb-border: #dfdfdf;
-  --tb-accent: #111111;
+  --tb-surface-alt: #f7f6f4;
+  --tb-surface-hover: #e7e5e1;
+  --tb-text: #141413;
+  --tb-text-secondary: #575652;
+  --tb-text-muted: #787670;
+  --tb-border: #e0deda;
+  --tb-accent: #141413;
   --tb-accent-fg: #ffffff;
-  --tb-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --tb-font-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --tb-font-sans: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --tb-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
 }`;
 }
 
@@ -97,6 +97,7 @@ ${safeUserHtml}
   var suspendListeners = new Set();
   var resumeListeners = new Set();
   var beforeCloseListeners = new Set();
+  var menuActionListeners = new Set();
   var intentHandlers = new Map();
 
   function sendRaw(frame) {
@@ -140,6 +141,8 @@ ${safeUserHtml}
         resumeListeners.forEach(function (fn) { try { fn(); } catch (_e) {} });
       } else if (msg.event === 'before-close') {
         beforeCloseListeners.forEach(function (fn) { try { fn(); } catch (_e) {} });
+      } else if (msg.event === 'menu-action' && msg.payload && msg.payload.actionId) {
+        menuActionListeners.forEach(function (fn) { try { fn(msg.payload.actionId); } catch (_e) {} });
       }
       return;
     }
@@ -208,6 +211,10 @@ ${safeUserHtml}
       requestAttention: function () { return callRpc('window.requestAttention'); },
       close: function () { return callRpc('window.close'); },
       getBounds: function () { return callRpc('window.getBounds'); }
+    }),
+    menus: Object.freeze({
+      setMenus: function (sections) { return callRpc('menus.set', { sections: sections }); },
+      onAction: function (cb) { menuActionListeners.add(cb); return function () { menuActionListeners.delete(cb); }; }
     }),
     storage: Object.freeze({
       get: function (key) { return callRpc('storage.get', { key: key }); },

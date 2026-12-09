@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
 import type { ToolboxSDK } from '@sdk/types';
 import { evaluateExpression, type AngleMode, type CalculatorMode } from './evaluator';
@@ -19,6 +19,36 @@ export default function CalculatorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [copied, setCopied] = useState(false);
+
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'calc:copy') {
+      void sdk.clipboard.writeText(displayValue).then(() => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1200);
+      });
+    } else if (actionId === 'calc:clear') {
+      setExpr('0');
+      setDisplayValue('0');
+      setError(null);
+    }
+  };
+
+  useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'edit',
+          label: 'Edit',
+          items: [
+            { id: 'calc:copy', label: 'Copy Result' },
+            { id: 'calc:clear', label: 'Clear', shortcut: 'Esc' },
+          ],
+        },
+      ])
+      .catch(() => {});
+    return sdk.menus.onAction((id) => menuActionRef.current(id));
+  }, [sdk]);
 
   const runEval = useCallback(
     (rawExpr: string, activeMode: CalculatorMode, activeAngle: AngleMode) => {

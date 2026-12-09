@@ -334,6 +334,33 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         return;
       }
 
+      if (event.altKey && event.key.toLowerCase() === 't' && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        const nextEnabled = !kernel.settings.store.getState().manualTilingEnabled;
+        kernel.settings.setManualTilingEnabled(nextEnabled);
+        if (nextEnabled) {
+          kernel.windows.applyManualTiling(activeWsId);
+        }
+        return;
+      }
+
+      if (
+        event.altKey &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+        focused &&
+        kernel.settings.store.getState().manualTilingEnabled
+      ) {
+        event.preventDefault();
+        kernel.windows.swapTiledWindow(
+          focused.id,
+          event.key === 'ArrowLeft' ? 'prev' : 'next',
+        );
+        return;
+      }
+
       if (event.altKey && event.key === 'Enter' && focused) {
         event.preventDefault();
         kernel.windows.toggleMaximize(focused.id);
@@ -361,6 +388,24 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [kernel, runtime]);
+
+  // Reflow windows only when user explicitly enabled optional Pop!_OS-style manual tiling
+  useEffect(() => {
+    const scheduleTile = (workspaceId: string) => {
+      if (!kernel.settings.store.getState().manualTilingEnabled) return;
+      queueMicrotask(() => {
+        if (kernel.settings.store.getState().manualTilingEnabled) {
+          kernel.windows.applyManualTiling(workspaceId);
+        }
+      });
+    };
+    const offOpened = kernel.bus.on('window:opened', ({ workspaceId }) => scheduleTile(workspaceId));
+    const offClosed = kernel.bus.on('window:closed', ({ workspaceId }) => scheduleTile(workspaceId));
+    return () => {
+      offOpened();
+      offClosed();
+    };
+  }, [kernel]);
 
   const workspaceWindows = Object.values(winState.windows).filter(
     (w) => w.workspaceId === wsState.activeWorkspaceId,

@@ -1,38 +1,38 @@
 /* ============================================================================
    TOOLBOX 2.0 — Monochromatic Design Tokens
-   Black, white, and neutral grayscale palette across light and dark modes.
+   Warm-neutral editorial grayscale palette + variable typography system.
    ============================================================================ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Surfaces */
-  --tb-desktop-bg: #eeeeee;
-  --tb-desktop-grid-dot: rgba(17, 17, 17, 0.08);
+  /* Surfaces (Editorial Warm Stone Neutral) */
+  --tb-desktop-bg: #ecebe8;
+  --tb-desktop-grid-dot: rgba(20, 20, 19, 0.085);
   --tb-surface: #ffffff;
-  --tb-surface-alt: #f7f7f7;
-  --tb-surface-subtle: #f1f1f1;
-  --tb-surface-hover: #eaeaea;
-  --tb-surface-active: #e2e2e2;
+  --tb-surface-alt: #f7f6f4;
+  --tb-surface-subtle: #efeeeb;
+  --tb-surface-hover: #e7e5e1;
+  --tb-surface-active: #dfddd8;
   --tb-surface-elevated: #ffffff;
-  --tb-scrim: rgba(17, 17, 17, 0.36);
+  --tb-scrim: rgba(20, 20, 19, 0.36);
 
   /* Text */
-  --tb-text: #111111;
-  --tb-text-secondary: #525252;
-  --tb-text-muted: #767676;
+  --tb-text: #141413;
+  --tb-text-secondary: #575652;
+  --tb-text-muted: #787670;
   --tb-text-inverted: #ffffff;
 
   /* Borders */
-  --tb-border: #dfdfdf;
-  --tb-border-subtle: #ebebeb;
-  --tb-border-strong: #c4c4c4;
-  --tb-border-focus: #111111;
+  --tb-border: #e0deda;
+  --tb-border-subtle: #eceae6;
+  --tb-border-strong: #c5c2bc;
+  --tb-border-focus: #141413;
 
   /* Brand / Primary Action */
-  --tb-accent: #111111;
-  --tb-accent-hover: #292929;
+  --tb-accent: #141413;
+  --tb-accent-hover: #2d2c2a;
   --tb-accent-fg: #ffffff;
 
   /* Restrained Semantic Status (Strictly Functional) */
@@ -47,42 +47,42 @@
   --tb-ok-border: #bbf7d0;
 
   /* Shadows */
-  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --tb-shadow-window: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.05);
-  --tb-shadow-window-active: 0 14px 36px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.08);
-  --tb-shadow-menu: 0 10px 28px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.08);
+  --tb-shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.05);
+  --tb-shadow-window: 0 4px 16px rgba(20, 20, 19, 0.075), 0 1px 2px rgba(20, 20, 19, 0.045);
+  --tb-shadow-window-active: 0 16px 38px rgba(20, 20, 19, 0.13), 0 2px 6px rgba(20, 20, 19, 0.07);
+  --tb-shadow-menu: 0 10px 28px rgba(20, 20, 19, 0.13), 0 1px 3px rgba(20, 20, 19, 0.07);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Surfaces */
-  --tb-desktop-bg: #0c0c0c;
-  --tb-desktop-grid-dot: rgba(255, 255, 255, 0.08);
-  --tb-surface: #141414;
-  --tb-surface-alt: #1a1a1a;
-  --tb-surface-subtle: #1f1f1f;
-  --tb-surface-hover: #262626;
-  --tb-surface-active: #2e2e2e;
-  --tb-surface-elevated: #1c1c1c;
-  --tb-scrim: rgba(0, 0, 0, 0.62);
+  /* Surfaces (Warm Charcoal Editorial Neutral) */
+  --tb-desktop-bg: #0d0d0c;
+  --tb-desktop-grid-dot: rgba(242, 241, 237, 0.08);
+  --tb-surface: #141413;
+  --tb-surface-alt: #1a1a18;
+  --tb-surface-subtle: #21211e;
+  --tb-surface-hover: #292925;
+  --tb-surface-active: #32322d;
+  --tb-surface-elevated: #1c1c1a;
+  --tb-scrim: rgba(0, 0, 0, 0.64);
 
   /* Text */
-  --tb-text: #f3f3f3;
-  --tb-text-secondary: #a3a3a3;
-  --tb-text-muted: #787878;
-  --tb-text-inverted: #0c0c0c;
+  --tb-text: #f2f1ed;
+  --tb-text-secondary: #a6a49d;
+  --tb-text-muted: #7a7871;
+  --tb-text-inverted: #0d0d0c;
 
   /* Borders */
-  --tb-border: #2a2a2a;
-  --tb-border-subtle: #222222;
-  --tb-border-strong: #3d3d3d;
-  --tb-border-focus: #f3f3f3;
+  --tb-border: #2a2a27;
+  --tb-border-subtle: #22221f;
+  --tb-border-strong: #3d3d38;
+  --tb-border-focus: #f2f1ed;
 
   /* Brand / Primary Action */
-  --tb-accent: #f3f3f3;
-  --tb-accent-hover: #dbdbdb;
-  --tb-accent-fg: #0c0c0c;
+  --tb-accent: #f2f1ed;
+  --tb-accent-hover: #dad8d2;
+  --tb-accent-fg: #0d0d0c;
 
   /* Restrained Semantic Status (Strictly Functional) */
   --tb-danger: #f87171;
@@ -96,16 +96,38 @@
   --tb-ok-border: rgba(74, 222, 128, 0.32);
 
   /* Shadows */
-  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --tb-shadow-window: 0 6px 20px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  --tb-shadow-window-active: 0 18px 42px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --tb-shadow-menu: 0 14px 36px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+  --tb-shadow-window: 0 6px 20px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(242, 241, 237, 0.04);
+  --tb-shadow-window-active: 0 18px 42px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(242, 241, 237, 0.08);
+  --tb-shadow-menu: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(242, 241, 237, 0.08);
+}
+
+:root,
+[data-typography='geist'] {
+  --tb-font-sans: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+[data-typography='manrope'] {
+  --tb-font-sans: 'Manrope Variable', 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+[data-typography='system'] {
+  --tb-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
 :root {
-  /* Typography */
-  --tb-font-sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  --tb-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
+  /* Typography Scale & Tracking */
+  --tb-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --tb-text-xs: 11px;
+  --tb-text-sm: 12px;
+  --tb-text-base: 13px;
+  --tb-text-md: 14px;
+  --tb-text-lg: 16px;
+  --tb-text-xl: 20px;
+  --tb-text-display: 24px;
+  --tb-tracking-tight: -0.022em;
+  --tb-tracking-normal: -0.006em;
+  --tb-tracking-wide: 0.04em;
 
   /* Sizing & Chrome Metrics */
   --tb-topbar-h: 32px;

@@ -1,4 +1,5 @@
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { AppMenuSection } from '@kernel/menu-registry/menu-registry';
 import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monitor';
 import { createStore, type Store } from '@kernel/store';
 import { SDK_VERSION, type RuntimeLogRecord, type SystemCapabilityAccess, type ToolboxSDK } from '@sdk/types';
@@ -177,6 +178,13 @@ export class HostBridge {
 
       case 'window.getBounds':
         return this.opts.kernel.windows.store.getState().windows[this.opts.windowId]?.bounds || null;
+
+      case 'menus.set': {
+        this.assertRateLimit();
+        const sections = Array.isArray(p.sections) ? (p.sections as AppMenuSection[]) : [];
+        this.opts.kernel.menus.setMenus(this.opts.instanceId, sections);
+        return true;
+      }
 
       case 'storage.get':
         await this.requirePermission('storage');
@@ -398,6 +406,12 @@ export class HostBridge {
           await this.dispatchRpc('window.close');
         },
         getBounds: async () => (await this.dispatchRpc('window.getBounds')) as ReturnType<ToolboxSDK['window']['getBounds']>,
+      },
+      menus: {
+        setMenus: async (sections) => {
+          await this.dispatchRpc('menus.set', { sections });
+        },
+        onAction: (handler) => this.opts.kernel.menus.onAction(this.opts.instanceId, handler),
       },
       fs: {
         stat: (path) => this.dispatchRpc('fs.stat', { path }) as ReturnType<ToolboxSDK['fs']['stat']>,

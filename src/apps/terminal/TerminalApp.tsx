@@ -143,8 +143,35 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     }));
   };
 
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'term:new-tab') {
+      const num = nextTabNum.current++;
+      const next = createSession(num, activeSession.cwd);
+      setSessions((prev) => [...prev, next]);
+      setActiveSessionId(next.id);
+      window.setTimeout(() => inputRef.current?.focus(), 0);
+    } else if (actionId === 'term:clear') {
+      updateSession(activeSession.id, (s) => ({ ...s, lines: [] }));
+    }
+  };
+
   useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'session',
+          label: 'Session',
+          items: [
+            { id: 'term:new-tab', label: 'New Tab' },
+            { id: 'term:clear', label: 'Clear Output', shortcut: 'Ctrl+L' },
+          ],
+        },
+      ])
+      .catch(() => {});
+    const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
     sdk.lifecycle.ready();
+    return () => offMenu();
   }, [sdk]);
 
   useEffect(() => {

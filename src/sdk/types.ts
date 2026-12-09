@@ -1,6 +1,7 @@
 import type { AuthService } from '@kernel/auth/auth-service';
 import type { EntitlementService } from '@kernel/entitlements/entitlement-service';
 import type { ExecutionService } from '@kernel/execution/execution-service';
+import type { AppMenuItem, AppMenuSection } from '@kernel/menu-registry/menu-registry';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { SettingsService } from '@kernel/settings/settings-service';
 import type { IsolatedStorageService, AppStorageUsage } from '@kernel/storage/isolated-storage';
@@ -15,6 +16,7 @@ import type { AppIcon, AppManifest, AppSourceBundle, InstalledAppRecord } from '
 import type { MarketplaceService } from '@runtime/marketplace';
 import type { PermissionDecision, PermissionService } from '@runtime/permissions';
 
+export type { AppMenuItem, AppMenuSection };
 export const SDK_VERSION = '1.0.0';
 
 export interface NotificationInput {
@@ -103,6 +105,10 @@ export interface ToolboxSDK {
     requestAttention(): Promise<void>;
     close(): Promise<void>;
     getBounds(): Promise<WindowBounds | null>;
+  };
+  readonly menus: {
+    setMenus(sections: AppMenuSection[]): Promise<void>;
+    onAction(handler: (actionId: string) => void): () => void;
   };
   readonly fs: ScopedVfs;
   readonly storage: {

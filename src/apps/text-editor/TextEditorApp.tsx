@@ -1,6 +1,7 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Badge, Button, Dialog, Icon, Input } from '@design/index';
 import type { ToolboxSDK } from '@sdk/types';
+import { downloadTextFile } from '../shared/format';
 
 type ViewMode = 'write' | 'split' | 'preview';
 
@@ -193,6 +194,38 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     },
     [content, filePath, sdk],
   );
+
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'text:new') {
+      setFilePath('/home/Documents/Untitled.md');
+      setContent('');
+      setSavedContent('');
+      setStatusMsg('New draft');
+    } else if (actionId === 'text:save') {
+      void handleSave();
+    } else if (actionId === 'text:export') {
+      const name = filePath.split('/').pop() || 'document.md';
+      downloadTextFile(name, content);
+    }
+  };
+
+  useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'file',
+          label: 'File',
+          items: [
+            { id: 'text:new', label: 'New Document' },
+            { id: 'text:save', label: 'Save Document', shortcut: 'Ctrl+S' },
+            { id: 'text:export', label: 'Export Markdown', separator: true },
+          ],
+        },
+      ])
+      .catch(() => {});
+    return sdk.menus.onAction((id) => menuActionRef.current(id));
+  }, [sdk]);
 
   useEffect(() => {
     void loadFile(initialPath);

@@ -72,8 +72,71 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
   const [quickLookTarget, setQuickLookTarget] = useState<VfsStat | null>(null);
   const [quickLookContent, setQuickLookContent] = useState<QuickLookContent>({ kind: 'binary' });
+  const [showInspector, setShowInspector] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    switch (actionId) {
+      case 'fm:new-folder':
+        setNewName('');
+        setCreateDialog('folder');
+        break;
+      case 'fm:new-file':
+        setNewName('');
+        setCreateDialog('file');
+        break;
+      case 'fm:refresh':
+        void loadDir(cwd);
+        break;
+      case 'fm:view-grid':
+        setViewMode('grid');
+        break;
+      case 'fm:view-list':
+        setViewMode('list');
+        break;
+      case 'fm:view-columns':
+        setViewMode('columns');
+        break;
+      case 'fm:toggle-inspector':
+        setShowInspector((v) => !v);
+        break;
+    }
+  };
+
+  useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'file',
+          label: 'File',
+          items: [
+            { id: 'fm:new-folder', label: 'New Folder' },
+            { id: 'fm:new-file', label: 'New Text File' },
+            { id: 'fm:refresh', label: 'Refresh' },
+          ],
+        },
+        {
+          id: 'view',
+          label: 'View',
+          items: [
+            { id: 'fm:view-grid', label: 'Icon View', checked: viewMode === 'grid' },
+            { id: 'fm:view-list', label: 'List View', checked: viewMode === 'list' },
+            { id: 'fm:view-columns', label: 'Column View', checked: viewMode === 'columns' },
+            {
+              id: 'fm:toggle-inspector',
+              label: showInspector ? 'Hide Inspector' : 'Show Inspector',
+              separator: true,
+            },
+          ],
+        },
+      ])
+      .catch(() => {});
+  }, [sdk, viewMode, showInspector]);
+
+  useEffect(() => {
+    return sdk.menus.onAction((id) => menuActionRef.current(id));
+  }, [sdk]);
 
   const sortList = useCallback(
     (list: VfsStat[]) =>
@@ -975,7 +1038,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           )}
         </div>
 
-        {selected ? (
+        {selected && showInspector ? (
           <aside className="tb-app-inspector" aria-label="Item inspector">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Icon name={iconForVfsNode(selected.name, selected.kind)} size={18} />

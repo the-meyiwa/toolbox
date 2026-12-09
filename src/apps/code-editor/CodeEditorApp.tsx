@@ -87,6 +87,55 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     await refreshTree(expandedDirs);
   }, [activePath, expandedDirs, refreshTree, sdk.fs, tabs]);
 
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'code:new-file') {
+      setNewFilePath('/home/Projects/untitled.ts');
+      setNewFileOpen(true);
+    } else if (actionId === 'code:save') {
+      void saveActive();
+    } else if (actionId === 'code:trim') {
+      if (!activePath) return;
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.path === activePath
+            ? {
+                ...t,
+                content: t.content
+                  .split('\n')
+                  .map((line) => line.replace(/[ \t]+$/g, ''))
+                  .join('\n'),
+              }
+            : t,
+        ),
+      );
+      setStatusMsg('Trimmed trailing spaces');
+      window.setTimeout(() => setStatusMsg(null), 1400);
+    }
+  };
+
+  useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'file',
+          label: 'File',
+          items: [
+            { id: 'code:new-file', label: 'New File' },
+            { id: 'code:save', label: 'Save File', shortcut: 'Ctrl+S' },
+          ],
+        },
+        {
+          id: 'edit',
+          label: 'Edit',
+          items: [{ id: 'code:trim', label: 'Format / Trim Trailing Spaces' }],
+        },
+      ])
+      .catch(() => {});
+    const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
+    return () => offMenu();
+  }, [sdk]);
+
   useEffect(() => {
     void refreshTree(expandedDirs);
     if (initialPath) {

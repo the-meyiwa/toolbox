@@ -3,6 +3,7 @@ import { ClipboardService } from './clipboard/clipboard-service';
 import { EntitlementService } from './entitlements/entitlement-service';
 import { EventBus, type KernelEvents } from './event-bus';
 import { ExecutionService } from './execution/execution-service';
+import { MenuRegistry } from './menu-registry/menu-registry';
 import { NotificationService } from './notifications/notification-service';
 import { ProcessMonitor } from './process-monitor/process-monitor';
 import { SettingsService } from './settings/settings-service';
@@ -27,6 +28,7 @@ export interface ToolboxKernel {
   readonly entitlements: EntitlementService;
   readonly processes: ProcessMonitor;
   readonly execution: ExecutionService;
+  readonly menus: MenuRegistry;
   boot(): Promise<void>;
   dispose(): void;
 }
@@ -51,6 +53,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const entitlements = new EntitlementService();
   const processes = new ProcessMonitor(bus);
   const execution = new ExecutionService();
+  const menus = new MenuRegistry();
 
   const authUser = auth.store.getState().user;
   if (authUser) {
@@ -71,6 +74,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     entitlements,
     processes,
     execution,
+    menus,
     async boot() {
       settings.boot();
       await vfs.boot();

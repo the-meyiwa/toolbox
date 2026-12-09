@@ -221,6 +221,10 @@ export async function importWorkspaceSnapshot(
     const current = kernel.settings.store.getState();
     const theme: ThemePreference =
       s.theme === 'light' || s.theme === 'dark' || s.theme === 'system' ? s.theme : 'system';
+    const typography =
+      s.typography === 'geist' || s.typography === 'manrope' || s.typography === 'system'
+        ? s.typography
+        : current.typography;
     const pinnedApps = Array.isArray(s.pinnedApps)
       ? s.pinnedApps.filter((x): x is string => typeof x === 'string')
       : current.pinnedApps;
@@ -243,6 +247,7 @@ export async function importWorkspaceSnapshot(
       s.dockSize === 'sm' || s.dockSize === 'md' || s.dockSize === 'lg' ? s.dockSize : current.dockSize;
     kernel.settings.store.setState({
       theme,
+      typography,
       pinnedApps,
       desktopPinnedApps,
       clock24h: Boolean(s.clock24h),
@@ -257,8 +262,13 @@ export async function importWorkspaceSnapshot(
         typeof s.dockMagnification === 'boolean'
           ? s.dockMagnification
           : current.dockMagnification,
+      manualTilingEnabled:
+        typeof s.manualTilingEnabled === 'boolean'
+          ? s.manualTilingEnabled
+          : current.manualTilingEnabled,
     });
     kernel.settings.setTheme(theme);
+    kernel.settings.setTypography(typography);
     kernel.settings.setReduceMotion(Boolean(s.reduceMotion));
   }
 

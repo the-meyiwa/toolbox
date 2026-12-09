@@ -19,10 +19,18 @@ body,
   background-color: var(--tb-desktop-bg);
   color: var(--tb-text);
   font-family: var(--tb-font-sans);
-  font-size: 13px;
+  font-size: var(--tb-text-base);
   line-height: 1.45;
+  letter-spacing: var(--tb-tracking-normal);
+  font-optical-sizing: auto;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+time,
+.tb-num {
+  font-variant-numeric: tabular-nums;
 }
 
 [data-reduce-motion='true'] *,

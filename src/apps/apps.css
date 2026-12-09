@@ -671,3 +671,48 @@
   background: var(--tb-surface-hover);
   color: var(--tb-text);
 }
+
+/* Typography Specimen & Shortcut Reference */
+.tb-specimen-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface);
+}
+
+.tb-specimen-display {
+  font-size: var(--tb-text-display);
+  font-weight: 600;
+  letter-spacing: var(--tb-tracking-tight);
+  line-height: 1.2;
+}
+
+.tb-specimen-prose {
+  font-size: var(--tb-text-md);
+  line-height: 1.55;
+  color: var(--tb-text-secondary);
+}
+
+.tb-specimen-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tb-border-subtle);
+  font-size: var(--tb-text-sm);
+}
+
+.tb-specimen-code {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-sm);
+  background: var(--tb-surface-alt);
+  font-family: var(--tb-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-x: auto;
+}

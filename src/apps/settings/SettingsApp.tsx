@@ -8,6 +8,7 @@ import {
   type DockSize,
   type EnvironmentSettings,
   type ThemePreference,
+  type TypographyPreset,
   type WallpaperPreset,
 } from '@kernel/settings/settings-service';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
@@ -20,7 +21,14 @@ import type { ToolboxSDK } from '@sdk/types';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
-type SectionId = 'appearance' | 'workspaces' | 'permissions' | 'storage' | 'account';
+type SectionId =
+  | 'appearance'
+  | 'typography'
+  | 'windows'
+  | 'workspaces'
+  | 'permissions'
+  | 'storage'
+  | 'account';
 
 const DEFAULT_WS: WorkspaceState = {
   workspaces: [],
@@ -51,7 +59,7 @@ const DEFAULT_ENTITLEMENTS: EntitlementSnapshot = {
 export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const initialSection =
     typeof sdk.app.launchArgs?.section === 'string' &&
-    ['appearance', 'workspaces', 'permissions', 'storage', 'account'].includes(
+    ['appearance', 'typography', 'windows', 'workspaces', 'permissions', 'storage', 'account'].includes(
       sdk.app.launchArgs.section,
     )
       ? (sdk.app.launchArgs.section as SectionId)
@@ -134,6 +142,8 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
           {(
             [
               { id: 'appearance', label: 'Appearance', icon: 'sun' as const },
+              { id: 'typography', label: 'Typography', icon: 'text' as const },
+              { id: 'windows', label: 'Windows & Keyboard', icon: 'maximize' as const },
               { id: 'workspaces', label: 'Workspaces', icon: 'layers' as const },
               { id: 'permissions', label: 'Permissions', icon: 'shield' as const },
               { id: 'storage', label: 'Storage', icon: 'hardDrive' as const },
@@ -310,6 +320,169 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'typography' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Typeface Preset</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Choose the primary sans-serif typeface used across the desktop shell, system
+                  menus, and applications. Monospace code interfaces use JetBrains Mono.
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'geist', label: 'Geist Sans (Default)' },
+                      { id: 'manrope', label: 'Manrope' },
+                      { id: 'system', label: 'System UI' },
+                    ] as Array<{ id: TypographyPreset; label: string }>
+                  ).map((preset) => (
+                    <Button
+                      key={preset.id}
+                      variant={settings.typography === preset.id ? 'primary' : 'default'}
+                      onClick={() => sdk.system?.settings?.setTypography(preset.id)}
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Live Typography Specimen</strong>
+                  <Badge>{settings.typography}</Badge>
+                </div>
+
+                <div className="tb-specimen-block">
+                  <div className="tb-specimen-display">
+                    A calm, coherent computing workspace.
+                  </div>
+                  <p className="tb-specimen-prose">
+                    Clean vertical stems, open counters, and balanced tracking keep long-form reading
+                    relaxed at 14px while preserving clarity across dense menus, file tables, and
+                    inspector panels.
+                  </p>
+                  <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                    Small UI Caption · “Editorial quotes” ‘single’ — em-dash … / \ {`{ }`} [ ] &amp; @ # %
+                  </div>
+
+                  <div className="tb-specimen-meta">
+                    <div>
+                      <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
+                        Glyphs &amp; Case
+                      </div>
+                      <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
+                      <div>abcdefghijklmnopqrstuvwxyz</div>
+                    </div>
+                    <div>
+                      <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
+                        Tabular Numerals
+                      </div>
+                      <div className="tb-num">0123456789 · 14:32:08</div>
+                      <div className="tb-num">$4,290.50 · 98.4% · 128 MB</div>
+                    </div>
+                  </div>
+
+                  <pre className="tb-specimen-code">
+                    <code>{`const session = await env.exec("python3 --version && uname -a"); // 0O1lI`}</code>
+                  </pre>
+                </div>
+
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
+                  Bundled locally under SIL Open Font License 1.1: Geist Variable, Manrope
+                  Variable, and JetBrains Mono Variable (documented in <code>docs/TYPOGRAPHY.md</code>).
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'windows' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Window Organization &amp; Optional Tiling</strong>
+                  <Badge tone={settings.manualTilingEnabled ? 'ok' : 'neutral'}>
+                    {settings.manualTilingEnabled ? 'Manual Tiling On' : 'Overlapping Windows'}
+                  </Badge>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Toolbox defaults to natural overlapping windows with zero automatic edge or
+                  quadrant snapping. You may optionally enable Pop!_OS-inspired manual master/stack
+                  tiling via explicit toggle or <kbd>Alt+T</kbd>.
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.manualTilingEnabled}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      sdk.system?.settings?.setManualTilingEnabled(next);
+                      if (next) {
+                        const wsId = sdk.system?.workspaces?.getActiveWorkspace().id;
+                        if (wsId) sdk.system?.windows?.applyManualTiling(wsId);
+                      }
+                    }}
+                  />
+                  <span>Enable optional Manual Tiling mode (Alt+T)</span>
+                </label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const wsId = sdk.system?.workspaces?.getActiveWorkspace().id;
+                      if (wsId) sdk.system?.windows?.applyManualTiling(wsId);
+                    }}
+                  >
+                    Tile Active Workspace Now
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const wsId = sdk.system?.workspaces?.getActiveWorkspace().id;
+                      if (wsId) sdk.system?.windows?.cascadeWorkspaceWindows(wsId);
+                    }}
+                  >
+                    Cascade Windows
+                  </Button>
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Cross-Platform Keyboard Shortcuts</strong>
+                <table className="tb-app-table">
+                  <thead>
+                    <tr>
+                      <th>Action</th>
+                      <th>Shortcut (Win / Linux / Mac)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      ['Application Launcher', 'Ctrl/Cmd + K or Alt + Space'],
+                      ['Mission Control', 'Alt + Up or Ctrl + Up'],
+                      ['Application Exposé', 'Alt + Down'],
+                      ['Switch Window', 'Alt + Tab'],
+                      ['Toggle Manual Tiling', 'Alt + T'],
+                      ['Swap Tiled Window', 'Alt + Shift + Left / Right'],
+                      ['Maximize / Restore', 'Alt + Enter'],
+                      ['Toggle Fullscreen', 'Alt + F'],
+                      ['Minimize Window', 'Alt + M'],
+                      ['Close Window', 'Alt + W'],
+                      ['Switch Workspace', 'Ctrl + Alt + Left / Right'],
+                    ].map(([action, shortcut]) => (
+                      <tr key={action}>
+                        <td>{action}</td>
+                        <td>
+                          <kbd>{shortcut}</kbd>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           ) : null}

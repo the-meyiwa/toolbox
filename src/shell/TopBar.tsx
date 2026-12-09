@@ -24,7 +24,7 @@ export interface TopBarProps {
   onRenameRequestHandled?: () => void;
 }
 
-type ActiveTopMenu = 'file' | 'view' | 'window' | 'desktop' | 'workspaces' | 'store' | null;
+type ActiveTopMenu = string | null;
 
 function formatBytesShort(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -58,6 +58,7 @@ export function TopBar({
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
   const settings = useStore(kernel.settings.store);
   const auth = useStore(kernel.auth.store);
+  const menuRegistryMap = useStore(kernel.menus.store);
 
   const [now, setNow] = useState(() => new Date());
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -84,6 +85,21 @@ export function TopBar({
     };
   }, []);
 
+  const focusedWindow = winState.focusedWindowId
+    ? winState.windows[winState.focusedWindowId]
+    : null;
+  const focusedApp = focusedWindow ? appsById.get(focusedWindow.appId) : null;
+  const appRegisteredMenus = focusedWindow ? menuRegistryMap[focusedWindow.instanceId] || [] : [];
+  const appFileSection = appRegisteredMenus.find((s) => s.id === 'file');
+  const appViewSection = appRegisteredMenus.find((s) => s.id === 'view');
+  const extraAppSections = appRegisteredMenus.filter(
+    (s) => s.id !== 'file' && s.id !== 'view' && s.id !== 'window',
+  );
+
+  const activeMenuKeys = focusedWindow && focusedApp
+    ? ['file', ...extraAppSections.map((s) => `app:${s.id}`), 'view', 'window']
+    : ['desktop', 'workspaces', 'store'];
+
   useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -95,6 +111,16 @@ export function TopBar({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setOpenMenu(null);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        const idx = activeMenuKeys.indexOf(openMenu);
+        if (idx >= 0 && activeMenuKeys.length > 1) {
+          e.preventDefault();
+          const nextIdx =
+            e.key === 'ArrowRight'
+              ? (idx + 1) % activeMenuKeys.length
+              : (idx - 1 + activeMenuKeys.length) % activeMenuKeys.length;
+          setOpenMenu(activeMenuKeys[nextIdx]!);
+        }
       }
     };
     window.addEventListener('pointerdown', onPointerDown, true);
@@ -103,7 +129,7 @@ export function TopBar({
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [openMenu]);
+  }, [openMenu, activeMenuKeys]);
 
   useEffect(() => {
     if (!renameRequestWorkspaceId) return;
@@ -115,10 +141,6 @@ export function TopBar({
     onRenameRequestHandled?.();
   }, [renameRequestWorkspaceId, wsState.workspaces, onRenameRequestHandled]);
 
-  const focusedWindow = winState.focusedWindowId
-    ? winState.windows[winState.focusedWindowId]
-    : null;
-  const focusedApp = focusedWindow ? appsById.get(focusedWindow.appId) : null;
   const unreadCount = notifState.history.filter((n) => !n.read).length;
 
   const formattedClock = now.toLocaleTimeString([], {
@@ -171,6 +193,27 @@ export function TopBar({
                 </button>
                 {openMenu === 'file' ? (
                   <div className="tb-menu-dropdown" role="menu">
+                    {appFileSection?.items.map((item) => (
+                      <div key={item.id}>
+                        {item.separator ? <div className="tb-menu-sep" /> : null}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="tb-menu-item"
+                          disabled={item.disabled}
+                          onClick={() => {
+                            kernel.menus.invokeAction(focusedWindow.instanceId, item.id);
+                            setOpenMenu(null);
+                          }}
+                        >
+                          <span>{item.checked ? `✓ ${item.label}` : item.label}</span>
+                          {item.shortcut ? <span className="muted">{item.shortcut}</span> : null}
+                        </button>
+                      </div>
+                    ))}
+                    {appFileSection && appFileSection.items.length > 0 ? (
+                      <div className="tb-menu-sep" />
+                    ) : null}
                     {onLaunchApp ? (
                       <button
                         type="button"
@@ -200,6 +243,45 @@ export function TopBar({
                 ) : null}
               </div>
 
+              {extraAppSections.map((section) => {
+                const menuKey = `app:${section.id}`;
+                return (
+                  <div key={section.id} className="tb-menu-wrap">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-trigger"
+                      aria-expanded={openMenu === menuKey}
+                      onClick={() => setOpenMenu((m) => (m === menuKey ? null : menuKey))}
+                    >
+                      {section.label}
+                    </button>
+                    {openMenu === menuKey ? (
+                      <div className="tb-menu-dropdown" role="menu">
+                        {section.items.map((item) => (
+                          <div key={item.id}>
+                            {item.separator ? <div className="tb-menu-sep" /> : null}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="tb-menu-item"
+                              disabled={item.disabled}
+                              onClick={() => {
+                                kernel.menus.invokeAction(focusedWindow.instanceId, item.id);
+                                setOpenMenu(null);
+                              }}
+                            >
+                              <span>{item.checked ? `✓ ${item.label}` : item.label}</span>
+                              {item.shortcut ? <span className="muted">{item.shortcut}</span> : null}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })}
+
               <div className="tb-menu-wrap">
                 <button
                   type="button"
@@ -212,6 +294,27 @@ export function TopBar({
                 </button>
                 {openMenu === 'view' ? (
                   <div className="tb-menu-dropdown" role="menu">
+                    {appViewSection?.items.map((item) => (
+                      <div key={item.id}>
+                        {item.separator ? <div className="tb-menu-sep" /> : null}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          className="tb-menu-item"
+                          disabled={item.disabled}
+                          onClick={() => {
+                            kernel.menus.invokeAction(focusedWindow.instanceId, item.id);
+                            setOpenMenu(null);
+                          }}
+                        >
+                          <span>{item.checked ? `✓ ${item.label}` : item.label}</span>
+                          {item.shortcut ? <span className="muted">{item.shortcut}</span> : null}
+                        </button>
+                      </div>
+                    ))}
+                    {appViewSection && appViewSection.items.length > 0 ? (
+                      <div className="tb-menu-sep" />
+                    ) : null}
                     <button
                       type="button"
                       role="menuitem"
@@ -302,6 +405,32 @@ export function TopBar({
                       }}
                     >
                       <span>Cascade Windows</span>
+                    </button>
+                    <div className="tb-menu-sep" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        const next = !settings.manualTilingEnabled;
+                        kernel.settings.setManualTilingEnabled(next);
+                        if (next) kernel.windows.applyManualTiling(wsState.activeWorkspaceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>{settings.manualTilingEnabled ? '✓ Manual Tiling' : 'Manual Tiling'}</span>
+                      <span className="muted">Alt+T</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.applyManualTiling(wsState.activeWorkspaceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Tile Workspace Now</span>
                     </button>
                     <div className="tb-menu-sep" />
                     <button
@@ -527,6 +656,19 @@ export function TopBar({
       </div>
 
       <div className="tb-topbar-right">
+        {settings.manualTilingEnabled ? (
+          <button
+            type="button"
+            className="tb-topbar-chip is-active"
+            aria-pressed="true"
+            title="Manual Tiling active (Alt+T to toggle)"
+            onClick={() => kernel.settings.setManualTilingEnabled(false)}
+          >
+            <Icon name="layers" size={12} />
+            <span>Tiled</span>
+          </button>
+        ) : null}
+
         <button
           type="button"
           className="tb-topbar-chip"
