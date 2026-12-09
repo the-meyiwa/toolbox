@@ -11,6 +11,7 @@ import zlib from 'node:zlib';
 import { handleSupporterRequest } from './server-supporters.js';
 import { handleBillingRequest } from './server-billing.js';
 import { handleDeviceRequest } from './server-device-specs.js';
+import { handleLinuxHttpRequest } from './server-linux-sessions.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
@@ -229,6 +230,9 @@ export async function handleApiRequest(request, response) {
 
   // --- Toolbox IDE Real Code Execution & Workspace API ---
   if (await handleDeviceRequest(request, response, url)) return true;
+  if (url.pathname.startsWith('/api/linux/') && (await handleLinuxHttpRequest(request, response, url, authenticatedUser))) {
+    return true;
+  }
 
   if (url.pathname.startsWith('/api/ide/')) {
     // These endpoints run real shell commands on the host machine. They are

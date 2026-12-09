@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, Icon, Input } from '@design/index';
+import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
 import { detectLanguage, iconForVfsNode } from '../shared/format';
+import { CodeMirrorPane, type CodeMirrorHandle } from './CodeMirrorPane';
+
+type WorkspaceSource = 'local' | 'linux';
 
 interface OpenTab {
+  source: WorkspaceSource;
   path: string;
   name: string;
   content: string;
@@ -12,20 +17,33 @@ interface OpenTab {
 }
 
 export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
+  const initialSource: WorkspaceSource =
+    sdk.app.launchArgs?.source === 'linux' ? 'linux' : 'local';
   const initialPath =
     typeof sdk.app.launchArgs?.filePath === 'string' && sdk.app.launchArgs.filePath
       ? sdk.app.launchArgs.filePath
       : null;
 
+  const execution = sdk.system?.execution;
+  const linux = execution?.linux;
+
+  const [source, setSource] = useState<WorkspaceSource>(initialSource);
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [treeRoot, setTreeRoot] = useState('/home');
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(
     () => new Set(['/home', '/home/Projects', '/home/Documents']),
   );
   const [dirContents, setDirContents] = useState<Record<string, VfsStat[]>>({});
+
+  const [linuxDirContents, setLinuxDirContents] = useState<Record<string, RemoteLinuxEntry[]>>({});
+  const [expandedLinuxDirs, setExpandedLinuxDirs] = useState<Set<string>>(() => new Set(['']));
+
   const [tabs, setTabs] = useState<OpenTab[]>([]);
-  const [activePath, setActivePath] = useState<string | null>(null);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => sdk.theme.get());
+
   const [findOpen, setFindOpen] = useState(false);
   const [findText, setFindText] = useState('');
   const [replaceText, setReplaceText] = useState('');
@@ -33,8 +51,14 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [newFilePath, setNewFilePath] = useState('/home/Projects/main.ts');
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const gutterRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [runOutput, setRunOutput] = useState<string>('');
+  const [runExitCode, setRunExitCode] = useState<number | null>(null);
+  const [running, setRunning] = useState(false);
+
+  const cmHandleRef = useRef<CodeMirrorHandle | null>(null);
+
+  const tabKey = (src: WorkspaceSource, p: string) => `${src}:${p}`;
 
   const refreshTree = useCallback(
     async (dirs: Iterable<string>) => {
@@ -51,54 +75,155 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     [sdk.fs],
   );
 
+  const refreshLinuxTree = useCallback(
+    async (dirs: Iterable<string> = ['']) => {
+      if (!linux) return;
+      const next: Record<string, RemoteLinuxEntry[]> = {};
+      for (const dir of dirs) {
+        try {
+          next[dir] = await linux.listRemoteFiles(dir);
+        } catch {
+          /* ignore unreadable linux dir */
+        }
+      }
+      setLinuxDirContents((prev) => ({ ...prev, ...next }));
+    },
+    [linux],
+  );
+
   const openFile = useCallback(
-    async (filePath: string) => {
-      const existing = tabs.find((t) => t.path === filePath);
+    async (filePath: string, fileSource: WorkspaceSource = source) => {
+      const key = tabKey(fileSource, filePath);
+      const existing = tabs.find((t) => tabKey(t.source, t.path) === key);
       if (existing) {
-        setActivePath(existing.path);
+        setActiveKey(key);
         return;
       }
       let content = '';
-      try {
-        content = await sdk.fs.readText(filePath);
-      } catch {
-        content = '';
+      if (fileSource === 'linux' && linux) {
+        try {
+          content = await linux.readRemoteFile(filePath);
+        } catch {
+          content = '';
+        }
+      } else {
+        try {
+          content = await sdk.fs.readText(filePath);
+        } catch {
+          content = '';
+        }
       }
       const name = filePath.split('/').pop() || filePath;
       setTabs((prev) => {
-        if (prev.some((t) => t.path === filePath)) return prev;
-        return [...prev, { path: filePath, name, content, savedContent: content }];
+        if (prev.some((t) => tabKey(t.source, t.path) === key)) return prev;
+        return [...prev, { source: fileSource, path: filePath, name, content, savedContent: content }];
       });
-      setActivePath(filePath);
+      setActiveKey(key);
       void sdk.window.setTitle(`Code Editor — ${name}`).catch(() => {});
     },
-    [sdk.fs, sdk.window, tabs],
+    [linux, sdk.fs, sdk.window, source, tabs],
+  );
+
+  const activeTab = useMemo(
+    () => tabs.find((t) => tabKey(t.source, t.path) === activeKey) || null,
+    [activeKey, tabs],
   );
 
   const saveActive = useCallback(async () => {
-    const active = tabs.find((t) => t.path === activePath);
-    if (!active) return;
-    await sdk.fs.writeFile(active.path, active.content, 'text/plain; charset=utf-8');
+    if (!activeTab) return;
+    const contentToSave = cmHandleRef.current?.getValue() ?? activeTab.content;
+    if (activeTab.source === 'linux' && linux) {
+      await linux.writeRemoteFile(activeTab.path, contentToSave, 'file');
+      await refreshLinuxTree(expandedLinuxDirs);
+    } else {
+      await sdk.fs.writeFile(activeTab.path, contentToSave, 'text/plain; charset=utf-8');
+      await refreshTree(expandedDirs);
+    }
+    const key = tabKey(activeTab.source, activeTab.path);
     setTabs((prev) =>
-      prev.map((t) => (t.path === active.path ? { ...t, savedContent: active.content } : t)),
+      prev.map((t) =>
+        tabKey(t.source, t.path) === key
+          ? { ...t, content: contentToSave, savedContent: contentToSave }
+          : t,
+      ),
     );
-    setStatusMsg(`Saved ${active.name}`);
+    setStatusMsg(`Saved ${activeTab.name}`);
     window.setTimeout(() => setStatusMsg(null), 1400);
-    await refreshTree(expandedDirs);
-  }, [activePath, expandedDirs, refreshTree, sdk.fs, tabs]);
+  }, [activeTab, expandedDirs, expandedLinuxDirs, linux, refreshLinuxTree, refreshTree, sdk.fs]);
+
+  const handleRunFile = useCallback(async () => {
+    if (!activeTab || running) return;
+    setConsoleOpen(true);
+    setRunning(true);
+    setRunOutput(`Running ${activeTab.path}...\n`);
+    setRunExitCode(null);
+
+    try {
+      await saveActive();
+      const lower = activeTab.path.toLowerCase();
+
+      if (activeTab.source === 'linux' && linux) {
+        const quoted = `'${activeTab.path.replace(/'/g, "'\\''")}'`;
+        let cmd = `cat ${quoted}`;
+        if (lower.endsWith('.py')) cmd = `python3 ${quoted}`;
+        else if (lower.endsWith('.js') || lower.endsWith('.mjs')) cmd = `node ${quoted}`;
+        else if (lower.endsWith('.sh')) cmd = `bash ${quoted}`;
+        const res = await linux.execWorkspace(cmd);
+        const text = [res.stdout, res.stderr].filter(Boolean).join(res.stdout && res.stderr ? '\n' : '');
+        setRunOutput(text || `(finished with exit code ${res.exitCode})`);
+        setRunExitCode(res.exitCode);
+      } else if (execution && (lower.endsWith('.js') || lower.endsWith('.mjs'))) {
+        const res = await execution.execute({
+          runtime: 'js-worker',
+          code: activeTab.content,
+          cwd: '/home',
+        });
+        const text = res.outputs.map((o) => o.text).join('\n');
+        setRunOutput(text || `(finished in ${res.durationMs}ms)`);
+        setRunExitCode(res.exitCode);
+      } else if (linux && linuxCaps?.available && linuxCaps?.authorized) {
+        let cmd = '';
+        if (lower.endsWith('.py')) {
+          cmd = `python3 - <<'__TB_EOF__'\n${activeTab.content}\n__TB_EOF__`;
+        } else if (lower.endsWith('.sh')) {
+          cmd = `bash -s <<'__TB_EOF__'\n${activeTab.content}\n__TB_EOF__`;
+        }
+        if (cmd) {
+          const res = await linux.execWorkspace(cmd);
+          const text = [res.stdout, res.stderr].filter(Boolean).join('\n');
+          setRunOutput(text || `(finished with exit code ${res.exitCode})`);
+          setRunExitCode(res.exitCode);
+        } else {
+          setRunOutput('Open a .js, .py, or .sh file to execute.');
+          setRunExitCode(1);
+        }
+      } else {
+        setRunOutput('Execution requires a .js file locally or an active Remote Linux session.');
+        setRunExitCode(1);
+      }
+    } catch (err) {
+      setRunOutput(err instanceof Error ? err.message : 'Execution failed.');
+      setRunExitCode(1);
+    } finally {
+      setRunning(false);
+    }
+  }, [activeTab, execution, linux, linuxCaps, running, saveActive]);
 
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
   menuActionRef.current = (actionId: string) => {
     if (actionId === 'code:new-file') {
-      setNewFilePath('/home/Projects/untitled.ts');
+      setNewFilePath(source === 'linux' ? 'main.py' : '/home/Projects/untitled.ts');
       setNewFileOpen(true);
     } else if (actionId === 'code:save') {
       void saveActive();
+    } else if (actionId === 'code:run') {
+      void handleRunFile();
     } else if (actionId === 'code:trim') {
-      if (!activePath) return;
+      if (!activeTab) return;
+      const key = tabKey(activeTab.source, activeTab.path);
       setTabs((prev) =>
         prev.map((t) =>
-          t.path === activePath
+          tabKey(t.source, t.path) === key
             ? {
                 ...t,
                 content: t.content
@@ -123,6 +248,7 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           items: [
             { id: 'code:new-file', label: 'New File' },
             { id: 'code:save', label: 'Save File', shortcut: 'Ctrl+S' },
+            { id: 'code:run', label: 'Run Active File', separator: true },
           ],
         },
         {
@@ -133,22 +259,31 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       ])
       .catch(() => {});
     const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
-    return () => offMenu();
+    const offTheme = sdk.theme.onChange(setTheme);
+    return () => {
+      offMenu();
+      offTheme();
+    };
   }, [sdk]);
 
   useEffect(() => {
     void refreshTree(expandedDirs);
     if (initialPath) {
-      void openFile(initialPath);
+      void openFile(initialPath, initialSource);
     }
     const offIntent = sdk.intents.onHandle('open-file', async (payload) => {
+      const obj = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
       const target =
         typeof payload === 'string'
           ? payload
-          : payload && typeof payload === 'object' && typeof (payload as { filePath?: unknown }).filePath === 'string'
-            ? (payload as { filePath: string }).filePath
+          : obj && typeof obj.filePath === 'string'
+            ? obj.filePath
             : '';
-      if (target) await openFile(target);
+      const targetSource: WorkspaceSource = obj?.source === 'linux' ? 'linux' : 'local';
+      if (target) {
+        if (targetSource === 'linux') setSource('linux');
+        await openFile(target, targetSource);
+      }
       return { opened: target };
     });
     const offVfs = sdk.system?.onVfsChange?.(() => {
@@ -159,26 +294,27 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       offIntent();
       offVfs?.();
     };
-  }, [expandedDirs, initialPath, openFile, refreshTree, sdk]);
+  }, [expandedDirs, initialPath, initialSource, openFile, refreshTree, sdk]);
 
-  const activeTab = useMemo(
-    () => tabs.find((t) => t.path === activePath) || null,
-    [activePath, tabs],
-  );
-
-  const lineCount = useMemo(() => {
-    if (!activeTab) return 1;
-    return Math.max(1, activeTab.content.split('\n').length);
-  }, [activeTab]);
-
-  const updateCursorFromTarget = (el: HTMLTextAreaElement) => {
-    const before = el.value.slice(0, el.selectionStart || 0);
-    const lines = before.split('\n');
-    setCursor({
-      line: lines.length,
-      col: (lines[lines.length - 1] || '').length + 1,
-    });
-  };
+  useEffect(() => {
+    if (!linux) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const caps = await linux.getCapabilities();
+        if (!alive) return;
+        setLinuxCaps(caps);
+        if (caps.available && caps.authorized) {
+          await refreshLinuxTree(expandedLinuxDirs);
+        }
+      } catch {
+        /* remote Linux optional */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [expandedLinuxDirs, linux, refreshLinuxTree]);
 
   const toggleDir = (dirPath: string) => {
     setExpandedDirs((prev) => {
@@ -192,6 +328,18 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     });
   };
 
+  const toggleLinuxDir = (relDir: string) => {
+    setExpandedLinuxDirs((prev) => {
+      const next = new Set(prev);
+      if (next.has(relDir)) next.delete(relDir);
+      else {
+        next.add(relDir);
+        void refreshLinuxTree([relDir]);
+      }
+      return next;
+    });
+  };
+
   const renderDirNodes = (dirPath: string, depth: number) => {
     const nodes = dirContents[dirPath] || [];
     return nodes.map((node) => {
@@ -200,11 +348,11 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <div key={node.path}>
           <button
             type="button"
-            className={`tb-app-list-item ${activePath === node.path ? 'is-selected' : ''}`.trim()}
+            className={`tb-app-list-item ${activeKey === tabKey('local', node.path) ? 'is-selected' : ''}`.trim()}
             style={{ paddingLeft: 8 + depth * 12 }}
             onClick={() => {
               if (node.kind === 'directory') toggleDir(node.path);
-              else void openFile(node.path);
+              else void openFile(node.path, 'local');
             }}
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
@@ -220,26 +368,43 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     });
   };
 
+  const renderLinuxNodes = (relDir: string, depth: number) => {
+    const nodes = linuxDirContents[relDir] || [];
+    return nodes.map((node) => {
+      const isExpanded = expandedLinuxDirs.has(node.path);
+      return (
+        <div key={node.path}>
+          <button
+            type="button"
+            className={`tb-app-list-item ${activeKey === tabKey('linux', node.path) ? 'is-selected' : ''}`.trim()}
+            style={{ paddingLeft: 8 + depth * 12 }}
+            onClick={() => {
+              if (node.kind === 'directory') toggleLinuxDir(node.path);
+              else void openFile(node.path, 'linux');
+            }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
+              <Icon name={iconForVfsNode(node.name, node.kind)} size={13} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {node.name}
+              </span>
+            </span>
+          </button>
+          {node.kind === 'directory' && isExpanded ? renderLinuxNodes(node.path, depth + 1) : null}
+        </div>
+      );
+    });
+  };
+
   const handleFindNext = () => {
-    if (!activeTab || !findText || !textareaRef.current) return;
-    const el = textareaRef.current;
-    const from = el.selectionEnd || 0;
-    let idx = activeTab.content.indexOf(findText, from);
-    if (idx < 0) idx = activeTab.content.indexOf(findText, 0);
-    if (idx >= 0) {
-      el.focus();
-      el.setSelectionRange(idx, idx + findText.length);
-      updateCursorFromTarget(el);
-    }
+    cmHandleRef.current?.findNext(findText);
   };
 
   const handleReplaceAll = () => {
-    if (!activeTab || !findText) return;
-    const nextContent = activeTab.content.split(findText).join(replaceText);
-    setTabs((prev) =>
-      prev.map((t) => (t.path === activeTab.path ? { ...t, content: nextContent } : t)),
-    );
+    cmHandleRef.current?.replaceAll(findText, replaceText);
   };
+
+  const linuxReady = Boolean(linuxCaps?.available && linuxCaps?.authorized);
 
   return (
     <div className="tb-app">
@@ -250,7 +415,7 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <Button
           size="sm"
           onClick={() => {
-            setNewFilePath('/home/Projects/untitled.ts');
+            setNewFilePath(source === 'linux' ? 'app.py' : '/home/Projects/untitled.ts');
             setNewFileOpen(true);
           }}
         >
@@ -259,10 +424,21 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <Button size="sm" variant="primary" disabled={!activeTab} onClick={() => void saveActive()}>
           Save
         </Button>
+        <Button size="sm" disabled={!activeTab || running} onClick={() => void handleRunFile()}>
+          {running ? 'Running...' : 'Run'}
+        </Button>
         <Button size="sm" onClick={() => setFindOpen((v) => !v)}>
           Find
         </Button>
-        <Button size="sm" onClick={() => void refreshTree(expandedDirs)}>
+        <Button size="sm" onClick={() => setConsoleOpen((v) => !v)}>
+          Output
+        </Button>
+        <Button
+          size="sm"
+          onClick={() =>
+            source === 'linux' ? void refreshLinuxTree(expandedLinuxDirs) : void refreshTree(expandedDirs)
+          }
+        >
           Refresh
         </Button>
         {statusMsg ? (
@@ -300,22 +476,55 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       <div className="tb-app-split">
         {sidebarOpen ? (
           <aside className="tb-app-sidebar" aria-label="Workspace file tree">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="tb-app-section-label">Explorer ({treeRoot})</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  const nextRoot = treeRoot === '/home' ? '/home/Projects' : '/home';
-                  setTreeRoot(nextRoot);
-                  setExpandedDirs((prev) => new Set([...prev, nextRoot]));
-                  void refreshTree([nextRoot]);
-                }}
-              >
-                Root
-              </Button>
-            </div>
-            <div className="tb-app-list">{renderDirNodes(treeRoot, 0)}</div>
+            {linuxReady ? (
+              <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+                <Button
+                  size="sm"
+                  variant={source === 'local' ? 'primary' : 'default'}
+                  onClick={() => setSource('local')}
+                  style={{ flex: 1 }}
+                >
+                  Local VFS
+                </Button>
+                <Button
+                  size="sm"
+                  variant={source === 'linux' ? 'primary' : 'default'}
+                  onClick={() => {
+                    setSource('linux');
+                    void refreshLinuxTree(['']);
+                  }}
+                  style={{ flex: 1 }}
+                >
+                  Linux
+                </Button>
+              </div>
+            ) : null}
+
+            {source === 'local' ? (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className="tb-app-section-label">Explorer ({treeRoot})</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      const nextRoot = treeRoot === '/home' ? '/home/Projects' : '/home';
+                      setTreeRoot(nextRoot);
+                      setExpandedDirs((prev) => new Set([...prev, nextRoot]));
+                      void refreshTree([nextRoot]);
+                    }}
+                  >
+                    Root
+                  </Button>
+                </div>
+                <div className="tb-app-list">{renderDirNodes(treeRoot, 0)}</div>
+              </>
+            ) : (
+              <>
+                <div className="tb-app-section-label">Linux Workspace</div>
+                <div className="tb-app-list">{renderLinuxNodes('', 0)}</div>
+              </>
+            )}
           </aside>
         ) : null}
 
@@ -323,18 +532,20 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           {tabs.length > 0 ? (
             <div className="tb-app-tabs" role="tablist" aria-label="Open files">
               {tabs.map((tab) => {
+                const key = tabKey(tab.source, tab.path);
                 const isDirty = tab.content !== tab.savedContent;
                 return (
                   <button
-                    key={tab.path}
+                    key={key}
                     type="button"
                     role="tab"
-                    aria-selected={tab.path === activePath}
-                    className={`tb-app-tab ${tab.path === activePath ? 'is-active' : ''}`.trim()}
-                    onClick={() => setActivePath(tab.path)}
+                    aria-selected={key === activeKey}
+                    className={`tb-app-tab ${key === activeKey ? 'is-active' : ''}`.trim()}
+                    onClick={() => setActiveKey(key)}
                   >
                     <span>
                       {tab.name}
+                      {tab.source === 'linux' ? ' [Linux]' : ''}
                       {isDirty ? ' *' : ''}
                     </span>
                     <span
@@ -343,9 +554,10 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                       onClick={(e) => {
                         e.stopPropagation();
                         setTabs((prev) => {
-                          const remaining = prev.filter((t) => t.path !== tab.path);
-                          if (activePath === tab.path) {
-                            setActivePath(remaining[remaining.length - 1]?.path || null);
+                          const remaining = prev.filter((t) => tabKey(t.source, t.path) !== key);
+                          if (activeKey === key) {
+                            const last = remaining[remaining.length - 1];
+                            setActiveKey(last ? tabKey(last.source, last.path) : null);
                           }
                           return remaining;
                         });
@@ -362,52 +574,21 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
 
           {activeTab ? (
             <div className="tb-code-editor-wrap">
-              <div ref={gutterRef} className="tb-code-gutter" aria-hidden="true">
-                {Array.from({ length: lineCount }, (_, i) => (
-                  <div key={i + 1}>{i + 1}</div>
-                ))}
-              </div>
-              <textarea
-                ref={textareaRef}
-                aria-label="Source code editor"
-                className="tb-code-textarea"
-                spellCheck={false}
+              <CodeMirrorPane
+                filePath={tabKey(activeTab.source, activeTab.path)}
                 value={activeTab.content}
-                onScroll={(e) => {
-                  if (gutterRef.current) {
-                    gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-                  }
-                }}
-                onClick={(e) => updateCursorFromTarget(e.currentTarget)}
-                onKeyUp={(e) => updateCursorFromTarget(e.currentTarget)}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  updateCursorFromTarget(e.currentTarget);
+                theme={theme}
+                onCursorChange={setCursor}
+                onSave={() => void saveActive()}
+                onOpenFind={() => setFindOpen(true)}
+                onChange={(val) => {
+                  const key = tabKey(activeTab.source, activeTab.path);
                   setTabs((prev) =>
-                    prev.map((t) => (t.path === activeTab.path ? { ...t, content: val } : t)),
+                    prev.map((t) => (tabKey(t.source, t.path) === key ? { ...t, content: val } : t)),
                   );
                 }}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                    e.preventDefault();
-                    void saveActive();
-                  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
-                    e.preventDefault();
-                    setFindOpen(true);
-                  } else if (e.key === 'Tab') {
-                    e.preventDefault();
-                    const el = e.currentTarget;
-                    const start = el.selectionStart || 0;
-                    const end = el.selectionEnd || 0;
-                    const updated =
-                      activeTab.content.slice(0, start) + '  ' + activeTab.content.slice(end);
-                    setTabs((prev) =>
-                      prev.map((t) => (t.path === activeTab.path ? { ...t, content: updated } : t)),
-                    );
-                    window.requestAnimationFrame(() => {
-                      el.setSelectionRange(start + 2, start + 2);
-                    });
-                  }
+                editorRef={(handle) => {
+                  cmHandleRef.current = handle;
                 }}
               />
             </div>
@@ -417,6 +598,47 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
               <div>Select a file from Explorer or create a new file to begin editing.</div>
             </div>
           )}
+
+          {consoleOpen ? (
+            <div className="tb-console" aria-label="Integrated execution output">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '4px 10px',
+                  borderBottom: '1px solid var(--tb-border)',
+                  fontSize: 11.5,
+                  fontWeight: 600,
+                }}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>Execution Output</span>
+                  {runExitCode !== null ? (
+                    <Badge tone={runExitCode === 0 ? 'ok' : 'danger'}>exit {runExitCode}</Badge>
+                  ) : null}
+                </span>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void sdk.system?.launchApp?.('com.toolbox.terminal')}
+                  >
+                    Open Terminal
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConsoleOpen(false)}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+              <pre
+                className="tb-console-body"
+                style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+              >
+                {runOutput || 'Run a script file to see output here.'}
+              </pre>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -424,28 +646,30 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <div>
           {activeTab ? (
             <>
-              <span>{activeTab.path}</span>
+              <span>
+                {activeTab.source === 'linux' ? `linux:${activeTab.path}` : activeTab.path}
+              </span>
               <span style={{ marginLeft: 10 }}>{detectLanguage(activeTab.path)}</span>
             </>
           ) : (
             <span>No file open</span>
           )}
         </div>
-        <div>
+        <div className="tb-num">
           {activeTab ? (
             <>
               Ln {cursor.line}, Col {cursor.col} · {activeTab.content.length} chars ·{' '}
               {activeTab.content === activeTab.savedContent ? 'Saved' : 'Modified'}
             </>
           ) : (
-            'UTF-8'
+            'UTF-8 · CodeMirror 6'
           )}
         </div>
       </div>
 
       <Dialog
         open={newFileOpen}
-        title="Create Source File"
+        title={source === 'linux' ? 'Create Remote Linux File' : 'Create Source File'}
         onClose={() => setNewFileOpen(false)}
         footer={
           <>
@@ -455,10 +679,17 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
               onClick={async () => {
                 const target = newFilePath.trim();
                 if (!target) return;
-                await sdk.fs.writeFile(target, '', 'text/plain; charset=utf-8');
-                setNewFileOpen(false);
-                await openFile(target);
-                await refreshTree(expandedDirs);
+                if (source === 'linux' && linux) {
+                  await linux.writeRemoteFile(target, '', 'file');
+                  setNewFileOpen(false);
+                  await openFile(target, 'linux');
+                  await refreshLinuxTree(expandedLinuxDirs);
+                } else {
+                  await sdk.fs.writeFile(target, '', 'text/plain; charset=utf-8');
+                  setNewFileOpen(false);
+                  await openFile(target, 'local');
+                  await refreshTree(expandedDirs);
+                }
               }}
             >
               Create

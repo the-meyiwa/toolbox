@@ -14,15 +14,27 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith('/api/')) {
-      const cacheKey = publicCacheKey(request);
-      const cache = cacheKey && globalThis.caches?.default;
-      if (cache) { const hit = await cache.match(cacheKey); if (hit) return hit; }
       const target = new URL(url.pathname + url.search, env.BACKEND_URL);
       const forwarded = new Request(target, request);
       // Tell the API which public host the visitor used, so OAuth callbacks
       // (e.g. /api/mail/oauth/callback) point back at this domain, not Render.
       forwarded.headers.set('X-Forwarded-Host', url.host);
       forwarded.headers.set('X-Forwarded-Proto', url.protocol.replace(':', ''));
+
+      if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+        try {
+          return await fetch(forwarded);
+        } catch {
+          return Response.json(
+            { success: false, error: 'The WebSocket gateway could not be reached.' },
+            { status: 502 },
+          );
+        }
+      }
+
+      const cacheKey = publicCacheKey(request);
+      const cache = cacheKey && globalThis.caches?.default;
+      if (cache) { const hit = await cache.match(cacheKey); if (hit) return hit; }
       try {
         // "manual" passes OAuth redirects through to the browser untouched.
         const response = await fetch(forwarded, { redirect: 'manual' });

@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon } from '@design/index';
-import { createSampleWasmAddModule } from '@kernel/execution/execution-service';
+import {
+  createSampleWasmAddModule,
+  type LinuxCapabilities,
+  type LinuxSessionInfo,
+} from '@kernel/execution/execution-service';
 import { joinPath, normalizePath } from '@kernel/vfs/path';
 import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
 import type { ToolboxSDK } from '@sdk/types';
 import { evaluateExpression } from '../calculator/evaluator';
 import { formatBytes } from '../shared/format';
+import { LinuxTerminalPane } from './LinuxTerminalPane';
 
 interface TerminalLine {
   id: number;
@@ -94,6 +99,7 @@ function resolveVfsPath(cwd: string, raw: string): string {
 export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
   const vfs = sdk.system?.vfsRoot;
   const execution = sdk.system?.execution;
+  const linux = execution?.linux;
   const initialCwd =
     typeof sdk.app.launchArgs?.cwd === 'string' && sdk.app.launchArgs.cwd
       ? sdk.app.launchArgs.cwd
@@ -115,7 +121,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     lines: [
       {
         id: nextLineId.current++,
-        text: 'Toolbox Terminal v2.0 — Type "help" for shell, JS Worker, and Wasm commands.',
+        text: 'Local Sandbox Shell (VFS · JS Worker · Wasm) — Type "help" for built-in commands.',
         tone: 'muted',
       },
     ],
@@ -123,6 +129,13 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const [sessions, setSessions] = useState<TerminalSession[]>(() => [createSession(1, initialCwd)]);
   const [activeSessionId, setActiveSessionId] = useState<string>('term-1');
+
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
+  const [linuxSessions, setLinuxSessions] = useState<LinuxSessionInfo[]>([]);
+  const [activeKind, setActiveKind] = useState<'linux' | 'local'>('local');
+  const [activeLinuxId, setActiveLinuxId] = useState<string | null>(null);
+  const [linuxNotice, setLinuxNotice] = useState<string | null>(null);
+  const [spawningLinux, setSpawningLinux] = useState(false);
 
   const activeSession = sessions.find((s) => s.id === activeSessionId) || sessions[0]!;
 
@@ -143,16 +156,61 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     }));
   };
 
+  const openNewLinuxSession = useCallback(async () => {
+    if (!linux || spawningLinux) return;
+    setSpawningLinux(true);
+    setLinuxNotice(null);
+    try {
+      const created = await linux.createSession({ name: `Linux ${linuxSessions.length + 1}` });
+      setLinuxSessions((prev) => [...prev, created]);
+      setActiveLinuxId(created.id);
+      setActiveKind('linux');
+    } catch (err) {
+      setLinuxNotice(err instanceof Error ? err.message : 'Unable to create remote Linux session.');
+    } finally {
+      setSpawningLinux(false);
+    }
+  }, [linux, linuxSessions.length, spawningLinux]);
+
+  const terminateLinuxSession = useCallback(
+    async (sessionId: string) => {
+      if (!linux) return;
+      try {
+        await linux.terminateSession(sessionId);
+      } catch {
+        /* ignore if already closed */
+      }
+      setLinuxSessions((prev) => {
+        const remaining = prev.filter((s) => s.id !== sessionId);
+        if (activeLinuxId === sessionId) {
+          if (remaining[0]) {
+            setActiveLinuxId(remaining[0].id);
+          } else {
+            setActiveLinuxId(null);
+            setActiveKind('local');
+          }
+        }
+        return remaining;
+      });
+    },
+    [activeLinuxId, linux],
+  );
+
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
   menuActionRef.current = (actionId: string) => {
-    if (actionId === 'term:new-tab') {
+    if (actionId === 'term:new-linux') {
+      void openNewLinuxSession();
+    } else if (actionId === 'term:new-tab') {
       const num = nextTabNum.current++;
       const next = createSession(num, activeSession.cwd);
       setSessions((prev) => [...prev, next]);
       setActiveSessionId(next.id);
+      setActiveKind('local');
       window.setTimeout(() => inputRef.current?.focus(), 0);
     } else if (actionId === 'term:clear') {
-      updateSession(activeSession.id, (s) => ({ ...s, lines: [] }));
+      if (activeKind === 'local') {
+        updateSession(activeSession.id, (s) => ({ ...s, lines: [] }));
+      }
     }
   };
 
@@ -163,8 +221,9 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           id: 'session',
           label: 'Session',
           items: [
-            { id: 'term:new-tab', label: 'New Tab' },
-            { id: 'term:clear', label: 'Clear Output', shortcut: 'Ctrl+L' },
+            { id: 'term:new-linux', label: 'New Remote Linux Shell' },
+            { id: 'term:new-tab', label: 'New Local Sandbox Tab' },
+            { id: 'term:clear', label: 'Clear Local Output', shortcut: 'Ctrl+L', separator: true },
           ],
         },
       ])
@@ -173,6 +232,39 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     sdk.lifecycle.ready();
     return () => offMenu();
   }, [sdk]);
+
+  useEffect(() => {
+    if (!linux) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const caps = await linux.getCapabilities();
+        if (!alive) return;
+        setLinuxCaps(caps);
+        if (caps.available && caps.authorized) {
+          const existing = await linux.listSessions();
+          if (!alive) return;
+          const running = existing.filter((s) => s.status === 'running');
+          if (running.length > 0) {
+            setLinuxSessions(running);
+            setActiveLinuxId(running[0]!.id);
+            setActiveKind('linux');
+          } else {
+            const first = await linux.createSession({ name: 'Linux 1' });
+            if (!alive) return;
+            setLinuxSessions([first]);
+            setActiveLinuxId(first.id);
+            setActiveKind('linux');
+          }
+        }
+      } catch {
+        /* stay in local sandbox shell if remote Linux backend is unreachable */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [linux]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' });
@@ -624,26 +716,66 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     const next = createSession(num, activeSession.cwd);
     setSessions((prev) => [...prev, next]);
     setActiveSessionId(next.id);
+    setActiveKind('local');
     window.setTimeout(() => inputRef.current?.focus(), 0);
   };
 
   const closeTab = (id: string) => {
-    if (sessions.length <= 1) return;
+    if (sessions.length <= 1 && linuxSessions.length === 0) return;
     setSessions((prev) => {
       const filtered = prev.filter((s) => s.id !== id);
-      if (activeSessionId === id && filtered[0]) {
+      if (activeKind === 'local' && activeSessionId === id && filtered[0]) {
         setActiveSessionId(filtered[0].id);
       }
       return filtered;
     });
   };
 
+  const linuxReady = Boolean(linuxCaps?.available && linuxCaps?.authorized);
+
   return (
     <div className="tb-term-root">
       <div className="tb-term-tabs" role="tablist" aria-label="Terminal sessions">
         <div className="tb-term-tab-list">
+          {linuxSessions.map((ls) => {
+            const isActive = activeKind === 'linux' && activeLinuxId === ls.id;
+            return (
+              <div
+                key={ls.id}
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={0}
+                className={`tb-term-tab ${isActive ? 'is-active' : ''}`.trim()}
+                onClick={() => {
+                  setActiveLinuxId(ls.id);
+                  setActiveKind('linux');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveLinuxId(ls.id);
+                    setActiveKind('linux');
+                  }
+                }}
+              >
+                <span>{ls.name}</span>
+                <button
+                  type="button"
+                  className="tb-term-tab-close"
+                  aria-label={`Terminate ${ls.name}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void terminateLinuxSession(ls.id);
+                  }}
+                >
+                  <Icon name="close" size={10} />
+                </button>
+              </div>
+            );
+          })}
+
           {sessions.map((sess) => {
-            const isActive = sess.id === activeSession.id;
+            const isActive = activeKind === 'local' && sess.id === activeSession.id;
             return (
               <div
                 key={sess.id}
@@ -653,12 +785,14 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
                 className={`tb-term-tab ${isActive ? 'is-active' : ''}`.trim()}
                 onClick={() => {
                   setActiveSessionId(sess.id);
+                  setActiveKind('local');
                   window.setTimeout(() => inputRef.current?.focus(), 0);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     setActiveSessionId(sess.id);
+                    setActiveKind('local');
                   }
                 }}
               >
@@ -679,22 +813,77 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
             );
           })}
+
+          {linuxReady ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label="New remote Linux tab"
+              title="New Remote Linux Shell"
+              disabled={spawningLinux}
+              onClick={() => void openNewLinuxSession()}
+            >
+              <Icon name="plus" size={12} />
+              <span>Linux</span>
+            </Button>
+          ) : null}
+
           <Button
             size="sm"
             variant="ghost"
             aria-label="New terminal tab"
-            title="New Terminal Tab"
+            title="New Local Sandbox Tab"
             onClick={addTab}
           >
             <Icon name="plus" size={12} />
+            {linuxReady ? <span>Local</span> : null}
           </Button>
         </div>
 
-        <Badge>{execution ? 'JS · Wasm' : 'Shell'}</Badge>
+        <Badge tone={activeKind === 'linux' ? 'ok' : 'neutral'}>
+          {activeKind === 'linux'
+            ? 'Linux PTY · Remote'
+            : execution
+              ? 'Local · JS · Wasm'
+              : 'Local Shell'}
+        </Badge>
       </div>
+
+      {linuxNotice ? (
+        <div
+          style={{
+            padding: '4px 10px',
+            fontSize: 11.5,
+            color: 'var(--tb-danger)',
+            borderBottom: '1px solid var(--tb-border)',
+            background: 'var(--tb-surface-alt)',
+          }}
+        >
+          {linuxNotice}
+        </div>
+      ) : null}
+
+      {linux
+        ? linuxSessions.map((ls) => (
+            <LinuxTerminalPane
+              key={ls.id}
+              sdk={sdk}
+              linux={linux}
+              sessionId={ls.id}
+              active={activeKind === 'linux' && activeLinuxId === ls.id}
+              onTerminate={(id) => void terminateLinuxSession(id)}
+              onSessionUpdate={(patch) =>
+                setLinuxSessions((prev) =>
+                  prev.map((item) => (item.id === ls.id ? { ...item, ...patch } : item)),
+                )
+              }
+            />
+          ))
+        : null}
 
       <div
         className="tb-terminal"
+        style={{ display: activeKind === 'local' ? 'flex' : 'none' }}
         onClick={() => inputRef.current?.focus()}
         aria-label="Terminal Console"
       >

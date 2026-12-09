@@ -292,6 +292,8 @@ export class AppRuntime {
       access.importWorkspaceSnapshot = (raw) => importWorkspaceSnapshot(raw, this.kernel, this);
       access.resetWindowSession = () => this.resetWindowSession();
       access.closeAllWindows = () => this.closeAllWindows();
+      access.launchApp = (id, args) =>
+        this.launchApp(id, args).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId }));
     }
 
     if (perms.has('system:apps') || perms.has('system:processes') || perms.has('system:settings')) {
@@ -321,7 +323,11 @@ export class AppRuntime {
     if (
       manifest.id === 'com.toolbox.terminal' ||
       manifest.id === 'com.toolbox.code' ||
-      manifest.id === 'com.toolbox.studio'
+      manifest.id === 'com.toolbox.studio' ||
+      manifest.id === 'com.toolbox.files' ||
+      manifest.id === 'com.toolbox.monitor' ||
+      manifest.id === 'com.toolbox.settings' ||
+      manifest.id === 'com.toolbox.assistant'
     ) {
       access.execution = this.kernel.execution;
     }

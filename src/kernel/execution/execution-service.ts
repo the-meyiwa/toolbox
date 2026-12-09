@@ -312,12 +312,282 @@ export class WasmExecutionProvider implements ExecutionProvider {
   }
 }
 
+export interface LinuxToolInfo {
+  installed: boolean;
+  version: string | null;
+}
+
+export interface LinuxCapabilities {
+  available: boolean;
+  platform: string;
+  arch: string;
+  osType: string;
+  release: string;
+  isolation: string;
+  workerMode: string;
+  tools: Record<string, LinuxToolInfo>;
+  authorized: boolean;
+  authRequired: boolean;
+  authMode: string;
+  activeSessions: number;
+  maxSessions: number;
+  workspaceBytes: number;
+}
+
+export interface LinuxSessionInfo {
+  id: string;
+  name: string;
+  status: 'running' | 'exited';
+  pid: number;
+  tty: string;
+  isolation: string;
+  cols: number;
+  rows: number;
+  exitCode: number | null;
+  createdAt: number;
+  lastActiveAt: number;
+  attachedClients: number;
+  cwd: string;
+}
+
+export interface LinuxSessionDetail extends LinuxSessionInfo {
+  scrollbackBase64: string;
+}
+
+export interface LinuxExecResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+  cwd: string;
+}
+
+export interface RemoteLinuxEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'directory';
+  size: number;
+  updatedAt: number;
+}
+
+export interface RemoteLinuxProviderOptions {
+  getAccessToken?: () => string | null;
+  apiBase?: string;
+}
+
+export class RemoteLinuxExecutionProvider implements ExecutionProvider {
+  readonly id: ExecutionRuntimeId = 'remote';
+  readonly label = 'Remote Linux (PTY)';
+  available = true;
+  readonly description =
+    'Genuine persistent Linux userspace sessions (/bin/bash PTY, Python, Node.js, Git) hosted on Toolbox Render backend.';
+  readonly capabilities = ['bash', 'pty', 'python', 'node', 'git', 'filesystem'];
+
+  private readonly getAccessToken: () => string | null;
+  private readonly apiBase: string;
+
+  constructor(options: RemoteLinuxProviderOptions = {}) {
+    this.getAccessToken = options.getAccessToken || (() => null);
+    this.apiBase = (options.apiBase || '').replace(/\/$/, '');
+  }
+
+  private async requestJson<T>(route: string, init: RequestInit = {}): Promise<T> {
+    const token = this.getAccessToken();
+    const headers: Record<string, string> = {
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+    if (init.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(`${this.apiBase}${route}`, {
+      ...init,
+      headers,
+    });
+    const text = await res.text();
+    let parsed: Record<string, unknown> = {};
+    if (text) {
+      try {
+        parsed = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        throw new Error(`Unexpected response from Linux backend (${res.status}).`);
+      }
+    }
+    if (!res.ok) {
+      throw new Error(
+        typeof parsed.error === 'string'
+          ? parsed.error
+          : `Linux backend request failed (${res.status}).`,
+      );
+    }
+    return parsed as unknown as T;
+  }
+
+  async initialize(): Promise<void> {
+    await this.getCapabilities();
+  }
+
+  async getCapabilities(): Promise<LinuxCapabilities> {
+    try {
+      const caps = await this.requestJson<LinuxCapabilities>('/api/linux/capabilities');
+      this.available = Boolean(caps.available);
+      return caps;
+    } catch {
+      this.available = false;
+      throw new Error('Remote Linux backend is currently unreachable.');
+    }
+  }
+
+  async listSessions(): Promise<LinuxSessionInfo[]> {
+    const res = await this.requestJson<{ sessions: LinuxSessionInfo[] }>('/api/linux/sessions');
+    return res.sessions || [];
+  }
+
+  async createSession(opts: { name?: string; cols?: number; rows?: number } = {}): Promise<LinuxSessionInfo> {
+    const res = await this.requestJson<{ session: LinuxSessionInfo }>('/api/linux/sessions', {
+      method: 'POST',
+      body: JSON.stringify(opts),
+    });
+    return res.session;
+  }
+
+  async getSession(sessionId: string): Promise<LinuxSessionDetail> {
+    const res = await this.requestJson<{
+      session: LinuxSessionInfo;
+      scrollbackBase64: string;
+    }>(`/api/linux/sessions/${encodeURIComponent(sessionId)}`);
+    return { ...res.session, scrollbackBase64: res.scrollbackBase64 || '' };
+  }
+
+  async terminateSession(sessionId: string): Promise<void> {
+    await this.requestJson(`/api/linux/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async createWsTicket(sessionId: string): Promise<string> {
+    const res = await this.requestJson<{ ticket: string }>(
+      `/api/linux/sessions/${encodeURIComponent(sessionId)}/ws-ticket`,
+      { method: 'POST', body: '{}' },
+    );
+    return res.ticket;
+  }
+
+  buildWsUrl(ticket: string): string {
+    if (this.apiBase && /^https?:\/\//i.test(this.apiBase)) {
+      const url = new URL(`${this.apiBase}/api/linux/ws`);
+      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+      url.searchParams.set('ticket', ticket);
+      return url.href;
+    }
+    const proto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = typeof window !== 'undefined' ? window.location.host : 'localhost:3000';
+    return `${proto}//${host}/api/linux/ws?ticket=${encodeURIComponent(ticket)}`;
+  }
+
+  async execInSession(
+    sessionId: string,
+    command: string,
+    opts: { cwd?: string; timeoutMs?: number } = {},
+  ): Promise<LinuxExecResult> {
+    return this.requestJson<LinuxExecResult>(
+      `/api/linux/sessions/${encodeURIComponent(sessionId)}/exec`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ command, cwd: opts.cwd, timeoutMs: opts.timeoutMs }),
+      },
+    );
+  }
+
+  async execWorkspace(
+    command: string,
+    opts: { cwd?: string; timeoutMs?: number } = {},
+  ): Promise<LinuxExecResult> {
+    return this.execInSession('default', command, opts);
+  }
+
+  async listRemoteFiles(relPath = ''): Promise<RemoteLinuxEntry[]> {
+    const q = relPath ? `?path=${encodeURIComponent(relPath)}` : '';
+    const res = await this.requestJson<{ files: RemoteLinuxEntry[] }>(
+      `/api/linux/workspace/files${q}`,
+    );
+    return res.files || [];
+  }
+
+  async readRemoteFile(relPath: string): Promise<string> {
+    const res = await this.requestJson<{ content: string }>(
+      `/api/linux/workspace/file?path=${encodeURIComponent(relPath)}`,
+    );
+    return res.content ?? '';
+  }
+
+  async writeRemoteFile(
+    relPath: string,
+    content = '',
+    kind: 'file' | 'directory' = 'file',
+  ): Promise<void> {
+    await this.requestJson('/api/linux/workspace/file', {
+      method: 'POST',
+      body: JSON.stringify({ path: relPath, content, kind }),
+    });
+  }
+
+  async deleteRemoteFile(relPath: string): Promise<void> {
+    await this.requestJson(
+      `/api/linux/workspace/file?path=${encodeURIComponent(relPath)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  async execute(
+    req: ExecutionRequest,
+    onOutput?: (chunk: ExecutionOutputChunk) => void,
+  ): Promise<ExecutionResult> {
+    const start = Date.now();
+    const outputs: ExecutionOutputChunk[] = [];
+    const emit = (stream: ExecutionOutputChunk['stream'], text: string) => {
+      const chunk: ExecutionOutputChunk = { stream, text, at: Date.now() };
+      outputs.push(chunk);
+      onOutput?.(chunk);
+    };
+
+    try {
+      const res = await this.execWorkspace(req.code, {
+        cwd: req.cwd === '/home' || req.cwd === '/workspace' ? '' : req.cwd,
+        timeoutMs: req.timeoutMs,
+      });
+      if (res.stdout) emit('stdout', res.stdout.replace(/\n$/, ''));
+      if (res.stderr) emit('stderr', res.stderr.replace(/\n$/, ''));
+      return {
+        exitCode: res.exitCode,
+        durationMs: res.durationMs || Date.now() - start,
+        outputs,
+        providerId: this.id,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Remote Linux execution failed.';
+      emit('stderr', msg);
+      return {
+        exitCode: 1,
+        durationMs: Date.now() - start,
+        outputs,
+        providerId: this.id,
+      };
+    }
+  }
+}
+
 export class ExecutionService {
   private readonly providers = new Map<ExecutionRuntimeId, ExecutionProvider>();
+  readonly linux: RemoteLinuxExecutionProvider;
 
-  constructor() {
+  constructor(options: RemoteLinuxProviderOptions = {}) {
+    this.linux = new RemoteLinuxExecutionProvider(options);
     this.registerProvider(new JsWorkerExecutionProvider());
     this.registerProvider(new WasmExecutionProvider());
+    this.registerProvider(this.linux);
   }
 
   registerProvider(provider: ExecutionProvider): void {

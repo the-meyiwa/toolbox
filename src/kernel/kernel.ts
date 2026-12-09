@@ -52,7 +52,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const auth = new AuthService();
   const entitlements = new EntitlementService();
   const processes = new ProcessMonitor(bus);
-  const execution = new ExecutionService();
+  const execution = new ExecutionService({ getAccessToken: () => auth.getAccessToken() });
   const menus = new MenuRegistry();
 
   const authUser = auth.store.getState().user;

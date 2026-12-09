@@ -1,10 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EditorView } from '@codemirror/view';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerSystemApps } from '@apps/register-system-apps';
 import { createKernel, type ToolboxKernel } from '@kernel/kernel';
 import { createRuntime, type AppRuntime } from '@runtime/index';
 import { parseAppPackage } from '@runtime/packaging';
 import { DesktopShell } from '@shell/DesktopShell';
+
+beforeAll(() => {
+  if (typeof Range !== 'undefined' && !Range.prototype.getClientRects) {
+    Range.prototype.getClientRects = () =>
+      ({
+        length: 0,
+        item: () => null,
+        [Symbol.iterator]: function* () {},
+      }) as unknown as DOMRectList;
+  }
+  if (typeof Range !== 'undefined' && !Range.prototype.getBoundingClientRect) {
+    Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 0, 0);
+  }
+});
 
 describe('Built-in System Applications Integration', () => {
   let kernel: ToolboxKernel;
@@ -142,9 +157,17 @@ describe('Built-in System Applications Integration', () => {
     await runtime.openFile('/home/Projects/demo.ts');
 
     const editor = await screen.findByLabelText('Source code editor');
-    expect((editor as HTMLTextAreaElement).value).toBe('export const x = 1;');
+    await waitFor(() => {
+      expect(editor.textContent).toContain('export const x = 1;');
+    });
 
-    fireEvent.change(editor, { target: { value: 'export const x = 42;' } });
+    const cmView = EditorView.findFromDOM(editor);
+    expect(cmView).toBeTruthy();
+    act(() => {
+      cmView!.dispatch({
+        changes: { from: 0, to: cmView!.state.doc.length, insert: 'export const x = 42;' },
+      });
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => {

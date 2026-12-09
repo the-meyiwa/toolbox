@@ -8,6 +8,7 @@ import {
   Input,
   type ContextMenuItem,
 } from '@design/index';
+import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import { basename, dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
@@ -21,6 +22,32 @@ interface QuickLookContent {
   text?: string;
   imageUrl?: string;
   loading?: boolean;
+}
+
+const isLinuxPath = (p: string): boolean => p.startsWith('linux:/');
+const toLinuxRel = (p: string): string => p.replace(/^linux:\/?/, '');
+const joinTargetPath = (dir: string, name: string): string =>
+  isLinuxPath(dir) ? (toLinuxRel(dir) ? `${dir}/${name}` : `linux:/${name}`) : joinPath(dir, name);
+const parentDirFor = (p: string): string => {
+  if (!isLinuxPath(p)) return dirname(p);
+  const rel = toLinuxRel(p);
+  if (!rel) return 'linux:/';
+  const idx = rel.lastIndexOf('/');
+  return idx > 0 ? `linux:/${rel.slice(0, idx)}` : 'linux:/';
+};
+
+function mapRemoteEntryToStat(item: RemoteLinuxEntry): VfsStat {
+  return {
+    path: `linux:/${item.path}`,
+    name: item.name,
+    parent: parentDirFor(`linux:/${item.path}`),
+    kind: item.kind,
+    mimeType: item.kind === 'directory' ? 'inode/directory' : 'text/plain',
+    size: item.size,
+    createdAt: item.updatedAt,
+    updatedAt: item.updatedAt,
+    revision: 1,
+  };
 }
 
 const QUICK_LOCATIONS = [
@@ -39,6 +66,8 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       : '/home';
 
   const vfs = sdk.system?.vfsRoot || sdk.fs;
+  const linux = sdk.system?.execution?.linux;
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
   const [cwd, setCwd] = useState(initialDir);
   const [history, setHistory] = useState<string[]>([initialDir]);
   const [historyIdx, setHistoryIdx] = useState(0);
@@ -138,6 +167,20 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     return sdk.menus.onAction((id) => menuActionRef.current(id));
   }, [sdk]);
 
+  useEffect(() => {
+    if (!linux) return;
+    let alive = true;
+    void linux
+      .getCapabilities()
+      .then((caps) => {
+        if (alive) setLinuxCaps(caps);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [linux]);
+
   const sortList = useCallback(
     (list: VfsStat[]) =>
       [...list].sort((a, b) => {
@@ -150,6 +193,15 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   );
 
   const columnPaths = useMemo(() => {
+    if (isLinuxPath(cwd)) {
+      const rel = toLinuxRel(cwd);
+      const parts = rel.split('/').filter(Boolean);
+      const chain = ['linux:/'];
+      for (let i = 0; i < parts.length; i++) {
+        chain.push(`linux:/${parts.slice(0, i + 1).join('/')}`);
+      }
+      return chain;
+    }
     if (cwd === '/') return ['/'];
     const parts = cwd.split('/').filter(Boolean);
     const chain: string[] = [];
@@ -167,10 +219,22 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     return chain;
   }, [cwd]);
 
+  const readAnyDir = useCallback(
+    async (targetPath: string): Promise<VfsStat[]> => {
+      if (isLinuxPath(targetPath)) {
+        if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+        const remote = await linux.listRemoteFiles(toLinuxRel(targetPath));
+        return remote.map(mapRemoteEntryToStat);
+      }
+      return vfs.readdir(targetPath);
+    },
+    [linux, vfs],
+  );
+
   const loadDir = useCallback(
     async (targetPath: string) => {
       try {
-        const list = await vfs.readdir(targetPath);
+        const list = await readAnyDir(targetPath);
         setEntries(list);
         setErrorMsg(null);
         setSelected((prev) => (prev ? list.find((e) => e.path === prev.path) || null : null));
@@ -187,7 +251,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         const nextCols: Record<string, VfsStat[]> = {};
         for (const colPath of columnPaths) {
           try {
-            nextCols[colPath] = await vfs.readdir(colPath);
+            nextCols[colPath] = await readAnyDir(colPath);
           } catch {
             nextCols[colPath] = [];
           }
@@ -202,7 +266,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         }
       }
     },
-    [sdk.system, vfs, viewMode, columnPaths],
+    [columnPaths, readAnyDir, sdk.system, viewMode],
   );
 
   const navigate = useCallback(
@@ -224,7 +288,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     const offChange = sdk.system?.onVfsChange?.(() => {
-      void loadDir(cwd);
+      if (!isLinuxPath(cwd)) void loadDir(cwd);
     });
     const offIntent = sdk.intents.onHandle('open-directory', (payload) => {
       const target =
@@ -258,6 +322,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
     const loadPreview = async () => {
       try {
+        if (isLinuxPath(quickLookTarget.path)) {
+          if (!linux) {
+            if (active) setQuickLookContent({ kind: 'binary' });
+            return;
+          }
+          const raw = await linux.readRemoteFile(toLinuxRel(quickLookTarget.path));
+          if (!active) return;
+          setQuickLookContent({ kind: 'text', text: raw.slice(0, 32768) });
+          return;
+        }
         if (quickLookTarget.mimeType.startsWith('image/') && typeof URL.createObjectURL === 'function') {
           const bytes = await vfs.readFile(quickLookTarget.path);
           if (!active) return;
@@ -301,7 +375,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [quickLookTarget, vfs]);
+  }, [linux, quickLookTarget, vfs]);
 
   const filteredEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -310,6 +384,17 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [entries, query, sortList]);
 
   const breadcrumbs = useMemo(() => {
+    if (isLinuxPath(cwd)) {
+      const rel = toLinuxRel(cwd);
+      const parts = rel.split('/').filter(Boolean);
+      return [
+        { label: 'Linux', path: 'linux:/' },
+        ...parts.map((part, i) => ({
+          label: part,
+          path: `linux:/${parts.slice(0, i + 1).join('/')}`,
+        })),
+      ];
+    }
     if (cwd === '/') return [{ label: '/', path: '/' }];
     const parts = cwd.split('/').filter(Boolean);
     return [
@@ -360,6 +445,15 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       navigate(item.path);
       return;
     }
+    if (isLinuxPath(item.path)) {
+      if (sdk.system?.launchApp) {
+        await sdk.system.launchApp('com.toolbox.code', {
+          filePath: toLinuxRel(item.path),
+          source: 'linux',
+        });
+      }
+      return;
+    }
     if (item.name.endsWith('.tbapp') && sdk.system?.launchApp) {
       await sdk.system.launchApp('com.toolbox.apps', { packagePath: item.path });
       return;
@@ -372,6 +466,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleDuplicate = async (items: VfsStat[]) => {
     try {
       for (const item of items) {
+        if (isLinuxPath(item.path)) continue;
         const parentDir = dirname(item.path);
         const dot = item.name.lastIndexOf('.');
         const base = item.kind === 'file' && dot > 0 ? item.name.slice(0, dot) : item.name;
@@ -400,9 +495,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleCreate = async () => {
     const clean = newName.trim();
     if (!clean || !createDialog) return;
-    const targetPath = joinPath(cwd, clean);
+    const targetPath = joinTargetPath(cwd, clean);
     try {
-      if (createDialog === 'folder') {
+      if (isLinuxPath(targetPath)) {
+        if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+        await linux.writeRemoteFile(
+          toLinuxRel(targetPath),
+          '',
+          createDialog === 'folder' ? 'directory' : 'file',
+        );
+      } else if (createDialog === 'folder') {
         await vfs.mkdir(targetPath, { recursive: true });
       } else {
         await vfs.writeFile(targetPath, '', 'text/plain; charset=utf-8');
@@ -418,7 +520,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleRename = async () => {
     if (!renameTarget) return;
     const clean = renameValue.trim();
-    if (!clean || clean === renameTarget.name) {
+    if (!clean || clean === renameTarget.name || isLinuxPath(renameTarget.path)) {
       setRenameTarget(null);
       return;
     }
@@ -436,7 +538,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     if (deleteTargets.length === 0) return;
     try {
       for (const target of deleteTargets) {
-        await vfs.delete(target.path, { recursive: true });
+        if (isLinuxPath(target.path)) {
+          await linux?.deleteRemoteFile(toLinuxRel(target.path));
+        } else {
+          await vfs.delete(target.path, { recursive: true });
+        }
       }
       setDeleteTargets([]);
       setSelected(null);
@@ -700,7 +806,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const canGoBack = historyIdx > 0;
   const canGoForward = historyIdx < history.length - 1;
-  const canGoUp = cwd !== '/';
+  const canGoUp = cwd !== '/' && cwd !== 'linux:/';
 
   return (
     <div
@@ -786,7 +892,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           disabled={!canGoUp}
           aria-label="Up directory"
           title="Up directory"
-          onClick={() => navigate(dirname(cwd))}
+          onClick={() => navigate(parentDirFor(cwd))}
         >
           Up
         </Button>
@@ -868,6 +974,26 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               </button>
             ))}
           </div>
+
+          {linuxCaps?.available && linuxCaps?.authorized ? (
+            <>
+              <div className="tb-app-section-label" style={{ marginTop: 8 }}>
+                Remote Linux
+              </div>
+              <div className="tb-app-list">
+                <button
+                  type="button"
+                  className={`tb-app-list-item ${isLinuxPath(cwd) ? 'is-selected' : ''}`.trim()}
+                  onClick={() => navigate('linux:/')}
+                >
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                    <Icon name="terminal" size={14} />
+                    <span>Linux Workspace</span>
+                  </span>
+                </button>
+              </div>
+            </>
+          ) : null}
 
           {usage ? (
             <div style={{ marginTop: 'auto', padding: '8px 6px', display: 'flex', flexDirection: 'column', gap: 5 }}>

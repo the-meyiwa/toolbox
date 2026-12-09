@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: toolbox-signaling
+    env: docker
+    dockerfilePath: ./Dockerfile.linux
+    branch: rebirth
+    healthCheckPath: /health
+    disk:
+      name: toolbox-linux-workspaces
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TOOLBOX_LINUX_WORKSPACES_ROOT
+        value: /var/data/toolbox-workspaces
+      - key: TOOLBOX_LINUX_ISOLATION
+        value: pty
+      - key: TOOLBOX_LINUX_MAX_SESSIONS
+        value: "4"
+      - key: TOOLBOX_LINUX_LOCAL_DEV
+        value: "0"
+      # Optional: delegate Linux execution from Render control plane to isolated per-user worker containers
+      - key: TOOLBOX_LINUX_WORKER_URL
+        sync: false
+      - key: TOOLBOX_LINUX_WORKER_SECRET
+        sync: false

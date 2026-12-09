@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Icon } from '@design/index';
+import type { LinuxCapabilities, LinuxSessionInfo } from '@kernel/execution/execution-service';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { VfsUsage } from '@kernel/vfs/types';
 import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { formatBytes, formatDurationMs } from '../shared/format';
 
-type TabId = 'processes' | 'storage';
+type TabId = 'processes' | 'storage' | 'linux';
 
 export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [tab, setTab] = useState<TabId>('processes');
@@ -17,7 +18,12 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [logs, setLogs] = useState<RuntimeLogRecord[]>([]);
   const [vfsUsage, setVfsUsage] = useState<VfsUsage | null>(null);
   const [appUsages, setAppUsages] = useState<AppStorageUsage[]>([]);
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
+  const [linuxSessions, setLinuxSessions] = useState<LinuxSessionInfo[]>([]);
+  const [linuxError, setLinuxError] = useState<string | null>(null);
   const [tickNow, setTickNow] = useState(() => Date.now());
+
+  const linux = sdk.system?.execution?.linux;
 
   const refreshStorage = useCallback(async () => {
     if (sdk.system?.vfsRoot) {
@@ -36,6 +42,22 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
     }
   }, [sdk.system]);
 
+  const refreshLinux = useCallback(async () => {
+    if (!linux) return;
+    try {
+      const caps = await linux.getCapabilities();
+      setLinuxCaps(caps);
+      if (caps.authorized) {
+        setLinuxSessions(await linux.listSessions());
+      } else {
+        setLinuxSessions([]);
+      }
+      setLinuxError(null);
+    } catch (err) {
+      setLinuxError(err instanceof Error ? err.message : 'Linux backend unreachable.');
+    }
+  }, [linux]);
+
   useEffect(() => {
     setProcesses(sdk.system?.processes?.list() || []);
     const unsubProc = sdk.system?.processes?.subscribe(() => {
@@ -45,6 +67,7 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
       void refreshStorage();
     });
     void refreshStorage();
+    void refreshLinux();
 
     const timer = window.setInterval(() => {
       setTickNow(Date.now());
@@ -59,7 +82,7 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
       unsubVfs?.();
       window.clearInterval(timer);
     };
-  }, [refreshStorage, sdk, selectedInstanceId]);
+  }, [refreshLinux, refreshStorage, sdk, selectedInstanceId]);
 
   useEffect(() => {
     if (!selectedInstanceId || !sdk.system?.processes) {
@@ -99,6 +122,18 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
           }}
         >
           Storage
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'linux'}
+          className={`tb-app-tab ${tab === 'linux' ? 'is-active' : ''}`.trim()}
+          onClick={() => {
+            setTab('linux');
+            void refreshLinux();
+          }}
+        >
+          Linux Sessions ({linuxSessions.filter((s) => s.status === 'running').length})
         </button>
       </div>
 
@@ -142,8 +177,8 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
                       <td>
                         <Badge tone={statusTone(proc.status)}>{proc.status}</Badge>
                       </td>
-                      <td>{formatDurationMs(tickNow - proc.startedAt)}</td>
-                      <td>{proc.rpcCount}</td>
+                      <td className="tb-num">{formatDurationMs(tickNow - proc.startedAt)}</td>
+                      <td className="tb-num">{proc.rpcCount}</td>
                       <td>
                         <div
                           style={{ display: 'flex', gap: 4 }}
@@ -216,13 +251,13 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
             </div>
           ) : null}
         </div>
-      ) : (
+      ) : tab === 'storage' ? (
         <div className="tb-app-main" style={{ padding: 16, gap: 14 }}>
           {vfsUsage ? (
             <div className="tb-settings-card">
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                 <strong>Workspace Virtual Filesystem</strong>
-                <span>
+                <span className="tb-num">
                   {formatBytes(vfsUsage.totalBytes)} / {formatBytes(vfsUsage.quotaBytes)}
                 </span>
               </div>
@@ -260,11 +295,94 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
                   {appUsages.map((u) => (
                     <tr key={u.appId}>
                       <td style={{ fontFamily: 'var(--tb-font-mono)' }}>{u.appId}</td>
-                      <td>
+                      <td className="tb-num">
                         {u.keyCount} / {u.maxKeys}
                       </td>
-                      <td>{formatBytes(u.bytesUsed)}</td>
-                      <td>{formatBytes(u.maxBytes)}</td>
+                      <td className="tb-num">{formatBytes(u.bytesUsed)}</td>
+                      <td className="tb-num">{formatBytes(u.maxBytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="tb-app-main" style={{ padding: 16, gap: 14 }}>
+          <div className="tb-settings-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>Remote Linux Execution Backend</strong>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                <Badge tone={linuxCaps?.available ? 'ok' : 'warn'}>
+                  {linuxCaps?.available ? `${linuxCaps.osType} · ${linuxCaps.arch}` : 'Unavailable'}
+                </Badge>
+                <Button size="sm" onClick={() => void refreshLinux()}>
+                  Refresh
+                </Button>
+              </div>
+            </div>
+            {linuxError ? (
+              <div style={{ fontSize: 12, color: 'var(--tb-danger)' }}>{linuxError}</div>
+            ) : linuxCaps ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+                <div>
+                  Kernel release: <code>{linuxCaps.release}</code> · Mode: <code>{linuxCaps.workerMode}</code> · Isolation: <code>{linuxCaps.isolation}</code>
+                </div>
+                <div>
+                  Workspace Disk Used: <strong className="tb-num">{formatBytes(linuxCaps.workspaceBytes)}</strong>
+                </div>
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                Checking Linux execution backend...
+              </div>
+            )}
+          </div>
+
+          <div className="tb-settings-card">
+            <strong>Active Linux PTY Sessions ({linuxSessions.length})</strong>
+            {linuxSessions.length === 0 ? (
+              <div style={{ color: 'var(--tb-text-muted)', fontSize: 12 }}>
+                No active remote Linux sessions. Open Terminal to start one.
+              </div>
+            ) : (
+              <table className="tb-app-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>ID</th>
+                    <th>PID</th>
+                    <th>TTY</th>
+                    <th>Status</th>
+                    <th>Clients</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {linuxSessions.map((sess) => (
+                    <tr key={sess.id}>
+                      <td style={{ fontWeight: 600 }}>{sess.name}</td>
+                      <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11 }}>{sess.id}</td>
+                      <td className="tb-num">{sess.pid}</td>
+                      <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11 }}>{sess.tty}</td>
+                      <td>
+                        <Badge tone={sess.status === 'running' ? 'ok' : 'neutral'}>
+                          {sess.status}
+                        </Badge>
+                      </td>
+                      <td className="tb-num">{sess.attachedClients}</td>
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={async () => {
+                            await linux?.terminateSession(sess.id);
+                            await refreshLinux();
+                          }}
+                        >
+                          Terminate
+                        </Button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

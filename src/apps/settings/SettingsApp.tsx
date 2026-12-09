@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
 import type { AuthState } from '@kernel/auth/auth-service';
 import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entitlement-service';
+import type { LinuxCapabilities } from '@kernel/execution/execution-service';
 import {
   DEFAULT_SETTINGS,
   type DockPosition,
@@ -26,6 +27,7 @@ type SectionId =
   | 'typography'
   | 'windows'
   | 'workspaces'
+  | 'linux'
   | 'permissions'
   | 'storage'
   | 'account';
@@ -59,7 +61,7 @@ const DEFAULT_ENTITLEMENTS: EntitlementSnapshot = {
 export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const initialSection =
     typeof sdk.app.launchArgs?.section === 'string' &&
-    ['appearance', 'typography', 'windows', 'workspaces', 'permissions', 'storage', 'account'].includes(
+    ['appearance', 'typography', 'windows', 'workspaces', 'linux', 'permissions', 'storage', 'account'].includes(
       sdk.app.launchArgs.section,
     )
       ? (sdk.app.launchArgs.section as SectionId)
@@ -87,11 +89,24 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const [storageHealth, setStorageHealth] = useState<StorageHealthStatus | null>(null);
   const [snapshotMsg, setSnapshotMsg] = useState<string | null>(null);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
+  const [linuxStatusError, setLinuxStatusError] = useState<string | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authMsg, setAuthMsg] = useState<string | null>(null);
+
+  const refreshLinuxCaps = useCallback(async () => {
+    const linux = sdk.system?.execution?.linux;
+    if (!linux) return;
+    try {
+      setLinuxCaps(await linux.getCapabilities());
+      setLinuxStatusError(null);
+    } catch (err) {
+      setLinuxStatusError(err instanceof Error ? err.message : 'Linux backend unreachable.');
+    }
+  }, [sdk.system]);
 
   const refreshStorage = useCallback(async () => {
     if (sdk.system?.vfsRoot) {
@@ -119,10 +134,11 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     void refreshStorage();
+    void refreshLinuxCaps();
     const unsub = sdk.system?.onVfsChange?.(() => void refreshStorage());
     sdk.lifecycle.ready();
     return () => unsub?.();
-  }, [refreshStorage, sdk]);
+  }, [refreshLinuxCaps, refreshStorage, sdk]);
 
   const thirdPartyApps = Object.values(registry).filter((r) => r.manifest.class !== 'system');
   const capabilityMatrix: Array<{ cap: Capability; label: string }> = [
@@ -145,6 +161,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               { id: 'typography', label: 'Typography', icon: 'text' as const },
               { id: 'windows', label: 'Windows & Keyboard', icon: 'maximize' as const },
               { id: 'workspaces', label: 'Workspaces', icon: 'layers' as const },
+              { id: 'linux', label: 'Linux Environment', icon: 'terminal' as const },
               { id: 'permissions', label: 'Permissions', icon: 'shield' as const },
               { id: 'storage', label: 'Storage', icon: 'hardDrive' as const },
               { id: 'account', label: 'Account & Developer', icon: 'user' as const },
@@ -589,6 +606,94 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   );
                 })}
               </div>
+            </div>
+          ) : null}
+
+          {section === 'linux' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Remote Linux Environment</strong>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <Badge tone={linuxCaps?.available ? 'ok' : 'warn'}>
+                      {linuxCaps?.available
+                        ? linuxCaps.authorized
+                          ? 'Connected'
+                          : 'Sign In Required'
+                        : 'Unavailable'}
+                    </Badge>
+                    <Button size="sm" onClick={() => void refreshLinuxCaps()}>
+                      Refresh Status
+                    </Button>
+                  </div>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Genuine persistent per-user Linux userspace sessions powered by kernel PTYs on the
+                  Toolbox Render backend (<code>/bin/bash</code>, Python, Node.js, Git).
+                </div>
+                {linuxStatusError ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-danger)' }}>{linuxStatusError}</div>
+                ) : linuxCaps ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
+                    <div className="tb-app-kv-row">
+                      <span>Kernel / Architecture</span>
+                      <span>
+                        {linuxCaps.osType} {linuxCaps.release} ({linuxCaps.arch})
+                      </span>
+                    </div>
+                    <div className="tb-app-kv-row">
+                      <span>Isolation Mode</span>
+                      <span>{linuxCaps.isolation} ({linuxCaps.workerMode})</span>
+                    </div>
+                    <div className="tb-app-kv-row">
+                      <span>Active PTY Sessions</span>
+                      <span className="tb-num">
+                        {linuxCaps.activeSessions} / {linuxCaps.maxSessions}
+                      </span>
+                    </div>
+                    <div className="tb-app-kv-row">
+                      <span>Persistent Workspace Usage</span>
+                      <span className="tb-num">{formatBytes(linuxCaps.workspaceBytes)}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                    Checking remote Linux capabilities...
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => void sdk.system?.launchApp?.('com.toolbox.terminal')}
+                  >
+                    Open Terminal
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => void sdk.system?.launchApp?.('com.toolbox.monitor')}
+                  >
+                    Monitor Sessions
+                  </Button>
+                </div>
+              </div>
+
+              {linuxCaps?.tools ? (
+                <div className="tb-settings-card">
+                  <strong>Detected Linux Toolchain</strong>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    {Object.entries(linuxCaps.tools).map(([toolName, info]) => (
+                      <div key={toolName} className="tb-app-kv-row">
+                        <span style={{ fontFamily: 'var(--tb-font-mono)' }}>{toolName}</span>
+                        <Badge tone={info.installed ? 'ok' : 'neutral'}>
+                          {info.installed ? info.version || 'Installed' : 'Not installed'}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

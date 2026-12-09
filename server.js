@@ -8,6 +8,7 @@ import * as map from 'lib0/map';
 import crypto from 'crypto';
 import fs from 'fs';
 import { handleApiRequest } from './server-handler.js';
+import { handleLinuxWebSocketUpgrade } from './server-linux-sessions.js';
 import { startPushDispatcher } from './server-push.js';
 import { startResearchWorker } from './server-research.js';
 
@@ -199,6 +200,11 @@ const onconnection = (conn) => {
 wss.on('connection', onconnection);
 
 server.on('upgrade', (request, socket, head) => {
+  const pathname = (request.url || '').split('?')[0];
+  if (pathname === '/api/linux/ws') {
+    handleLinuxWebSocketUpgrade(request, socket, head);
+    return;
+  }
   const handleAuth = (ws) => {
     wss.emit('connection', ws, request);
   };
