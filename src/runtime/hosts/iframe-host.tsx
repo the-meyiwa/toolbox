@@ -236,18 +236,6 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
     [instance.instanceId, runtime],
   );
 
-  const legacySlug = getVerifiedLegacySlug(instance.manifest);
-  if (legacySlug) {
-    return (
-      <LegacyMainToolFrame
-        manifest={instance.manifest}
-        slug={legacySlug}
-        bridge={instance.bridge}
-        theme={theme}
-      />
-    );
-  }
-
   return (
     <SandboxFrame
       manifest={instance.manifest}
@@ -267,84 +255,6 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
           if (res.ok) wait.resolve(res.result);
           else wait.reject(new Error(res.error || 'Intent failed'));
         }
-      }}
-    />
-  );
-}
-
-const VERIFIED_LEGACY_SLUGS = new Set([
-  'study',
-  'container-planner',
-  'notes',
-  'mail',
-  'mind',
-  'tech-device-comparisons',
-  'video-editor',
-]);
-
-function getVerifiedLegacySlug(manifest: AppManifest): string | null {
-  if (
-    manifest.developer.id !== 'madselkie' ||
-    !manifest.developer.verified ||
-    !manifest.runtime.entry.startsWith('legacy:')
-  ) {
-    return null;
-  }
-  const slug = manifest.runtime.entry.slice('legacy:'.length);
-  return VERIFIED_LEGACY_SLUGS.has(slug) ? slug : null;
-}
-
-function LegacyMainToolFrame({
-  manifest,
-  slug,
-  bridge,
-  theme,
-}: {
-  manifest: AppManifest;
-  slug: string;
-  bridge: HostBridge;
-  theme: 'light' | 'dark';
-}) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const initialThemeRef = useRef(theme);
-  const src = useMemo(
-    () => `/legacy-tool.html?tool=${encodeURIComponent(slug)}&theme=${initialThemeRef.current}`,
-    [slug],
-  );
-
-  useEffect(() => {
-    try {
-      iframeRef.current?.contentWindow?.postMessage(
-        { kind: 'tb:legacy-theme', theme },
-        window.location.origin,
-      );
-    } catch {
-      // ignore cross-frame messaging errors while loading
-    }
-  }, [theme]);
-
-  return (
-    <iframe
-      ref={iframeRef}
-      title={manifest.name}
-      src={src}
-      onLoad={() => {
-        void bridge.dispatchRpc('lifecycle.ready');
-        try {
-          iframeRef.current?.contentWindow?.postMessage(
-            { kind: 'tb:legacy-theme', theme },
-            window.location.origin,
-          );
-        } catch {
-          // ignore
-        }
-      }}
-      style={{
-        width: '100%',
-        height: '100%',
-        border: 0,
-        display: 'block',
-        background: 'var(--tb-surface)',
       }}
     />
   );

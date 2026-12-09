@@ -100,14 +100,6 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __TOOLBOX_BUILD__: JSON.stringify(buildId),
     },
-    build: {
-      rollupOptions: {
-        input: {
-          main: path.resolve(ROOT_DIR, 'index.html'),
-          'legacy-tool': path.resolve(ROOT_DIR, 'legacy-tool.html'),
-        },
-      },
-    },
     resolve: {
       alias: {
         '@design': path.resolve(ROOT_DIR, 'src/design-system'),

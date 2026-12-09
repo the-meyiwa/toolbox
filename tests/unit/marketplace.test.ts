@@ -29,7 +29,7 @@ describe('MarketplaceService / StoreService', () => {
     );
     const madselkieApps = mp.list({ developer: 'madselkie' });
     expect(madselkieApps).toHaveLength(17);
-    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.runtime.entry === 'legacy:study')).toBe(true);
+    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.runtime.entry === 'rebirth-store:study')).toBe(true);
 
     const registry = new AppRegistry();
     await registry.boot(SYSTEM_APP_MANIFESTS);

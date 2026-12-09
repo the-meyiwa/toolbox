@@ -1,0 +1,110 @@
+/* ==========================================================================
+   Toolbox Rebirth — Native Store Tool Design System Bridge
+   Maps legacy tool tokens onto Rebirth's live --tb-* tokens and removes
+   outer web-page framing so imported tools sit flush inside Rebirth windows.
+   ========================================================================== */
+
+.tb-rebirth-tool-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+
+  /* Live token bridge from Rebirth -> imported tool engines */
+  --bg: var(--tb-bg);
+  --bg-primary: var(--tb-surface);
+  --bg-secondary: var(--tb-surface-alt);
+  --bg-card: var(--tb-surface-elevated);
+  --surface: var(--tb-surface);
+  --surface-2: var(--tb-surface-alt);
+  --surface-3: var(--tb-surface-hover);
+  --overlay: var(--tb-surface-elevated);
+  --text: var(--tb-text);
+  --text-primary: var(--tb-text);
+  --text-2: var(--tb-text-secondary);
+  --text-secondary: var(--tb-text-secondary);
+  --text-3: var(--tb-text-muted);
+  --text-inverse: var(--tb-accent-fg);
+  --ink: var(--tb-accent);
+  --ink-hover: var(--tb-text);
+  --line: var(--tb-border);
+  --border: var(--tb-border);
+  --line-strong: var(--tb-border-strong);
+  --line-control: var(--tb-border-strong);
+  --focus: var(--tb-accent);
+  --scrim: var(--tb-scrim);
+  --tint: var(--tb-surface-hover);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.1);
+  --success: #16a34a;
+  --success-soft: rgba(22, 163, 74, 0.1);
+  --warning: #d97706;
+  --warning-soft: rgba(217, 119, 6, 0.1);
+  --shadow-1: var(--tb-shadow-sm);
+  --shadow-2: var(--tb-shadow-menu);
+  --shadow-3: var(--tb-shadow-window);
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-ui: var(--tb-radius-md);
+  --radius-lg: var(--tb-radius-md);
+  --radius-md: var(--tb-radius-sm);
+  --radius-sm: var(--tb-radius-sm);
+  --radius-control: var(--tb-radius-sm);
+  --radius-pill: 999px;
+
+  --font-sans: var(--tb-font-sans);
+  --font-mono: var(--tb-font-mono);
+  --header-h: 0px;
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Flush edge-to-edge window framing inside Rebirth windows */
+.tb-rebirth-tool-host > .st,
+.tb-rebirth-tool-host > .cb,
+.tb-rebirth-tool-host > .nt,
+.tb-rebirth-tool-host > .ml,
+.tb-rebirth-tool-host > .ve {
+  height: 100% !important;
+  min-height: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.tb-rebirth-tool-host > .mind {
+  max-width: none;
+  padding: 14px 18px;
+}
+
+.tb-rebirth-tool-host[data-rebirth-tool="tech-device-comparisons"] {
+  padding: 14px 18px;
+}
+
+.tb-rebirth-tool-loading,
+.tb-rebirth-tool-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px;
+  color: var(--tb-text-secondary);
+  font-size: 13px;
+}

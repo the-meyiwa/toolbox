@@ -74,9 +74,14 @@ export function AppWindowHost({
     );
   }
 
+  const useNativeRebirthStoreHost =
+    instance.manifest.developer.id === 'madselkie' &&
+    instance.manifest.developer.verified &&
+    instance.manifest.runtime.entry.startsWith('rebirth-store:');
+
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-      {instance.manifest.runtime.mode === 'sandbox-iframe' ? (
+      {instance.manifest.runtime.mode === 'sandbox-iframe' && !useNativeRebirthStoreHost ? (
         <IframeHost runtime={runtime} instance={instance} />
       ) : (
         <NativeHost runtime={runtime} instance={instance} />
