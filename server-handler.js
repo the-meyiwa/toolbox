@@ -12,6 +12,7 @@ import { handleSupporterRequest } from './server-supporters.js';
 import { handleBillingRequest } from './server-billing.js';
 import { handleDeviceRequest } from './server-device-specs.js';
 import { handleLinuxHttpRequest } from './server-linux-sessions.js';
+import { handleEnvironmentsHttpRequest } from './server-lib/environments/http-handler.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
@@ -215,7 +216,7 @@ export async function handleApiRequest(request, response) {
     response.setHeader('Access-Control-Allow-Origin', origin);
     response.setHeader('Vary', 'Origin');
   }
-  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  response.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
   response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Toolbox-Signature, X-Idempotency-Key, X-Turn-Id');
 
   if (request.method === 'OPTIONS') {
@@ -228,10 +229,30 @@ export async function handleApiRequest(request, response) {
   if (await handleBillingRequest(request, response, url)) return true;
   if (await handlePushRequest(request, response, url, authenticatedUser)) return true;
 
-  // --- Toolbox IDE Real Code Execution & Workspace API ---
+  // --- Toolbox Development Environments API (Daytona / provider-independent) ---
   if (await handleDeviceRequest(request, response, url)) return true;
-  if (url.pathname.startsWith('/api/linux/') && (await handleLinuxHttpRequest(request, response, url, authenticatedUser))) {
+  if (
+    (url.pathname === '/api/environments' || url.pathname.startsWith('/api/environments/')) &&
+    (await handleEnvironmentsHttpRequest(request, response, url, authenticatedUser))
+  ) {
     return true;
+  }
+
+  // Legacy host-level /api/linux/* is strictly disabled in production so arbitrary user
+  // commands never run on the Render API server.
+  if (url.pathname.startsWith('/api/linux/')) {
+    if (process.env.NODE_ENV === 'production' || process.env.TOOLBOX_LINUX_LOCAL_DEV !== '1') {
+      response.writeHead(410, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({
+        success: false,
+        code: 'unsupported',
+        error: 'Legacy host Linux endpoint is disabled. Use /api/environments instead.',
+      }));
+      return true;
+    }
+    if (await handleLinuxHttpRequest(request, response, url, authenticatedUser)) {
+      return true;
+    }
   }
 
   if (url.pathname.startsWith('/api/ide/')) {

@@ -605,23 +605,23 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
             <div className="tb-settings-section">
               <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Remote Linux Environment</strong>
+                  <strong>Development Environments</strong>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                     <Badge tone={linuxCaps?.available ? 'ok' : 'warn'}>
                       {linuxCaps?.available
                         ? linuxCaps.authorized
-                          ? 'Connected'
+                          ? 'Available'
                           : 'Sign In Required'
-                        : 'Unavailable'}
+                        : 'Not Configured'}
                     </Badge>
                     <Button size="sm" onClick={() => void refreshLinuxCaps()}>
-                      Refresh Status
+                      Refresh
                     </Button>
                   </div>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                  Genuine persistent per-user Linux userspace sessions powered by kernel PTYs on the
-                  Toolbox Render backend (<code>/bin/bash</code>, Python, Node.js, Git).
+                  Isolated per-user Linux workspaces with persistent storage, interactive shells,
+                  Python, Node.js, Git, and live development previews.
                 </div>
                 {linuxStatusError ? (
                   <div style={{ fontSize: 12, color: 'var(--tb-danger)' }}>{linuxStatusError}</div>

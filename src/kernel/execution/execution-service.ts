@@ -1,3 +1,27 @@
+import {
+  EnvironmentsClient,
+  EnvironmentsError,
+  type Environment,
+  type EnvironmentConfig,
+  type EnvironmentUsageResponse,
+  type PreviewEntry,
+  type PreviewsResponse,
+  type RemoteFileContent,
+  type RemoteFileWriteResult,
+} from './environments-client';
+
+export {
+  EnvironmentsClient,
+  EnvironmentsError,
+  type Environment,
+  type EnvironmentConfig,
+  type EnvironmentUsageResponse,
+  type PreviewEntry,
+  type PreviewsResponse,
+  type RemoteFileContent,
+  type RemoteFileWriteResult,
+};
+
 export type ExecutionRuntimeId = 'shell' | 'js-worker' | 'wasm' | 'remote';
 
 export interface ExecutionOutputChunk {
@@ -377,168 +401,220 @@ export interface RemoteLinuxProviderOptions {
 
 export class RemoteLinuxExecutionProvider implements ExecutionProvider {
   readonly id: ExecutionRuntimeId = 'remote';
-  readonly label = 'Remote Linux (PTY)';
+  readonly label = 'Development Environment (Linux)';
   available = true;
   readonly description =
-    'Genuine persistent Linux userspace sessions (/bin/bash PTY, Python, Node.js, Git) hosted on Toolbox Render backend.';
-  readonly capabilities = ['bash', 'pty', 'python', 'node', 'git', 'filesystem'];
+    'Isolated Linux development environments with persistent workspaces, interactive terminals, and previews.';
+  readonly capabilities = ['bash', 'pty', 'python', 'node', 'git', 'filesystem', 'previews'];
 
-  private readonly getAccessToken: () => string | null;
-  private readonly apiBase: string;
+  readonly environments: EnvironmentsClient;
 
   constructor(options: RemoteLinuxProviderOptions = {}) {
-    this.getAccessToken = options.getAccessToken || (() => null);
-    this.apiBase = (options.apiBase || '').replace(/\/$/, '');
+    this.environments = new EnvironmentsClient(options);
   }
 
-  private async requestJson<T>(route: string, init: RequestInit = {}): Promise<T> {
-    const token = this.getAccessToken();
-    const headers: Record<string, string> = {
-      ...(init.headers as Record<string, string> | undefined),
-    };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
+  private async resolveActiveEnvId(explicitEnvId?: string): Promise<string> {
+    const id = explicitEnvId || this.environments.getActiveEnvironmentId();
+    if (id) return id;
+    const list = await this.environments.listEnvironments();
+    const running = list.find((e) => e.status === 'running');
+    if (running) {
+      this.environments.setActiveEnvironmentId(running.id);
+      return running.id;
     }
-    if (init.body && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
-    const res = await fetch(`${this.apiBase}${route}`, {
-      ...init,
-      headers,
-    });
-    const text = await res.text();
-    let parsed: Record<string, unknown> = {};
-    if (text) {
-      try {
-        parsed = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        throw new Error(`Unexpected response from Linux backend (${res.status}).`);
-      }
-    }
-    if (!res.ok) {
-      throw new Error(
-        typeof parsed.error === 'string'
-          ? parsed.error
-          : `Linux backend request failed (${res.status}).`,
-      );
-    }
-    return parsed as unknown as T;
+    throw new EnvironmentsError(
+      'No running development environment is selected. Open Development Environments to create or start one.',
+      'not_running',
+      409,
+    );
   }
 
   async initialize(): Promise<void> {
     await this.getCapabilities();
   }
 
+  async getConfig(): Promise<EnvironmentConfig> {
+    return this.environments.getConfig();
+  }
+
   async getCapabilities(): Promise<LinuxCapabilities> {
     try {
-      const caps = await this.requestJson<LinuxCapabilities>('/api/linux/capabilities');
-      this.available = Boolean(caps.available);
-      return caps;
+      const cfg = await this.environments.getConfig();
+      this.available = cfg.available;
+      let environments: Environment[] = [];
+      let authorized = true;
+      try {
+        environments = await this.environments.listEnvironments();
+      } catch (err) {
+        if (err instanceof EnvironmentsError && err.code === 'unauthenticated') {
+          authorized = false;
+        }
+      }
+      const running = environments.filter((e) => e.status === 'running');
+      return {
+        available: cfg.available,
+        platform: 'linux',
+        arch: 'x64',
+        osType: 'Ubuntu 24.04 LTS',
+        release: cfg.provider,
+        isolation: 'isolated-sandbox',
+        workerMode: cfg.provider,
+        tools: {
+          bash: { installed: cfg.available, version: null },
+          python3: { installed: cfg.available, version: null },
+          node: { installed: cfg.available, version: null },
+          git: { installed: cfg.available, version: null },
+        },
+        authorized,
+        authRequired: true,
+        authMode: authorized ? 'authenticated' : 'unauthenticated',
+        activeSessions: running.length,
+        maxSessions: cfg.limits.maxEnvironments,
+        workspaceBytes: 0,
+      };
     } catch {
       this.available = false;
-      throw new Error('Remote Linux backend is currently unreachable.');
+      throw new EnvironmentsError(
+        'Development environment service is currently unreachable.',
+        'network_error',
+        0,
+      );
     }
   }
 
-  async listSessions(): Promise<LinuxSessionInfo[]> {
-    const res = await this.requestJson<{ sessions: LinuxSessionInfo[] }>('/api/linux/sessions');
-    return res.sessions || [];
+  async listSessions(envId?: string): Promise<LinuxSessionInfo[]> {
+    const id = await this.resolveActiveEnvId(envId);
+    const sessions = await this.environments.listTerminals(id);
+    return sessions.map((s) => ({
+      ...s,
+      pid: 0,
+      tty: 'pty',
+      isolation: 'isolated-sandbox',
+    }));
   }
 
-  async createSession(opts: { name?: string; cols?: number; rows?: number } = {}): Promise<LinuxSessionInfo> {
-    const res = await this.requestJson<{ session: LinuxSessionInfo }>('/api/linux/sessions', {
-      method: 'POST',
-      body: JSON.stringify(opts),
-    });
-    return res.session;
+  async createSession(
+    opts: { name?: string; cols?: number; rows?: number; cwd?: string; envId?: string } = {},
+  ): Promise<LinuxSessionInfo> {
+    const id = await this.resolveActiveEnvId(opts.envId);
+    const s = await this.environments.createTerminal(id, opts);
+    return {
+      ...s,
+      pid: 0,
+      tty: 'pty',
+      isolation: 'isolated-sandbox',
+    };
   }
 
-  async getSession(sessionId: string): Promise<LinuxSessionDetail> {
-    const res = await this.requestJson<{
-      session: LinuxSessionInfo;
-      scrollbackBase64: string;
-    }>(`/api/linux/sessions/${encodeURIComponent(sessionId)}`);
-    return { ...res.session, scrollbackBase64: res.scrollbackBase64 || '' };
+  async getSession(sessionId: string, envId?: string): Promise<LinuxSessionDetail> {
+    const sessions = await this.listSessions(envId);
+    const found = sessions.find((s) => s.id === sessionId);
+    if (!found) {
+      throw new EnvironmentsError('Terminal session not found.', 'not_found', 404);
+    }
+    return { ...found, scrollbackBase64: '' };
   }
 
-  async terminateSession(sessionId: string): Promise<void> {
-    await this.requestJson(`/api/linux/sessions/${encodeURIComponent(sessionId)}`, {
-      method: 'DELETE',
-    });
+  async terminateSession(sessionId: string, envId?: string): Promise<void> {
+    const id = await this.resolveActiveEnvId(envId);
+    await this.environments.deleteTerminal(id, sessionId);
   }
 
-  async createWsTicket(sessionId: string): Promise<string> {
-    const res = await this.requestJson<{ ticket: string }>(
-      `/api/linux/sessions/${encodeURIComponent(sessionId)}/ws-ticket`,
-      { method: 'POST', body: '{}' },
-    );
-    return res.ticket;
+  async createWsTicket(sessionId: string, envId?: string): Promise<string> {
+    const id = await this.resolveActiveEnvId(envId);
+    const { ticket } = await this.environments.createWsTicket(id, sessionId);
+    return ticket;
   }
 
   buildWsUrl(ticket: string): string {
-    if (this.apiBase && /^https?:\/\//i.test(this.apiBase)) {
-      const url = new URL(`${this.apiBase}/api/linux/ws`);
-      url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-      url.searchParams.set('ticket', ticket);
-      return url.href;
-    }
-    const proto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = typeof window !== 'undefined' ? window.location.host : 'localhost:3000';
-    return `${proto}//${host}/api/linux/ws?ticket=${encodeURIComponent(ticket)}`;
+    return this.environments.buildWsUrl(ticket);
   }
 
   async execInSession(
-    sessionId: string,
+    _sessionId: string,
     command: string,
-    opts: { cwd?: string; timeoutMs?: number } = {},
+    opts: { cwd?: string; timeoutMs?: number; envId?: string } = {},
   ): Promise<LinuxExecResult> {
-    return this.requestJson<LinuxExecResult>(
-      `/api/linux/sessions/${encodeURIComponent(sessionId)}/exec`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ command, cwd: opts.cwd, timeoutMs: opts.timeoutMs }),
-      },
-    );
+    const id = await this.resolveActiveEnvId(opts.envId);
+    return this.environments.exec(id, command, opts);
   }
 
   async execWorkspace(
     command: string,
-    opts: { cwd?: string; timeoutMs?: number } = {},
+    opts: { cwd?: string; timeoutMs?: number; envId?: string } = {},
   ): Promise<LinuxExecResult> {
-    return this.execInSession('default', command, opts);
+    const id = await this.resolveActiveEnvId(opts.envId);
+    return this.environments.exec(id, command, opts);
   }
 
-  async listRemoteFiles(relPath = ''): Promise<RemoteLinuxEntry[]> {
-    const q = relPath ? `?path=${encodeURIComponent(relPath)}` : '';
-    const res = await this.requestJson<{ files: RemoteLinuxEntry[] }>(
-      `/api/linux/workspace/files${q}`,
-    );
-    return res.files || [];
+  async listRemoteFiles(relPath = '', envId?: string): Promise<RemoteLinuxEntry[]> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.listFiles(id, relPath);
   }
 
-  async readRemoteFile(relPath: string): Promise<string> {
-    const res = await this.requestJson<{ content: string }>(
-      `/api/linux/workspace/file?path=${encodeURIComponent(relPath)}`,
-    );
-    return res.content ?? '';
+  async readRemoteFile(relPath: string, envId?: string): Promise<string> {
+    const res = await this.readRemoteFileWithMeta(relPath, envId);
+    return res.content;
+  }
+
+  async readRemoteFileWithMeta(relPath: string, envId?: string): Promise<RemoteFileContent> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.readFile(id, relPath);
   }
 
   async writeRemoteFile(
     relPath: string,
     content = '',
     kind: 'file' | 'directory' = 'file',
-  ): Promise<void> {
-    await this.requestJson('/api/linux/workspace/file', {
-      method: 'POST',
-      body: JSON.stringify({ path: relPath, content, kind }),
+    opts: { ifMatch?: string; envId?: string } = {},
+  ): Promise<RemoteFileWriteResult> {
+    const id = await this.resolveActiveEnvId(opts.envId);
+    return this.environments.writeFile(id, {
+      path: relPath,
+      content,
+      kind,
+      ifMatch: opts.ifMatch,
     });
   }
 
-  async deleteRemoteFile(relPath: string): Promise<void> {
-    await this.requestJson(
-      `/api/linux/workspace/file?path=${encodeURIComponent(relPath)}`,
-      { method: 'DELETE' },
-    );
+  async renameRemoteFile(from: string, to: string, envId?: string): Promise<void> {
+    const id = await this.resolveActiveEnvId(envId);
+    await this.environments.renamePath(id, from, to);
+  }
+
+  async deleteRemoteFile(relPath: string, envId?: string): Promise<void> {
+    const id = await this.resolveActiveEnvId(envId);
+    await this.environments.deletePath(id, relPath);
+  }
+
+  async searchRemoteFiles(query: string, relPath = '', envId?: string): Promise<string[]> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.searchFiles(id, query, relPath);
+  }
+
+  async uploadRemoteFile(relPath: string, contentBase64: string, envId?: string): Promise<RemoteFileWriteResult> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.uploadFile(id, relPath, contentBase64);
+  }
+
+  async downloadRemoteFile(relPath: string, envId?: string): Promise<Blob> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.downloadFile(id, relPath);
+  }
+
+  async listPreviews(envId?: string): Promise<PreviewsResponse> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.listPreviews(id);
+  }
+
+  async createPreview(port: number, envId?: string): Promise<PreviewEntry> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.createPreview(id, port);
+  }
+
+  async getUsage(envId?: string): Promise<EnvironmentUsageResponse> {
+    const id = await this.resolveActiveEnvId(envId);
+    return this.environments.getUsage(id);
   }
 
   async execute(
@@ -567,7 +643,7 @@ export class RemoteLinuxExecutionProvider implements ExecutionProvider {
         providerId: this.id,
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Remote Linux execution failed.';
+      const msg = err instanceof Error ? err.message : 'Execution failed.';
       emit('stderr', msg);
       return {
         exitCode: 1,
@@ -582,9 +658,11 @@ export class RemoteLinuxExecutionProvider implements ExecutionProvider {
 export class ExecutionService {
   private readonly providers = new Map<ExecutionRuntimeId, ExecutionProvider>();
   readonly linux: RemoteLinuxExecutionProvider;
+  readonly environments: EnvironmentsClient;
 
   constructor(options: RemoteLinuxProviderOptions = {}) {
     this.linux = new RemoteLinuxExecutionProvider(options);
+    this.environments = this.linux.environments;
     this.registerProvider(new JsWorkerExecutionProvider());
     this.registerProvider(new WasmExecutionProvider());
     this.registerProvider(this.linux);

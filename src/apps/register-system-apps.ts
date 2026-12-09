@@ -16,6 +16,7 @@ export function registerSystemApps(): void {
   registerNativeApp('com.toolbox.calculator', () => import('./calculator/CalculatorApp'));
   registerNativeApp('com.toolbox.apps', () => import('./app-manager/AppManagerApp'));
   registerNativeApp('com.toolbox.studio', () => import('./developer-studio/DeveloperStudioApp'));
+  registerNativeApp('com.toolbox.environments', () => import('./environments/EnvironmentsApp'));
   registerNativeApp('com.toolbox.monitor', () => import('./system-monitor/SystemMonitorApp'));
   registerNativeApp('com.toolbox.assistant', () => import('./assistant/AssistantApp'));
   registerNativeApp('com.toolbox.settings', () => import('./settings/SettingsApp'));

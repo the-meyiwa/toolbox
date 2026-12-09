@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Badge, Button, ContextMenu, Dialog, Icon, Input, type ContextMenuItem } from '@design/index';
-import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
+import { EnvironmentsError, type LinuxCapabilities, type RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
 import { detectLanguage, iconForVfsNode } from '../shared/format';
@@ -14,6 +14,8 @@ interface OpenTab {
   name: string;
   content: string;
   savedContent: string;
+  etag?: string | null;
+  conflict?: boolean;
 }
 
 export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
@@ -103,9 +105,12 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         return;
       }
       let content = '';
+      let etag: string | null = null;
       if (fileSource === 'linux' && linux) {
         try {
-          content = await linux.readRemoteFile(filePath);
+          const meta = await linux.readRemoteFileWithMeta(filePath);
+          content = meta.content;
+          etag = meta.etag;
         } catch {
           content = '';
         }
@@ -119,7 +124,7 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       const name = filePath.split('/').pop() || filePath;
       setTabs((prev) => {
         if (prev.some((t) => tabKey(t.source, t.path) === key)) return prev;
-        return [...prev, { source: fileSource, path: filePath, name, content, savedContent: content }];
+        return [...prev, { source: fileSource, path: filePath, name, content, savedContent: content, etag, conflict: false }];
       });
       setActiveKey(key);
       void sdk.window.setTitle(`Code Editor — ${name}`).catch(() => {});
@@ -132,27 +137,64 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeKey, tabs],
   );
 
-  const saveActive = useCallback(async () => {
+  const saveActive = useCallback(async (opts: { forceOverwrite?: boolean } = {}) => {
     if (!activeTab) return;
     const contentToSave = cmHandleRef.current?.getValue() ?? activeTab.content;
-    if (activeTab.source === 'linux' && linux) {
-      await linux.writeRemoteFile(activeTab.path, contentToSave, 'file');
-      await refreshLinuxTree(expandedLinuxDirs);
-    } else {
-      await sdk.fs.writeFile(activeTab.path, contentToSave, 'text/plain; charset=utf-8');
-      await refreshTree(expandedDirs);
-    }
     const key = tabKey(activeTab.source, activeTab.path);
+    let nextEtag: string | null | undefined = activeTab.etag;
+
+    try {
+      if (activeTab.source === 'linux' && linux) {
+        const saved = await linux.writeRemoteFile(activeTab.path, contentToSave, 'file', {
+          ifMatch: opts.forceOverwrite ? undefined : activeTab.etag ?? undefined,
+        });
+        nextEtag = saved.etag;
+        await refreshLinuxTree(expandedLinuxDirs);
+      } else {
+        await sdk.fs.writeFile(activeTab.path, contentToSave, 'text/plain; charset=utf-8');
+        await refreshTree(expandedDirs);
+      }
+    } catch (err) {
+      if (err instanceof EnvironmentsError && err.code === 'conflict') {
+        setTabs((prev) =>
+          prev.map((t) => (tabKey(t.source, t.path) === key ? { ...t, conflict: true } : t)),
+        );
+        setStatusMsg('Conflict: file changed remotely. Unsaved edits preserved.');
+        return;
+      }
+      setStatusMsg(err instanceof Error ? err.message : 'Could not save file.');
+      return;
+    }
+
     setTabs((prev) =>
       prev.map((t) =>
         tabKey(t.source, t.path) === key
-          ? { ...t, content: contentToSave, savedContent: contentToSave }
+          ? { ...t, content: contentToSave, savedContent: contentToSave, etag: nextEtag, conflict: false }
           : t,
       ),
     );
     setStatusMsg(`Saved ${activeTab.name}`);
     window.setTimeout(() => setStatusMsg(null), 1400);
   }, [activeTab, expandedDirs, expandedLinuxDirs, linux, refreshLinuxTree, refreshTree, sdk.fs]);
+
+  const reloadActiveRemote = useCallback(async () => {
+    if (!activeTab || activeTab.source !== 'linux' || !linux) return;
+    const key = tabKey(activeTab.source, activeTab.path);
+    try {
+      const meta = await linux.readRemoteFileWithMeta(activeTab.path);
+      setTabs((prev) =>
+        prev.map((t) =>
+          tabKey(t.source, t.path) === key
+            ? { ...t, content: meta.content, savedContent: meta.content, etag: meta.etag, conflict: false }
+            : t,
+        ),
+      );
+      setStatusMsg(`Reloaded ${activeTab.name}`);
+      window.setTimeout(() => setStatusMsg(null), 1400);
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Could not reload file.');
+    }
+  }, [activeTab, linux]);
 
   const handleRunFile = useCallback(async () => {
     if (!activeTab || running) return;
@@ -699,6 +741,31 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
 
           {activeTab ? (
             <div className="tb-code-editor-wrap">
+              {activeTab.conflict ? (
+                <div
+                  role="alert"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    padding: '6px 10px',
+                    fontSize: 12,
+                    borderBottom: '1px solid var(--tb-warning)',
+                    background: 'color-mix(in srgb, var(--tb-warning) 12%, var(--tb-surface-primary))',
+                  }}
+                >
+                  <span>This file changed remotely. Your unsaved edits are still intact.</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <Button size="sm" variant="primary" onClick={() => void saveActive({ forceOverwrite: true })}>
+                      Overwrite
+                    </Button>
+                    <Button size="sm" onClick={() => void reloadActiveRemote()}>
+                      Reload Remote
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               <CodeMirrorPane
                 filePath={tabKey(activeTab.source, activeTab.path)}
                 value={activeTab.content}

@@ -24,8 +24,9 @@ import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
+import { EnvironmentPreviewPanel } from './EnvironmentPreviewPanel';
 
-type EditorTab = 'html' | 'css' | 'js' | 'worker' | 'manifest' | 'docs' | 'publish';
+type EditorTab = 'html' | 'css' | 'js' | 'worker' | 'manifest' | 'env-preview' | 'docs' | 'publish';
 type ConsoleFilter = 'all' | 'info' | 'warn' | 'error';
 
 const DEVELOPER_PERMISSIONS = [...ALL_PERMISSIONS].filter((p) => !SYSTEM_ONLY_PERMISSIONS.has(p));
@@ -534,6 +535,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 { id: 'js', label: 'JavaScript' },
                 { id: 'worker', label: 'Worker' },
                 { id: 'manifest', label: 'Manifest' },
+                { id: 'env-preview', label: 'Server Preview' },
                 { id: 'docs', label: 'SDK Docs' },
                 { id: 'publish', label: 'Package & Publish' },
               ] as const
@@ -550,6 +552,17 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               </button>
             ))}
           </div>
+
+          {tab === 'env-preview' ? (
+            <EnvironmentPreviewPanel
+              linux={sdk.system?.execution?.linux}
+              onOpenEnvironments={
+                sdk.system?.launchApp
+                  ? () => void sdk.system?.launchApp?.('com.toolbox.environments')
+                  : undefined
+              }
+            />
+          ) : null}
 
           {tab === 'html' ? (
             <CodeMirrorPane

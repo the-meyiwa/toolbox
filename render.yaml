@@ -5,30 +5,32 @@ services:
     dockerfilePath: ./Dockerfile.linux
     branch: rebirth
     healthCheckPath: /health
-    # NOTE: Render persistent disks require a paid compute plan.
-    # On the Free plan, Linux workspaces use ephemeral /tmp/toolbox-workspaces.
-    # If you upgrade to Starter+, you can re-add:
-    # disk:
-    #   name: toolbox-linux-workspaces
-    #   mountPath: /var/data
-    #   sizeGB: 10
+    # Render Free plan does not support persistent disks.
+    # Persistent Linux workspaces are provisioned in isolated Daytona sandboxes
+    # and tracked in Supabase (supabase/linux-environments.sql).
     envVars:
       - key: NODE_ENV
         value: production
-      - key: TOOLBOX_LINUX_WORKSPACES_ROOT
-        value: /tmp/toolbox-workspaces
-      - key: TOOLBOX_LINUX_ISOLATION
-        value: pty
-      - key: TOOLBOX_LINUX_MAX_SESSIONS
-        value: "4"
+      # Execution provider control plane (Daytona cloud sandboxes; host-level legacy PTY disabled)
+      - key: TOOLBOX_EXECUTION_PROVIDER
+        value: daytona
       - key: TOOLBOX_LINUX_LOCAL_DEV
         value: "0"
-      # Optional: delegate Linux execution from Render control plane to isolated per-user worker containers
-      - key: TOOLBOX_LINUX_WORKER_URL
+      - key: DAYTONA_API_KEY
         sync: false
-      - key: TOOLBOX_LINUX_WORKER_SECRET
+      - key: DAYTONA_TARGET
         sync: false
-      # Supabase & Auth (preserve existing Render secrets)
+      - key: DAYTONA_SNAPSHOT
+        sync: false
+      - key: DAYTONA_DOMAIN_ALLOW_LIST
+        sync: false
+      - key: TOOLBOX_ENV_MAX_PER_USER
+        value: "2"
+      - key: TOOLBOX_ENV_MAX_RUNNING_PER_USER
+        value: "1"
+      - key: TOOLBOX_ENV_IDLE_STOP_MINUTES
+        value: "30"
+      # Supabase & Auth (preserve existing Render secrets; SUPABASE_SERVICE_ROLE_KEY is server-only)
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY

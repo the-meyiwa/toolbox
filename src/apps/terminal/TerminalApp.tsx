@@ -842,7 +842,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
 
         <Badge tone={activeKind === 'linux' ? 'ok' : 'neutral'}>
           {activeKind === 'linux'
-            ? 'Linux PTY · Remote'
+            ? 'Linux · Remote'
             : execution
               ? 'Local · JS · Wasm'
               : 'Local Shell'}
@@ -852,14 +852,27 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
       {linuxNotice ? (
         <div
           style={{
-            padding: '4px 10px',
+            padding: '5px 10px',
             fontSize: 11.5,
-            color: 'var(--tb-danger)',
+            color: 'var(--tb-text-secondary)',
             borderBottom: '1px solid var(--tb-border)',
             background: 'var(--tb-surface-alt)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
           }}
         >
-          {linuxNotice}
+          <span>{linuxNotice}</span>
+          {sdk.system?.launchApp ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void sdk.system?.launchApp?.('com.toolbox.environments')}
+            >
+              Open Environments
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

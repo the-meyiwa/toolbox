@@ -26,6 +26,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 COPY server*.js server-linux-pty.py ./
 COPY server-lib ./server-lib
+COPY infra/daytona ./infra/daytona
 
 RUN chown -R toolbox:toolbox /app
 USER toolbox

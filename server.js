@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import { handleApiRequest } from './server-handler.js';
 import { handleLinuxWebSocketUpgrade } from './server-linux-sessions.js';
+import { handleEnvironmentsWebSocketUpgrade } from './server-lib/environments/http-handler.js';
 import { startPushDispatcher } from './server-push.js';
 import { startResearchWorker } from './server-research.js';
 
@@ -201,7 +202,16 @@ wss.on('connection', onconnection);
 
 server.on('upgrade', (request, socket, head) => {
   const pathname = (request.url || '').split('?')[0];
+  if (pathname === '/api/environments/ws') {
+    handleEnvironmentsWebSocketUpgrade(request, socket, head);
+    return;
+  }
   if (pathname === '/api/linux/ws') {
+    if (process.env.NODE_ENV === 'production' || process.env.TOOLBOX_LINUX_LOCAL_DEV !== '1') {
+      socket.write('HTTP/1.1 410 Gone\r\nConnection: close\r\n\r\n');
+      socket.destroy();
+      return;
+    }
     handleLinuxWebSocketUpgrade(request, socket, head);
     return;
   }
