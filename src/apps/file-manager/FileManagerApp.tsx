@@ -913,6 +913,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         <Button
           size="sm"
           variant="ghost"
+          iconOnly
           disabled={!canGoBack}
           aria-label="Back"
           title="Back"
@@ -928,11 +929,12 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             }
           }}
         >
-          Back
+          <Icon name="arrowLeft" size={14} />
         </Button>
         <Button
           size="sm"
           variant="ghost"
+          iconOnly
           disabled={!canGoForward}
           aria-label="Forward"
           title="Forward"
@@ -948,17 +950,18 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             }
           }}
         >
-          Forward
+          <Icon name="arrowRight" size={14} />
         </Button>
         <Button
           size="sm"
           variant="ghost"
+          iconOnly
           disabled={!canGoUp}
           aria-label="Up directory"
           title="Up directory"
           onClick={() => navigate(parentDirFor(cwd))}
         >
-          Up
+          <Icon name="arrowUp" size={14} />
         </Button>
 
         <div
@@ -993,6 +996,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         <Button
           size="sm"
           variant="ghost"
+          iconOnly
           onClick={() =>
             setViewMode((v) => (v === 'list' ? 'grid' : v === 'grid' ? 'columns' : 'list'))
           }

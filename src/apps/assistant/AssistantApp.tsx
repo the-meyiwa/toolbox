@@ -702,12 +702,25 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               </option>
             ))}
           </select>
-          <Button size="sm" onClick={createNewThread} title="New Thread">
-            <Icon name="plus" size={12} />
-            <span>New</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            onClick={createNewThread}
+            aria-label="New Thread"
+            title="New Thread"
+          >
+            <Icon name="plus" size={13} />
           </Button>
-          <Button size="sm" onClick={clearCurrentThread}>
-            Clear
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            onClick={clearCurrentThread}
+            aria-label="Clear Thread"
+            title="Clear Current Thread"
+          >
+            <Icon name="trash" size={13} />
           </Button>
         </div>
 
@@ -871,12 +884,12 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           style={{ flex: 1 }}
         />
         {busy ? (
-          <Button variant="danger" onClick={stopGeneration}>
-            Stop
+          <Button variant="danger" iconOnly aria-label="Stop" title="Stop streaming" onClick={stopGeneration}>
+            <Icon name="stop" size={14} />
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => void submit()}>
-            Send
+          <Button variant="primary" iconOnly aria-label="Send" title="Send message (Enter)" onClick={() => void submit()}>
+            <Icon name="send" size={14} />
           </Button>
         )}
       </div>

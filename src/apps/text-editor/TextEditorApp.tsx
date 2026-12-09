@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Badge, Button, Dialog, Icon, Input } from '@design/index';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { Badge, Button, ContextMenu, Dialog, Icon, Input, type ContextMenuItem } from '@design/index';
 import type { ToolboxSDK } from '@sdk/types';
 import { downloadTextFile } from '../shared/format';
 
@@ -269,8 +269,15 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       setContent('');
       setSavedContent('');
       setStatusMsg('New draft');
+    } else if (actionId === 'text:open') {
+      void openDocumentPicker();
     } else if (actionId === 'text:save') {
       void handleSave();
+    } else if (actionId === 'text:save-as') {
+      setSaveAsPath(filePath);
+      setSaveAsOpen(true);
+    } else if (actionId === 'text:autosave') {
+      setAutosave((v) => !v);
     } else if (actionId === 'text:export') {
       const name = filePath.split('/').pop() || 'document.md';
       downloadTextFile(name, content);
@@ -285,8 +292,11 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           label: 'File',
           items: [
             { id: 'text:new', label: 'New Document' },
-            { id: 'text:save', label: 'Save Document', shortcut: 'Ctrl+S' },
-            { id: 'text:export', label: 'Export Markdown', separator: true },
+            { id: 'text:open', label: 'Open Document...' },
+            { id: 'text:save', label: 'Save Document', shortcut: 'Ctrl+S', separator: true },
+            { id: 'text:save-as', label: 'Save As...' },
+            { id: 'text:autosave', label: 'Toggle Autosave', separator: true },
+            { id: 'text:export', label: 'Export Markdown' },
           ],
         },
       ])
@@ -347,62 +357,132 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     setOpenPicker(true);
   };
 
-  return (
-    <div className="tb-app">
-      <div className="tb-app-toolbar">
-        <Button
-          size="sm"
-          onClick={() => {
+  const [ctxMenu, setCtxMenu] = useState<{ open: boolean; x: number; y: number; items: ContextMenuItem[] }>({
+    open: false,
+    x: 0,
+    y: 0,
+    items: [],
+  });
+
+  const openDocContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    setCtxMenu({
+      open: true,
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: 'tx-new',
+          label: 'New Document',
+          icon: 'plus',
+          onSelect: () => {
             setFilePath('/home/Documents/Untitled.md');
             setContent('');
             setSavedContent('');
             setStatusMsg('New draft');
-          }}
-        >
-          New
-        </Button>
-        <Button size="sm" onClick={() => void openDocumentPicker()}>
-          Open
-        </Button>
-        <Button size="sm" variant="primary" onClick={() => void handleSave()}>
-          Save
-        </Button>
-        <Button
-          size="sm"
-          onClick={() => {
+          },
+        },
+        {
+          id: 'tx-open',
+          label: 'Open Document...',
+          icon: 'folder',
+          onSelect: () => void openDocumentPicker(),
+        },
+        {
+          id: 'tx-save',
+          label: 'Save',
+          icon: 'save',
+          onSelect: () => void handleSave(),
+        },
+        {
+          id: 'tx-save-as',
+          label: 'Save As...',
+          icon: 'copy',
+          onSelect: () => {
             setSaveAsPath(filePath);
             setSaveAsOpen(true);
-          }}
-        >
-          Save As
-        </Button>
+          },
+        },
+        {
+          id: 'tx-export',
+          label: 'Export Markdown',
+          icon: 'download',
+          dividerBefore: true,
+          onSelect: () => {
+            const name = filePath.split('/').pop() || 'document.md';
+            downloadTextFile(name, content);
+          },
+        },
+        {
+          id: 'tx-autosave',
+          label: autosave ? 'Disable Autosave' : 'Enable Autosave',
+          icon: 'check',
+          onSelect: () => setAutosave((v) => !v),
+        },
+        {
+          id: 'tx-find',
+          label: 'Find in Document',
+          icon: 'search',
+          dividerBefore: true,
+          onSelect: () => setFindOpen(true),
+        },
+      ],
+    });
+  };
 
+  return (
+    <div className="tb-app" onContextMenu={openDocContextMenu}>
+      <div className="tb-app-toolbar">
         <Button
           size="sm"
-          variant={autosave ? 'primary' : 'ghost'}
-          aria-pressed={autosave}
-          title="Automatically save changes after 1.2s of inactivity"
-          onClick={() => setAutosave((v) => !v)}
+          variant="primary"
+          iconOnly
+          aria-label="Save"
+          title="Save (Ctrl+S)"
+          onClick={() => void handleSave()}
         >
-          {autosave ? 'Autosave On' : 'Autosave Off'}
+          <Icon name="save" size={14} />
         </Button>
-        <Button size="sm" variant="ghost" onClick={() => setFindOpen((v) => !v)} title="Find (Ctrl+F)">
-          <Icon name="search" size={13} />
+        <Button
+          size="sm"
+          variant={findOpen ? 'default' : 'ghost'}
+          iconOnly
+          aria-label="Find"
+          title="Find in Document (Ctrl+F)"
+          onClick={() => setFindOpen((v) => !v)}
+        >
+          <Icon name="search" size={14} />
         </Button>
 
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
-          {(['write', 'split', 'preview'] as const).map((m) => (
+          {(
+            [
+              { id: 'write', label: 'Write mode', icon: 'edit' as const },
+              { id: 'split', label: 'Split view', icon: 'columns' as const },
+              { id: 'preview', label: 'Preview mode', icon: 'eye' as const },
+            ] as const
+          ).map((m) => (
             <Button
-              key={m}
+              key={m.id}
               size="sm"
-              variant={viewMode === m ? 'primary' : 'default'}
-              onClick={() => setViewMode(m)}
+              variant={viewMode === m.id ? 'primary' : 'ghost'}
+              iconOnly
+              aria-label={m.label}
+              title={m.label}
+              onClick={() => setViewMode(m.id)}
             >
-              {m[0]!.toUpperCase() + m.slice(1)}
+              <Icon name={m.icon} size={14} />
             </Button>
           ))}
-          <Button size="sm" onClick={() => setShowOutline((v) => !v)}>
-            Outline
+          <Button
+            size="sm"
+            variant={showOutline ? 'default' : 'ghost'}
+            iconOnly
+            aria-label="Toggle Outline"
+            title="Toggle Document Outline"
+            onClick={() => setShowOutline((v) => !v)}
+          >
+            <Icon name="sidebar" size={14} />
           </Button>
         </div>
       </div>
@@ -579,6 +659,14 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           />
         </div>
       </Dialog>
+
+      <ContextMenu
+        open={ctxMenu.open}
+        x={ctxMenu.x}
+        y={ctxMenu.y}
+        items={ctxMenu.items}
+        onClose={() => setCtxMenu((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

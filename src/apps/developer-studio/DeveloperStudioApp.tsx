@@ -117,7 +117,11 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
   menuActionRef.current = (actionId: string) => {
-    if (actionId === 'studio:reload-preview') {
+    if (actionId === 'studio:save') {
+      void handleSaveProject();
+    } else if (actionId === 'studio:open') {
+      void openLoadProjectModal();
+    } else if (actionId === 'studio:reload-preview') {
       runPreview();
     } else if (actionId === 'studio:install') {
       void handleInstallLocally();
@@ -131,7 +135,9 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
           id: 'project',
           label: 'Project',
           items: [
-            { id: 'studio:reload-preview', label: 'Reload Preview' },
+            { id: 'studio:save', label: 'Save Project', shortcut: 'Ctrl+S' },
+            { id: 'studio:open', label: 'Open Project...' },
+            { id: 'studio:reload-preview', label: 'Run / Reload Preview', separator: true },
             { id: 'studio:install', label: 'Package & Install' },
           ],
         },
@@ -484,14 +490,36 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
           onChange={(e) => setProjectSlug(e.target.value)}
           style={{ width: 130, height: 26 }}
         />
-        <Button size="sm" onClick={() => void handleSaveProject()}>
-          Save Project
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label="Save Project"
+          title="Save Project (Ctrl+S)"
+          onClick={() => void handleSaveProject()}
+        >
+          <Icon name="save" size={14} />
         </Button>
-        <Button size="sm" onClick={() => void openLoadProjectModal()}>
-          Open Project
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label="Open Project"
+          title="Open Project"
+          onClick={() => void openLoadProjectModal()}
+        >
+          <Icon name="folder" size={14} />
         </Button>
-        <Button size="sm" variant="primary" onClick={runPreview} style={{ marginLeft: 'auto' }}>
-          Run Preview
+        <Button
+          size="sm"
+          variant="primary"
+          iconOnly
+          aria-label="Run Preview"
+          title="Run Live Sandbox Preview"
+          onClick={runPreview}
+          style={{ marginLeft: 'auto' }}
+        >
+          <Icon name="play" size={13} />
         </Button>
       </div>
 

@@ -44,6 +44,17 @@
   font-size: 12px;
 }
 
+.tb-btn--icon {
+  width: 28px;
+  padding: 0;
+}
+
+.tb-btn--sm.tb-btn--icon {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
 .tb-btn--primary {
   background: var(--tb-accent);
   border-color: var(--tb-accent);

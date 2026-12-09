@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Dialog, Icon, Input } from '@design/index';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Badge, Button, ContextMenu, Dialog, Icon, Input, type ContextMenuItem } from '@design/index';
 import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
@@ -405,41 +405,143 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   };
 
   const linuxReady = Boolean(linuxCaps?.available && linuxCaps?.authorized);
+  const [ctxMenu, setCtxMenu] = useState<{ open: boolean; x: number; y: number; items: ContextMenuItem[] }>({
+    open: false,
+    x: 0,
+    y: 0,
+    items: [],
+  });
+
+  const openEditorContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    setCtxMenu({
+      open: true,
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: 'ce-new',
+          label: 'New File',
+          icon: 'plus',
+          onSelect: () => {
+            setNewFilePath(source === 'linux' ? 'app.py' : '/home/Projects/untitled.ts');
+            setNewFileOpen(true);
+          },
+        },
+        {
+          id: 'ce-save',
+          label: 'Save File',
+          icon: 'save',
+          disabled: !activeTab,
+          onSelect: () => void saveActive(),
+        },
+        {
+          id: 'ce-run',
+          label: 'Run Active File',
+          icon: 'play',
+          disabled: !activeTab || running,
+          onSelect: () => void handleRunFile(),
+        },
+        {
+          id: 'ce-find',
+          label: 'Find & Replace',
+          icon: 'search',
+          dividerBefore: true,
+          onSelect: () => setFindOpen((v) => !v),
+        },
+        {
+          id: 'ce-output',
+          label: consoleOpen ? 'Hide Output Drawer' : 'Show Output Drawer',
+          icon: 'terminal',
+          onSelect: () => setConsoleOpen((v) => !v),
+        },
+        {
+          id: 'ce-sidebar',
+          label: sidebarOpen ? 'Hide Files Sidebar' : 'Show Files Sidebar',
+          icon: 'sidebar',
+          onSelect: () => setSidebarOpen((v) => !v),
+        },
+        {
+          id: 'ce-refresh',
+          label: 'Refresh File Tree',
+          icon: 'refresh',
+          dividerBefore: true,
+          onSelect: () => {
+            if (source === 'linux') void refreshLinuxTree(expandedLinuxDirs);
+            else void refreshTree(expandedDirs);
+          },
+        },
+      ],
+    });
+  };
 
   return (
-    <div className="tb-app">
+    <div className="tb-app" onContextMenu={openEditorContextMenu}>
       <div className="tb-app-toolbar">
-        <Button size="sm" onClick={() => setSidebarOpen((v) => !v)}>
-          Files
+        <Button
+          size="sm"
+          variant={sidebarOpen ? 'default' : 'ghost'}
+          iconOnly
+          aria-label="Toggle Files"
+          title="Toggle Files Sidebar"
+          onClick={() => setSidebarOpen((v) => !v)}
+        >
+          <Icon name="sidebar" size={14} />
         </Button>
         <Button
           size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label="New File"
+          title="New File"
           onClick={() => {
             setNewFilePath(source === 'linux' ? 'app.py' : '/home/Projects/untitled.ts');
             setNewFileOpen(true);
           }}
         >
-          New File
-        </Button>
-        <Button size="sm" variant="primary" disabled={!activeTab} onClick={() => void saveActive()}>
-          Save
-        </Button>
-        <Button size="sm" disabled={!activeTab || running} onClick={() => void handleRunFile()}>
-          {running ? 'Running...' : 'Run'}
-        </Button>
-        <Button size="sm" onClick={() => setFindOpen((v) => !v)}>
-          Find
-        </Button>
-        <Button size="sm" onClick={() => setConsoleOpen((v) => !v)}>
-          Output
+          <Icon name="plus" size={14} />
         </Button>
         <Button
           size="sm"
-          onClick={() =>
-            source === 'linux' ? void refreshLinuxTree(expandedLinuxDirs) : void refreshTree(expandedDirs)
-          }
+          variant="primary"
+          iconOnly
+          aria-label="Save"
+          title="Save (Ctrl+S)"
+          disabled={!activeTab}
+          onClick={() => void saveActive()}
         >
-          Refresh
+          <Icon name="save" size={14} />
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label={running ? 'Running' : 'Run'}
+          title={running ? 'Running...' : 'Run Active File'}
+          disabled={!activeTab || running}
+          onClick={() => void handleRunFile()}
+        >
+          <Icon name="play" size={13} />
+        </Button>
+        <Button
+          size="sm"
+          variant={findOpen ? 'default' : 'ghost'}
+          iconOnly
+          aria-label="Find"
+          title="Find & Replace (Ctrl+F)"
+          onClick={() => setFindOpen((v) => !v)}
+        >
+          <Icon name="search" size={14} />
+        </Button>
+        <Button
+          size="sm"
+          variant={consoleOpen ? 'default' : 'ghost'}
+          iconOnly
+          aria-label="Output"
+          title="Toggle Execution Output"
+          onClick={() => setConsoleOpen((v) => !v)}
+        >
+          <Icon name="terminal" size={14} />
         </Button>
         {statusMsg ? (
           <span style={{ marginLeft: 'auto' }}>
@@ -706,6 +808,14 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           />
         </div>
       </Dialog>
+
+      <ContextMenu
+        open={ctxMenu.open}
+        x={ctxMenu.x}
+        y={ctxMenu.y}
+        items={ctxMenu.items}
+        onClose={() => setCtxMenu((prev) => ({ ...prev, open: false }))}
+      />
     </div>
   );
 }

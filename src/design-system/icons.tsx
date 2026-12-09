@@ -44,7 +44,16 @@ export type IconName =
   | 'info'
   | 'list'
   | 'image'
-  | 'archive';
+  | 'archive'
+  | 'arrowLeft'
+  | 'arrowRight'
+  | 'arrowUp'
+  | 'save'
+  | 'play'
+  | 'sidebar'
+  | 'eye'
+  | 'send'
+  | 'stop';
 
 const PATHS: Record<IconName, ReactNode> = {
   toolbox: (
@@ -290,6 +299,35 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M10 12.5h4" />
     </>
   ),
+  arrowLeft: <path d="m15 18-6-6 6-6" />,
+  arrowRight: <path d="m9 18 6-6-6-6" />,
+  arrowUp: <path d="M12 19V5M6 11l6-6 6 6" />,
+  save: (
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+      <path d="M17 21v-8H7v8M7 3v5h8" />
+    </>
+  ),
+  play: <polygon points="7 5 19 12 7 19 7 5" />,
+  sidebar: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+      <path d="M9.5 4.5v15" />
+    </>
+  ),
+  eye: (
+    <>
+      <path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </>
+  ),
+  send: (
+    <>
+      <path d="M21 3 10 14" />
+      <path d="m21 3-7 18-4-7-7-4 18-7z" />
+    </>
+  ),
+  stop: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
 };
 
 export function getFileIconName(name: string, kind: 'file' | 'directory'): IconName {
