@@ -273,7 +273,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   return (
     <div className="tb-app">
-      <div className="tb-app-tabs" role="tablist" aria-label="Application Manager sections">
+      <div className="tb-app-tabs" role="tablist" aria-label="Tools Manager sections">
         {(
           [
             { id: 'installed', label: `Installed (${Object.keys(registryState).length})` },

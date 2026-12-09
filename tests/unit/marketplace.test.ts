@@ -12,19 +12,22 @@ describe('MarketplaceService / StoreService', () => {
   it('seeds initial community and madselkie Store applications without pre-installing them', async () => {
     const mp = new StoreService();
     const list = mp.list();
-    expect(list.length).toBeGreaterThanOrEqual(13);
+    expect(list.length).toBeGreaterThanOrEqual(14);
     expect(list.map((l) => l.appId)).toEqual(
       expect.arrayContaining([
         'dev.toolbox.scratchpad',
         'dev.toolbox.json-formatter',
         'dev.toolbox.vfs-inspector',
+        'dev.madselkie.study',
       ]),
     );
     const madselkieApps = mp.list({ developer: 'madselkie' });
-    expect(madselkieApps).toHaveLength(10);
+    expect(madselkieApps).toHaveLength(11);
+    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.name === 'Study')).toBe(true);
 
     const registry = new AppRegistry();
     await registry.boot(SYSTEM_APP_MANIFESTS);
+    expect(registry.get('com.toolbox.apps')?.manifest.name).toBe('Tools Manager');
     for (const item of madselkieApps) {
       expect(item.manifest.class).toBe('community');
       expect(item.manifest.runtime.mode).toBe('sandbox-iframe');

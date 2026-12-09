@@ -195,7 +195,7 @@ export class PermissionService {
       throw new PermissionDeniedError(
         manifest.id,
         permission,
-        `Access to "${permission}" is denied for "${manifest.name}". You can grant it in Settings or Application Manager.`,
+        `Access to "${permission}" is denied for "${manifest.name}". You can grant it in Settings or Tools Manager.`,
       );
     }
 

@@ -54,7 +54,7 @@ function MissingAppFallback({
       <h3 style={{ fontSize: 14, fontWeight: 600 }}>{instance.manifest.name}</h3>
       <p style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)', maxWidth: 420 }}>
         No native surface loader is registered for <code>{instance.appId}</code> (v
-        {instance.manifest.version}). Close this window or check Application Manager.
+        {instance.manifest.version}). Close this window or check Tools Manager.
       </p>
       <Button size="sm" onClick={onClose}>
         <Icon name="close" size={13} />

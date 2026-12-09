@@ -209,7 +209,7 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('HEX: 0x3C')).toBeTruthy();
   });
 
-  it('Application Manager installs a Store app and enables permission toggling', async () => {
+  it('Tools Manager installs a Store app and enables permission toggling', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.apps');
 

@@ -109,10 +109,10 @@ const RAW_SYSTEM_MANIFESTS = [
   {
     schemaVersion: 1,
     id: 'com.toolbox.apps',
-    name: 'Application Manager',
-    shortName: 'Apps',
+    name: 'Tools Manager',
+    shortName: 'Tools',
     version: '2.0.0',
-    description: 'Manage installed System, Community, and Private applications, permissions, Store catalog, and updates.',
+    description: 'Manage installed System, Community, and Private tools, permissions, Store catalog, and updates.',
     class: 'system',
     category: 'system',
     developer: TOOLBOX_DEV,
@@ -122,8 +122,8 @@ const RAW_SYSTEM_MANIFESTS = [
     permissions: ['system:apps', 'fs:read', 'notifications', 'window:manage', 'intents:receive'],
     intents: {
       handles: [
-        { action: 'inspect-app', description: 'Inspect an installed application in Application Manager' },
-        { action: 'open-store', description: 'Open the Toolbox Store catalog in Application Manager' },
+        { action: 'inspect-app', description: 'Inspect an installed tool in Tools Manager' },
+        { action: 'open-store', description: 'Open the Toolbox Store catalog in Tools Manager' },
       ],
     },
   },
