@@ -18,8 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Create dedicated unprivileged runtime user and persistent workspace storage root
 RUN groupadd --gid 10001 toolbox \
   && useradd --uid 10001 --gid toolbox --create-home --shell /bin/bash toolbox \
-  && mkdir -p /var/data/toolbox-workspaces \
-  && chown -R toolbox:toolbox /var/data/toolbox-workspaces
+  && mkdir -p /var/data/toolbox-workspaces /tmp/toolbox-workspaces \
+  && chown -R toolbox:toolbox /var/data/toolbox-workspaces /tmp/toolbox-workspaces
 
 WORKDIR /app
 COPY package*.json ./

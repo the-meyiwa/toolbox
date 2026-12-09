@@ -5,15 +5,18 @@ services:
     dockerfilePath: ./Dockerfile.linux
     branch: rebirth
     healthCheckPath: /health
-    disk:
-      name: toolbox-linux-workspaces
-      mountPath: /var/data
-      sizeGB: 10
+    # NOTE: Render persistent disks require a paid compute plan.
+    # On the Free plan, Linux workspaces use ephemeral /tmp/toolbox-workspaces.
+    # If you upgrade to Starter+, you can re-add:
+    # disk:
+    #   name: toolbox-linux-workspaces
+    #   mountPath: /var/data
+    #   sizeGB: 10
     envVars:
       - key: NODE_ENV
         value: production
       - key: TOOLBOX_LINUX_WORKSPACES_ROOT
-        value: /var/data/toolbox-workspaces
+        value: /tmp/toolbox-workspaces
       - key: TOOLBOX_LINUX_ISOLATION
         value: pty
       - key: TOOLBOX_LINUX_MAX_SESSIONS
@@ -25,11 +28,11 @@ services:
         sync: false
       - key: TOOLBOX_LINUX_WORKER_SECRET
         sync: false
-      # Supabase & Auth (connected to main project)
+      # Supabase & Auth (preserve existing Render secrets)
       - key: SUPABASE_URL
-        value: https://ssoruyruzbvgyondxlgj.supabase.co
+        sync: false
       - key: SUPABASE_ANON_KEY
-        value: sb_publishable_iZcbpvF209tCXSuqNm4Ckw_xOFFMM-S
+        sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       # AI Providers (Assistant, Study Tutor, Mind, Speech)
