@@ -86,9 +86,11 @@ const QUICK_LOCATIONS = [
   { label: 'Home', path: '/home', icon: 'folder' as const },
   { label: 'Desktop', path: '/home/Desktop', icon: 'folder' as const },
   { label: 'Documents', path: '/home/Documents', icon: 'text' as const },
+  { label: 'Downloads', path: '/home/Downloads', icon: 'download' as const },
   { label: 'Projects', path: '/home/Projects', icon: 'code' as const },
   { label: 'Temp', path: '/tmp', icon: 'folder' as const },
   { label: 'App Data', path: '/apps', icon: 'apps' as const },
+  { label: 'Trash', path: '/home/.Trash', icon: 'trash' as const },
 ];
 
 export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
@@ -600,9 +602,12 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleDelete = async () => {
     if (deleteTargets.length === 0) return;
     try {
+      const vfsRoot = sdk.system?.vfsRoot;
       for (const target of deleteTargets) {
         if (isLinuxPath(target.path)) {
           await linux?.deleteRemoteFile(toLinuxRel(target.path));
+        } else if (vfsRoot && !target.path.startsWith('/home/.Trash')) {
+          await vfsRoot.moveToTrash(target.path);
         } else {
           await vfs.delete(target.path, { recursive: true });
         }
@@ -613,6 +618,38 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       await loadDir(cwd);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Delete failed');
+    }
+  };
+
+  const handleRestoreFromTrash = async (item: VfsStat) => {
+    const vfsRoot = sdk.system?.vfsRoot;
+    if (!vfsRoot) return;
+    try {
+      const restored = await vfsRoot.restoreFromTrash(item.path);
+      await loadDir(cwd);
+      void sdk.notifications.send({
+        title: 'Restored from Trash',
+        body: `Restored ${restored.name} to ${restored.parent}`,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Restore failed');
+    }
+  };
+
+  const handleEmptyTrash = async () => {
+    const vfsRoot = sdk.system?.vfsRoot;
+    if (!vfsRoot) return;
+    try {
+      const removed = await vfsRoot.emptyTrash();
+      await loadDir(cwd);
+      if (removed > 0) {
+        void sdk.notifications.send({
+          title: 'Trash Emptied',
+          body: `Permanently removed ${removed} item${removed === 1 ? '' : 's'}.`,
+        });
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to empty Trash');
     }
   };
 
@@ -747,9 +784,26 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               },
             ]
           : []),
+        ...(cwd === '/home/.Trash'
+          ? [
+              {
+                id: 'restore-item',
+                label: 'Restore from Trash',
+                icon: 'rotateCcw' as const,
+                onSelect: () => void handleRestoreFromTrash(item),
+              },
+            ]
+          : []),
         {
           id: 'delete-item',
-          label: activeBatch.length > 1 ? `Delete (${activeBatch.length})` : 'Delete',
+          label:
+            cwd === '/home/.Trash'
+              ? activeBatch.length > 1
+                ? `Delete Permanently (${activeBatch.length})`
+                : 'Delete Permanently'
+              : activeBatch.length > 1
+                ? `Move to Trash (${activeBatch.length})`
+                : 'Move to Trash',
           icon: 'trash',
           shortcut: 'Del',
           danger: true,
@@ -768,7 +822,18 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       x: e.clientX,
       y: e.clientY,
       items: [
-        { id: 'sec-dir', type: 'section', label: cwd },
+        { id: 'sec-dir', type: 'section', label: cwd === '/home/.Trash' ? 'Trash' : cwd },
+        ...(cwd === '/home/.Trash'
+          ? [
+              {
+                id: 'empty-trash',
+                label: 'Empty Trash',
+                icon: 'trash' as const,
+                danger: true,
+                onSelect: () => void handleEmptyTrash(),
+              },
+            ]
+          : []),
         {
           id: 'new-folder',
           label: 'New Folder',

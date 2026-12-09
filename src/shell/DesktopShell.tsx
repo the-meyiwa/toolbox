@@ -9,6 +9,7 @@ import type { WindowRecord } from '@kernel/window-manager/window-manager';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
+import { ActivityPopover } from './ActivityPopover';
 import { AppLauncher, type LauncherFileEntry } from './AppLauncher';
 import { ContextMenu } from './ContextMenu';
 import { DesktopSurface } from './DesktopSurface';
@@ -61,6 +62,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const [launcherFiles, setLauncherFiles] = useState<LauncherFileEntry[]>([]);
   const [systemMenuOpen, setSystemMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [missionMode, setMissionMode] = useState<MissionControlMode>(null);
   const [exposeAppId, setExposeAppId] = useState<string | null>(null);
@@ -1025,18 +1027,27 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         appsById={appsById}
         systemMenuOpen={systemMenuOpen}
         notifOpen={notifOpen}
+        activityOpen={activityOpen}
         onToggleSystemMenu={() => {
           setSystemMenuOpen((v) => !v);
           setNotifOpen(false);
+          setActivityOpen(false);
         }}
         onToggleNotif={() => {
           setNotifOpen((v) => !v);
           setSystemMenuOpen(false);
+          setActivityOpen(false);
+        }}
+        onToggleActivity={() => {
+          setActivityOpen((v) => !v);
+          setSystemMenuOpen(false);
+          setNotifOpen(false);
         }}
         onOpenLauncher={() => {
           setLauncherOpen(true);
           setSystemMenuOpen(false);
           setNotifOpen(false);
+          setActivityOpen(false);
         }}
         onOpenWorkspaceContext={openWorkspaceContext}
         onLaunchApp={launchApp}
@@ -1102,6 +1113,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onLaunchApp={launchApp}
         onDockContextMenu={openDockContext}
         onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
+        onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
       />
 
       <AppLauncher
@@ -1135,6 +1147,12 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         open={notifOpen}
         kernel={kernel}
         onClose={() => setNotifOpen(false)}
+      />
+
+      <ActivityPopover
+        open={activityOpen}
+        kernel={kernel}
+        onClose={() => setActivityOpen(false)}
       />
 
       <WindowSwitcher

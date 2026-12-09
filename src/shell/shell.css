@@ -432,10 +432,10 @@
   flex-direction: column;
   background: var(--tb-surface);
   border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
+  border-radius: var(--tb-radius-window);
   box-shadow: var(--tb-shadow-window);
   overflow: hidden;
-  animation: tb-win-open 140ms var(--tb-ease);
+  animation: tb-win-open var(--tb-dur-window) var(--tb-ease);
 }
 
 [data-reduce-motion='true'] .tb-window {
@@ -620,7 +620,7 @@
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 8px;
+  bottom: 12px;
   z-index: var(--tb-z-dock);
   display: flex;
   justify-content: center;
@@ -675,16 +675,16 @@
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
   max-width: 100%;
   height: var(--tb-dock-h);
-  padding: 6px;
-  background: var(--tb-glass-bg);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  padding: 8px 14px;
+  background: var(--tb-glass-medium-bg);
+  backdrop-filter: blur(var(--tb-blur-medium));
+  -webkit-backdrop-filter: blur(var(--tb-blur-medium));
   border: 1px solid var(--tb-glass-border);
-  border-radius: var(--tb-radius-lg);
-  box-shadow: var(--tb-shadow-menu), var(--tb-glass-highlight);
+  border-radius: var(--tb-radius-dock);
+  box-shadow: var(--tb-shadow-2), var(--tb-glass-highlight);
   overflow: visible;
 }
 
@@ -694,12 +694,13 @@
   height: auto;
   max-height: 100%;
   width: auto;
+  padding: 12px 8px;
   overflow: visible;
 }
 
 .tb-dock--size-sm {
-  height: 44px;
-  padding: 5px;
+  height: 48px;
+  padding: 6px 12px;
 }
 
 .tb-dock--size-md {
@@ -707,8 +708,8 @@
 }
 
 .tb-dock--size-lg {
-  height: 60px;
-  padding: 7px;
+  height: 68px;
+  padding: 8px 16px;
 }
 
 .tb-dock-wrap--pos-left .tb-dock--size-sm,
@@ -724,7 +725,7 @@
   width: 1px;
   height: 26px;
   background: var(--tb-border);
-  margin: 0 3px;
+  margin: 0 2px;
   flex-shrink: 0;
 }
 
@@ -732,7 +733,7 @@
 .tb-dock-wrap--pos-right .tb-dock-sep {
   width: 24px;
   height: 1px;
-  margin: 3px 0;
+  margin: 2px 0;
 }
 
 .tb-dock-item {
@@ -744,7 +745,7 @@
   height: 38px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--tb-radius-md);
+  border-radius: var(--tb-radius-menu);
   background: transparent;
   color: var(--tb-text);
   flex-shrink: 0;
@@ -767,20 +768,20 @@
   border-color: var(--tb-border-subtle);
 }
 
-/* Speech-bubble Dock hover label (Dock stays completely stationary) */
+/* Speech-bubble Dock hover label (Dock stays completely stationary, 380ms appearance delay) */
 .tb-dock-item[data-tooltip]::before {
   content: attr(data-tooltip);
   position: absolute;
-  bottom: calc(100% + 11px);
+  bottom: calc(100% + 12px);
   left: 50%;
   transform: translate(-50%, 4px);
-  padding: 4px 9px;
-  border-radius: var(--tb-radius-sm);
-  background: var(--tb-glass-bg-strong);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  padding: 5px 10px;
+  border-radius: var(--tb-radius-input);
+  background: var(--tb-glass-strong-bg);
+  backdrop-filter: blur(var(--tb-blur-medium));
+  -webkit-backdrop-filter: blur(var(--tb-blur-medium));
   border: 1px solid var(--tb-glass-border);
-  box-shadow: var(--tb-shadow-menu), var(--tb-glass-highlight);
+  box-shadow: var(--tb-shadow-2), var(--tb-glass-highlight);
   color: var(--tb-text);
   font-size: 11.5px;
   font-weight: 500;
@@ -793,36 +794,38 @@
   pointer-events: none;
   opacity: 0;
   z-index: 20;
-  transition: opacity 120ms var(--tb-ease), transform 140ms var(--tb-ease);
+  transition: opacity 150ms var(--tb-ease) 0ms, transform 150ms var(--tb-ease) 0ms;
 }
 
 .tb-dock-item[data-tooltip]::after {
   content: '';
   position: absolute;
-  bottom: calc(100% + 7px);
+  bottom: calc(100% + 8px);
   left: 50%;
   width: 7px;
   height: 7px;
-  background: var(--tb-glass-bg-strong);
+  background: var(--tb-glass-strong-bg);
   border-right: 1px solid var(--tb-glass-border);
   border-bottom: 1px solid var(--tb-glass-border);
   transform: translate(-50%, 4px) rotate(45deg);
   pointer-events: none;
   opacity: 0;
   z-index: 21;
-  transition: opacity 120ms var(--tb-ease), transform 140ms var(--tb-ease);
+  transition: opacity 150ms var(--tb-ease) 0ms, transform 150ms var(--tb-ease) 0ms;
 }
 
 .tb-dock-item[data-tooltip]:hover::before,
 .tb-dock-item[data-tooltip]:focus-visible::before {
   opacity: 1;
   transform: translate(-50%, 0);
+  transition-delay: 380ms;
 }
 
 .tb-dock-item[data-tooltip]:hover::after,
 .tb-dock-item[data-tooltip]:focus-visible::after {
   opacity: 1;
   transform: translate(-50%, 0) rotate(45deg);
+  transition-delay: 380ms;
 }
 
 .tb-dock-wrap--pos-left .tb-dock-item[data-tooltip]::before {

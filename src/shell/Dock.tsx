@@ -18,6 +18,7 @@ export interface DockProps {
   onLaunchApp: (appId: string) => void;
   onDockContextMenu: (event: MouseEvent, appId: string) => void;
   onReorderPinned?: (fromId: string, toId: string) => void;
+  onOpenTrash?: () => void;
 }
 
 export function Dock({
@@ -32,6 +33,7 @@ export function Dock({
   onLaunchApp,
   onDockContextMenu,
   onReorderPinned,
+  onOpenTrash,
 }: DockProps) {
   const settings = useStore(kernel.settings.store);
   const winState = useStore(kernel.windows.store);
@@ -196,6 +198,18 @@ export function Dock({
             </>
           );
         })()}
+
+        <div className="tb-dock-sep" />
+
+        <button
+          type="button"
+          className="tb-dock-item"
+          aria-label="Trash"
+          data-tooltip="Trash"
+          onClick={() => onOpenTrash?.()}
+        >
+          <Icon name="trash" size={resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18} />
+        </button>
       </nav>
     </div>
   );

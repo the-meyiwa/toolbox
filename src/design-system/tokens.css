@@ -1,117 +1,134 @@
 /* ============================================================================
-   TOOLBOX 2.0 — Monochromatic Design Tokens
-   Warm-neutral editorial grayscale palette + variable typography system.
+   TOOLBOX REBIRTH — Quiet Technical Luxury Design Tokens
+   Semantic colour system, 3-level glass materials, 4px spacing scale,
+   editorial typography hierarchy, and restrained elevation levels.
    ============================================================================ */
 
 :root,
 [data-theme='light'] {
   color-scheme: light;
 
-  /* Surfaces (Editorial Warm Stone Neutral) */
-  --tb-desktop-bg: #ecebe8;
-  --tb-desktop-grid-dot: rgba(20, 20, 19, 0.085);
+  /* Surfaces (Quiet Technical Luxury — Light) */
+  --tb-desktop-bg: #e9e9e7;
+  --tb-desktop-grid-dot: rgba(32, 33, 35, 0.075);
   --tb-surface: #ffffff;
-  --tb-surface-alt: #f7f6f4;
-  --tb-surface-subtle: #efeeeb;
-  --tb-surface-hover: #e7e5e1;
-  --tb-surface-active: #dfddd8;
+  --tb-surface-alt: #f5f5f3;
+  --tb-surface-subtle: #ededeb;
+  --tb-surface-hover: #e6e6e3;
+  --tb-surface-active: #ddddda;
   --tb-surface-elevated: #ffffff;
-  --tb-scrim: rgba(20, 20, 19, 0.36);
+  --tb-scrim: rgba(23, 24, 25, 0.34);
 
   /* Text */
-  --tb-text: #141413;
-  --tb-text-secondary: #575652;
-  --tb-text-muted: #787670;
+  --tb-text: #202123;
+  --tb-text-secondary: #747579;
+  --tb-text-muted: #999a9c;
   --tb-text-inverted: #ffffff;
 
   /* Borders */
-  --tb-border: #e0deda;
-  --tb-border-subtle: #eceae6;
-  --tb-border-strong: #c5c2bc;
-  --tb-border-focus: #141413;
+  --tb-border: #e4e4e1;
+  --tb-border-subtle: #eeeeec;
+  --tb-border-strong: #cdcdc9;
+  --tb-border-focus: #466b9b;
 
-  /* Brand / Primary Action */
-  --tb-accent: #141413;
-  --tb-accent-hover: #2d2c2a;
+  /* Accent / Primary Action */
+  --tb-accent: #466b9b;
+  --tb-accent-hover: #3b5b85;
   --tb-accent-fg: #ffffff;
 
-  /* Restrained Semantic Status (Strictly Functional) */
-  --tb-danger: #b91c1c;
-  --tb-danger-bg: #fef2f2;
-  --tb-danger-border: #fecaca;
-  --tb-warn: #92400e;
-  --tb-warn-bg: #fffbeb;
-  --tb-warn-border: #fde68a;
-  --tb-ok: #166534;
-  --tb-ok-bg: #f0fdf4;
-  --tb-ok-border: #bbf7d0;
+  /* Semantic Status (Strictly Functional) */
+  --tb-danger: #bd4c4c;
+  --tb-danger-bg: rgba(189, 76, 76, 0.1);
+  --tb-danger-border: rgba(189, 76, 76, 0.28);
+  --tb-warn: #ad762b;
+  --tb-warn-bg: rgba(173, 118, 43, 0.11);
+  --tb-warn-border: rgba(173, 118, 43, 0.28);
+  --tb-ok: #27845d;
+  --tb-ok-bg: rgba(39, 132, 93, 0.1);
+  --tb-ok-border: rgba(39, 132, 93, 0.28);
 
-  /* Selective Floating Glass Surfaces (Light) */
-  --tb-glass-bg: color-mix(in srgb, #ffffff 80%, transparent);
-  --tb-glass-bg-strong: color-mix(in srgb, #ffffff 90%, transparent);
-  --tb-glass-border: rgba(20, 20, 19, 0.11);
-  --tb-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  /* Three Glass Material Levels (Light) */
+  --tb-glass-light-bg: color-mix(in srgb, #ffffff 72%, transparent);
+  --tb-glass-medium-bg: color-mix(in srgb, #ffffff 80%, transparent);
+  --tb-glass-strong-bg: color-mix(in srgb, #ffffff 90%, transparent);
+  --tb-glass-bg: var(--tb-glass-medium-bg);
+  --tb-glass-bg-strong: var(--tb-glass-strong-bg);
+  --tb-glass-border: rgba(32, 33, 35, 0.1);
+  --tb-glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.78);
 
-  /* Shadows */
-  --tb-shadow-sm: 0 1px 2px rgba(20, 20, 19, 0.05);
-  --tb-shadow-window: 0 4px 16px rgba(20, 20, 19, 0.075), 0 1px 2px rgba(20, 20, 19, 0.045);
-  --tb-shadow-window-active: 0 16px 38px rgba(20, 20, 19, 0.13), 0 2px 6px rgba(20, 20, 19, 0.07);
-  --tb-shadow-menu: 0 10px 28px rgba(20, 20, 19, 0.13), 0 1px 3px rgba(20, 20, 19, 0.07);
+  /* Elevation Shadow Levels (0–4) */
+  --tb-shadow-0: none;
+  --tb-shadow-1: 0 1px 2px rgba(32, 33, 35, 0.05);
+  --tb-shadow-2: 0 8px 24px rgba(32, 33, 35, 0.1), 0 1px 3px rgba(32, 33, 35, 0.06);
+  --tb-shadow-3: 0 12px 32px rgba(32, 33, 35, 0.11), 0 2px 6px rgba(32, 33, 35, 0.06);
+  --tb-shadow-4: 0 22px 54px rgba(32, 33, 35, 0.16), 0 4px 12px rgba(32, 33, 35, 0.08);
+  --tb-shadow-sm: var(--tb-shadow-1);
+  --tb-shadow-window: 0 6px 20px rgba(32, 33, 35, 0.075), 0 1px 3px rgba(32, 33, 35, 0.045);
+  --tb-shadow-window-active: var(--tb-shadow-3);
+  --tb-shadow-menu: var(--tb-shadow-2);
 }
 
 [data-theme='dark'] {
   color-scheme: dark;
 
-  /* Surfaces (Warm Charcoal Editorial Neutral) */
-  --tb-desktop-bg: #0d0d0c;
-  --tb-desktop-grid-dot: rgba(242, 241, 237, 0.08);
-  --tb-surface: #141413;
-  --tb-surface-alt: #1a1a18;
-  --tb-surface-subtle: #21211e;
-  --tb-surface-hover: #292925;
-  --tb-surface-active: #32322d;
-  --tb-surface-elevated: #1c1c1a;
-  --tb-scrim: rgba(0, 0, 0, 0.64);
+  /* Surfaces (Quiet Technical Luxury — Dark) */
+  --tb-desktop-bg: #171819;
+  --tb-desktop-grid-dot: rgba(241, 241, 239, 0.065);
+  --tb-surface: #242526;
+  --tb-surface-alt: #2c2d2f;
+  --tb-surface-subtle: #323335;
+  --tb-surface-hover: #38393c;
+  --tb-surface-active: #404145;
+  --tb-surface-elevated: #323335;
+  --tb-scrim: rgba(0, 0, 0, 0.62);
 
   /* Text */
-  --tb-text: #f2f1ed;
-  --tb-text-secondary: #a6a49d;
-  --tb-text-muted: #7a7871;
-  --tb-text-inverted: #0d0d0c;
+  --tb-text: #f1f1ef;
+  --tb-text-secondary: #a5a6a8;
+  --tb-text-muted: #77797c;
+  --tb-text-inverted: #171819;
 
   /* Borders */
-  --tb-border: #2a2a27;
-  --tb-border-subtle: #22221f;
-  --tb-border-strong: #3d3d38;
-  --tb-border-focus: #f2f1ed;
+  --tb-border: #38393b;
+  --tb-border-subtle: #2f3032;
+  --tb-border-strong: #4a4c4f;
+  --tb-border-focus: #91b4e5;
 
-  /* Brand / Primary Action */
-  --tb-accent: #f2f1ed;
-  --tb-accent-hover: #dad8d2;
-  --tb-accent-fg: #0d0d0c;
+  /* Accent / Primary Action */
+  --tb-accent: #91b4e5;
+  --tb-accent-hover: #a7c4ec;
+  --tb-accent-fg: #171819;
 
-  /* Restrained Semantic Status (Strictly Functional) */
-  --tb-danger: #f87171;
-  --tb-danger-bg: rgba(185, 28, 28, 0.18);
-  --tb-danger-border: rgba(248, 113, 113, 0.35);
-  --tb-warn: #fbbf24;
-  --tb-warn-bg: rgba(180, 83, 9, 0.18);
-  --tb-warn-border: rgba(251, 191, 36, 0.32);
-  --tb-ok: #4ade80;
-  --tb-ok-bg: rgba(22, 101, 52, 0.18);
-  --tb-ok-border: rgba(74, 222, 128, 0.32);
+  /* Semantic Status (Strictly Functional) */
+  --tb-danger: #f07878;
+  --tb-danger-bg: rgba(240, 120, 120, 0.14);
+  --tb-danger-border: rgba(240, 120, 120, 0.34);
+  --tb-warn: #e7b45d;
+  --tb-warn-bg: rgba(231, 180, 93, 0.14);
+  --tb-warn-border: rgba(231, 180, 93, 0.32);
+  --tb-ok: #64c598;
+  --tb-ok-bg: rgba(100, 197, 152, 0.14);
+  --tb-ok-border: rgba(100, 197, 152, 0.32);
 
-  /* Selective Floating Glass Surfaces (Dark) */
-  --tb-glass-bg: color-mix(in srgb, #1c1c1a 78%, transparent);
-  --tb-glass-bg-strong: color-mix(in srgb, #1c1c1a 88%, transparent);
-  --tb-glass-border: rgba(242, 241, 237, 0.11);
-  --tb-glass-highlight: inset 0 1px 0 rgba(242, 241, 237, 0.07);
+  /* Three Glass Material Levels (Dark) */
+  --tb-glass-light-bg: color-mix(in srgb, #2c2d2f 68%, transparent);
+  --tb-glass-medium-bg: color-mix(in srgb, #2c2d2f 78%, transparent);
+  --tb-glass-strong-bg: color-mix(in srgb, #242526 88%, transparent);
+  --tb-glass-bg: var(--tb-glass-medium-bg);
+  --tb-glass-bg-strong: var(--tb-glass-strong-bg);
+  --tb-glass-border: rgba(241, 241, 239, 0.1);
+  --tb-glass-highlight: inset 0 1px 0 rgba(241, 241, 239, 0.07);
 
-  /* Shadows */
-  --tb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
-  --tb-shadow-window: 0 6px 20px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(242, 241, 237, 0.04);
-  --tb-shadow-window-active: 0 18px 42px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(242, 241, 237, 0.08);
-  --tb-shadow-menu: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(242, 241, 237, 0.08);
+  /* Elevation Shadow Levels (0–4) */
+  --tb-shadow-0: none;
+  --tb-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --tb-shadow-2: 0 10px 28px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(241, 241, 239, 0.06);
+  --tb-shadow-3: 0 16px 40px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(241, 241, 239, 0.07);
+  --tb-shadow-4: 0 26px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(241, 241, 239, 0.08);
+  --tb-shadow-sm: var(--tb-shadow-1);
+  --tb-shadow-window: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(241, 241, 239, 0.04);
+  --tb-shadow-window-active: var(--tb-shadow-3);
+  --tb-shadow-menu: var(--tb-shadow-2);
 }
 
 :root,
@@ -130,42 +147,67 @@
 :root {
   /* Typography Scale & Tracking */
   --tb-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Monaco, Consolas, monospace;
+  --tb-text-micro: 10px;
   --tb-text-xs: 11px;
   --tb-text-sm: 12px;
   --tb-text-base: 13px;
   --tb-text-md: 14px;
   --tb-text-lg: 16px;
-  --tb-text-xl: 20px;
-  --tb-text-display: 24px;
+  --tb-text-win: 19px;
+  --tb-text-xl: 22px;
+  --tb-text-display: 32px;
   --tb-tracking-tight: -0.022em;
   --tb-tracking-normal: -0.006em;
   --tb-tracking-wide: 0.04em;
 
+  /* 4px Spacing Scale */
+  --tb-space-1: 4px;
+  --tb-space-2: 8px;
+  --tb-space-3: 12px;
+  --tb-space-4: 16px;
+  --tb-space-5: 20px;
+  --tb-space-6: 24px;
+  --tb-space-8: 32px;
+  --tb-space-10: 40px;
+  --tb-space-12: 48px;
+
+  /* Glass Blur Levels */
+  --tb-blur-light: 10px;
+  --tb-blur-medium: 16px;
+  --tb-blur-strong: 24px;
+
   /* Sizing & Chrome Metrics */
   --tb-topbar-h: 32px;
-  --tb-dock-h: 52px;
-  --tb-titlebar-h: 34px;
+  --tb-dock-h: 60px;
+  --tb-titlebar-h: 36px;
 
-  /* Radii (crisp, restrained) */
-  --tb-radius-xs: 3px;
-  --tb-radius-sm: 4px;
-  --tb-radius-md: 6px;
-  --tb-radius-lg: 8px;
+  /* Semantic Radii */
+  --tb-radius-xs: 4px;
+  --tb-radius-sm: 6px;
+  --tb-radius-control: 6px;
+  --tb-radius-input: 8px;
+  --tb-radius-md: 8px;
+  --tb-radius-menu: 10px;
+  --tb-radius-popover: 12px;
+  --tb-radius-lg: 12px;
+  --tb-radius-window: 14px;
+  --tb-radius-launcher: 18px;
+  --tb-radius-dock: 20px;
 
-  /* Timing */
+  /* Motion Timing */
   --tb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --tb-dur-fast: 120ms;
-  --tb-dur-med: 180ms;
+  --tb-dur-press: 100ms;
+  --tb-dur-fast: 130ms;
+  --tb-dur-med: 190ms;
+  --tb-dur-window: 220ms;
 
   /* Layers */
   --tb-z-desktop: 1;
-  --tb-z-window-base: 100;
-  --tb-z-drag-shield: 8900;
-  --tb-z-topbar: 9000;
-  --tb-z-dock: 9100;
-  --tb-z-popover: 9300;
-  --tb-z-launcher: 9400;
-  --tb-z-modal: 9600;
-  --tb-z-toast: 9800;
-  --tb-z-context: 9900;
+  --tb-z-window-base: 20;
+  --tb-z-dock: 900;
+  --tb-z-topbar: 920;
+  --tb-z-overlay: 960;
+  --tb-z-modal: 980;
+  --tb-z-context: 990;
+  --tb-z-toast: 1000;
 }

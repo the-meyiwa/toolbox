@@ -9,8 +9,10 @@ export interface TopBarProps {
   appsById: Map<string, AppManifest>;
   systemMenuOpen: boolean;
   notifOpen: boolean;
+  activityOpen?: boolean;
   onToggleSystemMenu: () => void;
   onToggleNotif: () => void;
+  onToggleActivity?: () => void;
   onOpenLauncher: () => void;
   onOpenWorkspaceContext: (event: MouseEvent, workspaceId: string) => void;
   onLaunchApp?: (appId: string) => void;
@@ -37,8 +39,10 @@ export function TopBar({
   appsById,
   systemMenuOpen,
   notifOpen,
+  activityOpen = false,
   onToggleSystemMenu,
   onToggleNotif,
+  onToggleActivity,
   onOpenLauncher,
   onOpenWorkspaceContext,
   onLaunchApp,
@@ -720,6 +724,20 @@ export function TopBar({
         >
           <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={13} />
         </button>
+
+        {onToggleActivity ? (
+          <button
+            type="button"
+            className="tb-topbar-chip"
+            data-activity-trigger
+            aria-expanded={activityOpen}
+            aria-label="Tasks and Clipboard History"
+            title="Tasks & Clipboard History"
+            onClick={onToggleActivity}
+          >
+            <Icon name="activity" size={13} />
+          </button>
+        ) : null}
 
         <button
           type="button"

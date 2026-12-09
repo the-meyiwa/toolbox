@@ -1,3 +1,4 @@
+import { ActivityService } from './activity/activity-service';
 import { AuthService } from './auth/auth-service';
 import { ClipboardService } from './clipboard/clipboard-service';
 import { EntitlementService } from './entitlements/entitlement-service';
@@ -22,6 +23,7 @@ export interface ToolboxKernel {
   readonly windows: WindowManager;
   readonly workspaces: WorkspaceManager;
   readonly notifications: NotificationService;
+  readonly activity: ActivityService;
   readonly clipboard: ClipboardService;
   readonly settings: SettingsService;
   readonly auth: AuthService;
@@ -47,6 +49,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const windows = new WindowManager(bus, options.viewport);
   const workspaces = new WorkspaceManager(bus);
   const notifications = new NotificationService(bus);
+  const activity = new ActivityService();
   const clipboard = new ClipboardService();
   const settings = new SettingsService(bus);
   const auth = new AuthService();
@@ -68,6 +71,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     windows,
     workspaces,
     notifications,
+    activity,
     clipboard,
     settings,
     auth,

@@ -22,9 +22,22 @@ const SYSTEM_DIRS = [
   '/home/Documents',
   '/home/Downloads',
   '/home/Projects',
+  '/home/.Trash',
   '/apps',
   '/tmp',
 ];
+
+export const TRASH_DIR = '/home/.Trash';
+const TRASH_META_PATH = '/home/.Trash/.metadata.json';
+
+export interface TrashEntry {
+  trashPath: string;
+  name: string;
+  originalPath: string;
+  kind: 'file' | 'directory';
+  size: number;
+  trashedAt: number;
+}
 
 export class VfsService {
   private readonly driver: VfsDriver;
@@ -507,6 +520,109 @@ export class VfsService {
       },
       rename: async (fromP, toP) => this.rename(assertWritable(fromP), assertWritable(toP)),
     };
+  }
+
+  private async readTrashMeta(): Promise<Record<string, { originalPath: string; trashedAt: number }>> {
+    try {
+      if (!(await this.exists(TRASH_META_PATH))) return {};
+      const raw = await this.readText(TRASH_META_PATH);
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private async writeTrashMeta(
+    meta: Record<string, { originalPath: string; trashedAt: number }>,
+  ): Promise<void> {
+    if (!(await this.exists(TRASH_DIR))) {
+      await this.mkdir(TRASH_DIR, { recursive: true });
+    }
+    await this.writeFile(TRASH_META_PATH, JSON.stringify(meta, null, 2), 'application/json');
+  }
+
+  async moveToTrash(rawPath: string): Promise<TrashEntry> {
+    const target = normalizePath(rawPath);
+    if (SYSTEM_DIRS.includes(target)) {
+      throw new VfsError('PERMISSION_DENIED', `Cannot move system directory "${target}" to Trash.`);
+    }
+    if (isSubpath(TRASH_DIR, target)) {
+      throw new VfsError('INVALID_PATH', 'Item is already in Trash.');
+    }
+    const stat = await this.stat(target);
+    if (!(await this.exists(TRASH_DIR))) {
+      await this.mkdir(TRASH_DIR, { recursive: true });
+    }
+    const name = basename(target);
+    let trashPath = joinPath(TRASH_DIR, name);
+    if (await this.exists(trashPath)) {
+      trashPath = joinPath(TRASH_DIR, `${Date.now().toString(36)}-${name}`);
+    }
+    await this.rename(target, trashPath);
+    const trashedAt = Date.now();
+    const meta = await this.readTrashMeta();
+    meta[trashPath] = { originalPath: target, trashedAt };
+    await this.writeTrashMeta(meta);
+    return {
+      trashPath,
+      name: basename(trashPath),
+      originalPath: target,
+      kind: stat.kind,
+      size: stat.size,
+      trashedAt,
+    };
+  }
+
+  async listTrash(): Promise<TrashEntry[]> {
+    if (!(await this.exists(TRASH_DIR))) return [];
+    const entries = await this.readdir(TRASH_DIR);
+    const meta = await this.readTrashMeta();
+    return entries
+      .filter((e) => e.path !== TRASH_META_PATH)
+      .map((e) => ({
+        trashPath: e.path,
+        name: e.name,
+        originalPath: meta[e.path]?.originalPath || joinPath('/home/Documents', e.name),
+        kind: e.kind,
+        size: e.size,
+        trashedAt: meta[e.path]?.trashedAt || e.updatedAt,
+      }))
+      .sort((a, b) => b.trashedAt - a.trashedAt);
+  }
+
+  async restoreFromTrash(rawTrashPath: string): Promise<VfsStat> {
+    const trashPath = normalizePath(rawTrashPath);
+    if (!isSubpath(TRASH_DIR, trashPath) || trashPath === TRASH_DIR || trashPath === TRASH_META_PATH) {
+      throw new VfsError('INVALID_PATH', 'Item is not in Trash.');
+    }
+    const meta = await this.readTrashMeta();
+    let dest = meta[trashPath]?.originalPath || joinPath('/home/Documents', basename(trashPath));
+    const parentDir = dirname(dest);
+    if (!(await this.exists(parentDir))) {
+      await this.mkdir(parentDir, { recursive: true });
+    }
+    if (await this.exists(dest)) {
+      const base = basename(dest);
+      dest = joinPath(parentDir, `restored-${Date.now().toString(36)}-${base}`);
+    }
+    const restored = await this.rename(trashPath, dest);
+    delete meta[trashPath];
+    await this.writeTrashMeta(meta);
+    return restored;
+  }
+
+  async emptyTrash(): Promise<number> {
+    if (!(await this.exists(TRASH_DIR))) return 0;
+    const entries = await this.readdir(TRASH_DIR);
+    let count = 0;
+    for (const entry of entries) {
+      if (entry.path === TRASH_META_PATH) continue;
+      await this.delete(entry.path, { recursive: true });
+      count++;
+    }
+    await this.writeTrashMeta({});
+    return count;
   }
 }
 
