@@ -1116,6 +1116,10 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onOpenStore={openStore}
         onInstallAndLaunch={handleInstallAndLaunch}
         onOpenFile={openFile}
+        onOpenMissionControl={() => {
+          setExposeAppId(null);
+          setMissionMode('mission-control');
+        }}
       />
 
       <SystemMenu

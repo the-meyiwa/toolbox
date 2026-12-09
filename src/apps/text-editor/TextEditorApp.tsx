@@ -96,16 +96,71 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
       continue;
     }
 
+    if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*[-:]+[-|\s:]*$/.test(lines[i + 1]!)) {
+      const splitRow = (row: string) =>
+        row
+          .trim()
+          .replace(/^\|/, '')
+          .replace(/\|$/, '')
+          .split('|')
+          .map((c) => c.trim());
+      const headers = splitRow(line);
+      i += 2;
+      const bodyRows: string[][] = [];
+      while (i < lines.length && lines[i]!.includes('|') && lines[i]!.trim()) {
+        bodyRows.push(splitRow(lines[i]!));
+        i++;
+      }
+      nodes.push(
+        <table key={`tbl-${keyCounter++}`} className="tb-table" style={{ marginBlock: 8 }}>
+          <thead>
+            <tr>
+              {headers.map((cell, idx) => (
+                <th key={`th-${idx}`}>{renderInlineMarkdown(cell)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {bodyRows.map((row, rIdx) => (
+              <tr key={`tr-${rIdx}`}>
+                {row.map((cell, cIdx) => (
+                  <td key={`td-${rIdx}-${cIdx}`}>{renderInlineMarkdown(cell)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>,
+      );
+      continue;
+    }
+
     if (/^\s*[-*]\s+/.test(line)) {
-      const items: string[] = [];
+      const items: Array<{ checked?: boolean; text: string }> = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i]!)) {
-        items.push(lines[i]!.replace(/^\s*[-*]\s+/, ''));
+        const stripped = lines[i]!.replace(/^\s*[-*]\s+/, '');
+        const taskMatch = /^\[( |x|X)\]\s+(.*)$/.exec(stripped);
+        if (taskMatch) {
+          items.push({ checked: taskMatch[1]!.toLowerCase() === 'x', text: taskMatch[2]! });
+        } else {
+          items.push({ text: stripped });
+        }
         i++;
       }
       nodes.push(
         <ul key={`ul-${keyCounter++}`}>
           {items.map((item, idx) => (
-            <li key={idx}>{renderInlineMarkdown(item)}</li>
+            <li key={idx} style={item.checked !== undefined ? { listStyle: 'none' } : undefined}>
+              {item.checked !== undefined ? (
+                <input
+                  type="checkbox"
+                  checked={item.checked}
+                  readOnly
+                  aria-label="Task item"
+                  style={{ marginRight: 6, verticalAlign: 'middle' }}
+                />
+              ) : null}
+              {renderInlineMarkdown(item.text)}
+            </li>
           ))}
         </ul>,
       );
@@ -159,6 +214,10 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [saveAsOpen, setSaveAsOpen] = useState(false);
   const [saveAsPath, setSaveAsPath] = useState(initialPath);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [autosave, setAutosave] = useState(true);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const loadFile = useCallback(
     async (pathToLoad: string) => {
@@ -194,6 +253,14 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
     },
     [content, filePath, sdk],
   );
+
+  useEffect(() => {
+    if (!autosave || content === savedContent || !filePath) return;
+    const timer = window.setTimeout(() => {
+      void handleSave(filePath);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [autosave, content, filePath, handleSave, savedContent]);
 
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
   menuActionRef.current = (actionId: string) => {
@@ -310,6 +377,19 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           Save As
         </Button>
 
+        <Button
+          size="sm"
+          variant={autosave ? 'primary' : 'ghost'}
+          aria-pressed={autosave}
+          title="Automatically save changes after 1.2s of inactivity"
+          onClick={() => setAutosave((v) => !v)}
+        >
+          {autosave ? 'Autosave On' : 'Autosave Off'}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => setFindOpen((v) => !v)} title="Find (Ctrl+F)">
+          <Icon name="search" size={13} />
+        </Button>
+
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
           {(['write', 'split', 'preview'] as const).map((m) => (
             <Button
@@ -326,6 +406,48 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
           </Button>
         </div>
       </div>
+
+      {findOpen ? (
+        <div className="tb-app-toolbar" style={{ paddingBlock: 5 }}>
+          <Input
+            aria-label="Find in document"
+            placeholder="Find text..."
+            value={findQuery}
+            autoFocus
+            onChange={(e) => setFindQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                setFindOpen(false);
+              } else if (e.key === 'Enter' && findQuery) {
+                const ta = textareaRef.current;
+                if (!ta) return;
+                const lower = content.toLowerCase();
+                const needle = findQuery.toLowerCase();
+                const start = ta.selectionEnd || 0;
+                let idx = lower.indexOf(needle, start);
+                if (idx === -1) idx = lower.indexOf(needle, 0);
+                if (idx >= 0) {
+                  ta.focus();
+                  ta.setSelectionRange(idx, idx + findQuery.length);
+                }
+              }
+            }}
+            style={{ width: 220, height: 24 }}
+          />
+          {findQuery ? (
+            <Badge>
+              {(() => {
+                const escaped = findQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const count = (content.match(new RegExp(escaped, 'gi')) || []).length;
+                return `${count} ${count === 1 ? 'match' : 'matches'}`;
+              })()}
+            </Badge>
+          ) : null}
+          <Button size="sm" variant="ghost" onClick={() => setFindOpen(false)}>
+            Close
+          </Button>
+        </div>
+      ) : null}
 
       <div className="tb-app-split">
         {showOutline ? (
@@ -362,6 +484,7 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <div className="tb-app-main" style={{ flexDirection: 'row' }}>
           {viewMode !== 'preview' ? (
             <textarea
+              ref={textareaRef}
               aria-label="Document editor"
               className="tb-code-textarea"
               style={{
@@ -373,6 +496,9 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                 if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
                   e.preventDefault();
                   void handleSave();
+                } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+                  e.preventDefault();
+                  setFindOpen(true);
                 }
               }}
             />

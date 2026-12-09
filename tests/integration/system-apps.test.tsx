@@ -248,9 +248,9 @@ describe('Built-in System Applications Integration', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Worker' }));
     fireEvent.click(screen.getByRole('button', { name: 'Insert Starter Worker' }));
-    expect((screen.getByLabelText('Worker source editor') as HTMLTextAreaElement).value).toContain(
-      'doubled',
-    );
+    await waitFor(() => {
+      expect(screen.getByLabelText('Worker source editor').textContent).toContain('doubled');
+    });
 
     fireEvent.click(screen.getByRole('tab', { name: 'Manifest' }));
     expect(screen.getByLabelText('Default Width')).toBeTruthy();

@@ -165,6 +165,37 @@ export function Dock({
             {runningUnpinned.map((id) => renderDockApp(id, false))}
           </>
         ) : null}
+
+        {(() => {
+          const minimizedWindows = activeWindows.filter((w) => w.state === 'minimized');
+          if (minimizedWindows.length === 0) return null;
+          const iconSize = resolvedSize === 'sm' ? 14 : resolvedSize === 'lg' ? 18 : 15;
+          return (
+            <>
+              <div className="tb-dock-sep" />
+              {minimizedWindows.map((win) => {
+                const app = appsById.get(win.appId);
+                return (
+                  <button
+                    key={`min:${win.id}`}
+                    type="button"
+                    className="tb-dock-item tb-dock-minimized-win"
+                    aria-label={`Restore ${win.title}`}
+                    title={`Restore minimized window: ${win.title}`}
+                    onClick={() => kernel.windows.focusWindow(win.id)}
+                  >
+                    {app ? (
+                      <AppIconView icon={app.icon} size={iconSize} />
+                    ) : (
+                      <Icon name="restore" size={iconSize} />
+                    )}
+                    <span className="tb-dock-min-badge" aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </>
+          );
+        })()}
       </nav>
     </div>
   );

@@ -80,7 +80,9 @@
   gap: 10px;
   height: var(--tb-topbar-h);
   padding: 0 10px;
-  background: var(--tb-surface);
+  background: color-mix(in srgb, var(--tb-surface) 86%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--tb-border);
   font-size: 12px;
 }
@@ -677,7 +679,9 @@
   max-width: 100%;
   height: var(--tb-dock-h);
   padding: 6px;
-  background: var(--tb-surface);
+  background: color-mix(in srgb, var(--tb-surface) 84%, transparent);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--tb-border);
   border-radius: var(--tb-radius-lg);
   box-shadow: var(--tb-shadow-menu);
@@ -1348,11 +1352,40 @@
   color: var(--tb-text-secondary);
 }
 
+.tb-dock-minimized-win {
+  background: var(--tb-surface-subtle);
+  border-color: var(--tb-border);
+  opacity: 0.85;
+}
+
+.tb-dock-minimized-win:hover {
+  opacity: 1;
+  background: var(--tb-surface-hover);
+}
+
+.tb-dock-min-badge {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tb-text-secondary);
+}
+
 /* ---------------- Responsive Narrow Viewport (< 768px) ---------------- */
 
 @media (max-width: 768px) {
+  .tb-topbar {
+    padding: 0 6px;
+    gap: 4px;
+  }
+
   .tb-topbar-active-app,
-  .tb-topbar-chip-static {
+  .tb-topbar-chip-static,
+  .tb-menubar,
+  .tb-ws-strip,
+  .tb-topbar-sep {
     display: none;
   }
 
@@ -1360,7 +1393,7 @@
     left: 0 !important;
     top: var(--tb-topbar-h) !important;
     width: 100% !important;
-    height: calc(100% - var(--tb-topbar-h) - var(--tb-dock-h) - 16px) !important;
+    height: calc(100% - var(--tb-topbar-h) - var(--tb-dock-h) - 12px) !important;
     border-radius: 0 !important;
     border-left: none;
     border-right: none;
@@ -1368,6 +1401,21 @@
 
   .tb-resize-handle {
     display: none;
+  }
+
+  .tb-dock-wrap {
+    bottom: 4px;
+    padding: 0 6px;
+  }
+
+  .tb-dock {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .tb-launcher {
+    width: calc(100vw - 16px);
+    max-height: 82vh;
   }
 
   .tb-toast-stack {

@@ -18,10 +18,42 @@ type ViewMode = 'list' | 'grid' | 'columns';
 type SortField = 'name' | 'size' | 'updatedAt';
 
 interface QuickLookContent {
-  kind: 'text' | 'image' | 'binary';
+  kind: 'text' | 'image' | 'csv' | 'pdf' | 'audio' | 'video' | 'binary';
   text?: string;
   imageUrl?: string;
+  mediaUrl?: string;
+  csvRows?: string[][];
   loading?: boolean;
+}
+
+function parseCsvPreview(raw: string, maxRows = 60): string[][] {
+  const rows: string[][] = [];
+  for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+    if (!line.trim()) continue;
+    const cells: string[] = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i]!;
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === ',' && !inQuotes) {
+        cells.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    cells.push(cur.trim());
+    rows.push(cells);
+    if (rows.length >= maxRows) break;
+  }
+  return rows;
 }
 
 const isLinuxPath = (p: string): boolean => p.startsWith('linux:/');
@@ -329,16 +361,41 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           }
           const raw = await linux.readRemoteFile(toLinuxRel(quickLookTarget.path));
           if (!active) return;
+          if (/\.csv$/i.test(quickLookTarget.name)) {
+            setQuickLookContent({ kind: 'csv', csvRows: parseCsvPreview(raw) });
+            return;
+          }
           setQuickLookContent({ kind: 'text', text: raw.slice(0, 32768) });
           return;
         }
-        if (quickLookTarget.mimeType.startsWith('image/') && typeof URL.createObjectURL === 'function') {
+        if (
+          (quickLookTarget.mimeType.startsWith('image/') ||
+            quickLookTarget.mimeType === 'application/pdf' ||
+            quickLookTarget.mimeType.startsWith('audio/') ||
+            quickLookTarget.mimeType.startsWith('video/') ||
+            /\.(pdf|mp3|wav|ogg|m4a|mp4|webm|mov)$/i.test(quickLookTarget.name)) &&
+          typeof URL.createObjectURL === 'function'
+        ) {
           const bytes = await vfs.readFile(quickLookTarget.path);
           if (!active) return;
           const copy = new Uint8Array(bytes.byteLength);
           copy.set(bytes);
           objectUrl = URL.createObjectURL(new Blob([copy.buffer], { type: quickLookTarget.mimeType }));
-          setQuickLookContent({ kind: 'image', imageUrl: objectUrl });
+          if (quickLookTarget.mimeType.startsWith('image/')) {
+            setQuickLookContent({ kind: 'image', imageUrl: objectUrl });
+          } else if (
+            quickLookTarget.mimeType === 'application/pdf' ||
+            /\.pdf$/i.test(quickLookTarget.name)
+          ) {
+            setQuickLookContent({ kind: 'pdf', mediaUrl: objectUrl });
+          } else if (
+            quickLookTarget.mimeType.startsWith('audio/') ||
+            /\.(mp3|wav|ogg|m4a)$/i.test(quickLookTarget.name)
+          ) {
+            setQuickLookContent({ kind: 'audio', mediaUrl: objectUrl });
+          } else {
+            setQuickLookContent({ kind: 'video', mediaUrl: objectUrl });
+          }
           return;
         }
         const isTextLike =
@@ -348,12 +405,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           quickLookTarget.mimeType.includes('typescript') ||
           quickLookTarget.mimeType.includes('xml') ||
           quickLookTarget.mimeType.includes('svg') ||
-          /\.(md|txt|json|ts|tsx|js|jsx|css|html|svg|yaml|yml|csv|log)$/i.test(
+          /\.(md|txt|json|ts|tsx|js|jsx|css|html|svg|yaml|yml|csv|log|py|sh)$/i.test(
             quickLookTarget.name,
           );
         if (isTextLike && quickLookTarget.size <= 256 * 1024) {
           let raw = await vfs.readText(quickLookTarget.path);
           if (!active) return;
+          if (/\.csv$/i.test(quickLookTarget.name)) {
+            setQuickLookContent({ kind: 'csv', csvRows: parseCsvPreview(raw) });
+            return;
+          }
           if (quickLookTarget.name.endsWith('.json')) {
             try {
               raw = JSON.stringify(JSON.parse(raw), null, 2);
@@ -842,6 +903,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         } else if (e.key === 'Enter' && selected && target?.tagName !== 'BUTTON') {
           e.preventDefault();
           void handleOpenEntry(selected);
+        } else if (e.key === 'Backspace' && canGoUp && target?.tagName !== 'BUTTON') {
+          e.preventDefault();
+          navigate(parentDirFor(cwd));
         }
       }}
     >
@@ -1267,6 +1331,43 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                 src={quickLookContent.imageUrl}
                 alt={quickLookTarget.name}
                 className="tb-quicklook-img"
+              />
+            ) : quickLookContent.kind === 'csv' && quickLookContent.csvRows ? (
+              <div style={{ maxHeight: 320, overflow: 'auto', border: '1px solid var(--tb-border)', borderRadius: 4 }}>
+                <table className="tb-table" aria-label="CSV preview table">
+                  {quickLookContent.csvRows.length > 0 ? (
+                    <thead>
+                      <tr>
+                        {quickLookContent.csvRows[0]!.map((cell, idx) => (
+                          <th key={`h-${idx}`}>{cell}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                  ) : null}
+                  <tbody>
+                    {quickLookContent.csvRows.slice(1).map((row, rIdx) => (
+                      <tr key={`r-${rIdx}`}>
+                        {row.map((cell, cIdx) => (
+                          <td key={`c-${rIdx}-${cIdx}`}>{cell}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : quickLookContent.kind === 'pdf' && quickLookContent.mediaUrl ? (
+              <iframe
+                src={quickLookContent.mediaUrl}
+                title={`PDF Preview: ${quickLookTarget.name}`}
+                style={{ width: '100%', height: 360, border: '1px solid var(--tb-border)', borderRadius: 4 }}
+              />
+            ) : quickLookContent.kind === 'audio' && quickLookContent.mediaUrl ? (
+              <audio controls src={quickLookContent.mediaUrl} style={{ width: '100%' }} />
+            ) : quickLookContent.kind === 'video' && quickLookContent.mediaUrl ? (
+              <video
+                controls
+                src={quickLookContent.mediaUrl}
+                style={{ width: '100%', maxHeight: 340, borderRadius: 4, background: '#000' }}
               />
             ) : quickLookContent.kind === 'text' ? (
               <pre className="tb-quicklook-pre">{quickLookContent.text}</pre>

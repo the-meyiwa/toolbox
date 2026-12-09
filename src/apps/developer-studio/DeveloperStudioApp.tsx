@@ -23,6 +23,7 @@ import { SDK_TEMPLATES } from '@sdk/templates';
 import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
+import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
 
 type EditorTab = 'html' | 'css' | 'js' | 'worker' | 'manifest' | 'docs' | 'publish';
 type ConsoleFilter = 'all' | 'info' | 'warn' | 'error';
@@ -523,32 +524,35 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
           </div>
 
           {tab === 'html' ? (
-            <textarea
-              aria-label="HTML source editor"
-              className="tb-code-textarea"
-              spellCheck={false}
+            <CodeMirrorPane
+              filePath="index.html"
+              ariaLabel="HTML source editor"
+              theme={theme}
               value={html}
-              onChange={(e) => setHtml(e.target.value)}
+              onChange={setHtml}
+              onSave={() => void handleSaveProject()}
             />
           ) : null}
 
           {tab === 'css' ? (
-            <textarea
-              aria-label="CSS source editor"
-              className="tb-code-textarea"
-              spellCheck={false}
+            <CodeMirrorPane
+              filePath="styles.css"
+              ariaLabel="CSS source editor"
+              theme={theme}
               value={css}
-              onChange={(e) => setCss(e.target.value)}
+              onChange={setCss}
+              onSave={() => void handleSaveProject()}
             />
           ) : null}
 
           {tab === 'js' ? (
-            <textarea
-              aria-label="JavaScript source editor"
-              className="tb-code-textarea"
-              spellCheck={false}
+            <CodeMirrorPane
+              filePath="main.js"
+              ariaLabel="JavaScript source editor"
+              theme={theme}
               value={js}
-              onChange={(e) => setJs(e.target.value)}
+              onChange={setJs}
+              onSave={() => void handleSaveProject()}
             />
           ) : null}
 
@@ -568,13 +572,13 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   </Button>
                 )}
               </div>
-              <textarea
-                aria-label="Worker source editor"
-                className="tb-code-textarea"
-                spellCheck={false}
-                placeholder="// Optional: async (payload) => ({ result: payload })"
+              <CodeMirrorPane
+                filePath="worker.js"
+                ariaLabel="Worker source editor"
+                theme={theme}
                 value={workerJs}
-                onChange={(e) => setWorkerJs(e.target.value)}
+                onChange={setWorkerJs}
+                onSave={() => void handleSaveProject()}
               />
               <div
                 style={{

@@ -21,10 +21,11 @@ export interface CodeMirrorPaneProps {
   filePath: string;
   value: string;
   theme: 'light' | 'dark';
+  ariaLabel?: string;
   onChange: (value: string) => void;
-  onCursorChange: (cursor: { line: number; col: number }) => void;
-  onSave: () => void;
-  onOpenFind: () => void;
+  onCursorChange?: (cursor: { line: number; col: number }) => void;
+  onSave?: () => void;
+  onOpenFind?: () => void;
   editorRef?: (handle: CodeMirrorHandle | null) => void;
 }
 
@@ -85,6 +86,7 @@ export function CodeMirrorPane({
   filePath,
   value,
   theme,
+  ariaLabel = 'Source code editor',
   onChange,
   onCursorChange,
   onSave,
@@ -115,19 +117,19 @@ export function CodeMirrorPane({
         basicSetup,
         themeCompRef.current.of(buildMonochromeTheme(theme)),
         langCompRef.current.of(languageExtensionFor(filePath)),
-        EditorView.contentAttributes.of({ 'aria-label': 'Source code editor' }),
+        EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
         keymap.of([
           {
             key: 'Mod-s',
             run: () => {
-              onSaveRef.current();
+              onSaveRef.current?.();
               return true;
             },
           },
           {
             key: 'Mod-f',
             run: (view) => {
-              onOpenFindRef.current();
+              onOpenFindRef.current?.();
               openSearchPanel(view);
               return true;
             },
@@ -140,7 +142,7 @@ export function CodeMirrorPane({
           if (update.selectionSet || update.docChanged) {
             const pos = update.state.selection.main.head;
             const line = update.state.doc.lineAt(pos);
-            onCursorRef.current({ line: line.number, col: pos - line.from + 1 });
+            onCursorRef.current?.({ line: line.number, col: pos - line.from + 1 });
           }
         }),
       ],
