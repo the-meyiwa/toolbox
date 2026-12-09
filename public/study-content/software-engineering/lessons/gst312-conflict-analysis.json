@@ -1,0 +1,106 @@
+{
+  "id": "gst312-conflict-analysis",
+  "courseId": "gst312",
+  "moduleId": "gst312-foundations",
+  "title": "Conflict analysis and proportionate peacebuilding",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "gst312-o1",
+    "gst312-o2",
+    "gst312-o4",
+    "gst312-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Conflict is a disagreement or incompatibility involving interests, goals, needs or values. It need not involve violence, and eliminating visible disagreement is not the same as building peace. Distinguish the immediate trigger from deeper conditions such as exclusion, mistrust or competition over resources. Identify participants and people affected indirectly, including those unable to speak in the formal discussion. A single participant’s account is evidence to examine, not automatically a complete description of the situation."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Analyse positions and interests separately. A position is a demanded outcome; an interest is the concern or need behind it. Two groups demanding the same room may have different scheduling needs that permit an agreement once clarified. Negotiation involves participants working toward an agreement; mediation adds a facilitator without assuming that the facilitator can impose a fair outcome. Serious power imbalances, threats or immediate danger may require protective institutions and professional intervention rather than an informal conversation. The appropriate process depends on context and safety, not only willingness to compromise."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Peacebuilding can involve institutions, fair procedures, trustworthy information and opportunities to repair relationships. Media can clarify evidence or amplify unverified claims, so evaluate sources and avoid repeating inflammatory allegations as fact. An agreement should specify responsibilities, follow-up and a way to raise concerns without retaliation. Assess whether the process addresses underlying conditions rather than merely ending a meeting. This learning exercise uses a low-risk fictional dispute; it does not replace professional response to violence, abuse or a security emergency."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "Two student groups request a laboratory on Friday. One needs a projector for an hour; the other needs computers later in the afternoon. Exploring the actual needs reveals a feasible schedule that the initial all-day demands concealed."
+    }
+  ],
+  "misconceptions": [
+    "Conflict is not identical to violence. An agreement reached through intimidation is not evidence of a fair or sustainable resolution."
+  ],
+  "activities": [
+    {
+      "id": "gst312-conflict-analysis-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Analyse a fictional room-booking dispute: separate trigger, interests, power and evidence, propose a process and define how the agreement will be reviewed.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "gst312-conflict-analysis-check",
+      "type": "mcq",
+      "prompt": "Which question is most useful for moving beyond a stated position?",
+      "choices": [
+        "What need or concern does this demand address?",
+        "Which group can speak the loudest?",
+        "How can disagreement be hidden?"
+      ],
+      "answer": 0,
+      "feedback": "Understanding interests can reveal options that the initial positions obscure.",
+      "objectiveIds": [
+        "gst312-o1"
+      ]
+    },
+    {
+      "id": "gst312-conflict-analysis-transfer",
+      "type": "exact",
+      "prompt": "What term means the underlying concern or need behind a demanded position?",
+      "accepted": [
+        "interest",
+        "an interest",
+        "interests"
+      ],
+      "feedback": "Exploring interests can uncover options hidden by the initial positions.",
+      "objectiveIds": [
+        "gst312-o1"
+      ]
+    },
+    {
+      "id": "gst312-conflict-analysis-reason",
+      "type": "reasoning",
+      "prompt": "Analyse a fictional room-booking dispute: separate trigger, interests, power and evidence, propose a process and define how the agreement will be reviewed.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "gst312-o1",
+        "gst312-o2",
+        "gst312-o4",
+        "gst312-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: GST312 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    }
+  ]
+}

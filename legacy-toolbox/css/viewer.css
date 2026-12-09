@@ -1,0 +1,850 @@
+/* ==========================================================================
+   TOOLBOX — File viewer (js/lib/file-viewer.js) and menubars
+   (js/lib/app-menubar.js)
+   ========================================================================== */
+
+/* ---------- Menubar: File  Edit  View ---------- */
+.tb-menubar { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.tb-menubar[hidden] { display: none !important; }
+.tb-menubar-item {
+  height: 30px; padding: 0 10px; border: 0; border-radius: var(--radius-control);
+  background: transparent; color: var(--text-2); font: 500 13px var(--font-sans);
+  white-space: nowrap; cursor: default; transition: background var(--dur-1, 120ms) ease, color var(--dur-1, 120ms) ease;
+}
+.tb-menubar-item:hover, .tb-menubar-item.is-open { background: var(--tint); color: var(--text); }
+.tb-menubar-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tb-menubar-menu { min-width: 220px; }
+
+/* In the app header, after Home / Tools / Files. */
+#app-header .tb-header-menubar { flex: none; padding-left: var(--space-2); margin-left: var(--space-1); border-left: 1px solid var(--line); }
+#app-header.has-tool-menu .tb-header-menubar { border-left: 0; padding-left: 0; margin-left: 0; }
+@media (max-width: 768px) { #app-header .tb-header-menubar { display: none !important; } }
+
+/* ---------- The viewer ---------- */
+html.fv-open, html.fv-open body { overflow: hidden; }
+
+.fv {
+  position: fixed; inset: 0; z-index: 1900;
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--text);
+  animation: fv-in 180ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.fv.is-leaving { animation: fv-out 140ms ease both; pointer-events: none; }
+@keyframes fv-in { from { opacity: 0; transform: scale(.985); } }
+@keyframes fv-out { to { opacity: 0; transform: scale(.985); } }
+@media (prefers-reduced-motion: reduce) { .fv, .fv.is-leaving { animation: none; } }
+
+.fv-bar {
+  flex: none; display: flex; align-items: center; gap: var(--space-2);
+  height: 56px; padding: 0 var(--space-3);
+  padding-top: env(safe-area-inset-top);
+  box-sizing: content-box;
+  background: var(--surface); border-bottom: 1px solid var(--line);
+}
+.fv-icon {
+  flex: none; display: inline-grid; place-items: center; width: 36px; height: 36px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2); cursor: pointer;
+}
+.fv-icon:hover:not(:disabled) { background: var(--tint); color: var(--text); }
+.fv-icon:disabled { opacity: .35; cursor: default; }
+.fv-icon svg { width: 18px; height: 18px; }
+.fv-title { display: flex; flex-direction: column; min-width: 0; max-width: 34vw; line-height: 1.2; }
+.fv-title strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-title span { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-menus { min-width: 0; margin-left: var(--space-2); padding-left: var(--space-2); border-left: 1px solid var(--line); }
+.fv-pill {
+  flex: none; height: 24px; padding: 0 9px; display: inline-flex; align-items: center;
+  border-radius: var(--radius-control-sm); background: var(--surface-2); color: var(--text-2);
+  font: 600 11.5px var(--font-sans); letter-spacing: .01em;
+}
+.fv.is-editing .fv-pill { background: var(--ink); color: var(--text-inverse); }
+.fv-pill.is-dirty::before { content: ""; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+.fv-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
+.fv-steps, .fv-zoom { display: inline-flex; align-items: center; gap: 2px; }
+.fv-steps[hidden], .fv-zoom[hidden] { display: none; }
+.fv-steps { padding-right: var(--space-1); }
+.fv-pos { min-width: 56px; text-align: center; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fv-zoom-level {
+  min-width: 52px; height: 30px; border: 0; border-radius: var(--radius-control); background: transparent;
+  color: var(--text-2); font: 500 12px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.fv-zoom-level:hover { background: var(--tint); color: var(--text); }
+.fv-zoom { padding-right: var(--space-2); margin-right: var(--space-1); border-right: 1px solid var(--line); }
+.fv-actions .btn svg { width: 15px; height: 15px; }
+/* Every menu is in the bar on wide screens; the "more" button carries them on phones. */
+@media (min-width: 769px) { .fv [data-fv="more"] { display: none; } }
+
+.fv-main { flex: 1; min-height: 0; display: flex; position: relative; }
+.fv-stage { flex: 1; min-width: 0; overflow: auto; outline: none; position: relative; overscroll-behavior: contain; }
+
+.fv-loading, .fv-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-3); padding: var(--space-6); color: var(--text-3); font-size: 13.5px; text-align: center;
+}
+.fv-loading { flex-direction: row; gap: var(--space-2); }
+.fv-empty p { margin: 0; color: var(--text-2); font-size: 14px; }
+.fv-empty > svg { width: 40px; height: 40px; color: var(--text-3); }
+.fv-empty-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.fv-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--text); animation: fv-spin .8s linear infinite; }
+@keyframes fv-spin { to { transform: rotate(360deg); } }
+
+/* Images sit on a quiet checkerboard so transparency reads. */
+.fv-stage-image {
+  background-color: var(--surface-2);
+  background-image: linear-gradient(45deg, var(--tint) 25%, transparent 25%, transparent 75%, var(--tint) 75%), linear-gradient(45deg, var(--tint) 25%, transparent 25%, transparent 75%, var(--tint) 75%);
+  background-size: 24px 24px; background-position: 0 0, 12px 12px;
+}
+.fv-canvas { min-width: 100%; min-height: 100%; display: grid; place-items: center; padding: 24px; box-sizing: border-box; width: max-content; height: max-content; }
+.fv-image { display: block; max-width: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; box-shadow: var(--shadow-2); border-radius: var(--radius-ui); cursor: zoom-in; }
+.fv-stage.is-zoomed .fv-image { cursor: grab; }
+.fv-stage.is-panning .fv-image { cursor: grabbing; }
+.fv-stage-image.is-zoomed { touch-action: none; }
+
+/* PDF pages */
+.fv-stage-pdf { background: var(--surface-2); }
+.fv-pages { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6) var(--space-4) 96px; width: max-content; min-width: 100%; box-sizing: border-box; }
+.fv-page { position: relative; background: #fff; box-shadow: var(--shadow-2); border-radius: var(--radius-ui); }
+.fv-page canvas { display: block; width: 100%; height: 100%; }
+.fv-page-no { position: absolute; right: -36px; bottom: 0; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fv-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+
+/* Text, Markdown, CSV, JSON: a sheet of paper in the middle. */
+.fv-sheet { max-width: 880px; margin: var(--space-6) auto 96px; padding: var(--space-8) var(--space-10); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-1); box-sizing: border-box; }
+.fv-code { font: 13px/1.6 var(--font-mono); white-space: pre-wrap; word-break: break-word; tab-size: 4; color: var(--text); }
+.fv-table { max-width: none; width: max-content; min-width: min(880px, calc(100% - 32px)); padding: 0; overflow: hidden; }
+.fv-table table { border-collapse: collapse; font-size: 13px; }
+.fv-table :is(th, td) { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.fv-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 600; }
+.fv-frame-page { background: #fff; }
+
+/* Audio and video */
+.fv-media { min-height: 100%; display: grid; place-items: center; padding: var(--space-6); box-sizing: border-box; }
+.fv-stage-video { background: #000; }
+.fv-media video { max-width: 100%; max-height: calc(100dvh - 120px); border-radius: var(--radius-sm); }
+.fv-audio { align-content: center; gap: var(--space-4); }
+.fv-audio strong { font-size: 15px; font-weight: 600; text-align: center; }
+.fv-audio audio { width: min(480px, 90vw); }
+.fv-audio-art { width: 160px; height: 160px; display: grid; place-items: center; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2); color: var(--text-3); }
+.fv-audio-art svg { width: 48px; height: 48px; }
+
+/* Word, Excel and PowerPoint: the real editor. In view mode its own
+   chrome is put away; typing brings the formatting toolbar back. */
+.fv-stage-office { overflow: hidden; display: flex; }
+.fv-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fv-doc > .dx { flex: 1; min-height: 0; height: 100%; border-radius: 0; border: 0; box-shadow: none; }
+.fv-doc .dx-head { display: none !important; }
+.fv-doc.is-viewing .dx-toolbar { display: none !important; }
+
+/* ---------- Image tools: a dock under the picture, a panel beside it ---------- */
+.fv-dock {
+  position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 5px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
+  background: var(--overlay); border-radius: var(--radius-control-lg); box-shadow: var(--shadow-3), 0 0 0 1px var(--line);
+  z-index: 2;
+}
+.fv-dock[hidden] { display: none; }
+.fv-dock::-webkit-scrollbar { display: none; }
+.fv-dock-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px;
+  border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text-2);
+  font: 500 12.5px var(--font-sans); white-space: nowrap; cursor: pointer;
+}
+.fv-dock-btn svg { width: 16px; height: 16px; }
+.fv-dock-btn:hover { background: var(--tint); color: var(--text); }
+.fv-dock-btn.is-active { background: var(--ink); color: var(--text-inverse); }
+.fv.has-panel .fv-dock { left: calc((100% - var(--fv-panel-w)) / 2); }
+
+.fv { --fv-side-w: 300px; --fv-panel-w: min(420px, 40vw); }
+/* The right-hand side: the open tool (when there is one) above the file's details. */
+.fv-side {
+  flex: none; width: var(--fv-side-w); min-height: 0; display: flex; flex-direction: column;
+  background: var(--surface); border-left: 1px solid var(--line); overflow-y: auto; overscroll-behavior: contain;
+}
+.fv.has-panel .fv-side { width: var(--fv-panel-w); }
+.fv.no-details:not(.has-panel) .fv-side { display: none; }
+.fv.no-details .fv-details { display: none; }
+.fv-panel { flex: none; display: flex; flex-direction: column; border-bottom: 1px solid var(--line); }
+.fv-panel[hidden] { display: none; }
+.fv-details { flex: none; display: flex; flex-direction: column; }
+.fv-details-head { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 var(--space-2) 0 var(--space-4); }
+.fv-details-head strong { font-size: 13px; font-weight: 600; color: var(--text-2); letter-spacing: .01em; }
+.fv-details-x { display: none; }
+.fv-specs { margin: 0; padding: 0 var(--space-4) var(--space-5); display: flex; flex-direction: column; }
+.fv-specs > div { display: grid; grid-template-columns: minmax(84px, 40%) 1fr; gap: var(--space-3); padding: 7px 0; border-bottom: 1px solid var(--line); }
+.fv-specs > div:last-child { border-bottom: 0; }
+.fv-specs dt { font-size: 12px; color: var(--text-3); }
+.fv-specs dd { margin: 0; font-size: 12.5px; color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fv-swatch { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-ui); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+
+/* Desktop: the menus carry every command, so the floating tools, zoom buttons and the
+   editors' formatting toolbar step aside; only the file and its details remain. */
+@media (min-width: 769px) {
+  .fv-dock, .fv-zoom, .fv [data-fv="edit"] { display: none !important; }
+  .fv-doc .dx-toolbar, .fv-doc .dx-foot { display: none !important; }
+  /* With its bars put away, the document fills the whole height. */
+  .fv-doc > .dx { display: flex !important; flex-direction: column; }
+  .fv-doc .dx-body { flex: 1; min-height: 0; }
+}
+@keyframes fv-panel-in { from { opacity: 0; transform: translateX(16px); } }
+.fv-panel-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.fv-panel-head strong { font-size: 14px; font-weight: 600; }
+.fv-panel-body { flex: none; }
+.fv-tool { padding: var(--space-4); }
+/* A tool in the panel is a column, not a page: its own headings, wide grids and
+   drop zone (the picture is already in it) step aside. */
+.fv-tool :is(.tool-header, .tool-hero, .tool-title, .tool-intro) { display: none; }
+.fv-tool > * { max-width: 100% !important; }
+.fv-tool :is([class*="-grid"], [class*="-layout"], [class*="-split"]) { grid-template-columns: 1fr !important; }
+
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  .fv-bar { height: 52px; padding: env(safe-area-inset-top) var(--space-2) 0; gap: var(--space-1); }
+  .fv-title { max-width: none; flex: 1; }
+  .fv-menus, .fv-pos, .fv-zoom { display: none !important; }
+  .fv-steps { padding-right: 0; }
+  .fv-pill { display: none; }
+  .fv-actions .btn span { display: none; }
+  .fv-actions .btn { width: 36px; padding: 0; justify-content: center; }
+  .fv-canvas { padding: 8px; }
+  .fv-sheet { margin: 0; border: 0; border-radius: 0; padding: var(--space-5) var(--space-4) 120px; min-height: 100%; }
+  .fv-table { padding: 0; }
+  .fv-pages { padding: var(--space-2) var(--space-2) 120px; gap: var(--space-2); }
+  .fv-page-no { display: none; }
+  .fv.has-panel .fv-dock { display: none; }
+  /* The tool, or the details, rise as a sheet over the file. */
+  .fv-side { display: none; }
+  .fv.has-panel .fv-side, .fv.show-details .fv-side { display: flex; }
+  .fv.has-panel .fv-details { display: none; }
+  .fv.has-panel.no-details .fv-side { display: flex; }
+  .fv.show-details:not(.has-panel) .fv-details { display: flex; }
+  .fv-details-x { display: grid; }
+  .fv-side {
+    position: absolute; left: 0; right: 0; bottom: 0; width: auto !important; max-height: 82%; height: auto;
+    border-left: 0; border-radius: var(--radius-ui) var(--radius-ui) 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18);
+    padding-bottom: env(safe-area-inset-bottom); z-index: 3;
+    animation-name: fv-sheet-in;
+  }
+  @keyframes fv-sheet-in { from { transform: translateY(24px); opacity: 0; } }
+  .fv.has-panel .fv-side { height: 82%; }
+  .fv-panel-head, .fv-details-head { position: relative; height: 52px; }
+  .fv-panel-head::before, .fv-details-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: var(--radius-ui); background: var(--line-strong); }
+  .fv-tool { padding: var(--space-3); }
+  /* One row of formatting that scrolls sideways, so the page keeps the screen. */
+  .fv-doc .dx-toolbar { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; }
+  .fv-doc .dx-toolbar > * { flex: none; }
+}
+
+/* ---------- Image tools work on the open picture: no upload step ---------- */
+.fv-tool .fz,
+.fv-tool [id$="-clear"],
+.fv-tool #ip-add,
+.fv-tool #wm-clear-all { display: none !important; }
+.fv.has-wide-panel { --fv-panel-w: min(640px, 50vw); }
+.fv-panel-head { gap: var(--space-2); }
+.fv-panel-head strong { flex: none; }
+.fv-panel-note { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The tray: what the tool made, ready to keep. */
+.fv-results { flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--line); background: var(--surface); animation: fv-panel-in 180ms cubic-bezier(.22, 1, .36, 1) both; }
+.fv-results[hidden] { display: none; }
+.fv-results-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); }
+.fv-results-head strong { font-size: 13.5px; font-weight: 600; }
+.fv-results-actions { display: flex; gap: var(--space-2); }
+.fv-results-actions .btn svg { width: 15px; height: 15px; }
+.fv-results-list { list-style: none; margin: 0; padding: 0 var(--space-2) var(--space-3); }
+.fv-result { display: flex; align-items: center; gap: var(--space-3); padding: 6px var(--space-2); border-radius: var(--radius-control); }
+.fv-result:hover { background: var(--tint); }
+.fv-result-thumb { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: var(--radius-xs); background: var(--surface-2); overflow: hidden; color: var(--text-3); }
+.fv-result-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-result-thumb svg { width: 18px; height: 18px; }
+.fv-result-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.fv-result-text strong { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-result-text small { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+@media (max-width: 768px) {
+  .fv.has-wide-panel { --fv-panel-w: auto; }
+  .fv-results { max-height: 50%; padding-bottom: env(safe-area-inset-bottom); }
+  .fv-results-actions .btn span { display: inline; }
+}
+
+/* The editors fill the viewer, as they do in a full-screen tool: the page scrolls inside. */
+.fv-doc > .dx { height: 100%; }
+.fv-doc .dx > .dx-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.fv-doc .dx-canvas { flex: 1 1 auto; max-height: none; min-height: 0; }
+
+/* ---------- One look for the side panel ----------
+   A tool inside the viewer speaks the Details list's language: small grey labels on
+   the left, values and controls on the right, hairlines between rows, one header
+   style, flat sections (no cards, tiles or bands). */
+.fv-panel-head, .fv-details-head { height: 48px; padding: 0 var(--space-2) 0 var(--space-4); border-bottom: 0; }
+.fv-panel-head strong, .fv-details-head strong, .fv-results-head strong { font-size: 13px; font-weight: 600; color: var(--text-2); letter-spacing: .01em; }
+.fv-panel-note { font-size: 12px; color: var(--text-3); }
+.fv-tool { padding: 0 var(--space-4) var(--space-3); font-size: 12.5px; }
+.fv-tool :is(h2, h3, h4) { font-size: 12px; font-weight: 600; color: var(--text-2); margin: var(--space-3) 0 var(--space-1); }
+.fv-tool p, .fv-tool .biz-explain { font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.fv-tool .biz-explain { padding: 0; margin: 0 0 var(--space-2); background: none; border: 0; }
+.fv-tool .biz-explain svg { display: none; }
+
+/* Settings: label | control | value */
+.fv-tool .fz-controls, .fv-tool .tool-controls.fz-controls { display: flex; flex-direction: column; align-items: stretch; gap: 0; margin: 0; padding: 0; }
+.fv-tool .fz-ctl { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--line); flex: none; }
+.fv-tool .fz-ctl > span { grid-column: 1; grid-row: 1; font-size: 12px; font-weight: 400; color: var(--text-3); line-height: 1.3; }
+.fv-tool .fz-ctl > :is(.tool-select, select, .tool-input, input:not([type="range"]):not([type="checkbox"])) { grid-column: 2 / -1; grid-row: 1; height: 30px; min-height: 0; padding: 0 28px 0 10px; font-size: 12.5px; border-radius: var(--radius-control); }
+.fv-tool .fz-ctl > :is(.tool-range, input[type="range"]) { grid-column: 2; grid-row: 1; height: 30px; margin: 0; }
+.fv-tool .fz-ctl > output { grid-column: 3; grid-row: 1; min-width: 34px; text-align: right; font-family: var(--font-sans); font-size: 12.5px; color: var(--text); }
+
+/* Figures (before, after, saved…): rows, not tiles */
+.fv-tool .fz-summary { display: flex; flex-direction: column; gap: 0; margin: var(--space-2) 0 0; }
+.fv-tool .fz-summary:empty { display: none; }
+.fv-tool .fz-stat { display: grid; grid-template-columns: minmax(84px, 40%) 1fr; gap: var(--space-3); padding: 7px 0; min-width: 0; background: none; border-radius: 0; border-bottom: 1px solid var(--line); }
+.fv-tool .fz-stat-l { grid-column: 1; grid-row: 1; font-size: 12px; line-height: 1.3; color: var(--text-3); }
+.fv-tool .fz-stat-v { grid-column: 2; grid-row: 1; font-size: 12.5px; line-height: 1.3; font-weight: 500; letter-spacing: 0; }
+
+/* The files the tool is working on: the same rows as the results tray */
+.fv-tool .fz-list { margin: var(--space-2) 0 0; border: 0; border-radius: 0; background: none; overflow: visible; }
+.fv-tool .fz-row { gap: var(--space-3); padding: 6px 0; background: none; border-radius: 0 !important; }
+.fv-tool .fz-row + .fz-row { border-top: 1px solid var(--line); }
+.fv-tool .fz-thumb { width: 40px; height: 40px; }
+.fv-tool .fz-name strong { font-size: 13px; line-height: 1.3; }
+.fv-tool .fz-meta { font-family: var(--font-sans); font-size: 12px; line-height: 1.35; color: var(--text-3); }
+.fv-tool .fz-good, .fv-tool .fz-bad { font-weight: 500; }
+.fv-tool .fz-row :is(button, .btn) { height: 28px; padding: 0 10px; font-size: 12px; border-radius: var(--radius-control); }
+
+/* The action: one full-width button, no band behind it */
+.fv-tool .tool-controls:not(.fz-controls) { position: static; display: flex; gap: var(--space-2); margin: var(--space-3) 0 0; padding: 0; background: none; }
+.fv-tool .tool-controls:not(.fz-controls) .btn-primary, .fv-tool :is(.pw-go, #wm-download-btn, #cr-save) { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+
+/* Bigger tools (crop, watermark, PDF) flattened to the same sections */
+.fv-tool :is(.pw-panel, .pw-head, .pw-toolbar, .fz-row-block) { padding-left: 0; padding-right: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+.fv-tool .pw-panel + .pw-panel { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.fv-tool .pw-panel-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.fv-tool .pw-field { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fv-tool .pw-field > span { font-size: 12px; color: var(--text-3); font-weight: 400; }
+.fv-tool .pw-field :is(select, input) { height: 30px; font-size: 12.5px; }
+.fv-tool .pw-body { display: flex !important; flex-direction: column; gap: var(--space-3); }
+.fv-tool .pw-file { display: none; }
+
+/* Results tray: same header and rows */
+.fv-results-head { padding: var(--space-3) var(--space-4) var(--space-2); }
+.fv-results-list { padding: 0 var(--space-4) var(--space-3); }
+.fv-result { padding: 6px 0; border-radius: 0; }
+.fv-result + .fv-result { border-top: 1px solid var(--line); }
+.fv-result:hover { background: none; }
+
+/* Crop: the dimming around the selection stays on the picture. */
+.fv-tool .cr-stage { overflow: hidden; border-radius: var(--radius-sm); margin: var(--space-2) 0 0; }
+.fv-tool #cr-reset { height: 28px; padding: 0 10px; font-size: 12px; justify-self: end; }
+.fv-tool #cr-work > .fz-controls { flex-direction: column; }
+
+/* Remove watermark: the same rows, buttons side by side at full width. */
+.fv-tool-watermark-remover .fz-controls { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 0 !important; }
+.fv-tool-watermark-remover .fz-controls > div:first-child { display: grid !important; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: var(--space-3) !important; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fv-tool-watermark-remover .tool-label { font-size: 12px !important; font-weight: 400 !important; color: var(--text-3); }
+.fv-tool-watermark-remover #wm-mode-grp { display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-control); background: var(--surface-2); }
+.fv-tool-watermark-remover #wm-mode-grp .btn { flex: 1; height: 26px; font-size: 12px; border: 0; box-shadow: none; background: transparent; color: var(--text-2); }
+.fv-tool-watermark-remover #wm-mode-grp .btn.is-active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.fv-tool-watermark-remover #wm-brush-opts { grid-column: 1 / -1; display: grid !important; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3) !important; padding-top: 6px; border-top: 1px solid var(--line); }
+.fv-tool-watermark-remover #wm-brush-opts[style*="none"] { display: none !important; }
+.fv-tool-watermark-remover #wm-brush-size { width: 100% !important; }
+.fv-tool-watermark-remover #wm-brush-out { font-family: var(--font-sans) !important; font-size: 12.5px !important; text-align: right; }
+.fv-tool-watermark-remover .fz-controls > div:last-child { display: flex !important; gap: var(--space-2) !important; padding-top: var(--space-3); }
+.fv-tool-watermark-remover .fz-controls > div:last-child .btn { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+.fv-tool-watermark-remover .wm-stage { margin-top: var(--space-3) !important; min-height: 0 !important; border: 0 !important; border-radius: var(--radius-sm) !important; background: var(--surface-2) !important; }
+.fv-tool-watermark-remover #wm-bottom-bar { flex-direction: column; align-items: stretch !important; gap: var(--space-2) !important; margin-top: var(--space-3) !important; }
+.fv-tool-watermark-remover #wm-meta-info { font-family: var(--font-sans) !important; font-size: 12px !important; color: var(--text-3) !important; }
+.fv-tool-watermark-remover #wm-bottom-bar > div:last-child { display: flex; gap: var(--space-2); }
+.fv-tool-watermark-remover #wm-bottom-bar .btn { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+
+/* Make PDF: one column at the panel's width, flat sections. */
+.fv-tool-image-to-pdf :is(.pw, .pw-work, .pw-body, .pw-main, .pw-side) { width: 100% !important; max-width: none !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; position: static !important; }
+.fv-tool-image-to-pdf :is(.pw-main, .pw-side, #ip-grid) { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+.fv-tool-image-to-pdf .pw-head { display: none; }
+.fv-tool-image-to-pdf .pw-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 6px 0 !important; border-bottom: 1px solid var(--line) !important; }
+.fv-tool-image-to-pdf .pw-tstatus { font-size: 12px; color: var(--text-3); }
+.fv-tool-image-to-pdf .pw-layout { border-radius: var(--radius-sm); background: var(--surface-2); padding: var(--space-3); }
+.fv-tool-image-to-pdf .pw-field > :is(.pw-seg, [role="radiogroup"], .seg) { width: 100%; }
+.fv-tool-image-to-pdf .pw-note { font-size: 12px; color: var(--text-3); }
+.fv-tool .cr-stage { height: auto !important; max-height: none !important; margin: var(--space-2) 0 0 !important; }
+
+/* Phones: the details sit behind a floating, icon-only button; on desktop the sidebar is always there. */
+.fv-info-fab { display: none; }
+@media (max-width: 768px) {
+  .fv-info-fab {
+    position: absolute; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 2;
+    display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%;
+    background: var(--menu-glass, var(--overlay)); color: var(--text);
+    box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), var(--shadow-2);
+    -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+  }
+  .fv-info-fab svg { width: 20px; height: 20px; }
+  /* Above the image tools' dock, and out of the way while a sheet is up. */
+  /* Pictures and PDFs keep Details in the dock instead. */
+  .fv:is([data-kind="image"], [data-kind="pdf"]) .fv-info-fab { display: none; }
+  .fv.has-panel .fv-info-fab, .fv.show-details .fv-info-fab, .fv.is-editing .fv-info-fab { display: none; }
+}
+
+/* ---------- PDF tools (the kit) in the side panel: the same rows ---------- */
+.fv-tool .kit { gap: 0; }
+.fv-tool .kit .io-sources, .fv-tool .kit [data-act="pick"], .fv-tool .kit [data-act="clear"] { display: none !important; }
+.fv-tool .kit-files { display: flex; flex-direction: column; margin: 0 0 var(--space-2); }
+.fv-tool .kit-file { display: flex; align-items: center; gap: var(--space-2); padding: 7px 0; border-bottom: 1px solid var(--line); background: none; border-radius: 0; }
+.fv-tool .kit-file-name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-tool .kit-file-meta { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.fv-tool .kit-file .btn { height: 26px; width: 26px; padding: 0; justify-content: center; }
+.fv-tool .kit-form { display: flex; flex-direction: column; gap: 0; }
+.fv-tool .kit-field { display: grid; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); align-items: center; gap: var(--space-3); padding: 6px 0; border-bottom: 1px solid var(--line); }
+.fv-tool .kit-field > label { grid-column: 1; font-size: 12px; font-weight: 400; color: var(--text-3); line-height: 1.3; }
+.fv-tool .kit-field > :not(label) { grid-column: 2; min-width: 0; }
+.fv-tool .kit-field > .kit-hint { grid-column: 1 / -1; }
+.fv-tool .kit-field .tool-input, .fv-tool .kit-field .tool-select { height: 30px; font-size: 12.5px; }
+.fv-tool .kit-field textarea.tool-input { height: auto; }
+.fv-tool .kit-field.is-check { min-height: 0; }
+.fv-tool .kit-field .pw-seg { width: 100%; }
+.fv-tool .kit-note, .fv-tool .kit-hint { font-size: 12px; color: var(--text-3); margin: var(--space-2) 0 0; }
+.fv-tool .kit-actions[data-el="actions"] { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.fv-tool .kit-actions[data-el="actions"][hidden] { display: none; }
+.fv-tool .kit-actions [data-act="run"] { flex: 1; justify-content: center; height: 36px; font-size: 13px; }
+.fv-tool .kit-actions [data-act="add"] { height: 36px; font-size: 13px; }
+.fv-tool .kit-progress { margin-top: var(--space-3); }
+/* The kit's own result list duplicates the tray below it; previews and reports stay. */
+.fv-tool .kit-result > .kit-actions:has([data-act="save-all"]), .fv-tool .kit-result > .kit-files { display: none; }
+.fv-tool .kit-result { margin-top: var(--space-3); }
+.fv-tool .kit-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--space-2); }
+.fv-panel-hint { margin: 0; padding: 0 var(--space-4) var(--space-3); font-size: 12px; line-height: 1.5; color: var(--text-3); }
+.fv-stage-pdfedit { overflow: hidden; display: flex; }
+.fv-pdfedit { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+
+/* Kit rows: labels flush left; two-way choices side by side */
+.fv-tool .kit-field { align-items: center !important; }
+.fv-tool .kit-field > label { justify-self: start; text-align: left; }
+.fv-tool .pw-seg { flex-wrap: nowrap; padding: 2px; border-radius: var(--radius-control); }
+.fv-tool .pw-seg > button { flex: 1 1 0; min-width: 0; height: 26px; padding: 0 6px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: calc(var(--radius-control) - var(--radius-ui)); }
+.fv-tool .kit-result { padding: 0; border: 0; border-radius: 0; background: none; gap: var(--space-2); }
+.fv-tool .kit-result:not(:has(> :not(.kit-actions):not(.kit-files))) { display: none; }
+
+/* Every PDF workspace tool (merge, split, pages, make PDF): one column, flat sections, rows */
+.fv-tool :is(.pw, .pw-work, .pw-body, .pw-main, .pw-side) { width: 100% !important; max-width: none !important; min-width: 0 !important; grid-template-columns: minmax(0, 1fr) !important; position: static !important; }
+.fv-tool .pw-body { display: flex !important; flex-direction: column; gap: var(--space-3); }
+.fv-tool :is(.pw-main, .pw-side, .pw-panel) { padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+.fv-tool .pw-head { display: none; }
+.fv-tool .pw-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 6px 0 !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; background: none !important; }
+.fv-tool .pw-tstatus, .fv-tool .pw-hint, .fv-tool .pw-note { font-size: 12px; color: var(--text-3); }
+.fv-tool .pw-panel-title { font-size: 12px; font-weight: 600; color: var(--text-2); margin: var(--space-2) 0 0; }
+.fv-tool .pw-stat { display: grid !important; grid-template-columns: minmax(84px, 40%) 1fr; gap: var(--space-3); padding: 7px 0 !important; min-width: 0; background: none !important; border-radius: 0 !important; border-bottom: 1px solid var(--line); }
+.fv-tool .pw-stat > :last-child { grid-row: 1; grid-column: 1; font-size: 12px !important; color: var(--text-3) !important; font-weight: 400 !important; }
+.fv-tool .pw-stat > :first-child { grid-row: 1; grid-column: 2; font-size: 12.5px !important; font-weight: 500 !important; letter-spacing: 0 !important; }
+.fv-tool :has(> .pw-stat) { display: flex !important; flex-direction: column; gap: 0 !important; }
+.fv-tool .pw-check-row { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.fv-tool .pw-check-row small, .fv-tool .pw-check-row span + span { font-size: 12px; color: var(--text-3); }
+.fv-tool .pw-go, .fv-tool .pw-side .btn-primary { width: 100%; justify-content: center; height: 36px; font-size: 13px; margin-top: var(--space-2); }
+.fv-tool .kit, .fv-tool .kit-form { align-items: stretch !important; width: 100%; }
+.fv-tool .kit-form > .kit-field { width: 100%; box-sizing: border-box; grid-template-columns: minmax(84px, 40%) minmax(0, 1fr) !important; }
+.fv-tool .kit-file { border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; padding: 7px 0 !important; background: none !important; }
+
+/* ---------- The Assistant, docked beside the document ---------- */
+html.fv-assistant .asp {
+  z-index: 1950; top: 57px; right: 0; bottom: 0; height: auto; width: var(--fv-asp-w, 400px);
+  border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none;
+  transform: none; transform-origin: right center;
+}
+html.fv-assistant .asp.is-open { transform: none; }
+.fv.has-assistant { --fv-asp-w: 400px; }
+.fv.has-assistant .fv-main { margin-right: var(--fv-asp-w); }
+.fv.has-assistant:not(.has-panel) .fv-side { display: none; }
+@media (max-width: 1100px) and (min-width: 769px) { .fv.has-assistant .fv-side { display: none; } }
+/* Phones: it rises as a sheet over the lower part of the document. */
+@media (max-width: 768px) {
+  html.fv-assistant .asp { top: auto; left: 0; width: auto; height: 72dvh; border-left: 0; border-top: 1px solid var(--line); border-radius: var(--radius-ui) var(--radius-ui) 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.18); }
+  .fv.has-assistant .fv-main { margin-right: 0; }
+}
+
+/* ---------- The mini Assistant (js/lib/mini-assistant.js) ---------- */
+.mini-ast {
+  position: absolute; left: 50%; bottom: 24px; z-index: 4; transform: translateX(-50%);
+  width: min(600px, calc(100% - 48px)); display: flex; flex-direction: column; gap: 10px;
+  opacity: 0;
+}
+.fv.has-panel .mini-ast, .fv:not(.no-details) .mini-ast { /* centred on the document, not the window */ }
+.mini-ast.is-open { opacity: 1; }
+.mini-ast.is-leaving { pointer-events: none; }
+.mini-ast :is(.mini-ast-card, .mini-ast-bar) {
+  background: var(--menu-glass, var(--overlay)); color: var(--text);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), var(--menu-glass-shadow, var(--shadow-3));
+}
+.mini-ast-card { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 10px; border-radius: var(--radius-ui); display: flex; flex-direction: column; gap: 8px; }
+.mini-ast-card[hidden] { display: none; }
+.mini-ast-q { font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-ast-a { font-size: 14px; line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.mini-ast-a > :first-child { margin-top: 0; }
+.mini-ast-a > :last-child { margin-bottom: 0; }
+.mini-ast-a :is(p, ul, ol) { margin: 0 0 8px; }
+.mini-ast-a :is(ul, ol) { padding-left: 20px; }
+.mini-ast-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.mini-ast-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-2); }
+.mini-ast-hint[hidden] { display: none; }
+.mini-ast-hint svg { width: 14px; height: 14px; flex: none; }
+.mini-ast-more { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; white-space: nowrap; }
+.mini-ast-more svg { width: 14px; height: 14px; }
+.mini-ast-more:hover { background: var(--tint); color: var(--text); }
+.mini-ast-more.is-suggested { background: var(--ink); color: var(--text-inverse); }
+.mini-ast-bar { position: relative; display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 6px 0 14px; border-radius: var(--radius-ui); }
+.mini-ast-mark { display: grid; place-items: center; color: var(--text-2); }
+.mini-ast-mark svg { width: 18px; height: 18px; }
+.mini-ast-bar input { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0; background: transparent !important; box-shadow: none !important; padding: 0 4px !important; color: var(--text); font: 15px var(--font-sans); }
+.mini-ast-bar input::placeholder { color: var(--text-3); }
+.mini-ast-send, .mini-ast-x { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; cursor: pointer; }
+.mini-ast-send { background: var(--ink); color: var(--text-inverse); }
+.mini-ast-send svg, .mini-ast-x svg { width: 16px; height: 16px; }
+.mini-ast-x { background: transparent; color: var(--text-3); }
+.mini-ast-x:hover { background: var(--tint); color: var(--text); }
+/* While it thinks, a soft glow runs around the box. */
+.mini-ast-bar::before {
+  content: ""; position: absolute; inset: -1.5px; z-index: -1; border-radius: inherit; opacity: 0;
+  background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316);
+  filter: blur(6px); transition: opacity 200ms linear;
+}
+.mini-ast:has(.mini-ast-thinking) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
+@property --mini-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes mini-spin { to { --mini-angle: 360deg; } }
+.mini-ast-dots { display: inline-flex; gap: 4px; padding: 6px 0; }
+.mini-ast-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-3); animation: mini-dot 1s ease-in-out infinite; }
+.mini-ast-dots i:nth-child(2) { animation-delay: .15s; }
+.mini-ast-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes mini-dot { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { .mini-ast-bar::before, .mini-ast-dots i { animation: none; } }
+/* Out of the image tools' way, and the details button steps aside. */
+.fv[data-kind="image"] .mini-ast { bottom: 88px; }
+.fv.has-mini .fv-info-fab, .fv.has-mini .fv-dock { display: none; }
+.fv.has-mini[data-kind="image"] .mini-ast { bottom: 24px; }
+@media (max-width: 768px) {
+  .mini-ast { width: calc(100% - 24px); bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .fv.has-mini[data-kind="image"] .mini-ast { bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .mini-ast-bar input { font-size: 16px; }
+  .mini-ast-card { max-height: 50dvh; }
+}
+
+/* The talk: one answer in focus, the ones before it blurred until you scroll up to them. */
+.mini-ast-card { overflow: hidden; padding: 0; gap: 0; }
+.mini-ast-log { flex: none; min-height: 0; transition: height 160ms ease; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 6px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.mini-ast-turn { display: flex; flex-direction: column; gap: 6px; transition: filter 220ms ease, opacity 220ms ease; }
+.mini-ast-turn.is-past { filter: blur(6px); opacity: .32; pointer-events: none; user-select: none; }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { filter: none; opacity: 1; pointer-events: auto; user-select: text; }
+.mini-ast-foot { flex: none; padding: 6px 16px 10px; }
+@media (prefers-reduced-motion: reduce) { .mini-ast-turn { transition: none; } }
+
+/* Each exchange is its own glass card, spaced from the next as the latest is from the box. */
+.mini-ast-card { background: none !important; box-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 0; overflow: visible; max-height: none; }
+.mini-ast-log { padding: 24px 0 0; gap: 10px; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px); mask-image: linear-gradient(to bottom, transparent 0, #000 26px); }
+.mini-ast-turn {
+  flex: none; padding: 14px 16px 12px; border-radius: var(--radius-ui);
+  background: var(--menu-glass, var(--overlay));
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line));
+}
+.mini-ast-turn .mini-ast-foot { padding: 6px 0 0; }
+.mini-ast-turn:last-child { box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 10px 30px -12px rgba(0,0,0,.22); }
+
+.mini-ast-log { padding: 0; -webkit-mask-image: none; mask-image: none; }
+.mini-ast-log.has-past { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 30px); mask-image: linear-gradient(to bottom, transparent 0, #000 30px); }
+
+/* Earlier exchanges fade rather than blur; the cards stay separate. */
+.mini-ast-turn.is-past { filter: none; opacity: .3; }
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; }
+
+/* An archive's contents: one row per file; a row goes to the results to save or download. */
+.fv-archive { display: flex; flex-direction: column; padding: 8px; gap: 2px; max-width: 760px; width: 100%; box-sizing: border-box; align-self: flex-start; margin: 24px auto; }
+.fv-archive-row { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: 13.5px var(--font-sans); text-align: left; cursor: pointer; }
+.fv-archive-row:hover { background: var(--tint); }
+.fv-archive-row > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-archive-row small { color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fv-archive-row > svg:last-child { width: 16px; height: 16px; color: var(--text-3); opacity: 0; }
+.fv-archive-row:hover > svg:last-child, .fv-archive-row:focus-visible > svg:last-child { opacity: 1; }
+@media (hover: none) { .fv-archive-row > svg:last-child { opacity: 1; } }
+.mini-ast-thinking { display: inline-flex; align-items: center; gap: 10px; height: 28px; font-size: 14px; font-weight: 500; }
+
+
+/* ==========================================================================
+   Phones: the dock. A single glass bar of equal slots, icon over label;
+   the most-used tools first, More for the rest, Details last.
+   ========================================================================== */
+@media (max-width: 768px) {
+  .fv-dock {
+    left: 12px; right: 12px; transform: none; max-width: none;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px;
+    height: auto; padding: 6px; overflow: visible;
+    border-radius: var(--radius-ui);
+    background: var(--menu-glass, var(--overlay));
+    -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+    box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 12px 32px rgba(0, 0, 0, .16), 0 2px 6px rgba(0, 0, 0, .06);
+  }
+  .fv-dock-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    height: 54px; min-width: 0; padding: 0 2px;
+    border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2);
+    font: 500 10.5px/1 var(--font-sans); letter-spacing: .01em;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+  }
+  .fv-dock-ico { display: grid; place-items: center; width: 40px; height: 28px; border-radius: var(--radius-ui); transition: background-color 140ms ease; }
+  .fv-dock-btn svg { width: 21px; height: 21px; stroke-width: 1.7; }
+  .fv-dock-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fv-dock-btn:active { transform: scale(.93); }
+  .fv-dock-btn:active .fv-dock-ico { background: var(--tint); }
+  .fv-dock-btn.is-active { color: var(--text); background: transparent; }
+  .fv-dock-btn.is-active .fv-dock-ico { background: var(--ink); color: var(--text-inverse); }
+  .fv-dock-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+  /* Room for the dock under the content. */
+}
+@media (prefers-reduced-motion: reduce) { .fv-dock-btn, .fv-dock-ico { transition: none; } }
+
+/* ==========================================================================
+   Live colour filters: on screen as they are chosen.
+   ========================================================================== */
+.fv-stage .fv-image, .fv-stage .fv-page canvas { filter: var(--fv-filter, none); }
+.fv-filters { display: flex; flex-direction: column; gap: var(--space-4); }
+.fv-filter-set { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fv-filter { display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12px var(--font-sans); cursor: pointer; }
+.fv-filter-thumb { display: block; aspect-ratio: 4 / 3; border-radius: var(--radius-ui); background: var(--surface-2) center / cover no-repeat; box-shadow: inset 0 0 0 1px var(--line); }
+.fv-filter:hover .fv-filter-thumb { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.fv-filter.is-on { color: var(--text); }
+.fv-filter.is-on .fv-filter-thumb { box-shadow: 0 0 0 2px var(--ink); }
+.fv-filter-name { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fv-filter-sliders { display: flex; flex-direction: column; gap: 10px; }
+.fv-filter-slider { display: grid; grid-template-columns: 84px 1fr 44px; align-items: center; gap: 10px; font-size: 13px; color: var(--text-2); }
+.fv-filter-slider input { width: 100%; accent-color: var(--ink); }
+.fv-filter-slider output { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-3); font-size: 12px; }
+.fv-filter-note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--text-3); }
+.fv-filter-actions { display: flex; align-items: center; gap: 8px; }
+.fv-filter-actions > span { flex: 1; }
+@media (max-width: 768px) {
+  /* Phones: a short sheet, so the picture above stays in view while the filter changes. */
+  .fv.has-panel.has-compact-panel .fv-side { height: auto; max-height: 56%; }
+  .fv-filters { gap: var(--space-3); }
+  .fv-filter-set { display: flex; gap: 8px; margin: 0 calc(-1 * var(--space-4)); padding: 2px var(--space-4) 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .fv-filter-set::-webkit-scrollbar { display: none; }
+  .fv-filter { flex: none; width: 76px; padding: 2px; scroll-snap-align: start; font-size: 11.5px; }
+  .fv-filter-thumb { aspect-ratio: 1; border-radius: var(--radius-ui); }
+  .fv-filter-slider { grid-template-columns: 76px 1fr 40px; }
+  .fv-filter-actions .btn { height: 40px; }
+}
+
+/* ==========================================================================
+   PDF text, edited in place: each line of the page is an invisible editable
+   line over it; an edited one covers the original in the page's colours.
+   ========================================================================== */
+.fv-textlayer { position: absolute; inset: 0; z-index: 1; }
+.fv-tl {
+  position: absolute; display: inline-block; white-space: pre; padding: 0; margin: 0;
+  color: transparent; caret-color: var(--tl-caret, #2563eb); background: transparent;
+  border-radius: var(--radius-ui); outline: none; cursor: text; transform-origin: 0 0;
+}
+.fv-tl::selection { background: rgba(37, 99, 235, .28); color: transparent; }
+.fv-tl:hover { box-shadow: 0 0 0 1px rgba(37, 99, 235, .35); }
+.fv-tl:focus { box-shadow: 0 0 0 1.5px rgba(37, 99, 235, .8); }
+.fv.is-pdf-text .fv-tl { box-shadow: 0 0 0 1px rgba(37, 99, 235, .18); }
+.fv.is-pdf-text .fv-tl:focus { box-shadow: 0 0 0 1.5px rgba(37, 99, 235, .8); }
+.fv-tl.is-edited { color: var(--tl-fg, #000); background: var(--tl-bg, #fff); }
+.fv-tl.is-edited::selection { color: var(--tl-fg, #000); }
+.fv-tl.is-added { color: #111; background: transparent; }
+.fv-tl.is-added:empty::before { content: "Type here"; color: rgba(17, 17, 17, .35); }
+/* The filter never tints the edited lines on their own: they follow the page. */
+.fv-stage[style*="--fv-filter"] .fv-textlayer { filter: var(--fv-filter, none); }
+.fv-panel .fv-filter, .fv-panel .fv-filter.is-on { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+.fv-panel .fv-filter::after { content: none !important; }
+
+/* ==========================================================================
+   Mini Assistant: the answer before the current one fades out smoothly
+   toward the top (an eased gradient, never a hard edge), and comes back
+   in full when you scroll up to it.
+   ========================================================================== */
+/* No mask on the list itself: a mask on a parent stops the cards' frosted glass from seeing
+   what is behind them. The answer before the current one fades on its own card instead: an eased
+   gradient over the part of it that peeks out, so it melts away rather than being cut off. */
+.mini-ast-log, .mini-ast-log.has-past { -webkit-mask-image: none; mask-image: none; transition: height 240ms cubic-bezier(.22, 1, .36, 1); }
+.mini-ast-turn { transition: opacity 320ms ease, background-color 320ms ease, box-shadow 320ms ease; }
+.mini-ast-turn.is-past {
+  opacity: .7; filter: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  box-shadow: 0 0 0 1px var(--menu-glass-line, var(--line));
+  --peek: 64px;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) calc(100% - var(--peek)), rgba(0,0,0,.05) calc(100% - var(--peek) * .82), rgba(0,0,0,.18) calc(100% - var(--peek) * .64), rgba(0,0,0,.4) calc(100% - var(--peek) * .46), rgba(0,0,0,.66) calc(100% - var(--peek) * .28), rgba(0,0,0,.88) calc(100% - var(--peek) * .12), #000 100%);
+          mask-image: linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) calc(100% - var(--peek)), rgba(0,0,0,.05) calc(100% - var(--peek) * .82), rgba(0,0,0,.18) calc(100% - var(--peek) * .64), rgba(0,0,0,.4) calc(100% - var(--peek) * .46), rgba(0,0,0,.66) calc(100% - var(--peek) * .28), rgba(0,0,0,.88) calc(100% - var(--peek) * .12), #000 100%);
+}
+.mini-ast-card.is-browsing .mini-ast-turn.is-past { opacity: 1; -webkit-mask-image: none; mask-image: none; background: color-mix(in srgb, var(--surface) 94%, transparent); }
+@media (prefers-reduced-motion: reduce) { .mini-ast-log, .mini-ast-turn { transition: none; } }
+
+/* Folded: a small glowing button in the bottom-left corner of the file. */
+.mini-ast-fab { display: none; }
+.mini-ast.is-collapsed { left: 24px; right: auto; bottom: 24px; transform: none; width: auto; }
+.mini-ast.is-collapsed > :not(.mini-ast-fab) { display: none !important; }
+.mini-ast:is(.is-collapsed, .is-folding) .mini-ast-fab {
+  position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0;
+  border: 0; border-radius: 50%; cursor: pointer; color: var(--text);
+  background: var(--menu-glass, var(--overlay));
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--menu-glass-edge, transparent), 0 0 0 1px var(--menu-glass-line, var(--line)), 0 10px 28px rgba(0, 0, 0, .18);
+  animation: none;
+}
+.mini-ast.is-folding .mini-ast-fab { position: absolute; }
+.mini-ast-fab svg { width: 20px; height: 20px; }
+.mini-ast-fab::before { content: ""; position: absolute; inset: -2px; z-index: -1; border-radius: 50%; background: conic-gradient(from var(--mini-angle, 0deg), #f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316); filter: blur(5px); opacity: .45; }
+.mini-ast.is-busy .mini-ast-fab::before { opacity: .8; animation: mini-spin 2s linear infinite; }
+.mini-ast-fab { transition: opacity 160ms ease; }
+.mini-ast-fab:active { opacity: .8; }
+.mini-ast-fab-dot { position: absolute; top: 4px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px var(--surface); opacity: 0; transform: scale(.6); transition: opacity 180ms ease, transform 240ms cubic-bezier(.32, .72, 0, 1); }
+.mini-ast.has-unread .mini-ast-fab-dot { opacity: 1; transform: none; }
+@keyframes mini-fab-in { from { opacity: 0; transform: translateY(8px); } }
+@media (max-width: 768px) {
+  .mini-ast.is-collapsed { left: 16px; bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .fv:not([data-kind="image"]):not([data-kind="pdf"]) .mini-ast.is-collapsed { bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .mini-ast.is-collapsed .mini-ast-fab { animation: none; } .mini-ast.is-busy .mini-ast-fab::before { animation: none; } }
+
+/* The mini Assistant over any page (Ctrl/Cmd+K): fixed to the window, above the page and its bars. */
+.mini-ast.is-global { position: fixed; z-index: 1500; bottom: calc(24px + env(safe-area-inset-bottom)); }
+.mini-ast.is-global.is-collapsed { bottom: calc(24px + env(safe-area-inset-bottom)); }
+@media (max-width: 768px) {
+  /* Above the bottom navigation. */
+  .mini-ast.is-global, .mini-ast.is-global.is-collapsed { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- Mini Assistant motion (js/lib/mini-assistant.js drives the springs) ---------- */
+/* On opening, a ribbon of colour runs once round the box. */
+@keyframes mini-glow-in { 0% { opacity: 0; } 30% { opacity: .38; } 100% { opacity: 0; } }
+.mini-ast.is-open:not(.is-collapsed) .mini-ast-bar::before { animation: mini-spin 1.6s linear, mini-glow-in 1.6s ease-out; }
+.mini-ast:has(.mini-ast-thinking) .mini-ast-bar::before { opacity: .55; animation: mini-spin 2.4s linear infinite; }
+/* Earlier answers settle back as a new one arrives. */
+.mini-ast-turn { transition: opacity 360ms cubic-bezier(.32, .72, 0, 1), background-color 360ms ease, box-shadow 360ms ease; }
+/* Small things answer the hand. */
+.mini-ast-send { transition: transform 140ms ease, background-color 140ms ease; }
+.mini-ast-send:active { opacity: .82; }
+.mini-ast-more { transition: background-color 160ms ease, color 160ms ease, transform 140ms ease; }
+.mini-ast-more:active { opacity: .8; }
+.mini-ast.has-unread .mini-ast-fab-dot { animation: mini-dot-pulse 1.8s ease-out infinite; }
+@keyframes mini-dot-pulse { 0% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 2px rgba(37, 99, 235, .55); } 100% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 10px rgba(37, 99, 235, 0); } }
+.mini-ast-thinking .ast-shimmer { animation-duration: 1.8s; }
+@media (prefers-reduced-motion: reduce) {
+  .mini-ast.is-open .mini-ast-bar::before, .mini-ast.has-unread .mini-ast-fab-dot { animation: none; }
+  .mini-ast-turn, .mini-ast-send, .mini-ast-more { transition: none; }
+}
+
+/* ---------- 120 fps: everything that moves here is transform or opacity ----------
+   The ribbon of colour is a conic gradient that turns (transform: rotate), inside a blurred,
+   rounded window that only fades; nothing is repainted per frame. The list does not animate
+   its height (that is layout every frame): the cards slide instead. */
+.mini-ast-bar::before, .mini-ast-fab::before { content: none !important; animation: none !important; }
+.mini-ast-log, .mini-ast-log.has-past { transition: none !important; }
+.mini-ast-glow {
+  position: absolute; inset: -2px; z-index: -1; border-radius: inherit; overflow: hidden; pointer-events: none;
+  opacity: 0; filter: blur(6px); transition: opacity 280ms cubic-bezier(.32, .72, 0, 1);
+}
+.mini-ast-glow > i {
+  position: absolute; left: 50%; top: 50%; width: 140%; aspect-ratio: 1;
+  background: conic-gradient(#f97316, #ec4899, #8b5cf6, #3b82f6, #22c55e, #f97316);
+  transform: translate(-50%, -50%); will-change: transform;
+  animation: mini-turn 2.4s linear infinite paused;
+}
+@keyframes mini-turn { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+.mini-ast.is-thinking .mini-ast-bar .mini-ast-glow { opacity: .55; }
+.mini-ast.is-greeting:not(.is-collapsed) .mini-ast-bar .mini-ast-glow { animation: mini-glow-in 1.4s cubic-bezier(.32, .72, 0, 1); }
+.mini-ast.is-thinking .mini-ast-bar .mini-ast-glow > i, .mini-ast.is-greeting .mini-ast-bar .mini-ast-glow > i { animation-play-state: running; }
+.mini-ast-fab .mini-ast-glow { inset: -2px; border-radius: 50%; opacity: .45; filter: blur(5px); }
+.mini-ast-fab .mini-ast-glow > i { width: 160%; }
+.mini-ast.is-busy .mini-ast-fab .mini-ast-glow { opacity: .8; }
+.mini-ast.is-busy .mini-ast-fab .mini-ast-glow > i { animation-play-state: running; animation-duration: 2s; }
+@media (prefers-reduced-motion: reduce) { .mini-ast-glow > i { animation: none !important; } .mini-ast.is-greeting .mini-ast-bar .mini-ast-glow { animation: none; } }
+/* Inside a tool the bottom navigation is hidden, so the box sits at the bottom edge. */
+@media (max-width: 768px) {
+  body.in-tool .mini-ast.is-global, body.in-tool .mini-ast.is-global.is-collapsed { bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+
+/* ==========================================================================
+Audio and video, edited live: the part kept is a bar under the player with
+a handle at each end (and the waveform, for audio); the edit's controls sit
+in the panel; Save runs it with a progress bar and Cancel.
+========================================================================== */
+.fv-media-bar { width: min(720px, 100%); justify-self: center; display: flex; flex-direction: column; gap: 6px; --trim-bg: var(--surface-2); --trim-fg: var(--ink); --trim-shade: color-mix(in srgb, var(--surface) 72%, transparent); --trim-wave: var(--text-3); --trim-text: var(--text-3); }
+.fv-media-bar[hidden] { display: none; }
+.fv-video .fv-media-bar { --trim-bg: rgba(255, 255, 255, .1); --trim-fg: #fff; --trim-shade: rgba(0, 0, 0, .55); --trim-text: rgba(255, 255, 255, .7); }
+.fv-video { gap: var(--space-3); align-content: center; }
+.fv-trim { position: relative; height: 44px; border-radius: var(--radius-ui); background: var(--trim-bg); touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; --a: 0%; --b: 100%; }
+.fv-audio .fv-trim { height: 64px; }
+.fv-trim-wave { position: absolute; inset: 6px 0; width: 100%; height: calc(100% - 12px); color: var(--trim-wave); pointer-events: none; }
+.fv-trim-shade { position: absolute; top: 0; bottom: 0; background: var(--trim-shade); pointer-events: none; }
+.fv-trim-shade.is-start { left: 0; width: var(--a); border-radius: var(--radius-ui) 0 0 var(--radius-ui); }
+.fv-trim-shade.is-end { left: var(--b); right: 0; border-radius: 0 var(--radius-ui) var(--radius-ui) 0; }
+.fv-trim-sel { position: absolute; top: 0; bottom: 0; left: var(--a); right: calc(100% - var(--b)); border: 2px solid var(--trim-fg); border-radius: var(--radius-ui); box-sizing: border-box; pointer-events: none; }
+.fv-trim-head { position: absolute; top: -3px; bottom: -3px; left: -1px; width: 2px; border-radius: var(--radius-ui); background: var(--trim-fg); opacity: .85; pointer-events: none; will-change: transform; }
+.fv-trim-h { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; cursor: ew-resize; touch-action: none; z-index: 1; }
+.fv-trim-h.is-start { left: var(--a); }
+.fv-trim-h.is-end { left: var(--b); }
+.fv-trim-h::before { content: ""; position: absolute; top: 8px; bottom: 8px; left: 50%; width: 6px; margin-left: -3px; border-radius: var(--radius-ui); background: var(--trim-fg); box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.fv-trim-h:focus-visible { outline: none; }
+.fv-trim-h:focus-visible::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--trim-fg) 35%, transparent); }
+.fv-trim.is-dragging .fv-trim-head { opacity: 0; }
+.fv-trim-times { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--trim-text); font-variant-numeric: tabular-nums; }
+.fv-trim-times [data-t="len"] { color: var(--trim-fg); font-weight: 500; }
+/* The panel: sections as tabs, then their controls. */
+.fv-mt { gap: var(--space-3); }
+.fv-mt-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; padding: 3px; border-radius: var(--radius-ui); background: var(--surface-2); }
+.fv-mt-tabs button { height: 32px; border: 0; border-radius: var(--radius-ui); background: transparent; color: var(--text-2); font: 500 12.5px var(--font-sans); cursor: pointer; }
+.fv-mt-tabs button[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 1px var(--line); }
+.fv-mt-sec { display: flex; flex-direction: column; gap: 10px; }
+.fv-mt-sec[hidden] { display: none; }
+.fv-mt-label { font-size: 12px; color: var(--text-3); }
+.fv-mt-label[hidden], [data-lossy][hidden] { display: none; }
+.fv-seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.fv-seg button { flex: 1 0 auto; min-width: 52px; height: 34px; padding: 0 10px; border: 0; border-radius: var(--radius-ui); background: var(--surface-2); color: var(--text-2); font: 500 12.5px var(--font-sans); font-variant-numeric: tabular-nums; cursor: pointer; }
+.fv-seg button:hover { color: var(--text); }
+.fv-seg button[aria-checked="true"] { background: var(--ink); color: var(--text-inverse); }
+.fv-mt-ends { display: flex; flex-direction: column; gap: 8px; }
+.fv-mt-end { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.fv-mt-end input { min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-ui); background: var(--surface); color: var(--text); font: 500 13px var(--font-sans); font-variant-numeric: tabular-nums; }
+.fv-mt-end input:focus { outline: none; border-color: var(--ink); }
+.fv-mt-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text-2); line-height: 1.4; cursor: pointer; }
+.fv-mt-check input { margin: 2px 0 0; accent-color: var(--ink); }
+.fv-mt-sum { margin: 0; padding: 8px 10px; border-radius: var(--radius-ui); background: var(--surface-2); font-size: 12.5px; line-height: 1.45; color: var(--text-2); }
+.fv-mt-sum[hidden], .fv-mt-progress[hidden], .fv-mt [data-actions][hidden] { display: none; }
+.fv-mt-progress { display: flex; flex-direction: column; gap: 8px; }
+.fv-mt-bar { height: 6px; border-radius: var(--radius-ui); background: var(--surface-2); overflow: hidden; }
+.fv-mt-bar i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform 240ms cubic-bezier(.32, .72, 0, 1); will-change: transform; }
+.fv-mt-progress-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .fv-mt-bar i { transition: none; } }
+@media (max-width: 768px) {
+/* The file stays in view above the sheet: it moves to the top, a little smaller. */
+.fv.has-panel .fv-media { align-content: start; padding: var(--space-3) var(--space-3) 0; }
+.fv.has-panel .fv-media video { max-height: 34dvh; }
+.fv.has-panel .fv-audio { gap: var(--space-2); }
+.fv.has-panel .fv-audio-art { width: 72px; height: 72px; }
+.fv.has-panel .fv-audio-art svg { width: 28px; height: 28px; }
+.fv-media { padding: var(--space-4) var(--space-3) 96px; }
+.fv-audio audio { width: 100%; }
+.fv-trim { height: 48px; }
+.fv-audio .fv-trim { height: 60px; }
+.fv-seg button { height: 38px; }
+.fv-mt-tabs button { height: 36px; }
+}
+
+/* The shared image review uses the viewer's existing sheet and output tray. */
+.ir { padding:16px; display:grid; gap:16px; min-width:0; }
+.ir-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.ir-toolbar .btn { min-height:44px; gap:6px; } .ir-toolbar svg { width:18px; height:18px; }
+.ir-color { display:flex; align-items:center; gap:6px; font-size:12px; }
+.ir-color input { width:44px; height:44px; padding:4px; border:1px solid var(--line); background:var(--surface); border-radius:var(--radius-control); }
+.ir-picture { position:relative; width:fit-content; max-width:100%; margin:auto; line-height:0; }
+.ir-picture img { display:block; max-width:100%; max-height:40dvh; width:auto; height:auto; border-radius:0; }
+.ir-picture>svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.ir-picture>svg.is-drawing { pointer-events:auto; touch-action:none; cursor:crosshair; }
+.ir-note,.ir-status { margin:0; font-size:12px; line-height:1.5; color:var(--text-3); }
+.ir-status:empty { display:none; } .ir-comments h3 { margin:0 0 12px; font-size:14px; }
+.ir-comments ol { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:8px; }
+.ir-comments li { display:flex; align-items:flex-start; gap:8px; padding-block:8px; border-bottom:1px solid var(--line); }
+.ir-comments li p { flex:1; min-width:0; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; line-height:1.6; }
+.ir-comments li button { min-width:44px; min-height:44px; padding:8px; }
+.ir-comments form { display:grid; gap:10px; } .ir-comments label { display:grid; gap:8px; font-size:13px; }
+.ir-comments textarea { box-sizing:border-box; width:100%; min-width:0; padding:12px; font:inherit; font-size:16px; line-height:1.5; color:var(--text); background:var(--surface); border:1px solid var(--line); border-radius:var(--radius-control); resize:vertical; }
+.ir-comments form>.btn { justify-self:end; min-height:44px; } .ir-comments [data-ir=comments] { margin-top:8px; }
+@media(max-width:380px) { .ir { padding:12px; } .ir-toolbar { gap:6px; } .ir-toolbar .btn { padding-inline:10px; } }

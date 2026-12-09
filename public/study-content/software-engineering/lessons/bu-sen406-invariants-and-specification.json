@@ -1,0 +1,109 @@
+{
+  "id": "bu-sen406-invariants-and-specification",
+  "courseId": "bu-sen406",
+  "moduleId": "bu-sen406-foundations",
+  "title": "Contracts, invariants and proof obligations",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-sen406-o1",
+    "bu-sen406-o2",
+    "bu-sen406-o3",
+    "bu-sen406-o5",
+    "bu-sen406-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A formal specification makes selected requirements precise enough to reason about using mathematical rules. It describes a model of the system, so its value depends on whether the model captures the important requirements and assumptions. Propositional logic combines statements with connectives; predicate logic additionally describes properties of objects and uses quantifiers. “Every confirmed reservation has an eligible student” needs a domain and a predicate for eligibility. Omitting the domain can make a precise-looking formula ambiguous."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A state invariant must hold in every valid reachable state. A precondition describes what must be true before an operation; a postcondition describes what the operation guarantees when that precondition holds. For a bounded counter, the invariant may be 0 ≤ count ≤ capacity. A reserve operation requires count < capacity and guarantees count′=count+1 while preserving capacity. To prove preservation, assume the invariant and precondition, apply the operation definition, then show the invariant for the resulting state. A proof about one operation also depends on other operations preserving the same invariant."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Formal reasoning complements testing. Tests explore concrete executions and can expose a wrong model; a proof establishes a claim only within its definitions and assumptions. If a specification excludes concurrent calls, it cannot establish correctness under concurrent execution. Use counterexamples to challenge a proposed property before attempting a long proof. State what has not been modelled, such as integer overflow, external failures or permissions. The purpose is clearer obligations and fewer hidden assumptions, not decorative symbols that cannot be connected to behaviour."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "For capacity 3 and count 2, reserve produces count′=3 and preserves the upper bound. With count 3, the precondition fails; allowing the operation anyway would produce 4 and violate the invariant."
+    }
+  ],
+  "misconceptions": [
+    "A formally proved model is not automatically a proof of an implementation or of requirements omitted from that model."
+  ],
+  "activities": [
+    {
+      "id": "bu-sen406-invariants-and-specification-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Specify withdraw(amount) with a balance invariant. Prove preservation for a valid call and give a counterexample for a missing precondition.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-sen406-invariants-and-specification-check",
+      "type": "mcq",
+      "prompt": "Which precondition preserves count ≤ capacity when reserve adds one?",
+      "choices": [
+        "count < capacity",
+        "count <= capacity",
+        "count > capacity"
+      ],
+      "answer": 0,
+      "feedback": "Strict inequality ensures adding one does not exceed capacity.",
+      "objectiveIds": [
+        "bu-sen406-o1"
+      ]
+    },
+    {
+      "id": "bu-sen406-invariants-and-specification-transfer",
+      "type": "exact",
+      "prompt": "For capacity 3 and count 2, what count follows one valid reserve operation?",
+      "accepted": [
+        "3"
+      ],
+      "feedback": "The postcondition adds one and still preserves count≤capacity.",
+      "objectiveIds": [
+        "bu-sen406-o1"
+      ]
+    },
+    {
+      "id": "bu-sen406-invariants-and-specification-reason",
+      "type": "reasoning",
+      "prompt": "Specify withdraw(amount) with a balance invariant. Prove preservation for a valid call and give a counterexample for a missing precondition.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-sen406-o1",
+        "bu-sen406-o2",
+        "bu-sen406-o3",
+        "bu-sen406-o5",
+        "bu-sen406-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "csc203",
+    "sen304"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-SEN406 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

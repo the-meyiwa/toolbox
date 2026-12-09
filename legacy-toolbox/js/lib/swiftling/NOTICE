@@ -1,0 +1,11 @@
+Swiftling
+=========
+
+Swiftling's Swift parser is msf (MiniSwift Frontend) by Toprakdeviren, compiled
+to WebAssembly from a fork. msf is distributed under the MIT licence:
+
+  Copyright (c) 2026 Toprakdeviren
+  https://github.com/toprakdeviren/msf
+
+The checker, the runner and the standard library declarations are Swiftling's
+own. Standard library signatures follow Apple's Swift.swiftinterface (Swift 6.4).

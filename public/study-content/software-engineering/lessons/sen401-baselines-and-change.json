@@ -1,0 +1,103 @@
+{
+  "id": "sen401-baselines-and-change",
+  "courseId": "sen401",
+  "moduleId": "sen401-foundations",
+  "title": "Configuration baselines and safe maintenance",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "sen401-o1",
+    "sen401-o2",
+    "sen401-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A software configuration is the identifiable collection of source, dependencies, settings and build inputs that produces a system. Configuration management makes changes traceable so a team can answer what changed, who reviewed it and which artefact was released. A branch name alone does not identify a release because its contents can move. A baseline records a specific agreed configuration. Include migration and dependency versions where they affect behaviour, while keeping credential values outside version control."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A change request should connect a problem to its impact, implementation and evidence. Reproduce a defect before changing the suspected component, identify affected contracts and plan how to detect regressions. Corrective maintenance repairs defects; adaptive maintenance responds to environmental change; perfective maintenance improves capabilities or qualities; preventive maintenance reduces future risk. These categories describe purpose and can overlap. A seemingly small dependency update may alter runtime behaviour, build output or supported platforms, so review the actual compatibility boundary rather than judging risk by line count."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Releases need a rollback or recovery strategy appropriate to state. Replacing an executable can be reversible while a destructive database transformation is not. Prefer additive schema evolution and maintain compatibility across the period when old and new application versions coexist. Tag and retain tested artefacts, describe known limitations, and distinguish deployment from successful operation. A release is not validated merely because the process remains alive; exercise representative behaviour and inspect the outcome. Maintenance documentation should preserve the reason for a compatibility decision, not just its date."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A new application writes both old and new fields during an additive migration. After backfill and validation, readers can switch to the new field. Dropping the old field before every old reader is retired can break a rollback."
+    }
+  ],
+  "misconceptions": [
+    "Version control is part of configuration management, not the whole process. A successful deployment command is not evidence that user workflows work."
+  ],
+  "activities": [
+    {
+      "id": "sen401-baselines-and-change-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Plan a compatible rename of a persisted field. List readers, writers, backfill checks, rollback limits and the evidence required before removing the old field.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "sen401-baselines-and-change-check",
+      "type": "mcq",
+      "prompt": "Which identifier best describes an immutable tested source baseline?",
+      "choices": [
+        "A moving branch name by itself",
+        "A specific commit plus the relevant build and dependency inputs",
+        "The developer’s current desktop folder"
+      ],
+      "answer": 1,
+      "feedback": "A reproducible baseline needs fixed source and the inputs that determine the artefact.",
+      "objectiveIds": [
+        "sen401-o1"
+      ]
+    },
+    {
+      "id": "sen401-baselines-and-change-transfer",
+      "type": "exact",
+      "prompt": "Which maintenance category primarily repairs a defect?",
+      "accepted": [
+        "corrective",
+        "corrective maintenance"
+      ],
+      "feedback": "Corrective maintenance repairs faults; adaptive maintenance responds to environmental change.",
+      "objectiveIds": [
+        "sen401-o1"
+      ]
+    },
+    {
+      "id": "sen401-baselines-and-change-reason",
+      "type": "reasoning",
+      "prompt": "Plan a compatible rename of a persisted field. List readers, writers, backfill checks, rollback limits and the evidence required before removing the old field.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "sen401-o1",
+        "sen401-o2",
+        "sen401-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: SEN401 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

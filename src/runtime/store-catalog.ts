@@ -29,6 +29,7 @@ interface StoreToolBlueprint {
     minHeight: number;
   };
   notes: string;
+  entry?: string;
   source: AppSourceBundle;
 }
 
@@ -1229,550 +1230,113 @@ Toolbox.lifecycle.ready();`,
     id: 'dev.madselkie.study',
     name: 'Study',
     shortName: 'Study',
-    version: '1.0.0',
+    version: '2.0.0',
     description:
-      'Study sessions, notes distillation, interactive multiple-choice quizzes, flashcards, and progress tracking with weak-topic analytics.',
+      'Original Toolbox Study suite: adaptive learning sessions, Software Engineering curriculum, live AI tutor, notes extraction, multiple-choice quizzes, and progress analytics.',
+    category: 'productivity',
+    permissions: ['storage', 'network', 'clipboard:write'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7.5 12 4l9 3.5-9 3.5z"/><path d="M7 9.3v4.4c0 1.4 2.2 2.8 5 2.8s5-1.4 5-2.8V9.3"/><path d="M21 7.5v5"/></svg>',
+    window: { defaultWidth: 1020, defaultHeight: 680, minWidth: 640, minHeight: 440 },
+    notes: 'Imported directly from Toolbox main (js/tools/study.js + curriculum + AI tutor).',
+    entry: 'legacy:study',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.container-builder',
+    name: 'Container Builder',
+    shortName: 'Containers',
+    version: '2.0.0',
+    description:
+      '3D shipping container and modular cabin planner with parts library, snapping layout, live material & logistics pricing, and printable quotations.',
     category: 'productivity',
     permissions: ['storage', 'clipboard:write'],
     svgIcon:
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7.5 12 4l9 3.5-9 3.5z"/><path d="M7 9.3v4.4c0 1.4 2.2 2.8 5 2.8s5-1.4 5-2.8V9.3"/><path d="M21 7.5v5"/></svg>',
-    window: { defaultWidth: 820, defaultHeight: 580, minWidth: 520, minHeight: 400 },
-    notes: 'Ported from Toolbox Study by madselkie for Toolbox Store.',
-    source: {
-      html: `<div class="tb-tool st-app">
-  <div class="tb-bar st-top">
-    <select id="sessionSelect" aria-label="Study session" style="max-width:210px"></select>
-    <button id="newSessionBtn" type="button" title="New study session">New Session</button>
-    <button id="delSessionBtn" type="button" title="Delete current session">Delete</button>
-    <div class="st-tabs" role="tablist" aria-label="Study views">
-      <button type="button" class="st-tab active" data-view="notes" role="tab" aria-selected="true">Notes</button>
-      <button type="button" class="st-tab" data-view="quiz" role="tab" aria-selected="false">Quiz</button>
-      <button type="button" class="st-tab" data-view="cards" role="tab" aria-selected="false">Flashcards</button>
-      <button type="button" class="st-tab" data-view="progress" role="tab" aria-selected="false">Progress</button>
-    </div>
-    <span id="statusMsg" class="muted" style="margin-left:auto"></span>
-  </div>
-  <div id="mainView" class="tb-body st-main"></div>
-</div>`,
-      css:
-        BASE_CSS +
-        `
-.st-top { gap: 8px; }
-.st-tabs { display: flex; gap: 4px; margin-left: 6px; }
-.st-tab { background: transparent; border-color: transparent; color: var(--tb-text-secondary); }
-.st-tab.active { background: var(--tb-surface); border-color: var(--tb-border); color: var(--tb-text); }
-.st-main { gap: 12px; }
-.st-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.st-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; flex: 1; min-height: 0; }
-@media (max-width: 640px) { .st-split { grid-template-columns: 1fr; } }
-.st-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
-.st-note-area { flex: 1; min-height: 220px; width: 100%; line-height: 1.5; font-family: var(--tb-font-sans); font-size: 13px; }
-.st-list { display: flex; flex-direction: column; gap: 6px; overflow: auto; max-height: 360px; }
-.st-item { border: 1px solid var(--tb-border); border-radius: 6px; padding: 8px 10px; background: var(--tb-surface); display: flex; flex-direction: column; gap: 4px; }
-.st-item-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.st-tag { font-size: 11px; color: var(--tb-text-secondary); border: 1px solid var(--tb-border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
-.st-quiz-wrap { max-width: 640px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
-.st-q { font-size: 15px; font-weight: 600; line-height: 1.45; }
-.st-choices { display: flex; flex-direction: column; gap: 8px; }
-.st-choice { text-align: left; height: auto; min-height: 38px; padding: 8px 12px; display: flex; gap: 10px; align-items: flex-start; line-height: 1.4; }
-.st-choice.correct { border-color: #16a34a; background: rgba(22, 163, 74, 0.12); }
-.st-choice.wrong { border-color: #dc2626; background: rgba(220, 38, 38, 0.12); }
-.st-letter { font-family: var(--tb-font-mono); font-size: 11px; opacity: 0.75; padding-top: 2px; }
-.st-flashcard { border: 1px solid var(--tb-border); border-radius: 10px; background: var(--tb-surface-alt); min-height: 200px; padding: 24px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; cursor: pointer; gap: 10px; }
-.st-flashcard:hover { border-color: var(--tb-text-secondary); }
-.st-flash-text { font-size: 16px; font-weight: 500; line-height: 1.5; max-width: 520px; white-space: pre-wrap; }
-.st-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
-.st-metric-val { font-size: 22px; font-weight: 600; font-family: var(--tb-font-mono); margin-top: 4px; }
-.st-bar-track { height: 6px; border-radius: 999px; background: var(--tb-border); overflow: hidden; margin-top: 4px; }
-.st-bar-fill { height: 100%; background: var(--tb-accent); }
-`,
-      js: `const STORAGE_KEY = 'study_state_v1';
-const LETTERS = ['A', 'B', 'C', 'D'];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const uid = (p = 's') => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const dayKey = (ts) => new Date(ts).toISOString().slice(0, 10);
-
-const SAMPLE_NOTES = [
-  '# Core Study Concepts',
-  'Active Recall: Retrieving information from memory without looking at notes, strengthening long-term retention.',
-  'Spaced Repetition: Reviewing material at increasing intervals right before forgetting occurs.',
-  'Interleaving: Mixing related topics during practice instead of blocking a single topic to improve discrimination.',
-  'Elaborative Interrogation: Asking why and how a fact works to connect new ideas to existing knowledge.',
-  'Metacognition: Monitoring and evaluating your own understanding to identify weak topics early.'
-].join('\\n');
-
-function extractCardsFromNotes(raw) {
-  const lines = String(raw || '').split(/\\r?\\n/);
-  const cards = [];
-  let topic = 'General';
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
-    if (/^#{1,3}\\s+/.test(line)) {
-      topic = line.replace(/^#{1,3}\\s+/, '').trim().slice(0, 36) || 'General';
-      continue;
-    }
-    const qaMatch = line.match(/^Q:\\s*(.+)$/i);
-    if (qaMatch && lines[i + 1] && /^A:\\s*(.+)$/i.test(lines[i + 1].trim())) {
-      cards.push({
-        id: uid('c'),
-        prompt: qaMatch[1].trim(),
-        answer: lines[i + 1].trim().replace(/^A:\\s*/i, '').trim(),
-        topic,
-        seen: 0,
-        correct: 0
-      });
-      i++;
-      continue;
-    }
-    const cleaned = line.replace(/^[-*•]\\s+/, '');
-    const sepIdx = cleaned.indexOf(':');
-    if (sepIdx > 1 && sepIdx < 80) {
-      const term = cleaned.slice(0, sepIdx).trim();
-      const def = cleaned.slice(sepIdx + 1).trim();
-      if (term.length >= 2 && def.length >= 6) {
-        cards.push({ id: uid('c'), prompt: term, answer: def, topic, seen: 0, correct: 0 });
-      }
-    }
-  }
-  return cards;
-}
-
-function defaultState() {
-  const cards = extractCardsFromNotes(SAMPLE_NOTES);
-  const first = {
-    id: uid('sess'),
-    title: 'Learning Science Basics',
-    notes: SAMPLE_NOTES,
-    cards,
-    updatedAt: Date.now()
-  };
-  return {
-    sessions: [first],
-    activeSessionId: first.id,
-    history: []
-  };
-}
-
-let state = defaultState();
-let currentView = 'notes';
-let quizRun = null;
-let cardIdx = 0;
-let cardFlipped = false;
-
-const selectEl = document.getElementById('sessionSelect');
-const mainEl = document.getElementById('mainView');
-const statusEl = document.getElementById('statusMsg');
-
-function setStatus(msg) {
-  statusEl.textContent = msg;
-  if (msg) setTimeout(() => { if (statusEl.textContent === msg) statusEl.textContent = ''; }, 2400);
-}
-
-function getSession() {
-  let s = state.sessions.find((x) => x.id === state.activeSessionId);
-  if (!s) {
-    if (!state.sessions.length) {
-      s = { id: uid('sess'), title: 'Untitled Session', notes: '', cards: [], updatedAt: Date.now() };
-      state.sessions.push(s);
-    } else {
-      s = state.sessions[0];
-    }
-    state.activeSessionId = s.id;
-  }
-  return s;
-}
-
-async function persist() {
-  try { await Toolbox.storage.set(STORAGE_KEY, state); } catch {}
-}
-
-function recordAttempt(topic, correct) {
-  state.history.push({ at: Date.now(), sessionId: getSession().id, topic: topic || 'General', correct: Boolean(correct) });
-  if (state.history.length > 500) state.history = state.history.slice(-500);
-}
-
-function renderSessionSelect() {
-  selectEl.innerHTML = state.sessions
-    .map((s) => '<option value="' + esc(s.id) + '"' + (s.id === state.activeSessionId ? ' selected' : '') + '>' + esc(s.title) + '</option>')
-    .join('');
-}
-
-function buildQuiz(sourceCards) {
-  const s = getSession();
-  const pool = (sourceCards && sourceCards.length ? sourceCards : s.cards).slice();
-  if (pool.length < 2) return null;
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  const allAnswers = s.cards.map((c) => c.answer);
-  const questions = pool.map((card) => {
-    const distractors = allAnswers.filter((a) => a !== card.answer);
-    for (let i = distractors.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [distractors[i], distractors[j]] = [distractors[j], distractors[i]];
-    }
-    const choices = [card.answer, ...distractors.slice(0, 3)];
-    for (let i = choices.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [choices[i], choices[j]] = [choices[j], choices[i]];
-    }
-    return {
-      cardId: card.id,
-      q: card.prompt.endsWith('?') ? card.prompt : 'Which best describes "' + card.prompt + '"?',
-      choices,
-      answerIndex: choices.indexOf(card.answer),
-      explanation: card.prompt + ': ' + card.answer,
-      topic: card.topic || 'General',
-      picked: null
-    };
-  });
-  return { questions, idx: 0 };
-}
-
-function renderNotes() {
-  const s = getSession();
-  mainEl.innerHTML =
-    '<div class="st-row">' +
-      '<input id="titleInput" value="' + esc(s.title) + '" placeholder="Session title" style="flex:1;min-width:180px" />' +
-      '<button id="extractBtn" class="primary" type="button">Build Cards from Notes</button>' +
-      '<label style="display:inline-flex;align-items:center"><input id="fileImport" type="file" accept=".txt,.md,.csv" style="display:none" /><span style="display:inline-flex;align-items:center;height:28px;padding:0 10px;border:1px solid var(--tb-border);border-radius:5px;cursor:pointer;font-size:12px">Import File</span></label>' +
-    '</div>' +
-    '<div class="st-split">' +
-      '<div class="st-pane">' +
-        '<div class="muted">Notes (use <code># Topic</code>, <code>Term: Definition</code>, or <code>Q: / A:</code> lines)</div>' +
-        '<textarea id="notesInput" class="st-note-area" placeholder="Paste lecture notes, definitions, or Q/A pairs...">' + esc(s.notes) + '</textarea>' +
-      '</div>' +
-      '<div class="st-pane">' +
-        '<div class="st-row" style="justify-content:space-between"><span class="muted">Study Cards (' + s.cards.length + ')</span><button id="startQuizBtn" type="button"' + (s.cards.length < 2 ? ' disabled' : '') + '>Practice Quiz</button></div>' +
-        '<div class="card" style="display:flex;flex-direction:column;gap:6px">' +
-          '<input id="addPrompt" placeholder="Term or question..." />' +
-          '<input id="addAnswer" placeholder="Definition or answer..." />' +
-          '<div class="st-row"><input id="addTopic" placeholder="Topic (optional)" style="flex:1" /><button id="addCardBtn" type="button">Add Card</button></div>' +
-        '</div>' +
-        '<div class="st-list" id="cardList">' +
-          (s.cards.length
-            ? s.cards.map((c, idx) =>
-                '<div class="st-item">' +
-                  '<div class="st-item-head"><strong>' + esc(c.prompt) + '</strong><span class="st-tag">' + esc(c.topic || 'General') + '</span></div>' +
-                  '<div class="muted">' + esc(c.answer) + '</div>' +
-                  '<div class="st-row" style="justify-content:flex-end"><button type="button" data-del-card="' + idx + '" style="height:22px;font-size:11px">Remove</button></div>' +
-                '</div>'
-              ).join('')
-            : '<div class="muted" style="padding:12px">No study cards yet. Add notes and click Build Cards from Notes, or add a card above.</div>') +
-        '</div>' +
-      '</div>' +
-    '</div>';
-
-  document.getElementById('titleInput').addEventListener('change', (e) => {
-    s.title = e.target.value.trim() || 'Untitled Session';
-    s.updatedAt = Date.now();
-    renderSessionSelect();
-    persist();
-  });
-  document.getElementById('notesInput').addEventListener('input', (e) => {
-    s.notes = e.target.value;
-    s.updatedAt = Date.now();
-    persist();
-  });
-  document.getElementById('extractBtn').addEventListener('click', () => {
-    const extracted = extractCardsFromNotes(s.notes);
-    if (!extracted.length) {
-      setStatus('Use "Term: Definition" or "Q: / A:" lines to extract cards.');
-      return;
-    }
-    const existing = new Set(s.cards.map((c) => c.prompt.toLowerCase()));
-    let added = 0;
-    for (const c of extracted) {
-      if (!existing.has(c.prompt.toLowerCase())) {
-        s.cards.push(c);
-        existing.add(c.prompt.toLowerCase());
-        added++;
-      }
-    }
-    s.updatedAt = Date.now();
-    persist();
-    setStatus(added ? 'Added ' + added + ' cards from notes.' : 'All extracted cards already exist.');
-    render();
-  });
-  document.getElementById('fileImport').addEventListener('change', async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    const text = await file.text();
-    s.notes = (s.notes ? s.notes + '\\n\\n' : '') + '# ' + file.name.replace(/\\.[^.]+$/, '') + '\\n' + text.trim();
-    s.updatedAt = Date.now();
-    persist();
-    setStatus('Imported ' + file.name);
-    render();
-  });
-  document.getElementById('addCardBtn').addEventListener('click', () => {
-    const p = document.getElementById('addPrompt').value.trim();
-    const a = document.getElementById('addAnswer').value.trim();
-    const t = document.getElementById('addTopic').value.trim() || 'General';
-    if (!p || !a) { setStatus('Enter both a prompt and answer.'); return; }
-    s.cards.push({ id: uid('c'), prompt: p, answer: a, topic: t, seen: 0, correct: 0 });
-    s.updatedAt = Date.now();
-    persist();
-    render();
-  });
-  document.getElementById('startQuizBtn').addEventListener('click', () => {
-    quizRun = buildQuiz();
-    setView('quiz');
-  });
-  for (const btn of mainEl.querySelectorAll('[data-del-card]')) {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.getAttribute('data-del-card'));
-      s.cards.splice(idx, 1);
-      s.updatedAt = Date.now();
-      persist();
-      render();
-    });
-  }
-}
-
-function renderQuiz() {
-  const s = getSession();
-  if (s.cards.length < 2) {
-    mainEl.innerHTML = '<div class="card"><div class="st-q">Add at least 2 study cards to start a quiz</div><p class="muted">Switch to Notes to extract cards from your study material or add them manually.</p></div>';
-    return;
-  }
-  if (!quizRun) quizRun = buildQuiz();
-  const q = quizRun.questions[quizRun.idx];
-  const doneCount = quizRun.questions.filter((x) => x.picked !== null).length;
-  const rightCount = quizRun.questions.filter((x) => x.picked === x.answerIndex).length;
-
-  if (!q) {
-    const missedIds = new Set(quizRun.questions.filter((x) => x.picked !== x.answerIndex).map((x) => x.cardId));
-    const pct = Math.round((rightCount / quizRun.questions.length) * 100);
-    mainEl.innerHTML =
-      '<div class="st-quiz-wrap card">' +
-        '<div class="st-q">Quiz Complete — ' + rightCount + ' / ' + quizRun.questions.length + ' (' + pct + '%)</div>' +
-        '<div class="st-bar-track"><div class="st-bar-fill" style="width:' + pct + '%"></div></div>' +
-        '<div class="st-row">' +
-          '<button id="newQuizBtn" class="primary" type="button">New Shuffled Quiz</button>' +
-          (missedIds.size ? '<button id="retryMissedBtn" type="button">Retry Missed (' + missedIds.size + ')</button>' : '') +
-        '</div>' +
-      '</div>';
-    document.getElementById('newQuizBtn').addEventListener('click', () => { quizRun = buildQuiz(); render(); });
-    const retryBtn = document.getElementById('retryMissedBtn');
-    if (retryBtn) {
-      retryBtn.addEventListener('click', () => {
-        const missedCards = s.cards.filter((c) => missedIds.has(c.id));
-        quizRun = buildQuiz(missedCards.length >= 2 ? missedCards : s.cards);
-        render();
-      });
-    }
-    return;
-  }
-
-  mainEl.innerHTML =
-    '<div class="st-quiz-wrap">' +
-      '<div class="st-row" style="justify-content:space-between">' +
-        '<span class="muted">Question ' + (quizRun.idx + 1) + ' of ' + quizRun.questions.length + ' · Score ' + rightCount + '/' + doneCount + '</span>' +
-        '<span class="st-tag">' + esc(q.topic) + '</span>' +
-      '</div>' +
-      '<div class="card" style="display:flex;flex-direction:column;gap:12px">' +
-        '<div class="st-q">' + esc(q.q) + '</div>' +
-        '<div class="st-choices">' +
-          q.choices.map((ch, idx) => {
-            let cls = 'st-choice';
-            if (q.picked !== null) {
-              if (idx === q.answerIndex) cls += ' correct';
-              else if (idx === q.picked) cls += ' wrong';
-            }
-            return '<button type="button" class="' + cls + '" data-choice="' + idx + '"' + (q.picked !== null ? ' disabled' : '') + '>' +
-              '<span class="st-letter">' + LETTERS[idx] + '</span><span>' + esc(ch) + '</span></button>';
-          }).join('') +
-        '</div>' +
-        (q.picked !== null
-          ? '<div class="muted" style="border-top:1px solid var(--tb-border);padding-top:8px">' +
-              (q.picked === q.answerIndex ? '<strong>Correct.</strong> ' : '<strong>Not quite.</strong> ') + esc(q.explanation) +
-            '</div>' +
-            '<div class="st-row" style="justify-content:flex-end"><button id="nextQBtn" class="primary" type="button">' +
-              (quizRun.idx + 1 < quizRun.questions.length ? 'Next Question' : 'Finish Quiz') +
-            '</button></div>'
-          : '') +
-      '</div>' +
-    '</div>';
-
-  for (const btn of mainEl.querySelectorAll('[data-choice]')) {
-    btn.addEventListener('click', () => {
-      const idx = Number(btn.getAttribute('data-choice'));
-      q.picked = idx;
-      const isRight = idx === q.answerIndex;
-      const card = s.cards.find((c) => c.id === q.cardId);
-      if (card) { card.seen = (card.seen || 0) + 1; if (isRight) card.correct = (card.correct || 0) + 1; }
-      recordAttempt(q.topic, isRight);
-      persist();
-      render();
-    });
-  }
-  const nextBtn = document.getElementById('nextQBtn');
-  if (nextBtn) nextBtn.addEventListener('click', () => { quizRun.idx++; render(); });
-}
-
-function renderCards() {
-  const s = getSession();
-  if (!s.cards.length) {
-    mainEl.innerHTML = '<div class="card"><div class="st-q">No flashcards in this session</div><p class="muted">Create cards in the Notes tab to practice active recall.</p></div>';
-    return;
-  }
-  if (cardIdx >= s.cards.length) cardIdx = 0;
-  const c = s.cards[cardIdx];
-  mainEl.innerHTML =
-    '<div class="st-quiz-wrap">' +
-      '<div class="st-row" style="justify-content:space-between">' +
-        '<span class="muted">Card ' + (cardIdx + 1) + ' of ' + s.cards.length + ' · Click card to flip</span>' +
-        '<span class="st-tag">' + esc(c.topic || 'General') + '</span>' +
-      '</div>' +
-      '<div id="flashCard" class="st-flashcard" role="button" tabindex="0">' +
-        '<span class="muted">' + (cardFlipped ? 'Answer' : 'Prompt') + '</span>' +
-        '<div class="st-flash-text">' + esc(cardFlipped ? c.answer : c.prompt) + '</div>' +
-      '</div>' +
-      '<div class="st-row" style="justify-content:space-between">' +
-        '<button id="prevCard" type="button">Previous</button>' +
-        '<div class="st-row">' +
-          '<button id="rateAgain" type="button">Review Again</button>' +
-          '<button id="rateGood" class="primary" type="button">Got It</button>' +
-        '</div>' +
-        '<button id="nextCard" type="button">Next</button>' +
-      '</div>' +
-    '</div>';
-
-  document.getElementById('flashCard').addEventListener('click', () => { cardFlipped = !cardFlipped; render(); });
-  document.getElementById('prevCard').addEventListener('click', () => { cardIdx = (cardIdx - 1 + s.cards.length) % s.cards.length; cardFlipped = false; render(); });
-  document.getElementById('nextCard').addEventListener('click', () => { cardIdx = (cardIdx + 1) % s.cards.length; cardFlipped = false; render(); });
-  document.getElementById('rateAgain').addEventListener('click', () => {
-    c.seen = (c.seen || 0) + 1;
-    recordAttempt(c.topic, false);
-    persist();
-    cardIdx = (cardIdx + 1) % s.cards.length;
-    cardFlipped = false;
-    render();
-  });
-  document.getElementById('rateGood').addEventListener('click', () => {
-    c.seen = (c.seen || 0) + 1;
-    c.correct = (c.correct || 0) + 1;
-    recordAttempt(c.topic, true);
-    persist();
-    cardIdx = (cardIdx + 1) % s.cards.length;
-    cardFlipped = false;
-    render();
-  });
-}
-
-function renderProgress() {
-  const total = state.history.length;
-  const right = state.history.filter((h) => h.correct).length;
-  const acc = total ? Math.round((right / total) * 100) : null;
-  const days = new Set(state.history.map((h) => dayKey(h.at)));
-  let streak = 0;
-  const cursor = new Date();
-  while (days.has(dayKey(cursor.getTime()))) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  const byTopic = new Map();
-  for (const h of state.history) {
-    const rec = byTopic.get(h.topic) || { topic: h.topic, right: 0, total: 0 };
-    rec.total++;
-    if (h.correct) rec.right++;
-    byTopic.set(h.topic, rec);
-  }
-  const topics = [...byTopic.values()].sort((a, b) => (a.right / a.total) - (b.right / b.total));
-
-  mainEl.innerHTML =
-    '<div class="st-metrics">' +
-      '<div class="card"><div class="muted">Accuracy</div><div class="st-metric-val">' + (acc === null ? '—' : acc + '%') + '</div></div>' +
-      '<div class="card"><div class="muted">Answered</div><div class="st-metric-val">' + total + '</div></div>' +
-      '<div class="card"><div class="muted">Day Streak</div><div class="st-metric-val">' + streak + '</div></div>' +
-      '<div class="card"><div class="muted">Sessions</div><div class="st-metric-val">' + state.sessions.length + '</div></div>' +
-    '</div>' +
-    '<div class="card">' +
-      '<div class="st-row" style="justify-content:space-between;margin-bottom:8px"><strong>Topics by Mastery (Weakest First)</strong><button id="copyReport" type="button">Copy Summary</button></div>' +
-      (topics.length
-        ? topics.map((t) => {
-            const p = Math.round((t.right / t.total) * 100);
-            return '<div class="kv"><div><strong>' + esc(t.topic) + '</strong> <span class="muted">(' + t.right + '/' + t.total + ')</span></div><span class="mono">' + p + '%</span></div>';
-          }).join('')
-        : '<div class="muted">Complete a quiz or flashcard review to track topic accuracy and weak areas.</div>') +
-    '</div>';
-
-  document.getElementById('copyReport').addEventListener('click', async () => {
-    const lines = [
-      'Toolbox Study Progress',
-      'Accuracy: ' + (acc === null ? 'N/A' : acc + '%') + ' (' + right + '/' + total + ')',
-      'Day Streak: ' + streak,
-      ...topics.map((t) => '- ' + t.topic + ': ' + Math.round((t.right / t.total) * 100) + '% (' + t.right + '/' + t.total + ')')
-    ];
-    try { await Toolbox.clipboard.writeText(lines.join('\\n')); setStatus('Progress copied'); } catch {}
-  });
-}
-
-function setView(v) {
-  currentView = v;
-  for (const btn of document.querySelectorAll('.st-tab')) {
-    const active = btn.getAttribute('data-view') === v;
-    btn.classList.toggle('active', active);
-    btn.setAttribute('aria-selected', String(active));
-  }
-  render();
-}
-
-function render() {
-  renderSessionSelect();
-  if (currentView === 'notes') renderNotes();
-  else if (currentView === 'quiz') renderQuiz();
-  else if (currentView === 'cards') renderCards();
-  else renderProgress();
-}
-
-selectEl.addEventListener('change', () => {
-  state.activeSessionId = selectEl.value;
-  quizRun = null;
-  cardIdx = 0;
-  cardFlipped = false;
-  persist();
-  render();
-});
-
-document.getElementById('newSessionBtn').addEventListener('click', () => {
-  const s = { id: uid('sess'), title: 'Study Session ' + (state.sessions.length + 1), notes: '', cards: [], updatedAt: Date.now() };
-  state.sessions.unshift(s);
-  state.activeSessionId = s.id;
-  quizRun = null;
-  cardIdx = 0;
-  cardFlipped = false;
-  persist();
-  setView('notes');
-});
-
-document.getElementById('delSessionBtn').addEventListener('click', () => {
-  if (state.sessions.length <= 1) { setStatus('Keep at least one session.'); return; }
-  state.sessions = state.sessions.filter((s) => s.id !== state.activeSessionId);
-  state.activeSessionId = state.sessions[0].id;
-  quizRun = null;
-  cardIdx = 0;
-  persist();
-  render();
-});
-
-for (const btn of document.querySelectorAll('.st-tab')) {
-  btn.addEventListener('click', () => setView(btn.getAttribute('data-view')));
-}
-
-(async () => {
-  try {
-    const saved = await Toolbox.storage.get(STORAGE_KEY);
-    if (saved && Array.isArray(saved.sessions) && saved.sessions.length) {
-      state = saved;
-    }
-  } catch {}
-  render();
-  Toolbox.lifecycle.ready();
-})();`,
-    },
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7l9-4 9 4v10l-9 4-9-4V7z"/><path d="M12 3v18M3 7l9 4 9-4"/></svg>',
+    window: { defaultWidth: 1120, defaultHeight: 700, minWidth: 720, minHeight: 480 },
+    notes: 'Imported directly from Toolbox main (js/tools/container-planner.js + Three.js 3D site).',
+    entry: 'legacy:container-planner',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.notes',
+    name: 'Notes',
+    shortName: 'Notes',
+    version: '2.0.0',
+    description:
+      'Three-pane Markdown notebook with folders, tags, pinned notes, task progress tracking, trash recovery, and Supabase cloud sync.',
+    category: 'productivity',
+    permissions: ['storage', 'network', 'clipboard:write'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/></svg>',
+    window: { defaultWidth: 960, defaultHeight: 640, minWidth: 600, minHeight: 420 },
+    notes: 'Imported directly from Toolbox main (js/tools/notes.js).',
+    entry: 'legacy:notes',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.mail',
+    name: 'Mail',
+    shortName: 'Mail',
+    version: '2.0.0',
+    description:
+      'Connected multi-account email client with OAuth/IMAP setup, threads, search, compose, attachments, and server-side mail routing.',
+    category: 'communication',
+    permissions: ['storage', 'network', 'notifications'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+    window: { defaultWidth: 1040, defaultHeight: 680, minWidth: 640, minHeight: 440 },
+    notes: 'Imported directly from Toolbox main (js/tools/mail.js + /api/mail/*).',
+    entry: 'legacy:mail',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.mind',
+    name: 'Mind',
+    shortName: 'Mind',
+    version: '2.0.0',
+    description:
+      'Personal Knowledge Graph & Mind Palace with spatial rooms, entities, typed relationships, interactive map view, and recall.',
+    category: 'productivity',
+    permissions: ['storage', 'network'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.8 7.2 9.8 10M17.2 7.2 14.2 10M6.8 16.8 9.8 14M17.2 16.8 14.2 14"/></svg>',
+    window: { defaultWidth: 1020, defaultHeight: 680, minWidth: 640, minHeight: 440 },
+    notes: 'Imported directly from Toolbox main (js/tools/mind.js).',
+    entry: 'legacy:mind',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.device-comparisons',
+    name: 'Device Comparisons',
+    shortName: 'Devices',
+    version: '2.0.0',
+    description:
+      'Side-by-side smartphone, laptop, and hardware specification comparisons backed by the Toolbox device specs catalog.',
+    category: 'utilities',
+    permissions: ['storage', 'network'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/><path d="M6.5 17h1M16.5 17h1"/></svg>',
+    window: { defaultWidth: 1040, defaultHeight: 660, minWidth: 640, minHeight: 420 },
+    notes: 'Imported directly from Toolbox main (js/tools/tech-device-comparisons.js + /api/device-specs).',
+    entry: 'legacy:tech-device-comparisons',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
+  },
+  {
+    id: 'dev.madselkie.video-editor',
+    name: 'Video Editor',
+    shortName: 'Video',
+    version: '2.0.0',
+    description:
+      'Browser-native multi-track timeline video editor with trimming, audio mixing, filters, and FFmpeg WebAssembly export.',
+    category: 'media',
+    permissions: ['storage'],
+    svgIcon:
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="5" width="14" height="14" rx="2"/><path d="m16.5 10 5-3v10l-5-3"/></svg>',
+    window: { defaultWidth: 1100, defaultHeight: 680, minWidth: 700, minHeight: 460 },
+    notes: 'Imported directly from Toolbox main (js/tools/video-editor.js + FFmpeg).',
+    entry: 'legacy:video-editor',
+    source: { html: '<div id="legacy-placeholder"></div>', css: '', js: '' },
   },
 ];
 
@@ -1792,9 +1356,17 @@ export function createMadselkieStoreListings(): MarketplaceListing[] {
         category: bp.category,
         developer: MADSELKIE_DEV,
         icon: { kind: 'svg', svg: bp.svgIcon },
-        runtime: { mode: 'sandbox-iframe', entry: 'index.html', minSdkVersion: '1.0.0' },
+        runtime: { mode: 'sandbox-iframe', entry: bp.entry || 'index.html', minSdkVersion: '1.0.0' },
         window: { ...bp.window, resizable: true, maximizable: true },
         permissions: bp.permissions,
+        ...(bp.permissions.includes('network')
+          ? {
+              networkAllowlist: [
+                'https://ssoruyruzbvgyondxlgj.supabase.co',
+                'https://toolbox-signaling.onrender.com',
+              ],
+            }
+          : {}),
       },
       { allowSystem: false },
     );

@@ -1,0 +1,120 @@
+{
+  "id": "cos201-state-and-loops",
+  "courseId": "cos201",
+  "moduleId": "cos201-foundations",
+  "title": "Variables, state and loop invariants",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "cos201-o2",
+    "cos201-o3",
+    "cos201-o4",
+    "cos201-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A program transforms an initial state into a final state. State means the values currently associated with variables, arrays and objects. An assignment evaluates its right side using the old state before replacing the value on the left. Consequently, total = total + price is a state transition, not an algebraic equation. Start with a tiny concrete input and write the value of every changed variable after each statement. This separates the meaning of a construct from the particular punctuation used by a language."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "A loop is easier to understand through an invariant: a claim that holds before and after each iteration. To sum a list, let i identify the next element and let total equal the sum of the first i elements. Initially i is zero and total is zero, so the claim holds for an empty prefix. Adding values[i] and increasing i preserves it. When i reaches the list length, the prefix is the whole list. The proof has three parts: initialization, preservation and termination. A decreasing number of unprocessed elements establishes termination; the invariant alone does not."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use this reasoning when calculating invoice totals or aggregating sensor readings. Decide how empty input, negative values and invalid values should behave before writing code. Decompose validation and aggregation into separate functions so each has a clear contract. A test on one normal list is evidence about that list, not a proof for every input. Pair boundary tests with reasoning about the invariant. JavaScript is used here as an executable teaching language; the bulletin does not specify it as the sole language for this course."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "For [4, 7, 2], the successive (i, total) states are (0,0), (1,4), (2,11), (3,13). The condition i < values.length prevents reading values[3]. Changing it to <= introduces an extra iteration and can turn the total into NaN.",
+      "code": "const values = [4, 7, 2];\nlet total = 0;\nfor (let i = 0; i < values.length; i++) {\n  total += values[i];\n  console.log({ processed: i + 1, total });\n}\nconsole.log(total);"
+    }
+  ],
+  "misconceptions": [
+    "An assignment does not state that two expressions are permanently equal. A loop invariant is a property of every iteration, not a statement that the variables never change."
+  ],
+  "activities": [
+    {
+      "id": "cos201-state-and-loops-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "const values = [4, 7, 2];\nlet total = 0;\nfor (let i = 0; i < values.length; i++) {\n  total += values[i];\n  console.log({ processed: i + 1, total });\n}\nconsole.log(total);"
+    },
+    {
+      "id": "cos201-state-and-loops-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Change the program to compute a maximum. State the invariant, decide the empty-list contract, and test a list containing only negative values.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "cos201-state-and-loops-check",
+      "type": "mcq",
+      "prompt": "Before iteration i, total is the sum of values[0] through values[i-1]. What is total when i = 2 for [4,7,2]?",
+      "choices": [
+        "4",
+        "11",
+        "13"
+      ],
+      "answer": 1,
+      "feedback": "The processed prefix has two values: 4 + 7 = 11. The value 2 is still unprocessed.",
+      "objectiveIds": [
+        "cos201-o2"
+      ]
+    },
+    {
+      "id": "cos201-state-and-loops-transfer",
+      "type": "exact",
+      "prompt": "What is the final sum for the worked list [4,7,2]?",
+      "accepted": [
+        "13"
+      ],
+      "feedback": "All three elements contribute once: 4+7+2=13.",
+      "objectiveIds": [
+        "cos201-o2"
+      ]
+    },
+    {
+      "id": "cos201-state-and-loops-reason",
+      "type": "reasoning",
+      "prompt": "Change the program to compute a maximum. State the invariant, decide the empty-list contract, and test a list containing only negative values.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "cos201-o2",
+        "cos201-o3",
+        "cos201-o4",
+        "cos201-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "cos202",
+    "csc301"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: COS201 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

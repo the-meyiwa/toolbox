@@ -1,0 +1,11 @@
+/* ==========================================================================
+   Shape — consistent rounded rectangles across browsers
+
+   Buttons, fields, chips, badges and toasts use the --radius-control tokens (tokens.css)
+   instead of pills and circles. Keep the token geometry on browsers that support
+   `corner-shape` too. Round things that mean round stay round: avatars and profile photos,
+   switches, radio buttons, status dots, progress bars.
+   ========================================================================== */
+
+/* A profile photo in the header stays a circle inside its (now square) button. */
+.header-avatar-btn:has(> img) { border-radius: 50%; }

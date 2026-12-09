@@ -1,0 +1,115 @@
+{
+  "id": "mth202-ode-and-initial-values",
+  "courseId": "mth202",
+  "moduleId": "mth202-foundations",
+  "title": "Differential equations and initial conditions",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "mth202-o1",
+    "mth202-o2",
+    "mth202-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A differential equation constrains a function through one or more derivatives. Its order is the highest derivative present. Its degree is defined in the usual elementary sense only when the equation is polynomial in its derivatives after appropriate algebraic treatment. Distinguish a general family of solutions from a particular solution selected by initial or boundary conditions. An equation describes possible behaviour; a starting condition identifies which behaviour is relevant to a concrete model."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "For y′=ky, separating variables where y is nonzero gives dy/y=k dx and therefore y=C e^(kx). The zero solution must also be considered; it is included by C=0 in the resulting family. An initial value y(0)=y0 gives C=y0. Verify by differentiating the proposed solution and substituting it into the original equation. Separation is not a universal technique: an equation must have a suitable structure, and dividing by an expression can discard solutions where that expression vanishes. Linear equations admit other methods such as an integrating factor."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "A numerical method approximates values rather than producing an exact formula. Euler’s method uses y(next)=y(current)+h f(x,current y), following the local slope for one step. Reducing h often improves accuracy under appropriate regularity and stability conditions, but error and computational cost must be examined. In a physical model, also check whether the equation’s assumptions are defensible. Exponential growth without a limiting resource can approximate an early phase while failing over a long period. Mathematical solution and model validity are separate questions."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "For y′=2y and y(0)=3, the exact solution is y=3e^(2x). One Euler step with h=0.1 predicts 3+0.1×6=3.6 at x=0.1; the exact value is about 3.6642.",
+      "code": "for(const h of [0.1,0.05]) {let y=3;const steps=Math.round(0.2/h);for(let i=0;i<steps;i++)y+=h*2*y;console.log({h,approx:y,exact:3*Math.exp(0.4)});}"
+    }
+  ],
+  "misconceptions": [
+    "An initial condition is not another derivative. A numerical approximation is not an exact symbolic solution."
+  ],
+  "activities": [
+    {
+      "id": "mth202-ode-and-initial-values-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "for(const h of [0.1,0.05]) {let y=3;const steps=Math.round(0.2/h);for(let i=0;i<steps;i++)y+=h*2*y;console.log({h,approx:y,exact:3*Math.exp(0.4)});}"
+    },
+    {
+      "id": "mth202-ode-and-initial-values-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Use two step sizes to approximate the same final time. Compare with the exact exponential and explain why substitution verifies a candidate solution.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "mth202-ode-and-initial-values-check",
+      "type": "mcq",
+      "prompt": "What is one Euler step for y′=2y, y(0)=3 and h=0.1?",
+      "choices": [
+        "3.2",
+        "3.6",
+        "6"
+      ],
+      "answer": 1,
+      "feedback": "The initial slope is 2×3=6, so add h×slope=0.6 to 3.",
+      "objectiveIds": [
+        "mth202-o1"
+      ]
+    },
+    {
+      "id": "mth202-ode-and-initial-values-transfer",
+      "type": "exact",
+      "prompt": "For y′=2y and y(0)=3, what is the coefficient C in y=C e^(2x)?",
+      "accepted": [
+        "3"
+      ],
+      "feedback": "At x=0 the exponential is 1, so the initial value fixes C=3.",
+      "objectiveIds": [
+        "mth202-o1"
+      ]
+    },
+    {
+      "id": "mth202-ode-and-initial-values-reason",
+      "type": "reasoning",
+      "prompt": "Use two step sizes to approximate the same final time. Compare with the exact exponential and explain why substitution verifies a candidate solution.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "mth202-o1",
+        "mth202-o2",
+        "mth202-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: MTH202 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

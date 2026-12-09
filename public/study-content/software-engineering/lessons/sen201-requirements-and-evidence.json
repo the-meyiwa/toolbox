@@ -1,0 +1,105 @@
+{
+  "id": "sen201-requirements-and-evidence",
+  "courseId": "sen201",
+  "moduleId": "sen201-foundations",
+  "title": "From a need to a testable requirement",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "sen201-o1",
+    "sen201-o2",
+    "sen201-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "Software engineering starts with a problem in a human setting, not with a preferred programming framework. Separate a stakeholder goal, such as preventing overbooking, from a proposed solution, such as a mobile app. A requirement describes an observable capability or constraint. Functional requirements concern behaviour; quality requirements concern properties such as response time, security or availability. Both need context and a way to evaluate whether the system meets them. Words such as fast, secure and user-friendly are prompts for further investigation rather than sufficient specifications."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Turn a broad need into a testable statement by identifying the actor, precondition, trigger, expected result and failure behaviour. For hostel bookings, an available bed may become reserved only if the request is accepted. Two simultaneous requests must not both succeed for the last bed. That concurrency condition changes the design: checking availability in the browser is insufficient because both clients can observe the same old state. The authoritative state transition needs coordination at the server or database. This demonstrates why requirements, architecture, implementation and validation are connected activities rather than unrelated documents."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use a traceability chain: stakeholder need → requirement → design decision → test evidence. Choose an incremental process when early feedback can reduce uncertainty, while still keeping necessary records and review gates. Maintenance begins before deployment: clear contracts, focused modules and repeatable tests make later changes safer. A working prototype can reveal misunderstandings, but it is not proof that reliability, legal or security obligations have been met. Record assumptions and risks so a later developer can understand why a choice was made."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "Requirement R1: Given one available bed, when two eligible learners request it concurrently, exactly one reservation is confirmed and the other receives an availability message. A test starts both requests together and checks the final reservation count and both responses."
+    }
+  ],
+  "misconceptions": [
+    "A requirement is not the same as a UI mockup. Passing a demonstration on one machine does not establish every quality requirement."
+  ],
+  "activities": [
+    {
+      "id": "sen201-requirements-and-evidence-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Write three requirements for course registration: normal success, an invalid prerequisite, and concurrent registration for a full class. For each, identify evidence that could refute it.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "sen201-requirements-and-evidence-check",
+      "type": "mcq",
+      "prompt": "Which is the most testable requirement?",
+      "choices": [
+        "Bookings should be good",
+        "The page should be modern",
+        "For the final bed, at most one concurrent reservation may be confirmed"
+      ],
+      "answer": 2,
+      "feedback": "The statement identifies a concrete invariant and a triggering situation that can be tested.",
+      "objectiveIds": [
+        "sen201-o1"
+      ]
+    },
+    {
+      "id": "sen201-requirements-and-evidence-transfer",
+      "type": "exact",
+      "prompt": "How many confirmed reservations may the worked last-bed scenario produce? Answer with a digit.",
+      "accepted": [
+        "1"
+      ],
+      "feedback": "Exactly one succeeds in the stated eligible concurrent scenario, and the other receives an availability result.",
+      "objectiveIds": [
+        "sen201-o1"
+      ]
+    },
+    {
+      "id": "sen201-requirements-and-evidence-reason",
+      "type": "reasoning",
+      "prompt": "Write three requirements for course registration: normal success, an invalid prerequisite, and concurrent registration for a full class. For each, identify evidence that could refute it.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "sen201-o1",
+        "sen201-o2",
+        "sen201-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "ins204",
+    "sen304"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: SEN201 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    }
+  ]
+}

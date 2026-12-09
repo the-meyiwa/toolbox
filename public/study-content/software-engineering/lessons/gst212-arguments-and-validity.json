@@ -1,0 +1,106 @@
+{
+  "id": "gst212-arguments-and-validity",
+  "courseId": "gst212",
+  "moduleId": "gst212-foundations",
+  "title": "Validity, truth and responsible inference",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "gst212-o2",
+    "gst212-o3",
+    "gst212-o4",
+    "gst212-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "An argument presents premises as reasons for a conclusion. Deductive validity concerns the relationship between them: an argument is valid when there is no interpretation in which all its premises are true and its conclusion is false. Truth concerns a particular statement. A valid argument can have false premises, so validity alone does not establish a true conclusion. A sound deductive argument is valid and has true premises. Keep these questions separate when evaluating a technical or everyday claim."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Modus ponens has the form P→Q, P, therefore Q. Affirming the consequent instead uses P→Q, Q, therefore P, which is invalid because Q may have another explanation. If every successful login creates a log entry and a log entry exists, it does not follow that the login succeeded: a failed attempt may also create an entry. To refute validity, construct a possible case where the premises hold but the conclusion fails. Inductive reasoning has a different role: observations may support a conclusion without guaranteeing it. Evaluate the strength and representativeness of the evidence rather than calling every uncertain inference deductively invalid."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Critical reasoning requires fair representation of another person’s claim, relevant evidence and attention to alternatives. An appeal to expertise can be relevant when the expertise matches the question and the evidence can be examined, but reputation does not replace an argument. A disagreement about values may persist after factual errors are corrected; identify which issue is being disputed. In software practice, this discipline helps review requirements, incident explanations and claims about a model’s accuracy without confusing confidence, popularity and proof."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "Premises: if a build passes, a result file exists; a result file exists. Conclusion: the build passed. A failed build that also writes a result file is a counterexample, so the conclusion is not guaranteed."
+    }
+  ],
+  "misconceptions": [
+    "A conclusion being true does not make the argument valid. A persuasive speaker does not remove the need to inspect premises and inference."
+  ],
+  "activities": [
+    {
+      "id": "gst212-arguments-and-validity-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Find a claim in a software incident report. Separate premises and conclusion, identify an alternative explanation, and state what evidence would distinguish them.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "gst212-arguments-and-validity-check",
+      "type": "mcq",
+      "prompt": "Which inference is valid?",
+      "choices": [
+        "P→Q and Q, therefore P",
+        "P→Q and P, therefore Q",
+        "P or Q, therefore both P and Q"
+      ],
+      "answer": 1,
+      "feedback": "Modus ponens preserves truth whenever its premises are true.",
+      "objectiveIds": [
+        "gst212-o2"
+      ]
+    },
+    {
+      "id": "gst212-arguments-and-validity-transfer",
+      "type": "exact",
+      "prompt": "What do we call a valid deductive argument whose premises are true?",
+      "accepted": [
+        "sound",
+        "a sound argument",
+        "sound argument"
+      ],
+      "feedback": "Soundness combines validity with true premises; validity alone concerns form.",
+      "objectiveIds": [
+        "gst212-o2"
+      ]
+    },
+    {
+      "id": "gst212-arguments-and-validity-reason",
+      "type": "reasoning",
+      "prompt": "Find a claim in a software incident report. Separate premises and conclusion, identify an alternative explanation, and state what evidence would distinguish them.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "gst212-o2",
+        "gst212-o3",
+        "gst212-o4",
+        "gst212-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: GST212 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+/* ============================================================
+   Right-click menus for the parts of the app that are not a tool's
+   own UI: any link to a tool, and an open tool that has something to
+   offer (its own menu items, or a result to copy, save or send on).
+
+   Everywhere else (the page, a tool with nothing to act on) the
+   browser's own menu shows: a Toolbox menu of generic shortcuts there
+   only got in the way.
+
+   Tools with their own menus (Files, Notes, Calendar, the 3D tools,
+   the Playground, the kit shells, Messages) handle the event first and
+   call preventDefault; this only fills in where nothing else has.
+   ============================================================ */
+
+import { BY_ID } from '../registry/index.js';
+import { openContextMenu, menuOpenedRecently } from './context-menu.js';
+import { installPressMenu } from './press-menu.js';
+import { touchSelectionActive } from './touch-selection.js';
+import { actionsFor } from './interop.js';
+import { copyText } from '../utils.js';
+import { dismissSuggestion, suggestionReason } from './personalization.js';
+
+const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
+const toolUrl = (id) => `${location.origin}${location.pathname}#${id}`;
+
+/** Menu for a tool named by a link or card. */
+export function toolLinkItems(tool) {
+  return [
+    { label: 'Open', action: () => { location.hash = `#${tool.id}`; } },
+    { label: 'Open beside current tool', disabled: !document.body.classList.contains('in-tool'), action: async () => (await import('./workspace.js')).openBeside(tool.id) },
+    { label: 'Open in new tab', action: () => window.open(toolUrl(tool.id), '_blank', 'noopener') },
+    { separator: true },
+    { label: 'Copy link', action: () => copyText(toolUrl(tool.id)) },
+    ...(suggestionReason(tool.id) ? [{ label: 'Suggest this tool less', action: () => dismissSuggestion(tool.id) }] : []),
+    { label: `Ask Assistant how to use ${tool.name}`, action: async () => (await import('./assistant-popup.js')).openAssistant({ prompt: `How do I use the ${tool.name} tool? ${tool.description}.`, send: true }) },
+  ];
+}
+
+/**
+ * Menu for the open tool: its own items and its current result (copy, open elsewhere, save,
+ * ask the Assistant), then Start fresh. Empty when the tool has nothing of its own to offer,
+ * and the browser's menu shows instead.
+ */
+export function toolViewportItems({ tool, instance }) {
+  const items = [];
+  const custom = typeof instance?.getContextMenu === 'function' ? instance.getContextMenu() : null;
+  if (custom?.length) items.push(...custom);
+  const art = typeof instance?.getArtifact === 'function' ? instance.getArtifact() : null;
+  if (art && (art.text || art.blob)) {
+    const item = { name: art.name || `${tool.id}-result`, kind: art.kind, text: art.text, blob: art.blob, from: tool.id };
+    if (items.length) items.push({ separator: true });
+    items.push({ heading: 'This result' });
+    if (art.text) items.push({ label: 'Copy result', action: () => copyText(art.text) });
+    items.push(...actionsFor(item, { exclude: tool.id }));
+  }
+  if (!items.length) return [];
+  items.push({ separator: true }, { label: 'Start fresh', action: async () => (await import('./tool-state.js')).startFresh(tool.id) });
+  return items;
+}
+
+/**
+ * Install once. `getTool()` returns { tool, instance } for the open tool
+ * (or null), so the viewport menu reflects the live result.
+ */
+export function installGlobalMenus({ getTool }) {
+  document.addEventListener('contextmenu', (e) => {
+    if (e.defaultPrevented) return;
+    const el = e.target instanceof Element ? e.target : e.target?.parentElement;
+    if (!el || el.closest(EDITABLE)) return;
+    if (el.closest('#toolbox-context-menu, .finder-context-menu, #sv-finder-menu, #cpg-ctx-menu')) return;
+    // Right-clicking inside selected text belongs to the text menu (or the browser's). A
+    // selection left somewhere else on the page must not take this menu away.
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && sel.rangeCount && sel.toString().trim() && sel.getRangeAt(0).intersectsNode(el)) return;
+
+    const link = el.closest('a[href^="#"], [data-tool]');
+    const id = link ? (link.dataset.tool || link.getAttribute('href').slice(1)) : null;
+    const linked = id && BY_ID.get(id);
+    if (linked && !el.closest('#viewport-content .kit, .beside-body')) {
+      e.preventDefault();
+      openContextMenu({ x: e.clientX, y: e.clientY, title: linked.name, items: toolLinkItems(linked) });
+      return;
+    }
+    const open = getTool();
+    if (open?.tool && el.closest('#tool-viewport') && !el.closest('a[href], audio, video, img, iframe')) {
+      const items = toolViewportItems(open);
+      if (!items.length) return;   // nothing of the tool's own: the browser's menu
+      e.preventDefault();
+      openContextMenu({ x: e.clientX, y: e.clientY, title: open.tool.name, items });
+    }
+  });
+}
+
+/**
+ * Touch browsers differ in when (or whether) they emit contextmenu.
+ * Use one held-item fallback on all touch devices; tool-specific press
+ * handlers claim their gesture first and the menu engine deduplicates
+ * any native event that arrives after the fallback.
+ */
+export function installLongPress() {
+  const touch = navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches;
+  if (!touch || window.__toolboxLongPress) return;
+  window.__toolboxLongPress = true;
+  installPressMenu(document, {
+    fallback: true,
+    resolve: target => target instanceof Element && !target.closest('.finder-context-menu, .tb-text-popup') ? target : null,
+    open: (target, x, y) => {
+      if (touchSelectionActive() || menuOpenedRecently()) return false;
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2 });
+      target.dispatchEvent(event);
+      // Suppress the following tap only if Toolbox actually opened a menu.
+      if (!menuOpenedRecently()) return false;
+      navigator.vibrate?.(8);
+    },
+  });
+}

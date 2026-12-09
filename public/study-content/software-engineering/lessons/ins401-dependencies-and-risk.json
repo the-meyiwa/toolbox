@@ -1,0 +1,107 @@
+{
+  "id": "ins401-dependencies-and-risk",
+  "courseId": "ins401",
+  "moduleId": "ins401-foundations",
+  "title": "Project scheduling, dependencies and uncertainty",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "ins401-o1",
+    "ins401-o2",
+    "ins401-o3",
+    "ins401-o4",
+    "ins401-o5"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A project plan connects a goal to work, resources, dependencies and evidence of completion. Breaking work into activities helps only if the activities have observable outcomes. “Do backend” is hard to schedule or review; “Implement and verify the reservation transaction” has a clearer boundary. A dependency means one activity needs a particular output or condition from another. A calendar date imposed without considering those dependencies is a target, not evidence that the work is feasible."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "In a simple activity network, the critical path is the longest-duration dependency path and determines the earliest possible finish under the model’s assumptions. It is not necessarily the path with the most tasks. If A takes two days, then B takes five days after A, while independent C takes four days, the earliest finish is seven days. Accelerating C alone does not change that finish. Resource constraints can change the schedule because two otherwise independent tasks may require the same unavailable person. Estimates are uncertain, so state assumptions and maintain a risk register with likelihood, impact, owner and response."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Monitor outcomes and remaining uncertainty, not just hours spent. A status report should explain what is done, what evidence supports that claim, what is blocked and which decision is needed. Procurement adds external dependencies such as licensing, support and delivery terms; choosing an external component can reduce construction work while introducing supplier risk. Close a project by checking acceptance, documenting unresolved issues and transferring operating knowledge. Clear communication prevents a schedule model from becoming detached from the people and constraints it was meant to coordinate."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "Paths A→B and C take 2+5=7 and 4 days. A two-day reduction in B changes the earliest finish to max(5,4)=5. A two-day reduction in C leaves the finish at seven."
+    }
+  ],
+  "misconceptions": [
+    "The busiest person is not necessarily on the critical path. A plan does not become reliable merely because every row has a date."
+  ],
+  "activities": [
+    {
+      "id": "ins401-dependencies-and-risk-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Create a six-activity project network, calculate both paths and add a shared-person constraint. Explain why the resource-constrained schedule differs from the dependency-only result.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "ins401-dependencies-and-risk-check",
+      "type": "mcq",
+      "prompt": "With paths A→B lasting 7 days and C lasting 4 days, which change shortens the earliest finish?",
+      "choices": [
+        "Reduce C from 4 to 2 days",
+        "Reduce B by 2 days",
+        "Rename activity A"
+      ],
+      "answer": 1,
+      "feedback": "Only reducing the current longest path changes the earliest finish in this model.",
+      "objectiveIds": [
+        "ins401-o1"
+      ]
+    },
+    {
+      "id": "ins401-dependencies-and-risk-transfer",
+      "type": "exact",
+      "prompt": "What is the earliest finish in the original worked dependency-only schedule? Answer in days.",
+      "accepted": [
+        "7",
+        "7 days"
+      ],
+      "feedback": "The longest path is A→B at 2+5=7, longer than independent C at 4.",
+      "objectiveIds": [
+        "ins401-o1"
+      ]
+    },
+    {
+      "id": "ins401-dependencies-and-risk-reason",
+      "type": "reasoning",
+      "prompt": "Create a six-activity project network, calculate both paths and add a shared-person constraint. Explain why the resource-constrained schedule differs from the dependency-only result.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "ins401-o1",
+        "ins401-o2",
+        "ins401-o3",
+        "ins401-o4",
+        "ins401-o5"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: INS401 table entry, page 11",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=11"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+/* ==========================================================================
+   Text on glass follows what shows through it (js/lib/glass-contrast.js):
+   a pane over something light gets dark text, over something dark light
+   text, whatever the theme. Only the text tokens change; buttons that set
+   their own ink colours keep them.
+   ========================================================================== */
+[data-glass-on="light"] {
+  --text: #0b0b0c;
+  --text-2: #3a3a40;
+  --text-3: #4a4a52;
+  --tint: rgba(0, 0, 0, .06);
+  color: var(--text);
+}
+[data-glass-on="dark"] {
+  --text: #f6f6f7;
+  --text-2: #d0d0d5;
+  --text-3: #a1a1aa;
+  --tint: rgba(255, 255, 255, .1);
+  color: var(--text);
+}
+/* Each change of shade eases rather than snaps as the page moves underneath. */
+:is(.finder-context-menu, .mini-ast-turn, .mini-ast-bar, .fv-dock, .music-dock-bar) :is(span, strong, small, p, li, a, label, .finder-menu-item, .fv-dock-btn, input) {
+  transition: color 180ms ease;
+}
+[data-glass-on] input::placeholder { color: var(--text-3); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.finder-context-menu, .mini-ast-turn, .mini-ast-bar, .fv-dock, .music-dock-bar) :is(span, strong, small, p, li, a, label, .finder-menu-item, .fv-dock-btn, input) { transition: none; }
+}

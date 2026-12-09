@@ -1,0 +1,102 @@
+{
+  "id": "cos101-de-computing-systems",
+  "courseId": "cos101-de",
+  "moduleId": "cos101-de-foundations",
+  "title": "Programs, data and the computing system",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "cos101-de-o1",
+    "cos101-de-o2",
+    "cos101-de-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A computing system represents information and applies specified transformations to it. Hardware supplies physical storage and operations; software specifies how those capabilities are used. A program’s instructions and its input data both have representations, but play different roles in an execution. The same bytes can be interpreted differently according to a file format or instruction set. State what a representation means before attempting to reason about its correctness."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Input, processing, storage and output form a useful first model. A sensor reading may be validated, stored and summarised before an interface displays it. A processor executes instructions while memory holds active working information; persistent storage retains data across ordinary power cycles. The operating system manages access to resources and provides services to applications. A network connects systems through protocols rather than magically making their storage and trust boundaries identical. A request to a remote service can fail independently of the local application."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Use this model to diagnose a simple workflow: identify where input is acquired, where it is transformed, where it is retained and how the result is communicated. Distinguish a local save from a successful remote backup. Verify that a file can be reopened rather than assuming a save icon proves durability. When using the internet, evaluate sources and protect account credentials. This course appears at 200L in Babcock’s direct-entry table, despite its 100-series number; its placement is taken from the explicit table rather than inferred from the code."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A word-count program reads text, splits it according to a defined rule and displays a count. Saving the text locally and uploading a backup are separate operations that need separate success checks."
+    }
+  ],
+  "misconceptions": [
+    "A computer’s memory and persistent storage are not interchangeable. A network connection does not make every remote result trustworthy."
+  ],
+  "activities": [
+    {
+      "id": "cos101-de-computing-systems-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Draw the input, processing, storage and output stages for a course-registration system. Mark which stages are local, remote and subject to separate failures.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "cos101-de-computing-systems-check",
+      "type": "mcq",
+      "prompt": "Which action most directly verifies that saved work is usable?",
+      "choices": [
+        "Reopen the saved file and check its contents",
+        "Count the buttons in the interface",
+        "Assume clicking Save always succeeds"
+      ],
+      "answer": 0,
+      "feedback": "Reopening exercises the retained data rather than merely the request to save it.",
+      "objectiveIds": [
+        "cos101-de-o1"
+      ]
+    },
+    {
+      "id": "cos101-de-computing-systems-transfer",
+      "type": "exact",
+      "prompt": "Does a successful local save by itself establish a successful remote backup? Answer yes or no.",
+      "accepted": [
+        "no"
+      ],
+      "feedback": "Local persistence and remote backup cross different storage and failure boundaries.",
+      "objectiveIds": [
+        "cos101-de-o1"
+      ]
+    },
+    {
+      "id": "cos101-de-computing-systems-reason",
+      "type": "reasoning",
+      "prompt": "Draw the input, processing, storage and output stages for a course-registration system. Mark which stages are local, remote and subject to separate failures.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "cos101-de-o1",
+        "cos101-de-o2",
+        "cos101-de-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: COS101 table entry, page 8",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=8"
+    }
+  ]
+}

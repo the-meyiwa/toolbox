@@ -1,0 +1,263 @@
+/* Home widgets (js/lib/home-widgets-ui.js)
+
+   Frosted glass on one surface language with the rest of Toolbox
+   (css/glass.css): a translucent fill, a real backdrop blur, a
+   hairline stroke with a bright top edge. They float over a faint
+   tint so the glass has something to refract; nothing else on Home
+   moves to make room.
+
+   Sizes are iOS cells: 1x1, 2x1, 2x2. Four columns on desktop,
+   three on a tablet, two on a phone, and the number of cards shown
+   is capped in js/lib/widgets.js so Home never scrolls for widgets.
+   ========================================================================== */
+
+.hw {
+  width: 100%;
+  margin-top: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.hw-grid {
+  position: relative;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 108px;
+  gap: 12px;
+  isolation: isolate;
+}
+
+/* The tint the glass sits on. Barely there in monochrome, with the
+   one blue the product uses, so the frosted cards read as glass. */
+.hw-grid::before {
+  content: "";
+  position: absolute;
+  inset: -24px -20px;
+  z-index: -1;
+  border-radius: 28px;
+  background:
+    radial-gradient(60% 80% at 12% 0%, color-mix(in srgb, var(--tint) 70%, transparent), transparent 70%),
+    radial-gradient(50% 70% at 88% 20%, color-mix(in srgb, #0071e3 10%, transparent), transparent 72%),
+    radial-gradient(70% 90% at 50% 120%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%);
+  pointer-events: none;
+}
+
+.hw-card {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px;
+  border-radius: 22px;
+  border: 1px solid var(--glass-stroke);
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-edge), 0 12px 32px -20px rgba(10, 10, 10, .38);
+  text-align: left;
+  container-type: inline-size;
+  --hw-r: 22px;
+  cursor: default;
+  transition: background .35s ease, box-shadow .45s cubic-bezier(.34, 1.28, .42, 1), transform .45s cubic-bezier(.34, 1.28, .42, 1);
+}
+
+/* Sizes, exactly on the grid lines the person is dragging between. */
+.hw-card[data-size="2x1"] { grid-column: span 2; }
+.hw-card[data-size="2x2"] { grid-column: span 2; grid-row: span 2; }
+
+/* While a corner is being dragged the card is live under the finger:
+   it takes the new cell immediately, so neighbours reflow as it grows. */
+.hw-card.is-resizing {
+  transition: none;
+  box-shadow: var(--glass-edge), 0 0 0 2px color-mix(in srgb, #0071e3 55%, transparent), 0 12px 32px -18px rgba(10, 10, 10, .45);
+  z-index: 2;
+}
+
+.hw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 22px;
+  margin-bottom: 4px;
+}
+
+.hw-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+a.hw-title:hover { color: var(--text); }
+
+.hw-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+/* One row per line, never a scrollbar inside a card. */
+.hw-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+  border-radius: 8px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+a.hw-row:hover .hw-label { color: #0071e3; }
+a.hw-row:focus-visible, .hw-link:focus-visible, .hw-btn:focus-visible, .hw-grip:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.hw-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hw-meta { flex: none; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.hw-empty { margin: 2px 0 0; font-size: 12px; line-height: 1.4; color: var(--text-3); }
+
+/* The sentence a fact came from. Present, quiet, never the point. */
+.hw-quote {
+  margin: 6px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, #0071e3 45%, var(--line));
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hw-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 8px; }
+.hw-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 600; letter-spacing: .02em;
+  color: var(--text-2);
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+  border: 1px solid var(--glass-stroke);
+}
+.hw-tag b { color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.hw-more {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0071e3;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hw-more:hover { text-decoration: underline; }
+
+/* Bigger cards get slightly bigger type; it never scales by transform,
+   so text stays sharp at every size. */
+@container (min-width: 240px) {
+  .hw-title { font-size: 10.5px; }
+  .hw-row { font-size: 14px; }
+  .hw-meta, .hw-more { font-size: 11.5px; }
+  .hw-quote { font-size: 12px; -webkit-line-clamp: 3; }
+}
+
+/* Controls, only while editing. */
+.hw-acts { display: inline-flex; gap: 2px; flex: none; }
+.hw-btn {
+  display: grid; place-items: center;
+  width: 26px; height: 26px;
+  border: 0; border-radius: 9px;
+  background: transparent; color: var(--text-2); cursor: pointer;
+}
+.hw-btn:hover:not(:disabled) { background: var(--glass-hover); color: var(--text); }
+.hw-btn:disabled { opacity: .3; cursor: default; }
+
+/* The corner grip: one hairline arc that traces the corner the card already
+   has, at the same radius, so it reads as the card's own edge thickening into a
+   handle rather than a control bolted on top. It is not there at rest. It fades
+   and settles in when the bottom-right corner is under the pointer, and it goes
+   Apple Blue only while the card is actually moving. */
+.hw-grip {
+  position: absolute;
+  right: 0; bottom: 0;
+  width: calc(var(--hw-r) + 12px);
+  height: calc(var(--hw-r) + 12px);
+  padding: 0; border: 0; background: transparent;
+  border-bottom-right-radius: var(--hw-r);
+  cursor: nwse-resize;
+  touch-action: none;
+  opacity: 0;
+  transform: scale(.88);
+  transform-origin: 100% 100%;
+  transition: opacity .2s ease, transform .32s cubic-bezier(.19, 1, .22, 1);
+}
+.hw-grip svg {
+  position: absolute;
+  right: 0; bottom: 0;
+  width: var(--hw-r);
+  height: var(--hw-r);
+  overflow: visible;
+  display: block;
+}
+.hw-grip path {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  transition: stroke .22s ease;
+}
+.hw-grip:hover, .hw-grip:focus-visible { opacity: 1; transform: none; }
+.hw-grip:hover path, .hw-grip:focus-visible path { stroke: var(--text); }
+.hw-card.is-resizing .hw-grip { opacity: 1; transform: none; transition: opacity .12s ease; }
+.hw-card.is-resizing .hw-grip path { stroke: #0071e3; }
+
+.hw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.hw-bar-label { font-size: 12px; color: var(--text-3); }
+.hw-add { display: inline-flex; align-items: center; gap: 6px; }
+.hw-link {
+  border: 0; background: transparent;
+  padding: 6px 10px; border-radius: 999px;
+  font: inherit; font-size: 13px; color: var(--text-3); cursor: pointer;
+}
+.hw-link:hover { color: var(--text); background: var(--tint); }
+.hw-say { margin: 0; min-height: 0; font-size: 12px; color: var(--text-3); }
+
+/* Two columns on a phone, three on a tablet: the same cards reflow,
+   and js/lib/widgets.js caps how many fit each one. */
+@media (max-width: 1023px) {
+  .hw-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 100px; }
+}
+@media (max-width: 639px) {
+  .hw { margin-top: 26px; }
+  .hw-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 92px; gap: 10px; }
+  .hw-card { padding: 11px 12px; border-radius: 20px; --hw-r: 20px; }
+  .hw-row { font-size: 13px; }
+  .hw-grip { width: 44px; height: 44px; right: -2px; bottom: -2px; }   /* a real touch target */
+}
+
+/* Where the browser cannot blur, or the person asked for less
+   transparency, the cards go solid rather than looking broken. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hw-card { background: var(--surface); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .hw-card { background: var(--surface); }
+  .hw-grid::before { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-card { transition: none; }
+  .hw-grip { transition: opacity .12s ease; transform: none; }
+}

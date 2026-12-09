@@ -25,3 +25,36 @@ services:
         sync: false
       - key: TOOLBOX_LINUX_WORKER_SECRET
         sync: false
+      # Supabase & Auth (connected to main project)
+      - key: SUPABASE_URL
+        value: https://ssoruyruzbvgyondxlgj.supabase.co
+      - key: SUPABASE_ANON_KEY
+        value: sb_publishable_iZcbpvF209tCXSuqNm4Ckw_xOFFMM-S
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # AI Providers (Assistant, Study Tutor, Mind, Speech)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Connected Services from main (Billing, Mail, Push, Maps, Research)
+      - key: FLUTTERWAVE_SECRET_KEY
+        sync: false
+      - key: FLUTTERWAVE_WEBHOOK_HASH
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: MAIL_ENCRYPTION_KEY
+        sync: false
+      - key: MAPTILER_API_KEY
+        sync: false

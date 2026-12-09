@@ -1,0 +1,151 @@
+/* ==========================================================================
+   TOOLBOX — Tool workspaces (the shared kit, in Home's language)
+
+   Most tools are built from the same parts: labelled sections, fields,
+   buttons, drop zones, output panes and stat tiles. Restyling those parts
+   here gives every standard tool the same calm, connected look as Home
+   and the Tools page: compact 6–10px corners, hairlines instead of boxes,
+   monochrome, a gentle focus glow, buttons that press, and sections that
+   arrive in a short cascade when the tool opens (js/app.js).
+
+   Scoped to tool workspaces (#viewport-content). Tools with their own
+   full interfaces (Assistant, Files, Mind, Notes, Mail, Code Playground…)
+   style themselves and are unaffected where they do not use these parts.
+   ========================================================================== */
+
+#viewport-content {
+  --tk-glide: cubic-bezier(.22, 1, .36, 1);
+  --tk-glow: 0 0 0 5px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* ---------- fields ---------- */
+#viewport-content :is(.tool-input, .tool-select, .tool-textarea) {
+  border-color: var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 1px 2px #0000000a;
+  transition: border-color .2s ease, box-shadow .35s var(--tk-glide), background-color .2s ease;
+}
+#viewport-content .tool-textarea { border-radius: var(--radius-control-lg); padding: 14px 16px; }
+#viewport-content :is(.tool-input, .tool-select, .tool-textarea):hover { border-color: var(--line-control); }
+#viewport-content :is(.tool-input, .tool-select, .tool-textarea):focus {
+  border-color: var(--line-control);
+  box-shadow: var(--tk-glow), 0 1px 2px #0000000a;
+}
+#viewport-content :is(.tool-input, .tool-textarea)[readonly] { background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); box-shadow: none; }
+#viewport-content .tool-label { font-size: 13px; font-weight: 600; color: var(--text-2); letter-spacing: -.005em; }
+#viewport-content :is(input[type="checkbox"], input[type="radio"], input[type="range"], .tool-range, .tool-checkbox) { accent-color: var(--ink); }
+
+/* ---------- buttons ---------- */
+#viewport-content .btn {
+  border-radius: var(--radius-control);
+  transition: background-color .18s ease, border-color .18s ease, color .18s ease, box-shadow .25s var(--tk-glide), transform .12s ease;
+}
+#viewport-content .btn:active:not(:disabled) { transform: scale(.97); }
+#viewport-content .btn-primary:hover:not(:disabled) { box-shadow: 0 10px 22px -14px #00000080; }
+#viewport-content .btn-secondary { background: transparent; border-color: var(--line-strong); }
+#viewport-content .btn-secondary:hover:not(:disabled) { background: var(--tint); border-color: var(--line-control); }
+#viewport-content .btn-sm { border-radius: var(--radius-control); }
+#viewport-content .btn-icon { border-radius: var(--radius-control); }
+#viewport-content .btn-group { gap: 4px; }
+#viewport-content .btn-preset { border-radius: var(--radius-control); }
+#viewport-content .copy-btn { border-radius: var(--radius-control); transition: background-color .18s ease, color .18s ease, border-color .18s ease, transform .12s ease; }
+#viewport-content .copy-btn:active { transform: scale(.96); }
+#viewport-content .copy-btn.copied { animation: tk-pop .35s cubic-bezier(.22, 1, .36, 1); }
+
+/* ---------- sections and output ---------- */
+#viewport-content .tool-section { gap: 10px; }
+#viewport-content .tool-output, #viewport-content .result-hero {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+#viewport-content .tool-output { padding: 16px 18px; }
+#viewport-content .result-hero { padding: 22px; }
+#viewport-content .tool-output:not(:empty) { animation: tk-settle .45s var(--tk-glide); }
+
+/* ---------- stat tiles ---------- */
+#viewport-content .tool-stats-grid { gap: 8px; }
+#viewport-content .tool-stat {
+  align-items: flex-start; padding: 14px 16px;
+  background: transparent; border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: none;
+  transition: border-color .2s ease, background-color .2s ease;
+}
+#viewport-content .tool-stat:hover { border-color: var(--line-strong); background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
+#viewport-content .tool-stat-value { font-family: var(--font-sans); font-size: 24px; font-weight: 650; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--text); }
+#viewport-content .tool-stat-label { font-size: 12px; letter-spacing: 0; text-transform: none; color: var(--text-3); margin-top: 2px; }
+#viewport-content .stat-grid { border-radius: var(--radius-md); }
+
+/* ---------- drop zones and file rows ---------- */
+#viewport-content .fz {
+  background: transparent;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  transition: border-color .2s ease, background-color .25s ease, transform .3s var(--tk-glide);
+}
+#viewport-content .fz:hover, #viewport-content .fz:is(.dragover, .is-drag, .drag) { background: color-mix(in srgb, var(--surface-2) 70%, transparent); border-color: var(--ink); }
+#viewport-content .fz > svg { width: 22px; height: 22px; padding: 12px; box-sizing: content-box; border-radius: var(--radius-control); background: var(--ink); color: var(--text-inverse); margin-bottom: 10px; }
+#viewport-content :is(.fz-row, .fz-list > *) { border-radius: var(--radius-md); }
+#viewport-content .fz-row { animation: tk-settle .4s var(--tk-glide) both; }
+
+/* ---------- small parts ---------- */
+#viewport-content :is(.kit-note) { border-radius: var(--radius-md); }
+#viewport-content :is(.kit-pre) { border-radius: var(--radius-md); }
+#viewport-content .kit-table-wrap { border-radius: var(--radius-md); }
+#viewport-content .kit-badge { border-radius: var(--radius-control-sm); }
+#viewport-content .tool-split { gap: var(--space-5); }
+
+@keyframes tk-settle { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes tk-pop { from { transform: scale(.94); opacity: .6; } to { transform: none; opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #viewport-content .tool-output, #viewport-content .fz-row, #viewport-content .copy-btn.copied { animation: none !important; }
+}
+
+/* ---------- the workspace itself: open, not a boxed card ----------
+   Standard tools sit straight on the page, like Home: their fields and drop zones carry the
+   structure. Full-screen and bare tools (their own surfaces) are left as they are. */
+@media (min-width: 769px) {
+  body.in-tool:not(.tool-bare):not(.tool-fill) #viewport-content {
+    background: transparent; border-color: transparent; box-shadow: none; padding: 8px 0 4px;
+  }
+  /* The save strip no longer bleeds to a card edge: it is a quiet bar of its own. */
+  body.in-tool:not(.tool-bare):not(.tool-fill) #viewport-content .art-strip {
+    margin: 28px 0 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  }
+}
+
+/* Related tools under a tool: the same flat cards as the Tools page. */
+.related-list .tool-card { background: var(--surface); border-color: var(--line); box-shadow: none; border-radius: var(--radius-md); transition: background-color .2s ease, border-color .2s ease, box-shadow .3s ease, transform .3s cubic-bezier(.22, 1, .36, 1), outline-color 180ms ease; }
+.related-list .tool-card:hover { background: var(--surface); border-color: var(--line-control);   }
+.related-list .tool-card-icon { background: transparent; border: 1px solid var(--line-strong); border-radius: var(--radius-control); }
+.related-list .tool-card:hover .tool-card-icon { background: var(--ink); border-color: var(--ink); color: var(--text-inverse); }
+
+/* ---------- phones: tools start at the top ----------
+   (Short tools used to be centred with spacers above and below. That left an empty band over
+   the tool, and the field you had just used jumped up the screen when its result appeared.)
+   Bare tools (their own full-screen surfaces) are left alone. */
+@media (max-width: 768px) {
+  body.in-tool:not(.tool-bare) #viewport-content { display: flex; flex-direction: column; }
+  /* In a column, a root with side auto margins (margin: 0 auto) would shrink to its content and sit
+     narrow in the middle of the phone: it keeps its full width (its own max-width still applies). */
+  body.in-tool:not(.tool-bare) #viewport-content > *:not(button):not(a):not(img):not(svg):not(.art-strip) { flex-shrink: 0; width: 100%; box-sizing: border-box; }
+  /* The save strip runs edge to edge (negative side margins), so it takes the stretched width. */
+  body.in-tool:not(.tool-bare) #viewport-content > .art-strip { flex-shrink: 0; width: auto; }
+}
+
+/* Fit-screen tools scroll inside #viewport-content, which already starts below the app header:
+   side panels that stick used to be offset by the header height a second time, leaving an empty
+   band above them (Anatomy Explorer's Systems list, the construction and invoice summaries…). */
+body.tool-fit-screen #viewport-content :is(.t3d-panel, .cp-panel, .cx-summary, .iv-totals-card, .inv-preview-wrap, .lg-aside, .mx-aside) {
+  top: 12px;
+}
+body.tool-fit-screen #viewport-content :is(.t3d-panel, .cp-panel) { max-height: calc(100dvh - var(--header-h) - 64px); }
+
+/* The actions under a list of results (Download all, Clear) stay in reach while the list scrolls. */
+.fz-list + .tool-controls {
+  position: sticky; bottom: 0; z-index: 2;
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to bottom, transparent, var(--bg) 14px);
+}

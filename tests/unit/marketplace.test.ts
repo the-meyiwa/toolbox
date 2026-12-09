@@ -12,18 +12,24 @@ describe('MarketplaceService / StoreService', () => {
   it('seeds initial community and madselkie Store applications without pre-installing them', async () => {
     const mp = new StoreService();
     const list = mp.list();
-    expect(list.length).toBeGreaterThanOrEqual(14);
+    expect(list.length).toBeGreaterThanOrEqual(20);
     expect(list.map((l) => l.appId)).toEqual(
       expect.arrayContaining([
         'dev.toolbox.scratchpad',
         'dev.toolbox.json-formatter',
         'dev.toolbox.vfs-inspector',
         'dev.madselkie.study',
+        'dev.madselkie.container-builder',
+        'dev.madselkie.notes',
+        'dev.madselkie.mail',
+        'dev.madselkie.mind',
+        'dev.madselkie.device-comparisons',
+        'dev.madselkie.video-editor',
       ]),
     );
     const madselkieApps = mp.list({ developer: 'madselkie' });
-    expect(madselkieApps).toHaveLength(11);
-    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.name === 'Study')).toBe(true);
+    expect(madselkieApps).toHaveLength(17);
+    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.runtime.entry === 'legacy:study')).toBe(true);
 
     const registry = new AppRegistry();
     await registry.boot(SYSTEM_APP_MANIFESTS);

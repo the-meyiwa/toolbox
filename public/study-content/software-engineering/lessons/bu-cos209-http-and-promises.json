@@ -1,0 +1,119 @@
+{
+  "id": "bu-cos209-http-and-promises",
+  "courseId": "bu-cos209",
+  "moduleId": "bu-cos209-foundations",
+  "title": "HTTP contracts and asynchronous server work",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-cos209-o1",
+    "bu-cos209-o2",
+    "bu-cos209-o3",
+    "bu-cos209-o5",
+    "bu-cos209-o6"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A web application separates a client’s interaction from a server’s authoritative work. HTTP defines requests and responses, while the application defines the meaning of its resources, fields and errors. Specify the method, path, input schema, identity requirement and possible outcomes before writing a handler. A success status should mean the promised operation actually completed or was explicitly accepted for later work, not merely that the server received some bytes. Keep validation at the server boundary even when the browser already validates the form."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Asynchronous work means an operation may finish after the current function yields. A promise represents eventual completion or failure; awaiting it allows code to handle the result in sequence without blocking unrelated work. Forgetting to await a write can cause a response to claim success before persistence fails. Concurrent requests also require coordination around shared invariants. A check-then-insert sequence performed without a uniqueness rule or transaction can accept two requests based on the same old state. The database and service contract should agree about which facts are authoritative."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Build a small vertical slice: parse an input, validate it, perform a defined operation and return a stable result shape. Add tests for invalid input, missing permission and dependency failure before expanding endpoints. Avoid logging tokens or complete private payloads while debugging. A database choice introduces its own consistency, query and operational constraints; storing JSON documents does not remove the need for schema rules and access control. The local example demonstrates promise ordering, while an actual Node HTTP service requires server execution and deployment configuration."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "A handler calls saveRegistration() without awaiting it, then sends “saved”. If saving later rejects, the browser has already been told a false result. Awaiting the operation lets the handler return a failure response instead.",
+      "code": "const save = async value => { if(!value.name) throw Error(\"Name required\"); return {id:1,...value}; };\ntry { const record=await save({name:\"Ada\"}); console.log({saved:true,record}); } catch(error) { console.log({saved:false,error:error.message}); }"
+    }
+  ],
+  "misconceptions": [
+    "Asynchronous does not mean an operation is complete immediately. Client-side validation cannot replace authoritative server checks."
+  ],
+  "activities": [
+    {
+      "id": "bu-cos209-http-and-promises-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "const save = async value => { if(!value.name) throw Error(\"Name required\"); return {id:1,...value}; };\ntry { const record=await save({name:\"Ada\"}); console.log({saved:true,record}); } catch(error) { console.log({saved:false,error:error.message}); }"
+    },
+    {
+      "id": "bu-cos209-http-and-promises-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Design create/read/update/delete contracts for a small resource. State validation, ownership, duplicate handling and how a failed write reaches the caller.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-cos209-http-and-promises-check",
+      "type": "mcq",
+      "prompt": "What is the key risk of responding “saved” before awaiting persistence?",
+      "choices": [
+        "The client may receive a success claim for a write that later fails",
+        "The response is guaranteed to be faster and correct",
+        "The database automatically retries every failure"
+      ],
+      "answer": 0,
+      "feedback": "The response and actual durable result can disagree if the asynchronous failure happens afterward.",
+      "objectiveIds": [
+        "bu-cos209-o1"
+      ]
+    },
+    {
+      "id": "bu-cos209-http-and-promises-transfer",
+      "type": "exact",
+      "prompt": "Should the handler claim a completed durable save before the save promise resolves? Answer yes or no.",
+      "accepted": [
+        "no"
+      ],
+      "feedback": "Awaiting completion lets the result reflect persistence success or failure.",
+      "objectiveIds": [
+        "bu-cos209-o1"
+      ]
+    },
+    {
+      "id": "bu-cos209-http-and-promises-reason",
+      "type": "reasoning",
+      "prompt": "Design create/read/update/delete contracts for a small resource. State validation, ownership, duplicate handling and how a failed write reaches the caller.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-cos209-o1",
+        "bu-cos209-o2",
+        "bu-cos209-o3",
+        "bu-cos209-o5",
+        "bu-cos209-o6"
+      ]
+    }
+  ],
+  "relatedCourses": [],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-COS209 table entry, page 7",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=7"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

@@ -1,0 +1,116 @@
+{
+  "id": "bu-cos325-data-inspection",
+  "courseId": "bu-cos325",
+  "moduleId": "bu-cos325-foundations",
+  "title": "DataFrames, missing values and train/test leakage",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "bu-cos325-o1",
+    "bu-cos325-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A dataset is not ready for modelling merely because a file can be loaded. Establish what each row represents, how values were collected, what the target means and whether the observations are appropriate for the question. A pandas Series represents labelled values along one axis; a DataFrame organises labelled rows and columns. A column’s storage type is evidence about representation, not proof of meaning. An integer identifier is usually a label rather than a quantity on which averaging makes sense."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "Inspect shape, column names, sample rows, data types and missing-value counts before applying transformations. head() displays a small prefix; it does not randomly sample the population. loc selects by labels, while iloc selects by integer positions, so they can produce different rows when labels do not match positions. Missing values require a policy grounded in the collection process. Filling a missing age with zero invents an observation unless zero is a valid and justified representation. Record how many rows a cleaning rule changes and examine whether it disproportionately removes a group."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Keep model evaluation separate from model fitting. If a preprocessing step estimates a mean or scaling parameter, fit that step on training data and apply the learned transformation to validation or test data. Computing the value from the entire dataset allows information from the evaluation set to influence training. Leakage can also arise from duplicate people, future events or a feature that contains the eventual outcome. A clean-looking table is not sufficient protection. Define the split in relation to the intended deployment, especially when observations are time ordered or grouped by person."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "With row labels [10,20,30], iloc[0] selects the first row, whose label is 10. loc[0] asks for label 0 and need not exist. If the training ages are 20 and 30, their mean is 25 regardless of the held-out test age.",
+      "code": "import pandas as pd\ndf = pd.DataFrame({\"age\":[20, None, 30], \"score\":[60, 70, 80]}, index=[10,20,30])\nprint(df.shape)\nprint(df.dtypes)\nprint(df.isna().sum())\nprint(df.iloc[0])\nprint(df.loc[20])"
+    }
+  ],
+  "misconceptions": [
+    "head() is not a random sample. A numerical identifier is not automatically a useful continuous feature, and a test set must not train preprocessing."
+  ],
+  "activities": [
+    {
+      "id": "bu-cos325-data-inspection-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "python",
+      "code": "import pandas as pd\ndf = pd.DataFrame({\"age\":[20, None, 30], \"score\":[60, 70, 80]}, index=[10,20,30])\nprint(df.shape)\nprint(df.dtypes)\nprint(df.isna().sum())\nprint(df.iloc[0])\nprint(df.loc[20])"
+    },
+    {
+      "id": "bu-cos325-data-inspection-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Create a DataFrame with non-consecutive labels and one missing age. Compare loc and iloc, inspect missing values, and explain a leakage-safe imputation policy.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "bu-cos325-data-inspection-check",
+      "type": "mcq",
+      "prompt": "Which operation uses integer row positions rather than row labels?",
+      "choices": [
+        "loc",
+        "iloc",
+        "The name of the CSV file"
+      ],
+      "answer": 1,
+      "feedback": "iloc is positional. loc uses labels and can differ even when those labels happen to be numbers.",
+      "objectiveIds": [
+        "bu-cos325-o1"
+      ]
+    },
+    {
+      "id": "bu-cos325-data-inspection-transfer",
+      "type": "exact",
+      "prompt": "With row labels [10,20,30], what label belongs to the row selected by iloc[0]?",
+      "accepted": [
+        "10"
+      ],
+      "feedback": "iloc[0] selects the first position, whose label happens to be 10.",
+      "objectiveIds": [
+        "bu-cos325-o1"
+      ]
+    },
+    {
+      "id": "bu-cos325-data-inspection-reason",
+      "type": "reasoning",
+      "prompt": "Create a DataFrame with non-consecutive labels and one missing age. Compare loc and iloc, inspect missing values, and explain a leakage-safe imputation policy.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "bu-cos325-o1",
+        "bu-cos325-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "csc309",
+    "bu-sen303"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: BU-COS325 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    },
+    {
+      "title": "Python tutorial",
+      "url": "https://docs.python.org/3/tutorial/"
+    }
+  ]
+}

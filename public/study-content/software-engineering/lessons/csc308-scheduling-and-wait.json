@@ -1,0 +1,172 @@
+{
+  "id": "csc308-scheduling-and-wait",
+  "courseId": "csc308",
+  "moduleId": "csc308-foundations",
+  "title": "CPU scheduling and waiting time",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "csc308-o2",
+    "csc308-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "A process is an executing program with state and resources; a thread is an execution path that may share a process’s address space. A scheduler chooses which ready execution path receives the processor. Ready is different from running and from blocked: a process waiting for disk input cannot usefully run until the event completes. Separate the scheduling policy from the mechanism that saves one execution context and restores another. A simple simulation makes the policy visible without pretending to reproduce every kernel detail."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "For non-preemptive first-come, first-served scheduling, take ready jobs in arrival order and let each finish its CPU burst. Completion time is the time at which a job finishes; turnaround is completion minus arrival; waiting is turnaround minus CPU burst in this simplified single-burst model. A long first job can delay many short jobs, producing a convoy effect. Shortest-job-first can reduce average waiting when burst estimates are reliable, but fairness and starvation must still be considered. Round robin introduces a time quantum and repeated preemption, trading responsiveness against switching overhead."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "When comparing schedules, state arrivals, burst lengths, tie-breaking, preemption and whether switching time is included. Without these assumptions two different results may both be internally valid. Scheduling is distinct from synchronisation: choosing a runnable thread does not make shared updates atomic. Deadlock requires a separate resource-allocation analysis. Extend a simulation gradually by adding arrivals or blocking after you can verify the simple timeline by hand. A claimed average should be checked against each job’s individual waiting time."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "All jobs arrive at 0. For A=5, B=2 and C=1 in FCFS order A,B,C, start times are 0,5,7 and completion times are 5,7,8. Waiting times are 0,5,7, so the average is 12/3=4 time units.",
+      "code": "const jobs = [{id:\"A\",burst:5},{id:\"B\",burst:2},{id:\"C\",burst:1}];\nlet time = 0, waiting = 0;\nfor (const job of jobs) { console.log({job:job.id,start:time,finish:time+job.burst}); waiting += time; time += job.burst; }\nconsole.log({averageWaiting:waiting/jobs.length});"
+    }
+  ],
+  "misconceptions": [
+    "Waiting time is not completion time. A responsive scheduler does not automatically prevent races or deadlocks."
+  ],
+  "activities": [
+    {
+      "id": "fcfs-timeline",
+      "type": "trace",
+      "title": "Trace FCFS scheduling",
+      "prompt": "All jobs arrive at zero. Switching overhead is ignored. Predict each start and finish.",
+      "steps": [
+        {
+          "title": "Start A",
+          "state": {
+            "running": "A",
+            "time": 0,
+            "ready": [
+              "B",
+              "C"
+            ]
+          },
+          "explanation": "A arrived first under the stated tie-breaking order."
+        },
+        {
+          "title": "A completes",
+          "state": {
+            "completed": [
+              "A"
+            ],
+            "time": 5,
+            "running": "B"
+          },
+          "explanation": "B has waited five units."
+        },
+        {
+          "title": "B completes",
+          "state": {
+            "completed": [
+              "A",
+              "B"
+            ],
+            "time": 7,
+            "running": "C"
+          },
+          "explanation": "C has waited seven units."
+        },
+        {
+          "title": "All complete",
+          "state": {
+            "time": 8,
+            "waiting": [
+              0,
+              5,
+              7
+            ],
+            "averageWaiting": 4
+          },
+          "explanation": "The individual waiting times sum to twelve."
+        }
+      ]
+    },
+    {
+      "id": "csc308-scheduling-and-wait-code",
+      "type": "code",
+      "title": "Experiment with the example",
+      "prompt": "Predict the output before running. Change one assumption or input, rerun it, and explain any difference.",
+      "language": "javascript",
+      "code": "const jobs = [{id:\"A\",burst:5},{id:\"B\",burst:2},{id:\"C\",burst:1}];\nlet time = 0, waiting = 0;\nfor (const job of jobs) { console.log({job:job.id,start:time,finish:time+job.burst}); waiting += time; time += job.burst; }\nconsole.log({averageWaiting:waiting/jobs.length});"
+    },
+    {
+      "id": "csc308-scheduling-and-wait-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Compare FCFS with shortest-job-first for the same arrivals. Calculate each job’s waiting time, then introduce a later arrival and explain why your original ordering may no longer apply.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "csc308-scheduling-and-wait-check",
+      "type": "mcq",
+      "prompt": "Under the stated FCFS schedule, how long does C wait before its one-unit burst begins?",
+      "choices": [
+        "1",
+        "7",
+        "8"
+      ],
+      "answer": 1,
+      "feedback": "A uses five units and B then uses two, so C starts at time 7 after waiting seven units.",
+      "objectiveIds": [
+        "csc308-o2"
+      ]
+    },
+    {
+      "id": "csc308-scheduling-and-wait-transfer",
+      "type": "exact",
+      "prompt": "What is the average waiting time for the worked FCFS jobs A=5,B=2,C=1, all arriving at zero?",
+      "accepted": [
+        "4"
+      ],
+      "feedback": "Waiting times are 0,5,7, so (0+5+7)/3=4.",
+      "objectiveIds": [
+        "csc308-o2"
+      ]
+    },
+    {
+      "id": "csc308-scheduling-and-wait-reason",
+      "type": "reasoning",
+      "prompt": "Compare FCFS with shortest-job-first for the same arrivals. Calculate each job’s waiting time, then introduce a later arrival and explain why your original ordering may no longer apply.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "csc308-o2",
+        "csc308-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "ift212",
+    "bu-csc307"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: CSC308 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    },
+    {
+      "title": "MDN JavaScript Guide",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide"
+    }
+  ]
+}

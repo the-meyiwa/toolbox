@@ -1,0 +1,111 @@
+{
+  "id": "csc309-agents-and-peas",
+  "courseId": "csc309",
+  "moduleId": "csc309-foundations",
+  "title": "Rational agents and environment assumptions",
+  "status": "published",
+  "origin": "original",
+  "author": "Toolbox original educational material",
+  "coverageNote": "Foundation coverage. This is not a complete course or official institutional lesson.",
+  "objectiveIds": [
+    "csc309-o1",
+    "csc309-o2",
+    "csc309-o3"
+  ],
+  "sections": [
+    {
+      "id": "background",
+      "title": "Start with the problem",
+      "body": "An agent receives percepts through sensors and acts through actuators. A rational agent chooses actions expected to perform well according to a specified performance measure, given its percept history, knowledge and available actions. Rationality is therefore relative to evidence and objectives, not a promise of perfect outcomes. A well-justified decision can have an unfortunate result when the world is uncertain. Human-like behaviour is a different criterion: copying how people act does not automatically maximise the chosen performance measure."
+    },
+    {
+      "id": "mechanism",
+      "title": "Why it works",
+      "body": "PEAS makes an agent task explicit: Performance measure, Environment, Actuators and Sensors. For a classroom ventilation controller, performance might combine acceptable air quality with energy use; the environment includes rooms, occupants and changing weather; actuators adjust fans or windows; sensors measure conditions. Distinguish the true world state from the percept. A sensor can be noisy or incomplete, so the agent may maintain a belief or internal model. A reflex agent maps current observations to actions, while a model-based agent also uses maintained state. Goal- and utility-based designs make different aspects of decision-making explicit."
+    },
+    {
+      "id": "application",
+      "title": "Apply and check the reasoning",
+      "body": "Classify environment properties only after specifying the task boundary. A board game may be fully observable when every piece is visible, while a real delivery task is partly observable because traffic or package status can be unknown. Stochastic describes uncertain transitions; dynamic describes change while the agent deliberates. These dimensions are related but not identical. Use a performance measure that does not reward an unwanted shortcut, and test the consequences of conflicting objectives. A controller that saves energy by never ventilating fails if air quality is also a required outcome."
+    }
+  ],
+  "workedExamples": [
+    {
+      "title": "Work through a concrete case",
+      "explanation": "If a sensor reports a crowded room with rising carbon dioxide, a model-based controller combines that report with its previous state and fan status. A single sensor failure should trigger an uncertainty policy rather than a confident claim that the room is safe."
+    }
+  ],
+  "misconceptions": [
+    "Rational means choosing well under the stated information and objective; it does not mean knowing the future. Sensors and actuators are not interchangeable."
+  ],
+  "activities": [
+    {
+      "id": "csc309-agents-and-peas-practice",
+      "type": "reasoning",
+      "title": "Apply it yourself",
+      "prompt": "Write a PEAS description for a campus delivery robot. Identify one partially observed quantity and explain how a misleading performance measure could produce harmful behaviour.",
+      "rubric": "State assumptions, show your intermediate reasoning, test a boundary or counterexample, and connect the result to the stated objective."
+    }
+  ],
+  "questions": [
+    {
+      "id": "csc309-agents-and-peas-check",
+      "type": "mcq",
+      "prompt": "Which PEAS item describes the actions an agent can physically carry out?",
+      "choices": [
+        "Sensors",
+        "Actuators",
+        "Performance measure"
+      ],
+      "answer": 1,
+      "feedback": "Actuators implement actions; sensors supply observations; the performance measure evaluates outcomes.",
+      "objectiveIds": [
+        "csc309-o1"
+      ]
+    },
+    {
+      "id": "csc309-agents-and-peas-transfer",
+      "type": "exact",
+      "prompt": "Which PEAS element evaluates how well the agent performs?",
+      "accepted": [
+        "performance measure",
+        "performance"
+      ],
+      "feedback": "The measure defines what outcomes count as good; a sensor only provides observations.",
+      "objectiveIds": [
+        "csc309-o1"
+      ]
+    },
+    {
+      "id": "csc309-agents-and-peas-reason",
+      "type": "reasoning",
+      "prompt": "Write a PEAS description for a campus delivery robot. Identify one partially observed quantity and explain how a misleading performance measure could produce harmful behaviour.",
+      "feedback": "This is an open-ended exercise. Compare your reasoning with the criteria; no deterministic correctness or mastery is awarded for this response.",
+      "rubric": [
+        "State the relevant assumptions and constraints.",
+        "Show the intermediate steps and justify the result.",
+        "Test a boundary or alternative and explain what it shows."
+      ],
+      "objectiveIds": [
+        "csc309-o1",
+        "csc309-o2",
+        "csc309-o3"
+      ]
+    }
+  ],
+  "relatedCourses": [
+    "csc301",
+    "bu-cos325",
+    "csc203"
+  ],
+  "references": [
+    {
+      "title": "Babcock bulletin: CSC309 table entry, page 9",
+      "url": "https://babcock.edu.ng/storage/media/bulletin/PH8JnZJthvfU5bwGfV8HV4IM6LshoW-metaQi5TYy4gKEhvbnMuKSBTb2Z0d2FyZSBFbmdpbmVlcmluZy5wZGY%3D-.pdf#page=9"
+    },
+    {
+      "title": "Poole and Mackworth: Artificial Intelligence, Foundations of Computational Agents, third edition",
+      "url": "https://artint.info/3e/html/ArtInt3e.html"
+    }
+  ]
+}

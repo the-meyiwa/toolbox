@@ -17,13 +17,48 @@ export interface AuthState {
 }
 
 const SESSION_KEY = 'toolbox.v2.auth_session';
+const LEGACY_SUPABASE_SESSION_KEY = 'toolbox_supabase_session';
+const DEFAULT_SUPABASE_URL = 'https://ssoruyruzbvgyondxlgj.supabase.co';
+const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_iZcbpvF209tCXSuqNm4Ckw_xOFFMM-S';
 
 function getSupabaseEnv(): { url: string; anonKey: string } {
+  const customUrl =
+    (typeof localStorage !== 'undefined' && localStorage.getItem('toolbox_supabase_url')) || '';
+  const customKey =
+    (typeof localStorage !== 'undefined' && localStorage.getItem('toolbox_supabase_anon_key')) || '';
   const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined;
   return {
-    url: String(env?.VITE_SUPABASE_URL || '').trim().replace(/\/$/, ''),
-    anonKey: String(env?.VITE_SUPABASE_ANON_KEY || '').trim(),
+    url: String(customUrl || env?.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL)
+      .trim()
+      .replace(/\/$/, ''),
+    anonKey: String(customKey || env?.VITE_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY).trim(),
   };
+}
+
+function mirrorLegacySupabaseSession(
+  rawResponse: Record<string, unknown> | null,
+  session: UserSession | null,
+): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (!session) {
+      localStorage.removeItem(LEGACY_SUPABASE_SESSION_KEY);
+      return;
+    }
+    const payload = {
+      access_token: session.accessToken,
+      refresh_token: session.refreshToken || '',
+      expires_at: session.expiresAt ? Math.floor(session.expiresAt / 1000) : undefined,
+      user: (rawResponse?.user as Record<string, unknown> | undefined) || {
+        id: session.userId,
+        email: session.email,
+        user_metadata: { full_name: session.displayName },
+      },
+    };
+    localStorage.setItem(LEGACY_SUPABASE_SESSION_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 function sanitizeSession(raw: unknown): UserSession | null {
@@ -119,6 +154,7 @@ export class AuthService {
     };
 
     this.persistedSession.setState(session);
+    mirrorLegacySupabaseSession(data, session);
     this.store.setState({
       status: 'authenticated',
       configured: true,
@@ -130,6 +166,7 @@ export class AuthService {
 
   signOut(): void {
     this.persistedSession.setState(null);
+    mirrorLegacySupabaseSession(null, null);
     this.store.setState((prev) => ({
       ...prev,
       status: 'guest',
