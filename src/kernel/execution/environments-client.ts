@@ -392,6 +392,9 @@ export class EnvironmentsClient {
       url.searchParams.set('ticket', ticket);
       return url.href;
     }
+    if (typeof window !== 'undefined' && window.location.hostname.endsWith('.vercel.app')) {
+      return `wss://toolbox-signaling.onrender.com/api/environments/ws?ticket=${encodeURIComponent(ticket)}`;
+    }
     const proto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = typeof window !== 'undefined' ? window.location.host : 'localhost:3000';
     return `${proto}//${host}/api/environments/ws?ticket=${encodeURIComponent(ticket)}`;

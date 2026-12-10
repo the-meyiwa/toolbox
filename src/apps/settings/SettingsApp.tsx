@@ -654,10 +654,16 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
                     size="sm"
                     variant="primary"
+                    onClick={() => void sdk.system?.launchApp?.('com.toolbox.environments')}
+                  >
+                    Open Environments
+                  </Button>
+                  <Button
+                    size="sm"
                     onClick={() => void sdk.system?.launchApp?.('com.toolbox.terminal')}
                   >
                     Open Terminal
