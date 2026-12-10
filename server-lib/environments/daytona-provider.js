@@ -35,7 +35,9 @@ function ownerHash(ownerId) {
 function translateError(err, fallback) {
   if (err instanceof ProviderError) return err;
   const status = err?.statusCode ?? err?.status ?? err?.response?.status;
-  const name = String(err?.name || '');
+  const name = String(err?.name || 'Error');
+  const rawMsg = String(err?.message || '').replace(/\s+/g, ' ').trim();
+  console.error('[DaytonaProvider]', status ?? 'no-status', name, rawMsg.slice(0, 240));
   if (status === 404 || name.includes('NotFound')) {
     return new ProviderError('This environment could not be found.', 'not_found', err);
   }
@@ -44,6 +46,9 @@ function translateError(err, fallback) {
   }
   if (status === 401 || status === 403 || name.includes('Authentication')) {
     return new ProviderError('The compute provider credentials were rejected. Check DAYTONA_API_KEY.', 'provider_not_configured', err);
+  }
+  if ((status === 400 || status === 422) && rawMsg && !/api[_-]?key|token|bearer|secret/i.test(rawMsg)) {
+    return new ProviderError(rawMsg.slice(0, 220), 'invalid_request', err);
   }
   return new ProviderError(fallback || 'The compute provider could not complete that request.', 'provider_unavailable', err);
 }
@@ -57,6 +62,7 @@ function toWorkspaceAbsPath(rootDir, relPath) {
 export function createDaytonaProvider(options = {}) {
   const env = options.env || process.env;
   const apiKey = options.apiKey ?? env.DAYTONA_API_KEY ?? '';
+  const apiUrl = options.apiUrl ?? env.DAYTONA_API_URL ?? '';
   const target = options.target ?? env.DAYTONA_TARGET ?? '';
   const snapshot = options.snapshot ?? env.DAYTONA_SNAPSHOT ?? '';
   const dockerfilePath = options.dockerfilePath ?? env.DAYTONA_DOCKERFILE ?? DEFAULT_DOCKERFILE;
@@ -88,6 +94,7 @@ export function createDaytonaProvider(options = {}) {
     if (!rootClient) {
       const { Daytona } = await loadSdk();
       const cfg = { apiKey };
+      if (apiUrl) cfg.apiUrl = apiUrl;
       if (target) cfg.target = target;
       rootClient = new Daytona(cfg);
     }
@@ -190,7 +197,7 @@ export function createDaytonaProvider(options = {}) {
                 disk: profile.diskGb,
               },
             },
-            { timeout: 180 },
+            { timeout: 300 },
           );
         } else {
           sandbox = await client.create(

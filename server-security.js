@@ -111,7 +111,11 @@ export function isAllowedRequestOrigin(origin, request) {
   const allowed = (process.env.TOOLBOX_ALLOWED_ORIGINS || '').split(',').map(value => value.trim().replace(/\/$/, '')).filter(Boolean);
   if (allowed.includes(origin)) return true;
   if (LOCAL_ORIGIN.test(origin)) return isLocalDevelopmentRequest(request);
-  if (parsed.protocol === 'https:' && /^toolbox(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(parsed.hostname)) {
+  if (
+    parsed.protocol === 'https:' &&
+    (/^toolbox(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(parsed.hostname) ||
+      /^toolbox(?:\.[a-z0-9-]+)?\.workers\.dev$/i.test(parsed.hostname))
+  ) {
     return true;
   }
   // Forwarding headers are caller-controlled unless independently authenticated.

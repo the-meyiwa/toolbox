@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EnvironmentsClient, EnvironmentsError } from '@kernel/execution/environments-client';
+import {
+  DEFAULT_BACKEND_ORIGIN,
+  EnvironmentsClient,
+  EnvironmentsError,
+  resolveEnvironmentsApiBase,
+} from '@kernel/execution/environments-client';
 
 describe('EnvironmentsClient (unit — mocked fetch)', () => {
   afterEach(() => {
@@ -26,7 +31,7 @@ describe('EnvironmentsClient (unit — mocked fetch)', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer tok-123');
   });
 
-  it('translates 409 conflict and network failures into EnvironmentsError', async () => {
+  it('translates 409 conflict, HTML fallback responses, and network failures into EnvironmentsError', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(
@@ -40,9 +45,30 @@ describe('EnvironmentsClient (unit — mocked fetch)', () => {
       client.writeFile('e1', { path: 'a.txt', content: 'hi', ifMatch: '"old"' }),
     ).rejects.toMatchObject({ code: 'conflict', status: 409 });
 
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<!doctype html><html><body>SPA fallback</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+    await expect(client.getConfig()).rejects.toMatchObject({ code: 'provider_unavailable', status: 200 });
+
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
     await expect(client.getConfig()).rejects.toBeInstanceOf(EnvironmentsError);
     await expect(client.getConfig()).rejects.toMatchObject({ code: 'network_error' });
+  });
+
+  it('resolves backend origin directly on static Vercel preview hosts', () => {
+    expect(resolveEnvironmentsApiBase('https://custom.example/')).toBe('https://custom.example');
+    const origLocation = window.location;
+    vi.stubGlobal('window', {
+      ...window,
+      location: { ...origLocation, hostname: 'toolbox-jsvsee4xo-obsession1.vercel.app' },
+    });
+    expect(resolveEnvironmentsApiBase()).toBe(DEFAULT_BACKEND_ORIGIN);
   });
 
   it('builds wss/ws URLs with short-lived ticket and persists activeEnvironmentId', () => {

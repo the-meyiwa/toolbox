@@ -167,6 +167,30 @@ export interface EnvironmentsClientOptions {
 
 const ACTIVE_ENV_STORAGE_KEY = 'toolbox.v2.activeEnvironmentId';
 
+/** Backend origin used when the frontend is served from a static host without an API. */
+export const DEFAULT_BACKEND_ORIGIN = 'https://toolbox-signaling.onrender.com';
+
+/**
+ * Resolve the API base for environment requests.
+ * Priority: explicit option > VITE_TOOLBOX_API_BASE > backend origin for static
+ * preview hosts (*.vercel.app) > same origin.
+ */
+export function resolveEnvironmentsApiBase(explicit?: string): string {
+  const strip = (v: string) => v.trim().replace(/\/+$/, '');
+  if (explicit && explicit.trim()) return strip(explicit);
+  let envBase = '';
+  try {
+    envBase = String((import.meta as { env?: Record<string, unknown> }).env?.VITE_TOOLBOX_API_BASE || '');
+  } catch {
+    envBase = '';
+  }
+  if (envBase.trim()) return strip(envBase);
+  if (typeof window !== 'undefined' && window.location?.hostname?.endsWith('.vercel.app')) {
+    return DEFAULT_BACKEND_ORIGIN;
+  }
+  return '';
+}
+
 function safeReadActiveEnvId(): string | null {
   try {
     if (typeof localStorage === 'undefined') return null;
@@ -195,7 +219,7 @@ export class EnvironmentsClient {
 
   constructor(options: EnvironmentsClientOptions = {}) {
     this.getAccessToken = options.getAccessToken || (() => null);
-    this.apiBase = (options.apiBase || '').replace(/\/$/, '');
+    this.apiBase = resolveEnvironmentsApiBase(options.apiBase);
   }
 
   getActiveEnvironmentId(): string | null {
@@ -252,13 +276,13 @@ export class EnvironmentsClient {
       try {
         parsed = JSON.parse(text) as Record<string, unknown>;
       } catch {
-        if (!res.ok) {
-          throw new EnvironmentsError(
-            'The development environment service returned an unexpected response.',
-            'provider_unavailable',
-            res.status,
-          );
-        }
+        throw new EnvironmentsError(
+          res.ok
+            ? 'The development environment service could not be reached from this address.'
+            : 'The development environment service returned an unexpected response.',
+          'provider_unavailable',
+          res.status,
+        );
       }
     }
 

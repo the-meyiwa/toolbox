@@ -92,9 +92,21 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     void refresh();
-    if (!client) return;
-    return client.subscribeActiveEnvironment(setActiveId);
-  }, [client, refresh]);
+    const unsubActive = client?.subscribeActiveEnvironment(setActiveId);
+    const authStore = sdk.system?.auth?.store;
+    let lastToken = authStore?.getState().user?.accessToken ?? null;
+    const unsubAuth = authStore?.subscribe(() => {
+      const nextToken = authStore.getState().user?.accessToken ?? null;
+      if (nextToken !== lastToken) {
+        lastToken = nextToken;
+        void refresh();
+      }
+    });
+    return () => {
+      unsubActive?.();
+      unsubAuth?.();
+    };
+  }, [client, refresh, sdk.system]);
 
   useEffect(() => {
     void sdk.menus.setMenus([
@@ -324,8 +336,15 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
             <Icon name="user" size={22} />
             <div style={{ fontWeight: 600, fontSize: 13 }}>Sign in to manage environments</div>
             <div style={{ fontSize: 12, maxWidth: 360 }}>
-              Your Linux environments are isolated per account. Sign in from the menu bar to continue.
+              Your Linux environments are isolated per account. Sign in from the menu bar or Settings to continue.
             </div>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void sdk.system?.launchApp?.('com.toolbox.settings')}
+            >
+              Open Account Settings
+            </Button>
           </div>
         )}
 

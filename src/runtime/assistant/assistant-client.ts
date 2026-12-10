@@ -1,3 +1,5 @@
+import { resolveEnvironmentsApiBase } from '@kernel/execution/environments-client';
+
 export type AssistantMode = 'auto' | 'fast' | 'reasoning' | 'code';
 
 export interface AssistantToolCall {
@@ -92,8 +94,9 @@ function buildAuthHeaders(accessToken?: string | null): Record<string, string> {
 export async function fetchAssistantProviderStatus(
   accessToken?: string | null,
 ): Promise<AssistantProviderStatus> {
+  const base = resolveEnvironmentsApiBase();
   try {
-    const res = await fetch('/api/assistant/v2/providers', {
+    const res = await fetch(`${base}/api/assistant/v2/providers`, {
       method: 'GET',
       headers: buildAuthHeaders(accessToken),
     });
@@ -121,7 +124,8 @@ export async function fetchAssistantProviderStatus(
 }
 
 export function warmAssistantGateway(accessToken?: string | null): void {
-  void fetch('/api/assistant/v2/warm', {
+  const base = resolveEnvironmentsApiBase();
+  void fetch(`${base}/api/assistant/v2/warm`, {
     method: 'POST',
     headers: buildAuthHeaders(accessToken),
   }).catch(() => {});
@@ -141,7 +145,8 @@ export async function streamAssistantChat(
     onMeta,
   } = options;
 
-  const res = await fetch('/api/assistant/v2/chat', {
+  const base = resolveEnvironmentsApiBase();
+  const res = await fetch(`${base}/api/assistant/v2/chat`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

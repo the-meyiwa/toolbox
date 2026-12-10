@@ -469,11 +469,12 @@ export class RemoteLinuxExecutionProvider implements ExecutionProvider {
         authRequired: true,
         authMode: authorized ? 'authenticated' : 'unauthenticated',
         activeSessions: running.length,
-        maxSessions: cfg.limits.maxEnvironments,
+        maxSessions: cfg.limits?.maxEnvironments ?? 0,
         workspaceBytes: 0,
       };
-    } catch {
+    } catch (err) {
       this.available = false;
+      if (err instanceof EnvironmentsError) throw err;
       throw new EnvironmentsError(
         'Development environment service is currently unreachable.',
         'network_error',

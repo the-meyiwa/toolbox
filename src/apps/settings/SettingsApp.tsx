@@ -134,11 +134,14 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     void refreshStorage();
-    void refreshLinuxCaps();
     const unsub = sdk.system?.onVfsChange?.(() => void refreshStorage());
     sdk.lifecycle.ready();
     return () => unsub?.();
-  }, [refreshLinuxCaps, refreshStorage, sdk]);
+  }, [refreshStorage, sdk]);
+
+  useEffect(() => {
+    void refreshLinuxCaps();
+  }, [auth.status, auth.user?.accessToken, refreshLinuxCaps]);
 
   const thirdPartyApps = Object.values(registry).filter((r) => r.manifest.class !== 'system');
   const capabilityMatrix: Array<{ cap: Capability; label: string }> = [
@@ -607,12 +610,28 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong>Development Environments</strong>
                   <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <Badge tone={linuxCaps?.available ? 'ok' : 'warn'}>
-                      {linuxCaps?.available
-                        ? linuxCaps.authorized
-                          ? 'Available'
-                          : 'Sign In Required'
-                        : 'Not Configured'}
+                    <Badge
+                      tone={
+                        linuxStatusError
+                          ? 'danger'
+                          : !linuxCaps
+                            ? 'neutral'
+                            : linuxCaps.available
+                              ? linuxCaps.authorized
+                                ? 'ok'
+                                : 'warn'
+                              : 'warn'
+                      }
+                    >
+                      {linuxStatusError
+                        ? 'Unreachable'
+                        : !linuxCaps
+                          ? 'Checking…'
+                          : linuxCaps.available
+                            ? linuxCaps.authorized
+                              ? 'Available'
+                              : 'Sign In Required'
+                            : 'Not Configured'}
                     </Badge>
                     <Button size="sm" onClick={() => void refreshLinuxCaps()}>
                       Refresh
@@ -628,36 +647,46 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 ) : linuxCaps ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
                     <div className="tb-app-kv-row">
-                      <span>Kernel / Architecture</span>
+                      <span>Operating System</span>
                       <span>
-                        {linuxCaps.osType} {linuxCaps.release} ({linuxCaps.arch})
+                        {linuxCaps.osType} ({linuxCaps.arch})
                       </span>
                     </div>
                     <div className="tb-app-kv-row">
-                      <span>Isolation Mode</span>
-                      <span>{linuxCaps.isolation} ({linuxCaps.workerMode})</span>
+                      <span>Isolation</span>
+                      <span>Per-User Isolated Sandbox</span>
                     </div>
                     <div className="tb-app-kv-row">
-                      <span>Active PTY Sessions</span>
+                      <span>Running Environments</span>
                       <span className="tb-num">
                         {linuxCaps.activeSessions} / {linuxCaps.maxSessions}
                       </span>
                     </div>
-                    <div className="tb-app-kv-row">
-                      <span>Persistent Workspace Usage</span>
-                      <span className="tb-num">{formatBytes(linuxCaps.workspaceBytes)}</span>
-                    </div>
+                    {linuxCaps.available && !linuxCaps.authorized ? (
+                      <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', paddingTop: 2 }}>
+                        Sign in to create, start, and connect to your personal Linux workspaces.
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
-                    Checking remote Linux capabilities...
+                    Checking development environment availability…
                   </div>
                 )}
 
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {linuxCaps?.available && !linuxCaps.authorized ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => setSection('account')}
+                    >
+                      Sign In
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
-                    variant="primary"
+                    variant={linuxCaps?.available && !linuxCaps.authorized ? 'default' : 'primary'}
                     onClick={() => void sdk.system?.launchApp?.('com.toolbox.environments')}
                   >
                     Open Environments
