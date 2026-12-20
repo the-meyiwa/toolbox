@@ -1,6 +1,7 @@
 import { Badge, Button, Icon } from '@design/index';
 import { useStore } from '@shell/useStore';
 import type { AppRuntime } from '../lifecycle';
+import { isBuiltinRebirthStoreTool } from '../store-catalog';
 import { IframeHost } from './iframe-host';
 import { NativeHost } from './native-host';
 
@@ -74,10 +75,7 @@ export function AppWindowHost({
     );
   }
 
-  const useNativeRebirthStoreHost =
-    instance.manifest.developer.id === 'madselkie' &&
-    instance.manifest.developer.verified &&
-    instance.manifest.runtime.entry.startsWith('rebirth-store:');
+  const useNativeRebirthStoreHost = isBuiltinRebirthStoreTool(instance.manifest);
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>

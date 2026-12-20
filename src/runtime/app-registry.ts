@@ -7,6 +7,7 @@ import {
   type AppSourceBundle,
   type InstalledAppRecord,
 } from './manifest';
+import { isBuiltinStoreAppId } from './store-catalog';
 
 const DB_NAME = 'toolbox_apps_v2';
 const STORE_NAME = 'installed_apps';
@@ -126,7 +127,14 @@ export class AppRegistry {
     const saved = await this.driver.listAll();
     for (const rec of saved) {
       try {
-        const validated = validateAppManifest(rec.manifest, { allowSystem: false });
+        const rawId =
+          rec.manifest && typeof rec.manifest === 'object'
+            ? String((rec.manifest as { id?: unknown }).id || '')
+            : '';
+        const validated = validateAppManifest(rec.manifest, {
+          allowSystem: false,
+          allowVerified: isBuiltinStoreAppId(rawId),
+        });
         if (validated.id in map && map[validated.id]!.manifest.class === 'system') continue;
         map[validated.id] = {
           manifest: validated,
@@ -159,7 +167,14 @@ export class AppRegistry {
   }
 
   async install(rawManifest: unknown, rawSource: unknown): Promise<InstalledAppRecord> {
-    const manifest = validateAppManifest(rawManifest, { allowSystem: false });
+    const rawId =
+      rawManifest && typeof rawManifest === 'object'
+        ? String((rawManifest as { id?: unknown }).id || '')
+        : '';
+    const manifest = validateAppManifest(rawManifest, {
+      allowSystem: false,
+      allowVerified: isBuiltinStoreAppId(rawId),
+    });
     const source = validateAppSource(rawSource);
 
     const existing = this.store.getState()[manifest.id];
@@ -200,7 +215,10 @@ export class AppRegistry {
       throw new ManifestValidationError('Built-in System Applications cannot be modified here.');
     }
 
-    const manifest = validateAppManifest(rawManifest, { allowSystem: false });
+    const manifest = validateAppManifest(rawManifest, {
+      allowSystem: false,
+      allowVerified: isBuiltinStoreAppId(appId),
+    });
     if (manifest.id !== appId) {
       throw new ManifestValidationError(`Update manifest id "${manifest.id}" must match "${appId}".`);
     }
@@ -209,6 +227,7 @@ export class AppRegistry {
 
     const history = [
       {
+        snapshotId: `${existing.manifest.version}-${existing.updatedAt}-${Math.random().toString(36).slice(2, 6)}`,
         version: existing.manifest.version,
         updatedAt: existing.updatedAt,
         manifest: existing.manifest,
@@ -230,14 +249,16 @@ export class AppRegistry {
     return updated;
   }
 
-  async rollback(appId: string, version: string): Promise<InstalledAppRecord> {
+  async rollback(appId: string, versionOrSnapshotId: string): Promise<InstalledAppRecord> {
     const existing = this.store.getState()[appId];
     if (!existing || existing.manifest.class === 'system') {
       throw new ManifestValidationError(`Cannot roll back "${appId}".`);
     }
-    const target = existing.versionHistory.find((v) => v.version === version);
+    const target =
+      existing.versionHistory.find((v) => v.snapshotId === versionOrSnapshotId) ||
+      existing.versionHistory.find((v) => v.version === versionOrSnapshotId);
     if (!target || !target.source) {
-      throw new ManifestValidationError(`Version "${version}" is not available for rollback.`);
+      throw new ManifestValidationError(`Version "${versionOrSnapshotId}" is not available for rollback.`);
     }
     return this.update(appId, target.manifest, target.source);
   }

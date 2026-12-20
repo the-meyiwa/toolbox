@@ -13,6 +13,22 @@ const REBIRTH_NETWORK_ALLOWLIST = [
   'https://toolbox-signaling.onrender.com',
 ];
 
+const BUILTIN_STORE_ENTRY_MAP = new Map<string, string>(
+  LEGACY_TOOL_DEFINITIONS.map((def) => [def.appId, `rebirth-store:${def.legacyId}`]),
+);
+
+export function isBuiltinRebirthStoreTool(manifest: {
+  id: string;
+  runtime: { entry: string };
+}): boolean {
+  const expectedEntry = BUILTIN_STORE_ENTRY_MAP.get(manifest.id);
+  return Boolean(expectedEntry && manifest.runtime.entry === expectedEntry);
+}
+
+export function isBuiltinStoreAppId(appId: string): boolean {
+  return BUILTIN_STORE_ENTRY_MAP.has(appId);
+}
+
 export function createMadselkieStoreListings(): MarketplaceListing[] {
   const ts = Date.UTC(2026, 3, 1);
   const dateStr = '2026-04-01';
@@ -46,7 +62,7 @@ export function createMadselkieStoreListings(): MarketplaceListing[] {
           : {}),
         ...(def.fileAssociations ? { fileAssociations: def.fileAssociations } : {}),
       },
-      { allowSystem: false },
+      { allowSystem: false, allowVerified: true },
     );
 
     const source = validateAppSource({ html: '', css: '', js: '' });

@@ -5,10 +5,20 @@ import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entit
 import type { LinuxCapabilities } from '@kernel/execution/execution-service';
 import {
   DEFAULT_SETTINGS,
+  type AssistantOpenTo,
+  type AssistantPersona,
+  type AssistantVoiceId,
   type DockPosition,
   type DockSize,
+  type EditorFontSize,
+  type EnvironmentMode,
+  type NotificationSoundName,
+  type StandardDensity,
+  type StandardStartPage,
+  type StandardSurfaceStyle,
   type ThemePreference,
   type TypographyPreset,
+  type UnitSystem,
 } from '@kernel/settings/settings-service';
 import { WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
@@ -18,18 +28,81 @@ import type { WorkspaceState } from '@kernel/workspace-manager/workspace-manager
 import type { AppPermission, InstalledAppRecord } from '@runtime/manifest';
 import { SYSTEM_APP_MANIFESTS } from '@runtime/system-manifests';
 import type { ToolboxSDK } from '@sdk/types';
+import { isJournalOwner } from '@kernel/madselkie/journal-service';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
+import { MadselkieJournalPanel } from './MadselkieJournalPanel';
 
 type SectionId =
   | 'appearance'
+  | 'general'
+  | 'notifications'
+  | 'assistant'
   | 'typography'
   | 'windows'
   | 'workspaces'
   | 'linux'
   | 'permissions'
   | 'storage'
-  | 'account';
+  | 'account'
+  | 'madselkie-journal';
+
+const ASSISTANT_PERSONAS: Array<{ id: AssistantPersona; name: string; tagline: string }> = [
+  { id: 'balanced', name: 'Balanced', tagline: 'Clear, calm, adapts to the task' },
+  { id: 'executor', name: 'Executor', tagline: 'Direct action, minimal preamble' },
+  { id: 'debugger', name: 'Debugger', tagline: 'Step-by-step root-cause analysis' },
+  { id: 'deescalator', name: 'De-escalator', tagline: 'Measured, supportive, steady tone' },
+  { id: 'advocate', name: 'Advocate', tagline: 'Challenges assumptions constructively' },
+  { id: 'guardrail', name: 'Guardrail', tagline: 'Safety-first, explicit checks & caveats' },
+];
+
+const VOICE_OPTIONS: Array<{ id: AssistantVoiceId; label: string; lang: string; sample: string }> = [
+  { id: 'gb-female', label: 'British · Female (Default)', lang: 'en-GB', sample: 'Hello, I am your Toolbox Assistant.' },
+  { id: 'gb-male', label: 'British · Male', lang: 'en-GB', sample: 'Ready whenever you are.' },
+  { id: 'us-female', label: 'American · Female', lang: 'en-US', sample: 'Hello, I am your Toolbox Assistant.' },
+  { id: 'us-male', label: 'American · Male', lang: 'en-US', sample: 'Ready whenever you are.' },
+];
+
+const NOTIFICATION_SOUNDS: Array<{ id: NotificationSoundName; label: string; freqs: number[] }> = [
+  { id: 'chime', label: 'Chime', freqs: [523.25, 659.25, 783.99] },
+  { id: 'pulse', label: 'Pulse', freqs: [440, 554.37] },
+  { id: 'soft', label: 'Soft', freqs: [392, 493.88] },
+  { id: 'bell', label: 'Bell', freqs: [880, 1174.66] },
+];
+
+const PROFILE_AVATAR_PRESETS: Array<{ id: string; label: string; swatch: string }> = [
+  { id: 'default', label: 'Minimal Silhouette', swatch: 'linear-gradient(135deg, #27272a, #52525b)' },
+  { id: 'slate', label: 'Slate Mono', swatch: 'linear-gradient(135deg, #334155, #64748b)' },
+  { id: 'cobalt', label: 'Cobalt', swatch: 'linear-gradient(135deg, #1d4ed8, #38bdf8)' },
+  { id: 'emerald', label: 'Emerald', swatch: 'linear-gradient(135deg, #047857, #34d399)' },
+  { id: 'amber', label: 'Amber', swatch: 'linear-gradient(135deg, #b45309, #fbbf24)' },
+  { id: 'rose', label: 'Rose', swatch: 'linear-gradient(135deg, #be123c, #fb7185)' },
+];
+
+function playNotificationTone(sound: NotificationSoundName): void {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const spec = NOTIFICATION_SOUNDS.find((s) => s.id === sound) ?? NOTIFICATION_SOUNDS[0]!;
+    spec.freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = sound === 'bell' ? 'triangle' : 'sine';
+      osc.frequency.value = freq;
+      const start = ctx.currentTime + idx * 0.08;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.11, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.24);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.26);
+    });
+  } catch {
+    /* ignore audio errors in headless/restricted environments */
+  }
+}
 
 const DEFAULT_WS: WorkspaceState = {
   workspaces: [],
@@ -60,13 +133,31 @@ const DEFAULT_ENTITLEMENTS: EntitlementSnapshot = {
 export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const initialSection =
     typeof sdk.app.launchArgs?.section === 'string' &&
-    ['appearance', 'typography', 'windows', 'workspaces', 'linux', 'permissions', 'storage', 'account'].includes(
-      sdk.app.launchArgs.section,
-    )
+    [
+      'appearance',
+      'general',
+      'notifications',
+      'assistant',
+      'typography',
+      'windows',
+      'workspaces',
+      'linux',
+      'permissions',
+      'storage',
+      'account',
+      'madselkie-journal',
+    ].includes(sdk.app.launchArgs.section)
       ? (sdk.app.launchArgs.section as SectionId)
       : 'appearance';
 
   const [section, setSection] = useState<SectionId>(initialSection);
+  const [settingsSearch, setSettingsSearch] = useState('');
+  const [generalMsg, setGeneralMsg] = useState<string | null>(null);
+  const [notifTestMsg, setNotifTestMsg] = useState<string | null>(null);
+  const [profileNameDraft, setProfileNameDraft] = useState('');
+  const [profileUserDraft, setProfileUserDraft] = useState('');
+  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+  const settingsImportRef = useRef<HTMLInputElement>(null);
 
   const settings = useOptionalStore(sdk.system?.settings?.store, DEFAULT_SETTINGS);
   const resolvedTheme = useOptionalStore(sdk.system?.settings?.resolvedThemeStore, 'light' as 'light' | 'dark');
@@ -80,6 +171,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   void _permStore;
   const auth = useOptionalStore(sdk.system?.auth?.store, DEFAULT_AUTH);
   const entitlements = useOptionalStore(sdk.system?.entitlements?.store, DEFAULT_ENTITLEMENTS);
+  const canManageJournal = auth.status === 'authenticated' && isJournalOwner(auth.user?.email);
+
+  useEffect(() => {
+    if (section === 'madselkie-journal' && !canManageJournal) {
+      setSection('account');
+    }
+  }, [section, canManageJournal]);
 
   const [newWsName, setNewWsName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -156,40 +254,575 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     { cap: 'dev.monetize', label: 'Paid Application Distribution' },
   ];
 
+  useEffect(() => {
+    setProfileNameDraft(settings.displayName || auth.user?.displayName || '');
+    setProfileUserDraft(settings.username || '');
+  }, [settings.displayName, settings.username, auth.user?.displayName]);
+
+  const navItems: Array<{
+    id: SectionId;
+    label: string;
+    icon: Parameters<typeof Icon>[0]['name'];
+    group: 'Preferences' | 'Desktop & System';
+    keywords: string;
+  }> = [
+    {
+      id: 'appearance',
+      label: 'Appearance',
+      icon: 'sun',
+      group: 'Preferences',
+      keywords: 'theme light dark wallpaper background environment standard immersive setup frosted flat density widgets',
+    },
+    {
+      id: 'general',
+      label: 'General',
+      icon: 'settings',
+      group: 'Preferences',
+      keywords: 'units metric imperial auto save wrap code font size keep work suggestions haptics swipe gestures export import backup',
+    },
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      icon: 'bell',
+      group: 'Preferences',
+      keywords: 'alerts notifications sound chime pulse bell test',
+    },
+    {
+      id: 'assistant',
+      label: 'Assistant',
+      icon: 'assistant',
+      group: 'Preferences',
+      keywords: 'ai personality persona balanced executor debugger voice speech auto speak learn memory popup conversations',
+    },
+    {
+      id: 'account',
+      label: 'Account & Developer',
+      icon: 'user',
+      group: 'Preferences',
+      keywords: 'profile display name username avatar sign in sign out developer capabilities',
+    },
+    {
+      id: 'typography',
+      label: 'Typography',
+      icon: 'text',
+      group: 'Desktop & System',
+      keywords: 'font geist manrope system',
+    },
+    {
+      id: 'windows',
+      label: 'Windows & Keyboard',
+      icon: 'maximize',
+      group: 'Desktop & System',
+      keywords: 'dock position size auto hide tiling clock shortcuts',
+    },
+    {
+      id: 'workspaces',
+      label: 'Workspaces',
+      icon: 'layers',
+      group: 'Desktop & System',
+      keywords: 'virtual spaces rename switch',
+    },
+    {
+      id: 'linux',
+      label: 'Linux Environment',
+      icon: 'terminal',
+      group: 'Desktop & System',
+      keywords: 'linux container runtime backend',
+    },
+    {
+      id: 'permissions',
+      label: 'Permissions',
+      icon: 'shield',
+      group: 'Desktop & System',
+      keywords: 'grants sandbox capabilities',
+    },
+    {
+      id: 'storage',
+      label: 'Storage',
+      icon: 'hardDrive',
+      group: 'Desktop & System',
+      keywords: 'vfs snapshot backup partitions clear',
+    },
+  ];
+
+  const searchLower = settingsSearch.trim().toLowerCase();
+  const visibleNavItems = searchLower
+    ? navItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(searchLower) ||
+          item.keywords.includes(searchLower),
+      )
+    : navItems;
+
   return (
     <div className="tb-app">
       <div className="tb-app-split">
         <aside className="tb-app-sidebar" aria-label="Settings categories">
-          <div className="tb-app-section-label">Environment</div>
-          {(
-            [
-              { id: 'appearance', label: 'Appearance', icon: 'sun' as const },
-              { id: 'typography', label: 'Typography', icon: 'text' as const },
-              { id: 'windows', label: 'Windows & Keyboard', icon: 'maximize' as const },
-              { id: 'workspaces', label: 'Workspaces', icon: 'layers' as const },
-              { id: 'linux', label: 'Linux Environment', icon: 'terminal' as const },
-              { id: 'permissions', label: 'Permissions', icon: 'shield' as const },
-              { id: 'storage', label: 'Storage', icon: 'hardDrive' as const },
-              { id: 'account', label: 'Account & Developer', icon: 'user' as const },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`tb-app-list-item ${section === item.id ? 'is-selected' : ''}`.trim()}
-              onClick={() => setSection(item.id)}
-            >
-              <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <Icon name={item.icon} size={14} />
-                <span>{item.label}</span>
-              </span>
-            </button>
-          ))}
+          <div style={{ padding: '0 0 8px' }}>
+            <Input
+              type="search"
+              placeholder="Search settings…"
+              aria-label="Search settings"
+              value={settingsSearch}
+              onChange={(e) => setSettingsSearch(e.target.value)}
+            />
+          </div>
+          {(['Preferences', 'Desktop & System'] as const).map((group) => {
+            const items = visibleNavItems.filter((i) => i.group === group);
+            if (items.length === 0) return null;
+            return (
+              <div key={group} style={{ marginBottom: 8 }}>
+                <div className="tb-app-section-label">{group}</div>
+                {items.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`tb-app-list-item ${section === item.id ? 'is-selected' : ''}`.trim()}
+                    onClick={() => setSection(item.id)}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Icon name={item.icon} size={14} />
+                      <span>{item.label}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+          {canManageJournal ? (
+            <>
+              <div className="tb-app-section-label" style={{ marginTop: 6 }}>
+                Publishing
+              </div>
+              <button
+                type="button"
+                className={`tb-app-list-item ${section === 'madselkie-journal' ? 'is-selected' : ''}`.trim()}
+                onClick={() => setSection('madselkie-journal')}
+              >
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Icon name="text" size={14} />
+                  <span>Madselkie Journal</span>
+                </span>
+              </button>
+            </>
+          ) : null}
         </aside>
 
         <div className="tb-app-main">
+          {section === 'general' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Units</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Used by calculators, converters, and engineering tools.
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {(
+                    [
+                      { id: 'metric' as UnitSystem, label: 'Metric' },
+                      { id: 'imperial' as UnitSystem, label: 'Imperial' },
+                    ] as const
+                  ).map((u) => (
+                    <Button
+                      key={u.id}
+                      variant={settings.unitSystem === u.id ? 'primary' : 'default'}
+                      onClick={() => sdk.system?.settings?.setUnitSystem(u.id)}
+                    >
+                      {u.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Editing</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.autoSave}
+                    onChange={(e) => sdk.system?.settings?.setAutoSave(e.target.checked)}
+                  />
+                  <span>Auto-save file edits and scratchpad changes as you type</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.editorWrap}
+                    onChange={(e) => sdk.system?.settings?.setEditorWrap(e.target.checked)}
+                  />
+                  <span>Wrap long lines in Code Editor &amp; Playground</span>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Code &amp; terminal font size</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {([12, 13, 14, 16] as EditorFontSize[]).map((sz) => (
+                      <Button
+                        key={sz}
+                        size="sm"
+                        variant={settings.editorFontSize === sz ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setEditorFontSize(sz)}
+                      >
+                        {sz}px
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Tools &amp; Suggestions</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.keepToolWork}
+                    onChange={(e) => sdk.system?.settings?.setKeepToolWork(e.target.checked)}
+                  />
+                  <span>Keep work in tools (drafts, options, and position when you return)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.usageLearning}
+                    onChange={(e) => sdk.system?.settings?.setUsageLearning(e.target.checked)}
+                  />
+                  <span>Learn from my usage to suggest useful tools</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.learnTextSuggestions}
+                    onChange={(e) => sdk.system?.settings?.setLearnTextSuggestions(e.target.checked)}
+                  />
+                  <span>Learn short text placeholders for empty fields</span>
+                </label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      try {
+                        for (const key of Object.keys(localStorage)) {
+                          if (key.startsWith('toolbox_tool_state_')) localStorage.removeItem(key);
+                        }
+                      } catch {
+                        /* ignore */
+                      }
+                      setGeneralMsg('Cleared kept tool work. Tools will start fresh next time.');
+                    }}
+                  >
+                    Clear Kept Work
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      try {
+                        localStorage.removeItem('toolbox_usage_learning');
+                      } catch {
+                        /* ignore */
+                      }
+                      setGeneralMsg('Cleared local suggestion history.');
+                    }}
+                  >
+                    Clear Suggestion History
+                  </Button>
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Feedback &amp; Gestures</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.hapticAudio}
+                    onChange={(e) => sdk.system?.settings?.setHapticAudio(e.target.checked)}
+                  />
+                  <span>Haptics &amp; subtle tactile feedback on touch devices</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.swipeGestures}
+                    onChange={(e) => sdk.system?.settings?.setSwipeGestures(e.target.checked)}
+                  />
+                  <span>Mobile swipe gestures between Home, Tools, and Files</span>
+                </label>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Settings Backup</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Export your preferences as JSON or restore them on another browser or device.
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const json = sdk.system?.settings?.exportSettingsJson();
+                      if (!json) return;
+                      downloadTextFile(
+                        `toolbox-settings-${new Date().toISOString().slice(0, 10)}.json`,
+                        json,
+                      );
+                      setGeneralMsg('Exported settings JSON.');
+                    }}
+                  >
+                    <Icon name="download" size={12} />
+                    <span>Export Settings</span>
+                  </Button>
+                  <Button size="sm" onClick={() => settingsImportRef.current?.click()}>
+                    <Icon name="upload" size={12} />
+                    <span>Import Settings</span>
+                  </Button>
+                  <input
+                    ref={settingsImportRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      const res = sdk.system?.settings?.importSettingsJson(await file.text());
+                      if (res?.ok) setGeneralMsg('Imported settings successfully.');
+                      else setGeneralMsg(res?.error || 'Could not import settings file.');
+                    }}
+                  />
+                </div>
+                {generalMsg ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>{generalMsg}</div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'notifications' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Alerts &amp; Sounds</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.notificationsEnabled}
+                    onChange={(e) => sdk.system?.settings?.setNotificationsEnabled(e.target.checked)}
+                  />
+                  <span>In-app notifications (badges and alerts for updates &amp; reminders)</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.notificationSound}
+                    onChange={(e) => sdk.system?.settings?.setNotificationSound(e.target.checked)}
+                  />
+                  <span>Play sound when an alert arrives</span>
+                </label>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Notification sound</span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {NOTIFICATION_SOUNDS.map((sound) => (
+                      <Button
+                        key={sound.id}
+                        size="sm"
+                        variant={settings.notificationSoundName === sound.id ? 'primary' : 'default'}
+                        onClick={() => {
+                          sdk.system?.settings?.setNotificationSoundName(sound.id);
+                          playNotificationTone(sound.id);
+                        }}
+                      >
+                        {sound.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      if (!settings.notificationsEnabled) {
+                        setNotifTestMsg('In-app notifications are currently turned off.');
+                        return;
+                      }
+                      if (settings.notificationSound) {
+                        playNotificationTone(settings.notificationSoundName);
+                      }
+                      await sdk.notifications.send({
+                        title: 'Toolbox Notification Test',
+                        body: 'Alerts are active and ready.',
+                      });
+                      setNotifTestMsg('Test notification sent.');
+                    }}
+                  >
+                    <Icon name="bell" size={12} />
+                    <span>Send Test Notification</span>
+                  </Button>
+                  {notifTestMsg ? (
+                    <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                      {notifTestMsg}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'assistant' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Personality</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Choose how Toolbox Assistant approaches your requests.
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8 }}>
+                  {ASSISTANT_PERSONAS.map((persona) => {
+                    const active = settings.assistantPersona === persona.id;
+                    return (
+                      <button
+                        key={persona.id}
+                        type="button"
+                        onClick={() => sdk.system?.settings?.setAssistantPersona(persona.id)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 'var(--tb-radius-sm)',
+                          border: active
+                            ? '1.5px solid var(--tb-text)'
+                            : '1px solid var(--tb-border)',
+                          background: active ? 'var(--tb-surface-hover)' : 'var(--tb-surface)',
+                          color: 'var(--tb-text)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{persona.name}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
+                          {persona.tagline}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Voice &amp; Speech</strong>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {VOICE_OPTIONS.map((voice) => (
+                      <Button
+                        key={voice.id}
+                        size="sm"
+                        variant={settings.assistantVoice === voice.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantVoice(voice.id)}
+                      >
+                        {voice.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      const chosen =
+                        VOICE_OPTIONS.find((v) => v.id === settings.assistantVoice) ??
+                        VOICE_OPTIONS[0]!;
+                      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                        window.speechSynthesis.cancel();
+                        const utter = new SpeechSynthesisUtterance(chosen.sample);
+                        utter.lang = chosen.lang;
+                        window.speechSynthesis.speak(utter);
+                      }
+                    }}
+                  >
+                    <Icon name="volume" size={12} />
+                    <span>Preview</span>
+                  </Button>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.assistantAutoSpeak}
+                    onChange={(e) => sdk.system?.settings?.setAssistantAutoSpeak(e.target.checked)}
+                  />
+                  <span>Read new Assistant replies aloud automatically</span>
+                </label>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Memory, Pop-up &amp; Conversations</strong>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.assistantLearns}
+                    onChange={(e) => sdk.system?.settings?.setAssistantLearns(e.target.checked)}
+                  />
+                  <span>Learn lasting facts and preferences as we talk</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.assistantPopup}
+                    onChange={(e) => sdk.system?.settings?.setAssistantPopup(e.target.checked)}
+                  />
+                  <span>Open Ask Assistant as a quick panel when available</span>
+                </label>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>When Assistant opens</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(
+                      [
+                        { id: 'new' as AssistantOpenTo, label: 'New chat' },
+                        { id: 'last' as AssistantOpenTo, label: 'Last chat' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={settings.assistantOpenTo === opt.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantOpenTo(opt.id)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {section === 'appearance' ? (
             <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div>
+                    <strong>Toolbox Environment</strong>
+                    <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
+                      Switch between the focused Standard workspace and the Immersive multi-window desktop.
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => sdk.system?.settings?.setSetupCompleted(false)}
+                  >
+                    <Icon name="assistant" size={12} />
+                    <span>Run Setup</span>
+                  </Button>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {(
+                    [
+                      { id: 'standard' as EnvironmentMode, label: 'Standard' },
+                      { id: 'immersive' as EnvironmentMode, label: 'Immersive' },
+                    ] as const
+                  ).map((mode) => (
+                    <Button
+                      key={mode.id}
+                      variant={settings.environmentMode === mode.id ? 'primary' : 'default'}
+                      onClick={() => sdk.system?.settings?.setEnvironmentMode(mode.id)}
+                    >
+                      {mode.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
               <div className="tb-settings-card">
                 <strong>Theme Appearance</strong>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -203,6 +836,71 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     </Button>
                   ))}
                 </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Standard Interface Layout</strong>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Surface style</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['frosted', 'flat'] as StandardSurfaceStyle[]).map((styleId) => (
+                      <Button
+                        key={styleId}
+                        size="sm"
+                        variant={settings.standardSurfaceStyle === styleId ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setStandardSurfaceStyle(styleId)}
+                      >
+                        {styleId[0]!.toUpperCase() + styleId.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Density</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['comfortable', 'compact'] as StandardDensity[]).map((dens) => (
+                      <Button
+                        key={dens}
+                        size="sm"
+                        variant={settings.standardDensity === dens ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setStandardDensity(dens)}
+                      >
+                        {dens[0]!.toUpperCase() + dens.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Start page</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['home', 'tools', 'assistant'] as StandardStartPage[]).map((pg) => (
+                      <Button
+                        key={pg}
+                        size="sm"
+                        variant={settings.standardStartPage === pg ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setStandardStartPage(pg)}
+                      >
+                        {pg[0]!.toUpperCase() + pg.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.standardShowWidgets}
+                    onChange={(e) => sdk.system?.settings?.setStandardShowWidgets(e.target.checked)}
+                  />
+                  <span>Show editable Home Widgets</span>
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.standardShowCommandBar}
+                    onChange={(e) => sdk.system?.settings?.setStandardShowCommandBar(e.target.checked)}
+                  />
+                  <span>Show Home search &amp; Assistant bar</span>
+                </label>
               </div>
 
               <div className="tb-settings-card">
@@ -1174,6 +1872,73 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
           {section === 'account' ? (
             <div className="tb-settings-section">
               <div className="tb-settings-card">
+                <strong>Profile &amp; Identity</strong>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <Input
+                      type="text"
+                      placeholder="Display name"
+                      aria-label="Display name"
+                      value={profileNameDraft}
+                      onChange={(e) => setProfileNameDraft(e.target.value)}
+                    />
+                    <Input
+                      type="text"
+                      placeholder="@username"
+                      aria-label="Username"
+                      value={profileUserDraft}
+                      onChange={(e) => setProfileUserDraft(e.target.value)}
+                    />
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        sdk.system?.settings?.setProfileIdentity({
+                          displayName: profileNameDraft,
+                          username: profileUserDraft,
+                        });
+                        setProfileSavedMsg('Profile identity saved.');
+                      }}
+                    >
+                      Save Identity
+                    </Button>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {PROFILE_AVATAR_PRESETS.map((av) => {
+                      const active = settings.profileAvatar === av.id;
+                      return (
+                        <button
+                          key={av.id}
+                          type="button"
+                          title={av.label}
+                          aria-label={av.label}
+                          aria-pressed={active}
+                          onClick={() => {
+                            sdk.system?.settings?.setProfileIdentity({ profileAvatar: av.id });
+                            setProfileSavedMsg(`Avatar updated to ${av.label}.`);
+                          }}
+                          style={{
+                            width: 30,
+                            height: 30,
+                            borderRadius: '50%',
+                            background: av.swatch,
+                            border: active ? '2px solid var(--tb-text)' : '1px solid var(--tb-border)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      );
+                    })}
+                  </div>
+                  {profileSavedMsg ? (
+                    <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                      {profileSavedMsg}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong>Toolbox User Account</strong>
                   <Badge tone={auth.status === 'authenticated' ? 'ok' : 'neutral'}>
@@ -1293,6 +2058,9 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 </div>
               </div>
             </div>
+          ) : null}
+          {section === 'madselkie-journal' && canManageJournal && sdk.system?.auth ? (
+            <MadselkieJournalPanel auth={sdk.system.auth} />
           ) : null}
         </div>
       </div>

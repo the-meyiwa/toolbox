@@ -226,10 +226,10 @@ server.listen(port, () => {
 });
 
 process.on('uncaughtException', (err) => {
-  console.error('[Signaling Server] Uncaught exception.');
+  console.error('[Signaling Server] Uncaught exception:', err);
 });
 
 process.on('unhandledRejection', (reason) => {
-  console.error('[Signaling Server] Unhandled rejection.');
+  console.error('[Signaling Server] Unhandled rejection:', reason);
 });
 

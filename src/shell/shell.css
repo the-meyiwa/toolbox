@@ -46,14 +46,23 @@
   border-bottom: 1px solid var(--tb-border);
   font-size: 12px;
   isolation: isolate;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.tb-topbar::-webkit-scrollbar {
+  display: none;
 }
 
 .tb-topbar-left,
 .tb-topbar-right {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .tb-topbar-brand {
@@ -61,12 +70,22 @@
   align-items: center;
   gap: 6px;
   height: 24px;
-  padding: 0 8px;
+  padding: 0 7px;
   border: 1px solid transparent;
   border-radius: var(--tb-radius-sm);
   background: transparent;
+  color: var(--tb-text);
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tb-topbar-brand-name {
+  white-space: nowrap;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tb-topbar-brand:hover,
@@ -95,8 +114,8 @@
   display: flex;
   align-items: center;
   gap: 3px;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .tb-ws-pill {
@@ -149,14 +168,21 @@
 .tb-topbar-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   height: 24px;
-  padding: 0 7px;
+  padding: 0 6px;
   border: 1px solid transparent;
   border-radius: var(--tb-radius-xs);
   background: transparent;
   color: var(--tb-text-secondary);
   font-size: 11.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tb-topbar-profile {
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .tb-topbar-chip:hover {
@@ -177,7 +203,9 @@
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   color: var(--tb-text);
-  padding: 0 6px;
+  padding: 0 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tb-notif-dot {
@@ -191,10 +219,13 @@
   display: flex;
   align-items: center;
   gap: 2px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .tb-menu-wrap {
   position: relative;
+  flex-shrink: 0;
 }
 
 .tb-menu-trigger {
@@ -207,6 +238,8 @@
   font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .tb-menu-trigger:hover,
@@ -216,9 +249,9 @@
 }
 
 .tb-menu-dropdown {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
+  top: calc(var(--tb-topbar-h) + 2px);
+  left: 8px;
   min-width: 196px;
   padding: 4px;
   z-index: var(--tb-z-context);

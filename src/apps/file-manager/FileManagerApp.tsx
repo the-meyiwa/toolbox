@@ -204,19 +204,33 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     return sdk.menus.onAction((id) => menuActionRef.current(id));
   }, [sdk]);
 
+  const loadDirRef = useRef<(path: string) => Promise<void>>(async () => {});
   useEffect(() => {
     if (!linux) return;
     let alive = true;
-    void linux
-      .getCapabilities()
-      .then((caps) => {
-        if (alive) setLinuxCaps(caps);
-      })
-      .catch(() => {});
+    const syncLinux = () => {
+      void linux
+        .getCapabilities()
+        .then((caps) => {
+          if (alive) setLinuxCaps(caps);
+        })
+        .catch(() => {});
+    };
+    syncLinux();
+    const unsubs: Array<() => void> = [
+      linux.environments.subscribeActiveEnvironment(() => {
+        syncLinux();
+        if (isLinuxPath(cwd)) void loadDirRef.current(cwd);
+      }),
+    ];
+    if (sdk.system?.auth) {
+      unsubs.push(sdk.system.auth.store.subscribe(syncLinux));
+    }
     return () => {
       alive = false;
+      for (const u of unsubs) u();
     };
-  }, [linux]);
+  }, [cwd, linux, sdk.system?.auth]);
 
   const sortList = useCallback(
     (list: VfsStat[]) =>
@@ -305,6 +319,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     },
     [columnPaths, readAnyDir, sdk.system, viewMode],
   );
+  loadDirRef.current = loadDir;
 
   const navigate = useCallback(
     (nextPath: string) => {
@@ -364,13 +379,34 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             if (active) setQuickLookContent({ kind: 'binary' });
             return;
           }
-          const raw = await linux.readRemoteFile(toLinuxRel(quickLookTarget.path));
+          const meta = await linux.readRemoteFileWithMeta(toLinuxRel(quickLookTarget.path));
           if (!active) return;
-          if (/\.csv$/i.test(quickLookTarget.name)) {
-            setQuickLookContent({ kind: 'csv', csvRows: parseCsvPreview(raw) });
+          if (meta.encoding === 'base64') {
+            const isImg =
+              quickLookTarget.mimeType.startsWith('image/') ||
+              /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i.test(quickLookTarget.name);
+            const isPdf =
+              quickLookTarget.mimeType === 'application/pdf' || /\.pdf$/i.test(quickLookTarget.name);
+            if (isImg) {
+              setQuickLookContent({
+                kind: 'image',
+                imageUrl: `data:${quickLookTarget.mimeType || 'image/png'};base64,${meta.content}`,
+              });
+            } else if (isPdf) {
+              setQuickLookContent({
+                kind: 'pdf',
+                mediaUrl: `data:application/pdf;base64,${meta.content}`,
+              });
+            } else {
+              setQuickLookContent({ kind: 'binary' });
+            }
             return;
           }
-          setQuickLookContent({ kind: 'text', text: raw.slice(0, 32768) });
+          if (/\.csv$/i.test(quickLookTarget.name)) {
+            setQuickLookContent({ kind: 'csv', csvRows: parseCsvPreview(meta.content) });
+            return;
+          }
+          setQuickLookContent({ kind: 'text', text: meta.content.slice(0, 32768) });
           return;
         }
         if (
@@ -534,13 +570,17 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       for (const item of items) {
         if (isLinuxPath(item.path)) {
           if (!linux || item.kind !== 'file') continue;
-          const content = await linux.readRemoteFile(toLinuxRel(item.path));
+          const meta = await linux.readRemoteFileWithMeta(toLinuxRel(item.path));
           const dot = item.name.lastIndexOf('.');
           const base = dot > 0 ? item.name.slice(0, dot) : item.name;
           const ext = dot > 0 ? item.name.slice(dot) : '';
           const parent = parentDirFor(item.path);
-          const candidate = joinTargetPath(parent, `${base} copy${ext}`);
-          await linux.writeRemoteFile(toLinuxRel(candidate), content, 'file');
+          const candidate = joinTargetPath(parent, `${base} copy-${Date.now().toString(36).slice(-4)}${ext}`);
+          if (meta.encoding === 'base64') {
+            await linux.uploadRemoteFile(toLinuxRel(candidate), meta.content);
+          } else {
+            await linux.writeRemoteFile(toLinuxRel(candidate), meta.content, 'file');
+          }
           continue;
         }
         const parentDir = dirname(item.path);
@@ -696,25 +736,32 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const handleImportFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    for (const file of Array.from(files)) {
-      const buf = new Uint8Array(await file.arrayBuffer());
-      if (isLinuxPath(cwd)) {
-        if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
-        let binary = '';
-        const chunk = 0x8000;
-        for (let i = 0; i < buf.length; i += chunk) {
-          binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    try {
+      for (const file of Array.from(files)) {
+        if (isLinuxPath(cwd) && file.size > 8 * 1024 * 1024) {
+          throw new Error(`"${file.name}" exceeds the 8 MB remote upload limit.`);
         }
-        await linux.uploadRemoteFile(toLinuxRel(joinTargetPath(cwd, file.name)), btoa(binary));
-      } else {
-        await vfs.writeFile(joinPath(cwd, file.name), buf, file.type || undefined);
+        const buf = new Uint8Array(await file.arrayBuffer());
+        if (isLinuxPath(cwd)) {
+          if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+          let binary = '';
+          const chunk = 0x8000;
+          for (let i = 0; i < buf.length; i += chunk) {
+            binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+          }
+          await linux.uploadRemoteFile(toLinuxRel(joinTargetPath(cwd, file.name)), btoa(binary));
+        } else {
+          await vfs.writeFile(joinPath(cwd, file.name), buf, file.type || undefined);
+        }
       }
+      await sdk.notifications.send({
+        title: `Imported ${files.length} file${files.length > 1 ? 's' : ''}`,
+        body: cwd,
+      });
+      await loadDir(cwd);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'File import failed.');
     }
-    await sdk.notifications.send({
-      title: `Imported ${files.length} file${files.length > 1 ? 's' : ''}`,
-      body: cwd,
-    });
-    await loadDir(cwd);
   };
 
   const openItemContext = (e: MouseEvent, item: VfsStat) => {

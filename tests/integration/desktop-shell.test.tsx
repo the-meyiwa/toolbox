@@ -50,12 +50,14 @@ describe('DesktopShell Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Minimize Calculator' }));
     expect(screen.queryByRole('dialog', { name: 'Calculator' })).toBeNull();
 
-    // Create a second workspace and switch back
-    fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
+    // Create a second workspace via TopBar Workspaces icon and switch back
+    fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New workspace' }));
     expect(kernel.workspaces.getActiveWorkspace().name).toBe('Workspace 2');
     expect(screen.queryByRole('dialog', { name: 'File Manager' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Main' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Main' }));
     expect(screen.getByRole('dialog', { name: 'File Manager' })).toBeTruthy();
 
     // Close File Manager

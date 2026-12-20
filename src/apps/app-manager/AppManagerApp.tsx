@@ -4,6 +4,8 @@ import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { AppClass, AppPermission, InstalledAppRecord } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { parseAppPackage } from '@runtime/packaging';
+import { PERMISSION_META } from '@runtime/permissions';
+import { isBuiltinRebirthStoreTool } from '@runtime/store-catalog';
 import { AppIconView } from '@shell/AppIconView';
 import type { ToolboxSDK } from '@sdk/types';
 import { formatBytes } from '../shared/format';
@@ -13,6 +15,29 @@ import { DEFAULT_SETTINGS, type EnvironmentSettings } from '@kernel/settings/set
 
 type TabId = 'installed' | 'store' | 'package';
 type ClassFilter = 'all' | AppClass;
+type StoreFilter = 'all' | 'madselkie' | 'community' | 'installed' | 'updates';
+type StoreSort = 'name' | 'updated' | 'downloads' | 'rating';
+
+const STORE_CATEGORIES = [
+  'all',
+  'productivity',
+  'development',
+  'files',
+  'media',
+  'communication',
+  'utilities',
+  'experiments',
+] as const;
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.split('-')[0]!.split('.').map((n) => Number(n) || 0);
+  const pb = b.split('-')[0]!.split('.').map((n) => Number(n) || 0);
+  for (let i = 0; i < 3; i++) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return a === b ? 0 : a.localeCompare(b);
+}
 
 export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const registryState = useOptionalStore(
@@ -66,11 +91,13 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   );
   const [storeDetailSection, setStoreDetailSection] = useState<'overview' | 'permissions' | 'reviews'>('overview');
   const [mpCategory, setMpCategory] = useState('all');
-  const [mpDevFilter, setMpDevFilter] = useState<'all' | 'madselkie'>('all');
+  const [mpDevFilter, setMpDevFilter] = useState<StoreFilter>('all');
+  const [mpSort, setMpSort] = useState<StoreSort>('name');
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reportReason, setReportReason] = useState('');
   const [mpFeedback, setMpFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Package installer state
   const [vfsPkgPath, setVfsPkgPath] = useState(initialPackagePath || '');
@@ -109,6 +136,8 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             : null;
       if (targetId) {
         setSelectedListingId(targetId);
+        setStoreDetailId(targetId);
+        setStoreDetailSection('overview');
       }
       return { tab: 'store', appId: targetId };
     });
@@ -148,19 +177,44 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     };
   }, [selectedRecord, sdk.system]);
 
+  const updatesAvailableCount = useMemo(() => {
+    return Object.values(marketplaceState.listings).filter((item) => {
+      const installed = registryState[item.appId];
+      return installed && compareSemver(item.manifest.version, installed.manifest.version) > 0;
+    }).length;
+  }, [marketplaceState.listings, registryState]);
+
   const storeListings = useMemo(() => {
     const q = query.trim().toLowerCase();
     return Object.values(marketplaceState.listings)
       .filter((item) => {
         if (mpCategory !== 'all' && item.manifest.category !== mpCategory) return false;
+        const installed = registryState[item.appId];
         if (mpDevFilter === 'madselkie' && item.manifest.developer.id !== 'madselkie') return false;
+        if (mpDevFilter === 'community' && item.manifest.developer.id === 'madselkie') return false;
+        if (mpDevFilter === 'installed' && !installed) return false;
+        if (
+          mpDevFilter === 'updates' &&
+          (!installed || compareSemver(item.manifest.version, installed.manifest.version) <= 0)
+        ) {
+          return false;
+        }
         if (!q) return true;
         return `${item.manifest.name} ${item.manifest.description} ${item.manifest.developer.name} ${item.appId}`
           .toLowerCase()
           .includes(q);
       })
-      .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
-  }, [marketplaceState.listings, mpCategory, mpDevFilter, query]);
+      .sort((a, b) => {
+        if (mpSort === 'updated') return (b.updatedAt || 0) - (a.updatedAt || 0);
+        if (mpSort === 'downloads') return (b.downloads || 0) - (a.downloads || 0);
+        if (mpSort === 'rating') {
+          const ra = sdk.system?.marketplace?.getAverageRating(a.appId).average ?? 0;
+          const rb = sdk.system?.marketplace?.getAverageRating(b.appId).average ?? 0;
+          if (rb !== ra) return rb - ra;
+        }
+        return a.manifest.name.localeCompare(b.manifest.name);
+      });
+  }, [marketplaceState.listings, mpCategory, mpDevFilter, mpSort, query, registryState, sdk.system?.marketplace]);
 
   const selectedListing =
     marketplaceState.listings[selectedListingId] || storeListings[0] || null;
@@ -430,13 +484,23 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       Version Rollback
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {selectedRecord.versionHistory.map((h) => (
+                      {selectedRecord.versionHistory.map((h, idx) => (
                         <Button
-                          key={h.version}
+                          key={h.snapshotId || `${h.version}-${h.updatedAt}-${idx}`}
                           size="sm"
-                          onClick={() =>
-                            void sdk.system?.rollbackPackage?.(selectedRecord.manifest.id, h.version)
-                          }
+                          onClick={async () => {
+                            setActionError(null);
+                            try {
+                              await sdk.system?.rollbackPackage?.(
+                                selectedRecord.manifest.id,
+                                h.snapshotId || h.version,
+                              );
+                            } catch (err) {
+                              setActionError(
+                                err instanceof Error ? err.message : 'Rollback failed.',
+                              );
+                            }
+                          }}
                         >
                           Roll back to v{h.version}
                         </Button>
@@ -444,6 +508,8 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     </div>
                   </div>
                 ) : null}
+
+                {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
 
                 {appStorage ? (
                   <div className="tb-settings-card">
@@ -476,7 +542,13 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         <div className="tb-app-main" style={{ padding: 16, gap: 16 }}>
           {storeDetailId && selectedListing && selectedListing.appId === storeDetailId ? (
             (() => {
-              const isInstalled = Boolean(registryState[selectedListing.appId]);
+              const installedRec = registryState[selectedListing.appId];
+              const isInstalled = Boolean(installedRec);
+              const hasUpdate = Boolean(
+                installedRec &&
+                  compareSemver(selectedListing.manifest.version, installedRec.manifest.version) > 0,
+              );
+              const isEditableInStudio = !isBuiltinRebirthStoreTool(selectedListing.manifest);
               const isPinned = settingsState.pinnedApps.includes(selectedListing.appId);
               const avg = sdk.system?.marketplace?.getAverageRating(selectedListing.appId) || {
                 average: 0,
@@ -491,6 +563,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       onClick={() => {
                         setStoreDetailId(null);
                         setMpFeedback(null);
+                        setActionError(null);
                       }}
                     >
                       <Icon name="arrowLeft" size={13} />
@@ -509,6 +582,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                             {selectedListing.manifest.name}
                           </h2>
                           <Badge>v{selectedListing.manifest.version}</Badge>
+                          {hasUpdate ? <Badge tone="warn">Update available</Badge> : null}
                           <Badge>
                             {selectedListing.pricing.model === 'free'
                               ? 'Free'
@@ -519,6 +593,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           {selectedListing.manifest.developer.name}
                           {selectedListing.manifest.developer.verified ? ' · Verified' : ''} ·{' '}
                           {selectedListing.manifest.category} ·{' '}
+                          {selectedListing.downloads || 0} install{selectedListing.downloads === 1 ? '' : 's'} ·{' '}
                           {avg.count > 0 ? `${avg.average}/5 (${avg.count})` : 'No ratings yet'}
                         </div>
                       </div>
@@ -527,9 +602,32 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', flexShrink: 0 }}>
                       {isInstalled ? (
                         <>
+                          {hasUpdate ? (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              onClick={async () => {
+                                setActionError(null);
+                                try {
+                                  await sdk.system?.updatePackage?.(
+                                    selectedListing.appId,
+                                    selectedListing.manifest,
+                                    selectedListing.source,
+                                  );
+                                  setMpFeedback(`Updated to v${selectedListing.manifest.version}.`);
+                                } catch (err) {
+                                  setActionError(
+                                    err instanceof Error ? err.message : 'Update failed.',
+                                  );
+                                }
+                              }}
+                            >
+                              Update to v{selectedListing.manifest.version}
+                            </Button>
+                          ) : null}
                           <Button
                             size="sm"
-                            variant="primary"
+                            variant={hasUpdate ? 'default' : 'primary'}
                             onClick={() => void sdk.system?.launchApp?.(selectedListing.appId)}
                           >
                             Open
@@ -540,6 +638,18 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           >
                             {isPinned ? 'Unpin from Dock' : 'Pin to Dock'}
                           </Button>
+                          {isEditableInStudio ? (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                void sdk.system?.launchApp?.('com.toolbox.studio', {
+                                  loadAppId: selectedListing.appId,
+                                })
+                              }
+                            >
+                              Edit in Studio
+                            </Button>
+                          ) : null}
                           <Button
                             size="sm"
                             variant="danger"
@@ -549,25 +659,48 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           </Button>
                         </>
                       ) : (
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          onClick={async () => {
-                            await sdk.system?.installPackage?.(
-                              selectedListing.manifest,
-                              selectedListing.source,
-                            );
-                            await sdk.notifications.send({
-                              title: `Installed ${selectedListing.manifest.name}`,
-                              body: 'Ready to launch from Application Launcher or Pin to Dock.',
-                            });
-                          }}
-                        >
-                          Install
-                        </Button>
+                        <>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={async () => {
+                              setActionError(null);
+                              try {
+                                await sdk.system?.installPackage?.(
+                                  selectedListing.manifest,
+                                  selectedListing.source,
+                                );
+                                sdk.system?.marketplace?.recordDownload(selectedListing.appId);
+                                await sdk.notifications.send({
+                                  title: `Installed ${selectedListing.manifest.name}`,
+                                  body: 'Ready to launch from Application Launcher or Pin to Dock.',
+                                });
+                              } catch (err) {
+                                setActionError(
+                                  err instanceof Error ? err.message : 'Installation failed.',
+                                );
+                              }
+                            }}
+                          >
+                            Install
+                          </Button>
+                          {isEditableInStudio ? (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                void sdk.system?.launchApp?.('com.toolbox.studio', {
+                                  loadAppId: selectedListing.appId,
+                                })
+                              }
+                            >
+                              Inspect in Studio
+                            </Button>
+                          ) : null}
+                        </>
                       )}
                     </div>
                   </div>
+                  {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
 
                   <div className="tb-app-tabs" role="tablist" aria-label="Application detail sections" style={{ padding: 0, background: 'transparent' }}>
                     {(
@@ -596,8 +729,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                         {selectedListing.manifest.description}
                       </p>
                       <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
-                        Installing Store applications and creating Private apps are free. Publishing to
-                        the Store requires a Developer License.
+                        All Store apps, private tools, and local publishing in Developer Studio are available right in your workspace.
                       </div>
                       <div className="tb-settings-card">
                         <div style={{ fontWeight: 600 }}>Version History</div>
@@ -611,19 +743,57 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                   ) : null}
 
                   {storeDetailSection === 'permissions' ? (
-                    <div className="tb-settings-card">
+                    <div className="tb-settings-card" style={{ gap: 8 }}>
                       <div style={{ fontWeight: 600 }}>Declared Runtime Permissions</div>
                       {selectedListing.manifest.permissions.length === 0 ? (
                         <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
                           This application requests no elevated permissions.
                         </div>
                       ) : (
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                          {selectedListing.manifest.permissions.map((p) => (
-                            <Badge key={p}>{p}</Badge>
-                          ))}
+                        <div className="tb-app-list" style={{ gap: 6 }}>
+                          {selectedListing.manifest.permissions.map((p) => {
+                            const meta = PERMISSION_META[p];
+                            return (
+                              <div
+                                key={p}
+                                style={{
+                                  padding: '6px 9px',
+                                  border: '1px solid var(--tb-border-subtle)',
+                                  borderRadius: 'var(--tb-radius-sm)',
+                                  background: 'var(--tb-surface)',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <strong style={{ fontSize: 12 }}>{meta?.label || p}</strong>
+                                  <Badge>{p}</Badge>
+                                  {meta ? (
+                                    <Badge tone={meta.risk === 'high' ? 'danger' : meta.risk === 'medium' ? 'warn' : 'neutral'}>
+                                      {meta.risk}
+                                    </Badge>
+                                  ) : null}
+                                </div>
+                                {meta ? (
+                                  <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
+                                    {meta.description}
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
+                      {selectedListing.manifest.networkAllowlist?.length ? (
+                        <div style={{ marginTop: 4 }}>
+                          <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 4 }}>
+                            Allowed HTTPS Origins
+                          </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                            {selectedListing.manifest.networkAllowlist.map((origin) => (
+                              <Badge key={origin}>{origin}</Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   ) : null}
 
@@ -720,7 +890,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                  {['all', 'productivity', 'development', 'files', 'utilities'].map((cat) => (
+                  {STORE_CATEGORIES.map((cat) => (
                     <Button
                       key={cat}
                       size="sm"
@@ -731,21 +901,47 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     </Button>
                   ))}
                 </div>
-                <div style={{ display: 'flex', gap: 4 }}>
-                  <Button
-                    size="sm"
-                    variant={mpDevFilter === 'all' ? 'default' : 'ghost'}
-                    onClick={() => setMpDevFilter('all')}
+                <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {(
+                    [
+                      { id: 'all', label: 'All Publishers' },
+                      { id: 'madselkie', label: 'by madselkie' },
+                      { id: 'community', label: 'Community' },
+                      { id: 'installed', label: 'Installed' },
+                      {
+                        id: 'updates',
+                        label: updatesAvailableCount > 0 ? `Updates (${updatesAvailableCount})` : 'Updates',
+                      },
+                    ] as const
+                  ).map((flt) => (
+                    <Button
+                      key={flt.id}
+                      size="sm"
+                      variant={mpDevFilter === flt.id ? 'default' : 'ghost'}
+                      onClick={() => setMpDevFilter(flt.id)}
+                    >
+                      {flt.label}
+                    </Button>
+                  ))}
+                  <select
+                    aria-label="Sort Store applications"
+                    value={mpSort}
+                    onChange={(e) => setMpSort(e.target.value as StoreSort)}
+                    style={{
+                      height: 24,
+                      border: '1px solid var(--tb-border)',
+                      borderRadius: 'var(--tb-radius-sm)',
+                      background: 'var(--tb-surface)',
+                      color: 'var(--tb-text)',
+                      paddingInline: 6,
+                      fontSize: 11.5,
+                    }}
                   >
-                    All Publishers
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={mpDevFilter === 'madselkie' ? 'default' : 'ghost'}
-                    onClick={() => setMpDevFilter('madselkie')}
-                  >
-                    by madselkie
-                  </Button>
+                    <option value="name">Sort: A–Z</option>
+                    <option value="updated">Sort: Recently Updated</option>
+                    <option value="downloads">Sort: Most Installed</option>
+                    <option value="rating">Sort: Top Rated</option>
+                  </select>
                 </div>
               </div>
 
@@ -754,7 +950,12 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               ) : (
                 <div className="tb-store-grid">
                   {storeListings.map((item) => {
-                    const isInstalled = Boolean(registryState[item.appId]);
+                    const installedRec = registryState[item.appId];
+                    const isInstalled = Boolean(installedRec);
+                    const hasUpdate = Boolean(
+                      installedRec &&
+                        compareSemver(item.manifest.version, installedRec.manifest.version) > 0,
+                    );
                     return (
                       <button
                         key={item.appId}
@@ -765,6 +966,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           setStoreDetailId(item.appId);
                           setStoreDetailSection('overview');
                           setMpFeedback(null);
+                          setActionError(null);
                         }}
                       >
                         <div className="tb-store-card-head">
@@ -779,8 +981,8 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               {item.manifest.developer.name}
                             </div>
                           </div>
-                          <Badge tone={isInstalled ? 'ok' : 'neutral'}>
-                            {isInstalled ? 'Installed' : `v${item.manifest.version}`}
+                          <Badge tone={hasUpdate ? 'warn' : isInstalled ? 'ok' : 'neutral'}>
+                            {hasUpdate ? 'Update' : isInstalled ? 'Installed' : `v${item.manifest.version}`}
                           </Badge>
                         </div>
                         <div className="tb-store-card-desc">{item.manifest.description}</div>
@@ -859,18 +1061,25 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                   size="sm"
                   variant="primary"
                   onClick={async () => {
-                    const exists = Boolean(registryState[pkgPreview.manifest.id]);
-                    if (exists && sdk.system?.updatePackage) {
-                      await sdk.system.updatePackage(
-                        pkgPreview.manifest.id,
-                        pkgPreview.manifest,
-                        pkgPreview.source,
+                    setPkgError(null);
+                    try {
+                      const exists = Boolean(registryState[pkgPreview.manifest.id]);
+                      if (exists && sdk.system?.updatePackage) {
+                        await sdk.system.updatePackage(
+                          pkgPreview.manifest.id,
+                          pkgPreview.manifest,
+                          pkgPreview.source,
+                        );
+                      } else if (sdk.system?.installPackage) {
+                        await sdk.system.installPackage(pkgPreview.manifest, pkgPreview.source);
+                      }
+                      setPkgStatus(
+                        `${exists ? 'Updated' : 'Installed'} ${pkgPreview.manifest.name} v${pkgPreview.manifest.version} (${pkgPreview.manifest.id}).`,
                       );
-                    } else if (sdk.system?.installPackage) {
-                      await sdk.system.installPackage(pkgPreview.manifest, pkgPreview.source);
+                      setSelectedAppId(pkgPreview.manifest.id);
+                    } catch (err) {
+                      setPkgError(err instanceof Error ? err.message : 'Package installation failed.');
                     }
-                    setPkgStatus(`Installed ${pkgPreview.manifest.name} (${pkgPreview.manifest.id}).`);
-                    setSelectedAppId(pkgPreview.manifest.id);
                   }}
                 >
                   {registryState[pkgPreview.manifest.id] ? 'Update Package' : 'Install Package'}
@@ -885,11 +1094,43 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                   {pkgPreview.integrity}
                 </span>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {pkgPreview.manifest.permissions.map((p) => (
-                  <Badge key={p}>{p}</Badge>
-                ))}
+              <div className="tb-app-list" style={{ gap: 4 }}>
+                {pkgPreview.manifest.permissions.map((p) => {
+                  const meta = PERMISSION_META[p];
+                  return (
+                    <div
+                      key={p}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        fontSize: 11.5,
+                        padding: '4px 8px',
+                        border: '1px solid var(--tb-border-subtle)',
+                        borderRadius: 'var(--tb-radius-xs)',
+                      }}
+                    >
+                      <span>
+                        <strong>{meta?.label || p}</strong> — {meta?.description || p}
+                      </span>
+                      {meta ? (
+                        <Badge tone={meta.risk === 'high' ? 'danger' : meta.risk === 'medium' ? 'warn' : 'neutral'}>
+                          {meta.risk}
+                        </Badge>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
+              {pkgPreview.manifest.networkAllowlist?.length ? (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
+                  <strong>Allowed Origins:</strong>
+                  {pkgPreview.manifest.networkAllowlist.map((o) => (
+                    <Badge key={o}>{o}</Badge>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -906,8 +1147,14 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               variant="danger"
               onClick={async () => {
                 if (!uninstallConfirmId) return;
-                await sdk.system?.uninstallApp?.(uninstallConfirmId);
-                setUninstallConfirmId(null);
+                setActionError(null);
+                try {
+                  await sdk.system?.uninstallApp?.(uninstallConfirmId);
+                  setUninstallConfirmId(null);
+                } catch (err) {
+                  setActionError(err instanceof Error ? err.message : 'Uninstall failed.');
+                  setUninstallConfirmId(null);
+                }
               }}
             >
               Uninstall

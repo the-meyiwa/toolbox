@@ -368,6 +368,11 @@ export class WindowManager {
     this.bus.emit('window:focused', { windowId: id, appId: target.appId });
   }
 
+  clearFocus(): void {
+    if (!this.store.getState().focusedWindowId) return;
+    this.store.setState((prev) => ({ ...prev, focusedWindowId: null }));
+  }
+
   minimizeWindow(id: string): void {
     const existing = this.store.getState().windows[id];
     if (!existing || existing.state === 'minimized') return;

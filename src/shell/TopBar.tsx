@@ -1,4 +1,5 @@
-import { memo, useEffect, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '@design/icons';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppManifest } from '@runtime/manifest';
@@ -26,12 +27,16 @@ export interface TopBarProps {
   onRenameRequestHandled?: () => void;
 }
 
-type ActiveTopMenu = string | null;
+type OpenMenuState = { key: string; left: number } | null;
 
-function formatBytesShort(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function getUserInitials(displayName?: string | null, email?: string | null): string {
+  const source = (displayName || '').trim() || (email || '').split('@')[0]?.trim() || '';
+  if (!source) return 'GU';
+  const parts = source.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
 }
 
 export const TopBar = memo(function TopBar({
@@ -58,7 +63,6 @@ export const TopBar = memo(function TopBar({
   const wsState = useStore(kernel.workspaces.store);
   const winState = useStore(kernel.windows.store);
   const notifState = useStore(kernel.notifications.store);
-  const usage = useStore(kernel.vfs.usageStore);
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
   const settings = useStore(kernel.settings.store);
   const auth = useStore(kernel.auth.store);
@@ -67,27 +71,36 @@ export const TopBar = memo(function TopBar({
   const [now, setNow] = useState(() => new Date());
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const [openMenu, setOpenMenu] = useState<ActiveTopMenu>(null);
-  const [isOnline, setIsOnline] = useState(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
-  );
+  const [openMenu, setOpenMenu] = useState<OpenMenuState>(null);
+  const [wsMenuPos, setWsMenuPos] = useState<{ right: number } | null>(null);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
+  const toggleMenu = (key: string, el: HTMLElement) => {
+    setWsMenuPos(null);
+    setOpenMenu((prev) => {
+      if (prev?.key === key) return null;
+      const rect = el.getBoundingClientRect();
+      const maxLeft = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - 216) : rect.left;
+      return { key, left: Math.max(8, Math.min(rect.left, maxLeft)) };
+    });
+  };
+
+  const toggleWorkspacesMenu = (el: HTMLElement) => {
+    setOpenMenu(null);
+    setWsMenuPos((prev) => {
+      if (prev) return null;
+      const rect = el.getBoundingClientRect();
+      const right =
+        typeof window !== 'undefined'
+          ? Math.max(8, window.innerWidth - rect.right)
+          : 8;
+      return { right };
+    });
+  };
 
   const focusedWindow = winState.focusedWindowId
     ? winState.windows[winState.focusedWindowId]
@@ -108,7 +121,7 @@ export const TopBar = memo(function TopBar({
     if (!openMenu) return;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
-      if (!target?.closest('.tb-menubar')) {
+      if (!target?.closest('.tb-menubar') && !target?.closest('.tb-menu-dropdown')) {
         setOpenMenu(null);
       }
     };
@@ -116,14 +129,21 @@ export const TopBar = memo(function TopBar({
       if (e.key === 'Escape') {
         setOpenMenu(null);
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        const idx = activeMenuKeys.indexOf(openMenu);
+        const idx = activeMenuKeys.indexOf(openMenu.key);
         if (idx >= 0 && activeMenuKeys.length > 1) {
           e.preventDefault();
           const nextIdx =
             e.key === 'ArrowRight'
               ? (idx + 1) % activeMenuKeys.length
               : (idx - 1 + activeMenuKeys.length) % activeMenuKeys.length;
-          setOpenMenu(activeMenuKeys[nextIdx]!);
+          const nextKey = activeMenuKeys[nextIdx]!;
+          const trigger = document.querySelector<HTMLElement>(`.tb-menu-trigger[data-menu-key="${nextKey}"]`);
+          const rect = trigger?.getBoundingClientRect();
+          const maxLeft = typeof window !== 'undefined' ? Math.max(8, window.innerWidth - 216) : 8;
+          setOpenMenu({
+            key: nextKey,
+            left: rect ? Math.max(8, Math.min(rect.left, maxLeft)) : openMenu.left,
+          });
         }
       }
     };
@@ -136,11 +156,35 @@ export const TopBar = memo(function TopBar({
   }, [openMenu, activeMenuKeys]);
 
   useEffect(() => {
+    if (!wsMenuPos) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest('[data-ws-menu-trigger]') && !target?.closest('.tb-ws-popover')) {
+        setWsMenuPos(null);
+        setRenamingId(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setWsMenuPos(null);
+        setRenamingId(null);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [wsMenuPos]);
+
+  useEffect(() => {
     if (!renameRequestWorkspaceId) return;
     const target = wsState.workspaces.find((w) => w.id === renameRequestWorkspaceId);
     if (target) {
       setRenamingId(target.id);
       setRenameDraft(target.name);
+      setWsMenuPos((prev) => prev ?? { right: 84 });
     }
     onRenameRequestHandled?.();
   }, [renameRequestWorkspaceId, wsState.workspaces, onRenameRequestHandled]);
@@ -158,29 +202,29 @@ export const TopBar = memo(function TopBar({
     kernel.windows.focusWorkspaceTop(wsId);
   };
 
+  const activeBrandLabel = focusedWindow && focusedApp ? focusedApp.name : 'Toolbox';
+  const userInitials = getUserInitials(auth.user?.displayName, auth.user?.email);
+  const renderDropdown = (node: ReactNode) =>
+    typeof document !== 'undefined' ? createPortal(node, document.body) : node;
+
   return (
     <header className="tb-topbar" aria-label="System Bar">
       <div className="tb-topbar-left">
         <button
           type="button"
           className="tb-topbar-brand"
+          data-system-menu-trigger
           aria-expanded={systemMenuOpen}
           aria-haspopup="menu"
           onClick={() => {
             setOpenMenu(null);
             onToggleSystemMenu();
           }}
-          title="Toolbox System Menu"
+          title={activeBrandLabel}
         >
           <Icon name="toolbox" size={14} />
-          <span>Toolbox</span>
+          <span className="tb-topbar-brand-name">{activeBrandLabel}</span>
         </button>
-
-        <div className="tb-topbar-sep" />
-
-        <span className="tb-topbar-active-app" title={focusedApp?.name || 'Desktop'}>
-          {focusedApp ? focusedApp.shortName : 'Desktop'}
-        </span>
 
         <div className="tb-menubar" role="menubar" aria-label="Application Menu">
           {focusedWindow && focusedApp ? (
@@ -189,14 +233,16 @@ export const TopBar = memo(function TopBar({
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="file"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'file'}
-                  onClick={() => setOpenMenu((m) => (m === 'file' ? null : 'file'))}
+                  aria-expanded={openMenu?.key === 'file'}
+                  onClick={(e) => toggleMenu('file', e.currentTarget)}
                 >
                   File
                 </button>
-                {openMenu === 'file' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'file'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     {appFileSection?.items.map((item) => (
                       <div key={item.id}>
                         {item.separator ? <div className="tb-menu-sep" /> : null}
@@ -243,8 +289,9 @@ export const TopBar = memo(function TopBar({
                       <span>Close Window</span>
                       <span className="muted">Alt+W</span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
 
               {extraAppSections.map((section) => {
@@ -254,14 +301,16 @@ export const TopBar = memo(function TopBar({
                     <button
                       type="button"
                       role="menuitem"
+                      data-menu-key={menuKey}
                       className="tb-menu-trigger"
-                      aria-expanded={openMenu === menuKey}
-                      onClick={() => setOpenMenu((m) => (m === menuKey ? null : menuKey))}
+                      aria-expanded={openMenu?.key === menuKey}
+                      onClick={(e) => toggleMenu(menuKey, e.currentTarget)}
                     >
                       {section.label}
                     </button>
-                    {openMenu === menuKey ? (
-                      <div className="tb-menu-dropdown" role="menu">
+                    {openMenu?.key === menuKey
+                      ? renderDropdown(
+                          <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                         {section.items.map((item) => (
                           <div key={item.id}>
                             {item.separator ? <div className="tb-menu-sep" /> : null}
@@ -280,8 +329,9 @@ export const TopBar = memo(function TopBar({
                             </button>
                           </div>
                         ))}
-                      </div>
-                    ) : null}
+                      </div>,
+                        )
+                      : null}
                   </div>
                 );
               })}
@@ -290,14 +340,16 @@ export const TopBar = memo(function TopBar({
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="view"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'view'}
-                  onClick={() => setOpenMenu((m) => (m === 'view' ? null : 'view'))}
+                  aria-expanded={openMenu?.key === 'view'}
+                  onClick={(e) => toggleMenu('view', e.currentTarget)}
                 >
                   View
                 </button>
-                {openMenu === 'view' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'view'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     {appViewSection?.items.map((item) => (
                       <div key={item.id}>
                         {item.separator ? <div className="tb-menu-sep" /> : null}
@@ -371,22 +423,25 @@ export const TopBar = memo(function TopBar({
                     >
                       <span>{focusedWindow.alwaysOnTop ? 'Unpin from Top' : 'Always on Top'}</span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
 
               <div className="tb-menu-wrap">
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="window"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'window'}
-                  onClick={() => setOpenMenu((m) => (m === 'window' ? null : 'window'))}
+                  aria-expanded={openMenu?.key === 'window'}
+                  onClick={(e) => toggleMenu('window', e.currentTarget)}
                 >
                   Window
                 </button>
-                {openMenu === 'window' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'window'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     <button
                       type="button"
                       role="menuitem"
@@ -461,8 +516,9 @@ export const TopBar = memo(function TopBar({
                       <span>Mission Control</span>
                       <span className="muted">Alt+Up</span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
             </>
           ) : (
@@ -471,14 +527,16 @@ export const TopBar = memo(function TopBar({
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="desktop"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'desktop'}
-                  onClick={() => setOpenMenu((m) => (m === 'desktop' ? null : 'desktop'))}
+                  aria-expanded={openMenu?.key === 'desktop'}
+                  onClick={(e) => toggleMenu('desktop', e.currentTarget)}
                 >
                   Desktop
                 </button>
-                {openMenu === 'desktop' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'desktop'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     {onNewDesktopFolder ? (
                       <button
                         type="button"
@@ -518,22 +576,25 @@ export const TopBar = memo(function TopBar({
                         {settings.showDesktopIcons ? 'Hide Desktop Icons' : 'Show Desktop Icons'}
                       </span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
 
               <div className="tb-menu-wrap">
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="workspaces"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'workspaces'}
-                  onClick={() => setOpenMenu((m) => (m === 'workspaces' ? null : 'workspaces'))}
+                  aria-expanded={openMenu?.key === 'workspaces'}
+                  onClick={(e) => toggleMenu('workspaces', e.currentTarget)}
                 >
                   Workspaces
                 </button>
-                {openMenu === 'workspaces' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'workspaces'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     <button
                       type="button"
                       role="menuitem"
@@ -558,22 +619,25 @@ export const TopBar = memo(function TopBar({
                       <span>Mission Control</span>
                       <span className="muted">Alt+Up</span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
 
               <div className="tb-menu-wrap">
                 <button
                   type="button"
                   role="menuitem"
+                  data-menu-key="store"
                   className="tb-menu-trigger"
-                  aria-expanded={openMenu === 'store'}
-                  onClick={() => setOpenMenu((m) => (m === 'store' ? null : 'store'))}
+                  aria-expanded={openMenu?.key === 'store'}
+                  onClick={(e) => toggleMenu('store', e.currentTarget)}
                 >
                   Store
                 </button>
-                {openMenu === 'store' ? (
-                  <div className="tb-menu-dropdown" role="menu">
+                {openMenu?.key === 'store'
+                  ? renderDropdown(
+                      <div className="tb-menu-dropdown" role="menu" style={{ left: openMenu.left }}>
                     <button
                       type="button"
                       role="menuitem"
@@ -585,78 +649,13 @@ export const TopBar = memo(function TopBar({
                     >
                       <span>Browse Toolbox Store</span>
                     </button>
-                  </div>
-                ) : null}
+                  </div>,
+                    )
+                  : null}
               </div>
             </>
           )}
         </div>
-
-        <div className="tb-topbar-sep" />
-
-        <nav className="tb-ws-strip" aria-label="Workspaces">
-          {wsState.workspaces.map((ws) => {
-            const active = ws.id === wsState.activeWorkspaceId;
-            if (renamingId === ws.id) {
-              return (
-                <input
-                  key={ws.id}
-                  type="text"
-                  className="tb-ws-pill"
-                  style={{ width: 92 }}
-                  value={renameDraft}
-                  autoFocus
-                  aria-label="Workspace name"
-                  onChange={(e) => setRenameDraft(e.target.value)}
-                  onBlur={() => {
-                    kernel.workspaces.renameWorkspace(ws.id, renameDraft);
-                    setRenamingId(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      kernel.workspaces.renameWorkspace(ws.id, renameDraft);
-                      setRenamingId(null);
-                    } else if (e.key === 'Escape') {
-                      setRenamingId(null);
-                    }
-                  }}
-                />
-              );
-            }
-            return (
-              <button
-                key={ws.id}
-                type="button"
-                className={`tb-ws-pill ${active ? 'is-active' : ''}`.trim()}
-                aria-pressed={active}
-                onClick={() => switchWs(ws.id)}
-                onDoubleClick={() => {
-                  setRenamingId(ws.id);
-                  setRenameDraft(ws.name);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  onOpenWorkspaceContext(e, ws.id);
-                }}
-                title={`${ws.name} (double-click to rename, right-click for options)`}
-              >
-                {ws.name}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="tb-ws-add"
-            aria-label="New workspace"
-            title="Create Workspace"
-            onClick={() => {
-              const ws = kernel.workspaces.createWorkspace();
-              kernel.windows.focusWorkspaceTop(ws.id);
-            }}
-          >
-            <Icon name="plus" size={13} />
-          </button>
-        </nav>
       </div>
 
       <div className="tb-topbar-right">
@@ -669,7 +668,6 @@ export const TopBar = memo(function TopBar({
             onClick={() => kernel.settings.setManualTilingEnabled(false)}
           >
             <Icon name="layers" size={12} />
-            <span>Tiled</span>
           </button>
         ) : null}
 
@@ -677,43 +675,11 @@ export const TopBar = memo(function TopBar({
           type="button"
           className="tb-topbar-chip"
           onClick={onOpenLauncher}
-          title="Open Application Launcher (Ctrl+K)"
+          title="Search (Ctrl+K)"
           aria-label="Open Application Launcher"
         >
           <Icon name="search" size={13} />
-          <span>Search</span>
         </button>
-
-        {onOpenMissionControl ? (
-          <button
-            type="button"
-            className="tb-topbar-chip"
-            onClick={onOpenMissionControl}
-            title="Mission Control (Alt+Up)"
-            aria-label="Mission Control"
-          >
-            <Icon name="layers" size={13} />
-          </button>
-        ) : null}
-
-        <span
-          className="tb-topbar-chip tb-topbar-chip-static"
-          title={`${usage.fileCount} files in local VFS`}
-        >
-          <Icon name="hardDrive" size={13} />
-          <span>{formatBytesShort(usage.totalBytes)}</span>
-        </span>
-
-        <span
-          className="tb-topbar-chip tb-topbar-chip-static tb-net-chip"
-          title={isOnline ? 'Network connected' : 'Offline mode'}
-        >
-          <span
-            className={`tb-net-dot ${isOnline ? 'is-online' : 'is-offline'}`.trim()}
-            aria-hidden="true"
-          />
-          <span>{isOnline ? 'Online' : 'Offline'}</span>
-        </span>
 
         <button
           type="button"
@@ -755,13 +721,122 @@ export const TopBar = memo(function TopBar({
         <button
           type="button"
           className="tb-topbar-chip"
+          data-ws-menu-trigger
+          aria-expanded={Boolean(wsMenuPos)}
+          aria-haspopup="menu"
+          aria-label="Workspaces"
+          title={`Workspace: ${wsState.workspaces.find((w) => w.id === wsState.activeWorkspaceId)?.name || 'Main'}`}
+          onClick={(e) => toggleWorkspacesMenu(e.currentTarget)}
+        >
+          <Icon name="layers" size={13} />
+        </button>
+
+        {wsMenuPos
+          ? renderDropdown(
+              <div
+                className="tb-menu-dropdown tb-ws-popover"
+                role="menu"
+                aria-label="Workspaces"
+                style={{ left: 'auto', right: wsMenuPos.right }}
+              >
+                {wsState.workspaces.map((ws) => {
+                  const active = ws.id === wsState.activeWorkspaceId;
+                  if (renamingId === ws.id) {
+                    return (
+                      <div key={ws.id} style={{ padding: '3px 6px' }}>
+                        <input
+                          type="text"
+                          className="tb-ws-pill"
+                          style={{ width: '100%' }}
+                          value={renameDraft}
+                          autoFocus
+                          aria-label="Workspace name"
+                          onChange={(e) => setRenameDraft(e.target.value)}
+                          onBlur={() => {
+                            kernel.workspaces.renameWorkspace(ws.id, renameDraft);
+                            setRenamingId(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              kernel.workspaces.renameWorkspace(ws.id, renameDraft);
+                              setRenamingId(null);
+                            } else if (e.key === 'Escape') {
+                              setRenamingId(null);
+                            }
+                          }}
+                        />
+                      </div>
+                    );
+                  }
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      aria-pressed={active}
+                      onClick={() => {
+                        switchWs(ws.id);
+                        setWsMenuPos(null);
+                      }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        setRenamingId(ws.id);
+                        setRenameDraft(ws.name);
+                      }}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setWsMenuPos(null);
+                        onOpenWorkspaceContext(e, ws.id);
+                      }}
+                    >
+                      <span>{active ? `✓ ${ws.name}` : ws.name}</span>
+                    </button>
+                  );
+                })}
+                <div className="tb-menu-sep" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="tb-menu-item"
+                  aria-label="New workspace"
+                  onClick={() => {
+                    const ws = kernel.workspaces.createWorkspace();
+                    kernel.windows.focusWorkspaceTop(ws.id);
+                    setWsMenuPos(null);
+                  }}
+                >
+                  <span>New Workspace</span>
+                  <Icon name="plus" size={12} />
+                </button>
+                {onOpenMissionControl ? (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tb-menu-item"
+                    onClick={() => {
+                      onOpenMissionControl();
+                      setWsMenuPos(null);
+                    }}
+                  >
+                    <span>Mission Control</span>
+                    <span className="muted">Alt+Up</span>
+                  </button>
+                ) : null}
+              </div>,
+            )
+          : null}
+
+        <button
+          type="button"
+          className="tb-topbar-chip tb-topbar-profile"
           data-system-menu-trigger
           onClick={onToggleSystemMenu}
-          title={auth.user ? auth.user.email : 'Local Session'}
+          title={auth.user ? `${auth.user.displayName} (${auth.user.email})` : 'Guest Session'}
           aria-label="Account and System Info"
         >
           <Icon name="user" size={13} />
-          <span>{auth.user ? auth.user.displayName : 'Local'}</span>
+          <span>{userInitials}</span>
         </button>
 
         <time className="tb-topbar-clock" dateTime={now.toISOString()}>

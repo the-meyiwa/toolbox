@@ -6,6 +6,7 @@ import { WebSocketServer } from 'ws';
 import { isAllowedRequestOrigin, isLocalDevelopmentRequest } from '../../server-security.js';
 import { ProviderError } from './provider.js';
 import { createDaytonaProvider } from './daytona-provider.js';
+import { createDockerProvider } from './docker-provider.js';
 import { createMemoryEnvironmentStore, createSupabaseEnvironmentStore } from './store.js';
 import { EnvironmentManager, toPublicTerminal } from './session-manager.js';
 
@@ -152,6 +153,12 @@ export function createEnvironmentsHttpHandler({ manager, authenticatedUser }) {
           sendJson(response, 200, { environment });
           return true;
         }
+        if (request.method === 'PATCH') {
+          const body = await readJsonBody(request);
+          const environment = await manager.renameEnvironment(user.id, envId, body.name, { ipAddress });
+          sendJson(response, 200, { environment });
+          return true;
+        }
         if (request.method === 'DELETE') {
           await manager.deleteEnvironment(user.id, envId, { ipAddress });
           sendJson(response, 200, { ok: true });
@@ -167,6 +174,12 @@ export function createEnvironmentsHttpHandler({ manager, authenticatedUser }) {
 
       if (sub === '/stop' && request.method === 'POST') {
         const environment = await manager.stopEnvironment(user.id, envId, { ipAddress });
+        sendJson(response, 200, { environment });
+        return true;
+      }
+
+      if (sub === '/restart' && request.method === 'POST') {
+        const environment = await manager.restartEnvironment(user.id, envId, { ipAddress });
         sendJson(response, 200, { environment });
         return true;
       }
@@ -405,10 +418,19 @@ export function createEnvironmentsWsUpgradeHandler({ manager }) {
 function buildDefaultManager() {
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (process.env.NODE_ENV === 'production' && (!supabaseUrl || !serviceRoleKey)) {
+    console.warn(
+      '[Environments] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY missing in production; falling back to volatile memory store.',
+    );
+  }
   const store = supabaseUrl && serviceRoleKey
     ? createSupabaseEnvironmentStore({ url: supabaseUrl, serviceRoleKey })
     : createMemoryEnvironmentStore();
-  const provider = createDaytonaProvider({ env: process.env });
+  const providerChoice = String(process.env.TOOLBOX_EXECUTION_PROVIDER || 'daytona').trim().toLowerCase();
+  const provider =
+    providerChoice === 'docker'
+      ? createDockerProvider({ env: process.env })
+      : createDaytonaProvider({ env: process.env });
   return new EnvironmentManager({ provider, store });
 }
 

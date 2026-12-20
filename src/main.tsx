@@ -7,7 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSystemApps } from '@apps/register-system-apps';
 import { createKernel } from '@kernel/kernel';
 import { createRuntime } from '@runtime/index';
-import { DesktopShell } from '@shell/DesktopShell';
+import { ToolboxApp } from '@shell/ToolboxApp';
 
 registerSystemApps();
 
@@ -23,7 +23,7 @@ async function bootstrap() {
   }
   createRoot(rootEl).render(
     <StrictMode>
-      <DesktopShell kernel={kernel} runtime={runtime} />
+      <ToolboxApp kernel={kernel} runtime={runtime} />
     </StrictMode>,
   );
 }

@@ -59,6 +59,7 @@ export interface AppSourceBundle {
   css: string;
   js: string;
   workerJs?: string;
+  files?: Record<string, string>;
 }
 
 export interface FileAssociation {
@@ -124,6 +125,7 @@ export interface AppManifest {
 }
 
 export interface AppVersionSnapshot {
+  snapshotId?: string;
   version: string;
   updatedAt: number;
   manifest: AppManifest;
@@ -139,7 +141,7 @@ export interface InstalledAppRecord {
   versionHistory: AppVersionSnapshot[];
 }
 
-export const MAX_SOURCE_BYTES = 512 * 1024; // 512 KiB per sandbox source package
+export const MAX_SOURCE_BYTES = 1024 * 1024; // 1 MiB per sandbox source package
 const APP_ID_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
@@ -206,13 +208,14 @@ export function normalizeHttpsOrigin(origin: string): string {
 
 export function validateAppManifest(
   raw: unknown,
-  opts: { allowSystem?: boolean } = {},
+  opts: { allowSystem?: boolean; allowVerified?: boolean } = {},
 ): AppManifest {
   if (!raw || typeof raw !== 'object') {
     throw new ManifestValidationError('Manifest must be an object.');
   }
   const obj = raw as Record<string, unknown>;
   const allowSystem = Boolean(opts.allowSystem);
+  const allowVerified = Boolean(opts.allowVerified || opts.allowSystem);
 
   if (obj.schemaVersion !== undefined && obj.schemaVersion !== 1) {
     throw new ManifestValidationError(`Unsupported manifest schemaVersion: ${String(obj.schemaVersion)}`);
@@ -401,7 +404,10 @@ export function validateAppManifest(
       id: devId,
       name: devName,
       website: typeof devObj.website === 'string' ? devObj.website : undefined,
-      verified: typeof devObj.verified === 'boolean' ? devObj.verified : appClass === 'system',
+      verified:
+        allowVerified && typeof devObj.verified === 'boolean'
+          ? devObj.verified
+          : allowSystem && appClass === 'system',
     },
     icon,
     runtime: {
@@ -453,11 +459,34 @@ export function validateAppSource(raw: unknown): AppSourceBundle {
   const js = typeof obj.js === 'string' ? obj.js : '';
   const workerJs = typeof obj.workerJs === 'string' ? obj.workerJs : undefined;
 
-  const totalBytes = new TextEncoder().encode(`${html}${css}${js}${workerJs || ''}`).byteLength;
+  let files: Record<string, string> | undefined;
+  let extraBytes = 0;
+  if (obj.files && typeof obj.files === 'object' && !Array.isArray(obj.files)) {
+    const cleanFiles: Record<string, string> = {};
+    const entries = Object.entries(obj.files as Record<string, unknown>);
+    if (entries.length > 64) {
+      throw new ManifestValidationError('Application bundle cannot contain more than 64 extra files.');
+    }
+    for (const [rawName, val] of entries) {
+      const cleanName = rawName.replace(/^\/+/, '').replace(/\\/g, '/').trim();
+      if (!cleanName || cleanName.includes('..') || cleanName.length > 120) {
+        throw new ManifestValidationError(`Invalid bundle file path "${rawName}".`);
+      }
+      if (typeof val !== 'string') continue;
+      cleanFiles[cleanName] = val;
+      extraBytes += new TextEncoder().encode(val).byteLength;
+    }
+    if (Object.keys(cleanFiles).length > 0) {
+      files = cleanFiles;
+    }
+  }
+
+  const totalBytes =
+    new TextEncoder().encode(`${html}${css}${js}${workerJs || ''}`).byteLength + extraBytes;
   if (totalBytes > MAX_SOURCE_BYTES) {
     throw new ManifestValidationError(
       `Application bundle exceeds ${MAX_SOURCE_BYTES} byte limit (${totalBytes} bytes).`,
     );
   }
-  return { html, css, js, workerJs };
+  return { html, css, js, workerJs, ...(files ? { files } : {}) };
 }

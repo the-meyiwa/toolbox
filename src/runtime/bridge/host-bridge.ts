@@ -6,11 +6,15 @@ import { SDK_VERSION, type RuntimeLogRecord, type SystemCapabilityAccess, type T
 import type { InteropService } from '../interop';
 import type { AppManifest, AppPermission } from '../manifest';
 import type { PermissionService } from '../permissions';
+import { AppWorkerRunner } from '../hosts/worker-host';
 import { BridgeRpcError, type RpcErrorCode } from './protocol';
 
 const MAX_LOGS = 200;
 const MAX_RPC_PER_SECOND = 60;
 const MAX_NET_RESPONSE_BYTES = 2 * 1024 * 1024;
+const NET_FETCH_TIMEOUT_MS = 25_000;
+const MAX_MENU_SECTIONS = 8;
+const MAX_MENU_ITEMS_PER_SECTION = 24;
 
 export interface HostBridgeOptions {
   kernel: ToolboxKernel;
@@ -20,10 +24,12 @@ export interface HostBridgeOptions {
   instanceId: string;
   windowId: string;
   launchArgs?: Record<string, unknown>;
+  workerSource?: string;
   getStatus: () => ProcessRuntimeStatus;
   onSetStatus: (status: ProcessRuntimeStatus, errorMessage?: string) => void;
   onCloseSelf: () => Promise<void>;
   onDispatchIntent: (action: string, payload?: unknown, targetAppId?: string) => Promise<unknown>;
+  onWindowMeta?: (meta: { title?: string; badge?: string; attention?: boolean }) => void;
   systemAccess?: SystemCapabilityAccess;
   fetcher?: typeof fetch;
 }
@@ -33,6 +39,9 @@ export class HostBridge {
   private readonly rpcTimestamps: number[] = [];
   private nextLogId = 1;
   private readyCalled = false;
+  private dynamicIntentForwarder: ((action: string, payload: unknown) => Promise<unknown>) | null = null;
+  private readonly dynamicIntentUnsubs = new Map<string, () => void>();
+  private readonly activeWorkers = new Set<AppWorkerRunner>();
 
   private readonly suspendListeners = new Set<() => void>();
   private readonly resumeListeners = new Set<() => void>();
@@ -125,6 +134,45 @@ export class HostBridge {
     }
   }
 
+  setDynamicIntentForwarder(
+    forwarder: ((action: string, payload: unknown) => Promise<unknown>) | null,
+  ): void {
+    this.dynamicIntentForwarder = forwarder;
+    if (!forwarder) {
+      for (const unsub of this.dynamicIntentUnsubs.values()) unsub();
+      this.dynamicIntentUnsubs.clear();
+    }
+  }
+
+  dispose(): void {
+    this.setDynamicIntentForwarder(null);
+    for (const runner of this.activeWorkers) {
+      runner.terminate();
+    }
+    this.activeWorkers.clear();
+  }
+
+  private isAppDataPath(rawPath: string): boolean {
+    const safeId = this.opts.manifest.id.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const appDataRoot = `/apps/${safeId}/data`;
+    const normalized = String(rawPath || '').replace(/\/+$/, '');
+    return normalized === appDataRoot || normalized.startsWith(`${appDataRoot}/`);
+  }
+
+  private async requireFsPermission(
+    rawPath: string,
+    mode: 'read' | 'write',
+    secondPath?: string,
+  ): Promise<void> {
+    const targetsOwnData =
+      this.isAppDataPath(rawPath) && (!secondPath || this.isAppDataPath(secondPath));
+    if (targetsOwnData && this.opts.manifest.permissions.includes('storage')) {
+      await this.requirePermission('storage');
+      return;
+    }
+    await this.requirePermission(mode === 'read' ? 'fs:read' : 'fs:write');
+  }
+
   private scopedVfs() {
     const grantedStorage = this.opts.permissions.isGranted(this.opts.manifest, 'storage');
     const grantedRead = this.opts.permissions.isGranted(this.opts.manifest, 'fs:read');
@@ -152,22 +200,25 @@ export class HostBridge {
         }
         return true;
 
-      case 'window.setTitle':
+      case 'window.setTitle': {
         await this.requirePermission('window:manage');
-        this.opts.kernel.windows.updateWindowMeta(this.opts.windowId, {
-          title: String(p.title ?? '').slice(0, 80),
-        });
+        const title = String(p.title ?? '').slice(0, 80);
+        this.opts.onWindowMeta?.({ title });
+        this.opts.kernel.windows.updateWindowMeta(this.opts.windowId, { title });
         return true;
+      }
 
-      case 'window.setBadge':
+      case 'window.setBadge': {
         await this.requirePermission('window:manage');
-        this.opts.kernel.windows.updateWindowMeta(this.opts.windowId, {
-          badge: p.badge == null ? undefined : String(p.badge).slice(0, 12),
-        });
+        const badge = p.badge == null ? undefined : String(p.badge).slice(0, 12);
+        this.opts.onWindowMeta?.({ badge });
+        this.opts.kernel.windows.updateWindowMeta(this.opts.windowId, { badge });
         return true;
+      }
 
       case 'window.requestAttention':
         await this.requirePermission('window:manage');
+        this.opts.onWindowMeta?.({ attention: true });
         this.opts.kernel.windows.updateWindowMeta(this.opts.windowId, { attention: true });
         return true;
 
@@ -181,7 +232,27 @@ export class HostBridge {
 
       case 'menus.set': {
         this.assertRateLimit();
-        const sections = Array.isArray(p.sections) ? (p.sections as AppMenuSection[]) : [];
+        const rawSections = Array.isArray(p.sections) ? (p.sections as AppMenuSection[]) : [];
+        const sections: AppMenuSection[] = rawSections
+          .slice(0, MAX_MENU_SECTIONS)
+          .filter((s) => s && typeof s === 'object')
+          .map((s, sIdx) => ({
+            id: String(s.id || `menu-${sIdx}`).slice(0, 48),
+            label: String(s.label || 'Menu').slice(0, 40),
+            items: Array.isArray(s.items)
+              ? s.items
+                  .slice(0, MAX_MENU_ITEMS_PER_SECTION)
+                  .filter((item) => item && typeof item === 'object')
+                  .map((item, iIdx) => ({
+                    id: String(item.id || `item-${sIdx}-${iIdx}`).slice(0, 64),
+                    label: String(item.label ?? '').slice(0, 60),
+                    shortcut:
+                      typeof item.shortcut === 'string' ? item.shortcut.slice(0, 24) : undefined,
+                    disabled: Boolean(item.disabled),
+                    separator: Boolean(item.separator),
+                  }))
+              : [],
+          }));
         this.opts.kernel.menus.setMenus(this.opts.instanceId, sections);
         return true;
       }
@@ -214,33 +285,33 @@ export class HostBridge {
         return this.opts.kernel.isolatedStorage.usage(this.opts.manifest.id);
 
       case 'fs.stat':
-        await this.requirePermission('fs:read');
+        await this.requireFsPermission(String(p.path ?? ''), 'read');
         return this.scopedVfs().stat(String(p.path ?? ''));
 
       case 'fs.exists':
-        await this.requirePermission('fs:read');
+        await this.requireFsPermission(String(p.path ?? ''), 'read');
         return this.scopedVfs().exists(String(p.path ?? ''));
 
       case 'fs.readdir':
-        await this.requirePermission('fs:read');
+        await this.requireFsPermission(String(p.path ?? ''), 'read');
         return this.scopedVfs().readdir(String(p.path ?? ''));
 
       case 'fs.readText':
-        await this.requirePermission('fs:read');
+        await this.requireFsPermission(String(p.path ?? ''), 'read');
         return this.scopedVfs().readText(String(p.path ?? ''));
 
       case 'fs.readFile':
-        await this.requirePermission('fs:read');
+        await this.requireFsPermission(String(p.path ?? ''), 'read');
         return [...(await this.scopedVfs().readFile(String(p.path ?? '')))];
 
       case 'fs.mkdir':
-        await this.requirePermission('fs:write');
+        await this.requireFsPermission(String(p.path ?? ''), 'write');
         return this.scopedVfs().mkdir(String(p.path ?? ''), {
           recursive: Boolean(p.recursive),
         });
 
       case 'fs.writeFile': {
-        await this.requirePermission('fs:write');
+        await this.requireFsPermission(String(p.path ?? ''), 'write');
         const rawData = p.data;
         const data = Array.isArray(rawData)
           ? new Uint8Array(rawData.map(Number))
@@ -253,14 +324,14 @@ export class HostBridge {
       }
 
       case 'fs.delete':
-        await this.requirePermission('fs:write');
+        await this.requireFsPermission(String(p.path ?? ''), 'write');
         await this.scopedVfs().delete(String(p.path ?? ''), {
           recursive: Boolean(p.recursive),
         });
         return true;
 
       case 'fs.rename':
-        await this.requirePermission('fs:write');
+        await this.requireFsPermission(String(p.fromPath ?? ''), 'write', String(p.toPath ?? ''));
         return this.scopedVfs().rename(String(p.fromPath ?? ''), String(p.toPath ?? ''));
 
       case 'clipboard.readText':
@@ -299,6 +370,83 @@ export class HostBridge {
           .listHandlers(String(p.action ?? ''))
           .map(({ appId, appName }) => ({ appId, appName }));
 
+      case 'intents.register': {
+        await this.requirePermission('intents:receive');
+        const action = String(p.action ?? '').trim();
+        if (!action || action.length > 80) {
+          throw new BridgeRpcError('INVALID_PARAMS', 'Intent action must be 1-80 characters.');
+        }
+        if (!this.dynamicIntentForwarder) return false;
+        this.dynamicIntentUnsubs.get(action)?.();
+        const forwarder = this.dynamicIntentForwarder;
+        const unsub = this.opts.interop.registerIntentHandler(
+          this.opts.instanceId,
+          this.opts.manifest.id,
+          action,
+          (payload) => forwarder(action, payload),
+        );
+        this.dynamicIntentUnsubs.set(action, unsub);
+        return true;
+      }
+
+      case 'intents.unregister': {
+        const action = String(p.action ?? '').trim();
+        this.dynamicIntentUnsubs.get(action)?.();
+        this.dynamicIntentUnsubs.delete(action);
+        return true;
+      }
+
+      case 'worker.run': {
+        this.assertRateLimit();
+        const workerSrc = this.opts.workerSource?.trim();
+        if (!workerSrc) {
+          throw new BridgeRpcError(
+            'EXECUTION_ERROR',
+            'This application does not bundle a worker.js script.',
+          );
+        }
+        const timeoutMs =
+          typeof p.timeoutMs === 'number' && Number.isFinite(p.timeoutMs)
+            ? Math.max(250, Math.min(20_000, p.timeoutMs))
+            : 10_000;
+        const runner = new AppWorkerRunner(workerSrc);
+        this.activeWorkers.add(runner);
+        try {
+          return await runner.run(p.payload, { timeoutMs });
+        } finally {
+          this.activeWorkers.delete(runner);
+          runner.terminate();
+        }
+      }
+
+      case 'dialogs.alert': {
+        this.assertRateLimit();
+        const msg = String(p.message ?? '').slice(0, 600);
+        if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+          window.alert(`${this.opts.manifest.name}: ${msg}`);
+        }
+        return true;
+      }
+
+      case 'dialogs.confirm': {
+        this.assertRateLimit();
+        const msg = String(p.message ?? '').slice(0, 600);
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          return window.confirm(`${this.opts.manifest.name}: ${msg}`);
+        }
+        return false;
+      }
+
+      case 'dialogs.prompt': {
+        this.assertRateLimit();
+        const msg = String(p.message ?? '').slice(0, 600);
+        const def = typeof p.defaultValue === 'string' ? p.defaultValue.slice(0, 300) : '';
+        if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+          return window.prompt(`${this.opts.manifest.name}: ${msg}`, def);
+        }
+        return null;
+      }
+
       case 'net.fetch': {
         await this.requirePermission('network');
         const rawUrl = String(p.url ?? '');
@@ -319,23 +467,71 @@ export class HostBridge {
           );
         }
         const init = (p.init && typeof p.init === 'object' ? p.init : {}) as Record<string, unknown>;
-        const methodName = ['GET', 'POST', 'PUT', 'DELETE'].includes(String(init.method))
+        const methodName = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'].includes(
+          String(init.method),
+        )
           ? String(init.method)
           : 'GET';
         const doFetch = this.opts.fetcher || fetch;
-        const res = await doFetch(parsedUrl.href, {
-          method: methodName,
-          credentials: 'omit',
-          headers:
-            init.headers && typeof init.headers === 'object'
-              ? (init.headers as Record<string, string>)
-              : undefined,
-          body: typeof init.body === 'string' && methodName !== 'GET' ? init.body : undefined,
-        });
-        const text = await res.text();
-        if (new TextEncoder().encode(text).byteLength > MAX_NET_RESPONSE_BYTES) {
+        const controller = new AbortController();
+        const timer = globalThis.setTimeout(() => controller.abort(), NET_FETCH_TIMEOUT_MS);
+        let res: Response;
+        try {
+          res = await doFetch(parsedUrl.href, {
+            method: methodName,
+            credentials: 'omit',
+            redirect: 'error',
+            signal: controller.signal,
+            headers:
+              init.headers && typeof init.headers === 'object'
+                ? (init.headers as Record<string, string>)
+                : undefined,
+            body:
+              typeof init.body === 'string' && methodName !== 'GET' && methodName !== 'HEAD'
+                ? init.body
+                : undefined,
+          });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            throw new BridgeRpcError('EXECUTION_ERROR', 'Network request timed out.');
+          }
+          throw err;
+        } finally {
+          globalThis.clearTimeout(timer);
+        }
+
+        const contentLen = Number(res.headers.get('content-length') || '0');
+        if (Number.isFinite(contentLen) && contentLen > MAX_NET_RESPONSE_BYTES) {
           throw new BridgeRpcError('EXECUTION_ERROR', 'Remote response exceeded 2 MB limit.');
         }
+
+        let text = '';
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let totalBytes = 0;
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              totalBytes += value.byteLength;
+              if (totalBytes > MAX_NET_RESPONSE_BYTES) {
+                void reader.cancel().catch(() => {});
+                throw new BridgeRpcError('EXECUTION_ERROR', 'Remote response exceeded 2 MB limit.');
+              }
+              text += decoder.decode(value, { stream: true });
+            }
+            text += decoder.decode();
+          } finally {
+            reader.releaseLock();
+          }
+        } else {
+          text = await res.text();
+          if (new TextEncoder().encode(text).byteLength > MAX_NET_RESPONSE_BYTES) {
+            throw new BridgeRpcError('EXECUTION_ERROR', 'Remote response exceeded 2 MB limit.');
+          }
+        }
+
         const headers: Record<string, string> = {};
         res.headers.forEach((v, k) => {
           headers[k] = v;
@@ -420,12 +616,12 @@ export class HostBridge {
         mkdir: (path, opts) =>
           this.dispatchRpc('fs.mkdir', { path, ...opts }) as ReturnType<ToolboxSDK['fs']['mkdir']>,
         readFile: async (path) => {
-          await this.requirePermission('fs:read');
+          await this.requireFsPermission(path, 'read');
           return this.scopedVfs().readFile(path);
         },
         readText: (path) => this.dispatchRpc('fs.readText', { path }) as Promise<string>,
         writeFile: async (path, data, mimeType) => {
-          await this.requirePermission('fs:write');
+          await this.requireFsPermission(path, 'write');
           return this.scopedVfs().writeFile(path, data, mimeType);
         },
         delete: async (path, opts) => {
@@ -492,13 +688,27 @@ export class HostBridge {
         fetch: (url, init) =>
           this.dispatchRpc('net.fetch', { url, init }) as ReturnType<ToolboxSDK['net']['fetch']>,
       },
+      worker: {
+        run: <T = unknown,>(payload?: unknown, opts?: { timeoutMs?: number }) =>
+          this.dispatchRpc('worker.run', { payload, timeoutMs: opts?.timeoutMs }) as Promise<T>,
+      },
+      dialogs: {
+        alert: async (message, title) => {
+          await this.dispatchRpc('dialogs.alert', { message, title });
+        },
+        confirm: (message, title) =>
+          this.dispatchRpc('dialogs.confirm', { message, title }) as Promise<boolean>,
+        prompt: (message, defaultValue, title) =>
+          this.dispatchRpc('dialogs.prompt', { message, defaultValue, title }) as Promise<string | null>,
+      },
       log: {
         info: (message, detail) => this.addLog('info', message, detail),
         warn: (message, detail) => this.addLog('warn', message, detail),
         error: (message, detail) => this.addLog('error', message, detail),
       },
-      // Strictly never attached unless manifest.class === 'system'
-      system: manifest.class === 'system' ? this.opts.systemAccess : undefined,
+      // System capability access is strictly constructed by AppRuntime (full for system apps,
+      // minimal { launchApp, openFile } for verified built-in Store tools, undefined for all others).
+      system: this.opts.systemAccess,
     };
   }
 }

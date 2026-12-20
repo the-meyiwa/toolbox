@@ -162,6 +162,7 @@ export interface PreviewsResponse {
 
 export interface EnvironmentsClientOptions {
   getAccessToken?: () => string | null;
+  ensureAccessToken?: (forceRefresh?: boolean) => Promise<string | null>;
   apiBase?: string;
 }
 
@@ -213,12 +214,14 @@ function safeWriteActiveEnvId(id: string | null): void {
 
 export class EnvironmentsClient {
   private readonly getAccessToken: () => string | null;
+  private readonly ensureAccessToken?: (forceRefresh?: boolean) => Promise<string | null>;
   private readonly apiBase: string;
   private activeEnvId: string | null = safeReadActiveEnvId();
   private readonly listeners = new Set<(envId: string | null) => void>();
 
   constructor(options: EnvironmentsClientOptions = {}) {
     this.getAccessToken = options.getAccessToken || (() => null);
+    this.ensureAccessToken = options.ensureAccessToken;
     this.apiBase = resolveEnvironmentsApiBase(options.apiBase);
   }
 
@@ -247,27 +250,52 @@ export class EnvironmentsClient {
     };
   }
 
+  private async resolveToken(forceRefresh = false): Promise<string | null> {
+    if (this.ensureAccessToken) {
+      return this.ensureAccessToken(forceRefresh);
+    }
+    return this.getAccessToken();
+  }
+
   private async requestJson<T>(route: string, init: RequestInit = {}): Promise<T> {
-    const token = this.getAccessToken();
-    const headers: Record<string, string> = {
-      ...(init.headers as Record<string, string> | undefined),
+    const doFetch = async (token: string | null) => {
+      const headers: Record<string, string> = {
+        ...(init.headers as Record<string, string> | undefined),
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      if (init.body && !headers['Content-Type']) {
+        headers['Content-Type'] = 'application/json';
+      }
+      return fetch(`${this.apiBase}${route}`, { ...init, headers });
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
-    if (init.body && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
 
     let res: Response;
+    const initialToken = await this.resolveToken(false);
     try {
-      res = await fetch(`${this.apiBase}${route}`, { ...init, headers });
+      res = await doFetch(initialToken);
     } catch {
       throw new EnvironmentsError(
         'Could not connect to the development environment service. Check your network connection.',
         'network_error',
         0,
       );
+    }
+
+    if (res.status === 401 && this.ensureAccessToken) {
+      const refreshed = await this.resolveToken(true).catch(() => null);
+      if (refreshed && refreshed !== initialToken) {
+        try {
+          res = await doFetch(refreshed);
+        } catch {
+          throw new EnvironmentsError(
+            'Could not connect to the development environment service. Check your network connection.',
+            'network_error',
+            0,
+          );
+        }
+      }
     }
 
     const text = await res.text();
@@ -356,6 +384,22 @@ export class EnvironmentsClient {
     const res = await this.requestJson<{ environment: Environment }>(
       `/api/environments/${encodeURIComponent(envId)}/stop`,
       { method: 'POST', body: '{}' },
+    );
+    return res.environment;
+  }
+
+  async restartEnvironment(envId: string): Promise<Environment> {
+    const res = await this.requestJson<{ environment: Environment }>(
+      `/api/environments/${encodeURIComponent(envId)}/restart`,
+      { method: 'POST', body: '{}' },
+    );
+    return res.environment;
+  }
+
+  async renameEnvironment(envId: string, name: string): Promise<Environment> {
+    const res = await this.requestJson<{ environment: Environment }>(
+      `/api/environments/${encodeURIComponent(envId)}`,
+      { method: 'PATCH', body: JSON.stringify({ name }) },
     );
     return res.environment;
   }
@@ -506,13 +550,22 @@ export class EnvironmentsClient {
   }
 
   async downloadFile(envId: string, relPath: string): Promise<Blob> {
-    const token = this.getAccessToken();
-    const headers: Record<string, string> = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const res = await fetch(
-      `${this.apiBase}/api/environments/${encodeURIComponent(envId)}/files/download?path=${encodeURIComponent(relPath)}`,
-      { headers },
-    );
+    const fetchWithToken = async (token: string | null) => {
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      return fetch(
+        `${this.apiBase}/api/environments/${encodeURIComponent(envId)}/files/download?path=${encodeURIComponent(relPath)}`,
+        { headers },
+      );
+    };
+    const token = await this.resolveToken(false);
+    let res = await fetchWithToken(token);
+    if (res.status === 401 && this.ensureAccessToken) {
+      const refreshed = await this.resolveToken(true).catch(() => null);
+      if (refreshed && refreshed !== token) {
+        res = await fetchWithToken(refreshed);
+      }
+    }
     if (!res.ok) {
       throw new EnvironmentsError('Could not download that file.', 'provider_unavailable', res.status);
     }

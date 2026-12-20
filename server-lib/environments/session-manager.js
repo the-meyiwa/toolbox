@@ -81,6 +81,10 @@ export class EnvironmentManager {
     this.createBuckets = new Map();
     /** @type {Map<string, Promise<void>>} */
     this.inflightCreates = new Map();
+    /** @type {Set<string>} */
+    this.deletedDuringCreate = new Set();
+    /** @type {Map<string, number>} */
+    this.lastStateSyncAt = new Map();
   }
 
   getConfig() {
@@ -140,7 +144,45 @@ export class EnvironmentManager {
   async listEnvironments(userId) {
     this.checkRateLimit(userId);
     const envs = await this.store.listEnvironments(userId);
-    return envs.map(toPublicEnvironment);
+    const now = Date.now();
+    const reconciled = await Promise.all(
+      envs.map(async (env) => {
+        if (
+          !env.providerRef ||
+          env.status === 'creating' ||
+          env.status === 'deleting' ||
+          now - (this.lastStateSyncAt.get(env.id) || 0) < 10_000
+        ) {
+          return env;
+        }
+        this.lastStateSyncAt.set(env.id, now);
+        try {
+          const live = await this.provider.getState(env.providerRef);
+          if (live === 'missing' && env.status !== 'error') {
+            return (
+              (await this.store.updateEnvironment(env.id, {
+                status: 'error',
+                statusDetail: 'The underlying sandbox is no longer present.',
+              })) || env
+            );
+          }
+          if (live !== 'missing' && live !== env.status) {
+            return (
+              (await this.store.updateEnvironment(env.id, {
+                status: live,
+                statusDetail: null,
+                ...(live === 'running' && !env.lastStartedAt ? { lastStartedAt: now } : {}),
+                ...(live === 'stopped' ? { lastStartedAt: null } : {}),
+              })) || env
+            );
+          }
+        } catch {
+          /* keep last known state on momentary provider error */
+        }
+        return env;
+      }),
+    );
+    return reconciled.map(toPublicEnvironment);
   }
 
   async getEnvironment(userId, envId, { syncState = true, ipAddress = null } = {}) {
@@ -237,6 +279,11 @@ export class EnvironmentManager {
           profile: resolvedProfile,
           template: resolvedTemplate,
         });
+        if (this.deletedDuringCreate.has(envId)) {
+          this.deletedDuringCreate.delete(envId);
+          await this.provider.deleteEnvironment(ref).catch(() => {});
+          return;
+        }
         const now = Date.now();
         await this.store.updateEnvironment(envId, {
           providerRef: ref,
@@ -246,6 +293,10 @@ export class EnvironmentManager {
           lastStartedAt: now,
         });
       } catch (err) {
+        if (this.deletedDuringCreate.has(envId)) {
+          this.deletedDuringCreate.delete(envId);
+          return;
+        }
         const msg = err instanceof ProviderError ? err.message : 'Provisioning failed.';
         await this.store.updateEnvironment(envId, {
           status: 'error',
@@ -319,7 +370,13 @@ export class EnvironmentManager {
 
     if (env.providerRef) {
       await this.store.updateEnvironment(env.id, { status: 'stopping', statusDetail: 'Stopping environment...' });
-      await this.provider.stopEnvironment(env.providerRef);
+      try {
+        await this.provider.stopEnvironment(env.providerRef);
+      } catch (err) {
+        const msg = err instanceof ProviderError ? err.message : 'Could not stop the environment.';
+        await this.store.updateEnvironment(env.id, { status: 'error', statusDetail: msg });
+        throw err instanceof ProviderError ? err : new ProviderError(msg, 'provider_unavailable', err);
+      }
     }
 
     const elapsedSec = env.lastStartedAt ? Math.max(0, Math.round((Date.now() - env.lastStartedAt) / 1000)) : 0;
@@ -336,15 +393,53 @@ export class EnvironmentManager {
     return toPublicEnvironment(updated || env);
   }
 
+  async restartEnvironment(userId, envId, { ipAddress = null } = {}) {
+    this.checkRateLimit(userId);
+    const env = await this.requireOwnedEnvironment(userId, envId, { action: 'env.restart', ipAddress });
+    if (!env.providerRef) {
+      throw new ProviderError('This environment cannot be restarted because provisioning did not complete.', 'invalid_request');
+    }
+    if (env.status === 'running') {
+      await this.stopEnvironment(userId, envId, { ipAddress });
+    }
+    return this.startEnvironment(userId, envId, { ipAddress });
+  }
+
+  async renameEnvironment(userId, envId, name, { ipAddress = null } = {}) {
+    this.checkRateLimit(userId);
+    const cleanName = String(name || '').trim();
+    if (!cleanName || cleanName.length > 80) {
+      throw new ProviderError('Environment name must be between 1 and 80 characters.', 'invalid_request');
+    }
+    const env = await this.requireOwnedEnvironment(userId, envId, { action: 'env.rename', ipAddress });
+    const updated = await this.store.updateEnvironment(env.id, { name: cleanName });
+    await this.store.recordAudit({ userId, environmentId: env.id, action: 'env.rename', outcome: 'allowed', detail: cleanName, ipAddress });
+    return toPublicEnvironment(updated || { ...env, name: cleanName });
+  }
+
   async deleteEnvironment(userId, envId, { ipAddress = null } = {}) {
     this.checkRateLimit(userId);
     const env = await this.requireOwnedEnvironment(userId, envId, { action: 'env.delete', ipAddress });
     await this.closeAllTerminalsForEnv(env.id);
     this.previewsByEnv.delete(env.id);
+    this.lastStateSyncAt.delete(env.id);
+
+    if (this.inflightCreates.has(env.id)) {
+      this.deletedDuringCreate.add(env.id);
+    }
 
     await this.store.updateEnvironment(env.id, { status: 'deleting', statusDetail: 'Deleting environment...' });
     if (env.providerRef) {
-      await this.provider.deleteEnvironment(env.providerRef);
+      try {
+        await this.provider.deleteEnvironment(env.providerRef);
+      } catch (err) {
+        const state = await this.provider.getState(env.providerRef).catch(() => 'missing');
+        if (state !== 'missing') {
+          const msg = err instanceof ProviderError ? err.message : 'Could not delete the environment.';
+          await this.store.updateEnvironment(env.id, { status: 'error', statusDetail: msg });
+          throw err instanceof ProviderError ? err : new ProviderError(msg, 'provider_unavailable', err);
+        }
+      }
     }
     await this.store.recordAudit({ userId, environmentId: env.id, action: 'env.delete', outcome: 'allowed', ipAddress });
     await this.store.deleteEnvironment(env.id);
@@ -361,9 +456,60 @@ export class EnvironmentManager {
     return map;
   }
 
+  async tryReattachStoredTerminals(env) {
+    if (
+      !env.providerRef ||
+      env.status !== 'running' ||
+      typeof this.provider.reattachTerminal !== 'function' ||
+      typeof this.store.listTerminalSessions !== 'function'
+    ) {
+      return;
+    }
+    const map = this.getEnvTerminalsMap(env.id);
+    if (map.size > 0) return;
+    const stored = await this.store.listTerminalSessions(env.id).catch(() => []);
+    for (const row of stored) {
+      if (map.has(row.id)) continue;
+      const session = {
+        id: row.id,
+        environmentId: env.id,
+        userId: row.userId,
+        providerRef: env.providerRef,
+        providerSessionId: row.providerSessionId || row.id,
+        name: row.name || 'Shell',
+        status: 'running',
+        cols: row.cols || 120,
+        rows: row.rows || 32,
+        exitCode: null,
+        createdAt: row.createdAt || Date.now(),
+        lastActiveAt: row.lastActiveAt || Date.now(),
+        cwd: row.cwd || '/workspace',
+        attachedClients: new Set(),
+        scrollback: Buffer.alloc(0),
+        handle: null,
+      };
+      try {
+        const handle = await this.provider.reattachTerminal(env.providerRef, {
+          sessionId: session.providerSessionId,
+          onData: (chunk) => this.handleTerminalOutput(session, chunk),
+          onExit: (code) => this.handleTerminalExit(session, code),
+        });
+        if (handle) {
+          session.handle = handle;
+          map.set(session.id, session);
+        } else {
+          await this.store.upsertTerminalSession({ ...session, status: 'exited', endedAt: Date.now() });
+        }
+      } catch {
+        await this.store.upsertTerminalSession({ ...session, status: 'exited', endedAt: Date.now() });
+      }
+    }
+  }
+
   async listTerminals(userId, envId) {
     this.checkRateLimit(userId);
-    await this.requireOwnedEnvironment(userId, envId, { action: 'terminal.list' });
+    const env = await this.requireOwnedEnvironment(userId, envId, { action: 'terminal.list' });
+    await this.tryReattachStoredTerminals(env);
     const map = this.terminalsByEnv.get(envId);
     if (!map) return [];
     return Array.from(map.values()).map(toPublicTerminal);
@@ -515,10 +661,22 @@ export class EnvironmentManager {
     return session;
   }
 
+  sendTerminalError(session, message) {
+    if (!session?.attachedClients) return;
+    const frame = JSON.stringify({ type: 'error', message: String(message || 'Terminal operation failed.') });
+    for (const ws of session.attachedClients) {
+      if (ws.readyState === 1) {
+        try { ws.send(frame); } catch { /* ignore */ }
+      }
+    }
+  }
+
   writeTerminalInput(session, data) {
     if (!session || session.status !== 'running' || !session.handle) return;
     session.lastActiveAt = Date.now();
-    Promise.resolve(session.handle.write(String(data))).catch(() => {});
+    Promise.resolve(session.handle.write(String(data))).catch((err) => {
+      this.sendTerminalError(session, err?.message || 'Failed to send input to terminal.');
+    });
   }
 
   resizeTerminal(session, cols, rows) {
@@ -527,14 +685,18 @@ export class EnvironmentManager {
     const r = Math.max(8, Math.min(200, Number(rows) || session.rows));
     session.cols = c;
     session.rows = r;
-    Promise.resolve(session.handle.resize(c, r)).catch(() => {});
+    Promise.resolve(session.handle.resize(c, r)).catch((err) => {
+      this.sendTerminalError(session, err?.message || 'Failed to resize terminal.');
+    });
   }
 
   signalTerminal(session, sig) {
     if (!session || session.status !== 'running' || !session.handle) return;
     if (sig === 'SIGINT') this.writeTerminalInput(session, '\x03');
     else if (sig === 'SIGHUP' || sig === 'SIGTERM') {
-      Promise.resolve(session.handle.kill()).catch(() => {});
+      Promise.resolve(session.handle.kill()).catch((err) => {
+        this.sendTerminalError(session, err?.message || 'Failed to signal terminal.');
+      });
     }
   }
 

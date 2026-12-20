@@ -6,10 +6,12 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BarChart3,
   Bell,
   Briefcase,
   Calculator,
   Check,
+  ChevronDown,
   ChevronRight,
   ClipboardList,
   Code2,
@@ -28,11 +30,15 @@ import {
   LayoutGrid,
   List,
   Maximize2,
+  Mic,
+  MicOff,
   Minimize2,
   Minus,
   Moon,
   Move,
+  Palette,
   PanelLeft,
+  Paperclip,
   Pencil,
   Pin,
   Play,
@@ -53,6 +59,7 @@ import {
   Trash2,
   Upload,
   User,
+  Volume2,
   Wrench,
   X,
   ExternalLink,
@@ -116,7 +123,14 @@ export type IconName =
   | 'clipboard'
   | 'help'
   | 'server'
-  | 'rotateCcw';
+  | 'rotateCcw'
+  | 'mic'
+  | 'micOff'
+  | 'volume'
+  | 'paperclip'
+  | 'chevronDown'
+  | 'barChart'
+  | 'palette';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   toolbox: Briefcase,
@@ -177,6 +191,13 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   help: HelpCircle,
   server: Server,
   rotateCcw: RotateCcw,
+  mic: Mic,
+  micOff: MicOff,
+  volume: Volume2,
+  paperclip: Paperclip,
+  chevronDown: ChevronDown,
+  barChart: BarChart3,
+  palette: Palette,
 };
 
 export interface IconProps {

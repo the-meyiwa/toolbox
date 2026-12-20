@@ -399,7 +399,7 @@ describe('Toolbox Assistant Real AI Streaming & Tool Calling', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.assistant');
 
-    expect(await screen.findByText('No Provider Keys')).toBeTruthy();
+    expect(await screen.findByRole('status')).toBeTruthy();
 
     const promptInput = screen.getByLabelText('Assistant prompt input');
 

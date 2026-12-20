@@ -1,20 +1,42 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
+import type { AuthService } from '@kernel/auth/auth-service';
 import type { PreviewEntry, RemoteLinuxExecutionProvider } from '@kernel/execution/execution-service';
 
 export interface EnvironmentPreviewPanelProps {
   linux?: RemoteLinuxExecutionProvider;
+  auth?: AuthService;
   onOpenEnvironments?: () => void;
 }
 
-export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: EnvironmentPreviewPanelProps) {
+function formatExpiry(expiresAt: number, now: number): { label: string; expired: boolean } {
+  const diffSec = Math.floor((expiresAt - now) / 1000);
+  if (diffSec <= 0) return { label: 'expired', expired: true };
+  if (diffSec < 60) return { label: `${diffSec}s left`, expired: false };
+  const mins = Math.floor(diffSec / 60);
+  return { label: `${mins}m left`, expired: false };
+}
+
+export function EnvironmentPreviewPanel({
+  linux,
+  auth,
+  onOpenEnvironments,
+}: EnvironmentPreviewPanelProps) {
   const [portInput, setPortInput] = useState('5173');
   const [previews, setPreviews] = useState<PreviewEntry[]>([]);
   const [detectedPorts, setDetectedPorts] = useState<number[]>([]);
   const [activePort, setActivePort] = useState<number | null>(null);
+  const activePortRef = useRef<number | null>(null);
+  activePortRef.current = activePort;
   const [iframeKey, setIframeKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const detect = useCallback(async () => {
     if (!linux) return;
@@ -26,19 +48,45 @@ export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: Environme
       setPreviews(list);
       setDetectedPorts(res.detectedPorts || []);
       const first = list[0];
-      if (first && activePort === null) {
+      if (first && activePortRef.current === null) {
         setActivePort(first.port);
+      } else if (activePortRef.current !== null && !list.some((p) => p.port === activePortRef.current)) {
+        setActivePort(first ? first.port : null);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not inspect running ports.');
     } finally {
       setLoading(false);
     }
-  }, [activePort, linux]);
+  }, [linux]);
 
   useEffect(() => {
     void detect();
   }, [detect]);
+
+  // Re-detect automatically when active environment or auth state changes
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    if (linux) {
+      unsubs.push(
+        linux.environments.subscribeActiveEnvironment(() => {
+          setPreviews([]);
+          setActivePort(null);
+          void detect();
+        }),
+      );
+    }
+    if (auth) {
+      unsubs.push(
+        auth.store.subscribe(() => {
+          void detect();
+        }),
+      );
+    }
+    return () => {
+      for (const u of unsubs) u();
+    };
+  }, [auth, detect, linux]);
 
   const openPort = async (portNum: number) => {
     if (!linux) return;
@@ -56,7 +104,18 @@ export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: Environme
     }
   };
 
+  const closePortTab = (portNum: number) => {
+    setPreviews((prev) => {
+      const next = prev.filter((p) => p.port !== portNum);
+      if (activePortRef.current === portNum) {
+        setActivePort(next[0]?.port ?? null);
+      }
+      return next;
+    });
+  };
+
   const activePreview = previews.find((p) => p.port === activePort) || null;
+  const activeExpiry = activePreview ? formatExpiry(activePreview.expiresAt, now) : null;
 
   if (!linux) {
     return (
@@ -96,7 +155,7 @@ export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: Environme
           disabled={loading}
           onClick={() => {
             const p = Number.parseInt(portInput, 10);
-            if (Number.isInteger(p)) void openPort(p);
+            if (Number.isInteger(p) && p >= 1024 && p <= 65535) void openPort(p);
             else setError('Enter a valid port number (1024–65535).');
           }}
         >
@@ -124,6 +183,11 @@ export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: Environme
         )}
         {activePreview && (
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4 }}>
+            {activeExpiry?.expired ? (
+              <Button size="sm" variant="primary" onClick={() => void openPort(activePreview.port)}>
+                Renew URL
+              </Button>
+            ) : null}
             <Button
               size="sm"
               variant="ghost"
@@ -157,28 +221,59 @@ export function EnvironmentPreviewPanel({ linux, onOpenEnvironments }: Environme
             overflowX: 'auto',
           }}
         >
-          {previews.map((p) => (
-            <button
-              key={p.port}
-              type="button"
-              onClick={() => setActivePort(p.port)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '3px 8px',
-                borderRadius: 'var(--tb-radius-sm)',
-                border: activePort === p.port ? '1px solid var(--tb-accent)' : '1px solid var(--tb-border)',
-                background: activePort === p.port ? 'var(--tb-surface-primary)' : 'transparent',
-                color: 'var(--tb-text-primary)',
-                fontSize: 11.5,
-                cursor: 'pointer',
-              }}
-            >
-              <span>:{p.port}</span>
-              <Badge tone="ok">signed</Badge>
-            </button>
-          ))}
+          {previews.map((p) => {
+            const exp = formatExpiry(p.expiresAt, now);
+            return (
+              <div
+                key={p.port}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '3px 8px',
+                  borderRadius: 'var(--tb-radius-sm)',
+                  border: activePort === p.port ? '1px solid var(--tb-accent)' : '1px solid var(--tb-border)',
+                  background: activePort === p.port ? 'var(--tb-surface-primary)' : 'transparent',
+                  color: 'var(--tb-text-primary)',
+                  fontSize: 11.5,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActivePort(p.port)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'inherit',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  <span>:{p.port}</span>
+                  <Badge tone={exp.expired ? 'danger' : 'ok'}>{exp.label}</Badge>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Close preview port ${p.port}`}
+                  title="Close preview tab"
+                  onClick={() => closePortTab(p.port)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    color: 'var(--tb-text-muted)',
+                    cursor: 'pointer',
+                    padding: 0,
+                    display: 'inline-flex',
+                  }}
+                >
+                  <Icon name="close" size={11} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
 

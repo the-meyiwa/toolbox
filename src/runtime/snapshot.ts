@@ -5,6 +5,8 @@ import type { VfsNode } from '@kernel/vfs/types';
 import type { DesktopPosition, Workspace, WorkspaceState } from '@kernel/workspace-manager/workspace-manager';
 import type { AppRuntime } from './lifecycle';
 import {
+  ALL_PERMISSIONS,
+  SYSTEM_ONLY_PERMISSIONS,
   validateAppManifest,
   validateAppSource,
   type AppPermission,
@@ -209,7 +211,11 @@ export async function importWorkspaceSnapshot(
     for (const [appId, appPerms] of Object.entries(permObj)) {
       if (!appPerms || typeof appPerms !== 'object') continue;
       for (const [perm, decision] of Object.entries(appPerms as Record<string, unknown>)) {
-        if (decision === 'granted' || decision === 'denied') {
+        if (
+          (decision === 'granted' || decision === 'denied') &&
+          ALL_PERMISSIONS.has(perm as AppPermission) &&
+          !SYSTEM_ONLY_PERMISSIONS.has(perm as AppPermission)
+        ) {
           runtime.permissions.setGrant(appId, perm as AppPermission, decision);
         }
       }
@@ -240,6 +246,7 @@ export async function importWorkspaceSnapshot(
     const dockSize =
       s.dockSize === 'sm' || s.dockSize === 'md' || s.dockSize === 'lg' ? s.dockSize : current.dockSize;
     kernel.settings.store.setState({
+      ...current,
       theme,
       typography,
       pinnedApps,
@@ -256,6 +263,31 @@ export async function importWorkspaceSnapshot(
         typeof s.manualTilingEnabled === 'boolean'
           ? s.manualTilingEnabled
           : current.manualTilingEnabled,
+      environmentMode:
+        s.environmentMode === 'standard' || s.environmentMode === 'immersive'
+          ? s.environmentMode
+          : current.environmentMode,
+      setupCompleted:
+        typeof s.setupCompleted === 'boolean' ? s.setupCompleted : current.setupCompleted,
+      unitSystem:
+        s.unitSystem === 'metric' || s.unitSystem === 'imperial'
+          ? s.unitSystem
+          : current.unitSystem,
+      autoSave: typeof s.autoSave === 'boolean' ? s.autoSave : current.autoSave,
+      editorWrap: typeof s.editorWrap === 'boolean' ? s.editorWrap : current.editorWrap,
+      keepToolWork: typeof s.keepToolWork === 'boolean' ? s.keepToolWork : current.keepToolWork,
+      usageLearning:
+        typeof s.usageLearning === 'boolean' ? s.usageLearning : current.usageLearning,
+      swipeGestures:
+        typeof s.swipeGestures === 'boolean' ? s.swipeGestures : current.swipeGestures,
+      notificationsEnabled:
+        typeof s.notificationsEnabled === 'boolean'
+          ? s.notificationsEnabled
+          : current.notificationsEnabled,
+      assistantAutoSpeak:
+        typeof s.assistantAutoSpeak === 'boolean'
+          ? s.assistantAutoSpeak
+          : current.assistantAutoSpeak,
     });
     kernel.settings.setTheme(theme);
     kernel.settings.setTypography(typography);

@@ -5,7 +5,9 @@ import type {
   TypographyPreset,
   WallpaperPreset,
 } from '@kernel/settings/settings-service';
+import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
 import type { ToolboxSDK } from '@sdk/types';
+import { sanitizeSvg } from '../../../legacy-toolbox/js/lib/svg-sanitize.js';
 import type { AssistantToolDefinition } from './assistant-client';
 
 const MAX_READ_CHARS = 16_000;
@@ -15,7 +17,74 @@ export interface ToolExecutionOutcome {
   data?: unknown;
   error?: string;
   summary: string;
+  card?: AssistantInlineCard;
 }
+
+export type AssistantInlineCard =
+  | {
+      kind: 'svg-illustration';
+      title: string;
+      caption?: string;
+      svg: string;
+    }
+  | {
+      kind: 'chart';
+      title: string;
+      chartType: 'bar' | 'line' | 'pie' | 'area' | 'scatter';
+      labels: string[];
+      series: Array<{ name: string; values: number[]; color?: string }>;
+      unit?: string;
+      caption?: string;
+    }
+  | {
+      kind: 'html-preview';
+      title: string;
+      html: string;
+      css?: string;
+      js?: string;
+      height?: number;
+      caption?: string;
+    }
+  | {
+      kind: 'task-plan';
+      title: string;
+      steps: Array<{ label: string; status: 'pending' | 'in_progress' | 'done'; note?: string }>;
+    }
+  | {
+      kind: 'store-results';
+      query: string;
+      items: Array<{
+        appId: string;
+        name: string;
+        description: string;
+        category: string;
+        developer: string;
+        version: string;
+      }>;
+    }
+  | {
+      kind: 'file-results';
+      scope: 'local' | 'linux';
+      query: string;
+      items: Array<{ path: string; name: string; kind: string; size: number }>;
+    }
+  | {
+      kind: 'linux-exec';
+      command: string;
+      cwd: string;
+      exitCode: number;
+      stdout: string;
+      stderr: string;
+      durationMs: number;
+    }
+  | {
+      kind: 'desktop-state';
+      workspaceName: string;
+      openWindows: Array<{ id: string; appId: string; title: string }>;
+      theme: string;
+      linuxAvailable: boolean;
+      linuxAuthorized: boolean;
+    };
 
 const CONFIRMATION_REQUIRED_TOOLS = new Set(['linux_exec', 'write_file', 'close_app']);
 
@@ -230,6 +299,109 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
       },
     },
   },
+  {
+    type: 'function',
+    function: {
+      name: 'draw_illustration',
+      description:
+        'Draw a crisp custom SVG diagram, illustration, architecture graphic, flowchart, anatomy/technical sketch, or visual explanation directly inline in the response. Always include an explicit viewBox (e.g. "0 0 640 380") and clean readable typography.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short descriptive title for the illustration.' },
+          svg: {
+            type: 'string',
+            description: 'Complete self-contained <svg viewBox="...">...</svg> markup with clear colors, shapes, and labels.',
+          },
+          caption: { type: 'string', description: 'Optional short caption or legend below the drawing.' },
+        },
+        required: ['title', 'svg'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'render_chart',
+      description:
+        'Render an interactive visual chart (bar, line, area, pie, or scatter) inline in the response for numerical data, trends, or comparisons.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Chart title.' },
+          chartType: { type: 'string', enum: ['bar', 'line', 'area', 'pie', 'scatter'] },
+          labels: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Category or x-axis labels.',
+          },
+          series: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                values: { type: 'array', items: { type: 'number' } },
+                color: { type: 'string' },
+              },
+              required: ['name', 'values'],
+            },
+            description: 'One or more numeric data series.',
+          },
+          unit: { type: 'string', description: 'Optional value unit suffix (e.g. "ms", "%", "$").' },
+          caption: { type: 'string', description: 'Optional takeaway note.' },
+        },
+        required: ['title', 'chartType', 'labels', 'series'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'render_html_preview',
+      description:
+        'Render an interactive live HTML/CSS/JS widget, simulator, calculator, canvas animation, or UI prototype directly inside the response in a sandboxed frame.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short title for the interactive preview.' },
+          html: { type: 'string', description: 'HTML body markup for the interactive widget.' },
+          css: { type: 'string', description: 'Optional CSS styles.' },
+          js: { type: 'string', description: 'Optional JavaScript code.' },
+          height: { type: 'number', description: 'Optional iframe height in pixels (200-560, default 320).' },
+          caption: { type: 'string', description: 'Optional note explaining how to interact with it.' },
+        },
+        required: ['title', 'html'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'create_task_plan',
+      description:
+        'Display a structured task checklist with progress bar inline in the response for multi-step plans or workflows.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Plan title.' },
+          steps: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                label: { type: 'string' },
+                status: { type: 'string', enum: ['pending', 'in_progress', 'done'] },
+                note: { type: 'string' },
+              },
+              required: ['label', 'status'],
+            },
+          },
+        },
+        required: ['title', 'steps'],
+      },
+    },
+  },
 ];
 
 export function buildSystemPrompt(sdk: ToolboxSDK): string {
@@ -246,11 +418,13 @@ export function buildSystemPrompt(sdk: ToolboxSDK): string {
     'You are the Toolbox System Assistant inside Toolbox: Rebirth, a modular desktop computing environment.',
     'Use the provided tools to inspect real files, windows, settings, Store apps, and Remote Linux workspaces before answering.',
     'Never fabricate command outputs, file contents, or tool results. If a tool fails, is denied by the user, or lacks permissions, state the exact reason honestly.',
+    'Format responses in clean, readable prose and structured Markdown (headings, tables, lists, code fences, LaTeX math with $...$ / $$...$$). Avoid decorative emoji spam or raw HTML entities.',
+    'When a visual, diagram, chart, or interactive widget will make your answer dramatically clearer—or when the user asks you to draw, plot, or build a quick interactive demo—call draw_illustration, render_chart, render_html_preview, or create_task_plan so it renders live directly inside your response.',
     'Note that Toolbox calls its app catalogue "Store" (never "Marketplace").',
     `Current workspace: ${activeWs ? `${activeWs.name} (${activeWs.id})` : 'unknown'} | All workspaces: ${wsList.map((w) => w.name).join(', ') || 'Main'}`,
     `Open processes (${procs.length}): ${procs.map((p) => `${p.appName} [${p.status}]`).join(', ') || 'none'}`,
     `Appearance: theme=${settings?.theme ?? 'system'}, typography=${settings?.typography ?? 'geist'}, manualTiling=${String(Boolean(settings?.manualTilingEnabled))}`,
-    `Installed enabled apps (${apps.length}): ${apps.join(', ') || 'unavailable'}`,
+    `Installed enabled apps (${apps.length}): ${apps.slice(0, 60).join(', ')}${apps.length > 60 ? `, and ${apps.length - 60} more Store tools` : ''}`,
   ];
   return lines.join('\n');
 }
@@ -326,10 +500,22 @@ export async function executeAssistantTool(
               }
             : { available: false, authorized: false },
         };
+        const activeWsName =
+          data.workspaces.find((w) => w.id === data.activeWorkspaceId)?.name ||
+          data.activeWorkspaceId ||
+          'Main';
         return {
           ok: true,
           data,
-          summary: `${data.processes.length} running, workspace ${data.activeWorkspaceId ?? 'unknown'}`,
+          summary: `${data.processes.length} running, workspace ${activeWsName}`,
+          card: {
+            kind: 'desktop-state',
+            workspaceName: activeWsName,
+            openWindows: data.openWindows.map((w) => ({ id: w.id, appId: w.appId, title: w.title })),
+            theme: `${settings?.theme ?? 'system'} (${resolvedTheme})`,
+            linuxAvailable: Boolean(data.remoteLinux.available),
+            linuxAuthorized: Boolean(data.remoteLinux.authorized),
+          },
         };
       }
 
@@ -383,6 +569,21 @@ export async function executeAssistantTool(
           ok: true,
           data: listings,
           summary: `${listings.length} Store listing${listings.length === 1 ? '' : 's'} matched`,
+          card:
+            listings.length > 0
+              ? {
+                  kind: 'store-results',
+                  query: query || category,
+                  items: listings.slice(0, 8).map((l) => ({
+                    appId: l.appId,
+                    name: l.name,
+                    description: l.description,
+                    category: l.category,
+                    developer: l.developer,
+                    version: l.version,
+                  })),
+                }
+              : undefined,
         };
       }
 
@@ -525,6 +726,20 @@ export async function executeAssistantTool(
             ok: true,
             data: { scope: 'linux', matches },
             summary: `${matches.length} Linux file${matches.length === 1 ? '' : 's'} matched`,
+            card:
+              matches.length > 0
+                ? {
+                    kind: 'file-results',
+                    scope: 'linux',
+                    query: query || startDir || '/',
+                    items: matches.slice(0, 10).map((m) => ({
+                      path: m.path,
+                      name: m.name,
+                      kind: m.kind,
+                      size: m.size,
+                    })),
+                  }
+                : undefined,
           };
         }
 
@@ -561,6 +776,20 @@ export async function executeAssistantTool(
           ok: true,
           data: { scope: 'local', matches },
           summary: `${matches.length} local file${matches.length === 1 ? '' : 's'} matched`,
+          card:
+            matches.length > 0
+              ? {
+                  kind: 'file-results',
+                  scope: 'local',
+                  query: query || startDir,
+                  items: matches.slice(0, 10).map((m) => ({
+                    path: m.path,
+                    name: m.name,
+                    kind: m.kind,
+                    size: m.size,
+                  })),
+                }
+              : undefined,
         };
       }
 
@@ -689,14 +918,12 @@ export async function executeAssistantTool(
             settings.setTypography(val as TypographyPreset);
             break;
           case 'wallpaper':
-            if (
-              val !== 'minimal' &&
-              val !== 'dots' &&
-              val !== 'grid' &&
-              val !== 'linen' &&
-              val !== 'horizon'
-            ) {
-              return { ok: false, error: 'Invalid wallpaper preset.', summary: 'Invalid wallpaper' };
+            if (val === 'random') {
+              settings.randomizeWallpaper();
+              break;
+            }
+            if (typeof val !== 'string' || !isValidWallpaperPreset(val)) {
+              return { ok: false, error: 'Invalid wallpaper preset. Use a solid/gradient preset ID or "random".', summary: 'Invalid wallpaper' };
             }
             settings.setWallpaper(val as WallpaperPreset);
             break;
@@ -750,6 +977,152 @@ export async function executeAssistantTool(
           ok: true,
           data: res,
           summary: `Ran "${command.slice(0, 40)}" (exit ${res.exitCode})`,
+          card: {
+            kind: 'linux-exec',
+            command,
+            cwd: res.cwd || cwd || '/workspace',
+            exitCode: res.exitCode,
+            stdout: res.stdout,
+            stderr: res.stderr,
+            durationMs: res.durationMs,
+          },
+        };
+      }
+
+      case 'draw_illustration': {
+        const title = String(args.title ?? 'Illustration').trim() || 'Illustration';
+        const rawSvg = String(args.svg ?? '').trim();
+        const caption = typeof args.caption === 'string' ? args.caption.trim() : undefined;
+        if (!rawSvg || !rawSvg.includes('<svg')) {
+          return {
+            ok: false,
+            error: 'draw_illustration requires valid <svg>...</svg> markup.',
+            summary: 'Invalid SVG',
+          };
+        }
+        const safeSvg = sanitizeSvg(rawSvg);
+        if (!safeSvg) {
+          return {
+            ok: false,
+            error: 'SVG markup was rejected by sanitizer.',
+            summary: 'Unsafe SVG rejected',
+          };
+        }
+        return {
+          ok: true,
+          data: { rendered: true, title },
+          summary: `Drew "${title}"`,
+          card: {
+            kind: 'svg-illustration',
+            title,
+            caption,
+            svg: safeSvg,
+          },
+        };
+      }
+
+      case 'render_chart': {
+        const title = String(args.title ?? 'Chart').trim() || 'Chart';
+        const rawType = String(args.chartType ?? 'bar');
+        const chartType = (['bar', 'line', 'area', 'pie', 'scatter'].includes(rawType)
+          ? rawType
+          : 'bar') as 'bar' | 'line' | 'area' | 'pie' | 'scatter';
+        const labels = Array.isArray(args.labels) ? args.labels.map((l) => String(l)) : [];
+        const rawSeries = Array.isArray(args.series) ? args.series : [];
+        const series = rawSeries
+          .map((s) => {
+            if (!s || typeof s !== 'object') return null;
+            const obj = s as Record<string, unknown>;
+            const values = Array.isArray(obj.values)
+              ? obj.values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0))
+              : [];
+            return {
+              name: String(obj.name ?? 'Series'),
+              values,
+              color: typeof obj.color === 'string' ? obj.color : undefined,
+            };
+          })
+          .filter((s): s is NonNullable<typeof s> => Boolean(s && s.values.length > 0));
+        if (series.length === 0) {
+          return { ok: false, error: 'render_chart requires at least one numeric series.', summary: 'No chart data' };
+        }
+        const unit = typeof args.unit === 'string' ? args.unit : undefined;
+        const caption = typeof args.caption === 'string' ? args.caption : undefined;
+        return {
+          ok: true,
+          data: { rendered: true, title, chartType, seriesCount: series.length },
+          summary: `Plotted ${chartType} chart "${title}"`,
+          card: {
+            kind: 'chart',
+            title,
+            chartType,
+            labels,
+            series,
+            unit,
+            caption,
+          },
+        };
+      }
+
+      case 'render_html_preview': {
+        const title = String(args.title ?? 'Interactive Preview').trim() || 'Interactive Preview';
+        const html = String(args.html ?? '').trim();
+        const css = typeof args.css === 'string' ? args.css : undefined;
+        const js = typeof args.js === 'string' ? args.js : undefined;
+        const height =
+          typeof args.height === 'number' && Number.isFinite(args.height)
+            ? Math.max(200, Math.min(560, Math.round(args.height)))
+            : 320;
+        const caption = typeof args.caption === 'string' ? args.caption : undefined;
+        if (!html) {
+          return { ok: false, error: 'render_html_preview requires HTML content.', summary: 'Missing HTML' };
+        }
+        return {
+          ok: true,
+          data: { rendered: true, title },
+          summary: `Rendered preview "${title}"`,
+          card: {
+            kind: 'html-preview',
+            title,
+            html,
+            css,
+            js,
+            height,
+            caption,
+          },
+        };
+      }
+
+      case 'create_task_plan': {
+        const title = String(args.title ?? 'Task Plan').trim() || 'Task Plan';
+        const rawSteps = Array.isArray(args.steps) ? args.steps : [];
+        const steps = rawSteps
+          .map((s) => {
+            if (!s || typeof s !== 'object') return null;
+            const obj = s as Record<string, unknown>;
+            const rawStatus = String(obj.status ?? 'pending');
+            const status = (
+              rawStatus === 'done' || rawStatus === 'in_progress' ? rawStatus : 'pending'
+            ) as 'pending' | 'in_progress' | 'done';
+            return {
+              label: String(obj.label ?? '').trim(),
+              status,
+              note: typeof obj.note === 'string' ? obj.note : undefined,
+            };
+          })
+          .filter((s): s is NonNullable<typeof s> => Boolean(s && s.label));
+        if (steps.length === 0) {
+          return { ok: false, error: 'create_task_plan requires at least one step.', summary: 'Empty plan' };
+        }
+        return {
+          ok: true,
+          data: { rendered: true, title, stepCount: steps.length },
+          summary: `Plan "${title}" (${steps.length} steps)`,
+          card: {
+            kind: 'task-plan',
+            title,
+            steps,
+          },
         };
       }
 

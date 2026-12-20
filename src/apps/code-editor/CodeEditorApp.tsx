@@ -109,10 +109,17 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       if (fileSource === 'linux' && linux) {
         try {
           const meta = await linux.readRemoteFileWithMeta(filePath);
+          if (meta.encoding === 'base64') {
+            setRunOutput(`Cannot edit binary remote file "${filePath}" in Code Editor.`);
+            setRunExitCode(1);
+            return;
+          }
           content = meta.content;
           etag = meta.etag;
-        } catch {
-          content = '';
+        } catch (err) {
+          setRunOutput(err instanceof Error ? err.message : `Failed to load remote file "${filePath}".`);
+          setRunExitCode(1);
+          return;
         }
       } else {
         try {
@@ -233,11 +240,12 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         setRunOutput(text || `(finished in ${res.durationMs}ms)`);
         setRunExitCode(res.exitCode);
       } else if (linux && linuxCaps?.available && linuxCaps?.authorized) {
+        const delim = `__TB_EOF_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}__`;
         let cmd = '';
         if (lower.endsWith('.py')) {
-          cmd = `python3 - <<'__TB_EOF__'\n${activeTab.content}\n__TB_EOF__`;
+          cmd = `python3 - <<'${delim}'\n${activeTab.content}\n${delim}`;
         } else if (lower.endsWith('.sh')) {
-          cmd = `bash -s <<'__TB_EOF__'\n${activeTab.content}\n__TB_EOF__`;
+          cmd = `bash -s <<'${delim}'\n${activeTab.content}\n${delim}`;
         }
         if (cmd) {
           const res = await linux.execWorkspace(cmd);
@@ -350,22 +358,32 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   useEffect(() => {
     if (!linux) return;
     let alive = true;
-    void (async () => {
-      try {
-        const caps = await linux.getCapabilities();
-        if (!alive) return;
-        setLinuxCaps(caps);
-        if (caps.available && caps.authorized) {
-          await refreshLinuxTree(expandedLinuxDirs);
+    const syncLinux = () => {
+      void (async () => {
+        try {
+          const caps = await linux.getCapabilities();
+          if (!alive) return;
+          setLinuxCaps(caps);
+          if (caps.available && caps.authorized) {
+            await refreshLinuxTree(expandedLinuxDirs);
+          }
+        } catch {
+          /* remote Linux optional */
         }
-      } catch {
-        /* remote Linux optional */
-      }
-    })();
+      })();
+    };
+    syncLinux();
+    const unsubs: Array<() => void> = [
+      linux.environments.subscribeActiveEnvironment(syncLinux),
+    ];
+    if (sdk.system?.auth) {
+      unsubs.push(sdk.system.auth.store.subscribe(syncLinux));
+    }
     return () => {
       alive = false;
+      for (const u of unsubs) u();
     };
-  }, [expandedLinuxDirs, linux, refreshLinuxTree]);
+  }, [expandedLinuxDirs, linux, refreshLinuxTree, sdk.system?.auth]);
 
   const toggleDir = (dirPath: string) => {
     setExpandedDirs((prev) => {
@@ -996,16 +1014,21 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
               onClick={async () => {
                 const target = newFilePath.trim();
                 if (!target) return;
-                if (source === 'linux' && linux) {
-                  await linux.writeRemoteFile(target, '', 'file');
-                  setNewFileOpen(false);
-                  await openFile(target, 'linux');
-                  await refreshLinuxTree(expandedLinuxDirs);
-                } else {
-                  await sdk.fs.writeFile(target, '', 'text/plain; charset=utf-8');
-                  setNewFileOpen(false);
-                  await openFile(target, 'local');
-                  await refreshTree(expandedDirs);
+                try {
+                  if (source === 'linux' && linux) {
+                    await linux.writeRemoteFile(target, '', 'file');
+                    setNewFileOpen(false);
+                    await openFile(target, 'linux');
+                    await refreshLinuxTree(expandedLinuxDirs);
+                  } else {
+                    await sdk.fs.writeFile(target, '', 'text/plain; charset=utf-8');
+                    setNewFileOpen(false);
+                    await openFile(target, 'local');
+                    await refreshTree(expandedDirs);
+                  }
+                } catch (err) {
+                  setRunOutput(err instanceof Error ? err.message : 'Failed to create file.');
+                  setRunExitCode(1);
                 }
               }}
             >

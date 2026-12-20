@@ -398,7 +398,8 @@ describe('Built-in System Applications Integration', () => {
     expect(kernel.workspaces.getActiveWorkspace().name).toBe('Research');
 
     // Return to Main workspace where the Settings window resides and await remount
-    fireEvent.click(screen.getByRole('button', { name: 'Main' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Main' }));
 
     fireEvent.click(await screen.findByText('Account & Developer'));
     expect(await screen.findByText('Not Registered')).toBeTruthy();

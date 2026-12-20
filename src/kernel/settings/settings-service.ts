@@ -14,8 +14,33 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export type TypographyPreset = 'geist' | 'manrope' | 'system';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type DockSize = 'sm' | 'md' | 'lg';
+export type EnvironmentMode = 'standard' | 'immersive';
+export type StandardSurfaceStyle = 'frosted' | 'flat';
+export type StandardDensity = 'comfortable' | 'compact';
+export type StandardStartPage = 'home' | 'tools' | 'assistant';
+export type MobileNavStyle = 'dock' | 'gesture';
+export type WidgetSize = '1x1' | '2x1' | '2x2';
+export type StandardWidgetId = 'clock' | 'files' | 'notes' | 'recent' | 'assistant' | 'calendar';
+export interface StandardWidgetEntry {
+  id: StandardWidgetId;
+  size: WidgetSize;
+}
+export type UnitSystem = 'metric' | 'imperial';
+export type EditorFontSize = 12 | 13 | 14 | 16;
+export type NotificationSoundName = 'chime' | 'pulse' | 'soft' | 'bell';
+export type AssistantPersona =
+  | 'balanced'
+  | 'executor'
+  | 'debugger'
+  | 'deescalator'
+  | 'advocate'
+  | 'guardrail';
+export type AssistantVoiceId = 'gb-female' | 'gb-male' | 'us-female' | 'us-male';
+export type AssistantOpenTo = 'new' | 'last';
 
 export interface EnvironmentSettings {
+  setupCompleted: boolean;
+  environmentMode: EnvironmentMode;
   theme: ThemePreference;
   typography: TypographyPreset;
   pinnedApps: string[];
@@ -28,6 +53,36 @@ export interface EnvironmentSettings {
   dockSize: DockSize;
   dockAutoHide: boolean;
   manualTilingEnabled: boolean;
+  standardSurfaceStyle: StandardSurfaceStyle;
+  standardDensity: StandardDensity;
+  standardStartPage: StandardStartPage;
+  standardShowWidgets: boolean;
+  standardShowCommandBar: boolean;
+  standardWidgets: string[];
+  standardWidgetItems: StandardWidgetEntry[];
+  mobileNavStyle: MobileNavStyle;
+  // Main-branch Toolbox settings parity
+  unitSystem: UnitSystem;
+  autoSave: boolean;
+  editorWrap: boolean;
+  editorFontSize: EditorFontSize;
+  keepToolWork: boolean;
+  usageLearning: boolean;
+  learnTextSuggestions: boolean;
+  hapticAudio: boolean;
+  swipeGestures: boolean;
+  notificationsEnabled: boolean;
+  notificationSound: boolean;
+  notificationSoundName: NotificationSoundName;
+  assistantPersona: AssistantPersona;
+  assistantVoice: AssistantVoiceId;
+  assistantAutoSpeak: boolean;
+  assistantLearns: boolean;
+  assistantPopup: boolean;
+  assistantOpenTo: AssistantOpenTo;
+  displayName: string;
+  username: string;
+  profileAvatar: string;
 }
 
 const STORAGE_KEY = 'toolbox.v2.settings';
@@ -55,7 +110,69 @@ const DEFAULT_DESKTOP_PINNED = [
   'com.toolbox.monitor',
 ];
 
+const DEFAULT_STANDARD_WIDGETS = ['Clock', 'Files', 'Notes', 'Assistant'];
+const DEFAULT_STANDARD_WIDGET_ITEMS: StandardWidgetEntry[] = [
+  { id: 'clock', size: '2x1' },
+  { id: 'files', size: '1x1' },
+  { id: 'notes', size: '1x1' },
+  { id: 'assistant', size: '2x1' },
+  { id: 'recent', size: '2x1' },
+];
+
+const VALID_WIDGET_IDS = new Set<StandardWidgetId>([
+  'clock',
+  'files',
+  'notes',
+  'recent',
+  'assistant',
+  'calendar',
+]);
+const VALID_WIDGET_SIZES = new Set<WidgetSize>(['1x1', '2x1', '2x2']);
+const VALID_UNIT_SYSTEM = new Set<UnitSystem>(['metric', 'imperial']);
+const VALID_EDITOR_FONT_SIZES = new Set<EditorFontSize>([12, 13, 14, 16]);
+const VALID_NOTIF_SOUNDS = new Set<NotificationSoundName>(['chime', 'pulse', 'soft', 'bell']);
+const VALID_PERSONAS = new Set<AssistantPersona>([
+  'balanced',
+  'executor',
+  'debugger',
+  'deescalator',
+  'advocate',
+  'guardrail',
+]);
+const VALID_VOICES = new Set<AssistantVoiceId>(['gb-female', 'gb-male', 'us-female', 'us-male']);
+const VALID_OPEN_TO = new Set<AssistantOpenTo>(['new', 'last']);
+
+function widgetNameToId(name: string): StandardWidgetId | null {
+  const lower = name.trim().toLowerCase();
+  if (lower === 'clock') return 'clock';
+  if (lower === 'files') return 'files';
+  if (lower === 'notes') return 'notes';
+  if (lower === 'recent' || lower === 'recent work') return 'recent';
+  if (lower === 'assistant') return 'assistant';
+  if (lower === 'calendar') return 'calendar';
+  return null;
+}
+
+function widgetIdToLabel(id: StandardWidgetId): string {
+  switch (id) {
+    case 'clock':
+      return 'Clock';
+    case 'files':
+      return 'Files';
+    case 'notes':
+      return 'Notes';
+    case 'recent':
+      return 'Recent';
+    case 'assistant':
+      return 'Assistant';
+    case 'calendar':
+      return 'Calendar';
+  }
+}
+
 export const DEFAULT_SETTINGS: EnvironmentSettings = {
+  setupCompleted: false,
+  environmentMode: 'standard',
   theme: 'system',
   typography: 'geist',
   pinnedApps: DEFAULT_PINNED,
@@ -68,11 +185,45 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   dockSize: 'md',
   dockAutoHide: false,
   manualTilingEnabled: false,
+  standardSurfaceStyle: 'frosted',
+  standardDensity: 'comfortable',
+  standardStartPage: 'home',
+  standardShowWidgets: true,
+  standardShowCommandBar: true,
+  standardWidgets: DEFAULT_STANDARD_WIDGETS,
+  standardWidgetItems: DEFAULT_STANDARD_WIDGET_ITEMS,
+  mobileNavStyle: 'dock',
+  unitSystem: 'metric',
+  autoSave: true,
+  editorWrap: false,
+  editorFontSize: 13,
+  keepToolWork: true,
+  usageLearning: true,
+  learnTextSuggestions: false,
+  hapticAudio: true,
+  swipeGestures: true,
+  notificationsEnabled: true,
+  notificationSound: false,
+  notificationSoundName: 'chime',
+  assistantPersona: 'balanced',
+  assistantVoice: 'gb-female',
+  assistantAutoSpeak: false,
+  assistantLearns: true,
+  assistantPopup: true,
+  assistantOpenTo: 'new',
+  displayName: '',
+  username: '',
+  profileAvatar: 'default',
 };
 
 const VALID_TYPOGRAPHY = new Set<TypographyPreset>(['geist', 'manrope', 'system']);
 const VALID_DOCK_POS = new Set<DockPosition>(['bottom', 'left', 'right']);
 const VALID_DOCK_SIZE = new Set<DockSize>(['sm', 'md', 'lg']);
+const VALID_ENV_MODE = new Set<EnvironmentMode>(['standard', 'immersive']);
+const VALID_SURFACE_STYLE = new Set<StandardSurfaceStyle>(['frosted', 'flat']);
+const VALID_DENSITY = new Set<StandardDensity>(['comfortable', 'compact']);
+const VALID_START_PAGE = new Set<StandardStartPage>(['home', 'tools', 'assistant']);
+const VALID_MOBILE_NAV = new Set<MobileNavStyle>(['dock', 'gesture']);
 
 function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -99,7 +250,83 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const dockSize = VALID_DOCK_SIZE.has(obj.dockSize as DockSize)
     ? (obj.dockSize as DockSize)
     : DEFAULT_SETTINGS.dockSize;
+  const environmentMode = VALID_ENV_MODE.has(obj.environmentMode as EnvironmentMode)
+    ? (obj.environmentMode as EnvironmentMode)
+    : DEFAULT_SETTINGS.environmentMode;
+  const standardSurfaceStyle = VALID_SURFACE_STYLE.has(
+    obj.standardSurfaceStyle as StandardSurfaceStyle,
+  )
+    ? (obj.standardSurfaceStyle as StandardSurfaceStyle)
+    : DEFAULT_SETTINGS.standardSurfaceStyle;
+  const standardDensity = VALID_DENSITY.has(obj.standardDensity as StandardDensity)
+    ? (obj.standardDensity as StandardDensity)
+    : DEFAULT_SETTINGS.standardDensity;
+  const standardStartPage = VALID_START_PAGE.has(obj.standardStartPage as StandardStartPage)
+    ? (obj.standardStartPage as StandardStartPage)
+    : DEFAULT_SETTINGS.standardStartPage;
+  const standardWidgets = Array.isArray(obj.standardWidgets)
+    ? obj.standardWidgets.filter((x): x is string => typeof x === 'string')
+    : DEFAULT_SETTINGS.standardWidgets;
+  const standardWidgetItems: StandardWidgetEntry[] = (() => {
+    if (Array.isArray(obj.standardWidgetItems)) {
+      const seen = new Set<StandardWidgetId>();
+      const out: StandardWidgetEntry[] = [];
+      for (const rawItem of obj.standardWidgetItems) {
+        if (!rawItem || typeof rawItem !== 'object') continue;
+        const item = rawItem as { id?: unknown; size?: unknown };
+        if (typeof item.id !== 'string' || !VALID_WIDGET_IDS.has(item.id as StandardWidgetId)) {
+          continue;
+        }
+        const id = item.id as StandardWidgetId;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const size: WidgetSize = VALID_WIDGET_SIZES.has(item.size as WidgetSize)
+          ? (item.size as WidgetSize)
+          : '1x1';
+        out.push({ id, size });
+      }
+      return out;
+    }
+    // Migrate legacy standardWidgets labels if standardWidgetItems not saved yet
+    const migrated: StandardWidgetEntry[] = [];
+    const seen = new Set<StandardWidgetId>();
+    for (const label of standardWidgets) {
+      const id = widgetNameToId(label);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      migrated.push({ id, size: id === 'clock' || id === 'assistant' ? '2x1' : '1x1' });
+    }
+    return migrated.length > 0 ? migrated : DEFAULT_STANDARD_WIDGET_ITEMS;
+  })();
+  const mobileNavStyle = VALID_MOBILE_NAV.has(obj.mobileNavStyle as MobileNavStyle)
+    ? (obj.mobileNavStyle as MobileNavStyle)
+    : DEFAULT_SETTINGS.mobileNavStyle;
+  const unitSystem = VALID_UNIT_SYSTEM.has(obj.unitSystem as UnitSystem)
+    ? (obj.unitSystem as UnitSystem)
+    : DEFAULT_SETTINGS.unitSystem;
+  const editorFontSize = VALID_EDITOR_FONT_SIZES.has(obj.editorFontSize as EditorFontSize)
+    ? (obj.editorFontSize as EditorFontSize)
+    : DEFAULT_SETTINGS.editorFontSize;
+  const notificationSoundName = VALID_NOTIF_SOUNDS.has(
+    obj.notificationSoundName as NotificationSoundName,
+  )
+    ? (obj.notificationSoundName as NotificationSoundName)
+    : DEFAULT_SETTINGS.notificationSoundName;
+  const assistantPersona = VALID_PERSONAS.has(obj.assistantPersona as AssistantPersona)
+    ? (obj.assistantPersona as AssistantPersona)
+    : DEFAULT_SETTINGS.assistantPersona;
+  const assistantVoice = VALID_VOICES.has(obj.assistantVoice as AssistantVoiceId)
+    ? (obj.assistantVoice as AssistantVoiceId)
+    : DEFAULT_SETTINGS.assistantVoice;
+  const assistantOpenTo = VALID_OPEN_TO.has(obj.assistantOpenTo as AssistantOpenTo)
+    ? (obj.assistantOpenTo as AssistantOpenTo)
+    : DEFAULT_SETTINGS.assistantOpenTo;
   return {
+    setupCompleted:
+      typeof obj.setupCompleted === 'boolean'
+        ? obj.setupCompleted
+        : DEFAULT_SETTINGS.setupCompleted,
+    environmentMode,
     theme,
     typography,
     pinnedApps,
@@ -119,6 +346,66 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
       typeof obj.manualTilingEnabled === 'boolean'
         ? obj.manualTilingEnabled
         : DEFAULT_SETTINGS.manualTilingEnabled,
+    standardSurfaceStyle,
+    standardDensity,
+    standardStartPage,
+    standardShowWidgets:
+      typeof obj.standardShowWidgets === 'boolean'
+        ? obj.standardShowWidgets
+        : DEFAULT_SETTINGS.standardShowWidgets,
+    standardShowCommandBar:
+      typeof obj.standardShowCommandBar === 'boolean'
+        ? obj.standardShowCommandBar
+        : DEFAULT_SETTINGS.standardShowCommandBar,
+    standardWidgets: standardWidgets.length > 0 ? standardWidgets : DEFAULT_STANDARD_WIDGETS,
+    standardWidgetItems,
+    mobileNavStyle,
+    unitSystem,
+    autoSave: typeof obj.autoSave === 'boolean' ? obj.autoSave : DEFAULT_SETTINGS.autoSave,
+    editorWrap: typeof obj.editorWrap === 'boolean' ? obj.editorWrap : DEFAULT_SETTINGS.editorWrap,
+    editorFontSize,
+    keepToolWork:
+      typeof obj.keepToolWork === 'boolean' ? obj.keepToolWork : DEFAULT_SETTINGS.keepToolWork,
+    usageLearning:
+      typeof obj.usageLearning === 'boolean' ? obj.usageLearning : DEFAULT_SETTINGS.usageLearning,
+    learnTextSuggestions:
+      typeof obj.learnTextSuggestions === 'boolean'
+        ? obj.learnTextSuggestions
+        : DEFAULT_SETTINGS.learnTextSuggestions,
+    hapticAudio:
+      typeof obj.hapticAudio === 'boolean' ? obj.hapticAudio : DEFAULT_SETTINGS.hapticAudio,
+    swipeGestures:
+      typeof obj.swipeGestures === 'boolean' ? obj.swipeGestures : DEFAULT_SETTINGS.swipeGestures,
+    notificationsEnabled:
+      typeof obj.notificationsEnabled === 'boolean'
+        ? obj.notificationsEnabled
+        : DEFAULT_SETTINGS.notificationsEnabled,
+    notificationSound:
+      typeof obj.notificationSound === 'boolean'
+        ? obj.notificationSound
+        : DEFAULT_SETTINGS.notificationSound,
+    notificationSoundName,
+    assistantPersona,
+    assistantVoice,
+    assistantAutoSpeak:
+      typeof obj.assistantAutoSpeak === 'boolean'
+        ? obj.assistantAutoSpeak
+        : DEFAULT_SETTINGS.assistantAutoSpeak,
+    assistantLearns:
+      typeof obj.assistantLearns === 'boolean'
+        ? obj.assistantLearns
+        : DEFAULT_SETTINGS.assistantLearns,
+    assistantPopup:
+      typeof obj.assistantPopup === 'boolean'
+        ? obj.assistantPopup
+        : DEFAULT_SETTINGS.assistantPopup,
+    assistantOpenTo,
+    displayName: typeof obj.displayName === 'string' ? obj.displayName.slice(0, 60) : '',
+    username: typeof obj.username === 'string' ? obj.username.slice(0, 30) : '',
+    profileAvatar:
+      typeof obj.profileAvatar === 'string' && obj.profileAvatar.trim()
+        ? obj.profileAvatar
+        : 'default',
   };
 }
 
@@ -305,6 +592,247 @@ export class SettingsService {
 
   setManualTilingEnabled(manualTilingEnabled: boolean): void {
     this.store.setState((prev) => ({ ...prev, manualTilingEnabled: Boolean(manualTilingEnabled) }));
+  }
+
+  setSetupCompleted(setupCompleted: boolean): void {
+    this.store.setState((prev) => ({ ...prev, setupCompleted: Boolean(setupCompleted) }));
+  }
+
+  setEnvironmentMode(environmentMode: EnvironmentMode): void {
+    const valid = VALID_ENV_MODE.has(environmentMode) ? environmentMode : 'standard';
+    this.store.setState((prev) => ({ ...prev, environmentMode: valid }));
+  }
+
+  setStandardSurfaceStyle(standardSurfaceStyle: StandardSurfaceStyle): void {
+    const valid = VALID_SURFACE_STYLE.has(standardSurfaceStyle) ? standardSurfaceStyle : 'frosted';
+    this.store.setState((prev) => ({ ...prev, standardSurfaceStyle: valid }));
+  }
+
+  setStandardDensity(standardDensity: StandardDensity): void {
+    const valid = VALID_DENSITY.has(standardDensity) ? standardDensity : 'comfortable';
+    this.store.setState((prev) => ({ ...prev, standardDensity: valid }));
+  }
+
+  setStandardStartPage(standardStartPage: StandardStartPage): void {
+    const valid = VALID_START_PAGE.has(standardStartPage) ? standardStartPage : 'home';
+    this.store.setState((prev) => ({ ...prev, standardStartPage: valid }));
+  }
+
+  setStandardShowWidgets(standardShowWidgets: boolean): void {
+    this.store.setState((prev) => ({ ...prev, standardShowWidgets: Boolean(standardShowWidgets) }));
+  }
+
+  setStandardShowCommandBar(standardShowCommandBar: boolean): void {
+    this.store.setState((prev) => ({
+      ...prev,
+      standardShowCommandBar: Boolean(standardShowCommandBar),
+    }));
+  }
+
+  setStandardWidgets(standardWidgets: string[]): void {
+    const clean = standardWidgets.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    if (clean.length === 0) return;
+    const seen = new Set<StandardWidgetId>();
+    const items: StandardWidgetEntry[] = [];
+    for (const label of clean) {
+      const id = widgetNameToId(label);
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const existing = this.store.getState().standardWidgetItems.find((w) => w.id === id);
+      items.push({
+        id,
+        size: existing?.size ?? (id === 'clock' || id === 'assistant' ? '2x1' : '1x1'),
+      });
+    }
+    this.store.setState((prev) => ({
+      ...prev,
+      standardWidgets: clean,
+      standardWidgetItems: items.length > 0 ? items : prev.standardWidgetItems,
+    }));
+  }
+
+  setStandardWidgetItems(items: StandardWidgetEntry[]): void {
+    const seen = new Set<StandardWidgetId>();
+    const clean: StandardWidgetEntry[] = [];
+    for (const item of items) {
+      if (!VALID_WIDGET_IDS.has(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      const size: WidgetSize = VALID_WIDGET_SIZES.has(item.size) ? item.size : '1x1';
+      clean.push({ id: item.id, size });
+    }
+    this.store.setState((prev) => ({
+      ...prev,
+      standardWidgetItems: clean,
+      standardWidgets: clean.map((w) => widgetIdToLabel(w.id)),
+    }));
+  }
+
+  addStandardWidget(id: StandardWidgetId, size: WidgetSize = '1x1'): void {
+    if (!VALID_WIDGET_IDS.has(id)) return;
+    const current = this.store.getState().standardWidgetItems;
+    if (current.some((w) => w.id === id)) return;
+    const validSize: WidgetSize = VALID_WIDGET_SIZES.has(size) ? size : '1x1';
+    this.setStandardWidgetItems([...current, { id, size: validSize }]);
+  }
+
+  removeStandardWidget(id: StandardWidgetId): void {
+    const current = this.store.getState().standardWidgetItems;
+    this.setStandardWidgetItems(current.filter((w) => w.id !== id));
+  }
+
+  resizeStandardWidget(id: StandardWidgetId, size: WidgetSize): void {
+    if (!VALID_WIDGET_SIZES.has(size)) return;
+    const current = this.store.getState().standardWidgetItems;
+    this.setStandardWidgetItems(current.map((w) => (w.id === id ? { ...w, size } : w)));
+  }
+
+  moveStandardWidget(id: StandardWidgetId, delta: -1 | 1): void {
+    const current = [...this.store.getState().standardWidgetItems];
+    const idx = current.findIndex((w) => w.id === id);
+    const nextIdx = idx + delta;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= current.length) return;
+    const [moved] = current.splice(idx, 1);
+    current.splice(nextIdx, 0, moved!);
+    this.setStandardWidgetItems(current);
+  }
+
+  setUnitSystem(unitSystem: UnitSystem): void {
+    const valid = VALID_UNIT_SYSTEM.has(unitSystem) ? unitSystem : 'metric';
+    this.store.setState((prev) => ({ ...prev, unitSystem: valid }));
+  }
+
+  setAutoSave(autoSave: boolean): void {
+    this.store.setState((prev) => ({ ...prev, autoSave: Boolean(autoSave) }));
+  }
+
+  setEditorWrap(editorWrap: boolean): void {
+    this.store.setState((prev) => ({ ...prev, editorWrap: Boolean(editorWrap) }));
+  }
+
+  setEditorFontSize(editorFontSize: EditorFontSize): void {
+    const valid = VALID_EDITOR_FONT_SIZES.has(editorFontSize) ? editorFontSize : 13;
+    this.store.setState((prev) => ({ ...prev, editorFontSize: valid }));
+  }
+
+  setKeepToolWork(keepToolWork: boolean): void {
+    this.store.setState((prev) => ({ ...prev, keepToolWork: Boolean(keepToolWork) }));
+  }
+
+  setUsageLearning(usageLearning: boolean): void {
+    this.store.setState((prev) => ({ ...prev, usageLearning: Boolean(usageLearning) }));
+  }
+
+  setLearnTextSuggestions(learnTextSuggestions: boolean): void {
+    this.store.setState((prev) => ({ ...prev, learnTextSuggestions: Boolean(learnTextSuggestions) }));
+  }
+
+  setHapticAudio(hapticAudio: boolean): void {
+    this.store.setState((prev) => ({ ...prev, hapticAudio: Boolean(hapticAudio) }));
+  }
+
+  setSwipeGestures(swipeGestures: boolean): void {
+    this.store.setState((prev) => ({ ...prev, swipeGestures: Boolean(swipeGestures) }));
+  }
+
+  setNotificationsEnabled(notificationsEnabled: boolean): void {
+    this.store.setState((prev) => ({ ...prev, notificationsEnabled: Boolean(notificationsEnabled) }));
+  }
+
+  setNotificationSound(notificationSound: boolean): void {
+    this.store.setState((prev) => ({ ...prev, notificationSound: Boolean(notificationSound) }));
+  }
+
+  setNotificationSoundName(notificationSoundName: NotificationSoundName): void {
+    const valid = VALID_NOTIF_SOUNDS.has(notificationSoundName) ? notificationSoundName : 'chime';
+    this.store.setState((prev) => ({ ...prev, notificationSoundName: valid }));
+  }
+
+  setAssistantPersona(assistantPersona: AssistantPersona): void {
+    const valid = VALID_PERSONAS.has(assistantPersona) ? assistantPersona : 'balanced';
+    this.store.setState((prev) => ({ ...prev, assistantPersona: valid }));
+  }
+
+  setAssistantVoice(assistantVoice: AssistantVoiceId): void {
+    const valid = VALID_VOICES.has(assistantVoice) ? assistantVoice : 'gb-female';
+    this.store.setState((prev) => ({ ...prev, assistantVoice: valid }));
+  }
+
+  setAssistantAutoSpeak(assistantAutoSpeak: boolean): void {
+    this.store.setState((prev) => ({ ...prev, assistantAutoSpeak: Boolean(assistantAutoSpeak) }));
+  }
+
+  setAssistantLearns(assistantLearns: boolean): void {
+    this.store.setState((prev) => ({ ...prev, assistantLearns: Boolean(assistantLearns) }));
+  }
+
+  setAssistantPopup(assistantPopup: boolean): void {
+    this.store.setState((prev) => ({ ...prev, assistantPopup: Boolean(assistantPopup) }));
+  }
+
+  setAssistantOpenTo(assistantOpenTo: AssistantOpenTo): void {
+    const valid = VALID_OPEN_TO.has(assistantOpenTo) ? assistantOpenTo : 'new';
+    this.store.setState((prev) => ({ ...prev, assistantOpenTo: valid }));
+  }
+
+  setProfileIdentity(patch: {
+    displayName?: string;
+    username?: string;
+    profileAvatar?: string;
+  }): void {
+    this.store.setState((prev) => ({
+      ...prev,
+      ...(typeof patch.displayName === 'string'
+        ? { displayName: patch.displayName.trim().slice(0, 60) }
+        : {}),
+      ...(typeof patch.username === 'string'
+        ? { username: patch.username.trim().replace(/^@+/, '').slice(0, 30) }
+        : {}),
+      ...(typeof patch.profileAvatar === 'string' && patch.profileAvatar.trim()
+        ? { profileAvatar: patch.profileAvatar.trim() }
+        : {}),
+    }));
+  }
+
+  exportSettingsJson(): string {
+    return JSON.stringify(this.store.getState(), null, 2);
+  }
+
+  importSettingsJson(raw: string): { ok: boolean; error?: string } {
+    try {
+      const parsed = JSON.parse(raw);
+      const clean = sanitizeSettings(parsed);
+      if (!clean) return { ok: false, error: 'Invalid settings file.' };
+      this.store.setState(clean);
+      this.applyTheme();
+      this.applyTypography();
+      this.applyMotion();
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Unable to parse JSON.' };
+    }
+  }
+
+  setMobileNavStyle(mobileNavStyle: MobileNavStyle): void {
+    const valid = VALID_MOBILE_NAV.has(mobileNavStyle) ? mobileNavStyle : 'dock';
+    this.store.setState((prev) => ({ ...prev, mobileNavStyle: valid }));
+  }
+
+  setPinnedApps(pinnedApps: string[]): void {
+    const clean = pinnedApps.filter((x) => typeof x === 'string' && x.trim().length > 0);
+    if (clean.length === 0) return;
+    this.store.setState((prev) => ({ ...prev, pinnedApps: clean }));
+  }
+
+  completeSetupWithDefaults(): void {
+    const randomized = pickRandomWallpaper();
+    this.store.setState((prev) => ({
+      ...structuredClone(DEFAULT_SETTINGS),
+      wallpaper: prev.wallpaper || randomized,
+      setupCompleted: true,
+    }));
+    this.applyTheme();
+    this.applyTypography();
+    this.applyMotion();
   }
 
   reorderPinnedApps(fromId: string, toId: string): void {

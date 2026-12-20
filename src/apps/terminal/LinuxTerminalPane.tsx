@@ -5,7 +5,11 @@ import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { Badge, Button, Icon, Input } from '@design/index';
-import type { RemoteLinuxExecutionProvider } from '@kernel/execution/execution-service';
+import {
+  EnvironmentsError,
+  type LinuxSessionInfo,
+  type RemoteLinuxExecutionProvider,
+} from '@kernel/execution/execution-service';
 import type { ToolboxSDK } from '@sdk/types';
 
 function decodeBase64Bytes(b64: string): Uint8Array {
@@ -44,6 +48,7 @@ export interface LinuxTerminalPaneProps {
   sessionId: string;
   active: boolean;
   onTerminate: (sessionId: string) => void;
+  onSessionRecovered?: (oldSessionId: string, nextSession: LinuxSessionInfo) => void;
   onSessionUpdate?: (info: { status?: 'running' | 'exited'; pid?: number; tty?: string; isolation?: string }) => void;
 }
 
@@ -56,6 +61,7 @@ export function LinuxTerminalPane({
   sessionId,
   active,
   onTerminate,
+  onSessionRecovered,
   onSessionUpdate,
 }: LinuxTerminalPaneProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -273,6 +279,22 @@ export function LinuxTerminalPane({
         };
       } catch (err) {
         if (cancelled) return;
+        if (
+          err instanceof EnvironmentsError &&
+          err.code === 'not_found' &&
+          onSessionRecovered
+        ) {
+          try {
+            setConnDetail('Session expired on server. Starting fresh shell...');
+            const fresh = await linux.createSession({ name: 'Linux', envId });
+            if (!cancelled) {
+              onSessionRecovered(sessionId, fresh);
+              return;
+            }
+          } catch {
+            /* fall through to standard reconnect message */
+          }
+        }
         const msg = err instanceof Error ? err.message : 'Unable to attach shell session';
         scheduleReconnect(msg);
       }

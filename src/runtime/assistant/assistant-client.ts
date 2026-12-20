@@ -1,7 +1,5 @@
 import { resolveEnvironmentsApiBase } from '@kernel/execution/environments-client';
 
-export type AssistantMode = 'auto' | 'fast' | 'reasoning' | 'code';
-
 export interface AssistantToolCall {
   id: string;
   type: 'function';
@@ -9,6 +7,7 @@ export interface AssistantToolCall {
     name: string;
     arguments: string;
   };
+  extra_content?: unknown;
 }
 
 export interface AssistantToolDefinition {
@@ -24,9 +23,13 @@ export interface AssistantToolDefinition {
   };
 }
 
+export type AssistantMessageContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export interface AssistantApiMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
-  content: string | null;
+  content: string | AssistantMessageContentPart[] | null;
   tool_calls?: AssistantToolCall[];
   tool_call_id?: string;
   name?: string;
@@ -67,16 +70,18 @@ export class AssistantGatewayError extends Error {
 export interface StreamAssistantChatOptions {
   messages: AssistantApiMessage[];
   tools?: AssistantToolDefinition[];
-  mode?: AssistantMode;
   turnId?: string;
   accessToken?: string | null;
+  refreshAccessToken?: () => Promise<string | null>;
   signal?: AbortSignal;
   onDelta?: (textChunk: string) => void;
+  onThinking?: (thinkingChunk: string) => void;
   onMeta?: (meta: AssistantStreamMeta) => void;
 }
 
 export interface StreamAssistantChatResult {
   content: string;
+  thinking: string;
   toolCalls: AssistantToolCall[];
   finishReason: string | null;
   providerMeta: AssistantStreamMeta | null;
@@ -131,35 +136,53 @@ export function warmAssistantGateway(accessToken?: string | null): void {
   }).catch(() => {});
 }
 
+function partialTagTail(text: string, tag: string): number {
+  const max = Math.min(text.length, tag.length - 1);
+  for (let len = max; len > 0; len--) {
+    if (text.endsWith(tag.slice(0, len))) return len;
+  }
+  return 0;
+}
+
 export async function streamAssistantChat(
   options: StreamAssistantChatOptions,
 ): Promise<StreamAssistantChatResult> {
   const {
     messages,
     tools,
-    mode = 'auto',
     turnId,
     accessToken,
+    refreshAccessToken,
     signal,
     onDelta,
+    onThinking,
     onMeta,
   } = options;
 
   const base = resolveEnvironmentsApiBase();
-  const res = await fetch(`${base}/api/assistant/v2/chat`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...buildAuthHeaders(accessToken),
-    },
-    body: JSON.stringify({
-      messages,
-      ...(tools && tools.length > 0 ? { tools } : {}),
-      mode,
-      ...(turnId ? { turnId } : {}),
-    }),
-    signal,
-  });
+  const makeRequest = (token: string | null | undefined) =>
+    fetch(`${base}/api/assistant/v2/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...buildAuthHeaders(token),
+      },
+      body: JSON.stringify({
+        messages,
+        ...(tools && tools.length > 0 ? { tools } : {}),
+        ...(turnId ? { turnId } : {}),
+      }),
+      signal,
+    });
+
+  let res = await makeRequest(accessToken);
+
+  if (res.status === 401 && refreshAccessToken) {
+    const refreshed = await refreshAccessToken().catch(() => null);
+    if (refreshed && refreshed !== accessToken) {
+      res = await makeRequest(refreshed);
+    }
+  }
 
   if (!res.ok) {
     const raw = await res.text().catch(() => '');
@@ -190,13 +213,75 @@ export async function streamAssistantChat(
   let currentEvent = '';
   let dataLines: string[] = [];
   let content = '';
+  let thinking = '';
   let finishReason: string | null = null;
+  let sawDone = false;
   let providerMeta: AssistantStreamMeta | null = null;
   let usage: AssistantUsage | null = null;
 
+  // State machine to separate inline <thought>...</thought> (Gemini) from visible text
+  let inThoughtTag = false;
+  let tagCarry = '';
+
+  const emitText = (chunk: string) => {
+    if (!chunk) return;
+    content += chunk;
+    onDelta?.(chunk);
+  };
+
+  const emitThinking = (chunk: string) => {
+    if (!chunk) return;
+    thinking += chunk;
+    onThinking?.(chunk);
+  };
+
+  const processContentChunk = (rawChunk: string, flushAll = false) => {
+    let s = tagCarry + rawChunk;
+    tagCarry = '';
+    while (s.length > 0) {
+      if (!inThoughtTag) {
+        const openIdx = s.indexOf('<thought>');
+        if (openIdx >= 0) {
+          emitText(s.slice(0, openIdx));
+          s = s.slice(openIdx + '<thought>'.length);
+          inThoughtTag = true;
+          continue;
+        }
+        if (!flushAll) {
+          const tail = partialTagTail(s, '<thought>');
+          if (tail > 0) {
+            emitText(s.slice(0, s.length - tail));
+            tagCarry = s.slice(s.length - tail);
+            return;
+          }
+        }
+        emitText(s);
+        return;
+      } else {
+        const closeIdx = s.indexOf('</thought>');
+        if (closeIdx >= 0) {
+          emitThinking(s.slice(0, closeIdx));
+          s = s.slice(closeIdx + '</thought>'.length);
+          inThoughtTag = false;
+          continue;
+        }
+        if (!flushAll) {
+          const tail = partialTagTail(s, '</thought>');
+          if (tail > 0) {
+            emitThinking(s.slice(0, s.length - tail));
+            tagCarry = s.slice(s.length - tail);
+            return;
+          }
+        }
+        emitThinking(s);
+        return;
+      }
+    }
+  };
+
   const toolCallMap = new Map<
     number,
-    { id: string; type: 'function'; name: string; arguments: string }
+    { id: string; type: 'function'; name: string; arguments: string; extra_content?: unknown }
   >();
 
   const flushEvent = () => {
@@ -207,6 +292,7 @@ export async function streamAssistantChat(
     if (!rawData) return;
 
     if (rawData === '[DONE]') {
+      sawDone = true;
       return;
     }
 
@@ -273,9 +359,20 @@ export async function streamAssistantChat(
         : null;
     if (!delta) return;
 
+    const reasoningDelta =
+      typeof delta.reasoning_content === 'string'
+        ? delta.reasoning_content
+        : typeof delta.reasoning === 'string'
+          ? delta.reasoning
+          : typeof delta.thinking === 'string'
+            ? delta.thinking
+            : '';
+    if (reasoningDelta) {
+      emitThinking(reasoningDelta);
+    }
+
     if (typeof delta.content === 'string' && delta.content.length > 0) {
-      content += delta.content;
-      onDelta?.(delta.content);
+      processContentChunk(delta.content, false);
     }
 
     if (Array.isArray(delta.tool_calls)) {
@@ -289,6 +386,9 @@ export async function streamAssistantChat(
         };
         if (typeof item.id === 'string' && item.id) {
           entry.id = item.id;
+        }
+        if (item.extra_content !== undefined) {
+          entry.extra_content = item.extra_content;
         }
         const fn =
           item.function && typeof item.function === 'object'
@@ -345,6 +445,7 @@ export async function streamAssistantChat(
       }
     }
     flushEvent();
+    processContentChunk('', true);
   } finally {
     reader.releaseLock();
   }
@@ -358,10 +459,20 @@ export async function streamAssistantChat(
         name: tc.name,
         arguments: tc.arguments || '{}',
       },
+      ...(tc.extra_content !== undefined ? { extra_content: tc.extra_content } : {}),
     }));
+
+  if (!content.trim() && toolCalls.length === 0 && !sawDone && !finishReason) {
+    throw new AssistantGatewayError(
+      'The Assistant stream ended unexpectedly before returning a response. Please try again.',
+      502,
+      'empty_stream',
+    );
+  }
 
   return {
     content,
+    thinking,
     toolCalls,
     finishReason,
     providerMeta,

@@ -102,8 +102,21 @@ function seedFromTemplate(
         maximizable: true,
       },
       permissions: tpl.permissions,
+      ...(templateId === 'json-inspector'
+        ? {
+            intents: {
+              handles: [
+                {
+                  action: 'inspect-json',
+                  description: 'Format and inspect JSON payloads.',
+                  inputMimeTypes: ['application/json'],
+                },
+              ],
+            },
+          }
+        : {}),
     },
-    { allowSystem: false },
+    { allowSystem: false, allowVerified: true },
   );
   const source = validateAppSource(tpl.source);
   const now = 1700000000000;
@@ -166,8 +179,11 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as MarketplaceListing;
     try {
-      const manifest = validateAppManifest(item.manifest, { allowSystem: false });
-      const source = validateAppSource(item.source);
+      const isSeeded = id in seeded;
+      const manifest = isSeeded
+        ? seeded[id]!.manifest
+        : validateAppManifest(item.manifest, { allowSystem: false });
+      const source = isSeeded ? seeded[id]!.source : validateAppSource(item.source);
       merged[id] = {
         ...item,
         appId: manifest.id,
@@ -252,6 +268,21 @@ class MarketplaceIdbDriver {
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'));
       tx.objectStore(STORE_NAME).put(listing);
+    });
+  }
+
+  async delete(appId: string): Promise<void> {
+    const db = await this.openDb();
+    if (!db) {
+      this.memory.delete(appId);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('Transaction aborted'));
+      tx.objectStore(STORE_NAME).delete(appId);
     });
   }
 }
@@ -369,6 +400,40 @@ export class MarketplaceService {
     void this.driver.put(next).catch(() => {});
 
     return next;
+  }
+
+  unpublishListing(appId: string): boolean {
+    const existing = this.get(appId);
+    if (!existing) return false;
+    if (existing.manifest.developer.id === 'madselkie' && existing.manifest.developer.verified) {
+      throw new ManifestValidationError('Built-in official Store applications cannot be unpublished.');
+    }
+    this.store.setState((prev) => {
+      const { [appId]: _removed, ...rest } = prev.listings;
+      return { listings: rest };
+    });
+    void this.driver.delete(appId).catch(() => {});
+    return true;
+  }
+
+  recordDownload(appId: string): void {
+    const existing = this.get(appId);
+    if (!existing) return;
+    const nextListing: MarketplaceListing = {
+      ...existing,
+      downloads: (existing.downloads || 0) + 1,
+    };
+    this.store.setState((prev) => {
+      const cur = prev.listings[appId];
+      if (!cur) return prev;
+      return {
+        listings: {
+          ...prev.listings,
+          [appId]: { ...cur, downloads: (cur.downloads || 0) + 1 },
+        },
+      };
+    });
+    void this.driver.put(nextListing).catch(() => {});
   }
 
   addReview(

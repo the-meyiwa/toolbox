@@ -213,6 +213,7 @@ export const DesktopSurface = memo(function DesktopSurface({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           setSelectedKey(null);
+          kernel.windows.clearFocus();
         }
       }}
       onContextMenu={(e) => {

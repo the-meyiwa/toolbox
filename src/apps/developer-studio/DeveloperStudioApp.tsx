@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, FileTypeIcon, Icon, Input } from '@design/index';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
@@ -7,6 +7,7 @@ import {
   ALL_PERMISSIONS,
   MAX_SOURCE_BYTES,
   SYSTEM_ONLY_PERMISSIONS,
+  sanitizeAppSvg,
   validateAppManifest,
   validateAppSource,
   type AppCategory,
@@ -16,7 +17,7 @@ import {
   type AppSourceBundle,
   type InstalledAppRecord,
 } from '@runtime/manifest';
-import { serializeAppPackage } from '@runtime/packaging';
+import { parseAppPackage, serializeAppPackage } from '@runtime/packaging';
 import { PERMISSION_META } from '@runtime/permissions';
 import { SDK_DOCS } from '@sdk/docs';
 import { SDK_TEMPLATES } from '@sdk/templates';
@@ -26,7 +27,16 @@ import { useOptionalStore } from '../shared/useExternalStore';
 import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
 import { EnvironmentPreviewPanel } from './EnvironmentPreviewPanel';
 
-type EditorTab = 'html' | 'css' | 'js' | 'worker' | 'manifest' | 'env-preview' | 'docs' | 'publish';
+type EditorTab =
+  | 'html'
+  | 'css'
+  | 'js'
+  | 'worker'
+  | 'files'
+  | 'manifest'
+  | 'env-preview'
+  | 'docs'
+  | 'publish';
 type ConsoleFilter = 'all' | 'info' | 'warn' | 'error';
 
 const DEVELOPER_PERMISSIONS = [...ALL_PERMISSIONS].filter((p) => !SYSTEM_ONLY_PERMISSIONS.has(p));
@@ -40,6 +50,36 @@ const STUDIO_CATEGORIES: AppCategory[] = [
   'experiments',
 ];
 const STARTER_WORKER_SOURCE = `async (payload) => {\n  const n = Number(payload && payload.value ? payload.value : 0);\n  return { doubled: n * 2, processedAt: new Date().toISOString() };\n}`;
+
+const SVG_ICON_PRESETS: Array<{ label: string; svg: string }> = [
+  {
+    label: 'Cube',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>',
+  },
+  {
+    label: 'Spark',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3z"/></svg>',
+  },
+  {
+    label: 'Code',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>',
+  },
+  {
+    label: 'Chart',
+    svg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 19h16M7 16v-5M12 16V8M17 16v-9"/></svg>',
+  },
+];
+
+function bumpSemver(raw: string, part: 'patch' | 'minor' | 'major'): string {
+  const m = raw.trim().match(/^(\d+)\.(\d+)\.(\d+)/);
+  if (!m) return '1.0.1';
+  const major = Number(m[1]);
+  const minor = Number(m[2]);
+  const patch = Number(m[3]);
+  if (part === 'major') return `${major + 1}.0.0`;
+  if (part === 'minor') return `${major}.${minor + 1}.0`;
+  return `${major}.${minor}.${patch + 1}`;
+}
 
 interface PreviewState {
   manifest: AppManifest;
@@ -55,9 +95,17 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     sdk.system?.registry?.store,
     {} as Record<string, InstalledAppRecord>,
   );
+  const marketplaceState = useOptionalStore(sdk.system?.marketplace?.store, { listings: {} });
+  const authState = useOptionalStore(sdk.system?.auth?.store, {
+    status: 'guest' as const,
+    configured: false,
+    user: null,
+    error: null,
+  });
 
   const [tab, setTab] = useState<EditorTab>('html');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => sdk.theme.get());
+  const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplate.id);
 
   // Draft manifest fields
   const [appId, setAppId] = useState('dev.local.starter');
@@ -69,6 +117,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [category, setCategory] = useState<AppCategory>(initialTemplate.category);
   const [permissions, setPermissions] = useState<AppPermission[]>(initialTemplate.permissions);
   const [networkOriginsText, setNetworkOriginsText] = useState('');
+  const [intentsText, setIntentsText] = useState('');
   const [svgIcon, setSvgIcon] = useState(initialTemplate.svgIcon);
   const [defaultWidth, setDefaultWidth] = useState(640);
   const [defaultHeight, setDefaultHeight] = useState(440);
@@ -80,11 +129,14 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [fileAssocExts, setFileAssocExts] = useState('');
   const [fileAssocRole, setFileAssocRole] = useState<'viewer' | 'editor'>('viewer');
 
-  // Source bundle
+  // Source bundle + multi-file assets
   const [html, setHtml] = useState(initialTemplate.source.html);
   const [css, setCss] = useState(initialTemplate.source.css);
   const [js, setJs] = useState(initialTemplate.source.js);
   const [workerJs, setWorkerJs] = useState(initialTemplate.source.workerJs || '');
+  const [extraFiles, setExtraFiles] = useState<Record<string, string>>({});
+  const [activeExtraFile, setActiveExtraFile] = useState<string | null>(null);
+  const [newFileName, setNewFileName] = useState('');
   const [workerPayload, setWorkerPayload] = useState('{"value": 21}');
   const [workerOutput, setWorkerOutput] = useState<string | null>(null);
   const [workerRunning, setWorkerRunning] = useState(false);
@@ -92,6 +144,8 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   // Preview + console state
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewMeta, setPreviewMeta] = useState<{ title?: string; badge?: string; attention?: boolean }>({});
+  const [autoReload, setAutoReload] = useState(false);
   const [consoleFilter, setConsoleFilter] = useState<ConsoleFilter>('all');
   const logs = useOptionalStore(preview?.bridge.logsStore, [] as RuntimeLogRecord[]);
 
@@ -102,43 +156,26 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [loadModalOpen, setLoadModalOpen] = useState(false);
   const [changelog, setChangelog] = useState('Initial release');
   const [studioStatus, setStudioStatus] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
-  const menuActionRef = useRef<(actionId: string) => void>(() => {});
-  menuActionRef.current = (actionId: string) => {
-    if (actionId === 'studio:save') {
-      void handleSaveProject();
-    } else if (actionId === 'studio:open') {
-      void openLoadProjectModal();
-    } else if (actionId === 'studio:reload-preview') {
-      runPreview();
-    } else if (actionId === 'studio:install') {
-      void handleInstallLocally();
+  const developerIdentity = useMemo(() => {
+    const user = authState.user;
+    if (user?.userId) {
+      return {
+        id: user.userId.slice(0, 32),
+        name: (user.displayName || user.email.split('@')[0] || 'Workspace Developer').slice(0, 48),
+      };
     }
-  };
+    return { id: 'local', name: 'Workspace Developer' };
+  }, [authState.user]);
 
-  useEffect(() => {
-    void sdk.menus
-      .setMenus([
-        {
-          id: 'project',
-          label: 'Project',
-          items: [
-            { id: 'studio:save', label: 'Save Project', shortcut: 'Ctrl+S' },
-            { id: 'studio:open', label: 'Open Project...' },
-            { id: 'studio:reload-preview', label: 'Run / Reload Preview', separator: true },
-            { id: 'studio:install', label: 'Package & Install' },
-          ],
-        },
-      ])
-      .catch(() => {});
-    const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
-    const offTheme = sdk.theme.onChange(setTheme);
-    sdk.lifecycle.ready();
-    return () => {
-      offMenu();
-      offTheme();
-    };
-  }, [sdk]);
+  const safeSvgPreview = useMemo(() => {
+    try {
+      return sanitizeAppSvg(svgIcon);
+    } catch {
+      return null;
+    }
+  }, [svgIcon]);
 
   const draftValidation = useMemo(() => {
     const networkAllowlist = networkOriginsText
@@ -151,6 +188,15 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean)
       .map((ext) => (ext.startsWith('.') ? ext : `.${ext}`));
+
+    const parsedIntents = intentsText
+      .split(/[\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((action) => ({
+        action,
+        description: `Handled by ${appName.trim() || appId.trim()}`,
+      }));
 
     const cleanWorkerJs = workerJs.trim() ? workerJs : undefined;
     const winDefaultW = Math.max(240, Number(defaultWidth) || 640);
@@ -167,7 +213,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       description: description.trim(),
       class: appClass,
       category,
-      developer: { id: 'local', name: 'Workspace Developer' },
+      developer: developerIdentity,
       icon: { kind: 'svg', svg: svgIcon },
       runtime: {
         mode: 'sandbox-iframe',
@@ -188,17 +234,33 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       networkAllowlist: permissions.includes('network') ? networkAllowlist : undefined,
       fileAssociations:
         parsedAssoc.length > 0 ? [{ extensions: parsedAssoc, role: fileAssocRole }] : undefined,
+      intents: parsedIntents.length > 0 ? { handles: parsedIntents } : undefined,
     };
 
     try {
       const manifest = validateAppManifest(candidate, { allowSystem: false });
-      const source = validateAppSource({ html, css, js, workerJs: cleanWorkerJs });
-      const totalBytes = new TextEncoder().encode(
-        `${source.html}${source.css}${source.js}${source.workerJs || ''}`,
-      ).byteLength;
+      const source = validateAppSource({
+        html,
+        css,
+        js,
+        workerJs: cleanWorkerJs,
+        files: Object.keys(extraFiles).length > 0 ? extraFiles : undefined,
+      });
+      const extraBytes = Object.values(source.files || {}).reduce(
+        (sum, content) => sum + new TextEncoder().encode(content).byteLength,
+        0,
+      );
+      const totalBytes =
+        new TextEncoder().encode(`${source.html}${source.css}${source.js}${source.workerJs || ''}`)
+          .byteLength + extraBytes;
       return { ok: true as const, manifest, source, totalBytes };
     } catch (err) {
-      const rawBytes = new TextEncoder().encode(`${html}${css}${js}${workerJs}`).byteLength;
+      const extraBytes = Object.values(extraFiles).reduce(
+        (sum, content) => sum + new TextEncoder().encode(content).byteLength,
+        0,
+      );
+      const rawBytes =
+        new TextEncoder().encode(`${html}${css}${js}${workerJs}`).byteLength + extraBytes;
       return {
         ok: false as const,
         error: err instanceof Error ? err.message : 'Invalid application draft.',
@@ -214,9 +276,12 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     defaultHeight,
     defaultWidth,
     description,
+    developerIdentity,
+    extraFiles,
     fileAssocExts,
     fileAssocRole,
     html,
+    intentsText,
     js,
     maximizable,
     minHeight,
@@ -231,28 +296,96 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     workerJs,
   ]);
 
-  const runPreview = () => {
-    if (!draftValidation.ok) {
-      setPreviewError(draftValidation.error);
+  const draftValidationRef = useRef(draftValidation);
+  draftValidationRef.current = draftValidation;
+
+  const runPreview = useCallback(() => {
+    const validation = draftValidationRef.current;
+    if (!validation.ok) {
+      setPreviewError(validation.error);
       return;
     }
     if (!sdk.system?.createPreviewBridge) {
       setPreviewError('Preview bridge is unavailable.');
       return;
     }
+    setPreviewMeta({ title: validation.manifest.name, badge: undefined, attention: false });
     setPreview((prev) => {
       prev?.dispose();
-      const created = sdk.system!.createPreviewBridge!(draftValidation.manifest);
+      const created = sdk.system!.createPreviewBridge!(validation.manifest, {
+        source: validation.source,
+        onWindowMeta: (meta) => setPreviewMeta((cur) => ({ ...cur, ...meta })),
+      });
       return {
-        manifest: draftValidation.manifest,
-        source: draftValidation.source,
+        manifest: validation.manifest,
+        source: validation.source,
         bridge: created.bridge,
         dispose: created.dispose,
         reloadKey: (prev?.reloadKey || 0) + 1,
       };
     });
     setPreviewError(null);
-  };
+  }, [sdk.system]);
+
+  const loadFromManifestAndSource = useCallback(
+    (manifest: AppManifest, source: AppSourceBundle, slugHint?: string) => {
+      setAppId(manifest.id);
+      setAppName(manifest.name);
+      setShortName(manifest.shortName);
+      setVersion(manifest.version);
+      setDescription(manifest.description);
+      setCategory(manifest.category);
+      setAppClass(manifest.class === 'community' ? 'community' : 'private');
+      setPermissions([...manifest.permissions]);
+      setNetworkOriginsText((manifest.networkAllowlist || []).join('\n'));
+      setIntentsText((manifest.intents?.handles || []).map((h) => h.action).join(', '));
+      if (manifest.icon.kind === 'svg') setSvgIcon(manifest.icon.svg);
+      if (manifest.window) {
+        setDefaultWidth(manifest.window.defaultWidth);
+        setDefaultHeight(manifest.window.defaultHeight);
+        setMinWidth(manifest.window.minWidth);
+        setMinHeight(manifest.window.minHeight);
+        setResizable(manifest.window.resizable !== false);
+        setMaximizable(manifest.window.maximizable !== false);
+        setSingleton(Boolean(manifest.window.singleton));
+      }
+      const firstAssoc = manifest.fileAssociations?.[0];
+      setFileAssocExts(firstAssoc ? firstAssoc.extensions.join(', ') : '');
+      setFileAssocRole(firstAssoc?.role === 'editor' ? 'editor' : 'viewer');
+      setHtml(source.html || '');
+      setCss(source.css || '');
+      setJs(source.js || '');
+      setWorkerJs(source.workerJs || '');
+      const files = source.files ? { ...source.files } : {};
+      setExtraFiles(files);
+      setActiveExtraFile(Object.keys(files)[0] ?? null);
+      setWorkerOutput(null);
+      if (slugHint) setProjectSlug(slugHint);
+    },
+    [],
+  );
+
+  // Load app requested via launchArgs (e.g. from Store "Open in Developer Studio")
+  useEffect(() => {
+    const loadAppId =
+      typeof sdk.app.launchArgs?.loadAppId === 'string' ? sdk.app.launchArgs.loadAppId : '';
+    if (!loadAppId) return;
+    const listing = sdk.system?.marketplace?.get(loadAppId);
+    const installed = sdk.system?.registry?.get(loadAppId);
+    const targetManifest = listing?.manifest || installed?.manifest;
+    const targetSource = listing?.source || installed?.source;
+    if (targetManifest && targetSource && !targetManifest.runtime.entry.startsWith('rebirth-store:')) {
+      loadFromManifestAndSource(
+        targetManifest,
+        targetSource,
+        targetManifest.id.replace(/[^a-zA-Z0-9._-]/g, '-'),
+      );
+      setStudioStatus(`Loaded ${targetManifest.name} into Developer Studio.`);
+      setTimeout(() => runPreview(), 40);
+    }
+    // Run once on mount if launchArgs specified loadAppId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     runPreview();
@@ -265,6 +398,42 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     // Initial preview boot once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Optional debounced auto-reload when source changes
+  useEffect(() => {
+    if (!autoReload || !draftValidation.ok) return;
+    const timer = window.setTimeout(() => {
+      runPreview();
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [autoReload, css, draftValidation.ok, extraFiles, html, js, runPreview, workerJs]);
+
+  const menuActionRef = useRef<(actionId: string) => void>(() => {});
+
+  useEffect(() => {
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'project',
+          label: 'Project',
+          items: [
+            { id: 'studio:save', label: 'Save Project', shortcut: 'Ctrl+S' },
+            { id: 'studio:open', label: 'Open Project...' },
+            { id: 'studio:import-pkg', label: 'Import .tbapp Package...' },
+            { id: 'studio:reload-preview', label: 'Run / Reload Preview', separator: true },
+            { id: 'studio:install', label: 'Package & Install' },
+          ],
+        },
+      ])
+      .catch(() => {});
+    const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
+    const offTheme = sdk.theme.onChange(setTheme);
+    sdk.lifecycle.ready();
+    return () => {
+      offMenu();
+      offTheme();
+    };
+  }, [sdk]);
 
   const runWorkerTest = async () => {
     if (!workerJs.trim()) {
@@ -297,6 +466,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const applyTemplate = (templateId: string) => {
     const tpl = SDK_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
+    setSelectedTemplateId(tpl.id);
     setAppId(`dev.local.${tpl.id.replace(/[^a-z0-9-]/g, '-')}`);
     setAppName(tpl.name);
     setShortName(tpl.name.slice(0, 14));
@@ -304,11 +474,15 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     setDescription(tpl.description);
     setCategory(tpl.category);
     setPermissions([...tpl.permissions]);
+    setNetworkOriginsText('');
+    setIntentsText(tpl.id === 'json-inspector' ? 'inspect-json' : '');
     setSvgIcon(tpl.svgIcon);
     setHtml(tpl.source.html);
     setCss(tpl.source.css);
     setJs(tpl.source.js);
     setWorkerJs(tpl.source.workerJs || '');
+    setExtraFiles({});
+    setActiveExtraFile(null);
     setWorkerOutput(null);
     setDefaultWidth(640);
     setDefaultHeight(440);
@@ -321,6 +495,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     setFileAssocRole('viewer');
     setProjectSlug(tpl.id);
     setStudioStatus(`Loaded template: ${tpl.name}`);
+    setTimeout(() => runPreview(), 40);
   };
 
   const handleSaveProject = async () => {
@@ -328,21 +503,43 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       setStudioStatus(draftValidation.error);
       return;
     }
-    const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'project';
-    const baseDir = `/home/Projects/${slug}`;
-    await sdk.fs.mkdir(baseDir, { recursive: true });
-    await sdk.fs.writeFile(
-      `${baseDir}/manifest.json`,
-      JSON.stringify(draftValidation.manifest, null, 2),
-      'application/json',
-    );
-    await sdk.fs.writeFile(`${baseDir}/index.html`, html, 'text/html');
-    await sdk.fs.writeFile(`${baseDir}/styles.css`, css, 'text/css');
-    await sdk.fs.writeFile(`${baseDir}/app.js`, js, 'application/javascript');
-    if (workerJs.trim()) {
-      await sdk.fs.writeFile(`${baseDir}/worker.js`, workerJs, 'application/javascript');
+    try {
+      const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'project';
+      const baseDir = `/home/Projects/${slug}`;
+      await sdk.fs.mkdir(baseDir, { recursive: true });
+      await sdk.fs.writeFile(
+        `${baseDir}/manifest.json`,
+        JSON.stringify(draftValidation.manifest, null, 2),
+        'application/json',
+      );
+      await sdk.fs.writeFile(`${baseDir}/index.html`, html, 'text/html');
+      await sdk.fs.writeFile(`${baseDir}/styles.css`, css, 'text/css');
+      await sdk.fs.writeFile(`${baseDir}/app.js`, js, 'application/javascript');
+      if (workerJs.trim()) {
+        await sdk.fs.writeFile(`${baseDir}/worker.js`, workerJs, 'application/javascript');
+      } else if (await sdk.fs.exists(`${baseDir}/worker.js`)) {
+        await sdk.fs.delete(`${baseDir}/worker.js`);
+      }
+      const filesDir = `${baseDir}/files`;
+      if (await sdk.fs.exists(filesDir)) {
+        await sdk.fs.delete(filesDir, { recursive: true });
+      }
+      const fileEntries = Object.entries(extraFiles);
+      if (fileEntries.length > 0) {
+        await sdk.fs.mkdir(filesDir, { recursive: true });
+        for (const [name, content] of fileEntries) {
+          const target = `${filesDir}/${name}`;
+          const parent = target.slice(0, target.lastIndexOf('/'));
+          if (parent && parent !== filesDir) {
+            await sdk.fs.mkdir(parent, { recursive: true });
+          }
+          await sdk.fs.writeFile(target, content, 'text/plain; charset=utf-8');
+        }
+      }
+      setStudioStatus(`Saved project to ${baseDir}`);
+    } catch (err) {
+      setStudioStatus(`Save failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
-    setStudioStatus(`Saved project to ${baseDir}`);
   };
 
   const openLoadProjectModal = async () => {
@@ -357,38 +554,63 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   };
 
   const handleLoadProject = async (slug: string) => {
-    const base = `/home/Projects/${slug}`;
-    const rawManifest = JSON.parse(await sdk.fs.readText(`${base}/manifest.json`)) as AppManifest;
-    setAppId(rawManifest.id);
-    setAppName(rawManifest.name);
-    setShortName(rawManifest.shortName);
-    setVersion(rawManifest.version);
-    setDescription(rawManifest.description);
-    setCategory(rawManifest.category);
-    setAppClass(rawManifest.class === 'community' ? 'community' : 'private');
-    setPermissions([...rawManifest.permissions]);
-    setNetworkOriginsText((rawManifest.networkAllowlist || []).join('\n'));
-    if (rawManifest.icon.kind === 'svg') setSvgIcon(rawManifest.icon.svg);
-    if (rawManifest.window) {
-      setDefaultWidth(rawManifest.window.defaultWidth);
-      setDefaultHeight(rawManifest.window.defaultHeight);
-      setMinWidth(rawManifest.window.minWidth);
-      setMinHeight(rawManifest.window.minHeight);
-      setResizable(rawManifest.window.resizable !== false);
-      setMaximizable(rawManifest.window.maximizable !== false);
-      setSingleton(Boolean(rawManifest.window.singleton));
+    try {
+      const base = `/home/Projects/${slug}`;
+      const rawManifest = JSON.parse(await sdk.fs.readText(`${base}/manifest.json`)) as AppManifest;
+      const loadedHtml = await sdk.fs.readText(`${base}/index.html`).catch(() => '');
+      const loadedCss = await sdk.fs.readText(`${base}/styles.css`).catch(() => '');
+      const loadedJs = await sdk.fs.readText(`${base}/app.js`).catch(() => '');
+      const loadedWorker = await sdk.fs.readText(`${base}/worker.js`).catch(() => '');
+      const loadedFiles: Record<string, string> = {};
+      if (await sdk.fs.exists(`${base}/files`)) {
+        const readTree = async (dir: string, prefix: string) => {
+          const entries = await sdk.fs.readdir(dir);
+          for (const e of entries) {
+            const rel = prefix ? `${prefix}/${e.name}` : e.name;
+            if (e.kind === 'directory') {
+              await readTree(e.path, rel);
+            } else {
+              loadedFiles[rel] = await sdk.fs.readText(e.path).catch(() => '');
+            }
+          }
+        };
+        await readTree(`${base}/files`, '');
+      }
+      loadFromManifestAndSource(
+        rawManifest,
+        {
+          html: loadedHtml,
+          css: loadedCss,
+          js: loadedJs,
+          workerJs: loadedWorker || undefined,
+          files: Object.keys(loadedFiles).length > 0 ? loadedFiles : undefined,
+        },
+        slug,
+      );
+      setLoadModalOpen(false);
+      setStudioStatus(`Loaded project from ${base}`);
+      setTimeout(() => runPreview(), 40);
+    } catch (err) {
+      setStudioStatus(`Load failed: ${err instanceof Error ? err.message : 'Invalid project'}`);
     }
-    const firstAssoc = rawManifest.fileAssociations?.[0];
-    setFileAssocExts(firstAssoc ? firstAssoc.extensions.join(', ') : '');
-    setFileAssocRole(firstAssoc?.role === 'editor' ? 'editor' : 'viewer');
-    setHtml(await sdk.fs.readText(`${base}/index.html`).catch(() => ''));
-    setCss(await sdk.fs.readText(`${base}/styles.css`).catch(() => ''));
-    setJs(await sdk.fs.readText(`${base}/app.js`).catch(() => ''));
-    setWorkerJs(await sdk.fs.readText(`${base}/worker.js`).catch(() => ''));
-    setWorkerOutput(null);
-    setProjectSlug(slug);
-    setLoadModalOpen(false);
-    setStudioStatus(`Loaded project from ${base}`);
+  };
+
+  const handleImportPackageFile = async (file: File) => {
+    try {
+      const rawText = await file.text();
+      const parsed = await parseAppPackage(rawText);
+      loadFromManifestAndSource(
+        parsed.manifest,
+        parsed.source,
+        parsed.manifest.id.replace(/[^a-zA-Z0-9._-]/g, '-'),
+      );
+      setStudioStatus(
+        `Imported ${parsed.manifest.name} v${parsed.manifest.version} (SHA-256 verified).`,
+      );
+      setTimeout(() => runPreview(), 40);
+    } catch (err) {
+      setStudioStatus(`Import failed: ${err instanceof Error ? err.message : 'Invalid .tbapp'}`);
+    }
   };
 
   const handleInstallLocally = async () => {
@@ -396,21 +618,27 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       setStudioStatus(draftValidation.error);
       return;
     }
-    const existing = Boolean(registryState[draftValidation.manifest.id]);
-    if (existing && sdk.system?.updatePackage) {
-      await sdk.system.updatePackage(
-        draftValidation.manifest.id,
-        draftValidation.manifest,
-        draftValidation.source,
+    try {
+      const existing = Boolean(registryState[draftValidation.manifest.id]);
+      if (existing && sdk.system?.updatePackage) {
+        await sdk.system.updatePackage(
+          draftValidation.manifest.id,
+          draftValidation.manifest,
+          draftValidation.source,
+        );
+      } else if (sdk.system?.installPackage) {
+        await sdk.system.installPackage(draftValidation.manifest, draftValidation.source);
+      }
+      setStudioStatus(
+        `${existing ? 'Updated' : 'Installed'} ${draftValidation.manifest.name} v${draftValidation.manifest.version} locally.`,
       );
-    } else if (sdk.system?.installPackage) {
-      await sdk.system.installPackage(draftValidation.manifest, draftValidation.source);
+      await sdk.notifications.send({
+        title: `${existing ? 'Updated' : 'Installed'} ${draftValidation.manifest.name}`,
+        body: 'Launch it from Application Launcher to run inside its desktop window.',
+      });
+    } catch (err) {
+      setStudioStatus(`Install failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
-    setStudioStatus(`Installed ${draftValidation.manifest.name} (${draftValidation.manifest.id}) locally.`);
-    await sdk.notifications.send({
-      title: `Installed ${draftValidation.manifest.name}`,
-      body: 'Launch it from Application Launcher to run inside its desktop window.',
-    });
   };
 
   const handleExportPackage = async () => {
@@ -418,16 +646,90 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       setStudioStatus(draftValidation.error);
       return;
     }
-    const serialized = await serializeAppPackage(draftValidation.manifest, draftValidation.source);
-    const filename = `${draftValidation.manifest.id}-${draftValidation.manifest.version}.tbapp`;
-    const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'project';
-    const outPath = `/home/Projects/${slug}/${filename}`;
-    await sdk.fs.mkdir(`/home/Projects/${slug}`, { recursive: true });
-    await sdk.fs.writeFile(outPath, serialized, 'application/json');
-    downloadTextFile(filename, serialized);
-    setStudioStatus(`Exported package to ${outPath}`);
+    try {
+      const serialized = await serializeAppPackage(draftValidation.manifest, draftValidation.source);
+      const filename = `${draftValidation.manifest.id}-${draftValidation.manifest.version}.tbapp`;
+      const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'project';
+      const outPath = `/home/Projects/${slug}/${filename}`;
+      await sdk.fs.mkdir(`/home/Projects/${slug}`, { recursive: true });
+      await sdk.fs.writeFile(outPath, serialized, 'application/json');
+      downloadTextFile(filename, serialized);
+      setStudioStatus(`Exported SHA-256 signed package to ${outPath}`);
+    } catch (err) {
+      setStudioStatus(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
   };
 
+  const handlePublishToStore = () => {
+    if (!draftValidation.ok || !sdk.system?.marketplace) return;
+    try {
+      const existing = sdk.system.marketplace.get(draftValidation.manifest.id);
+      sdk.system.marketplace.publishListing(draftValidation.manifest, draftValidation.source, {
+        changelog: changelog.trim() || `Release ${draftValidation.manifest.version}`,
+        pricing: { model: 'free' },
+      });
+      setStudioStatus(
+        existing
+          ? `Updated ${draftValidation.manifest.name} to v${draftValidation.manifest.version} in Toolbox Store.`
+          : `Published ${draftValidation.manifest.name} v${draftValidation.manifest.version} to Toolbox Store.`,
+      );
+    } catch (err) {
+      setStudioStatus(`Publish failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  };
+
+  const handleUnpublishFromStore = () => {
+    if (!draftValidation.ok || !sdk.system?.marketplace) return;
+    try {
+      const removed = sdk.system.marketplace.unpublishListing(draftValidation.manifest.id);
+      setStudioStatus(
+        removed
+          ? `Unpublished ${draftValidation.manifest.id} from Toolbox Store.`
+          : 'Listing not found in Store.',
+      );
+    } catch (err) {
+      setStudioStatus(`Unpublish failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  };
+
+  const handleAddExtraFile = () => {
+    const clean = newFileName.trim().replace(/^\/+/, '').replace(/\\/g, '/');
+    if (!clean || clean.includes('..')) {
+      setStudioStatus('Enter a valid relative filename (e.g. data.json, extra.css, icon.svg).');
+      return;
+    }
+    if (clean in extraFiles) {
+      setActiveExtraFile(clean);
+      setNewFileName('');
+      return;
+    }
+    const starter = clean.endsWith('.json')
+      ? '{\n  "example": true\n}\n'
+      : clean.endsWith('.css')
+        ? '/* Additional stylesheet auto-loaded into sandbox */\n'
+        : '';
+    setExtraFiles((prev) => ({ ...prev, [clean]: starter }));
+    setActiveExtraFile(clean);
+    setNewFileName('');
+  };
+
+  menuActionRef.current = (actionId: string) => {
+    if (actionId === 'studio:save') {
+      void handleSaveProject();
+    } else if (actionId === 'studio:open') {
+      void openLoadProjectModal();
+    } else if (actionId === 'studio:import-pkg') {
+      importInputRef.current?.click();
+    } else if (actionId === 'studio:reload-preview') {
+      runPreview();
+    } else if (actionId === 'studio:install') {
+      void handleInstallLocally();
+    }
+  };
+
+  const existingListing = draftValidation.ok
+    ? marketplaceState.listings[draftValidation.manifest.id]
+    : undefined;
   const filteredLogs = logs.filter((l) => consoleFilter === 'all' || l.level === consoleFilter);
 
   const filteredDocs = useMemo(() => {
@@ -444,15 +746,29 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     })).filter((ns) => ns.methods.length > 0);
   }, [docsQuery]);
 
+  const extraFileNames = Object.keys(extraFiles).sort();
+
   return (
     <div className="tb-app">
+      <input
+        ref={importInputRef}
+        type="file"
+        accept=".tbapp,.json"
+        style={{ display: 'none' }}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleImportPackageFile(f);
+          e.target.value = '';
+        }}
+      />
+
       <div className="tb-app-toolbar">
         <select
           aria-label="Starter template"
           onChange={(e) => {
             if (e.target.value) applyTemplate(e.target.value);
           }}
-          defaultValue={initialTemplate.id}
+          value={selectedTemplateId}
           style={{
             height: 26,
             border: '1px solid var(--tb-border)',
@@ -498,12 +814,41 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
         </Button>
         <Button
           size="sm"
+          variant="ghost"
+          iconOnly
+          aria-label="Import .tbapp"
+          title="Import .tbapp Package"
+          onClick={() => importInputRef.current?.click()}
+        >
+          <Icon name="upload" size={14} />
+        </Button>
+
+        <label
+          style={{
+            marginLeft: 'auto',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            fontSize: 11.5,
+            color: 'var(--tb-text-secondary)',
+            cursor: 'pointer',
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={autoReload}
+            onChange={(e) => setAutoReload(e.target.checked)}
+          />
+          <span>Auto-reload</span>
+        </label>
+
+        <Button
+          size="sm"
           variant="primary"
           iconOnly
           aria-label="Run Preview"
           title="Run Live Sandbox Preview"
           onClick={runPreview}
-          style={{ marginLeft: 'auto' }}
         >
           <Icon name="play" size={13} />
         </Button>
@@ -519,6 +864,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 { id: 'css', label: 'CSS' },
                 { id: 'js', label: 'JavaScript' },
                 { id: 'worker', label: 'Worker' },
+                { id: 'files', label: `Assets${extraFileNames.length ? ` (${extraFileNames.length})` : ''}` },
                 { id: 'manifest', label: 'Manifest' },
                 { id: 'env-preview', label: 'Server Preview' },
                 { id: 'docs', label: 'SDK Docs' },
@@ -541,6 +887,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
           {tab === 'env-preview' ? (
             <EnvironmentPreviewPanel
               linux={sdk.system?.execution?.linux}
+              auth={sdk.system?.auth}
               onOpenEnvironments={
                 sdk.system?.launchApp
                   ? () => void sdk.system?.launchApp?.('com.toolbox.environments')
@@ -573,7 +920,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
           {tab === 'js' ? (
             <CodeMirrorPane
-              filePath="main.js"
+              filePath="app.js"
               ariaLabel="JavaScript source editor"
               theme={theme}
               value={js}
@@ -586,7 +933,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
               <div className="tb-app-toolbar" style={{ paddingBlock: 6 }}>
                 <span style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
-                  Background Worker entry (<code>worker.js</code>)
+                  Isolated Worker (<code>worker.js</code> — call via <code>Toolbox.worker.run(payload)</code>)
                 </span>
                 {!workerJs.trim() ? (
                   <Button size="sm" onClick={() => setWorkerJs(STARTER_WORKER_SOURCE)}>
@@ -654,6 +1001,119 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
             </div>
           ) : null}
 
+          {tab === 'files' ? (
+            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+              <div className="tb-app-toolbar" style={{ paddingBlock: 6 }}>
+                <Input
+                  aria-label="New asset filename"
+                  placeholder="config.json, theme.css, data.txt..."
+                  value={newFileName}
+                  onChange={(e) => setNewFileName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleAddExtraFile();
+                  }}
+                  style={{ flex: 1, height: 26 }}
+                />
+                <Button size="sm" variant="primary" onClick={handleAddExtraFile}>
+                  <Icon name="plus" size={12} /> Add File
+                </Button>
+              </div>
+              <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+                <div
+                  style={{
+                    width: 170,
+                    borderRight: '1px solid var(--tb-border)',
+                    overflow: 'auto',
+                    padding: 6,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    background: 'var(--tb-surface-alt)',
+                  }}
+                >
+                  {extraFileNames.length === 0 ? (
+                    <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', padding: 6 }}>
+                      Add extra JSON, CSS, SVG, or text files. Read them via{' '}
+                      <code>Toolbox.assets[name]</code>.
+                    </div>
+                  ) : (
+                    extraFileNames.map((name) => (
+                      <div
+                        key={name}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '4px 6px',
+                          borderRadius: 'var(--tb-radius-xs)',
+                          background: activeExtraFile === name ? 'var(--tb-surface-active)' : 'transparent',
+                          cursor: 'pointer',
+                          fontSize: 11.5,
+                        }}
+                        onClick={() => setActiveExtraFile(name)}
+                      >
+                        <FileTypeIcon name={name} kind="file" size={14} />
+                        <span
+                          style={{
+                            flex: 1,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {name}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${name}`}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            color: 'var(--tb-text-muted)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExtraFiles((prev) => {
+                              const next = { ...prev };
+                              delete next[name];
+                              return next;
+                            });
+                            if (activeExtraFile === name) {
+                              setActiveExtraFile(extraFileNames.find((f) => f !== name) ?? null);
+                            }
+                          }}
+                        >
+                          <Icon name="close" size={11} />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                  {activeExtraFile && activeExtraFile in extraFiles ? (
+                    <CodeMirrorPane
+                      filePath={activeExtraFile}
+                      ariaLabel={`Asset editor ${activeExtraFile}`}
+                      theme={theme}
+                      value={extraFiles[activeExtraFile] ?? ''}
+                      onChange={(val) =>
+                        setExtraFiles((prev) => ({ ...prev, [activeExtraFile]: val }))
+                      }
+                      onSave={() => void handleSaveProject()}
+                    />
+                  ) : (
+                    <div className="tb-app-empty">
+                      <Icon name="file" size={18} />
+                      <div style={{ fontSize: 12 }}>Select or add a bundled project file.</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {tab === 'manifest' ? (
             <div style={{ padding: 14, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -667,7 +1127,20 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   <label htmlFor="tb-ds-ver" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
                     Version (SemVer)
                   </label>
-                  <Input id="tb-ds-ver" value={version} onChange={(e) => setVersion(e.target.value)} />
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <Input
+                      id="tb-ds-ver"
+                      value={version}
+                      onChange={(e) => setVersion(e.target.value)}
+                      style={{ flex: 1 }}
+                    />
+                    <Button size="sm" onClick={() => setVersion((v) => bumpSemver(v, 'patch'))} title="Bump patch">
+                      +patch
+                    </Button>
+                    <Button size="sm" onClick={() => setVersion((v) => bumpSemver(v, 'minor'))} title="Bump minor">
+                      +minor
+                    </Button>
+                  </div>
                 </div>
                 <div>
                   <label htmlFor="tb-ds-name" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
@@ -742,6 +1215,53 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
 
               <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <label htmlFor="tb-ds-svg" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                    App Icon (SVG)
+                  </label>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    {SVG_ICON_PRESETS.map((p) => (
+                      <Button key={p.label} size="sm" variant="ghost" onClick={() => setSvgIcon(p.svg)}>
+                        {p.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                  <div
+                    style={{
+                      width: 42,
+                      height: 42,
+                      borderRadius: 'var(--tb-radius-sm)',
+                      border: '1px solid var(--tb-border)',
+                      background: 'var(--tb-surface-alt)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      color: 'var(--tb-text)',
+                    }}
+                    dangerouslySetInnerHTML={{
+                      __html: safeSvgPreview || '',
+                    }}
+                  />
+                  <textarea
+                    id="tb-ds-svg"
+                    rows={2}
+                    className="tb-code-textarea"
+                    style={{
+                      flex: 1,
+                      border: '1px solid var(--tb-border)',
+                      borderRadius: 'var(--tb-radius-sm)',
+                      fontSize: 11,
+                    }}
+                    value={svgIcon}
+                    onChange={(e) => setSvgIcon(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div>
                 <div style={{ fontSize: 11, color: 'var(--tb-text-muted)', marginBottom: 4 }}>
                   Declared Permissions
                 </div>
@@ -751,6 +1271,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                     return (
                       <label
                         key={perm}
+                        title={PERMISSION_META[perm].description}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -797,6 +1318,18 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   />
                 </div>
               ) : null}
+
+              <div>
+                <label htmlFor="tb-ds-intents" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                  Handled Intents (comma-separated, requires <code>intents:receive</code>)
+                </label>
+                <Input
+                  id="tb-ds-intents"
+                  placeholder="inspect-json, format-text"
+                  value={intentsText}
+                  onChange={(e) => setIntentsText(e.target.value)}
+                />
+              </div>
 
               <div>
                 <div style={{ fontSize: 11, color: 'var(--tb-text-muted)', marginBottom: 6 }}>
@@ -979,7 +1512,8 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   <div style={{ color: 'var(--tb-danger)', fontSize: 12 }}>{draftValidation.error}</div>
                 ) : null}
                 <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                  Bundle Size: {formatBytes(draftValidation.totalBytes)} / {formatBytes(MAX_SOURCE_BYTES)}
+                  Publisher: <strong>{developerIdentity.name}</strong> · Bundle Size:{' '}
+                  {formatBytes(draftValidation.totalBytes)} / {formatBytes(MAX_SOURCE_BYTES)}
                 </div>
                 <div className="tb-meter">
                   <div
@@ -995,25 +1529,28 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                     disabled={!draftValidation.ok}
                     onClick={() => void handleInstallLocally()}
                   >
-                    Install Locally
+                    {draftValidation.ok && registryState[draftValidation.manifest.id]
+                      ? 'Update Installed Copy'
+                      : 'Install Locally'}
                   </Button>
-                  <Button
-                    disabled={!draftValidation.ok}
-                    onClick={() => void handleExportPackage()}
-                  >
+                  <Button disabled={!draftValidation.ok} onClick={() => void handleExportPackage()}>
                     Export .tbapp
                   </Button>
+                  <Button onClick={() => importInputRef.current?.click()}>Import .tbapp</Button>
                 </div>
               </div>
 
               <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Publish to Local Store</strong>
-                  <Badge tone="ok">Ready</Badge>
+                  <strong>{existingListing ? 'Update Store Listing' : 'Publish to Local Store'}</strong>
+                  <Badge tone="ok">
+                    {existingListing ? `Live v${existingListing.manifest.version}` : 'Ready'}
+                  </Badge>
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                  Add this application directly to your Toolbox Store catalog so it can be searched,
-                  installed, and updated from Tools Manager.
+                  {existingListing
+                    ? `This app ID is already published in your Toolbox Store (v${existingListing.manifest.version}). Bump the version and publish to deliver an in-Store update.`
+                    : 'Add this application directly to your Toolbox Store catalog so it can be searched, installed, and updated from Tools Manager.'}
                 </div>
                 <Input
                   placeholder="Release changelog summary..."
@@ -1021,22 +1558,19 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   value={changelog}
                   onChange={(e) => setChangelog(e.target.value)}
                 />
-                <div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
                     variant="primary"
                     disabled={!draftValidation.ok}
-                    onClick={() => {
-                      if (!draftValidation.ok || !sdk.system?.marketplace) return;
-                      sdk.system.marketplace.publishListing(
-                        draftValidation.manifest,
-                        draftValidation.source,
-                        { changelog, pricing: { model: 'free' } },
-                      );
-                      setStudioStatus(`Published ${draftValidation.manifest.name} to Toolbox Store.`);
-                    }}
+                    onClick={handlePublishToStore}
                   >
-                    Publish to Store
+                    {existingListing ? 'Publish Update to Store' : 'Publish to Store'}
                   </Button>
+                  {existingListing ? (
+                    <Button variant="danger" onClick={handleUnpublishFromStore}>
+                      Unpublish from Store
+                    </Button>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -1050,13 +1584,20 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
+              gap: 6,
               padding: '6px 10px',
               borderBottom: '1px solid var(--tb-border)',
               background: 'var(--tb-surface-alt)',
               fontSize: 11.5,
             }}
           >
-            <span style={{ fontWeight: 600 }}>Live Sandbox Preview</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {previewMeta.title || 'Live Sandbox Preview'}
+              </span>
+              {previewMeta.badge ? <Badge tone="ok">{previewMeta.badge}</Badge> : null}
+              {previewMeta.attention ? <Badge tone="warn">attention</Badge> : null}
+            </div>
             <Badge>{preview ? preview.manifest.id : 'Idle'}</Badge>
           </div>
 
@@ -1115,10 +1656,21 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               ) : (
                 filteredLogs.map((entry) => (
                   <div key={entry.id} className="tb-console-line">
+                    <span style={{ fontSize: 10, color: 'var(--tb-text-muted)', flexShrink: 0 }}>
+                      {new Date(entry.at).toLocaleTimeString([], {
+                        hour12: false,
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit',
+                      })}
+                    </span>
                     <Badge tone={entry.level === 'error' ? 'danger' : entry.level === 'warn' ? 'warn' : 'neutral'}>
                       {entry.level}
                     </Badge>
-                    <span>{entry.message}</span>
+                    <span>
+                      {entry.message}
+                      {entry.detail ? ` — ${entry.detail}` : ''}
+                    </span>
                   </div>
                 ))
               )}

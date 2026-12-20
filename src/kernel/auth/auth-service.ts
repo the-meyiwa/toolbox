@@ -21,7 +21,7 @@ const LEGACY_SUPABASE_SESSION_KEY = 'toolbox_supabase_session';
 const DEFAULT_SUPABASE_URL = 'https://ssoruyruzbvgyondxlgj.supabase.co';
 const DEFAULT_SUPABASE_ANON_KEY = 'sb_publishable_iZcbpvF209tCXSuqNm4Ckw_xOFFMM-S';
 
-function getSupabaseEnv(): { url: string; anonKey: string } {
+export function getSupabaseEnv(): { url: string; anonKey: string } {
   const customUrl =
     (typeof localStorage !== 'undefined' && localStorage.getItem('toolbox_supabase_url')) || '';
   const customKey =
@@ -89,6 +89,7 @@ function sanitizeSession(raw: unknown): UserSession | null {
 export class AuthService {
   readonly store: Store<AuthState>;
   private readonly persistedSession: Store<UserSession | null>;
+  private refreshPromise: Promise<UserSession | null> | null = null;
 
   constructor() {
     const { url, anonKey } = getSupabaseEnv();
@@ -105,6 +106,9 @@ export class AuthService {
       user: existing,
       error: null,
     });
+    if (existing?.refreshToken && existing.expiresAt && existing.expiresAt <= Date.now() + 60_000) {
+      void this.refreshSession().catch(() => {});
+    }
   }
 
   async signInWithPassword(email: string, password: string): Promise<UserSession> {
@@ -178,7 +182,97 @@ export class AuthService {
   getAccessToken(): string | null {
     const session = this.store.getState().user;
     if (!session) return null;
-    if (session.expiresAt && session.expiresAt <= Date.now()) return null;
+    if (session.expiresAt && session.expiresAt <= Date.now()) {
+      if (session.refreshToken) {
+        void this.refreshSession().catch(() => {});
+      }
+      return null;
+    }
+    if (session.expiresAt && session.expiresAt <= Date.now() + 60_000 && session.refreshToken) {
+      void this.refreshSession().catch(() => {});
+    }
+    return session.accessToken;
+  }
+
+  async refreshSession(force = false): Promise<UserSession | null> {
+    const current = this.store.getState().user;
+    if (!current?.refreshToken) return null;
+    if (!force && current.expiresAt && current.expiresAt > Date.now() + 60_000) {
+      return current;
+    }
+    if (this.refreshPromise) return this.refreshPromise;
+
+    const { url, anonKey } = getSupabaseEnv();
+    if (!url || !anonKey) return null;
+
+    this.refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${url}/auth/v1/token?grant_type=refresh_token`, {
+          method: 'POST',
+          headers: {
+            apikey: anonKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ refresh_token: current.refreshToken }),
+        });
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!res.ok || typeof data.access_token !== 'string' || !data.access_token) {
+          if (res.status === 400 || res.status === 401) {
+            this.signOut();
+          }
+          return null;
+        }
+        const userRecord = (data.user as Record<string, unknown> | undefined) || {};
+        const nextSession: UserSession = {
+          userId: String(userRecord.id || current.userId),
+          email: String(userRecord.email || current.email),
+          displayName: String(
+            (userRecord.user_metadata as Record<string, unknown> | undefined)?.full_name ||
+              current.displayName ||
+              current.email.split('@')[0] ||
+              'User',
+          ),
+          accessToken: data.access_token,
+          refreshToken:
+            typeof data.refresh_token === 'string' && data.refresh_token
+              ? data.refresh_token
+              : current.refreshToken,
+          expiresAt:
+            typeof data.expires_in === 'number'
+              ? Date.now() + data.expires_in * 1000
+              : current.expiresAt,
+        };
+        this.persistedSession.setState(nextSession);
+        mirrorLegacySupabaseSession(data, nextSession);
+        this.store.setState({
+          status: 'authenticated',
+          configured: true,
+          user: nextSession,
+          error: null,
+        });
+        return nextSession;
+      } catch {
+        return null;
+      } finally {
+        this.refreshPromise = null;
+      }
+    })();
+
+    return this.refreshPromise;
+  }
+
+  async ensureValidAccessToken(forceRefresh = false): Promise<string | null> {
+    const session = this.store.getState().user;
+    if (!session) return null;
+    const needsRefresh =
+      forceRefresh || (typeof session.expiresAt === 'number' && session.expiresAt <= Date.now() + 60_000);
+    if (needsRefresh && session.refreshToken) {
+      const refreshed = await this.refreshSession(forceRefresh);
+      return refreshed?.accessToken ?? null;
+    }
+    if (typeof session.expiresAt === 'number' && session.expiresAt <= Date.now()) {
+      return null;
+    }
     return session.accessToken;
   }
 }

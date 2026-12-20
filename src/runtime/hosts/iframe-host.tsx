@@ -19,6 +19,7 @@ export interface SandboxFrameProps {
   reloadKey?: number;
   subscribeLifecycle?: (listener: (event: 'suspend' | 'resume' | 'before-close') => void) => () => void;
   onIntentResponse?: (res: RpcAppIntentResponse) => void;
+  onBeforeCloseAck?: () => void;
   onPortReady?: (port: MessagePort | null) => void;
 }
 
@@ -32,6 +33,7 @@ export function SandboxFrame({
   reloadKey = 0,
   subscribeLifecycle,
   onIntentResponse,
+  onBeforeCloseAck,
   onPortReady,
 }: SandboxFrameProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -42,6 +44,8 @@ export function SandboxFrame({
 
   const onIntentResponseRef = useRef(onIntentResponse);
   onIntentResponseRef.current = onIntentResponse;
+  const onBeforeCloseAckRef = useRef(onBeforeCloseAck);
+  onBeforeCloseAckRef.current = onBeforeCloseAck;
   const onPortReadyRef = useRef(onPortReady);
   onPortReadyRef.current = onPortReady;
 
@@ -113,6 +117,11 @@ export function SandboxFrame({
         return;
       }
 
+      if (msg.kind === 'tb:before-close-ack') {
+        onBeforeCloseAckRef.current?.();
+        return;
+      }
+
       if (msg.kind === 'tb:rpc-req') {
         const req = msg as unknown as RpcRequest;
         let reply: RpcResponse;
@@ -178,8 +187,45 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
   const theme = useStore(runtime.kernel.settings.resolvedThemeStore);
   const pendingIntentCounter = useRef(1);
   const pendingIntents = useRef(
-    new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>(),
+    new Map<
+      number,
+      {
+        resolve: (v: unknown) => void;
+        reject: (e: Error) => void;
+        timer: ReturnType<typeof setTimeout>;
+      }
+    >(),
   );
+
+  const forwardIntentToSandbox = useMemo(
+    () => (action: string, payload: unknown) => {
+      const port = portRef.current;
+      if (!port) return Promise.reject(new Error('Application sandbox channel is not ready.'));
+      const id = pendingIntentCounter.current++;
+      return new Promise((resolve, reject) => {
+        const timer = globalThis.setTimeout(() => {
+          if (pendingIntents.current.delete(id)) {
+            reject(new Error(`Intent "${action}" timed out after 30s.`));
+          }
+        }, 30_000);
+        pendingIntents.current.set(id, { resolve, reject, timer });
+        port.postMessage({
+          kind: 'tb:host-intent',
+          id,
+          action,
+          payload,
+        });
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    instance.bridge.setDynamicIntentForwarder(forwardIntentToSandbox);
+    return () => {
+      instance.bridge.setDynamicIntentForwarder(null);
+    };
+  }, [forwardIntentToSandbox, instance.bridge]);
 
   useEffect(() => {
     const handles = instance.manifest.intents?.handles || [];
@@ -190,30 +236,18 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
         instance.instanceId,
         instance.appId,
         h.action,
-        async (payload) => {
-          const port = portRef.current;
-          if (!port) throw new Error('Application sandbox channel is not ready.');
-          const id = pendingIntentCounter.current++;
-          return new Promise((resolve, reject) => {
-            pendingIntents.current.set(id, { resolve, reject });
-            port.postMessage({
-              kind: 'tb:host-intent',
-              id,
-              action: h.action,
-              payload,
-            });
-          });
-        },
+        (payload) => forwardIntentToSandbox(h.action, payload),
       ),
     );
     return () => {
       for (const unsub of unsubs) unsub();
     };
-  }, [instance, runtime]);
+  }, [forwardIntentToSandbox, instance, runtime]);
 
   useEffect(() => {
     return () => {
       for (const [, waiter] of pendingIntents.current) {
+        globalThis.clearTimeout(waiter.timer);
         waiter.reject(new Error('Sandbox terminated'));
       }
       pendingIntents.current.clear();
@@ -248,9 +282,13 @@ export function IframeHost({ runtime, instance }: { runtime: AppRuntime; instanc
       onPortReady={(port) => {
         portRef.current = port;
       }}
+      onBeforeCloseAck={() => {
+        runtime.acknowledgeBeforeClose(instance.instanceId);
+      }}
       onIntentResponse={(res) => {
         const wait = pendingIntents.current.get(res.id);
         if (wait) {
+          globalThis.clearTimeout(wait.timer);
           pendingIntents.current.delete(res.id);
           if (res.ok) wait.resolve(res.result);
           else wait.reject(new Error(res.error || 'Intent failed'));

@@ -781,38 +781,6 @@
   font-size: 11.5px;
 }
 
-.tb-assistant-modes {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-sm);
-  background: var(--tb-surface);
-  padding: 1px;
-  gap: 1px;
-}
-
-.tb-assistant-mode-btn {
-  height: 20px;
-  padding: 0 7px;
-  border: none;
-  border-radius: var(--tb-radius-xs);
-  background: transparent;
-  color: var(--tb-text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.tb-assistant-mode-btn:hover {
-  color: var(--tb-text);
-  background: var(--tb-surface-hover);
-}
-
-.tb-assistant-mode-btn.is-active {
-  background: var(--tb-accent);
-  color: var(--tb-accent-fg);
-  font-weight: 500;
-}
-
 .tb-assistant-feed {
   flex: 1;
   min-height: 0;
@@ -1061,5 +1029,88 @@
   background: var(--tb-surface-alt);
   flex-shrink: 0;
 }
+
+.tb-settings-section {
+  animation: tb-settings-glide 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes tb-settings-glide {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Mobile-responsive system apps inside StandardShell (Settings, Files, etc.) */
+@media (max-width: 768px) {
+  [data-environment='standard'] .tb-app-split {
+    flex-direction: column;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar {
+    width: 100%;
+    height: auto;
+    max-height: none;
+    flex-shrink: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--tb-border);
+    padding: 8px 10px;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar > div,
+  [data-environment='standard'] .tb-app-sidebar .tb-app-list {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 0 !important;
+    flex-shrink: 0;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar > div:has(.tb-meter) {
+    display: none !important;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar .tb-app-section-label {
+    display: none;
+  }
+
+  [data-environment='standard'] .tb-app-sidebar .tb-app-list-item {
+    flex-shrink: 0;
+    width: auto;
+    white-space: nowrap;
+    padding: 6px 11px;
+    border-radius: 999px;
+  }
+
+  [data-environment='standard'] .tb-app-inspector {
+    width: 100%;
+    border-left: none;
+    border-top: 1px solid var(--tb-border);
+    max-height: 220px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-settings-section {
+    animation: none !important;
+  }
+}
+
 
 

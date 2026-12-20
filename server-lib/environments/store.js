@@ -136,6 +136,31 @@ export function createSupabaseEnvironmentStore({ url, serviceRoleKey }) {
       }).catch(() => {});
     },
 
+    async listTerminalSessions(envId) {
+      try {
+        const rows =
+          (await rest(
+            `terminal_sessions?environment_id=eq.${encodeURIComponent(envId)}&status=eq.running&order=created_at.asc`,
+          )) || [];
+        return rows.map((r) => ({
+          id: r.id,
+          environmentId: r.environment_id,
+          userId: r.user_id,
+          providerSessionId: r.provider_session_id || r.id,
+          name: r.name || 'Shell',
+          status: r.status || 'running',
+          cols: Number(r.cols) || 120,
+          rows: Number(r.rows) || 32,
+          cwd: r.cwd || '/workspace',
+          exitCode: r.exit_code ?? null,
+          createdAt: Date.parse(r.created_at) || Date.now(),
+          lastActiveAt: Date.parse(r.last_active_at) || Date.now(),
+        }));
+      } catch {
+        return [];
+      }
+    },
+
     async recordUsage(u) {
       await rest('environment_usage', {
         method: 'POST',
@@ -240,6 +265,12 @@ export function createMemoryEnvironmentStore() {
 
     async upsertTerminalSession(s) {
       terminals.set(s.id, { ...s });
+    },
+
+    async listTerminalSessions(envId) {
+      return Array.from(terminals.values()).filter(
+        (s) => s.environmentId === envId && s.status === 'running',
+      );
     },
 
     async recordUsage(u) {

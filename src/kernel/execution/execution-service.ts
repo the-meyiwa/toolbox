@@ -396,6 +396,7 @@ export interface RemoteLinuxEntry {
 
 export interface RemoteLinuxProviderOptions {
   getAccessToken?: () => string | null;
+  ensureAccessToken?: (forceRefresh?: boolean) => Promise<string | null>;
   apiBase?: string;
 }
 

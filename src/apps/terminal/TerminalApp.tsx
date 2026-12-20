@@ -100,10 +100,15 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
   const vfs = sdk.system?.vfsRoot;
   const execution = sdk.system?.execution;
   const linux = execution?.linux;
-  const initialCwd =
+  const rawLaunchCwd =
     typeof sdk.app.launchArgs?.cwd === 'string' && sdk.app.launchArgs.cwd
       ? sdk.app.launchArgs.cwd
-      : '/home';
+      : '';
+  const initialLinuxCwd = rawLaunchCwd.startsWith('linux:/')
+    ? rawLaunchCwd.slice('linux:/'.length).replace(/^\/+/, '')
+    : null;
+  const initialCwd =
+    rawLaunchCwd && !rawLaunchCwd.startsWith('linux:/') ? rawLaunchCwd : '/home';
 
   const nextLineId = useRef(2);
   const nextTabNum = useRef(2);
@@ -131,7 +136,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
   const [activeSessionId, setActiveSessionId] = useState<string>('term-1');
 
   const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
-  const [linuxSessions, setLinuxSessions] = useState<LinuxSessionInfo[]>([]);
+  const [linuxSessions, setLinuxSessions] = useState<Array<LinuxSessionInfo & { envId?: string }>>([]);
   const [activeKind, setActiveKind] = useState<'linux' | 'local'>('local');
   const [activeLinuxId, setActiveLinuxId] = useState<string | null>(null);
   const [linuxNotice, setLinuxNotice] = useState<string | null>(null);
@@ -156,13 +161,19 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     }));
   };
 
-  const openNewLinuxSession = useCallback(async () => {
+  const openNewLinuxSession = useCallback(async (relCwd?: string) => {
     if (!linux || spawningLinux) return;
     setSpawningLinux(true);
     setLinuxNotice(null);
     try {
-      const created = await linux.createSession({ name: `Linux ${linuxSessions.length + 1}` });
-      setLinuxSessions((prev) => [...prev, created]);
+      const envId = linux.environments.getActiveEnvironmentId() || undefined;
+      const created = await linux.createSession({
+        name: `Linux ${linuxSessions.length + 1}`,
+        ...(relCwd ? { cwd: relCwd } : {}),
+        envId,
+      });
+      const resolvedEnvId = linux.environments.getActiveEnvironmentId() || envId;
+      setLinuxSessions((prev) => [...prev, { ...created, envId: resolvedEnvId }]);
       setActiveLinuxId(created.id);
       setActiveKind('linux');
     } catch (err) {
@@ -175,8 +186,9 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
   const terminateLinuxSession = useCallback(
     async (sessionId: string) => {
       if (!linux) return;
+      const target = linuxSessions.find((s) => s.id === sessionId);
       try {
-        await linux.terminateSession(sessionId);
+        await linux.terminateSession(sessionId, target?.envId);
       } catch {
         /* ignore if already closed */
       }
@@ -193,7 +205,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
         return remaining;
       });
     },
-    [activeLinuxId, linux],
+    [activeLinuxId, linux, linuxSessions],
   );
 
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
@@ -233,6 +245,29 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     return () => offMenu();
   }, [sdk]);
 
+  const [linuxSyncTick, setLinuxSyncTick] = useState(0);
+
+  useEffect(() => {
+    const unsubs: Array<() => void> = [];
+    if (linux) {
+      unsubs.push(
+        linux.environments.subscribeActiveEnvironment(() => {
+          setLinuxSyncTick((n) => n + 1);
+        }),
+      );
+    }
+    if (sdk.system?.auth) {
+      unsubs.push(
+        sdk.system.auth.store.subscribe(() => {
+          setLinuxSyncTick((n) => n + 1);
+        }),
+      );
+    }
+    return () => {
+      for (const u of unsubs) u();
+    };
+  }, [linux, sdk.system?.auth]);
+
   useEffect(() => {
     if (!linux) return;
     let alive = true;
@@ -242,17 +277,32 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
         if (!alive) return;
         setLinuxCaps(caps);
         if (caps.available && caps.authorized) {
-          const existing = await linux.listSessions();
+          const envId = linux.environments.getActiveEnvironmentId() || undefined;
+          const existing = await linux.listSessions(envId);
           if (!alive) return;
-          const running = existing.filter((s) => s.status === 'running');
-          if (running.length > 0) {
+          const resolvedEnvId = linux.environments.getActiveEnvironmentId() || envId;
+          const running = existing
+            .filter((s) => s.status === 'running')
+            .map((s) => ({ ...s, envId: resolvedEnvId }));
+          if (initialLinuxCwd !== null && linuxSyncTick === 0) {
+            const opened = await linux.createSession({
+              name: initialLinuxCwd ? `Linux (${initialLinuxCwd.split('/').pop()})` : 'Linux 1',
+              cwd: initialLinuxCwd,
+              envId: resolvedEnvId,
+            });
+            if (!alive) return;
+            const tagged = { ...opened, envId: resolvedEnvId };
+            setLinuxSessions([...running, tagged]);
+            setActiveLinuxId(tagged.id);
+            setActiveKind('linux');
+          } else if (running.length > 0) {
             setLinuxSessions(running);
             setActiveLinuxId(running[0]!.id);
             setActiveKind('linux');
           } else {
-            const first = await linux.createSession({ name: 'Linux 1' });
+            const first = await linux.createSession({ name: 'Linux 1', envId: resolvedEnvId });
             if (!alive) return;
-            setLinuxSessions([first]);
+            setLinuxSessions([{ ...first, envId: resolvedEnvId }]);
             setActiveLinuxId(first.id);
             setActiveKind('linux');
           }
@@ -264,7 +314,7 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
     return () => {
       alive = false;
     };
-  }, [linux]);
+  }, [initialLinuxCwd, linux, linuxSyncTick]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' });
@@ -894,9 +944,18 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
               key={ls.id}
               sdk={sdk}
               linux={linux}
+              envId={ls.envId}
               sessionId={ls.id}
               active={activeKind === 'linux' && activeLinuxId === ls.id}
               onTerminate={(id) => void terminateLinuxSession(id)}
+              onSessionRecovered={(oldId, newSession) => {
+                setLinuxSessions((prev) =>
+                  prev.map((item) =>
+                    item.id === oldId ? { ...newSession, envId: item.envId } : item,
+                  ),
+                );
+                if (activeLinuxId === oldId) setActiveLinuxId(newSession.id);
+              }}
               onSessionUpdate={(patch) =>
                 setLinuxSessions((prev) =>
                   prev.map((item) => (item.id === ls.id ? { ...item, ...patch } : item)),

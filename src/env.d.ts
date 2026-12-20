@@ -43,3 +43,22 @@ declare module '*legacy-toolbox/js/tools/*.js' {
 
 declare module '*legacy-toolbox/css/*.css' {}
 declare module 'maplibre-gl/dist/maplibre-gl.css' {}
+
+declare module '*legacy-toolbox/js/lib/assistant/markdown.js' {
+  export function ensureKatex(): Promise<boolean>;
+  export function katexReady(): boolean;
+  export function cleanReplyText(text: string): string;
+  export function renderMarkdown(
+    text: string,
+    opts?: { streaming?: boolean },
+  ): { html: string; hasMath: boolean };
+  export function patchHtml(el: HTMLElement, html: string): void;
+  export function stableBoundary(text: string, from?: number): number;
+  export function renderStreamingInto(el: HTMLElement, text: string): boolean;
+  export function resetStreaming(el: HTMLElement | null): void;
+  export function handleMarkdownClick(event: Event): void;
+}
+
+declare module '*legacy-toolbox/js/lib/svg-sanitize.js' {
+  export function sanitizeSvg(svg: string): string;
+}

@@ -57,6 +57,8 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
   const [newProfile, setNewProfile] = useState<EnvironmentProfileId>('basic');
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
 
   const [usageEnvId, setUsageEnvId] = useState<string | null>(null);
   const [usageData, setUsageData] = useState<EnvironmentUsageResponse | null>(null);
@@ -246,9 +248,36 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
     }
   };
 
-  const openInApp = (env: Environment, appId: 'com.toolbox.terminal' | 'com.toolbox.code') => {
+  const handleRestart = (env: Environment) =>
+    withBusy(env.id, async () => {
+      if (!client) return;
+      const updated = await client.restartEnvironment(env.id);
+      setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      client.setActiveEnvironmentId(updated.id);
+    });
+
+  const handleRename = (env: Environment) =>
+    withBusy(env.id, async () => {
+      if (!client) return;
+      const trimmed = renameDraft.trim();
+      if (!trimmed || trimmed === env.name) {
+        setRenamingId(null);
+        return;
+      }
+      const updated = await client.renameEnvironment(env.id, trimmed);
+      setEnvironments((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+      setRenamingId(null);
+    });
+
+  const openInApp = (
+    env: Environment,
+    appId: 'com.toolbox.terminal' | 'com.toolbox.code' | 'com.toolbox.files',
+  ) => {
     client?.setActiveEnvironmentId(env.id);
-    void sdk.system?.launchApp?.(appId);
+    void sdk.system?.launchApp?.(
+      appId,
+      appId === 'com.toolbox.files' ? { path: 'linux:/' } : undefined,
+    );
   };
 
   const templates = config?.templates || [
@@ -496,18 +525,43 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                       onClick={() => client?.setActiveEnvironmentId(env.id)}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 600,
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
-                          title={env.name}
-                        >
-                          {env.name}
-                        </span>
+                        {renamingId === env.id ? (
+                          <form
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            onClick={(e) => e.stopPropagation()}
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void handleRename(env);
+                            }}
+                          >
+                            <Input
+                              aria-label="Rename environment"
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              style={{ height: 24, width: 170, fontSize: 12 }}
+                              autoFocus
+                            />
+                            <Button size="sm" variant="primary" type="submit" disabled={isBusy}>
+                              Save
+                            </Button>
+                            <Button size="sm" variant="ghost" onClick={() => setRenamingId(null)}>
+                              Cancel
+                            </Button>
+                          </form>
+                        ) : (
+                          <span
+                            style={{
+                              fontSize: 13.5,
+                              fontWeight: 600,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                            title={env.name}
+                          >
+                            {env.name}
+                          </span>
+                        )}
                         <Badge tone={statusTone(env.status)}>{env.status}</Badge>
                         {isActive && <Badge tone="neutral">Active</Badge>}
                       </div>
@@ -522,12 +576,12 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                      {isStopped && (
+                      {(isStopped || env.status === 'error') && (
                         <Button
                           size="sm"
                           variant="ghost"
                           disabled={isBusy}
-                          title="Start environment"
+                          title={env.status === 'error' ? 'Retry / Start environment' : 'Start environment'}
                           aria-label="Start environment"
                           onClick={() => void handleStart(env)}
                         >
@@ -557,6 +611,25 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                           <Button
                             size="sm"
                             variant="ghost"
+                            title="Open Linux Files"
+                            aria-label="Open Linux Files"
+                            onClick={() => openInApp(env, 'com.toolbox.files')}
+                          >
+                            <Icon name="folder" size={14} />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={isBusy}
+                            title="Restart environment"
+                            aria-label="Restart environment"
+                            onClick={() => void handleRestart(env)}
+                          >
+                            <Icon name="rotateCcw" size={14} />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
                             disabled={isBusy}
                             title="Stop environment"
                             aria-label="Stop environment"
@@ -566,6 +639,19 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                           </Button>
                         </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isBusy}
+                        title="Rename environment"
+                        aria-label="Rename environment"
+                        onClick={() => {
+                          setRenamingId(env.id);
+                          setRenameDraft(env.name);
+                        }}
+                      >
+                        <Icon name="edit" size={14} />
+                      </Button>
                       <Button
                         size="sm"
                         variant="ghost"

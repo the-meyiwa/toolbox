@@ -2,7 +2,7 @@ import { SDK_VERSION } from '@sdk/types';
 import type { AppManifest, AppSourceBundle } from '../manifest';
 
 export const SANDBOX_CSP =
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none';";
+  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none';";
 
 export function escapeInlineTag(source: string, tag: 'script' | 'style'): string {
   const re = new RegExp(`</${tag}`, 'gi');
@@ -69,6 +69,12 @@ export function buildSandboxSrcdoc(
   }).replace(/</g, '\\u003c');
 
   const baseThemeCss = getSandboxThemeCss(theme);
+  const extraFiles = source.files && typeof source.files === 'object' ? source.files : {};
+  const extraCss = Object.entries(extraFiles)
+    .filter(([name]) => name.toLowerCase().endsWith('.css'))
+    .map(([, content]) => escapeInlineTag(content, 'style'))
+    .join('\n');
+  const safeAssets = JSON.stringify(extraFiles).replace(/</g, '\\u003c');
   const safeUserCss = escapeInlineTag(source.css || '', 'style');
   const safeUserHtml = escapeInlineTag(source.html || '', 'script');
   const safeUserJs = escapeInlineTag(source.js || '', 'script');
@@ -80,10 +86,8 @@ export function buildSandboxSrcdoc(
 <meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttr(SANDBOX_CSP)}" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <style id="tb-theme-style">${baseThemeCss}</style>
-<style>${safeUserCss}</style>
-</head>
-<body>
-${safeUserHtml}
+<style>${safeUserCss}
+${extraCss}</style>
 <script>
 (function () {
   'use strict';
@@ -140,7 +144,12 @@ ${safeUserHtml}
       } else if (msg.event === 'resume') {
         resumeListeners.forEach(function (fn) { try { fn(); } catch (_e) {} });
       } else if (msg.event === 'before-close') {
-        beforeCloseListeners.forEach(function (fn) { try { fn(); } catch (_e) {} });
+        var hooks = Array.from(beforeCloseListeners);
+        Promise.all(hooks.map(function (fn) {
+          return Promise.resolve().then(function () { return fn(); }).catch(function () {});
+        })).finally(function () {
+          sendRaw({ kind: 'tb:before-close-ack' });
+        });
       } else if (msg.event === 'menu-action' && msg.payload && msg.payload.actionId) {
         menuActionListeners.forEach(function (fn) { try { fn(msg.payload.actionId); } catch (_e) {} });
       }
@@ -251,12 +260,28 @@ ${safeUserHtml}
     }),
     intents: Object.freeze({
       dispatch: function (action, payload, targetAppId) { return callRpc('intents.dispatch', { action: action, payload: payload, targetAppId: targetAppId }); },
-      onHandle: function (action, fn) { intentHandlers.set(action, fn); return function () { intentHandlers.delete(action); }; },
+      onHandle: function (action, fn) {
+        intentHandlers.set(action, fn);
+        callRpc('intents.register', { action: action }).catch(function () {});
+        return function () {
+          intentHandlers.delete(action);
+          callRpc('intents.unregister', { action: action }).catch(function () {});
+        };
+      },
       listHandlers: function (action) { return callRpc('intents.listHandlers', { action: action }); }
     }),
     net: Object.freeze({
       fetch: function (url, init) { return callRpc('net.fetch', { url: url, init: init }); }
     }),
+    worker: Object.freeze({
+      run: function (payload, opts) { return callRpc('worker.run', { payload: payload, timeoutMs: opts && opts.timeoutMs }); }
+    }),
+    dialogs: Object.freeze({
+      alert: function (message, title) { return callRpc('dialogs.alert', { message: message, title: title }); },
+      confirm: function (message, title) { return callRpc('dialogs.confirm', { message: message, title: title }); },
+      prompt: function (message, defaultValue, title) { return callRpc('dialogs.prompt', { message: message, defaultValue: defaultValue, title: title }); }
+    }),
+    assets: Object.freeze(${safeAssets}),
     log: Object.freeze({
       info: function (message, detail) { forwardLog('info', [message, detail].filter(Boolean)); },
       warn: function (message, detail) { forwardLog('warn', [message, detail].filter(Boolean)); },
@@ -271,6 +296,9 @@ ${safeUserHtml}
   });
 })();
 </script>
+</head>
+<body>
+${safeUserHtml}
 <script>
 ${safeUserJs}
 </script>

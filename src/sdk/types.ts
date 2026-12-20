@@ -26,7 +26,7 @@ export interface NotificationInput {
 }
 
 export interface NetFetchInit {
-  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
   headers?: Record<string, string>;
   body?: string;
 }
@@ -53,7 +53,13 @@ export interface SystemCapabilityAccess {
   marketplace?: MarketplaceService;
   execution?: ExecutionService;
   onVfsChange?: (cb: () => void) => () => void;
-  createPreviewBridge?: (rawManifest: AppManifest) => { bridge: HostBridge; dispose: () => void };
+  createPreviewBridge?: (
+    rawManifest: AppManifest,
+    opts?: {
+      source?: AppSourceBundle;
+      onWindowMeta?: (meta: { title?: string; badge?: string; attention?: boolean }) => void;
+    },
+  ) => { bridge: HostBridge; dispose: () => void };
   settings?: SettingsService;
   workspaces?: WorkspaceManager;
   windows?: WindowManager;
@@ -138,6 +144,15 @@ export interface ToolboxSDK {
   readonly net: {
     fetch(url: string, init?: NetFetchInit): Promise<NetFetchResult>;
   };
+  readonly worker?: {
+    run<T = unknown>(payload?: unknown, opts?: { timeoutMs?: number }): Promise<T>;
+  };
+  readonly dialogs?: {
+    alert(message: string, title?: string): Promise<void>;
+    confirm(message: string, title?: string): Promise<boolean>;
+    prompt(message: string, defaultValue?: string, title?: string): Promise<string | null>;
+  };
+  readonly assets?: Readonly<Record<string, string>>;
   readonly log: {
     info(message: string, detail?: unknown): void;
     warn(message: string, detail?: unknown): void;

@@ -16,6 +16,7 @@ import {
 import { MarketplaceService } from './marketplace';
 import { PermissionService, type PermissionDecision } from './permissions';
 import { exportWorkspaceSnapshot, importWorkspaceSnapshot } from './snapshot';
+import { isBuiltinRebirthStoreTool } from './store-catalog';
 import { SYSTEM_APP_MANIFESTS } from './system-manifests';
 
 const SESSION_STORAGE_KEY = 'toolbox.v2.window_session';
@@ -66,6 +67,7 @@ export class AppRuntime {
     string,
     Set<(event: 'suspend' | 'resume' | 'before-close') => void>
   >();
+  private readonly beforeCloseAckWaiters = new Map<string, () => void>();
 
   constructor(readonly kernel: ToolboxKernel) {
     this.interop = new InteropService(this.registry, async (appId, args) => {
@@ -199,8 +201,18 @@ export class AppRuntime {
     this.persistSessionNow();
   }
 
-  createPreviewBridge(rawManifest: AppManifest): { bridge: HostBridge; dispose: () => void } {
-    const manifest = validateAppManifest(rawManifest, { allowSystem: false });
+  createPreviewBridge(
+    rawManifest: AppManifest,
+    opts?: {
+      source?: AppSourceBundle;
+      onWindowMeta?: (meta: { title?: string; badge?: string; attention?: boolean }) => void;
+    },
+  ): { bridge: HostBridge; dispose: () => void } {
+    const validated = validateAppManifest(rawManifest, { allowSystem: false });
+    const previewManifest: AppManifest = {
+      ...validated,
+      id: `preview.${validated.id}`.slice(0, 64),
+    };
     const previewId = `preview-${this.nextInstanceNum++}-${Date.now().toString(36)}`;
     let disposed = false;
 
@@ -208,9 +220,11 @@ export class AppRuntime {
       kernel: this.kernel,
       permissions: this.permissions,
       interop: this.interop,
-      manifest,
+      manifest: previewManifest,
       instanceId: previewId,
       windowId: previewId,
+      workerSource: opts?.source?.workerJs,
+      onWindowMeta: opts?.onWindowMeta,
       getStatus: () => (disposed ? 'closing' : 'running'),
       onSetStatus: () => {},
       onCloseSelf: async () => {
@@ -225,10 +239,19 @@ export class AppRuntime {
       bridge,
       dispose: () => {
         disposed = true;
+        bridge.dispose();
         this.interop.unregisterInstance(previewId);
         this.kernel.menus.clearMenus(previewId);
       },
     };
+  }
+
+  acknowledgeBeforeClose(instanceId: string): void {
+    const resolve = this.beforeCloseAckWaiters.get(instanceId);
+    if (resolve) {
+      this.beforeCloseAckWaiters.delete(instanceId);
+      resolve();
+    }
   }
 
   onHostLifecycleEvent(
@@ -263,10 +286,7 @@ export class AppRuntime {
   }
 
   private buildSystemAccess(manifest: AppManifest): SystemCapabilityAccess | undefined {
-    const isVerifiedNativeStoreTool =
-      manifest.developer.id === 'madselkie' &&
-      manifest.developer.verified &&
-      manifest.runtime.entry.startsWith('rebirth-store:');
+    const isVerifiedNativeStoreTool = isBuiltinRebirthStoreTool(manifest);
 
     if (isVerifiedNativeStoreTool) {
       return {
@@ -320,7 +340,7 @@ export class AppRuntime {
       access.entitlements = this.kernel.entitlements;
       access.marketplace = this.marketplace;
       access.settings = this.kernel.settings;
-      access.createPreviewBridge = (m) => this.createPreviewBridge(m);
+      access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
       access.installPackage = (m, s) => this.installPackage(m, s);
       access.updatePackage = (id, m, s) => this.updatePackage(id, m, s);
       access.rollbackPackage = (id, v) => this.rollbackPackage(id, v);
@@ -472,6 +492,7 @@ export class AppRuntime {
       instanceId,
       windowId: win.id,
       launchArgs,
+      workerSource: rec.source?.workerJs,
       getStatus,
       onSetStatus: (status, err) => this.setInstanceStatus(instanceId, status, err),
       onCloseSelf: () => this.closeInstance(instanceId),
@@ -570,8 +591,22 @@ export class AppRuntime {
     if (inst.status === 'closing') return;
 
     this.setInstanceStatus(instanceId, 'closing');
+    const hasSandboxListener = (this.hostEventListeners.get(instanceId)?.size ?? 0) > 0;
+    const waitSandboxAck = hasSandboxListener
+      ? new Promise<void>((resolve) => {
+          const timer = globalThis.setTimeout(() => {
+            this.beforeCloseAckWaiters.delete(instanceId);
+            resolve();
+          }, 1200);
+          this.beforeCloseAckWaiters.set(instanceId, () => {
+            globalThis.clearTimeout(timer);
+            resolve();
+          });
+        })
+      : Promise.resolve();
     this.emitHostLifecycleEvent(instanceId, 'before-close');
-    await inst.bridge.runBeforeClose();
+    await Promise.all([inst.bridge.runBeforeClose(), waitSandboxAck]);
+    inst.bridge.dispose();
     this.interop.unregisterInstance(instanceId);
     this.kernel.menus.clearMenus(instanceId);
     this.hostEventListeners.delete(instanceId);
@@ -618,6 +653,14 @@ export class AppRuntime {
     });
     try {
       const updated = await this.registry.update(appId, manifest, source);
+      // Prune stale permission grants that were removed in the updated manifest
+      const allowedPerms = new Set(updated.manifest.permissions);
+      const currentGrants = this.permissions.store.getState()[appId] || {};
+      for (const perm of Object.keys(currentGrants) as AppPermission[]) {
+        if (!allowedPerms.has(perm)) {
+          this.permissions.revokePermission(appId, perm);
+        }
+      }
       for (const inst of Object.values(this.instancesStore.getState())) {
         if (inst.appId === appId) {
           await this.closeInstance(inst.instanceId);
