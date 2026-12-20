@@ -253,7 +253,7 @@ async function anatomyLookup(args) {
   try {
     if (typeof process !== 'undefined' && process.versions?.node && typeof window === 'undefined') {
       const { readFile } = await import('node:fs/promises');
-      index = JSON.parse(await readFile(new URL('../../../public/anatomy/index.json', import.meta.url), 'utf8'));
+      index = JSON.parse(await readFile(new URL('../../../../public/anatomy/index.json', import.meta.url), 'utf8'));
     }
   } catch { /* the browser fetches it instead */ }
   const resolved = await resolveAnatomyQuery(query, index);

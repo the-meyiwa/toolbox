@@ -328,9 +328,11 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div>
                   Kernel release: <code>{linuxCaps.release}</code> · Mode: <code>{linuxCaps.workerMode}</code> · Isolation: <code>{linuxCaps.isolation}</code>
                 </div>
-                <div>
-                  Workspace Disk Used: <strong className="tb-num">{formatBytes(linuxCaps.workspaceBytes)}</strong>
-                </div>
+                {linuxCaps.workspaceBytes > 0 ? (
+                  <div>
+                    Workspace Disk Used: <strong className="tb-num">{formatBytes(linuxCaps.workspaceBytes)}</strong>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
@@ -363,8 +365,8 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
                     <tr key={sess.id}>
                       <td style={{ fontWeight: 600 }}>{sess.name}</td>
                       <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11 }}>{sess.id}</td>
-                      <td className="tb-num">{sess.pid}</td>
-                      <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11 }}>{sess.tty}</td>
+                      <td className="tb-num">{sess.pid > 0 ? sess.pid : '—'}</td>
+                      <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11 }}>{sess.tty || '—'}</td>
                       <td>
                         <Badge tone={sess.status === 'running' ? 'ok' : 'neutral'}>
                           {sess.status}

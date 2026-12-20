@@ -94,7 +94,7 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
     type: 'function',
     function: {
       name: 'switch_workspace',
-      description: 'Switch the active virtual workspace by workspace ID or name (e.g. "Main", "Development").',
+      description: 'Switch the active virtual workspace by workspace ID or name (e.g. "Main").',
       parameters: {
         type: 'object',
         properties: {

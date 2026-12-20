@@ -5,14 +5,19 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
 } from 'react';
 import { Icon, type IconName } from '../icons';
+
+const MENU_TOP_SAFE_PX = 36; // Keeps menus cleanly below the 32px top menu bar
 
 export interface ContextMenuItem {
   id: string;
   type?: 'item' | 'section';
   label: string;
   icon?: IconName;
+  iconNode?: ReactNode;
   shortcut?: string;
   checked?: boolean;
   danger?: boolean;
@@ -31,21 +36,22 @@ export interface ContextMenuProps {
 }
 
 function SubmenuPanel({
+  panelRef,
   items,
   anchorRect,
   onCloseAll,
   onRequestReturnFocus,
 }: {
+  panelRef: RefObject<HTMLDivElement | null>;
   items: ContextMenuItem[];
   anchorRect: DOMRect;
   onCloseAll: () => void;
   onRequestReturnFocus: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [pos, setPos] = useState<{ left: number; top: number }>({
     left: anchorRect.right - 2,
-    top: anchorRect.top - 4,
+    top: Math.max(MENU_TOP_SAFE_PX, anchorRect.top - 4),
   });
 
   const actionableIndices = useMemo(
@@ -57,7 +63,7 @@ function SubmenuPanel({
   );
 
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = panelRef.current;
     if (!el || typeof window === 'undefined') return;
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
@@ -66,9 +72,10 @@ function SubmenuPanel({
     if (left + rect.width > vw - 8) {
       left = Math.max(8, anchorRect.left - rect.width + 2);
     }
-    const top = Math.max(8, Math.min(anchorRect.top - 4, vh - rect.height - 8));
+    const maxTop = Math.max(MENU_TOP_SAFE_PX, vh - rect.height - 8);
+    const top = Math.max(MENU_TOP_SAFE_PX, Math.min(anchorRect.top - 4, maxTop));
     setPos({ left, top });
-  }, [anchorRect, items]);
+  }, [anchorRect, items, panelRef]);
 
   useEffect(() => {
     const first = actionableIndices[0];
@@ -111,7 +118,7 @@ function SubmenuPanel({
 
   return (
     <div
-      ref={ref}
+      ref={panelRef}
       role="menu"
       className="tb-ctx-menu tb-ctx-submenu"
       style={{ left: pos.left, top: pos.top }}
@@ -144,7 +151,13 @@ function SubmenuPanel({
               <span className="tb-ctx-check" aria-hidden="true">
                 {item.checked ? <Icon name="check" size={12} /> : null}
               </span>
-              {item.icon ? <Icon name={item.icon} size={13} /> : null}
+              {item.iconNode ? (
+                <span className="tb-ctx-icon-node" aria-hidden="true">
+                  {item.iconNode}
+                </span>
+              ) : item.icon ? (
+                <Icon name={item.icon} size={13} />
+              ) : null}
               <span className="tb-ctx-label">{item.label}</span>
               {item.shortcut ? <span className="tb-ctx-shortcut">{item.shortcut}</span> : null}
             </button>
@@ -157,8 +170,12 @@ function SubmenuPanel({
 
 export function ContextMenu({ open, x, y, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [coords, setCoords] = useState<{ left: number; top: number }>({ left: x, top: y });
+  const [coords, setCoords] = useState<{ left: number; top: number }>({
+    left: x,
+    top: Math.max(MENU_TOP_SAFE_PX, y),
+  });
   const [openSubmenuId, setOpenSubmenuId] = useState<string | null>(null);
   const [submenuRect, setSubmenuRect] = useState<DOMRect | null>(null);
 
@@ -176,14 +193,15 @@ export function ContextMenu({ open, x, y, items, onClose }: ContextMenuProps) {
     setSubmenuRect(null);
     const el = menuRef.current;
     if (!el || typeof window === 'undefined') {
-      setCoords({ left: x, top: y });
+      setCoords({ left: x, top: Math.max(MENU_TOP_SAFE_PX, y) });
       return;
     }
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const left = Math.max(8, Math.min(x, vw - rect.width - 8));
-    const top = Math.max(8, Math.min(y, vh - rect.height - 8));
+    const maxTop = Math.max(MENU_TOP_SAFE_PX, vh - rect.height - 8);
+    const top = Math.max(MENU_TOP_SAFE_PX, Math.min(y, maxTop));
     setCoords({ left, top });
   }, [open, x, y, items]);
 
@@ -191,7 +209,10 @@ export function ContextMenu({ open, x, y, items, onClose }: ContextMenuProps) {
     if (!open) return;
     menuRef.current?.focus();
     const handlePointer = (e: PointerEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as Node | null;
+      const inMain = Boolean(menuRef.current && target && menuRef.current.contains(target));
+      const inSub = Boolean(submenuRef.current && target && submenuRef.current.contains(target));
+      if (!inMain && !inSub) {
         onClose();
       }
     };
@@ -263,70 +284,79 @@ export function ContextMenu({ open, x, y, items, onClose }: ContextMenuProps) {
   const activeSubmenuItem = items.find((i) => i.id === openSubmenuId);
 
   return (
-    <div
-      ref={menuRef}
-      role="menu"
-      tabIndex={-1}
-      className="tb-ctx-menu"
-      style={{ left: coords.left, top: coords.top }}
-      onKeyDown={handleMenuKeyDown}
-    >
-      {items.map((item, idx) => {
-        if (item.type === 'section') {
+    <>
+      <div
+        ref={menuRef}
+        role="menu"
+        tabIndex={-1}
+        className="tb-ctx-menu"
+        style={{ left: coords.left, top: coords.top }}
+        onKeyDown={handleMenuKeyDown}
+      >
+        {items.map((item, idx) => {
+          if (item.type === 'section') {
+            return (
+              <div key={item.id} className="tb-ctx-section" role="presentation">
+                {item.label}
+              </div>
+            );
+          }
+
+          const hasSubmenu = Boolean(item.submenu && item.submenu.length > 0);
           return (
-            <div key={item.id} className="tb-ctx-section" role="presentation">
-              {item.label}
+            <div key={item.id}>
+              {item.dividerBefore ? <div className="tb-ctx-divider" /> : null}
+              <button
+                ref={(el) => {
+                  itemRefs.current[idx] = el;
+                }}
+                type="button"
+                role="menuitem"
+                aria-haspopup={hasSubmenu ? 'menu' : undefined}
+                aria-expanded={hasSubmenu ? openSubmenuId === item.id : undefined}
+                className={`tb-ctx-item ${item.danger ? 'is-danger' : ''} ${openSubmenuId === item.id ? 'is-submenu-open' : ''}`.trim()}
+                disabled={item.disabled}
+                onMouseEnter={() => {
+                  if (hasSubmenu && !item.disabled) {
+                    openSubForItem(item, idx);
+                  } else if (openSubmenuId) {
+                    setOpenSubmenuId(null);
+                  }
+                }}
+                onClick={() => {
+                  if (hasSubmenu) {
+                    openSubForItem(item, idx);
+                    return;
+                  }
+                  onClose();
+                  item.onSelect?.();
+                }}
+              >
+                <span className="tb-ctx-check" aria-hidden="true">
+                  {item.checked ? <Icon name="check" size={12} /> : null}
+                </span>
+                {item.iconNode ? (
+                  <span className="tb-ctx-icon-node" aria-hidden="true">
+                    {item.iconNode}
+                  </span>
+                ) : item.icon ? (
+                  <Icon name={item.icon} size={13} />
+                ) : null}
+                <span className="tb-ctx-label">{item.label}</span>
+                {hasSubmenu ? (
+                  <Icon name="chevronRight" size={12} />
+                ) : item.shortcut ? (
+                  <span className="tb-ctx-shortcut">{item.shortcut}</span>
+                ) : null}
+              </button>
             </div>
           );
-        }
-
-        const hasSubmenu = Boolean(item.submenu && item.submenu.length > 0);
-        return (
-          <div key={item.id}>
-            {item.dividerBefore ? <div className="tb-ctx-divider" /> : null}
-            <button
-              ref={(el) => {
-                itemRefs.current[idx] = el;
-              }}
-              type="button"
-              role="menuitem"
-              aria-haspopup={hasSubmenu ? 'menu' : undefined}
-              aria-expanded={hasSubmenu ? openSubmenuId === item.id : undefined}
-              className={`tb-ctx-item ${item.danger ? 'is-danger' : ''} ${openSubmenuId === item.id ? 'is-submenu-open' : ''}`.trim()}
-              disabled={item.disabled}
-              onMouseEnter={() => {
-                if (hasSubmenu && !item.disabled) {
-                  openSubForItem(item, idx);
-                } else if (openSubmenuId) {
-                  setOpenSubmenuId(null);
-                }
-              }}
-              onClick={() => {
-                if (hasSubmenu) {
-                  openSubForItem(item, idx);
-                  return;
-                }
-                onClose();
-                item.onSelect?.();
-              }}
-            >
-              <span className="tb-ctx-check" aria-hidden="true">
-                {item.checked ? <Icon name="check" size={12} /> : null}
-              </span>
-              {item.icon ? <Icon name={item.icon} size={13} /> : null}
-              <span className="tb-ctx-label">{item.label}</span>
-              {hasSubmenu ? (
-                <Icon name="chevronRight" size={12} />
-              ) : item.shortcut ? (
-                <span className="tb-ctx-shortcut">{item.shortcut}</span>
-              ) : null}
-            </button>
-          </div>
-        );
-      })}
+        })}
+      </div>
 
       {activeSubmenuItem?.submenu && submenuRect ? (
         <SubmenuPanel
+          panelRef={submenuRef}
           items={activeSubmenuItem.submenu}
           anchorRect={submenuRect}
           onCloseAll={onClose}
@@ -337,6 +367,6 @@ export function ContextMenu({ open, x, y, items, onClose }: ContextMenuProps) {
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }

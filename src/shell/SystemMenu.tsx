@@ -37,7 +37,12 @@ export function SystemMenu({
     if (!open) return;
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement;
-      if (ref.current && !ref.current.contains(target) && !target.closest('.tb-topbar-brand')) {
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        !target.closest('.tb-topbar-brand') &&
+        !target.closest('[data-system-menu-trigger]')
+      ) {
         onClose();
       }
     };

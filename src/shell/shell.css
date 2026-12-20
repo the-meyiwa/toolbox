@@ -11,59 +11,19 @@
   height: 100%;
   overflow: hidden;
   background-color: var(--tb-desktop-bg);
-  background-image: radial-gradient(var(--tb-desktop-grid-dot) 1px, transparent 1px);
-  background-size: 24px 24px;
   color: var(--tb-text);
   user-select: none;
 }
 
-.tb-shell[data-wallpaper='minimal'],
-.tb-desktop-surface[data-wallpaper='minimal'] {
-  background-color: var(--tb-desktop-bg);
-  background-image: none;
-}
-
-.tb-shell[data-wallpaper='dots'],
-.tb-desktop-surface[data-wallpaper='dots'] {
-  background-image: radial-gradient(var(--tb-desktop-grid-dot) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
-.tb-shell[data-wallpaper='grid'],
-.tb-desktop-surface[data-wallpaper='grid'] {
-  background-image: linear-gradient(to right, var(--tb-border-subtle) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--tb-border-subtle) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-.tb-shell[data-wallpaper='linen'],
-.tb-desktop-surface[data-wallpaper='linen'] {
-  background-image: repeating-linear-gradient(
-      45deg,
-      transparent,
-      transparent 6px,
-      var(--tb-desktop-grid-dot) 6px,
-      var(--tb-desktop-grid-dot) 7px
-    ),
-    repeating-linear-gradient(
-      -45deg,
-      transparent,
-      transparent 6px,
-      var(--tb-border-subtle) 6px,
-      var(--tb-border-subtle) 7px
-    );
-  background-size: 20px 20px;
-}
-
-.tb-shell[data-wallpaper='horizon'],
-.tb-desktop-surface[data-wallpaper='horizon'] {
-  background-image: linear-gradient(
-    180deg,
-    var(--tb-surface-subtle) 0%,
-    var(--tb-desktop-bg) 55%,
-    var(--tb-surface-alt) 100%
-  );
-  background-size: 100% 100%;
+.tb-wallpaper-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tb-z-wallpaper);
+  pointer-events: none;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  contain: strict;
 }
 
 /* ---------------- Top System Bar ---------------- */
@@ -80,11 +40,12 @@
   gap: 10px;
   height: var(--tb-topbar-h);
   padding: 0 10px;
-  background: color-mix(in srgb, var(--tb-surface) 86%, transparent);
+  background: color-mix(in srgb, var(--tb-surface) 92%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--tb-border);
   font-size: 12px;
+  isolation: isolate;
 }
 
 .tb-topbar-left,
@@ -327,6 +288,8 @@
   bottom: 0;
   z-index: var(--tb-z-desktop);
   overflow: hidden;
+  background: transparent;
+  contain: layout style;
   transition: outline-color var(--tb-dur-fast) var(--tb-ease);
 }
 
@@ -337,6 +300,8 @@
 
 .tb-desktop-item {
   position: absolute;
+  left: 0;
+  top: 0;
   width: 84px;
   padding: 8px 6px;
   display: flex;
@@ -351,6 +316,31 @@
   cursor: default;
   transition: background-color var(--tb-dur-fast) var(--tb-ease),
     border-color var(--tb-dur-fast) var(--tb-ease);
+}
+
+.tb-desktop-item.is-dragging {
+  will-change: transform;
+  transition: none;
+  z-index: 4;
+}
+
+.tb-desktop-surface.is-light-labels .tb-desktop-item {
+  color: #f6f7f9;
+}
+
+.tb-desktop-surface.is-light-labels .tb-desktop-item-label {
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.72), 0 0 8px rgba(0, 0, 0, 0.35);
+}
+
+.tb-desktop-surface.is-light-labels .tb-desktop-item:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.tb-desktop-surface.is-light-labels .tb-desktop-item.is-selected {
+  background: rgba(20, 22, 26, 0.58);
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
 }
 
 .tb-desktop-item:hover {
@@ -418,16 +408,16 @@
 @keyframes tb-win-open {
   from {
     opacity: 0;
-    transform: scale(0.985) translateY(4px);
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
   }
 }
 
 .tb-window {
   position: fixed;
+  left: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
   background: var(--tb-surface);
@@ -435,7 +425,14 @@
   border-radius: var(--tb-radius-window);
   box-shadow: var(--tb-shadow-window);
   overflow: hidden;
+  contain: layout style;
   animation: tb-win-open var(--tb-dur-window) var(--tb-ease);
+}
+
+.tb-window.is-interacting {
+  will-change: transform, width, height;
+  animation: none;
+  transition: none;
 }
 
 [data-reduce-motion='true'] .tb-window {
@@ -458,13 +455,13 @@
 }
 
 .tb-window-titlebar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   height: var(--tb-titlebar-h);
   min-height: var(--tb-titlebar-h);
-  padding: 0 8px 0 10px;
+  padding: 0 12px;
   background: var(--tb-surface-alt);
   border-bottom: 1px solid var(--tb-border-subtle);
   cursor: default;
@@ -477,7 +474,8 @@
 .tb-win-traffic {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  justify-self: start;
   flex-shrink: 0;
 }
 
@@ -535,10 +533,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  justify-self: center;
   min-width: 0;
-  flex: 1;
+  max-width: 100%;
   padding: 0 6px;
+}
+
+.tb-window-title-spacer {
+  justify-self: end;
+  width: 52px;
 }
 
 .tb-window-title-text {
@@ -550,39 +553,6 @@
   text-overflow: ellipsis;
 }
 
-.tb-window-util-controls {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-}
-
-.tb-win-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--tb-radius-xs);
-  background: transparent;
-  color: var(--tb-text-secondary);
-  transition: background-color var(--tb-dur-fast) var(--tb-ease),
-    color var(--tb-dur-fast) var(--tb-ease);
-}
-
-.tb-win-btn:hover {
-  background: var(--tb-surface-hover);
-  color: var(--tb-text);
-}
-
-.tb-win-btn.is-pinned {
-  background: var(--tb-surface-subtle);
-  border-color: var(--tb-border);
-  color: var(--tb-text);
-}
-
 .tb-window-body {
   position: relative;
   flex: 1;
@@ -590,6 +560,7 @@
   overflow: auto;
   background: var(--tb-surface);
   user-select: text;
+  contain: layout style;
 }
 
 .tb-window-focus-shield {
@@ -777,11 +748,9 @@
   transform: translate(-50%, 4px);
   padding: 5px 10px;
   border-radius: var(--tb-radius-input);
-  background: var(--tb-glass-strong-bg);
-  backdrop-filter: blur(var(--tb-blur-medium));
-  -webkit-backdrop-filter: blur(var(--tb-blur-medium));
-  border: 1px solid var(--tb-glass-border);
-  box-shadow: var(--tb-shadow-2), var(--tb-glass-highlight);
+  background: var(--tb-surface-elevated);
+  border: 1px solid var(--tb-border);
+  box-shadow: var(--tb-shadow-2);
   color: var(--tb-text);
   font-size: 11.5px;
   font-weight: 500;
@@ -794,7 +763,7 @@
   pointer-events: none;
   opacity: 0;
   z-index: 20;
-  transition: opacity 150ms var(--tb-ease) 0ms, transform 150ms var(--tb-ease) 0ms;
+  transition: opacity 120ms var(--tb-ease) 0ms, transform 120ms var(--tb-ease) 0ms;
 }
 
 .tb-dock-item[data-tooltip]::after {
@@ -804,14 +773,14 @@
   left: 50%;
   width: 7px;
   height: 7px;
-  background: var(--tb-glass-strong-bg);
-  border-right: 1px solid var(--tb-glass-border);
-  border-bottom: 1px solid var(--tb-glass-border);
+  background: var(--tb-surface-elevated);
+  border-right: 1px solid var(--tb-border);
+  border-bottom: 1px solid var(--tb-border);
   transform: translate(-50%, 4px) rotate(45deg);
   pointer-events: none;
   opacity: 0;
   z-index: 21;
-  transition: opacity 150ms var(--tb-ease) 0ms, transform 150ms var(--tb-ease) 0ms;
+  transition: opacity 120ms var(--tb-ease) 0ms, transform 120ms var(--tb-ease) 0ms;
 }
 
 .tb-dock-item[data-tooltip]:hover::before,
@@ -926,8 +895,6 @@
   justify-content: center;
   padding: 64px 16px 24px;
   background: var(--tb-scrim);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .tb-launcher {
@@ -1229,7 +1196,6 @@
 @supports not (backdrop-filter: blur(1px)) {
   .tb-topbar,
   .tb-dock,
-  .tb-dock-bubble,
   .tb-launcher,
   .tb-popover,
   .tb-toast {
@@ -1358,9 +1324,10 @@
 .tb-mission-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9500;
+  z-index: var(--tb-z-mission);
   background: var(--tb-scrim);
   backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   flex-direction: column;
   padding: 48px 28px 28px;
@@ -1506,8 +1473,7 @@
   }
 
   .tb-window {
-    left: 0 !important;
-    top: var(--tb-topbar-h) !important;
+    transform: translate3d(0, var(--tb-topbar-h), 0) !important;
     width: 100% !important;
     height: calc(100% - var(--tb-topbar-h) - var(--tb-dock-h) - 12px) !important;
     border-radius: 0 !important;

@@ -4,6 +4,7 @@ import {
   Button,
   ContextMenu,
   Dialog,
+  FileTypeIcon,
   Icon,
   Input,
   type ContextMenuItem,
@@ -12,7 +13,7 @@ import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/exec
 import { basename, dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
-import { formatBytes, formatTimestamp, iconForVfsNode } from '../shared/format';
+import { formatBytes, formatTimestamp } from '../shared/format';
 
 type ViewMode = 'list' | 'grid' | 'columns';
 type SortField = 'name' | 'size' | 'updatedAt';
@@ -531,7 +532,17 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleDuplicate = async (items: VfsStat[]) => {
     try {
       for (const item of items) {
-        if (isLinuxPath(item.path)) continue;
+        if (isLinuxPath(item.path)) {
+          if (!linux || item.kind !== 'file') continue;
+          const content = await linux.readRemoteFile(toLinuxRel(item.path));
+          const dot = item.name.lastIndexOf('.');
+          const base = dot > 0 ? item.name.slice(0, dot) : item.name;
+          const ext = dot > 0 ? item.name.slice(dot) : '';
+          const parent = parentDirFor(item.path);
+          const candidate = joinTargetPath(parent, `${base} copy${ext}`);
+          await linux.writeRemoteFile(toLinuxRel(candidate), content, 'file');
+          continue;
+        }
         const parentDir = dirname(item.path);
         const dot = item.name.lastIndexOf('.');
         const base = item.kind === 'file' && dot > 0 ? item.name.slice(0, dot) : item.name;
@@ -585,13 +596,19 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleRename = async () => {
     if (!renameTarget) return;
     const clean = renameValue.trim();
-    if (!clean || clean === renameTarget.name || isLinuxPath(renameTarget.path)) {
+    if (!clean || clean === renameTarget.name) {
       setRenameTarget(null);
       return;
     }
-    const nextPath = joinPath(dirname(renameTarget.path), clean);
     try {
-      await vfs.rename(renameTarget.path, nextPath);
+      if (isLinuxPath(renameTarget.path)) {
+        if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+        const nextRemote = joinTargetPath(parentDirFor(renameTarget.path), clean);
+        await linux.renameRemoteFile(toLinuxRel(renameTarget.path), toLinuxRel(nextRemote));
+      } else {
+        const nextPath = joinPath(dirname(renameTarget.path), clean);
+        await vfs.rename(renameTarget.path, nextPath);
+      }
       setRenameTarget(null);
       await loadDir(cwd);
     } catch (err) {
@@ -655,11 +672,17 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const handleExport = async (item: VfsStat) => {
     if (item.kind !== 'file') return;
-    const bytes = await vfs.readFile(item.path);
-    if (typeof document !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    let blob: Blob;
+    if (isLinuxPath(item.path)) {
+      if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+      blob = await linux.downloadRemoteFile(toLinuxRel(item.path));
+    } else {
+      const bytes = await vfs.readFile(item.path);
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
-      const blob = new Blob([copy.buffer], { type: item.mimeType || 'application/octet-stream' });
+      blob = new Blob([copy.buffer], { type: item.mimeType || 'application/octet-stream' });
+    }
+    if (typeof document !== 'undefined' && typeof URL.createObjectURL === 'function') {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -675,7 +698,17 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     if (!files || files.length === 0) return;
     for (const file of Array.from(files)) {
       const buf = new Uint8Array(await file.arrayBuffer());
-      await vfs.writeFile(joinPath(cwd, file.name), buf, file.type || undefined);
+      if (isLinuxPath(cwd)) {
+        if (!linux) throw new Error('Remote Linux filesystem is unavailable.');
+        let binary = '';
+        const chunk = 0x8000;
+        for (let i = 0; i < buf.length; i += chunk) {
+          binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+        }
+        await linux.uploadRemoteFile(toLinuxRel(joinTargetPath(cwd, file.name)), btoa(binary));
+      } else {
+        await vfs.writeFile(joinPath(cwd, file.name), buf, file.type || undefined);
+      }
     }
     await sdk.notifications.send({
       title: `Imported ${files.length} file${files.length > 1 ? 's' : ''}`,
@@ -717,7 +750,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {
           id: 'open-item',
           label: openLabel,
-          icon: iconForVfsNode(item.name, item.kind),
+          iconNode: (
+            <FileTypeIcon
+              name={item.name}
+              kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+              size={14}
+            />
+          ),
           onSelect: () => void handleOpenEntry(item),
         },
         {
@@ -1130,7 +1169,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                 onClick={() => navigate(loc.path)}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <Icon name={loc.icon} size={14} />
+                  {loc.path === '/home/.Trash' ? (
+                    <Icon name="trash" size={15} />
+                  ) : (
+                    <FileTypeIcon name={loc.label} kind="folder" size={16} />
+                  )}
                   <span>{loc.label}</span>
                 </span>
               </button>
@@ -1234,7 +1277,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                             onContextMenu={(e) => openItemContext(e, item)}
                           >
                             <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                              <Icon name={iconForVfsNode(item.name, item.kind)} size={14} />
+                              <FileTypeIcon
+                                name={item.name}
+                                kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                                size={16}
+                              />
                               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {item.name}
                               </span>
@@ -1250,7 +1297,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             </div>
           ) : filteredEntries.length === 0 ? (
             <div className="tb-app-empty">
-              <Icon name="folder" size={22} />
+              <FileTypeIcon name={basename(cwd) || 'folder'} kind="folder" size={32} />
               <div>{query ? `No items match "${query}".` : 'This directory is empty.'}</div>
               <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
                 Right-click to create folders, create files, or import from disk.
@@ -1279,7 +1326,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     >
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <Icon name={iconForVfsNode(item.name, item.kind)} size={15} />
+                          <FileTypeIcon
+                            name={item.name}
+                            kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                            size={18}
+                          />
                           <span>{item.name}</span>
                         </div>
                       </td>
@@ -1310,7 +1361,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     onDoubleClick={() => void handleOpenEntry(item)}
                     onContextMenu={(e) => openItemContext(e, item)}
                   >
-                    <Icon name={iconForVfsNode(item.name, item.kind)} size={22} />
+                    <FileTypeIcon
+                      name={item.name}
+                      kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                      size={32}
+                    />
                     <span
                       style={{
                         fontSize: 11.5,
@@ -1330,7 +1385,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {selected && showInspector ? (
           <aside className="tb-app-inspector" aria-label="Item inspector">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Icon name={iconForVfsNode(selected.name, selected.kind)} size={18} />
+              <FileTypeIcon
+                name={selected.name}
+                kind={selected.kind === 'directory' ? 'folder' : selected.mimeType || 'file'}
+                size={24}
+              />
               <div style={{ fontWeight: 600, wordBreak: 'break-word' }}>{selected.name}</div>
             </div>
             <Badge>{selected.kind}</Badge>
@@ -1433,7 +1492,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               />
             ) : quickLookContent.kind === 'csv' && quickLookContent.csvRows ? (
               <div style={{ maxHeight: 320, overflow: 'auto', border: '1px solid var(--tb-border)', borderRadius: 4 }}>
-                <table className="tb-table" aria-label="CSV preview table">
+                <table className="tb-app-table" aria-label="CSV preview table">
                   {quickLookContent.csvRows.length > 0 ? (
                     <thead>
                       <tr>
@@ -1536,29 +1595,47 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         </div>
       </Dialog>
 
-      <Dialog
-        open={deleteTargets.length > 0}
-        title={deleteTargets.length > 1 ? `Delete ${deleteTargets.length} Items` : 'Delete Item'}
-        onClose={() => setDeleteTargets([])}
-        footer={
-          <>
-            <Button onClick={() => setDeleteTargets([])}>Cancel</Button>
-            <Button variant="danger" onClick={() => void handleDelete()}>
-              Delete
-            </Button>
-          </>
-        }
-      >
-        {deleteTargets.length === 1 ? (
-          <p>
-            Permanently remove <strong>{deleteTargets[0]?.path}</strong>?
-          </p>
-        ) : (
-          <p>
-            Permanently remove <strong>{deleteTargets.length} selected items</strong>?
-          </p>
-        )}
-      </Dialog>
+      {(() => {
+        const isPermanent =
+          deleteTargets.length > 0 &&
+          deleteTargets.every(
+            (t) => isLinuxPath(t.path) || t.path.startsWith('/home/.Trash') || !sdk.system?.vfsRoot,
+          );
+        const title = isPermanent
+          ? deleteTargets.length > 1
+            ? `Delete ${deleteTargets.length} Items`
+            : 'Delete Item'
+          : deleteTargets.length > 1
+            ? `Move ${deleteTargets.length} Items to Trash`
+            : 'Move to Trash';
+        return (
+          <Dialog
+            open={deleteTargets.length > 0}
+            title={title}
+            onClose={() => setDeleteTargets([])}
+            footer={
+              <>
+                <Button onClick={() => setDeleteTargets([])}>Cancel</Button>
+                <Button variant="danger" onClick={() => void handleDelete()}>
+                  {isPermanent ? 'Delete Permanently' : 'Move to Trash'}
+                </Button>
+              </>
+            }
+          >
+            {deleteTargets.length === 1 ? (
+              <p>
+                {isPermanent ? 'Permanently remove' : 'Move to Trash'}{' '}
+                <strong>{deleteTargets[0]?.path}</strong>?
+              </p>
+            ) : (
+              <p>
+                {isPermanent ? 'Permanently remove' : 'Move to Trash'}{' '}
+                <strong>{deleteTargets.length} selected items</strong>?
+              </p>
+            )}
+          </Dialog>
+        );
+      })()}
 
       <Dialog
         open={Boolean(infoTarget)}
@@ -1585,7 +1662,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {infoTarget ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Icon name={iconForVfsNode(infoTarget.name, infoTarget.kind)} size={24} />
+              <FileTypeIcon
+                name={infoTarget.name}
+                kind={infoTarget.kind === 'directory' ? 'folder' : infoTarget.mimeType || 'file'}
+                size={28}
+              />
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 600, color: 'var(--tb-text)', wordBreak: 'break-word' }}>
                   {infoTarget.name}

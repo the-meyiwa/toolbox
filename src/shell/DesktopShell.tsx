@@ -1,8 +1,8 @@
 import './shell.css';
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
-import { Button, Dialog, Input, getFileIconName } from '@design/index';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Button, Dialog, FileTypeIcon, Input } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { WallpaperPreset } from '@kernel/settings/settings-service';
+import { resolveWallpaperStyle, WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
 import { dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { WindowRecord } from '@kernel/window-manager/window-manager';
@@ -57,6 +57,22 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const winState = useStore(kernel.windows.store);
   const wsState = useStore(kernel.workspaces.store);
   const settings = useStore(kernel.settings.store);
+  const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
+  const customWallpaperUrl = useStore(kernel.settings.customWallpaperStore);
+  const wallpaperInputRef = useRef<HTMLInputElement>(null);
+
+  const wallpaperStyle = useMemo(
+    () => resolveWallpaperStyle(settings.wallpaper, resolvedTheme, customWallpaperUrl),
+    [settings.wallpaper, resolvedTheme, customWallpaperUrl],
+  );
+
+  useEffect(() => {
+    kernel.windows.setDockLayout({
+      position: settings.dockPosition,
+      size: settings.dockSize,
+      autoHide: settings.dockAutoHide,
+    });
+  }, [kernel, settings.dockPosition, settings.dockSize, settings.dockAutoHide]);
 
   const [launcherOpen, setLauncherOpen] = useState(false);
   const [launcherFiles, setLauncherFiles] = useState<LauncherFileEntry[]>([]);
@@ -112,7 +128,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           for (const entry of entries) {
             if (results.length >= 150) break;
             results.push({ path: entry.path, name: entry.name, kind: entry.kind });
-            if (entry.kind === 'directory' && entry.path !== '/home/Trash') {
+            if (entry.kind === 'directory' && entry.path !== '/home/.Trash') {
               queue.push(entry.path);
             }
           }
@@ -223,9 +239,15 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
 
   const handleInstallAndLaunch = useCallback(
     (listing: MarketplaceListing) => {
+      const taskId = kernel.activity.startTask({
+        appId: 'com.toolbox.apps',
+        appName: 'Toolbox Store',
+        title: `Installing ${listing.manifest.name}`,
+      });
       void (async () => {
         await runtime.installPackage(listing.manifest, listing.source);
         await runtime.launchApp(listing.appId);
+        kernel.activity.completeTask(taskId, 'Installed and launched');
         kernel.notifications.push({
           appId: 'com.toolbox.apps',
           appName: 'Toolbox Store',
@@ -234,11 +256,13 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           bypassRateLimit: true,
         });
       })().catch((err) => {
+        const message = err instanceof Error ? err.message : 'Unable to install package.';
+        kernel.activity.failTask(taskId, message);
         kernel.notifications.push({
           appId: 'com.toolbox.apps',
           appName: 'Toolbox Store',
           title: 'Install failed',
-          body: err instanceof Error ? err.message : 'Unable to install package.',
+          body: message,
           level: 'error',
           bypassRateLimit: true,
         });
@@ -415,12 +439,54 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const hasVisibleWindows = workspaceWindows.some((w) => w.state !== 'minimized');
 
   const openDesktopContext = (e: MouseEvent) => {
-    const wallpaperOptions: Array<{ id: WallpaperPreset; label: string }> = [
-      { id: 'minimal', label: 'Minimal' },
-      { id: 'dots', label: 'Dots' },
-      { id: 'grid', label: 'Grid' },
-      { id: 'linen', label: 'Linen' },
-      { id: 'horizon', label: 'Horizon' },
+    const gradientPresets = WALLPAPER_PRESETS.filter((p) => p.kind === 'gradient');
+    const solidPresets = WALLPAPER_PRESETS.filter((p) => p.kind === 'solid');
+
+    const wallpaperSubmenu: ContextMenuItem[] = [
+      {
+        id: 'wp-random',
+        label: 'Randomize Background',
+        icon: 'refresh',
+        onSelect: () => kernel.settings.randomizeWallpaper(),
+      },
+      {
+        id: 'wp-upload',
+        label: 'Upload Custom Wallpaper...',
+        icon: 'upload',
+        onSelect: () => wallpaperInputRef.current?.click(),
+      },
+      ...(customWallpaperUrl
+        ? [
+            {
+              id: 'wp-custom',
+              label: 'Custom Wallpaper',
+              icon: 'image' as const,
+              checked: settings.wallpaper === 'custom',
+              onSelect: () => kernel.settings.setWallpaper('custom'),
+            },
+            {
+              id: 'wp-clear-custom',
+              label: 'Remove Custom Wallpaper',
+              icon: 'trash' as const,
+              danger: true,
+              onSelect: () => void kernel.settings.clearCustomWallpaper(),
+            },
+          ]
+        : []),
+      { id: 'wp-sec-grad', type: 'section', label: 'Gradients' },
+      ...gradientPresets.map((wp) => ({
+        id: `wp-${wp.id}`,
+        label: wp.label,
+        checked: settings.wallpaper === wp.id,
+        onSelect: () => kernel.settings.setWallpaper(wp.id),
+      })),
+      { id: 'wp-sec-solid', type: 'section', label: 'Solid Colors' },
+      ...solidPresets.map((wp) => ({
+        id: `wp-${wp.id}`,
+        label: wp.label,
+        checked: settings.wallpaper === wp.id,
+        onSelect: () => kernel.settings.setWallpaper(wp.id),
+      })),
     ];
 
     setCtxMenu({
@@ -513,12 +579,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           label: 'Wallpaper',
           icon: 'image',
           dividerBefore: true,
-          submenu: wallpaperOptions.map((wp) => ({
-            id: `wp-${wp.id}`,
-            label: wp.label,
-            checked: settings.wallpaper === wp.id,
-            onSelect: () => kernel.settings.setWallpaper(wp.id),
-          })),
+          submenu: wallpaperSubmenu,
         },
         {
           id: 'show-desktop-icons',
@@ -550,7 +611,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   };
 
   const openDesktopFileContext = (e: MouseEvent, stat: VfsStat) => {
-    const fileIcon = getFileIconName(stat.name, stat.kind === 'directory' ? 'directory' : 'file');
     const associated =
       stat.kind === 'file' ? runtime.interop.getAppsForFile(stat.path) : [];
     const openWithApps = new Map<string, AppManifest>();
@@ -577,7 +637,13 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         {
           id: 'open-entry',
           label: stat.kind === 'directory' ? 'Open Folder' : 'Open',
-          icon: fileIcon,
+          iconNode: (
+            <FileTypeIcon
+              name={stat.name}
+              kind={stat.kind === 'directory' ? 'folder' : stat.mimeType || 'file'}
+              size={14}
+            />
+          ),
           onSelect: () => openFile(stat.path),
         },
         ...(stat.kind === 'file' && openWithItems.length > 0
@@ -640,7 +706,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         },
         {
           id: 'delete-entry',
-          label: 'Delete',
+          label: 'Move to Trash',
           icon: 'trash',
           danger: true,
           dividerBefore: true,
@@ -1005,15 +1071,23 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
 
   const handleDeleteEntry = async () => {
     if (!deleteTarget) return;
+    const taskId = kernel.activity.startTask({
+      appId: 'com.toolbox.files',
+      appName: 'Desktop',
+      title: `Moving ${deleteTarget.name} to Trash`,
+    });
     try {
-      await kernel.vfs.delete(deleteTarget.path, { recursive: true });
+      await kernel.vfs.moveToTrash(deleteTarget.path);
+      kernel.activity.completeTask(taskId, 'Moved to /home/.Trash');
       setDeleteTarget(null);
     } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unable to move item to Trash.';
+      kernel.activity.failTask(taskId, message);
       kernel.notifications.push({
         appId: 'com.toolbox.files',
         appName: 'Desktop',
-        title: 'Delete failed',
-        body: err instanceof Error ? err.message : 'Unable to delete item.',
+        title: 'Move to Trash failed',
+        body: message,
         level: 'error',
         bypassRateLimit: true,
       });
@@ -1021,7 +1095,47 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   };
 
   return (
-    <div className="tb-shell" data-wallpaper={settings.wallpaper}>
+    <div className="tb-shell">
+      <div
+        className="tb-wallpaper-layer"
+        data-wallpaper={settings.wallpaper}
+        style={{ background: wallpaperStyle.background }}
+        aria-hidden="true"
+      />
+      <input
+        ref={wallpaperInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="Upload custom desktop wallpaper"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          const taskId = kernel.activity.startTask({
+            appId: 'com.toolbox.settings',
+            appName: 'Desktop',
+            title: `Setting wallpaper: ${file.name}`,
+          });
+          void kernel.settings
+            .uploadCustomWallpaper(file)
+            .then(() => {
+              kernel.activity.completeTask(taskId, 'Custom wallpaper applied');
+            })
+            .catch((err) => {
+              const message = err instanceof Error ? err.message : 'Could not apply wallpaper.';
+              kernel.activity.failTask(taskId, message);
+              kernel.notifications.push({
+                appId: 'com.toolbox.settings',
+                appName: 'Desktop',
+                title: 'Wallpaper upload failed',
+                body: message,
+                level: 'error',
+                bypassRateLimit: true,
+              });
+            });
+        }}
+      />
       <TopBar
         kernel={kernel}
         appsById={appsById}
@@ -1077,7 +1191,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         kernel={kernel}
         apps={apps}
         appsById={appsById}
-        wallpaper={settings.wallpaper}
+        usesLightLabels={wallpaperStyle.usesLightDesktopLabels}
         showDesktopIcons={settings.showDesktopIcons}
         onLaunchApp={launchApp}
         onOpenFile={openFile}
@@ -1094,9 +1208,8 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           kernel={kernel}
           runtime={runtime}
           win={win}
-          app={appsById.get(win.appId)}
           focused={winState.focusedWindowId === win.id}
-          onDragStateChange={(active) => setDragActive(active)}
+          onDragStateChange={setDragActive}
           onWindowContextMenu={openWindowContext}
         />
       ))}
@@ -1108,7 +1221,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         position={settings.dockPosition}
         size={settings.dockSize}
         autoHide={settings.dockAutoHide}
-        magnification={settings.dockMagnification}
         onToggleLauncher={() => setLauncherOpen((v) => !v)}
         onLaunchApp={launchApp}
         onDockContextMenu={openDockContext}
@@ -1265,19 +1377,19 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
 
       <Dialog
         open={Boolean(deleteTarget)}
-        title="Delete Item"
+        title="Move to Trash"
         onClose={() => setDeleteTarget(null)}
         footer={
           <>
             <Button onClick={() => setDeleteTarget(null)}>Cancel</Button>
             <Button variant="danger" onClick={() => void handleDeleteEntry()}>
-              Delete
+              Move to Trash
             </Button>
           </>
         }
       >
         <p style={{ margin: 0, fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
-          Delete <strong>{deleteTarget?.name}</strong> from Desktop? This removes it permanently.
+          Move <strong>{deleteTarget?.name}</strong> to Trash? You can restore it anytime from Trash.
         </p>
       </Dialog>
     </div>

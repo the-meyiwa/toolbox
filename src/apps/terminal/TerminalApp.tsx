@@ -610,19 +610,31 @@ export default function TerminalApp({ sdk }: { sdk: ToolboxSDK }) {
           break;
         }
 
-        case 'apps':
-          for (const app of SYSTEM_APP_MANIFESTS) {
-            print(`${app.id.padEnd(24)} ${app.name}`);
+        case 'apps': {
+          const allApps = sdk.system?.registry
+            ? Object.values(sdk.system.registry.store.getState())
+                .filter((r) => r.enabled)
+                .map((r) => r.manifest)
+            : SYSTEM_APP_MANIFESTS;
+          for (const app of allApps) {
+            print(`${app.id.padEnd(32)} ${app.name}`);
           }
           break;
+        }
 
         case 'open': {
           const target = rest[0];
           if (!target) throw new Error('Usage: open <appId|alias|filePath>');
-          const byShort = SYSTEM_APP_MANIFESTS.find(
+          const installedManifests = sdk.system?.registry
+            ? Object.values(sdk.system.registry.store.getState())
+                .filter((r) => r.enabled)
+                .map((r) => r.manifest)
+            : SYSTEM_APP_MANIFESTS;
+          const byShort = installedManifests.find(
             (a) =>
               a.id === target ||
               a.shortName.toLowerCase() === target.toLowerCase() ||
+              a.name.toLowerCase() === target.toLowerCase() ||
               a.id === `com.toolbox.${target.toLowerCase()}`,
           );
           if (byShort && sdk.system?.launchApp) {

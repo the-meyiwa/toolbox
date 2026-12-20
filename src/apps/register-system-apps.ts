@@ -1,5 +1,9 @@
 import './apps.css';
 import { registerNativeApp } from '@runtime/system-manifests';
+import {
+  createLegacyToolNativeComponent,
+  LEGACY_TOOL_DEFINITIONS,
+} from './store-tools/legacy-tool-registry';
 
 let registered = false;
 
@@ -21,12 +25,10 @@ export function registerSystemApps(): void {
   registerNativeApp('com.toolbox.assistant', () => import('./assistant/AssistantApp'));
   registerNativeApp('com.toolbox.settings', () => import('./settings/SettingsApp'));
 
-  // Native Rebirth surfaces for verified Store tools by madselkie (installable from Store, not pre-installed)
-  registerNativeApp('dev.madselkie.study', () => import('./store-tools/StudyApp'));
-  registerNativeApp('dev.madselkie.container-builder', () => import('./store-tools/ContainerBuilderApp'));
-  registerNativeApp('dev.madselkie.notes', () => import('./store-tools/NotesApp'));
-  registerNativeApp('dev.madselkie.mail', () => import('./store-tools/MailApp'));
-  registerNativeApp('dev.madselkie.mind', () => import('./store-tools/MindApp'));
-  registerNativeApp('dev.madselkie.device-comparisons', () => import('./store-tools/DeviceComparisonsApp'));
-  registerNativeApp('dev.madselkie.video-editor', () => import('./store-tools/VideoEditorApp'));
+  // All 107 legacy Toolbox tools built natively into Rebirth (installable from Store)
+  for (const def of LEGACY_TOOL_DEFINITIONS) {
+    registerNativeApp(def.appId, async () => ({
+      default: createLegacyToolNativeComponent(def),
+    }));
+  }
 }

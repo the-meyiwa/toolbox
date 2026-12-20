@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type MouseEvent } from 'react';
+import { memo, useState, type DragEvent, type MouseEvent } from 'react';
 import { Icon } from '@design/icons';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { DockPosition, DockSize } from '@kernel/settings/settings-service';
@@ -13,7 +13,6 @@ export interface DockProps {
   position?: DockPosition;
   size?: DockSize;
   autoHide?: boolean;
-  magnification?: boolean;
   onToggleLauncher: () => void;
   onLaunchApp: (appId: string) => void;
   onDockContextMenu: (event: MouseEvent, appId: string) => void;
@@ -21,14 +20,13 @@ export interface DockProps {
   onOpenTrash?: () => void;
 }
 
-export function Dock({
+export const Dock = memo(function Dock({
   kernel,
   appsById,
   launcherOpen,
   position,
   size,
   autoHide,
-  magnification,
   onToggleLauncher,
   onLaunchApp,
   onDockContextMenu,
@@ -44,7 +42,6 @@ export function Dock({
   const resolvedPos = position ?? settings.dockPosition;
   const resolvedSize = size ?? settings.dockSize;
   const resolvedAutoHide = autoHide ?? settings.dockAutoHide;
-  void magnification;
 
   const activeWindows = Object.values(winState.windows).filter(
     (w) => w.workspaceId === wsState.activeWorkspaceId,
@@ -213,4 +210,4 @@ export function Dock({
       </nav>
     </div>
   );
-}
+});

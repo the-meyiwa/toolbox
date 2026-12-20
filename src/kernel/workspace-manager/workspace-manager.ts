@@ -21,10 +21,7 @@ export interface WorkspaceState {
 const STORAGE_KEY = 'toolbox.v2.workspaces';
 
 const DEFAULT_STATE: WorkspaceState = {
-  workspaces: [
-    { id: 'ws-1', name: 'Main', createdAt: 1, desktopPositions: {} },
-    { id: 'ws-2', name: 'Development', createdAt: 2, desktopPositions: {} },
-  ],
+  workspaces: [{ id: 'ws-1', name: 'Main', createdAt: 1, desktopPositions: {} }],
   activeWorkspaceId: 'ws-1',
 };
 

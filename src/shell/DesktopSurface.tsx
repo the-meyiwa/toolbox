@@ -1,7 +1,6 @@
-import { useEffect, useState, type DragEvent, type MouseEvent } from 'react';
-import { getFileIconName, Icon, type IconName } from '@design/index';
+import { memo, useEffect, useState, type DragEvent, type MouseEvent } from 'react';
+import { FileTypeIcon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { WallpaperPreset } from '@kernel/settings/settings-service';
 import type { DesktopPosition } from '@kernel/workspace-manager/workspace-manager';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { AppIcon, AppManifest } from '@runtime/manifest';
@@ -12,7 +11,7 @@ export interface DesktopSurfaceProps {
   kernel: ToolboxKernel;
   apps: AppManifest[];
   appsById: Map<string, AppManifest>;
-  wallpaper?: WallpaperPreset;
+  usesLightLabels?: boolean;
   showDesktopIcons?: boolean;
   onLaunchApp: (appId: string, openArgs?: { filePath?: string }) => void;
   onOpenFile?: (filePath: string) => void;
@@ -24,7 +23,6 @@ export interface DesktopSurfaceProps {
 interface DesktopItem {
   key: string;
   label: string;
-  icon: IconName;
   appIcon?: AppIcon;
   appId?: string;
   filePath?: string;
@@ -44,10 +42,10 @@ function defaultGridPosition(index: number, viewportHeight: number): DesktopPosi
   return { x: MARGIN + col * CELL_W, y: MARGIN + row * CELL_H };
 }
 
-export function DesktopSurface({
+export const DesktopSurface = memo(function DesktopSurface({
   kernel,
   appsById,
-  wallpaper,
+  usesLightLabels = false,
   showDesktopIcons,
   onLaunchApp,
   onOpenFile,
@@ -56,10 +54,9 @@ export function DesktopSurface({
   onFileContextMenu,
 }: DesktopSurfaceProps) {
   const settings = useStore(kernel.settings.store);
-  const resolvedWallpaper = wallpaper ?? settings.wallpaper;
   const iconsVisible = showDesktopIcons ?? settings.showDesktopIcons;
   const wsState = useStore(kernel.workspaces.store);
-  const winState = useStore(kernel.windows.store);
+  const viewport = kernel.windows.store.getState().viewport;
   const activeWs =
     wsState.workspaces.find((w) => w.id === wsState.activeWorkspaceId) || wsState.workspaces[0]!;
 
@@ -96,7 +93,6 @@ export function DesktopSurface({
     items.push({
       key: `app:${app.id}`,
       label: app.shortName,
-      icon: app.icon.kind === 'builtin' ? app.icon.name : 'apps',
       appIcon: app.icon,
       appId: app.id,
       kind: 'app',
@@ -106,7 +102,6 @@ export function DesktopSurface({
     items.push({
       key: `vfs:${node.path}`,
       label: node.name,
-      icon: getFileIconName(node.name, node.kind === 'directory' ? 'directory' : 'file'),
       filePath: node.path,
       stat: node,
       kind: node.kind === 'directory' ? 'folder' : 'file',
@@ -114,8 +109,9 @@ export function DesktopSurface({
   }
 
   const clampDesktopPos = (rawX: number, rawY: number): DesktopPosition => {
-    const maxX = Math.max(MARGIN, winState.viewport.width - CELL_W);
-    const maxY = Math.max(MARGIN, winState.viewport.height - 104 - CELL_H);
+    const vp = kernel.windows.store.getState().viewport;
+    const maxX = Math.max(MARGIN, vp.width - CELL_W);
+    const maxY = Math.max(MARGIN, vp.height - 104 - CELL_H);
     return {
       x: Math.min(Math.max(8, Math.round(rawX)), maxX),
       y: Math.min(Math.max(8, Math.round(rawY)), maxY),
@@ -129,34 +125,53 @@ export function DesktopSurface({
   ) => {
     if (event.button !== 0) return;
     setSelectedKey(item.key);
+    const btn = event.currentTarget;
     const startX = event.clientX;
     const startY = event.clientY;
     let moved = false;
     let lastPos: DesktopPosition = pos;
+    let rafId = 0;
+
+    const applyTransform = () => {
+      rafId = 0;
+      btn.style.transform = `translate3d(${lastPos.x}px, ${lastPos.y}px, 0)`;
+    };
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
       const dy = moveEv.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 5) return;
-      moved = true;
+      if (!moved) {
+        moved = true;
+        btn.classList.add('is-dragging');
+      }
       lastPos = clampDesktopPos(pos.x + dx, pos.y + dy);
-      kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, lastPos);
+      if (typeof requestAnimationFrame === 'function') {
+        if (!rafId) rafId = requestAnimationFrame(applyTransform);
+      } else {
+        applyTransform();
+      }
     };
 
     const finishDrag = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      btn.classList.remove('is-dragging');
       if (moved) {
         const snapped = clampDesktopPos(
           MARGIN + Math.round((lastPos.x - MARGIN) / CELL_W) * CELL_W,
           MARGIN + Math.round((lastPos.y - MARGIN) / CELL_H) * CELL_H,
         );
+        btn.style.transform = `translate3d(${snapped.x}px, ${snapped.y}px, 0)`;
         kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, snapped);
       }
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
   };
@@ -166,25 +181,34 @@ export function DesktopSurface({
     setDropActive(false);
     const files = [...(event.dataTransfer?.files || [])];
     if (files.length === 0) return;
-    let written = 0;
-    for (const file of files) {
-      const buf = new Uint8Array(await file.arrayBuffer());
-      await kernel.vfs.writeFile(`/home/Desktop/${file.name}`, buf, file.type || undefined);
-      written++;
-    }
-    kernel.notifications.push({
+    const taskId = kernel.activity.startTask({
       appId: 'com.toolbox.files',
       appName: 'Desktop',
-      title: `Saved ${written} ${written === 1 ? 'file' : 'files'} to Desktop`,
-      body: '/home/Desktop',
-      bypassRateLimit: true,
+      title: `Importing ${files.length} ${files.length === 1 ? 'file' : 'files'} to Desktop`,
     });
+    let written = 0;
+    try {
+      for (const file of files) {
+        const buf = new Uint8Array(await file.arrayBuffer());
+        await kernel.vfs.writeFile(`/home/Desktop/${file.name}`, buf, file.type || undefined);
+        written++;
+      }
+      kernel.activity.completeTask(taskId, `/home/Desktop (${written} saved)`);
+      kernel.notifications.push({
+        appId: 'com.toolbox.files',
+        appName: 'Desktop',
+        title: `Saved ${written} ${written === 1 ? 'file' : 'files'} to Desktop`,
+        body: '/home/Desktop',
+        bypassRateLimit: true,
+      });
+    } catch (err) {
+      kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Import failed');
+    }
   };
 
   return (
     <main
-      className={`tb-desktop-surface ${dropActive ? 'is-drop-target' : ''}`.trim()}
-      data-wallpaper={resolvedWallpaper}
+      className={`tb-desktop-surface ${dropActive ? 'is-drop-target' : ''} ${usesLightLabels ? 'is-light-labels' : ''}`.trim()}
       aria-label="Desktop Workspace"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
@@ -213,63 +237,67 @@ export function DesktopSurface({
       {dropActive ? <div className="tb-drop-hint">Drop files to save into /home/Desktop</div> : null}
       {iconsVisible
         ? items.map((item, idx) => {
-        const pos =
-          activeWs.desktopPositions[item.key] ||
-          defaultGridPosition(idx, winState.viewport.height);
-        return (
-          <button
-            key={item.key}
-            type="button"
-            className={`tb-desktop-item ${selectedKey === item.key ? 'is-selected' : ''}`.trim()}
-            style={{ left: pos.x, top: pos.y }}
-            onPointerDown={(e) => handleDragPointerDown(e, item, pos)}
-            onDoubleClick={() => {
-              if (item.appId) {
-                onLaunchApp(item.appId);
-              } else if (item.filePath) {
-                if (onOpenFile) onOpenFile(item.filePath);
-                else {
-                  onLaunchApp(
-                    item.kind === 'folder' ? 'com.toolbox.files' : 'com.toolbox.text',
-                    { filePath: item.filePath },
-                  );
-                }
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                if (item.appId) onLaunchApp(item.appId);
-                else if (item.filePath) {
-                  if (onOpenFile) onOpenFile(item.filePath);
-                  else {
-                    onLaunchApp(
-                      item.kind === 'folder' ? 'com.toolbox.files' : 'com.toolbox.text',
-                      { filePath: item.filePath },
-                    );
+            const pos =
+              activeWs.desktopPositions[item.key] ||
+              defaultGridPosition(idx, viewport.height);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`tb-desktop-item ${selectedKey === item.key ? 'is-selected' : ''}`.trim()}
+                style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
+                onPointerDown={(e) => handleDragPointerDown(e, item, pos)}
+                onDoubleClick={() => {
+                  if (item.appId) {
+                    onLaunchApp(item.appId);
+                  } else if (item.filePath) {
+                    if (onOpenFile) onOpenFile(item.filePath);
+                    else {
+                      onLaunchApp(
+                        item.kind === 'folder' ? 'com.toolbox.files' : 'com.toolbox.text',
+                        { filePath: item.filePath },
+                      );
+                    }
                   }
-                }
-              }
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setSelectedKey(item.key);
-              if (item.appId) onShortcutContextMenu(e, item.appId);
-              else if (item.stat && onFileContextMenu) onFileContextMenu(e, item.stat);
-            }}
-          >
-            <span className="tb-desktop-item-icon">
-              {item.appIcon ? (
-                <AppIconView icon={item.appIcon} size={20} />
-              ) : (
-                <Icon name={item.icon} size={20} />
-              )}
-            </span>
-            <span className="tb-desktop-item-label">{item.label}</span>
-          </button>
-        );
-      })
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    if (item.appId) onLaunchApp(item.appId);
+                    else if (item.filePath) {
+                      if (onOpenFile) onOpenFile(item.filePath);
+                      else {
+                        onLaunchApp(
+                          item.kind === 'folder' ? 'com.toolbox.files' : 'com.toolbox.text',
+                          { filePath: item.filePath },
+                        );
+                      }
+                    }
+                  }
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSelectedKey(item.key);
+                  if (item.appId) onShortcutContextMenu(e, item.appId);
+                  else if (item.stat && onFileContextMenu) onFileContextMenu(e, item.stat);
+                }}
+              >
+                <span className="tb-desktop-item-icon">
+                  {item.appIcon ? (
+                    <AppIconView icon={item.appIcon} size={20} />
+                  ) : (
+                    <FileTypeIcon
+                      name={item.label}
+                      kind={item.kind === 'folder' ? 'folder' : item.stat?.mimeType || 'file'}
+                      size={28}
+                    />
+                  )}
+                </span>
+                <span className="tb-desktop-item-label">{item.label}</span>
+              </button>
+            );
+          })
         : null}
     </main>
   );
-}
+});

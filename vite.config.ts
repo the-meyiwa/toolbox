@@ -1,5 +1,4 @@
 /// <reference types="vitest/config" />
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -34,34 +33,6 @@ export default defineConfig(({ command, mode }) => {
             fileName: 'version.json',
             source: JSON.stringify({ build: buildId, version: '2.0.0' }),
           });
-        },
-      },
-      {
-        name: 'legacy-tool-stubs',
-        resolveId(source, importer) {
-          if (
-            importer &&
-            importer.includes(`${path.sep}legacy-toolbox${path.sep}`) &&
-            source.startsWith('../tools/') &&
-            source.endsWith('.js')
-          ) {
-            const resolved = path.resolve(path.dirname(importer), source);
-            if (!fs.existsSync(resolved)) {
-              return `\0legacy-stub:${source}`;
-            }
-          }
-          return null;
-        },
-        load(id) {
-          if (id.startsWith('\0legacy-stub:')) {
-            return [
-              'export default { render() {}, destroy() {} };',
-              'export function parseCron() { return null; }',
-              'export function nextRuns() { return []; }',
-              'export function describeCron() { return ""; }',
-            ].join('\n');
-          }
-          return null;
         },
       },
       {
@@ -103,6 +74,13 @@ export default defineConfig(({ command, mode }) => {
     define: {
       __TOOLBOX_BUILD__: JSON.stringify(buildId),
     },
+    // ffmpeg.wasm starts its worker from its own package URL; pre-bundling breaks it.
+    optimizeDeps: {
+      exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'],
+    },
+    worker: {
+      format: 'es',
+    },
     resolve: {
       alias: {
         '@design': path.resolve(ROOT_DIR, 'src/design-system'),
@@ -120,7 +98,15 @@ export default defineConfig(({ command, mode }) => {
         ignored: ['**/.chrome/**'],
       },
       fs: {
-        deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.workspaces/**'],
+        deny: [
+          '.env',
+          '.env.*',
+          '*.{crt,pem}',
+          '**/.git/**',
+          '**/.toolbox-mail*.json',
+          '**/.workspaces/**',
+          '**/study-content/**',
+        ],
       },
     },
     test: {

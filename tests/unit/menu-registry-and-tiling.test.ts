@@ -87,7 +87,7 @@ describe('MenuRegistry, Settings & Manual Tiling', () => {
     wm.applyManualTiling('ws-1');
     const b1 = wm.store.getState().windows[w1.id]!.bounds;
     expect(b1.width).toBe(1280 - 16);
-    expect(b1.height).toBe(800 - 32 - 64 - 16);
+    expect(b1.height).toBe(800 - 32 - 76 - 16);
 
     // 2 windows side-by-side
     const w2 = wm.openWindow({ appId: 'b', title: 'B', workspaceId: 'ws-1', width: 420, height: 340 });

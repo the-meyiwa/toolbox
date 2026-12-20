@@ -52,7 +52,7 @@ describe('DesktopShell Integration', () => {
 
     // Create a second workspace and switch back
     fireEvent.click(screen.getByRole('button', { name: 'New workspace' }));
-    expect(kernel.workspaces.getActiveWorkspace().name).toBe('Workspace 3');
+    expect(kernel.workspaces.getActiveWorkspace().name).toBe('Workspace 2');
     expect(screen.queryByRole('dialog', { name: 'File Manager' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Main' }));

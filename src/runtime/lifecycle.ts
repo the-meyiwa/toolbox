@@ -263,6 +263,20 @@ export class AppRuntime {
   }
 
   private buildSystemAccess(manifest: AppManifest): SystemCapabilityAccess | undefined {
+    const isVerifiedNativeStoreTool =
+      manifest.developer.id === 'madselkie' &&
+      manifest.developer.verified &&
+      manifest.runtime.entry.startsWith('rebirth-store:');
+
+    if (isVerifiedNativeStoreTool) {
+      return {
+        launchApp: (id, args) =>
+          this.launchApp(id, args).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId })),
+        openFile: (path, pref) =>
+          this.openFile(path, pref).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId })),
+      };
+    }
+
     if (manifest.class !== 'system') return undefined;
     const access: SystemCapabilityAccess = {};
     const perms = new Set(manifest.permissions);
@@ -327,9 +341,14 @@ export class AppRuntime {
       manifest.id === 'com.toolbox.files' ||
       manifest.id === 'com.toolbox.monitor' ||
       manifest.id === 'com.toolbox.settings' ||
-      manifest.id === 'com.toolbox.assistant'
+      manifest.id === 'com.toolbox.assistant' ||
+      manifest.id === 'com.toolbox.environments'
     ) {
       access.execution = this.kernel.execution;
+    }
+
+    if (manifest.id === 'com.toolbox.environments') {
+      access.auth = this.kernel.auth;
     }
 
     if (manifest.id === 'com.toolbox.assistant') {
@@ -569,7 +588,22 @@ export class AppRuntime {
     manifest: AppManifest,
     source: AppSourceBundle,
   ): Promise<InstalledAppRecord> {
-    return this.registry.install(manifest, source);
+    const taskId = this.kernel.activity.startTask({
+      appId: 'com.toolbox.apps',
+      appName: 'Tools Manager',
+      title: `Installing ${manifest.name}`,
+    });
+    try {
+      const rec = await this.registry.install(manifest, source);
+      this.kernel.activity.completeTask(taskId, `v${manifest.version} installed`);
+      return rec;
+    } catch (err) {
+      this.kernel.activity.failTask(
+        taskId,
+        err instanceof Error ? err.message : 'Installation failed',
+      );
+      throw err;
+    }
   }
 
   async updatePackage(
@@ -577,14 +611,24 @@ export class AppRuntime {
     manifest: AppManifest,
     source: AppSourceBundle,
   ): Promise<InstalledAppRecord> {
-    const updated = await this.registry.update(appId, manifest, source);
-    // Restart or close any running instances of this updated app cleanly
-    for (const inst of Object.values(this.instancesStore.getState())) {
-      if (inst.appId === appId) {
-        await this.closeInstance(inst.instanceId);
+    const taskId = this.kernel.activity.startTask({
+      appId: 'com.toolbox.apps',
+      appName: 'Tools Manager',
+      title: `Updating ${manifest.name}`,
+    });
+    try {
+      const updated = await this.registry.update(appId, manifest, source);
+      for (const inst of Object.values(this.instancesStore.getState())) {
+        if (inst.appId === appId) {
+          await this.closeInstance(inst.instanceId);
+        }
       }
+      this.kernel.activity.completeTask(taskId, `Updated to v${manifest.version}`);
+      return updated;
+    } catch (err) {
+      this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Update failed');
+      throw err;
     }
-    return updated;
   }
 
   async rollbackPackage(appId: string, version: string): Promise<InstalledAppRecord> {
@@ -611,17 +655,29 @@ export class AppRuntime {
   }
 
   async uninstallApp(appId: string): Promise<void> {
-    for (const inst of Object.values(this.instancesStore.getState())) {
-      if (inst.appId === appId) {
-        await this.closeInstance(inst.instanceId);
+    const existingName = this.registry.get(appId)?.manifest.name || appId;
+    const taskId = this.kernel.activity.startTask({
+      appId: 'com.toolbox.apps',
+      appName: 'Tools Manager',
+      title: `Uninstalling ${existingName}`,
+    });
+    try {
+      for (const inst of Object.values(this.instancesStore.getState())) {
+        if (inst.appId === appId) {
+          await this.closeInstance(inst.instanceId);
+        }
       }
+      this.permissions.revokeAll(appId);
+      await this.kernel.isolatedStorage.clear(appId);
+      const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      if (await this.kernel.vfs.exists(appDir)) {
+        await this.kernel.vfs.delete(appDir, { recursive: true });
+      }
+      await this.registry.uninstall(appId);
+      this.kernel.activity.completeTask(taskId, 'Removed cleanly');
+    } catch (err) {
+      this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Uninstall failed');
+      throw err;
     }
-    this.permissions.revokeAll(appId);
-    await this.kernel.isolatedStorage.clear(appId);
-    const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    if (await this.kernel.vfs.exists(appDir)) {
-      await this.kernel.vfs.delete(appDir, { recursive: true });
-    }
-    await this.registry.uninstall(appId);
   }
 }

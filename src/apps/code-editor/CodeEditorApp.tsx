@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { Badge, Button, ContextMenu, Dialog, Icon, Input, type ContextMenuItem } from '@design/index';
+import { Badge, Button, ContextMenu, Dialog, FileTypeIcon, Icon, Input, type ContextMenuItem } from '@design/index';
 import { EnvironmentsError, type LinuxCapabilities, type RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { ToolboxSDK } from '@sdk/types';
-import { detectLanguage, iconForVfsNode } from '../shared/format';
+import { detectLanguage } from '../shared/format';
 import { CodeMirrorPane, type CodeMirrorHandle } from './CodeMirrorPane';
 
 type WorkspaceSource = 'local' | 'linux';
@@ -209,10 +209,16 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
 
       if (activeTab.source === 'linux' && linux) {
         const quoted = `'${activeTab.path.replace(/'/g, "'\\''")}'`;
-        let cmd = `cat ${quoted}`;
+        let cmd = '';
         if (lower.endsWith('.py')) cmd = `python3 ${quoted}`;
-        else if (lower.endsWith('.js') || lower.endsWith('.mjs')) cmd = `node ${quoted}`;
-        else if (lower.endsWith('.sh')) cmd = `bash ${quoted}`;
+        else if (lower.endsWith('.js') || lower.endsWith('.mjs') || lower.endsWith('.cjs')) cmd = `node ${quoted}`;
+        else if (lower.endsWith('.ts') || lower.endsWith('.mts')) cmd = `npx --yes tsx ${quoted}`;
+        else if (lower.endsWith('.sh') || lower.endsWith('.bash')) cmd = `bash ${quoted}`;
+        if (!cmd) {
+          setRunOutput(`No runner configured for "${activeTab.name}". Open Terminal to run custom commands.`);
+          setRunExitCode(1);
+          return;
+        }
         const res = await linux.execWorkspace(cmd);
         const text = [res.stdout, res.stderr].filter(Boolean).join(res.stdout && res.stderr ? '\n' : '');
         setRunOutput(text || `(finished with exit code ${res.exitCode})`);
@@ -401,7 +407,11 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
             }}
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
-              <Icon name={iconForVfsNode(node.name, node.kind)} size={13} />
+              <FileTypeIcon
+                name={node.name}
+                kind={node.kind === 'directory' ? 'folder' : 'file'}
+                size={15}
+              />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {node.name}
               </span>
@@ -429,7 +439,11 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
             }}
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
-              <Icon name={iconForVfsNode(node.name, node.kind)} size={13} />
+              <FileTypeIcon
+                name={node.name}
+                kind={node.kind === 'directory' ? 'folder' : 'file'}
+                size={15}
+              />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {node.name}
               </span>
@@ -691,7 +705,7 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                     className={`tb-app-tab ${key === activeKey ? 'is-active' : ''}`.trim()}
                     onClick={() => setActiveKey(key)}
                   >
-                    <Icon name={iconForVfsNode(tab.name, 'file')} size={12} />
+                    <FileTypeIcon name={tab.name} kind="file" size={14} />
                     <span className="tb-truncate" style={{ maxWidth: 160 }}>
                       {tab.name}
                     </span>

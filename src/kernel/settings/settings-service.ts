@@ -1,9 +1,17 @@
 import type { EventBus, KernelEvents } from '../event-bus';
 import { createPersistedStore, createStore, type Store } from '../store';
+import {
+  isValidWallpaperPreset,
+  loadCustomWallpaperDataUrl,
+  pickRandomWallpaper,
+  readImageFileAsDataUrl,
+  saveCustomWallpaperDataUrl,
+  type WallpaperPreset,
+} from './wallpapers';
 
+export type { WallpaperPreset } from './wallpapers';
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type TypographyPreset = 'geist' | 'manrope' | 'system';
-export type WallpaperPreset = 'minimal' | 'dots' | 'grid' | 'linen' | 'horizon';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type DockSize = 'sm' | 'md' | 'lg';
 
@@ -19,7 +27,6 @@ export interface EnvironmentSettings {
   dockPosition: DockPosition;
   dockSize: DockSize;
   dockAutoHide: boolean;
-  dockMagnification: boolean;
   manualTilingEnabled: boolean;
 }
 
@@ -34,6 +41,7 @@ const DEFAULT_PINNED = [
   'com.toolbox.calculator',
   'com.toolbox.apps',
   'com.toolbox.studio',
+  'com.toolbox.environments',
   'com.toolbox.assistant',
   'com.toolbox.settings',
 ];
@@ -55,16 +63,14 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   clock24h: false,
   reduceMotion: false,
   showDesktopIcons: true,
-  wallpaper: 'dots',
+  wallpaper: 'gradient-mist',
   dockPosition: 'bottom',
   dockSize: 'md',
   dockAutoHide: false,
-  dockMagnification: false,
   manualTilingEnabled: false,
 };
 
 const VALID_TYPOGRAPHY = new Set<TypographyPreset>(['geist', 'manrope', 'system']);
-const VALID_WALLPAPERS = new Set<WallpaperPreset>(['minimal', 'dots', 'grid', 'linen', 'horizon']);
 const VALID_DOCK_POS = new Set<DockPosition>(['bottom', 'left', 'right']);
 const VALID_DOCK_SIZE = new Set<DockSize>(['sm', 'md', 'lg']);
 
@@ -84,9 +90,9 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const desktopPinnedApps = Array.isArray(obj.desktopPinnedApps)
     ? obj.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
     : DEFAULT_SETTINGS.desktopPinnedApps;
-  const wallpaper = VALID_WALLPAPERS.has(obj.wallpaper as WallpaperPreset)
-    ? (obj.wallpaper as WallpaperPreset)
-    : DEFAULT_SETTINGS.wallpaper;
+  const wallpaper: WallpaperPreset = isValidWallpaperPreset(obj.wallpaper)
+    ? obj.wallpaper
+    : pickRandomWallpaper();
   const dockPosition = VALID_DOCK_POS.has(obj.dockPosition as DockPosition)
     ? (obj.dockPosition as DockPosition)
     : DEFAULT_SETTINGS.dockPosition;
@@ -109,10 +115,6 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
     dockSize,
     dockAutoHide:
       typeof obj.dockAutoHide === 'boolean' ? obj.dockAutoHide : DEFAULT_SETTINGS.dockAutoHide,
-    dockMagnification:
-      typeof obj.dockMagnification === 'boolean'
-        ? obj.dockMagnification
-        : DEFAULT_SETTINGS.dockMagnification,
     manualTilingEnabled:
       typeof obj.manualTilingEnabled === 'boolean'
         ? obj.manualTilingEnabled
@@ -131,26 +133,49 @@ function resolveThemeValue(pref: ThemePreference): 'light' | 'dark' {
 export class SettingsService {
   readonly store: Store<EnvironmentSettings>;
   readonly resolvedThemeStore: Store<'light' | 'dark'>;
+  readonly customWallpaperStore: Store<string | null>;
   private readonly bus: EventBus<KernelEvents>;
   private mediaQuery: MediaQueryList | null = null;
   private readonly onMediaChange = () => this.applyTheme();
 
   constructor(bus: EventBus<KernelEvents>) {
     this.bus = bus;
+    const hasSaved = (() => {
+      try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== null;
+      } catch {
+        return false;
+      }
+    })();
+    const initialFallback: EnvironmentSettings = {
+      ...structuredClone(DEFAULT_SETTINGS),
+      wallpaper: pickRandomWallpaper(),
+    };
     this.store = createPersistedStore<EnvironmentSettings>(
       STORAGE_KEY,
-      structuredClone(DEFAULT_SETTINGS),
+      initialFallback,
       sanitizeSettings,
     );
+    if (!hasSaved) {
+      // Persist the initial randomized solid/gradient so it stays stable until user changes/randomizes it.
+      this.store.setState(this.store.getState());
+    }
     this.resolvedThemeStore = createStore<'light' | 'dark'>(
       resolveThemeValue(this.store.getState().theme),
     );
+    this.customWallpaperStore = createStore<string | null>(null);
   }
 
   boot(): void {
     this.applyTheme();
     this.applyTypography();
     this.applyMotion();
+    void loadCustomWallpaperDataUrl().then((dataUrl) => {
+      this.customWallpaperStore.setState(dataUrl);
+      if (this.store.getState().wallpaper === 'custom' && !dataUrl) {
+        this.setWallpaper(pickRandomWallpaper());
+      }
+    });
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       this.mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
       this.mediaQuery.addEventListener?.('change', this.onMediaChange);
@@ -232,7 +257,38 @@ export class SettingsService {
   }
 
   setWallpaper(wallpaper: WallpaperPreset): void {
-    this.store.setState((prev) => ({ ...prev, wallpaper }));
+    const valid: WallpaperPreset = isValidWallpaperPreset(wallpaper)
+      ? wallpaper
+      : pickRandomWallpaper();
+    this.store.setState((prev) => ({ ...prev, wallpaper: valid }));
+  }
+
+  randomizeWallpaper(): WallpaperPreset {
+    const current = this.store.getState().wallpaper;
+    const next = pickRandomWallpaper(current);
+    this.store.setState((prev) => ({ ...prev, wallpaper: next }));
+    return next;
+  }
+
+  async uploadCustomWallpaper(file: File): Promise<void> {
+    const dataUrl = await readImageFileAsDataUrl(file);
+    await saveCustomWallpaperDataUrl(dataUrl);
+    this.customWallpaperStore.setState(dataUrl);
+    this.store.setState((prev) => ({ ...prev, wallpaper: 'custom' }));
+  }
+
+  async setCustomWallpaperDataUrl(dataUrl: string | null): Promise<void> {
+    await saveCustomWallpaperDataUrl(dataUrl);
+    this.customWallpaperStore.setState(dataUrl);
+    if (dataUrl) {
+      this.store.setState((prev) => ({ ...prev, wallpaper: 'custom' }));
+    } else if (this.store.getState().wallpaper === 'custom') {
+      this.randomizeWallpaper();
+    }
+  }
+
+  async clearCustomWallpaper(): Promise<void> {
+    await this.setCustomWallpaperDataUrl(null);
   }
 
   setDockPosition(dockPosition: DockPosition): void {
@@ -245,10 +301,6 @@ export class SettingsService {
 
   setDockAutoHide(dockAutoHide: boolean): void {
     this.store.setState((prev) => ({ ...prev, dockAutoHide }));
-  }
-
-  setDockMagnification(dockMagnification: boolean): void {
-    this.store.setState((prev) => ({ ...prev, dockMagnification }));
   }
 
   setManualTilingEnabled(manualTilingEnabled: boolean): void {

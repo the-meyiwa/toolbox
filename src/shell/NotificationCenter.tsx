@@ -17,7 +17,10 @@ export function NotificationCenter({ open, kernel, onClose }: NotificationCenter
     if (!open) return;
     kernel.notifications.markAllRead();
     const onPointerDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+      const target = e.target as HTMLElement;
+      if (ref.current && !ref.current.contains(target) && !target.closest('[data-notif-trigger]')) {
+        onClose();
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

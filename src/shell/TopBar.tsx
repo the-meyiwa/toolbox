@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { memo, useEffect, useState, type MouseEvent } from 'react';
 import { Icon } from '@design/icons';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppManifest } from '@runtime/manifest';
@@ -34,7 +34,7 @@ function formatBytesShort(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   kernel,
   appsById,
   systemMenuOpen,
@@ -742,6 +742,7 @@ export function TopBar({
         <button
           type="button"
           className="tb-topbar-chip"
+          data-notif-trigger
           aria-expanded={notifOpen}
           aria-label={`Notifications (${unreadCount} unread)`}
           title="Notifications"
@@ -754,6 +755,7 @@ export function TopBar({
         <button
           type="button"
           className="tb-topbar-chip"
+          data-system-menu-trigger
           onClick={onToggleSystemMenu}
           title={auth.user ? auth.user.email : 'Local Session'}
           aria-label="Account and System Info"
@@ -768,4 +770,4 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});

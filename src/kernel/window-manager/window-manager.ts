@@ -56,11 +56,16 @@ export interface OpenWindowOptions {
 }
 
 const TOPBAR_HEIGHT = 32;
-const DOCK_RESERVE = 64;
-const BASE_Z = 100;
-const ALWAYS_ON_TOP_OFFSET = 1000;
-const FULLSCREEN_Z_OFFSET = 9150;
+const BASE_Z = 20;
+const ALWAYS_ON_TOP_OFFSET = 500;
+const FULLSCREEN_Z_OFFSET = 910;
 const PREFS_STORAGE_KEY = 'toolbox.v2.window_prefs';
+
+export interface DockLayoutMetrics {
+  position: 'bottom' | 'left' | 'right';
+  size: 'sm' | 'md' | 'lg';
+  autoHide: boolean;
+}
 
 function readWindowPrefs(): Record<string, { width: number; height: number }> {
   if (typeof localStorage === 'undefined') return {};
@@ -89,6 +94,11 @@ export class WindowManager {
   readonly store: Store<WindowManagerState>;
   private readonly bus: EventBus<KernelEvents>;
   private nextId = 1;
+  private dockMetrics: DockLayoutMetrics = {
+    position: 'bottom',
+    size: 'md',
+    autoHide: false,
+  };
 
   constructor(
     bus: EventBus<KernelEvents>,
@@ -103,13 +113,59 @@ export class WindowManager {
     });
   }
 
+  setDockLayout(metrics: DockLayoutMetrics): void {
+    if (
+      this.dockMetrics.position === metrics.position &&
+      this.dockMetrics.size === metrics.size &&
+      this.dockMetrics.autoHide === metrics.autoHide
+    ) {
+      return;
+    }
+    this.dockMetrics = { ...metrics };
+    const area = this.workArea();
+    this.store.setState((prev) => {
+      let changed = false;
+      const windows: Record<string, WindowRecord> = {};
+      for (const [id, win] of Object.entries(prev.windows)) {
+        if (win.state === 'maximized') {
+          changed = true;
+          windows[id] = {
+            ...win,
+            bounds: { x: area.minX, y: area.minY, width: area.maxWidth, height: area.maxHeight },
+          };
+        } else {
+          windows[id] = win;
+        }
+      }
+      return changed ? { ...prev, windows } : prev;
+    });
+  }
+
+  private dockReservePx(): number {
+    if (this.dockMetrics.autoHide) return 0;
+    if (this.dockMetrics.size === 'sm') return 64;
+    if (this.dockMetrics.size === 'lg') return 84;
+    return 76;
+  }
+
   private workArea(): { minX: number; minY: number; maxWidth: number; maxHeight: number } {
     const { width, height } = this.store.getState().viewport;
+    const reserve = this.dockReservePx();
+    const sideReserve = this.dockMetrics.autoHide
+      ? 0
+      : this.dockMetrics.size === 'sm'
+        ? 60
+        : this.dockMetrics.size === 'lg'
+          ? 76
+          : 68;
+    const minX = this.dockMetrics.position === 'left' ? sideReserve : 0;
+    const rightReserve = this.dockMetrics.position === 'right' ? sideReserve : 0;
+    const bottomReserve = this.dockMetrics.position === 'bottom' ? reserve : 0;
     return {
-      minX: 0,
+      minX,
       minY: TOPBAR_HEIGHT,
-      maxWidth: Math.max(320, width),
-      maxHeight: Math.max(240, height - TOPBAR_HEIGHT - DOCK_RESERVE),
+      maxWidth: Math.max(320, width - minX - rightReserve),
+      maxHeight: Math.max(240, height - TOPBAR_HEIGHT - bottomReserve),
     };
   }
 
@@ -151,11 +207,22 @@ export class WindowManager {
     const safeH = Math.max(320, Math.round(height));
     this.store.setState((prev) => {
       if (prev.viewport.width === safeW && prev.viewport.height === safeH) return prev;
+      const reserve = this.dockReservePx();
+      const sideReserve = this.dockMetrics.autoHide
+        ? 0
+        : this.dockMetrics.size === 'sm'
+          ? 60
+          : this.dockMetrics.size === 'lg'
+            ? 76
+            : 68;
+      const minX = this.dockMetrics.position === 'left' ? sideReserve : 0;
+      const rightReserve = this.dockMetrics.position === 'right' ? sideReserve : 0;
+      const bottomReserve = this.dockMetrics.position === 'bottom' ? reserve : 0;
       const area = {
-        minX: 0,
+        minX,
         minY: TOPBAR_HEIGHT,
-        maxWidth: safeW,
-        maxHeight: Math.max(240, safeH - TOPBAR_HEIGHT - DOCK_RESERVE),
+        maxWidth: Math.max(320, safeW - minX - rightReserve),
+        maxHeight: Math.max(240, safeH - TOPBAR_HEIGHT - bottomReserve),
       };
       const windows: Record<string, WindowRecord> = {};
       for (const [id, win] of Object.entries(prev.windows)) {

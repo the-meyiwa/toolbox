@@ -29,9 +29,9 @@ describe('WorkspaceManager', () => {
     expect(workspaces.getActiveWorkspace().id).toBe('ws-1');
   });
 
-  it('prevents deleting the final remaining workspace', () => {
-    workspaces.deleteWorkspace('ws-2');
-    expect(workspaces.store.getState().workspaces.length).toBe(1);
+  it('starts with a single clean workspace and prevents deleting the final remaining workspace', () => {
+    expect(workspaces.store.getState().workspaces).toHaveLength(1);
+    expect(workspaces.store.getState().workspaces[0]?.name).toBe('Main');
     expect(workspaces.deleteWorkspace('ws-1')).toBe(false);
     expect(workspaces.store.getState().workspaces.length).toBe(1);
   });

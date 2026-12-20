@@ -1,5 +1,6 @@
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
+import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
 import type { VfsNode } from '@kernel/vfs/types';
 import type { DesktopPosition, Workspace, WorkspaceState } from '@kernel/workspace-manager/workspace-manager';
 import type { AppRuntime } from './lifecycle';
@@ -231,14 +232,7 @@ export async function importWorkspaceSnapshot(
     const desktopPinnedApps = Array.isArray(s.desktopPinnedApps)
       ? s.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
       : current.desktopPinnedApps;
-    const wallpaper =
-      s.wallpaper === 'minimal' ||
-      s.wallpaper === 'dots' ||
-      s.wallpaper === 'grid' ||
-      s.wallpaper === 'linen' ||
-      s.wallpaper === 'horizon'
-        ? s.wallpaper
-        : current.wallpaper;
+    const wallpaper = isValidWallpaperPreset(s.wallpaper) ? s.wallpaper : current.wallpaper;
     const dockPosition =
       s.dockPosition === 'bottom' || s.dockPosition === 'left' || s.dockPosition === 'right'
         ? s.dockPosition
@@ -258,10 +252,6 @@ export async function importWorkspaceSnapshot(
       dockPosition,
       dockSize,
       dockAutoHide: typeof s.dockAutoHide === 'boolean' ? s.dockAutoHide : current.dockAutoHide,
-      dockMagnification:
-        typeof s.dockMagnification === 'boolean'
-          ? s.dockMagnification
-          : current.dockMagnification,
       manualTilingEnabled:
         typeof s.manualTilingEnabled === 'boolean'
           ? s.manualTilingEnabled

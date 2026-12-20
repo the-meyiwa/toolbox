@@ -1,17 +1,14 @@
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { Badge, Icon } from '@design/index';
+import { memo, useRef, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { WindowBounds, WindowRecord } from '@kernel/window-manager/window-manager';
 import { AppWindowHost } from '@runtime/hosts/AppWindowHost';
 import type { AppRuntime } from '@runtime/lifecycle';
-import type { AppManifest } from '@runtime/manifest';
-import { AppIconView } from './AppIconView';
 
 export interface WindowFrameProps {
   kernel: ToolboxKernel;
   runtime: AppRuntime;
   win: WindowRecord;
-  app?: AppManifest;
   focused: boolean;
   onDragStateChange: (active: boolean) => void;
   onWindowContextMenu: (event: ReactMouseEvent, windowId: string) => void;
@@ -19,15 +16,17 @@ export interface WindowFrameProps {
 
 type ResizeDirection = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
 
-export function WindowFrame({
+const TOPBAR_HEIGHT = 32;
+
+export const WindowFrame = memo(function WindowFrame({
   kernel,
   runtime,
   win,
-  app,
   focused,
   onDragStateChange,
   onWindowContextMenu,
 }: WindowFrameProps) {
+  const frameRef = useRef<HTMLElement>(null);
   const isMinimized = win.state === 'minimized';
   const isMaximized = win.state === 'maximized';
   const isFullscreen = win.state === 'fullscreen';
@@ -37,10 +36,15 @@ export function WindowFrame({
     if ((event.target as HTMLElement).closest('button')) return;
 
     kernel.windows.focusWindow(win.id);
+    const el = frameRef.current;
+    const viewport = kernel.windows.store.getState().viewport;
     let startX = event.clientX;
     let startY = event.clientY;
     let originX = win.bounds.x;
     let originY = win.bounds.y;
+    let currentWidth = win.bounds.width;
+    let currentX = originX;
+    let currentY = originY;
     const wasExpanded = win.state === 'maximized' || win.state === 'fullscreen';
     const ratioX = Math.min(
       0.85,
@@ -48,13 +52,22 @@ export function WindowFrame({
     );
     let restoredFromDrag = false;
     let moved = false;
+    let rafId = 0;
+
+    const applyTransform = () => {
+      rafId = 0;
+      if (el) {
+        el.style.transform = `translate3d(${currentX}px, ${currentY}px, 0)`;
+      }
+    };
 
     onDragStateChange(true);
+    el?.classList.add('is-interacting');
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
       const dy = moveEv.clientY - startY;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
+      if (!moved && Math.hypot(dx, dy) < 3) return;
       moved = true;
 
       if (wasExpanded && !restoredFromDrag) {
@@ -68,11 +81,24 @@ export function WindowFrame({
         if (restored) {
           originX = restored.x;
           originY = restored.y;
+          currentWidth = restored.width;
+          currentX = restored.x;
+          currentY = restored.y;
           startX = moveEv.clientX;
           startY = moveEv.clientY;
         }
+        return;
+      }
+
+      const maxX = Math.max(0, viewport.width - 80);
+      const maxY = Math.max(TOPBAR_HEIGHT, viewport.height - 66);
+      currentX = Math.min(Math.max(Math.round(originX + dx), -currentWidth + 80), maxX);
+      currentY = Math.min(Math.max(Math.round(originY + dy), TOPBAR_HEIGHT), maxY);
+
+      if (typeof requestAnimationFrame === 'function') {
+        if (!rafId) rafId = requestAnimationFrame(applyTransform);
       } else {
-        kernel.windows.moveWindow(win.id, originX + dx, originY + dy);
+        applyTransform();
       }
     };
 
@@ -80,10 +106,17 @@ export function WindowFrame({
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      el?.classList.remove('is-interacting');
       onDragStateChange(false);
+      if (moved) {
+        kernel.windows.moveWindow(win.id, currentX, currentY);
+      }
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
   };
@@ -93,11 +126,26 @@ export function WindowFrame({
     event.stopPropagation();
     kernel.windows.focusWindow(win.id);
 
+    const el = frameRef.current;
+    const viewport = kernel.windows.store.getState().viewport;
     const startX = event.clientX;
     const startY = event.clientY;
     const origin: WindowBounds = { ...win.bounds };
+    let pending: WindowBounds = { ...origin };
+    let changed = false;
+    let rafId = 0;
+
+    const applyResize = () => {
+      rafId = 0;
+      if (el) {
+        el.style.transform = `translate3d(${pending.x}px, ${pending.y}px, 0)`;
+        el.style.width = `${pending.width}px`;
+        el.style.height = `${pending.height}px`;
+      }
+    };
 
     onDragStateChange(true);
+    el?.classList.add('is-interacting');
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
@@ -112,28 +160,49 @@ export function WindowFrame({
         width = nextW;
       }
       if (dir.includes('n')) {
-        const nextH = Math.max(win.minHeight, origin.height - dy);
-        y = origin.y + (origin.height - nextH);
+        const clampedTop = Math.max(TOPBAR_HEIGHT, origin.y + dy);
+        const nextH = Math.max(win.minHeight, origin.y + origin.height - clampedTop);
+        y = origin.y + origin.height - nextH;
         height = nextH;
       }
 
-      kernel.windows.resizeWindow(win.id, { x, y, width, height });
+      x = Math.max(0, Math.round(x));
+      y = Math.max(TOPBAR_HEIGHT, Math.round(y));
+      width = Math.min(Math.round(width), Math.max(win.minWidth, viewport.width - x));
+      height = Math.min(Math.round(height), Math.max(win.minHeight, viewport.height - y));
+
+      pending = { x, y, width, height };
+      changed = true;
+
+      if (typeof requestAnimationFrame === 'function') {
+        if (!rafId) rafId = requestAnimationFrame(applyResize);
+      } else {
+        applyResize();
+      }
     };
 
     const finishResize = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishResize);
       window.removeEventListener('pointercancel', finishResize);
+      if (rafId && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(rafId);
+      }
+      el?.classList.remove('is-interacting');
       onDragStateChange(false);
+      if (changed) {
+        kernel.windows.resizeWindow(win.id, pending);
+      }
     };
 
-    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', finishResize);
     window.addEventListener('pointercancel', finishResize);
   };
 
   return (
     <section
+      ref={frameRef}
       className={`tb-window ${focused ? 'is-focused' : ''} ${isMaximized ? 'is-maximized' : ''} ${isFullscreen ? 'is-fullscreen' : ''} ${win.alwaysOnTop ? 'is-pinned' : ''} ${win.attention ? 'is-attention' : ''} ${isMinimized ? 'is-minimized' : ''}`.trim()}
       role="dialog"
       aria-label={win.title}
@@ -142,8 +211,7 @@ export function WindowFrame({
       data-window-id={win.id}
       data-app-id={win.appId}
       style={{
-        left: win.bounds.x,
-        top: win.bounds.y,
+        transform: `translate3d(${win.bounds.x}px, ${win.bounds.y}px, 0)`,
         width: win.bounds.width,
         height: win.bounds.height,
         zIndex: win.zIndex,
@@ -206,39 +274,10 @@ export function WindowFrame({
         </div>
 
         <div className="tb-window-title-center">
-          <AppIconView icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={13} />
           <span className="tb-window-title-text">{win.title}</span>
-          {win.badge ? <Badge>{win.badge}</Badge> : null}
         </div>
 
-        <div className="tb-window-util-controls">
-          {win.maximizable ? (
-            <button
-              type="button"
-              className={`tb-win-btn ${isFullscreen ? 'is-pinned' : ''}`.trim()}
-              aria-label={
-                isFullscreen ? `Exit Fullscreen ${win.title}` : `Enter Fullscreen ${win.title}`
-              }
-              aria-pressed={isFullscreen}
-              title={isFullscreen ? 'Exit Fullscreen (Esc)' : 'Enter Fullscreen (Alt+F)'}
-              onClick={() => kernel.windows.toggleFullscreen(win.id)}
-            >
-              <Icon name={isFullscreen ? 'restore' : 'externalLink'} size={12} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`tb-win-btn ${win.alwaysOnTop ? 'is-pinned' : ''}`.trim()}
-            aria-label={
-              win.alwaysOnTop ? `Unpin ${win.title} from top` : `Keep ${win.title} always on top`
-            }
-            aria-pressed={Boolean(win.alwaysOnTop)}
-            title={win.alwaysOnTop ? 'Unpin Always on Top' : 'Always on Top'}
-            onClick={() => kernel.windows.toggleAlwaysOnTop(win.id)}
-          >
-            <Icon name="pin" size={12} />
-          </button>
-        </div>
+        <div className="tb-window-title-spacer" aria-hidden="true" />
       </div>
 
       <div className="tb-window-body">
@@ -266,4 +305,4 @@ export function WindowFrame({
       ) : null}
     </section>
   );
-}
+});

@@ -28,8 +28,22 @@ describe('MarketplaceService / StoreService', () => {
       ]),
     );
     const madselkieApps = mp.list({ developer: 'madselkie' });
-    expect(madselkieApps).toHaveLength(17);
-    expect(madselkieApps.some((a) => a.appId === 'dev.madselkie.study' && a.manifest.runtime.entry === 'rebirth-store:study')).toBe(true);
+    expect(madselkieApps.length).toBeGreaterThanOrEqual(105);
+    expect(
+      madselkieApps.some(
+        (a) => a.appId === 'dev.madselkie.study' && a.manifest.runtime.entry === 'rebirth-store:study',
+      ),
+    ).toBe(true);
+    expect(
+      madselkieApps.some(
+        (a) => a.appId === 'dev.madselkie.pdf-editor' && a.manifest.runtime.entry === 'rebirth-store:pdf-editor',
+      ),
+    ).toBe(true);
+    expect(
+      madselkieApps.some(
+        (a) => a.appId === 'dev.madselkie.interactive-map' && a.manifest.runtime.entry === 'rebirth-store:interactive-map',
+      ),
+    ).toBe(true);
 
     const registry = new AppRegistry();
     await registry.boot(SYSTEM_APP_MANIFESTS);

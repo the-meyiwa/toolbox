@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, getFileIconName, Icon, type IconName } from '@design/index';
+import { Badge, Button, FileTypeIcon, Icon, type IconName } from '@design/index';
 import { evaluateExpression } from '@apps/calculator/evaluator';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppCategory, AppManifest } from '@runtime/manifest';
@@ -159,7 +159,7 @@ export function AppLauncher({
         description: 'Overview all workspaces and drag windows between them',
         keywords: 'mission control overview workspaces expose',
         icon: 'layers',
-        shortcut: 'Alt+M',
+        shortcut: 'Alt+Up',
         run: () => onOpenMissionControl?.(),
       },
       {
@@ -658,12 +658,10 @@ export function AppLauncher({
                   >
                     <div className="tb-launcher-row-main">
                       <span className="tb-launcher-row-icon">
-                        <Icon
-                          name={getFileIconName(
-                            file.name,
-                            file.kind === 'directory' ? 'directory' : 'file',
-                          )}
-                          size={16}
+                        <FileTypeIcon
+                          name={file.name}
+                          kind={file.kind === 'directory' ? 'folder' : 'file'}
+                          size={20}
                         />
                       </span>
                       <div style={{ minWidth: 0 }}>

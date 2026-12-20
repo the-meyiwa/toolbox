@@ -7,11 +7,10 @@ import {
   DEFAULT_SETTINGS,
   type DockPosition,
   type DockSize,
-  type EnvironmentSettings,
   type ThemePreference,
   type TypographyPreset,
-  type WallpaperPreset,
 } from '@kernel/settings/settings-service';
+import { WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { StorageHealthStatus } from '@kernel/storage/storage-manager';
 import type { VfsUsage } from '@kernel/vfs/types';
@@ -70,6 +69,8 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const [section, setSection] = useState<SectionId>(initialSection);
 
   const settings = useOptionalStore(sdk.system?.settings?.store, DEFAULT_SETTINGS);
+  const resolvedTheme = useOptionalStore(sdk.system?.settings?.resolvedThemeStore, 'light' as 'light' | 'dark');
+  const customWallpaperUrl = useOptionalStore(sdk.system?.settings?.customWallpaperStore, null as string | null);
   const workspaces = useOptionalStore(sdk.system?.workspaces?.store, DEFAULT_WS);
   const registry = useOptionalStore(
     sdk.system?.registry?.store,
@@ -91,7 +92,9 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
   const [linuxStatusError, setLinuxStatusError] = useState<string | null>(null);
+  const [wallpaperMsg, setWallpaperMsg] = useState<string | null>(null);
   const restoreInputRef = useRef<HTMLInputElement>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement>(null);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -203,21 +206,179 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
 
               <div className="tb-settings-card">
-                <strong>Desktop Surface &amp; Wallpaper</strong>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {(['minimal', 'dots', 'grid', 'linen', 'horizon'] as WallpaperPreset[]).map(
-                    (preset) => (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>Desktop Background</strong>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        sdk.system?.settings?.randomizeWallpaper();
+                        setWallpaperMsg(null);
+                      }}
+                    >
+                      <Icon name="refresh" size={12} />
+                      <span>Randomize</span>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => wallpaperInputRef.current?.click()}
+                    >
+                      <Icon name="upload" size={12} />
+                      <span>Upload Wallpaper</span>
+                    </Button>
+                    {customWallpaperUrl ? (
                       <Button
-                        key={preset}
                         size="sm"
-                        variant={settings.wallpaper === preset ? 'primary' : 'default'}
-                        onClick={() => sdk.system?.settings?.setWallpaper(preset)}
+                        variant="danger"
+                        onClick={() => {
+                          void sdk.system?.settings?.clearCustomWallpaper();
+                          setWallpaperMsg(null);
+                        }}
                       >
-                        {preset[0]!.toUpperCase() + preset.slice(1)}
+                        Remove Custom
                       </Button>
-                    ),
-                  )}
+                    ) : null}
+                  </div>
                 </div>
+                <input
+                  ref={wallpaperInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  aria-label="Upload custom wallpaper"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    void sdk.system?.settings
+                      ?.uploadCustomWallpaper(file)
+                      .then(() => setWallpaperMsg(`Applied custom wallpaper: ${file.name}`))
+                      .catch((err) =>
+                        setWallpaperMsg(
+                          err instanceof Error ? err.message : 'Unable to upload wallpaper.',
+                        ),
+                      );
+                  }}
+                />
+                {customWallpaperUrl ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button
+                      type="button"
+                      onClick={() => sdk.system?.settings?.setWallpaper('custom')}
+                      style={{
+                        width: 72,
+                        height: 44,
+                        borderRadius: 'var(--tb-radius-sm)',
+                        border:
+                          settings.wallpaper === 'custom'
+                            ? '2px solid var(--tb-accent)'
+                            : '1px solid var(--tb-border)',
+                        background: `url("${customWallpaperUrl}") center / cover no-repeat`,
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                      title="Use uploaded wallpaper"
+                      aria-label="Use custom wallpaper"
+                    />
+                    <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                      {settings.wallpaper === 'custom'
+                        ? 'Custom uploaded wallpaper active'
+                        : 'Click thumbnail to re-apply uploaded wallpaper'}
+                    </span>
+                  </div>
+                ) : null}
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>Gradients</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {WALLPAPER_PRESETS.filter((p) => p.kind === 'gradient').map((preset) => {
+                    const selected = settings.wallpaper === preset.id;
+                    const bg = resolvedTheme === 'dark' ? preset.darkCss : preset.lightCss;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => sdk.system?.settings?.setWallpaper(preset.id)}
+                        title={preset.label}
+                        aria-label={preset.label}
+                        aria-pressed={selected}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 4,
+                          borderRadius: 'var(--tb-radius-sm)',
+                          border: selected
+                            ? '2px solid var(--tb-accent)'
+                            : '1px solid var(--tb-border)',
+                          background: 'var(--tb-surface)',
+                          cursor: 'pointer',
+                          width: 82,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '100%',
+                            height: 30,
+                            borderRadius: 4,
+                            background: bg,
+                            border: '1px solid var(--tb-border-subtle)',
+                          }}
+                        />
+                        <span style={{ fontSize: 10.5, color: 'var(--tb-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>Solid Colors</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {WALLPAPER_PRESETS.filter((p) => p.kind === 'solid').map((preset) => {
+                    const selected = settings.wallpaper === preset.id;
+                    const bg = resolvedTheme === 'dark' ? preset.darkCss : preset.lightCss;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => sdk.system?.settings?.setWallpaper(preset.id)}
+                        title={preset.label}
+                        aria-label={preset.label}
+                        aria-pressed={selected}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: 4,
+                          borderRadius: 'var(--tb-radius-sm)',
+                          border: selected
+                            ? '2px solid var(--tb-accent)'
+                            : '1px solid var(--tb-border)',
+                          background: 'var(--tb-surface)',
+                          cursor: 'pointer',
+                          width: 82,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '100%',
+                            height: 30,
+                            borderRadius: 4,
+                            background: bg,
+                            border: '1px solid var(--tb-border-subtle)',
+                          }}
+                        />
+                        <span style={{ fontSize: 10.5, color: 'var(--tb-text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {wallpaperMsg ? (
+                  <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>{wallpaperMsg}</div>
+                ) : null}
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -295,8 +456,14 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
 
               <div className="tb-settings-card">
-                <strong>Dock & Desktop Pins</strong>
-                {SYSTEM_APP_MANIFESTS.map((app) => {
+                <strong>Dock &amp; Desktop Pins</strong>
+                {(Object.values(registry).length > 0
+                  ? Object.values(registry)
+                      .filter((rec) => rec.enabled)
+                      .map((rec) => rec.manifest)
+                      .sort((a, b) => a.name.localeCompare(b.name))
+                  : SYSTEM_APP_MANIFESTS
+                ).map((app) => {
                   const inDock = settings.pinnedApps.includes(app.id);
                   const onDesktop = settings.desktopPinnedApps.includes(app.id);
                   return (
@@ -592,7 +759,11 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                           size="sm"
                           variant="danger"
                           disabled={workspaces.workspaces.length <= 1}
-                          onClick={() => sdk.system?.workspaces?.deleteWorkspace(ws.id)}
+                          onClick={() =>
+                            sdk.system?.workspaces?.deleteWorkspace(ws.id, (fromId, toId) => {
+                              sdk.system?.windows?.migrateWorkspaceWindows(fromId, toId);
+                            })
+                          }
                         >
                           Delete
                         </Button>
@@ -1018,7 +1189,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         {auth.user.email}
                       </div>
                     </div>
-                    <Button size="sm" onClick={() => sdk.system?.auth?.signOut()}>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        sdk.system?.auth?.signOut();
+                        sdk.system?.entitlements?.setAuthenticatedUser(null);
+                      }}
+                    >
                       Sign Out
                     </Button>
                   </div>
@@ -1042,7 +1219,10 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         variant="primary"
                         onClick={async () => {
                           try {
-                            await sdk.system?.auth?.signInWithPassword(email, password);
+                            const session = await sdk.system?.auth?.signInWithPassword(email, password);
+                            if (session) {
+                              sdk.system?.entitlements?.setAuthenticatedUser(session.userId);
+                            }
                             setAuthMsg(null);
                           } catch (err) {
                             setAuthMsg(err instanceof Error ? err.message : 'Sign in failed.');

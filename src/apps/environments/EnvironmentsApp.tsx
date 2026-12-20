@@ -91,6 +91,7 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [client]);
 
   useEffect(() => {
+    sdk.lifecycle.ready();
     void refresh();
     const unsubActive = client?.subscribeActiveEnvironment(setActiveId);
     const authStore = sdk.system?.auth?.store;
@@ -106,23 +107,39 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
       unsubActive?.();
       unsubAuth?.();
     };
-  }, [client, refresh, sdk.system]);
+  }, [client, refresh, sdk]);
 
   useEffect(() => {
     void sdk.menus.setMenus([
       {
-        id: 'env-file',
+        id: 'file',
         label: 'File',
         items: [
-          { id: 'env:new', label: 'New Environment', shortcut: '⌘N' },
-          { id: 'env:refresh', label: 'Refresh', shortcut: '⌘R' },
+          { id: 'env:new', label: 'New Environment', shortcut: 'Ctrl+N' },
+          { id: 'env:refresh', label: 'Refresh', shortcut: 'Ctrl+R' },
         ],
       },
     ]);
-    return sdk.menus.onAction((actionId) => {
+    const offMenu = sdk.menus.onAction((actionId) => {
       if (actionId === 'env:new') setCreatingOpen(true);
       else if (actionId === 'env:refresh') void refresh();
     });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'n') {
+        e.preventDefault();
+        setCreatingOpen(true);
+      } else if (key === 'r') {
+        e.preventDefault();
+        void refresh();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      offMenu();
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [refresh, sdk.menus]);
 
   useEffect(() => {
@@ -341,7 +358,7 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
             <Button
               size="sm"
               variant="primary"
-              onClick={() => void sdk.system?.launchApp?.('com.toolbox.settings')}
+              onClick={() => void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' })}
             >
               Open Account Settings
             </Button>

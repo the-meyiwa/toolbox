@@ -52,8 +52,8 @@ describe('WindowManager', () => {
     const fsWin = wm.store.getState().windows[w.id]!;
     expect(fsWin.state).toBe('fullscreen');
     expect(fsWin.bounds).toEqual({ x: 0, y: 0, width: 1280, height: 800 });
-    expect(fsWin.zIndex).toBeGreaterThan(9100);
-    expect(fsWin.zIndex).toBeLessThan(9600);
+    expect(fsWin.zIndex).toBeGreaterThan(900);
+    expect(fsWin.zIndex).toBeLessThan(950);
 
     wm.setViewport(1600, 1000);
     expect(wm.store.getState().windows[w.id]!.bounds).toEqual({
@@ -115,11 +115,12 @@ describe('WindowManager', () => {
 
     wm.toggleFullscreen(w1.id);
     const fsZ = wm.store.getState().windows[w1.id]!.zIndex;
-    expect(fsZ).toBeGreaterThan(9100);
+    expect(fsZ).toBeGreaterThan(900);
+    expect(fsZ).toBeLessThan(950);
     const fsDragRestored = wm.beginDragRestore(w1.id, 640, 48, 0.5);
     expect(fsDragRestored?.width).toBe(500);
     expect(wm.store.getState().windows[w1.id]!.state).toBe('normal');
-    expect(wm.store.getState().windows[w1.id]!.zIndex).toBeLessThan(1000);
+    expect(wm.store.getState().windows[w1.id]!.zIndex).toBeLessThan(500);
 
     wm.centerWindow(w1.id);
     expect(wm.store.getState().windows[w1.id]!.bounds.x).toBe(390);

@@ -10,9 +10,12 @@
 
   /* Surfaces (Quiet Technical Luxury — Light) */
   --tb-desktop-bg: #e9e9e7;
+  --tb-bg: #e9e9e7;
   --tb-desktop-grid-dot: rgba(32, 33, 35, 0.075);
   --tb-surface: #ffffff;
+  --tb-surface-primary: #ffffff;
   --tb-surface-alt: #f5f5f3;
+  --tb-surface-secondary: #f5f5f3;
   --tb-surface-subtle: #ededeb;
   --tb-surface-hover: #e6e6e3;
   --tb-surface-active: #ddddda;
@@ -21,6 +24,7 @@
 
   /* Text */
   --tb-text: #202123;
+  --tb-text-primary: #202123;
   --tb-text-secondary: #747579;
   --tb-text-muted: #999a9c;
   --tb-text-inverted: #ffffff;
@@ -41,6 +45,7 @@
   --tb-danger-bg: rgba(189, 76, 76, 0.1);
   --tb-danger-border: rgba(189, 76, 76, 0.28);
   --tb-warn: #ad762b;
+  --tb-warning: #ad762b;
   --tb-warn-bg: rgba(173, 118, 43, 0.11);
   --tb-warn-border: rgba(173, 118, 43, 0.28);
   --tb-ok: #27845d;
@@ -73,9 +78,12 @@
 
   /* Surfaces (Quiet Technical Luxury — Dark) */
   --tb-desktop-bg: #171819;
+  --tb-bg: #171819;
   --tb-desktop-grid-dot: rgba(241, 241, 239, 0.065);
   --tb-surface: #242526;
+  --tb-surface-primary: #242526;
   --tb-surface-alt: #2c2d2f;
+  --tb-surface-secondary: #2c2d2f;
   --tb-surface-subtle: #323335;
   --tb-surface-hover: #38393c;
   --tb-surface-active: #404145;
@@ -84,6 +92,7 @@
 
   /* Text */
   --tb-text: #f1f1ef;
+  --tb-text-primary: #f1f1ef;
   --tb-text-secondary: #a5a6a8;
   --tb-text-muted: #77797c;
   --tb-text-inverted: #171819;
@@ -104,6 +113,7 @@
   --tb-danger-bg: rgba(240, 120, 120, 0.14);
   --tb-danger-border: rgba(240, 120, 120, 0.34);
   --tb-warn: #e7b45d;
+  --tb-warning: #e7b45d;
   --tb-warn-bg: rgba(231, 180, 93, 0.14);
   --tb-warn-border: rgba(231, 180, 93, 0.32);
   --tb-ok: #64c598;
@@ -194,18 +204,23 @@
   --tb-radius-launcher: 18px;
   --tb-radius-dock: 20px;
 
-  /* Motion Timing */
+  /* Motion Timing (tuned for 120Hz responsiveness) */
   --tb-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --tb-dur-press: 100ms;
-  --tb-dur-fast: 130ms;
-  --tb-dur-med: 190ms;
-  --tb-dur-window: 220ms;
+  --tb-dur-press: 80ms;
+  --tb-dur-fast: 110ms;
+  --tb-dur-med: 160ms;
+  --tb-dur-window: 170ms;
 
-  /* Layers */
+  /* Layers (strictly monotonic so wallpaper, windows, chrome, menus never collide) */
+  --tb-z-wallpaper: 0;
   --tb-z-desktop: 1;
   --tb-z-window-base: 20;
-  --tb-z-dock: 900;
-  --tb-z-topbar: 920;
+  --tb-z-dock: 800;
+  --tb-z-topbar: 850;
+  --tb-z-popover: 900;
+  --tb-z-drag-shield: 920;
+  --tb-z-mission: 950;
+  --tb-z-launcher: 960;
   --tb-z-overlay: 960;
   --tb-z-modal: 980;
   --tb-z-context: 990;

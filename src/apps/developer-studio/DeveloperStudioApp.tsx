@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Dialog, Icon, Input } from '@design/index';
+import { Badge, Button, Dialog, FileTypeIcon, Icon, Input } from '@design/index';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
 import { AppWorkerRunner } from '@runtime/hosts/worker-host';
@@ -55,19 +55,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     sdk.system?.registry?.store,
     {} as Record<string, InstalledAppRecord>,
   );
-  const entitlements = useOptionalStore(sdk.system?.entitlements?.store, {
-    user: { accountId: null, authenticated: false, cloudSyncEnabled: false, cloudQuotaBytes: 0 },
-    developer: {
-      registered: false,
-      developerId: null,
-      publisherName: null,
-      verified: false,
-      subscriptionStatus: 'none' as const,
-      currentPeriodEnd: null,
-    },
-    syncedAt: null,
-    source: 'local-default' as const,
-  });
 
   const [tab, setTab] = useState<EditorTab>('html');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => sdk.theme.get());
@@ -440,8 +427,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     downloadTextFile(filename, serialized);
     setStudioStatus(`Exported package to ${outPath}`);
   };
-
-  const canPublish = sdk.system?.entitlements?.can('dev.publish') || false;
 
   const filteredLogs = logs.filter((l) => consoleFilter === 'all' || l.level === consoleFilter);
 
@@ -1023,58 +1008,36 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
               <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Store Publishing</strong>
-                  <Badge tone={canPublish ? 'ok' : 'warn'}>
-                    {canPublish ? 'Developer License Active' : 'Developer License Required'}
-                  </Badge>
+                  <strong>Publish to Local Store</strong>
+                  <Badge tone="ok">Ready</Badge>
                 </div>
-                {canPublish ? (
-                  <>
-                    <Input
-                      placeholder="Release changelog summary..."
-                      aria-label="Release changelog"
-                      value={changelog}
-                      onChange={(e) => setChangelog(e.target.value)}
-                    />
-                    <div>
-                      <Button
-                        variant="primary"
-                        disabled={!draftValidation.ok}
-                        onClick={() => {
-                          if (!draftValidation.ok || !sdk.system?.marketplace) return;
-                          sdk.system.marketplace.publishListing(
-                            draftValidation.manifest,
-                            draftValidation.source,
-                            { changelog, pricing: { model: 'free' } },
-                          );
-                          setStudioStatus(`Uploaded ${draftValidation.manifest.name} to the Store.`);
-                        }}
-                      >
-                        Upload to Store
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                      Creating, testing, packaging (.tbapp), and installing Private applications is
-                      free for all users. Uploading applications to the Store requires a verified
-                      Developer License (status: {entitlements.developer.subscriptionStatus}).
-                    </div>
-                    <div>
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          void sdk.system?.launchApp?.('com.toolbox.settings', {
-                            section: 'account',
-                          })
-                        }
-                      >
-                        Open Account Settings
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Add this application directly to your Toolbox Store catalog so it can be searched,
+                  installed, and updated from Tools Manager.
+                </div>
+                <Input
+                  placeholder="Release changelog summary..."
+                  aria-label="Release changelog"
+                  value={changelog}
+                  onChange={(e) => setChangelog(e.target.value)}
+                />
+                <div>
+                  <Button
+                    variant="primary"
+                    disabled={!draftValidation.ok}
+                    onClick={() => {
+                      if (!draftValidation.ok || !sdk.system?.marketplace) return;
+                      sdk.system.marketplace.publishListing(
+                        draftValidation.manifest,
+                        draftValidation.source,
+                        { changelog, pricing: { model: 'free' } },
+                      );
+                      setStudioStatus(`Published ${draftValidation.manifest.name} to Toolbox Store.`);
+                    }}
+                  >
+                    Publish to Store
+                  </Button>
+                </div>
               </div>
             </div>
           ) : null}
@@ -1184,7 +1147,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 onClick={() => void handleLoadProject(slug)}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Icon name="folder" size={14} />
+                  <FileTypeIcon name={slug} kind="folder" size={16} />
                   {slug}
                 </span>
               </button>

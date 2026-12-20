@@ -84,12 +84,11 @@ describe('Wave 5 Persistence, Migration, Snapshot & Session Restore', () => {
     await k1.vfs.writeFile('/home/Documents/backup-check.txt', 'persisted body');
     await k1.isolatedStorage.set('dev.local.demo', 'counter', 42);
     k1.settings.setTheme('dark');
-    k1.settings.setWallpaper('grid');
+    k1.settings.setWallpaper('gradient-ocean');
     k1.settings.setShowDesktopIcons(false);
     k1.settings.setDockPosition('left');
     k1.settings.setDockSize('lg');
     k1.settings.setDockAutoHide(true);
-    k1.settings.setDockMagnification(false);
     const ws = k1.workspaces.createWorkspace('Archive');
 
     const tpl = SDK_TEMPLATES[0]!;
@@ -167,12 +166,11 @@ describe('Wave 5 Persistence, Migration, Snapshot & Session Restore', () => {
     expect(await k2.isolatedStorage.get('dev.local.demo', 'counter')).toBe(42);
     expect(k2.settings.store.getState()).toMatchObject({
       theme: 'dark',
-      wallpaper: 'grid',
+      wallpaper: 'gradient-ocean',
       showDesktopIcons: false,
       dockPosition: 'left',
       dockSize: 'lg',
       dockAutoHide: true,
-      dockMagnification: false,
     });
     expect(k2.workspaces.store.getState().workspaces.some((w) => w.id === ws.id)).toBe(true);
     expect(r2.registry.get('dev.local.demo')?.manifest.name).toBe('Snapshot Demo App');

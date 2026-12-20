@@ -765,7 +765,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
       <div className="tb-assistant-feed" aria-label="Assistant messages">
         {activeThread.uiMessages.length === 0 ? (
-          <div className="tb-empty">
+          <div className="tb-app-empty">
             <Icon name="assistant" size={22} />
             <div style={{ fontWeight: 500, color: 'var(--tb-text)' }}>Toolbox Assistant</div>
             <div style={{ maxWidth: 340, fontSize: 12 }}>
@@ -801,7 +801,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     />
                     <span className="tb-assistant-trace-name">{tr.name}</span>
                     {tr.argsPreview ? (
-                      <span className="tb-muted" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--tb-text-muted)' }}>
                         {tr.argsPreview}
                       </span>
                     ) : (
@@ -833,7 +833,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             ) : msg.text ? (
               renderFormattedText(msg.text)
             ) : msg.streaming ? (
-              <span className="tb-muted">Streaming response...</span>
+              <span style={{ color: 'var(--tb-text-muted)' }}>Streaming response...</span>
             ) : null}
 
             {msg.meta ? (

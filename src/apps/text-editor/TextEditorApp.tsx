@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { Badge, Button, ContextMenu, Dialog, Icon, Input, type ContextMenuItem } from '@design/index';
+import { Badge, Button, ContextMenu, Dialog, FileTypeIcon, Icon, Input, type ContextMenuItem } from '@design/index';
 import type { ToolboxSDK } from '@sdk/types';
 import { downloadTextFile } from '../shared/format';
 
@@ -112,7 +112,7 @@ function renderMarkdownBlocks(markdown: string): ReactNode[] {
         i++;
       }
       nodes.push(
-        <table key={`tbl-${keyCounter++}`} className="tb-table" style={{ marginBlock: 8 }}>
+        <table key={`tbl-${keyCounter++}`} className="tb-app-table" style={{ marginBlock: 8 }}>
           <thead>
             <tr>
               {headers.map((cell, idx) => (
@@ -540,21 +540,33 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
             ) : (
               <div className="tb-app-list">
                 {headings.map((h, i) => (
-                  <div
+                  <button
                     key={`${h.text}-${i}`}
+                    type="button"
+                    className="tb-app-list-item"
                     style={{
                       paddingLeft: 8 + (h.level - 1) * 10,
-                      paddingBlock: 3,
+                      paddingBlock: 4,
                       fontSize: 11.5,
                       color: h.level === 1 ? 'var(--tb-text)' : 'var(--tb-text-secondary)',
                       fontWeight: h.level === 1 ? 600 : 400,
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                    }}
+                    onClick={() => {
+                      const needle = `${'#'.repeat(h.level)} ${h.text}`;
+                      const idx = content.indexOf(needle);
+                      const el = textareaRef.current;
+                      if (idx >= 0 && el) {
+                        el.focus();
+                        el.setSelectionRange(idx, idx + needle.length);
+                        const linesBefore = content.slice(0, idx).split('\n').length - 1;
+                        el.scrollTop = Math.max(0, linesBefore * 20 - 40);
+                      }
                     }}
                   >
-                    {h.text}
-                  </div>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {h.text}
+                    </span>
+                  </button>
                 ))}
               </div>
             )}
@@ -622,7 +634,7 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                 }}
               >
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Icon name="text" size={14} />
+                  <FileTypeIcon name={p.split('/').pop() || p} kind="file" size={16} />
                   {p}
                 </span>
               </button>

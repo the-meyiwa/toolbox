@@ -40,12 +40,17 @@ function sanitizeSections(raw: unknown): AppMenuSection[] {
     seenSections.add(id);
 
     const items: AppMenuItem[] = [];
+    let pendingSeparator = false;
     for (const itemRaw of s.items) {
       if (items.length >= MAX_ITEMS_PER_SECTION) break;
       if (!itemRaw || typeof itemRaw !== 'object') continue;
       const it = itemRaw as Record<string, unknown>;
       const itemId = cleanText(it.id, 64);
       const itemLabel = cleanText(it.label, 48);
+      if (!itemLabel && Boolean(it.separator)) {
+        pendingSeparator = true;
+        continue;
+      }
       if (!itemId || !itemLabel) continue;
       const shortcut = typeof it.shortcut === 'string' ? cleanText(it.shortcut, 16) : undefined;
       items.push({
@@ -53,9 +58,10 @@ function sanitizeSections(raw: unknown): AppMenuSection[] {
         label: itemLabel,
         shortcut: shortcut || undefined,
         disabled: Boolean(it.disabled),
-        separator: Boolean(it.separator),
+        separator: Boolean(it.separator) || pendingSeparator,
         checked: typeof it.checked === 'boolean' ? it.checked : undefined,
       });
+      pendingSeparator = false;
     }
 
     sections.push({ id, label, items });
