@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSystemApps } from '@apps/register-system-apps';
 import { createKernel } from '@kernel/kernel';
 import { createRuntime } from '@runtime/index';
+import { installLegacyRuntimeBridges } from '@runtime/legacy-bridge/index';
 import { ToolboxApp } from '@shell/ToolboxApp';
 
 registerSystemApps();
@@ -16,6 +17,7 @@ const runtime = createRuntime(kernel);
 
 async function bootstrap() {
   await kernel.boot();
+  installLegacyRuntimeBridges(kernel);
   await runtime.boot({ restoreSession: true });
   const rootEl = document.getElementById('root');
   if (!rootEl) {

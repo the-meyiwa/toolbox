@@ -21,6 +21,7 @@ import { SystemMenu } from './SystemMenu';
 import { TopBar } from './TopBar';
 import { WindowFrame } from './WindowFrame';
 import { WindowSwitcher } from './WindowSwitcher';
+import { subscribeLegacyNavigation } from '@runtime/legacy-bridge/shell-bridge';
 import type { ContextMenuItem } from './types';
 import { useStore } from './useStore';
 
@@ -207,6 +208,23 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     },
     [kernel, runtime],
   );
+
+  // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account) & cross-tool events into DesktopShell
+  useEffect(() => {
+    return subscribeLegacyNavigation((req) => {
+      const targetId = req.appId;
+      if (!targetId) return;
+      void (async () => {
+        if (!runtime.registry.store.getState()[targetId]) {
+          const listing = runtime.marketplace.store.getState().listings[targetId];
+          if (listing) {
+            await runtime.installPackage(listing.manifest, listing.source).catch(() => {});
+          }
+        }
+        launchApp(targetId, req.args);
+      })();
+    });
+  }, [launchApp, runtime]);
 
   const openFile = useCallback(
     (filePath: string, preferredAppId?: string) => {

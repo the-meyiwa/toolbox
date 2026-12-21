@@ -1857,3 +1857,43 @@
     animation: none;
   }
 }
+
+/* Legacy Result Presentation Engine cards mounted inside Rebirth Assistant */
+.tb-ast-legacy-card-body {
+  padding: 10px 12px;
+  --white: var(--tb-surface-elevated);
+  --black: var(--tb-text);
+  --g50: var(--tb-bg-subtle);
+  --g100: var(--tb-surface-alt);
+  --g200: var(--tb-border);
+  --g300: var(--tb-border-strong);
+  --g600: var(--tb-text-secondary);
+  --g700: var(--tb-text);
+  --primary: var(--tb-accent);
+  --radius-ui: var(--tb-radius-sm);
+  --sans: var(--tb-font-sans);
+  --mono: var(--tb-font-mono);
+  color: var(--tb-text);
+  font-size: 13px;
+}
+
+.tb-ast-legacy-card-body > :first-child {
+  margin-top: 0 !important;
+}
+
+.tb-ast-legacy-card-body .btn {
+  border-radius: var(--tb-radius-sm);
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.tb-ast-legacy-card-body .btn:hover {
+  background: var(--tb-surface-hover);
+  color: var(--tb-text);
+}

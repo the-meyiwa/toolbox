@@ -32,6 +32,16 @@ import { isJournalOwner } from '@kernel/madselkie/journal-service';
 import { downloadTextFile, formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 import { MadselkieJournalPanel } from './MadselkieJournalPanel';
+import {
+  claimUsername,
+  persistUserProfile,
+} from '../../../legacy-toolbox/js/lib/supabase.js';
+import {
+  clearAssistantMemory,
+  getAssistantMemory,
+} from '../../../legacy-toolbox/js/lib/ai-provider.js';
+import { getSupporterState } from '../../../legacy-toolbox/js/lib/supporter.js';
+import { clearToolState } from '../../../legacy-toolbox/js/lib/tool-state.js';
 
 type SectionId =
   | 'appearance'
@@ -196,7 +206,50 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const [authInfoMsg, setAuthInfoMsg] = useState<string | null>(null);
+  const [assistantMemories, setAssistantMemories] = useState<
+    Array<{ id?: string; text: string; at?: number }>
+  >(() => {
+    try {
+      return getAssistantMemory();
+    } catch {
+      return [];
+    }
+  });
+  const [supporterInfo, setSupporterInfo] = useState<{ supporter: boolean; tier?: string }>(() => {
+    try {
+      return getSupporterState();
+    } catch {
+      return { supporter: false };
+    }
+  });
+
+  useEffect(() => {
+    const syncMem = () => {
+      try {
+        setAssistantMemories(getAssistantMemory());
+      } catch {
+        setAssistantMemories([]);
+      }
+    };
+    const syncSupporter = () => {
+      try {
+        setSupporterInfo(getSupporterState());
+      } catch {
+        setSupporterInfo({ supporter: false });
+      }
+    };
+    window.addEventListener('toolbox:assistant-memory', syncMem);
+    window.addEventListener('toolbox:supporterchange', syncSupporter);
+    window.addEventListener('toolbox:authchange', syncSupporter);
+    return () => {
+      window.removeEventListener('toolbox:assistant-memory', syncMem);
+      window.removeEventListener('toolbox:supporterchange', syncSupporter);
+      window.removeEventListener('toolbox:authchange', syncSupporter);
+    };
+  }, []);
 
   const refreshLinuxCaps = useCallback(async () => {
     const linux = sdk.system?.execution?.linux;
@@ -784,6 +837,53 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <strong>Remembered Facts (Mind)</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Badge tone="neutral">{assistantMemories.length} saved</Badge>
+                    {assistantMemories.length > 0 ? (
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => {
+                          try {
+                            clearAssistantMemory();
+                            setAssistantMemories([]);
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
+                      >
+                        Clear All
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                {assistantMemories.length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                    No facts saved in Assistant memory yet.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 200, overflowY: 'auto' }}>
+                    {assistantMemories.slice(0, 30).map((m, idx) => (
+                      <div
+                        key={m.id || idx}
+                        style={{
+                          fontSize: 12,
+                          color: 'var(--tb-text-secondary)',
+                          padding: '6px 8px',
+                          borderRadius: 'var(--tb-radius-sm)',
+                          background: 'var(--tb-bg-subtle)',
+                        }}
+                      >
+                        {m.text}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : null}
@@ -1906,11 +2006,35 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     <Button
                       size="sm"
                       variant="primary"
-                      onClick={() => {
+                      onClick={async () => {
                         sdk.system?.settings?.setProfileIdentity({
                           displayName: profileNameDraft,
                           username: profileUserDraft,
                         });
+                        if (auth.status === 'authenticated') {
+                          try {
+                            const trimmedUser = profileUserDraft.trim().replace(/^@+/, '');
+                            if (trimmedUser) {
+                              const claimed = claimUsername(trimmedUser);
+                              if (!claimed.success && claimed.error) {
+                                setProfileSavedMsg(claimed.error);
+                                return;
+                              }
+                            }
+                            await persistUserProfile({
+                              displayName: profileNameDraft.trim() || undefined,
+                              ...(trimmedUser ? { username: trimmedUser } : {}),
+                            });
+                            sdk.system?.auth?.syncFromLegacySession?.();
+                            setProfileSavedMsg('Profile synced to your Toolbox account.');
+                            return;
+                          } catch (err) {
+                            setProfileSavedMsg(
+                              err instanceof Error ? err.message : 'Saved locally; cloud sync failed.',
+                            );
+                            return;
+                          }
+                        }
                         setProfileSavedMsg('Profile identity saved.');
                       }}
                     >
@@ -1928,8 +2052,16 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                           title={av.label}
                           aria-label={av.label}
                           aria-pressed={active}
-                          onClick={() => {
+                          onClick={async () => {
                             sdk.system?.settings?.setProfileIdentity({ profileAvatar: av.id });
+                            if (auth.status === 'authenticated') {
+                              try {
+                                await persistUserProfile({ profilePicture: av.id });
+                                sdk.system?.auth?.syncFromLegacySession?.();
+                              } catch {
+                                /* local save still succeeded */
+                              }
+                            }
                             setProfileSavedMsg(`Avatar updated to ${av.label}.`);
                           }}
                           style={{
@@ -1952,31 +2084,76 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               <div className="tb-settings-card">
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <strong>Toolbox User Account</strong>
-                  <Badge tone={auth.status === 'authenticated' ? 'ok' : 'neutral'}>
-                    {auth.status === 'authenticated' ? 'Signed In' : 'Local Session'}
-                  </Badge>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                    {supporterInfo.supporter ? <Badge tone="ok">Supporter</Badge> : null}
+                    <Badge tone={auth.status === 'authenticated' ? 'ok' : 'neutral'}>
+                      {auth.status === 'authenticated' ? 'Signed In' : 'Local Session'}
+                    </Badge>
+                  </div>
                 </div>
 
                 {auth.status === 'authenticated' && auth.user ? (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <div>
-                      <div style={{ fontWeight: 600 }}>{auth.user.displayName}</div>
+                      <div style={{ fontWeight: 600 }}>
+                        {auth.user.displayName}
+                        {auth.user.username ? (
+                          <span style={{ fontWeight: 400, color: 'var(--tb-text-muted)', marginLeft: 6 }}>
+                            @{auth.user.username}
+                          </span>
+                        ) : null}
+                      </div>
                       <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
                         {auth.user.email}
                       </div>
                     </div>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        sdk.system?.auth?.signOut();
-                        sdk.system?.entitlements?.setAuthenticatedUser(null);
-                      }}
-                    >
-                      Sign Out
-                    </Button>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          void clearToolState(false).catch(() => {});
+                          setProfileSavedMsg('Cleared saved tool states for this account.');
+                        }}
+                      >
+                        Clear Tool States
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          sdk.system?.auth?.signOut();
+                          sdk.system?.entitlements?.setAuthenticatedUser(null);
+                        }}
+                      >
+                        Sign Out
+                      </Button>
+                    </div>
                   </div>
                 ) : auth.configured ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <Button
+                        size="sm"
+                        variant={authMode === 'signin' ? 'primary' : 'default'}
+                        onClick={() => {
+                          setAuthMode('signin');
+                          setAuthMsg(null);
+                          setAuthInfoMsg(null);
+                        }}
+                      >
+                        Sign In
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant={authMode === 'signup' ? 'primary' : 'default'}
+                        onClick={() => {
+                          setAuthMode('signup');
+                          setAuthMsg(null);
+                          setAuthInfoMsg(null);
+                        }}
+                      >
+                        Create Account
+                      </Button>
+                    </div>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
                       <span style={{ color: 'var(--tb-text-secondary)' }}>Email</span>
                       <Input
@@ -1995,30 +2172,67 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         onChange={(e) => setPassword(e.target.value)}
                       />
                     </label>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                       <Button
                         size="sm"
                         variant="primary"
                         onClick={async () => {
+                          setAuthMsg(null);
+                          setAuthInfoMsg(null);
                           try {
-                            const session = await sdk.system?.auth?.signInWithPassword(email, password);
-                            if (session) {
-                              sdk.system?.entitlements?.setAuthenticatedUser(session.userId);
+                            if (authMode === 'signup') {
+                              const res = await sdk.system?.auth?.signUpWithPassword(email, password);
+                              if (res?.session) {
+                                sdk.system?.entitlements?.setAuthenticatedUser(res.session.userId);
+                              } else if (res?.requiresConfirmation) {
+                                setAuthInfoMsg('Check your email to confirm your account, then sign in.');
+                              }
+                            } else {
+                              const session = await sdk.system?.auth?.signInWithPassword(email, password);
+                              if (session) {
+                                sdk.system?.entitlements?.setAuthenticatedUser(session.userId);
+                              }
                             }
-                            setAuthMsg(null);
                           } catch (err) {
-                            setAuthMsg(err instanceof Error ? err.message : 'Sign in failed.');
+                            setAuthMsg(err instanceof Error ? err.message : 'Authentication failed.');
                           }
                         }}
                       >
-                        Sign In
+                        {authMode === 'signup' ? 'Create Account' : 'Sign In'}
                       </Button>
-                      {authMsg || auth.error ? (
-                        <span style={{ color: 'var(--tb-danger)', fontSize: 11.5 }}>
-                          {authMsg || auth.error}
-                        </span>
-                      ) : null}
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          try {
+                            sdk.system?.auth?.signInWithOAuth('google');
+                          } catch (err) {
+                            setAuthMsg(err instanceof Error ? err.message : 'Google sign-in unavailable.');
+                          }
+                        }}
+                      >
+                        Continue with Google
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          try {
+                            sdk.system?.auth?.signInWithOAuth('github');
+                          } catch (err) {
+                            setAuthMsg(err instanceof Error ? err.message : 'GitHub sign-in unavailable.');
+                          }
+                        }}
+                      >
+                        Continue with GitHub
+                      </Button>
                     </div>
+                    {authInfoMsg ? (
+                      <div style={{ color: 'var(--tb-ok)', fontSize: 11.5 }}>{authInfoMsg}</div>
+                    ) : null}
+                    {authMsg || auth.error ? (
+                      <div style={{ color: 'var(--tb-danger)', fontSize: 11.5 }}>
+                        {authMsg || auth.error}
+                      </div>
+                    ) : null}
                   </div>
                 ) : (
                   <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>

@@ -22,10 +22,19 @@ import {
 import {
   buildSystemPrompt,
   executeAssistantTool,
-  getAssistantToolDefinitions,
+  getAssistantToolDefinitionsAsync,
   isToolConfirmationRequired,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
+import {
+  buildLegacyMindAndPersonaContext,
+  resetLoadedLegacyToolGroups,
+  tryLegacyInstantAnswer,
+} from '@runtime/legacy-bridge/assistant-bridge';
+import {
+  fetchAssistantConversationsFromCloud,
+  saveAssistantConversationToCloud,
+} from '../../../legacy-toolbox/js/lib/supabase.js';
 import {
   isVoiceInputSupported,
   RebirthVoiceInputSession,
@@ -293,15 +302,55 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     return auth.getAccessToken();
   }, [sdk.system?.auth]);
 
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const deletedThreadIdsRef = useRef<string[]>([]);
+
+  const scheduleCloudThreadSync = useCallback(
+    (state: PersistedThreadsState) => {
+      if (authState.status !== 'authenticated') return;
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+      cloudSyncTimerRef.current = window.setTimeout(() => {
+        cloudSyncTimerRef.current = null;
+        const conversations = state.threads
+          .filter((t) => t.uiMessages.length > 0)
+          .slice(0, 40)
+          .map((t) => ({
+            id: t.id,
+            title: t.title,
+            pinned: Boolean(t.pinned),
+            createdAt: t.createdAt,
+            updatedAt: t.updatedAt,
+            messages: t.uiMessages
+              .filter((m) => m.role === 'user' || m.role === 'assistant')
+              .map((m) => ({
+                id: m.id,
+                role: m.role,
+                content: m.text,
+                timestamp: t.updatedAt,
+                attachments: (m.attachments ?? []).map((a) => ({ name: a.name })),
+              })),
+          }));
+        void saveAssistantConversationToCloud({
+          version: 2,
+          updatedAt: Date.now(),
+          conversations,
+          deleted: deletedThreadIdsRef.current.slice(-100),
+        }).catch(() => {});
+      }, 2500);
+    },
+    [authState.status],
+  );
+
   const commitThreads = useCallback(
     (updater: (prev: PersistedThreadsState) => PersistedThreadsState) => {
       const next = updater(threadsStateRef.current);
       threadsStateRef.current = next;
       setThreadsState(next);
       void sdk.storage.set(STORAGE_KEY, next).catch(() => {});
+      scheduleCloudThreadSync(next);
       return next;
     },
-    [sdk.storage],
+    [sdk.storage, scheduleCloudThreadSync],
   );
 
   const updateThread = useCallback(
@@ -326,6 +375,77 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   useEffect(() => {
     void refreshGatewayStatus();
   }, [authState.status, refreshGatewayStatus]);
+
+  // Pull cloud-synced Assistant conversations when signed in (merges newest by updatedAt with local threads)
+  useEffect(() => {
+    if (authState.status !== 'authenticated') return;
+    let alive = true;
+    void fetchAssistantConversationsFromCloud()
+      .then((cloud) => {
+        if (!alive || !cloud || !Array.isArray(cloud.conversations) || cloud.conversations.length === 0) {
+          return;
+        }
+        const remoteDeleted = new Set(Array.isArray(cloud.deleted) ? cloud.deleted : []);
+        const current = threadsStateRef.current;
+        const byId = new Map(current.threads.map((t) => [t.id, t]));
+        let changed = false;
+
+        for (const raw of cloud.conversations) {
+          if (!raw || typeof raw !== 'object') continue;
+          const c = raw as Record<string, unknown>;
+          const id = typeof c.id === 'string' ? c.id : '';
+          if (!id || remoteDeleted.has(id) || deletedThreadIdsRef.current.includes(id)) continue;
+          const remoteUpdated = Number(c.updatedAt ?? c.createdAt ?? 0) || 0;
+          const local = byId.get(id);
+          if (!local || remoteUpdated > (local.updatedAt || 0)) {
+            const rawMsgs = Array.isArray(c.messages) ? c.messages : [];
+            const uiMessages: UiMessage[] = [];
+            const apiMessages: AssistantApiMessage[] = [];
+            for (let i = 0; i < rawMsgs.length; i++) {
+              const m = rawMsgs[i] as Record<string, unknown>;
+              const role = m.role === 'user' ? 'user' : m.role === 'assistant' || m.role === 'model' ? 'assistant' : null;
+              if (!role) continue;
+              const text = String(m.content ?? m.displayText ?? '');
+              uiMessages.push({
+                id: typeof m.id === 'string' ? m.id : `cm-${id}-${i}`,
+                role,
+                text,
+                streaming: false,
+              });
+              apiMessages.push({ role, content: text });
+            }
+            if (uiMessages.length > 0) {
+              byId.set(id, {
+                id,
+                title: typeof c.title === 'string' && c.title ? c.title : 'Chat',
+                pinned: Boolean(c.pinned),
+                createdAt: Number(c.createdAt ?? remoteUpdated) || Date.now(),
+                updatedAt: remoteUpdated || Date.now(),
+                uiMessages,
+                apiMessages,
+              });
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          const merged = Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          const nextState: PersistedThreadsState = {
+            activeThreadId: merged.some((t) => t.id === current.activeThreadId)
+              ? current.activeThreadId
+              : merged[0]!.id,
+            threads: merged.slice(0, 60),
+          };
+          threadsStateRef.current = nextState;
+          setThreadsState(nextState);
+          void sdk.storage.set(STORAGE_KEY, nextState).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [authState.status, sdk.storage]);
 
   useEffect(() => {
     let mounted = true;
@@ -358,6 +478,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
     return () => {
       mounted = false;
+      if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
       abortRef.current?.abort();
       confirmRef.current?.resolve(false);
       voiceSessionRef.current?.cancel();
@@ -412,6 +533,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const createNewThread = useCallback(() => {
     if (busyRef.current) stopGeneration();
+    resetLoadedLegacyToolGroups();
     const fresh = createThread();
     commitThreads((prev) => ({
       activeThreadId: fresh.id,
@@ -424,6 +546,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       if (targetId === threadsStateRef.current.activeThreadId && busyRef.current) {
         stopGeneration();
       }
+      deletedThreadIdsRef.current = [...deletedThreadIdsRef.current, targetId].slice(-100);
       commitThreads((prev) => {
         const remaining = prev.threads.filter((t) => t.id !== targetId);
         if (remaining.length === 0) {
@@ -795,6 +918,33 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       const thinkingStartRef = { at: 0 };
 
       try {
+        // Zero-latency exact local answers (arithmetic, percentages, VAT, units, date/time, explicit text transforms)
+        if (!useBrowserRef.current && attList.length === 0 && prompt) {
+          const instant = await tryLegacyInstantAnswer(prompt);
+          if (instant) {
+            workingApiMessages = [
+              ...workingApiMessages,
+              { role: 'assistant', content: instant.text },
+            ];
+            updateThread(threadId, (t) => ({
+              ...t,
+              updatedAt: Date.now(),
+              uiMessages: t.uiMessages.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      streaming: false,
+                      text: instant.text,
+                      meta: { provider: 'Toolbox', label: 'Instant', model: instant.kind },
+                    }
+                  : m,
+              ),
+              apiMessages: workingApiMessages,
+            }));
+            return { ok: true, reply: instant.text };
+          }
+        }
+
         // When no cloud gateway is available, let active Developer Plugins handle direct intents locally
         if (gatewayStatus && !gatewayStatus.available) {
           const direct = await sdk.system?.plugins?.tryHandleDirectIntent(prompt, sdk);
@@ -835,6 +985,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
         const token = await getFreshToken();
         const turnId = `turn-${now.toString(36)}`;
+        const mindAndPersonaContext = await buildLegacyMindAndPersonaContext(prompt);
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           if (controller.signal.aborted) {
@@ -842,10 +993,23 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           }
 
           const browserMode = useBrowserRef.current;
+          const recentUserTexts = workingApiMessages
+            .filter((m) => m.role === 'user')
+            .slice(-2)
+            .map((m) => (typeof m.content === 'string' ? m.content : prompt));
+          const systemPromptBase = buildSystemPrompt(sdk, { useBrowser: browserMode });
+          const fullSystemPrompt = mindAndPersonaContext
+            ? `${systemPromptBase}\n\n${mindAndPersonaContext}`
+            : systemPromptBase;
           const requestMessages: AssistantApiMessage[] = [
-            { role: 'system', content: buildSystemPrompt(sdk, { useBrowser: browserMode }) },
+            { role: 'system', content: fullSystemPrompt },
             ...workingApiMessages,
           ];
+          const toolDefs = await getAssistantToolDefinitionsAsync(sdk, {
+            useBrowser: browserMode,
+            recentUserTexts,
+            hasFile: attList.length > 0,
+          });
 
           let roundText = '';
           const needsSeparator = accumulatedReply.trim().length > 0;
@@ -853,7 +1017,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
           const streamRes = await streamAssistantChat({
             messages: requestMessages,
-            tools: getAssistantToolDefinitions(sdk, { useBrowser: browserMode }),
+            tools: toolDefs,
             turnId,
             accessToken: token,
             refreshAccessToken: forceRefreshToken,

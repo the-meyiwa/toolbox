@@ -10,6 +10,11 @@ import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
 import type { ToolboxSDK } from '@sdk/types';
 import type { PluginInlineCardData } from '@runtime/plugins/types';
 import { sanitizeSvg } from '../../../legacy-toolbox/js/lib/svg-sanitize.js';
+import {
+  executeLegacyAssistantTool,
+  getLegacyAssistantToolDefinitions,
+  isLegacyConfirmationTool,
+} from '@runtime/legacy-bridge/assistant-bridge';
 import type { AssistantToolDefinition } from './assistant-client';
 
 const MAX_READ_CHARS = 16_000;
@@ -203,12 +208,19 @@ export type AssistantInlineCard =
       title: string;
       images: Array<{ src: string; alt?: string }>;
     }
+  | {
+      kind: 'legacy-result';
+      toolName: string;
+      title: string;
+      payload: Record<string, unknown>;
+    }
   | PluginInlineCardData;
 
 const CONFIRMATION_REQUIRED_TOOLS = new Set(['linux_exec', 'write_file', 'close_app']);
 
 export function isToolConfirmationRequired(toolName: string, sdk?: ToolboxSDK): boolean {
   if (CONFIRMATION_REQUIRED_TOOLS.has(toolName)) return true;
+  if (isLegacyConfirmationTool(toolName)) return true;
   return Boolean(sdk?.system?.plugins?.isPluginToolConfirmationRequired(toolName));
 }
 
@@ -222,6 +234,21 @@ export function getAssistantToolDefinitions(
     return all.filter((tool) => !FETCH_SCRAPE_TOOL_NAMES.has(tool.function.name));
   }
   return all;
+}
+
+export async function getAssistantToolDefinitionsAsync(
+  sdk: ToolboxSDK,
+  options?: { useBrowser?: boolean; recentUserTexts?: string[]; hasFile?: boolean },
+): Promise<AssistantToolDefinition[]> {
+  const base = getAssistantToolDefinitions(sdk, { useBrowser: options?.useBrowser });
+  const existingNames = new Set(base.map((t) => t.function.name));
+  const legacyDefs = await getLegacyAssistantToolDefinitions({
+    recentUserTexts: options?.recentUserTexts ?? [],
+    existingNames,
+    useBrowser: options?.useBrowser,
+    hasFile: options?.hasFile,
+  });
+  return [...base, ...legacyDefs].slice(0, 124);
 }
 
 export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
@@ -1711,6 +1738,23 @@ export async function executeAssistantTool(
         const pluginOutcome = await sdk.system?.plugins?.executePluginTool(name, args, sdk);
         if (pluginOutcome) {
           return pluginOutcome;
+        }
+        const legacyOutcome = await executeLegacyAssistantTool(name, args);
+        if (legacyOutcome.handled) {
+          return {
+            ok: legacyOutcome.ok,
+            data: legacyOutcome.data,
+            error: legacyOutcome.error,
+            summary: legacyOutcome.summary,
+            card: legacyOutcome.renderablePayload
+              ? {
+                  kind: 'legacy-result',
+                  toolName: name,
+                  title: legacyOutcome.summary || name,
+                  payload: legacyOutcome.renderablePayload,
+                }
+              : undefined,
+          };
         }
         return {
           ok: false,

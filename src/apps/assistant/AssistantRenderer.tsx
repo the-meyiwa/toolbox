@@ -14,6 +14,7 @@ import {
   resetStreaming,
 } from '../../../legacy-toolbox/js/lib/assistant/markdown.js';
 import { sanitizeSvg } from '../../../legacy-toolbox/js/lib/svg-sanitize.js';
+import { mountLegacyToolResult } from '@runtime/legacy-bridge/assistant-bridge';
 
 const CHART_PALETTE = [
   '#3b82f6',
@@ -1057,6 +1058,9 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
         </div>
       );
 
+    case 'legacy-result':
+      return <LegacyResultCard toolName={card.toolName} title={card.title} payload={card.payload} />;
+
     case 'plugin-card': {
       const Renderer = sdk.system?.plugins?.getInlineCardRenderer(card.pluginId, card.cardType);
       if (!Renderer) {
@@ -1087,4 +1091,45 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
       );
     }
   }
+});
+
+const LegacyResultCard = memo(function LegacyResultCard({
+  toolName,
+  title,
+  payload,
+}: {
+  toolName: string;
+  title: string;
+  payload: Record<string, unknown>;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    let alive = true;
+    let cleanup: (() => void) | null = null;
+    void mountLegacyToolResult(payload, el)
+      .then((fn) => {
+        if (!alive) fn();
+        else cleanup = fn;
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      cleanup?.();
+    };
+  }, [payload]);
+
+  return (
+    <div className="tb-ast-card tb-ast-legacy-card" data-legacy-tool={toolName}>
+      <div className="tb-ast-card-head">
+        <div className="tb-ast-card-title">
+          <Icon name="apps" size={13} />
+          <span>{title || toolName}</span>
+        </div>
+      </div>
+      <div ref={hostRef} className="tb-ast-legacy-card-body" />
+    </div>
+  );
 });

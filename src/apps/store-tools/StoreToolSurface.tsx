@@ -6,10 +6,15 @@ import { Button, Icon } from '@design/index';
 import { AppIconView } from '@shell/AppIconView';
 import type { AppIcon } from '@runtime/manifest';
 import type { AppMenuSection, ToolboxSDK } from '@sdk/types';
+import { giveToTool, toItem } from '../../../legacy-toolbox/js/lib/interop.js';
+import { acknowledgeHandoff, takeHandoff } from '../../../legacy-toolbox/js/lib/artifacts.js';
+import { keepToolWork } from '../../../legacy-toolbox/js/lib/tool-state.js';
+import { setContextSource } from '../../../legacy-toolbox/js/lib/assistant-context.js';
 
 export interface LegacyToolModule {
   render: (container: HTMLElement) => void | Promise<void>;
   destroy?: () => void;
+  setArtifact?: (item: Record<string, unknown>) => void | Promise<void>;
 }
 
 export interface StoreToolSurfaceProps {
@@ -43,6 +48,7 @@ async function handoffVfsFileToTool(
   sdk: ToolboxSDK,
   filePath: string,
   root: HTMLElement,
+  instance: LegacyToolModule | null,
 ): Promise<void> {
   try {
     const bytes = await sdk.fs.readFile(filePath);
@@ -54,12 +60,9 @@ async function handoffVfsFileToTool(
       lastModified: stat.updatedAt,
     });
 
-    const input = root.querySelector('input[type="file"]') as HTMLInputElement | null;
-    if (input && typeof DataTransfer !== 'undefined') {
-      const dt = new DataTransfer();
-      dt.items.add(file);
-      input.files = dt.files;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+    // Prefer main's universal interop delivery (`instance.setArtifact` or file input)
+    const item = await toItem(file, { from: 'files' });
+    if (item && (await giveToTool(instance as Record<string, unknown> | null, root, item))) {
       return;
     }
 
@@ -157,8 +160,25 @@ export function StoreToolSurface({
   useEffect(() => {
     let cancelled = false;
     let instance: LegacyToolModule | null = null;
+    let toolWorkHandle: { detach?: () => Promise<void> | void; flush?: () => Promise<void> | void } | null = null;
     const el = hostRef.current;
     if (!el) return;
+
+    const onIncomingWork = async (ev: Event) => {
+      const detail = (ev as CustomEvent<{ toolId?: string }>).detail;
+      if (detail?.toolId !== toolId || !instance) return;
+      const incoming = takeHandoff(toolId);
+      if (!incoming) return;
+      try {
+        await toolWorkHandle?.detach?.();
+        const accepted = await giveToTool(instance as unknown as Record<string, unknown>, el, incoming);
+        if (!accepted) throw new Error('The tool did not accept this input.');
+        acknowledgeHandoff(incoming);
+      } catch (err) {
+        acknowledgeHandoff(incoming, err);
+      }
+    };
+    window.addEventListener('toolbox:incomingwork', onIncomingWork);
 
     // Ensure document viewport is never offset by an earlier scroll or body modal
     if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
@@ -196,15 +216,42 @@ export function StoreToolSurface({
           setLoading(false);
           setShowLoader(false);
           sdk.lifecycle.ready();
+          try {
+            setContextSource(() => ({ activeToolId: toolId, toolName: displayName }));
+          } catch {
+            /* ignore */
+          }
           if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
             window.scrollTo(0, 0);
           }
-          const filePath =
-            typeof sdk.app.launchArgs?.filePath === 'string' && sdk.app.launchArgs.filePath
-              ? sdk.app.launchArgs.filePath
-              : null;
-          if (filePath) {
-            void handoffVfsFileToTool(sdk, filePath, el);
+
+          // Deliver any pending interop handoff from another tool or Assistant
+          const pendingHandoff = takeHandoff(toolId);
+          if (pendingHandoff) {
+            try {
+              const accepted = await giveToTool(instance as unknown as Record<string, unknown>, el, pendingHandoff);
+              acknowledgeHandoff(pendingHandoff, accepted ? undefined : new Error('Tool did not accept input'));
+            } catch (err) {
+              acknowledgeHandoff(pendingHandoff, err);
+            }
+          } else {
+            const filePath =
+              typeof sdk.app.launchArgs?.filePath === 'string' && sdk.app.launchArgs.filePath
+                ? sdk.app.launchArgs.filePath
+                : null;
+            if (filePath) {
+              await handoffVfsFileToTool(sdk, filePath, el, instance);
+            } else {
+              // Restore and keep tool work across switches (matching main's tool-state.js)
+              try {
+                const handle = await Promise.resolve(
+                  keepToolWork(toolId, el, instance as unknown as Record<string, unknown>),
+                );
+                toolWorkHandle = handle ?? null;
+              } catch {
+                toolWorkHandle = null;
+              }
+            }
           }
         }
       } catch (err) {
@@ -220,6 +267,17 @@ export function StoreToolSurface({
     return () => {
       cancelled = true;
       window.clearTimeout(loaderTimer);
+      window.removeEventListener('toolbox:incomingwork', onIncomingWork);
+      try {
+        void toolWorkHandle?.detach?.();
+      } catch {
+        /* ignore */
+      }
+      try {
+        setContextSource(null);
+      } catch {
+        /* ignore */
+      }
       try {
         instance?.destroy?.();
       } catch {

@@ -25,6 +25,9 @@ import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
 import { DeveloperPluginsStoreView } from '@apps/shared/DeveloperPluginsStoreView';
 import { preloadLegacyTool } from '@apps/store-tools/legacy-tool-registry';
+import { subscribeLegacyNavigation } from '@runtime/legacy-bridge/shell-bridge';
+import { readNotes, type LegacyNote } from '../../legacy-toolbox/js/lib/notes-store.js';
+import { loadEvents, type LegacyCalendarEvent } from '../../legacy-toolbox/js/lib/calendar-store.js';
 
 export interface StandardShellProps {
   kernel: ToolboxKernel;
@@ -157,6 +160,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   // Live data for widgets
   const [now, setNow] = useState(() => new Date());
   const [homeEntries, setHomeEntries] = useState<VfsStat[]>([]);
+  const [realNotes, setRealNotes] = useState<LegacyNote[]>([]);
+  const [upcomingEvents, setUpcomingEvents] = useState<LegacyCalendarEvent[]>([]);
 
   // Mobile swipe gesture tracking
   const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -208,10 +213,38 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       }
     };
     void loadHomeEntries();
+    const loadLifeWidgets = () => {
+      try {
+        const notes = readNotes()
+          .filter((n) => !n.trashed)
+          .sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+        if (mounted) setRealNotes(notes);
+      } catch {
+        /* ignore */
+      }
+      try {
+        const today = new Date();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        const todayKey = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+        const events = loadEvents()
+          .filter((e) => e.date >= todayKey)
+          .sort((a, b) => `${a.date}${a.startTime || ''}`.localeCompare(`${b.date}${b.startTime || ''}`));
+        if (mounted) setUpcomingEvents(events);
+      } catch {
+        /* ignore */
+      }
+    };
+    loadLifeWidgets();
     const off = kernel.bus.on('vfs:change', () => void loadHomeEntries());
+    window.addEventListener('storage', loadLifeWidgets);
+    window.addEventListener('toolbox:noteschange', loadLifeWidgets);
+    window.addEventListener('toolbox:calendarchange', loadLifeWidgets);
     return () => {
       mounted = false;
       off();
+      window.removeEventListener('storage', loadLifeWidgets);
+      window.removeEventListener('toolbox:noteschange', loadLifeWidgets);
+      window.removeEventListener('toolbox:calendarchange', loadLifeWidgets);
     };
   }, [kernel]);
 
@@ -274,6 +307,30 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined, 'home');
     }
   }, [settings.standardStartPage, activeInstanceId, tab, openEmbeddedApp]);
+
+  // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account) & cross-tool events into StandardShell
+  useEffect(() => {
+    return subscribeLegacyNavigation((req) => {
+      if (req.kind === 'files') {
+        void openEmbeddedApp('com.toolbox.files', 'files', req.args);
+      } else if (req.kind === 'assistant') {
+        void openEmbeddedApp('com.toolbox.assistant', 'assistant', req.args);
+      } else if (req.kind === 'settings' || req.kind === 'account') {
+        void openEmbeddedApp('com.toolbox.settings', 'settings', req.args);
+      } else if (req.kind === 'tool' && req.appId) {
+        const appId = req.appId;
+        void (async () => {
+          if (!runtime.registry.store.getState()[appId]) {
+            const listing = runtime.marketplace.store.getState().listings[appId];
+            if (listing) {
+              await runtime.installPackage(listing.manifest, listing.source).catch(() => {});
+            }
+          }
+          await openEmbeddedApp(appId, 'app', req.args);
+        })();
+      }
+    });
+  }, [openEmbeddedApp, runtime]);
 
   // Close command popover on outside pointer
   useEffect(() => {
@@ -797,6 +854,38 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     >
                       {signInBusy ? 'Signing in…' : 'Sign in'}
                     </button>
+                    {auth.configured ? (
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 4 }}>
+                        <button
+                          type="button"
+                          className="tb-std-menu-item"
+                          style={{ justifyContent: 'center', border: '1px solid var(--tb-border)' }}
+                          onClick={() => {
+                            try {
+                              kernel.auth.signInWithOAuth('google');
+                            } catch (err) {
+                              setSignInError(err instanceof Error ? err.message : 'Google sign-in failed.');
+                            }
+                          }}
+                        >
+                          Google
+                        </button>
+                        <button
+                          type="button"
+                          className="tb-std-menu-item"
+                          style={{ justifyContent: 'center', border: '1px solid var(--tb-border)' }}
+                          onClick={() => {
+                            try {
+                              kernel.auth.signInWithOAuth('github');
+                            } catch (err) {
+                              setSignInError(err instanceof Error ? err.message : 'GitHub sign-in failed.');
+                            }
+                          }}
+                        >
+                          GitHub
+                        </button>
+                      </div>
+                    ) : null}
                   </form>
                 )}
 
@@ -983,7 +1072,10 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                           } else if (entry.id === 'files') {
                             void openEmbeddedApp('com.toolbox.files', 'files', undefined, 'home');
                           } else if (entry.id === 'notes') {
-                            void openEmbeddedApp('com.toolbox.text', 'app', undefined, 'home');
+                            const notesToolId = installedApps['dev.madselkie.notes']
+                              ? 'dev.madselkie.notes'
+                              : 'com.toolbox.text';
+                            void openEmbeddedApp(notesToolId, 'app', undefined, 'home');
                           } else if (entry.id === 'assistant') {
                             void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined, 'home');
                           } else if (entry.id === 'recent') {
@@ -1033,7 +1125,20 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                               </div>
                             )
                           ) : entry.id === 'notes' ? (
-                            noteEntries.length > 0 ? (
+                            realNotes.length > 0 ? (
+                              <div className="tb-hw-rows">
+                                {realNotes.slice(0, maxRows).map((n) => (
+                                  <div key={n.id} className="tb-hw-row">
+                                    <span className="tb-hw-row-label">
+                                      {(n.title || '').trim() || 'Untitled note'}
+                                    </span>
+                                    <span className="tb-hw-row-meta">
+                                      {n.folder || 'Note'}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : noteEntries.length > 0 ? (
                               <div className="tb-hw-rows">
                                 {noteEntries.slice(0, maxRows).map((n) => (
                                   <div key={n.path} className="tb-hw-row">
@@ -1070,11 +1175,24 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                                 <div className="tb-std-widget-sub">Recent tools</div>
                               </div>
                             )
+                          ) : upcomingEvents.length > 0 && entry.size !== '1x1' ? (
+                            <div className="tb-hw-rows">
+                              {upcomingEvents.slice(0, maxRows).map((ev) => (
+                                <div key={ev.id} className="tb-hw-row">
+                                  <span className="tb-hw-row-label">{ev.title}</span>
+                                  <span className="tb-hw-row-meta">
+                                    {ev.isAllDay ? ev.date : `${ev.date} ${ev.startTime || ''}`.trim()}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
                           ) : (
                             <div className="tb-hw-metric">
                               <div className="tb-std-widget-val">{now.getDate()}</div>
                               <div className="tb-std-widget-sub">
-                                {now.toLocaleDateString([], { weekday: 'long', month: 'long' })}
+                                {upcomingEvents.length > 0
+                                  ? `${upcomingEvents.length} upcoming · ${now.toLocaleDateString([], { month: 'short' })}`
+                                  : now.toLocaleDateString([], { weekday: 'long', month: 'long' })}
                               </div>
                             </div>
                           )}

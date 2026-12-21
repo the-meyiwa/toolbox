@@ -313,6 +313,10 @@ export class AppRuntime {
       access.vfsRoot = this.kernel.vfs;
     }
 
+    if (manifest.id === 'com.toolbox.files') {
+      access.auth = this.kernel.auth;
+    }
+
     if (perms.has('fs:read') || perms.has('system:settings') || perms.has('system:processes')) {
       access.onVfsChange = (cb) => this.kernel.bus.on('vfs:change', () => cb());
     }

@@ -28,6 +28,9 @@ import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
 import { AppIconView } from '@shell/AppIconView';
 import type { ToolboxSDK } from '@sdk/types';
 import { renderMarkdown } from '../../../legacy-toolbox/js/lib/assistant/markdown.js';
+import { fs as legacyCloudFs } from '../../../legacy-toolbox/js/lib/filesystem.js';
+import { openFileViewer } from '../../../legacy-toolbox/js/lib/file-viewer.js';
+import { getCurrentUser, onAuthChange } from '../../../legacy-toolbox/js/lib/supabase.js';
 import { formatBytes, formatTimestamp } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
 
@@ -43,31 +46,9 @@ type CloudFsEntry = {
   modifiedAt?: number;
 };
 
-interface LegacyCloudFs {
-  list(dirPath: string, opts?: { storage?: 'offline' | 'online' }): Promise<CloudFsEntry[]>;
-  readFile(
-    filePath: string,
-    opts?: { encoding?: 'utf-8' | 'arraybuffer' | 'blob'; storage?: 'offline' | 'online' },
-  ): Promise<string | ArrayBuffer | Blob | Uint8Array>;
-  writeFile(
-    filePath: string,
-    content: string | Uint8Array | ArrayBuffer | Blob,
-    opts?: { mimeType?: string; storage?: 'offline' | 'online' },
-  ): Promise<unknown>;
-  mkdir(dirPath: string, opts?: { storage?: 'offline' | 'online' }): Promise<unknown>;
-  rename(oldPath: string, newPath: string): Promise<unknown>;
-  delete(targetPath: string): Promise<unknown>;
-}
-
-let cachedCloudFs: Promise<LegacyCloudFs> | null = null;
-function loadCloudFs(): Promise<LegacyCloudFs> {
-  if (!cachedCloudFs) {
-    // @ts-expect-error legacy JS filesystem module has no .d.ts
-    cachedCloudFs = import('../../../legacy-toolbox/js/lib/filesystem.js').then(
-      (mod: { fs: LegacyCloudFs }) => mod.fs,
-    );
-  }
-  return cachedCloudFs;
+async function loadCloudFs() {
+  await legacyCloudFs.init();
+  return legacyCloudFs;
 }
 
 function isOnlineCloudPath(path: string): boolean {
@@ -375,7 +356,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     configured: false,
     error: null,
   });
-  const isSignedIn = Boolean(authState.user);
+  const [legacySignedIn, setLegacySignedIn] = useState(() => Boolean(getCurrentUser()));
+  useEffect(() => onAuthChange((u) => setLegacySignedIn(Boolean(u))), []);
+  const isSignedIn = Boolean(authState.user) || legacySignedIn;
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const openMenuRef = useRef<HTMLDivElement>(null);
@@ -708,7 +691,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             /\.(mp4|webm|mov|m4v)$/i.test(target.name);
           if (isMedia && typeof URL.createObjectURL === 'function') {
             const data = await cloudFs.readFile(target.path, {
-              encoding: 'arraybuffer',
+              encoding: 'blob',
               storage: 'online',
             });
             const mime =
@@ -896,6 +879,57 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             return { content: { kind: 'json', text: raw, formattedText: pretty }, objectUrl: null };
           }
           return { content: { kind: 'text', text: raw }, objectUrl: null };
+        }
+        // Office document quick preview (.docx / .xlsx / .pptx)
+        if (/\.(docx|xlsx|pptx)$/i.test(target.name) && target.size <= 16 * 1024 * 1024) {
+          try {
+            const bytes = await vfs.readFile(target.path);
+            const zip = await JSZip.loadAsync(bytes);
+            if (ext === 'docx') {
+              const xml = (await zip.file('word/document.xml')?.async('string')) || '';
+              const text = xml
+                .replace(/<w:tab\/>/g, '\t')
+                .replace(/<w:br[^>]*\/>/g, '\n')
+                .replace(/<\/w:p>/g, '\n')
+                .replace(/<\/w:tc>/g, ' | ')
+                .replace(/<\/w:tr>/g, '\n')
+                .replace(/<[^>]+>/g, '')
+                .replace(/&amp;/g, '&')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&apos;/g, "'")
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+              if (text) return { content: { kind: 'text', text: text.slice(0, 40_000) }, objectUrl: null };
+            } else if (ext === 'pptx') {
+              const slideFiles = Object.keys(zip.files)
+                .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+              const chunks: string[] = [];
+              for (let i = 0; i < Math.min(slideFiles.length, 30); i++) {
+                const xml = (await zip.file(slideFiles[i]!)?.async('string')) || '';
+                const text = xml.replace(/<a:p[^>]*>/g, '\n').replace(/<[^>]+>/g, '').trim();
+                if (text) chunks.push(`Slide ${i + 1}\n${text}`);
+              }
+              if (chunks.length > 0) {
+                return { content: { kind: 'text', text: chunks.join('\n\n').slice(0, 40_000) }, objectUrl: null };
+              }
+            } else if (ext === 'xlsx') {
+              const sharedXml = (await zip.file('xl/sharedStrings.xml')?.async('string')) || '';
+              const strings = Array.from(sharedXml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) =>
+                (m[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
+              );
+              if (strings.length > 0) {
+                return {
+                  content: { kind: 'text', text: strings.slice(0, 400).join('\n').slice(0, 40_000) },
+                  objectUrl: null,
+                };
+              }
+            }
+          } catch {
+            /* fall back to binary view */
+          }
         }
         return { content: { kind: 'binary' }, objectUrl: null };
       } catch {
@@ -1091,6 +1125,10 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       navigate(item.path);
       return;
     }
+    if (isOnlineCloudPath(item.path)) {
+      await handleOpenFullViewer(item);
+      return;
+    }
     if (isLinuxPath(item.path)) {
       if (sdk.system?.launchApp) {
         await sdk.system.launchApp(preferredAppId || 'com.toolbox.code', {
@@ -1102,6 +1140,20 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     }
     if (item.name.endsWith('.tbapp') && sdk.system?.launchApp && !preferredAppId) {
       await sdk.system.launchApp('com.toolbox.apps', { packagePath: item.path });
+      return;
+    }
+    // Match main's Files behavior: images, PDFs, Office docs, audio & video open directly in the full viewer unless a specific tool was chosen.
+    if (
+      !preferredAppId &&
+      (/\.(png|jpe?g|webp|gif|svg|bmp|avif|pdf|docx?|xlsx?|pptx?|mp3|wav|ogg|m4a|flac|mp4|webm|mov)$/i.test(
+        item.name,
+      ) ||
+        item.mimeType.startsWith('image/') ||
+        item.mimeType === 'application/pdf' ||
+        item.mimeType.startsWith('audio/') ||
+        item.mimeType.startsWith('video/'))
+    ) {
+      await handleOpenFullViewer(item);
       return;
     }
     if (sdk.system?.openFile) {
@@ -1121,7 +1173,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           if (item.kind !== 'file') continue;
           const cloudFs = await loadCloudFs();
           const data = await cloudFs.readFile(item.path, {
-            encoding: 'arraybuffer',
+            encoding: 'blob',
             storage: 'online',
           });
           const dot = item.name.lastIndexOf('.');
@@ -1316,7 +1368,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         if (isOnlineCloudPath(item.path)) {
           const cloudFs = await loadCloudFs();
           const data = await cloudFs.readFile(item.path, {
-            encoding: 'arraybuffer',
+            encoding: 'blob',
             storage: 'online',
           });
           blob =
@@ -1350,7 +1402,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         if (isOnlineCloudPath(item.path)) {
           const cloudFs = await loadCloudFs();
           const data = await cloudFs.readFile(item.path, {
-            encoding: 'arraybuffer',
+            encoding: 'blob',
             storage: 'online',
           });
           const buf =
@@ -1447,6 +1499,140 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     navigate('/Online');
   };
 
+    const handleOpenFullViewer = async (item: VfsStat) => {
+    if (item.kind === 'directory') return;
+    try {
+      const toBlob = async (): Promise<Blob> => {
+        if (isOnlineCloudPath(item.path)) {
+          const cloudFs = await loadCloudFs();
+          const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
+          return data instanceof Blob
+            ? data
+            : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : String(data)], {
+                type: item.mimeType || 'application/octet-stream',
+              });
+        }
+        if (isLinuxPath(item.path) && linux) {
+          return linux.downloadRemoteFile(toLinuxRel(item.path));
+        }
+        const bytes = await vfs.readFile(item.path);
+        const copy = new Uint8Array(bytes.byteLength);
+        copy.set(bytes);
+        return new Blob([copy.buffer], { type: item.mimeType || 'application/octet-stream' });
+      };
+      const blob = await toBlob();
+      await openFileViewer({
+        name: item.name,
+        path: item.path,
+        storage: isOnlineCloudPath(item.path) ? 'online' : 'offline',
+        type: item.mimeType || blob.type,
+        size: item.size || blob.size,
+        blob,
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to open viewer');
+    }
+  };
+
+  const handleCompressItems = async (items: VfsStat[]) => {
+    const filesOnly = items.filter((i) => i.kind === 'file');
+    if (filesOnly.length === 0) return;
+    try {
+      const zip = new JSZip();
+      for (const item of filesOnly) {
+        if (isOnlineCloudPath(item.path)) {
+          const cloudFs = await loadCloudFs();
+          const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
+          zip.file(item.name, data instanceof Blob ? await data.arrayBuffer() : String(data));
+        } else {
+          const bytes = await vfs.readFile(item.path);
+          zip.file(item.name, bytes);
+        }
+      }
+      const outBytes = await zip.generateAsync({ type: 'uint8array' });
+      const baseName =
+        filesOnly.length === 1
+          ? filesOnly[0]!.name.replace(/\.[^.]+$/, '')
+          : `${folderDisplayName(cwd).toLowerCase()}-archive`;
+      const destPath = joinTargetPath(cwd, `${baseName}.zip`);
+      if (isOnlineCloudPath(cwd)) {
+        const cloudFs = await loadCloudFs();
+        await cloudFs.writeFile(destPath, outBytes, { mimeType: 'application/zip', storage: 'online' });
+      } else {
+        await vfs.writeFile(destPath, outBytes, 'application/zip');
+      }
+      await loadDir(cwd);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Compression failed');
+    }
+  };
+
+  const handleExtractArchive = async (item: VfsStat) => {
+    if (item.kind !== 'file' || !/\.zip$/i.test(item.name)) return;
+    try {
+      const rawBytes = isOnlineCloudPath(item.path)
+        ? new Uint8Array(
+            await (
+              (await (await loadCloudFs()).readFile(item.path, {
+                encoding: 'blob',
+                storage: 'online',
+              })) as Blob
+            ).arrayBuffer(),
+          )
+        : await vfs.readFile(item.path);
+      const zip = await JSZip.loadAsync(rawBytes);
+      const folderName = item.name.replace(/\.zip$/i, '') || 'Extracted';
+      const targetRoot = joinTargetPath(cwd, folderName);
+      if (!isOnlineCloudPath(cwd) && !isLinuxPath(cwd)) {
+        await vfs.mkdir(targetRoot, { recursive: true }).catch(() => {});
+      }
+      for (const [entryPath, entry] of Object.entries(zip.files)) {
+        const clean = entryPath.replace(/^\/+/, '').replace(/\.\./g, '');
+        if (!clean || entry.dir) continue;
+        const bytes = await entry.async('uint8array');
+        const dest = joinTargetPath(targetRoot, clean);
+        if (isOnlineCloudPath(cwd)) {
+          const cloudFs = await loadCloudFs();
+          await cloudFs.writeFile(dest, bytes, { storage: 'online' });
+        } else {
+          await vfs.writeFile(dest, bytes);
+        }
+      }
+      await loadDir(cwd);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Extraction failed');
+    }
+  };
+
+  const handleTransferStorage = async (item: VfsStat, destination: 'online' | 'offline') => {
+    if (item.kind !== 'file') return;
+    try {
+      if (destination === 'online') {
+        if (!isSignedIn) {
+          setErrorMsg('Sign in to save files to Online storage.');
+          return;
+        }
+        const bytes = await vfs.readFile(item.path);
+        const cloudFs = await loadCloudFs();
+        await cloudFs.writeFile(`/Online/${item.name}`, bytes, {
+          mimeType: item.mimeType || 'application/octet-stream',
+          storage: 'online',
+        });
+      } else {
+        const cloudFs = await loadCloudFs();
+        const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
+        const bytes =
+          data instanceof Blob
+            ? new Uint8Array(await data.arrayBuffer())
+            : new TextEncoder().encode(String(data));
+        await vfs.writeFile(`/home/Downloads/${item.name}`, bytes, item.mimeType || undefined);
+      }
+      await loadDir(cwd);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Transfer failed');
+    }
+  };
+
   // Context Menus (preserving all Rebirth & Main actions)
   const openItemContext = (e: MouseEvent, item: VfsStat) => {
     e.preventDefault();
@@ -1486,6 +1672,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         onSelect: () => setQuickLookTarget(item),
       });
       if (item.kind === 'file') {
+        items.push({
+          id: 'open-viewer',
+          label: 'Open in Full Viewer',
+          onSelect: () => void handleOpenFullViewer(item),
+        });
         items.push({
           id: 'ask-assistant',
           label: 'Ask Assistant',
@@ -1545,6 +1736,35 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         label: targets.length > 1 ? 'Download ZIP' : 'Download',
         onSelect: () => void handleDownloadItems(targets),
       });
+      if (!isLinuxPath(cwd)) {
+        items.push({
+          id: 'compress',
+          label: 'Compress to ZIP',
+          onSelect: () => void handleCompressItems(targets),
+        });
+      }
+      if (!isMulti && item.kind === 'file' && /\.zip$/i.test(item.name) && !isLinuxPath(cwd)) {
+        items.push({
+          id: 'extract',
+          label: 'Extract Archive',
+          onSelect: () => void handleExtractArchive(item),
+        });
+      }
+      if (!isMulti && item.kind === 'file' && !isLinuxPath(cwd)) {
+        if (isOnline) {
+          items.push({
+            id: 'copy-offline',
+            label: 'Save Copy to Offline',
+            onSelect: () => void handleTransferStorage(item, 'offline'),
+          });
+        } else if (isSignedIn) {
+          items.push({
+            id: 'copy-online',
+            label: 'Upload Copy to Online',
+            onSelect: () => void handleTransferStorage(item, 'online'),
+          });
+        }
+      }
     }
 
     if (!isMulti) {
