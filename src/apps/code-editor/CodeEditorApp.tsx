@@ -630,14 +630,12 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
       {findOpen ? (
         <div className="tb-app-toolbar" style={{ paddingBlock: 6 }}>
           <Input
-            placeholder="Find..."
             aria-label="Find in file"
             value={findText}
             onChange={(e) => setFindText(e.target.value)}
             style={{ width: 160, height: 24 }}
           />
           <Input
-            placeholder="Replace with..."
             aria-label="Replace with"
             value={replaceText}
             onChange={(e) => setReplaceText(e.target.value)}
@@ -822,10 +820,7 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
             <div className="tb-app-empty" style={{ gap: 12 }}>
               <Icon name="code" size={26} />
               <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--tb-text)' }}>
-                Toolbox Code Editor
-              </div>
-              <div style={{ maxWidth: 320, fontSize: 12 }}>
-                Open a file from the project explorer or create a new file to start coding in Local VFS or Remote Linux.
+                Code Editor
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <Button
@@ -837,9 +832,6 @@ export default function CodeEditorApp({ sdk }: { sdk: ToolboxSDK }) {
                   }}
                 >
                   New File
-                </Button>
-                <Button size="sm" onClick={() => void openFile('/home/Documents/Welcome.md', 'local')}>
-                  Open Welcome.md
                 </Button>
               </div>
             </div>

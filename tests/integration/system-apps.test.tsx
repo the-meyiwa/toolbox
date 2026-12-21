@@ -38,30 +38,34 @@ describe('Built-in System Applications Integration', () => {
     await runtime.boot();
   });
 
-  it('File Manager browses VFS directories without desktop toolbar clutter and creates/duplicates via context menus', async () => {
+  it('File Manager blends main-branch Files UI (header actions, split preview, icon/list views) with VFS navigation, context menus, and Miller columns', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.files');
 
     await waitFor(() => {
-      expect(screen.getAllByText('Documents').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('Documents').length).toBeGreaterThanOrEqual(1);
     });
 
-    // Desktop toolbar pushes creation/import into right-click context menu instead of top buttons
-    expect(screen.queryByRole('button', { name: 'New Folder' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New File' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Import' })).toBeNull();
+    // Main-branch Files header actions & view controls are present
+    expect(screen.getByRole('button', { name: 'New folder' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'New file' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Upload' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Preview view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Icon view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'List view' })).toBeTruthy();
 
+    await kernel.vfs.writeFile('/home/Documents/Sample.md', '# Sample Document');
     const docMatches = screen.getAllByText('Documents');
-    fireEvent.doubleClick(docMatches[docMatches.length - 1]!);
-    expect(await screen.findByText('Welcome.md')).toBeTruthy();
+    fireEvent.doubleClick(docMatches[0]!);
+    expect(await screen.findByText('Sample.md')).toBeTruthy();
 
     // Test Back & Forward navigation
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => {
-      expect(screen.queryByText('Welcome.md')).toBeNull();
+      expect(screen.queryByText('Sample.md')).toBeNull();
     });
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
-    expect(await screen.findByText('Welcome.md')).toBeTruthy();
+    expect(await screen.findByText('Sample.md')).toBeTruthy();
 
     fireEvent.contextMenu(screen.getByLabelText('Directory contents'), {
       clientX: 180,
@@ -75,8 +79,8 @@ describe('Built-in System Applications Integration', () => {
     expect(await kernel.vfs.exists('/home/Documents/Notes')).toBe(true);
 
     // Right-click a file row to open item context menu with Quick Look, Open With submenu, and Duplicate
-    const welcomeRow = () => screen.getAllByText('Welcome.md').map((el) => el.closest('tr')).find(Boolean)!;
-    fireEvent.contextMenu(welcomeRow(), {
+    const sampleRow = () => screen.getAllByText('Sample.md').map((el) => el.closest('tr')).find(Boolean)!;
+    fireEvent.contextMenu(sampleRow(), {
       clientX: 220,
       clientY: 220,
     });
@@ -85,13 +89,13 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByRole('dialog', { name: /Quick Look/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
 
-    fireEvent.contextMenu(welcomeRow(), {
+    fireEvent.contextMenu(sampleRow(), {
       clientX: 220,
       clientY: 220,
     });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(async () => {
-      expect(await kernel.vfs.exists('/home/Documents/Welcome copy.md')).toBe(true);
+      expect(await kernel.vfs.exists('/home/Documents/Sample copy.md')).toBe(true);
     });
 
     // Switch to Miller Column View via context menu
@@ -176,22 +180,23 @@ describe('Built-in System Applications Integration', () => {
   });
 
   it('Text Editor renders Markdown safely and saves changes', async () => {
+    await kernel.vfs.writeFile('/home/Documents/Draft.md', '# Initial Heading\n\nBody text.');
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
-    await runtime.launchApp('com.toolbox.text');
+    await runtime.launchApp('com.toolbox.text', { filePath: '/home/Documents/Draft.md' });
 
     const editor = await screen.findByLabelText('Document editor');
     await waitFor(() => {
-      expect((editor as HTMLTextAreaElement).value).toContain('# Welcome to Toolbox 2.0');
+      expect((editor as HTMLTextAreaElement).value).toContain('# Initial Heading');
     });
 
     const preview = screen.getByLabelText('Markdown preview');
-    expect(preview.querySelector('h1')?.textContent).toBe('Welcome to Toolbox 2.0');
+    expect(preview.querySelector('h1')?.textContent).toBe('Initial Heading');
 
     fireEvent.change(editor, { target: { value: '# Custom Heading\n\nSaved content.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(async () => {
-      expect(await kernel.vfs.readText('/home/Documents/Welcome.md')).toContain('Custom Heading');
+      expect(await kernel.vfs.readText('/home/Documents/Draft.md')).toContain('Custom Heading');
     });
   });
 

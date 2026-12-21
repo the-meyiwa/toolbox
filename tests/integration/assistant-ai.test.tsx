@@ -426,4 +426,108 @@ describe('Toolbox Assistant Real AI Streaming & Tool Calling', () => {
       await screen.findByText('The Assistant is temporarily unavailable. Please try again shortly.'),
     ).toBeTruthy();
   });
+
+  it('supports Use Browser toggle, enforces live Chromium tools, and renders interactive LiveBrowserCard', async () => {
+    const chatBodies: Array<{
+      messages: Array<{ role: string; content?: string }>;
+      tools?: Array<{ function: { name: string } }>;
+    }> = [];
+    let chatTurn = 0;
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/assistant/v2/providers')) {
+        return createJsonResponse(200, { available: true, founder: false, policyReady: true });
+      }
+      if (url.includes('/api/assistant/v2/warm')) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/api/browser/session') && init?.method === 'POST') {
+        return createJsonResponse(200, { success: true, id: 'bsess-1' });
+      }
+      if (url.includes('/api/browser/act')) {
+        return createJsonResponse(200, {
+          success: true,
+          url: 'https://example.com/',
+          title: 'Example Domain',
+          steps: [{ did: 'Opened https://example.com/' }],
+          page: { text: 'Example Domain — This domain is for illustrative examples.' },
+          image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        });
+      }
+      if (url.includes('/api/browser/live')) {
+        return createSseResponse(['data: {"type":"closed"}\n\n']);
+      }
+      if (url.includes('/api/assistant/v2/chat')) {
+        const parsed = JSON.parse(String(init?.body || '{}')) as {
+          messages: Array<{ role: string; content?: string }>;
+          tools?: Array<{ function: { name: string } }>;
+        };
+        chatBodies.push(parsed);
+        chatTurn += 1;
+        if (chatTurn === 1) {
+          return createSseResponse([
+            `data: ${JSON.stringify({
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: 'call_browser_1',
+                        type: 'function',
+                        function: {
+                          name: 'browser_act',
+                          arguments: JSON.stringify({
+                            actions: [{ do: 'open', url: 'https://example.com/' }],
+                          }),
+                        },
+                      },
+                    ],
+                  },
+                  finish_reason: 'tool_calls',
+                },
+              ],
+            })}\n\n`,
+            'data: [DONE]\n\n',
+          ]);
+        }
+        return createSseResponse([
+          `data: ${JSON.stringify({
+            choices: [
+              {
+                delta: { content: 'Visited Example Domain in the live browser.' },
+                finish_reason: 'stop',
+              },
+            ],
+          })}\n\n`,
+          'data: [DONE]\n\n',
+        ]);
+      }
+      return createJsonResponse(200, { available: false, authorized: false });
+    }) as typeof fetch;
+
+    render(<DesktopShell kernel={kernel} runtime={runtime} />);
+    await runtime.launchApp('com.toolbox.assistant');
+
+    const browserToggle = await screen.findByRole('button', { name: 'Use Browser' });
+    expect(browserToggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(browserToggle);
+    expect(browserToggle.getAttribute('aria-pressed')).toBe('true');
+
+    const promptInput = screen.getByLabelText('Assistant prompt input');
+    fireEvent.change(promptInput, { target: { value: 'Open example.com and check the title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/Visited Example Domain in the live browser/i)).toBeTruthy();
+    expect(screen.getByText('https://example.com/')).toBeTruthy();
+
+    // Verify Use Browser mode excluded fetch/scrape fallbacks and kept Chromium tools
+    const sentToolNames = (chatBodies[0]?.tools ?? []).map((t) => t.function.name);
+    expect(sentToolNames).toContain('browser_act');
+    expect(sentToolNames).toContain('browser_extract');
+    expect(sentToolNames).toContain('browser_screenshot');
+    expect(sentToolNames).not.toContain('browse_web');
+    expect(sentToolNames).not.toContain('browser_scrape');
+  });
 });

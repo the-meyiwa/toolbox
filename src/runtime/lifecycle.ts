@@ -15,6 +15,7 @@ import {
 } from './manifest';
 import { MarketplaceService } from './marketplace';
 import { PermissionService, type PermissionDecision } from './permissions';
+import { DEFAULT_DEVELOPER_PLUGINS, PluginRegistryService } from './plugins';
 import { exportWorkspaceSnapshot, importWorkspaceSnapshot } from './snapshot';
 import { isBuiltinRebirthStoreTool } from './store-catalog';
 import { SYSTEM_APP_MANIFESTS } from './system-manifests';
@@ -55,6 +56,7 @@ export class AppRuntime {
   readonly registry = new AppRegistry();
   readonly permissions = new PermissionService();
   readonly marketplace = new MarketplaceService();
+  readonly plugins = new PluginRegistryService(DEFAULT_DEVELOPER_PLUGINS);
   readonly interop: InteropService;
   readonly instancesStore: Store<Record<string, AppInstance>> = createStore({});
   readonly recentAppIdsStore: Store<string[]> = createStore<string[]>([]);
@@ -79,6 +81,7 @@ export class AppRuntime {
   async boot(opts: { restoreSession?: boolean } = {}): Promise<void> {
     await this.registry.boot(SYSTEM_APP_MANIFESTS);
     await this.marketplace.boot();
+    await this.plugins.boot();
 
     this.sessionTrackingEnabled = false;
     if (opts.restoreSession && typeof localStorage !== 'undefined') {
@@ -339,6 +342,7 @@ export class AppRuntime {
       access.permissions = this.permissions;
       access.entitlements = this.kernel.entitlements;
       access.marketplace = this.marketplace;
+      access.plugins = this.plugins;
       access.settings = this.kernel.settings;
       access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
       access.installPackage = (m, s) => this.installPackage(m, s);
@@ -375,6 +379,7 @@ export class AppRuntime {
       access.auth = this.kernel.auth;
       access.workspaces = this.kernel.workspaces;
       access.settings = this.kernel.settings;
+      access.plugins = this.plugins;
     }
 
     if (perms.has('system:processes')) {

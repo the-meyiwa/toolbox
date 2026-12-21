@@ -43,12 +43,8 @@ const DAY = 86400000;
 const FONT_FAMILIES = { sans: 'var(--font-sans)', serif: '"New York", "Iowan Old Style", Charter, Georgia, serif', mono: 'var(--font-mono)' };
 const FONT_SIZES = { small: '15px', normal: '16px', large: '18px', xl: '20px' };
 const LINE_HEIGHTS = { compact: '1.4', standard: '1.65', relaxed: '1.95' };
-const DEFAULT_FOLDERS = [
-  { id: 'quick', name: 'Quick Notes' },
-  { id: 'work', name: 'Work' },
-  { id: 'personal', name: 'Personal' },
-];
-const KNOWN_FOLDER_NAMES = { quick: 'Quick Notes', work: 'Work', personal: 'Personal', archive: 'Archive' };
+const DEFAULT_FOLDERS = [];
+const KNOWN_FOLDER_NAMES = {};
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -512,9 +508,8 @@ export default {
       let changed = false;
       notes.forEach((n) => {
         const id = folderIdOf(n);
-        if (!known.has(id)) { known.add(id); folders.push({ id, name: KNOWN_FOLDER_NAMES[id] || cap(id.replace(/[-_]+/g, ' ')) }); changed = true; }
+        if (id && !known.has(id)) { known.add(id); folders.push({ id, name: KNOWN_FOLDER_NAMES[id] || cap(id.replace(/[-_]+/g, ' ')) }); changed = true; }
       });
-      if (!folders.some((f) => f.id === 'quick')) { folders.unshift({ id: 'quick', name: 'Quick Notes' }); changed = true; }
       if (changed) writeFolders(folders);
     }
     const folderName = (id) => (folders.find((f) => f.id === id) || { name: KNOWN_FOLDER_NAMES[id] || cap(String(id)) }).name;
@@ -853,14 +848,14 @@ export default {
     function emptyState(kind) {
       const q = st.query.trim();
       const S = {
-        search: [ICON.searchOff, 'No results', `Nothing matches “${esc(q)}”${st.view.type !== 'all' ? ` in ${esc(viewName())}` : ''}.`, st.view.type !== 'all' ? '<button type="button" class="nt-btn" data-act="search-all">Search all notes</button>' : ''],
-        all: [ICON.notes, 'No notes yet', 'Capture a thought, a list or a plan. Everything stays on this device.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
-        pinned: [ICON.pin, 'Nothing pinned', 'Pin the notes you come back to and they stay at the top.', ''],
-        folder: [ICON.folder, 'This folder is empty', 'Create a note here, or drag notes onto the folder.', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
-        tag: [ICON.hash, 'No notes with this tag', 'Write the tag anywhere in a note to add it.', ''],
-        trash: [ICON.trash, 'Trash is empty', `Deleted notes stay here for ${TRASH_DAYS} days, then disappear for good.`, ''],
-      }[kind] || [ICON.notes, `No ${viewName().toLowerCase()} items`, 'Create an item using New….', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`];
-      return `<div class="nt-empty"><span class="nt-empty-ic">${S[0]}</span><strong>${S[1]}</strong><p>${S[2]}</p>${S[3]}</div>`;
+        search: [ICON.searchOff, 'No results', '', st.view.type !== 'all' ? '<button type="button" class="nt-btn" data-act="search-all">Search all notes</button>' : ''],
+        all: [ICON.notes, 'No notes', '', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
+        pinned: [ICON.pin, 'Nothing pinned', '', ''],
+        folder: [ICON.folder, 'Empty folder', '', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`],
+        tag: [ICON.hash, 'No tagged notes', '', ''],
+        trash: [ICON.trash, 'Trash is empty', '', ''],
+      }[kind] || [ICON.notes, `No ${viewName().toLowerCase()}`, '', `<button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button>`];
+      return `<div class="nt-empty"><span class="nt-empty-ic">${S[0]}</span><strong>${S[1]}</strong>${S[2] ? `<p>${S[2]}</p>` : ''}${S[3]}</div>`;
     }
 
     function renderList() {
@@ -940,7 +935,7 @@ export default {
       if (!n) {
         notebookFields.render(null);
         el.title.value = ''; el.body.innerHTML = '';
-        el.edEmpty.innerHTML = `<div class="nt-empty"><span class="nt-empty-ic">${ICON.notes}</span><strong>No note selected</strong><p>Pick a note from the list, or start a new one.</p><button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button><span class="nt-empty-keys">${mod}${alt}N</span></div>`;
+        el.edEmpty.innerHTML = `<div class="nt-empty"><span class="nt-empty-ic">${ICON.notes}</span><strong>No note selected</strong><button type="button" class="nt-btn nt-btn-ink" data-act="new">${ICON.compose}New…</button></div>`;
         return;
       }
       const top = el.scroll.scrollTop;

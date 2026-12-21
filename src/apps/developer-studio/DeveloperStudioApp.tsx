@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Dialog, FileTypeIcon, Icon, Input } from '@design/index';
+import { Badge, Button, Dialog, FileTypeIcon, Icon, Input, SelectMenu } from '@design/index';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
 import { AppWorkerRunner } from '@runtime/hosts/worker-host';
@@ -23,6 +23,7 @@ import { SDK_DOCS } from '@sdk/docs';
 import { SDK_TEMPLATES } from '@sdk/templates';
 import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { downloadTextFile, formatBytes } from '../shared/format';
+import { DeveloperPluginsStoreView } from '../shared/DeveloperPluginsStoreView';
 import { useOptionalStore } from '../shared/useExternalStore';
 import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
 import { EnvironmentPreviewPanel } from './EnvironmentPreviewPanel';
@@ -34,6 +35,7 @@ type EditorTab =
   | 'worker'
   | 'files'
   | 'manifest'
+  | 'plugins'
   | 'env-preview'
   | 'docs'
   | 'publish';
@@ -763,28 +765,16 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       />
 
       <div className="tb-app-toolbar">
-        <select
-          aria-label="Starter template"
-          onChange={(e) => {
-            if (e.target.value) applyTemplate(e.target.value);
-          }}
+        <SelectMenu
+          ariaLabel="Starter template"
+          variant="sm"
+          prefix="Template:"
           value={selectedTemplateId}
-          style={{
-            height: 26,
-            border: '1px solid var(--tb-border)',
-            borderRadius: 'var(--tb-radius-sm)',
-            background: 'var(--tb-surface)',
-            color: 'var(--tb-text)',
-            paddingInline: 6,
-            fontSize: 12,
+          options={SDK_TEMPLATES.map((tpl) => ({ value: tpl.id, label: tpl.name }))}
+          onChange={(tplId) => {
+            if (tplId) applyTemplate(tplId);
           }}
-        >
-          {SDK_TEMPLATES.map((tpl) => (
-            <option key={tpl.id} value={tpl.id}>
-              Template: {tpl.name}
-            </option>
-          ))}
-        </select>
+        />
 
         <Input
           aria-label="Project folder slug"
@@ -866,6 +856,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 { id: 'worker', label: 'Worker' },
                 { id: 'files', label: `Assets${extraFileNames.length ? ` (${extraFileNames.length})` : ''}` },
                 { id: 'manifest', label: 'Manifest' },
+                { id: 'plugins', label: 'Developer Plugins' },
                 { id: 'env-preview', label: 'Server Preview' },
                 { id: 'docs', label: 'SDK Docs' },
                 { id: 'publish', label: 'Package & Publish' },
@@ -883,6 +874,27 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               </button>
             ))}
           </div>
+
+          {tab === 'plugins' ? (
+            <div style={{ padding: 14, overflow: 'auto', flex: 1 }}>
+              <DeveloperPluginsStoreView
+                plugins={sdk.system?.plugins}
+                compact
+                onTryInAssistant={(entry) => {
+                  const starter =
+                    entry.manifest.id === 'plugin.toolbox.chess-engine'
+                      ? 'Play a game of chess'
+                      : entry.manifest.id === 'plugin.toolbox.sketch-engine'
+                        ? 'Open a sketch canvas'
+                        : undefined;
+                  void sdk.system?.launchApp?.(
+                    'com.toolbox.assistant',
+                    starter ? { prompt: starter } : undefined,
+                  );
+                }}
+              />
+            </div>
+          ) : null}
 
           {tab === 'env-preview' ? (
             <EnvironmentPreviewPanel
@@ -968,7 +980,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                     aria-label="Worker test payload"
                     value={workerPayload}
                     onChange={(e) => setWorkerPayload(e.target.value)}
-                    placeholder='{"value": 21}'
                     style={{ flex: 1, height: 28, fontFamily: 'var(--tb-font-mono)' }}
                   />
                   <Button
@@ -1006,7 +1017,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               <div className="tb-app-toolbar" style={{ paddingBlock: 6 }}>
                 <Input
                   aria-label="New asset filename"
-                  placeholder="config.json, theme.css, data.txt..."
                   value={newFileName}
                   onChange={(e) => setNewFileName(e.target.value)}
                   onKeyDown={(e) => {
@@ -1065,14 +1075,8 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                         </span>
                         <button
                           type="button"
+                          className="tb-chip-close-btn"
                           aria-label={`Remove ${name}`}
-                          style={{
-                            border: 'none',
-                            background: 'transparent',
-                            color: 'var(--tb-text-muted)',
-                            cursor: 'pointer',
-                            padding: 0,
-                          }}
                           onClick={(e) => {
                             e.stopPropagation();
                             setExtraFiles((prev) => {
@@ -1158,48 +1162,33 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                   <label htmlFor="tb-ds-class" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
                     Class
                   </label>
-                  <select
+                  <SelectMenu
                     id="tb-ds-class"
+                    ariaLabel="Class"
+                    fullWidth
                     value={appClass}
-                    onChange={(e) => setAppClass(e.target.value as 'private' | 'community')}
-                    style={{
-                      width: '100%',
-                      height: 30,
-                      border: '1px solid var(--tb-border)',
-                      borderRadius: 'var(--tb-radius-sm)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      paddingInline: 8,
-                    }}
-                  >
-                    <option value="private">Private</option>
-                    <option value="community">Community</option>
-                  </select>
+                    options={[
+                      { value: 'private', label: 'Private' },
+                      { value: 'community', label: 'Community' },
+                    ]}
+                    onChange={(val) => setAppClass(val)}
+                  />
                 </div>
                 <div>
                   <label htmlFor="tb-ds-cat" style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
                     Category
                   </label>
-                  <select
+                  <SelectMenu
                     id="tb-ds-cat"
+                    ariaLabel="Category"
+                    fullWidth
                     value={category}
-                    onChange={(e) => setCategory(e.target.value as AppCategory)}
-                    style={{
-                      width: '100%',
-                      height: 30,
-                      border: '1px solid var(--tb-border)',
-                      borderRadius: 'var(--tb-radius-sm)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      paddingInline: 8,
-                    }}
-                  >
-                    {STUDIO_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
+                    options={STUDIO_CATEGORIES.map((c) => ({
+                      value: c,
+                      label: c[0]!.toUpperCase() + c.slice(1),
+                    }))}
+                    onChange={(val) => setCategory(val)}
+                  />
                 </div>
               </div>
 
@@ -1314,7 +1303,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                     style={{ border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}
                     value={networkOriginsText}
                     onChange={(e) => setNetworkOriginsText(e.target.value)}
-                    placeholder="https://api.example.com"
                   />
                 </div>
               ) : null}
@@ -1325,7 +1313,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 </label>
                 <Input
                   id="tb-ds-intents"
-                  placeholder="inspect-json, format-text"
                   value={intentsText}
                   onChange={(e) => setIntentsText(e.target.value)}
                 />
@@ -1416,27 +1403,19 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 8 }}>
                   <Input
                     aria-label="Associated file extensions"
-                    placeholder=".txt, .json"
                     value={fileAssocExts}
                     onChange={(e) => setFileAssocExts(e.target.value)}
                   />
-                  <select
-                    aria-label="File association role"
+                  <SelectMenu
+                    ariaLabel="File association role"
+                    fullWidth
                     value={fileAssocRole}
-                    onChange={(e) => setFileAssocRole(e.target.value as 'viewer' | 'editor')}
-                    style={{
-                      width: '100%',
-                      height: 30,
-                      border: '1px solid var(--tb-border)',
-                      borderRadius: 'var(--tb-radius-sm)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      paddingInline: 8,
-                    }}
-                  >
-                    <option value="viewer">viewer</option>
-                    <option value="editor">editor</option>
-                  </select>
+                    options={[
+                      { value: 'viewer', label: 'Viewer' },
+                      { value: 'editor', label: 'Editor' },
+                    ]}
+                    onChange={(val) => setFileAssocRole(val)}
+                  />
                 </div>
               </div>
 
@@ -1462,7 +1441,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
           {tab === 'docs' ? (
             <div style={{ padding: 14, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <Input
-                placeholder="Search SDK methods..."
                 aria-label="Search SDK docs"
                 value={docsQuery}
                 onChange={(e) => setDocsQuery(e.target.value)}
@@ -1553,7 +1531,6 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
                     : 'Add this application directly to your Toolbox Store catalog so it can be searched, installed, and updated from Tools Manager.'}
                 </div>
                 <Input
-                  placeholder="Release changelog summary..."
                   aria-label="Release changelog"
                   value={changelog}
                   onChange={(e) => setChangelog(e.target.value)}

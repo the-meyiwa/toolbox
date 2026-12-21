@@ -393,7 +393,6 @@ export function AppLauncher({
             ref={inputRef}
             type="text"
             className="tb-launcher-input"
-            placeholder="Search apps, files, Store, commands (>), or calculate (24*7)..."
             aria-label="Search installed applications"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

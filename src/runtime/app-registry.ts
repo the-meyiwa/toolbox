@@ -7,6 +7,7 @@ import {
   type AppSourceBundle,
   type InstalledAppRecord,
 } from './manifest';
+import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { isBuiltinStoreAppId } from './store-catalog';
 
 const DB_NAME = 'toolbox_apps_v2';
@@ -131,6 +132,10 @@ export class AppRegistry {
           rec.manifest && typeof rec.manifest === 'object'
             ? String((rec.manifest as { id?: unknown }).id || '')
             : '';
+        if (REMOVED_HARDCODED_GAME_APP_IDS.has(rawId)) {
+          await this.driver.delete(rawId).catch(() => {});
+          continue;
+        }
         const validated = validateAppManifest(rec.manifest, {
           allowSystem: false,
           allowVerified: isBuiltinStoreAppId(rawId),

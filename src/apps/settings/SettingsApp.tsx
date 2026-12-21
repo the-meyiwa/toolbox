@@ -361,7 +361,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
           <div style={{ padding: '0 0 8px' }}>
             <Input
               type="search"
-              placeholder="Search settings…"
               aria-label="Search settings"
               value={settingsSearch}
               onChange={(e) => setSettingsSearch(e.target.value)}
@@ -436,21 +435,23 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
               <div className="tb-settings-card">
                 <strong>Editing</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Auto-save file edits and scratchpad changes as you type</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.autoSave}
                     onChange={(e) => sdk.system?.settings?.setAutoSave(e.target.checked)}
                   />
-                  <span>Auto-save file edits and scratchpad changes as you type</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Wrap long lines in Code Editor &amp; Playground</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.editorWrap}
                     onChange={(e) => sdk.system?.settings?.setEditorWrap(e.target.checked)}
                   />
-                  <span>Wrap long lines in Code Editor &amp; Playground</span>
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12.5 }}>Code &amp; terminal font size</span>
@@ -471,29 +472,32 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
               <div className="tb-settings-card">
                 <strong>Tools &amp; Suggestions</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Keep work in tools (drafts, options, and position when you return)</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.keepToolWork}
                     onChange={(e) => sdk.system?.settings?.setKeepToolWork(e.target.checked)}
                   />
-                  <span>Keep work in tools (drafts, options, and position when you return)</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Learn from my usage to suggest useful tools</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.usageLearning}
                     onChange={(e) => sdk.system?.settings?.setUsageLearning(e.target.checked)}
                   />
-                  <span>Learn from my usage to suggest useful tools</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Learn short text placeholders for empty fields</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.learnTextSuggestions}
                     onChange={(e) => sdk.system?.settings?.setLearnTextSuggestions(e.target.checked)}
                   />
-                  <span>Learn short text placeholders for empty fields</span>
                 </label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
@@ -529,21 +533,23 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
               <div className="tb-settings-card">
                 <strong>Feedback &amp; Gestures</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Haptics &amp; subtle tactile feedback on touch devices</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.hapticAudio}
                     onChange={(e) => sdk.system?.settings?.setHapticAudio(e.target.checked)}
                   />
-                  <span>Haptics &amp; subtle tactile feedback on touch devices</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Mobile swipe gestures between Home, Tools, and Files</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.swipeGestures}
                     onChange={(e) => sdk.system?.settings?.setSwipeGestures(e.target.checked)}
                   />
-                  <span>Mobile swipe gestures between Home, Tools, and Files</span>
                 </label>
               </div>
 
@@ -598,21 +604,23 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
             <div className="tb-settings-section">
               <div className="tb-settings-card">
                 <strong>Alerts &amp; Sounds</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>In-app notifications (badges and alerts for updates &amp; reminders)</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.notificationsEnabled}
                     onChange={(e) => sdk.system?.settings?.setNotificationsEnabled(e.target.checked)}
                   />
-                  <span>In-app notifications (badges and alerts for updates &amp; reminders)</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Play sound when an alert arrives</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.notificationSound}
                     onChange={(e) => sdk.system?.settings?.setNotificationSound(e.target.checked)}
                   />
-                  <span>Play sound when an alert arrives</span>
                 </label>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -679,18 +687,8 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       <button
                         key={persona.id}
                         type="button"
+                        className={`tb-choice-card ${active ? 'is-selected' : ''}`}
                         onClick={() => sdk.system?.settings?.setAssistantPersona(persona.id)}
-                        style={{
-                          textAlign: 'left',
-                          padding: '10px 12px',
-                          borderRadius: 'var(--tb-radius-sm)',
-                          border: active
-                            ? '1.5px solid var(--tb-text)'
-                            : '1px solid var(--tb-border)',
-                          background: active ? 'var(--tb-surface-hover)' : 'var(--tb-surface)',
-                          color: 'var(--tb-text)',
-                          cursor: 'pointer',
-                        }}
                       >
                         <div style={{ fontSize: 13, fontWeight: 600 }}>{persona.name}</div>
                         <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
@@ -735,33 +733,36 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     <span>Preview</span>
                   </Button>
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Read new Assistant replies aloud automatically</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.assistantAutoSpeak}
                     onChange={(e) => sdk.system?.settings?.setAssistantAutoSpeak(e.target.checked)}
                   />
-                  <span>Read new Assistant replies aloud automatically</span>
                 </label>
               </div>
 
               <div className="tb-settings-card">
                 <strong>Memory, Pop-up &amp; Conversations</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Learn lasting facts and preferences as we talk</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.assistantLearns}
                     onChange={(e) => sdk.system?.settings?.setAssistantLearns(e.target.checked)}
                   />
-                  <span>Learn lasting facts and preferences as we talk</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Open Ask Assistant as a quick panel when available</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.assistantPopup}
                     onChange={(e) => sdk.system?.settings?.setAssistantPopup(e.target.checked)}
                   />
-                  <span>Open Ask Assistant as a quick panel when available</span>
                 </label>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12.5 }}>When Assistant opens</span>
@@ -885,21 +886,55 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     ))}
                   </div>
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Show Home Widgets</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.standardShowWidgets}
                     onChange={(e) => sdk.system?.settings?.setStandardShowWidgets(e.target.checked)}
                   />
-                  <span>Show editable Home Widgets</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                {settings.standardShowWidgets ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, paddingLeft: 22 }}>
+                    {(
+                      [
+                        { id: 'clock', label: 'Clock', defaultSize: '2x1' },
+                        { id: 'files', label: 'Files', defaultSize: '1x1' },
+                        { id: 'notes', label: 'Notes', defaultSize: '1x1' },
+                        { id: 'calendar', label: 'Calendar', defaultSize: '1x1' },
+                        { id: 'assistant', label: 'Assistant', defaultSize: '2x1' },
+                        { id: 'recent', label: 'Recent', defaultSize: '2x1' },
+                      ] as const
+                    ).map((w) => {
+                      const active = settings.standardWidgetItems.some((item) => item.id === w.id);
+                      return (
+                        <Button
+                          key={w.id}
+                          size="sm"
+                          variant={active ? 'primary' : 'default'}
+                          onClick={() => {
+                            if (active) {
+                              sdk.system?.settings?.removeStandardWidget(w.id);
+                            } else {
+                              sdk.system?.settings?.addStandardWidget(w.id, w.defaultSize);
+                            }
+                          }}
+                        >
+                          {w.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                ) : null}
+                <label className="tb-switch-row">
+                  <span>Show Home search &amp; Assistant bar</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.standardShowCommandBar}
                     onChange={(e) => sdk.system?.settings?.setStandardShowCommandBar(e.target.checked)}
                   />
-                  <span>Show Home search &amp; Assistant bar</span>
                 </label>
               </div>
 
@@ -963,18 +998,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <button
                       type="button"
+                      className={`tb-wp-tile ${settings.wallpaper === 'custom' ? 'is-active' : ''}`}
                       onClick={() => sdk.system?.settings?.setWallpaper('custom')}
                       style={{
-                        width: 72,
-                        height: 44,
-                        borderRadius: 'var(--tb-radius-sm)',
-                        border:
-                          settings.wallpaper === 'custom'
-                            ? '2px solid var(--tb-accent)'
-                            : '1px solid var(--tb-border)',
-                        background: `url("${customWallpaperUrl}") center / cover no-repeat`,
-                        cursor: 'pointer',
+                        width: 76,
+                        height: 46,
                         padding: 0,
+                        background: `url("${customWallpaperUrl}") center / cover no-repeat`,
                       }}
                       title="Use uploaded wallpaper"
                       aria-label="Use custom wallpaper"
@@ -995,30 +1025,18 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       <button
                         key={preset.id}
                         type="button"
+                        className={`tb-wp-tile ${selected ? 'is-active' : ''}`}
                         onClick={() => sdk.system?.settings?.setWallpaper(preset.id)}
                         title={preset.label}
                         aria-label={preset.label}
                         aria-pressed={selected}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: 4,
-                          borderRadius: 'var(--tb-radius-sm)',
-                          border: selected
-                            ? '2px solid var(--tb-accent)'
-                            : '1px solid var(--tb-border)',
-                          background: 'var(--tb-surface)',
-                          cursor: 'pointer',
-                          width: 82,
-                        }}
+                        style={{ width: 96, alignItems: 'center' }}
                       >
                         <span
                           style={{
                             width: '100%',
                             height: 30,
-                            borderRadius: 4,
+                            borderRadius: 6,
                             background: bg,
                             border: '1px solid var(--tb-border-subtle)',
                           }}
@@ -1039,30 +1057,18 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       <button
                         key={preset.id}
                         type="button"
+                        className={`tb-wp-tile ${selected ? 'is-active' : ''}`}
                         onClick={() => sdk.system?.settings?.setWallpaper(preset.id)}
                         title={preset.label}
                         aria-label={preset.label}
                         aria-pressed={selected}
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: 4,
-                          borderRadius: 'var(--tb-radius-sm)',
-                          border: selected
-                            ? '2px solid var(--tb-accent)'
-                            : '1px solid var(--tb-border)',
-                          background: 'var(--tb-surface)',
-                          cursor: 'pointer',
-                          width: 82,
-                        }}
+                        style={{ width: 96, alignItems: 'center' }}
                       >
                         <span
                           style={{
                             width: '100%',
                             height: 30,
-                            borderRadius: 4,
+                            borderRadius: 6,
                             background: bg,
                             border: '1px solid var(--tb-border-subtle)',
                           }}
@@ -1077,13 +1083,14 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 {wallpaperMsg ? (
                   <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>{wallpaperMsg}</div>
                 ) : null}
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Show desktop icons and /home/Desktop items</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.showDesktopIcons}
                     onChange={(e) => sdk.system?.settings?.setShowDesktopIcons(e.target.checked)}
                   />
-                  <span>Show desktop icons and /home/Desktop items</span>
                 </label>
               </div>
 
@@ -1123,33 +1130,36 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     ))}
                   </div>
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Auto-hide Dock</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.dockAutoHide}
                     onChange={(e) => sdk.system?.settings?.setDockAutoHide(e.target.checked)}
                   />
-                  <span>Auto-hide Dock</span>
                 </label>
               </div>
 
               <div className="tb-settings-card">
                 <strong>Shell Preferences</strong>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Use 24-hour clock in Top Bar</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.clock24h}
                     onChange={(e) => sdk.system?.settings?.setClock24h(e.target.checked)}
                   />
-                  <span>Use 24-hour clock in Top Bar</span>
                 </label>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Reduce UI motion and transitions</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.reduceMotion}
                     onChange={(e) => sdk.system?.settings?.setReduceMotion(e.target.checked)}
                   />
-                  <span>Reduce UI motion and transitions</span>
                 </label>
               </div>
 
@@ -1291,9 +1301,11 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   quadrant snapping. You may optionally enable Pop!_OS-inspired manual master/stack
                   tiling via explicit toggle or <kbd>Alt+T</kbd>.
                 </div>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                <label className="tb-switch-row">
+                  <span>Enable optional Manual Tiling mode (Alt+T)</span>
                   <input
                     type="checkbox"
+                    className="tb-toggle-input"
                     checked={settings.manualTilingEnabled}
                     onChange={(e) => {
                       const next = e.target.checked;
@@ -1304,7 +1316,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       }
                     }}
                   />
-                  <span>Enable optional Manual Tiling mode (Alt+T)</span>
                 </label>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Button
@@ -1370,7 +1381,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <strong>Create Workspace</strong>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <Input
-                    placeholder="Workspace name (optional)"
                     aria-label="New workspace name"
                     value={newWsName}
                     onChange={(e) => setNewWsName(e.target.value)}
@@ -1874,21 +1884,25 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               <div className="tb-settings-card">
                 <strong>Profile &amp; Identity</strong>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <Input
-                      type="text"
-                      placeholder="Display name"
-                      aria-label="Display name"
-                      value={profileNameDraft}
-                      onChange={(e) => setProfileNameDraft(e.target.value)}
-                    />
-                    <Input
-                      type="text"
-                      placeholder="@username"
-                      aria-label="Username"
-                      value={profileUserDraft}
-                      onChange={(e) => setProfileUserDraft(e.target.value)}
-                    />
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+                      <span style={{ color: 'var(--tb-text-secondary)' }}>Display name</span>
+                      <Input
+                        type="text"
+                        aria-label="Display name"
+                        value={profileNameDraft}
+                        onChange={(e) => setProfileNameDraft(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+                      <span style={{ color: 'var(--tb-text-secondary)' }}>Username</span>
+                      <Input
+                        type="text"
+                        aria-label="Username"
+                        value={profileUserDraft}
+                        onChange={(e) => setProfileUserDraft(e.target.value)}
+                      />
+                    </label>
                     <Button
                       size="sm"
                       variant="primary"
@@ -1910,6 +1924,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         <button
                           key={av.id}
                           type="button"
+                          className={`tb-avatar-tile ${active ? 'is-active' : ''}`}
                           title={av.label}
                           aria-label={av.label}
                           aria-pressed={active}
@@ -1920,11 +1935,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                           style={{
                             width: 30,
                             height: 30,
-                            borderRadius: '50%',
                             background: av.swatch,
-                            border: active ? '2px solid var(--tb-text)' : '1px solid var(--tb-border)',
-                            cursor: 'pointer',
-                            padding: 0,
                           }}
                         />
                       );
@@ -1966,18 +1977,24 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                 ) : auth.configured ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    <Input
-                      type="email"
-                      placeholder="Email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                    <Input
-                      type="password"
-                      placeholder="Password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+                      <span style={{ color: 'var(--tb-text-secondary)' }}>Email</span>
+                      <Input
+                        type="email"
+                        aria-label="Email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </label>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+                      <span style={{ color: 'var(--tb-text-secondary)' }}>Password</span>
+                      <Input
+                        type="password"
+                        aria-label="Password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                    </label>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                       <Button
                         size="sm"

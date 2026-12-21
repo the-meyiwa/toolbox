@@ -40,7 +40,8 @@ describe('VfsService & Cross-App Isolation', () => {
   });
 
   it('boots default hierarchy and supports write/read/rename/copy/delete', async () => {
-    expect(await vfs.exists('/home/Documents/Welcome.md')).toBe(true);
+    expect(await vfs.exists('/home/Documents')).toBe(true);
+    expect(await vfs.exists('/home/Documents/Welcome.md')).toBe(false);
 
     await vfs.mkdir('/home/Projects/app', { recursive: true });
     await vfs.writeFile('/home/Projects/app/hello.txt', 'hello toolbox');
@@ -65,15 +66,16 @@ describe('VfsService & Cross-App Isolation', () => {
   });
 
   it('enforces per-app partition isolation across scoped VFS instances', async () => {
+    await vfs.writeFile('/home/Documents/Doc.md', '# Toolbox Document');
     const appA = vfs.createScopedVfs('dev.acme.notes', { storage: true });
     const appB = vfs.createScopedVfs('dev.other.reader', { storage: true, fsRead: true });
 
     await appA.writeFile('/apps/dev.acme.notes/data/secret.json', '{"key":123}');
     expect(await appA.readText('/apps/dev.acme.notes/data/secret.json')).toBe('{"key":123}');
 
-    await expect(appA.readText('/home/Documents/Welcome.md')).rejects.toThrow(VfsError);
+    await expect(appA.readText('/home/Documents/Doc.md')).rejects.toThrow(VfsError);
     await expect(appB.readText('/apps/dev.acme.notes/data/secret.json')).rejects.toThrow(VfsError);
-    expect(await appB.readText('/home/Documents/Welcome.md')).toContain('Welcome to Toolbox 2.0');
+    expect(await appB.readText('/home/Documents/Doc.md')).toContain('Toolbox Document');
     await expect(appB.writeFile('/home/Documents/hacked.txt', 'nope')).rejects.toThrow(VfsError);
   });
 });

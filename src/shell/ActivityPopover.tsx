@@ -143,7 +143,6 @@ export function ActivityPopover({ open, kernel, onClose }: ActivityPopoverProps)
       ) : (
         <div className="tb-popover-section" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <Input
-            placeholder="Search Toolbox clipboard..."
             value={clipQuery}
             onChange={(e) => setClipQuery(e.target.value)}
             aria-label="Search clipboard history"

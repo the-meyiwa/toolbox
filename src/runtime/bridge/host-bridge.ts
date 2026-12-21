@@ -185,6 +185,15 @@ export class HostBridge {
   }
 
   async dispatchRpc(method: string, params: unknown = {}): Promise<unknown> {
+    if (
+      this.opts.getStatus() === 'closing' &&
+      (method === 'menus.set' ||
+        method === 'window.setTitle' ||
+        method === 'window.setBadge' ||
+        method === 'lifecycle.ready')
+    ) {
+      return false;
+    }
     this.assertActive();
     queueMicrotask(() => {
       this.opts.kernel.processes.recordRpc(this.opts.instanceId);

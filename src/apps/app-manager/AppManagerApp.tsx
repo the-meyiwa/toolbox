@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, Dialog, Icon, Input } from '@design/index';
+import { Badge, Button, Dialog, Icon, Input, SelectMenu } from '@design/index';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { AppClass, AppPermission, InstalledAppRecord } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
@@ -9,11 +9,13 @@ import { isBuiltinRebirthStoreTool } from '@runtime/store-catalog';
 import { AppIconView } from '@shell/AppIconView';
 import type { ToolboxSDK } from '@sdk/types';
 import { formatBytes } from '../shared/format';
+import { DeveloperPluginsStoreView } from '../shared/DeveloperPluginsStoreView';
 import { useOptionalStore } from '../shared/useExternalStore';
+import { preloadLegacyTool } from '../store-tools/legacy-tool-registry';
 
 import { DEFAULT_SETTINGS, type EnvironmentSettings } from '@kernel/settings/settings-service';
 
-type TabId = 'installed' | 'store' | 'package';
+type TabId = 'installed' | 'store' | 'plugins' | 'package';
 type ClassFilter = 'all' | AppClass;
 type StoreFilter = 'all' | 'madselkie' | 'community' | 'installed' | 'updates';
 type StoreSort = 'name' | 'updated' | 'downloads' | 'rating';
@@ -71,9 +73,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const initialTab: TabId = initialPackagePath
     ? 'package'
-    : sdk.app.launchArgs?.tab === 'store'
-      ? 'store'
-      : 'installed';
+    : sdk.app.launchArgs?.tab === 'plugins'
+      ? 'plugins'
+      : sdk.app.launchArgs?.tab === 'store'
+        ? 'store'
+        : 'installed';
 
   const [tab, setTab] = useState<TabId>(initialTab);
   const [classFilter, setClassFilter] = useState<ClassFilter>('all');
@@ -331,7 +335,8 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {(
           [
             { id: 'installed', label: `Installed (${Object.keys(registryState).length})` },
-            { id: 'store', label: `Store (${Object.keys(marketplaceState.listings).length})` },
+            { id: 'store', label: `Tools Store (${Object.keys(marketplaceState.listings).length})` },
+            { id: 'plugins', label: `Developer Plugins (${sdk.system?.plugins?.listCatalog().length ?? 0})` },
             { id: 'package', label: 'Install Package' },
           ] as const
         ).map((item) => (
@@ -350,7 +355,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         {tab !== 'package' ? (
           <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
             <Input
-              placeholder="Search applications..."
               aria-label="Search applications"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -663,17 +667,21 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           <Button
                             size="sm"
                             variant="primary"
+                            onMouseEnter={() => void preloadLegacyTool(selectedListing.appId)}
                             onClick={async () => {
                               setActionError(null);
                               try {
-                                await sdk.system?.installPackage?.(
-                                  selectedListing.manifest,
-                                  selectedListing.source,
-                                );
+                                await Promise.all([
+                                  sdk.system?.installPackage?.(
+                                    selectedListing.manifest,
+                                    selectedListing.source,
+                                  ),
+                                  preloadLegacyTool(selectedListing.appId),
+                                ]);
                                 sdk.system?.marketplace?.recordDownload(selectedListing.appId);
                                 await sdk.notifications.send({
                                   title: `Installed ${selectedListing.manifest.name}`,
-                                  body: 'Ready to launch from Application Launcher or Pin to Dock.',
+                                  body: 'Ready to launch right now.',
                                 });
                               } catch (err) {
                                 setActionError(
@@ -801,27 +809,17 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     <div className="tb-settings-card">
                       <div style={{ fontWeight: 600 }}>Reviews & Rating</div>
                       <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <select
-                          aria-label="Review rating"
-                          value={reviewRating}
-                          onChange={(e) => setReviewRating(Number(e.target.value))}
-                          style={{
-                            height: 28,
-                            border: '1px solid var(--tb-border)',
-                            borderRadius: 'var(--tb-radius-sm)',
-                            background: 'var(--tb-surface)',
-                            color: 'var(--tb-text)',
-                            paddingInline: 6,
-                          }}
-                        >
-                          {[5, 4, 3, 2, 1].map((n) => (
-                            <option key={n} value={n}>
-                              {n} / 5
-                            </option>
-                          ))}
-                        </select>
+                        <SelectMenu
+                          ariaLabel="Review rating"
+                          variant="sm"
+                          value={String(reviewRating)}
+                          options={[5, 4, 3, 2, 1].map((n) => ({
+                            value: String(n),
+                            label: `${n} / 5`,
+                          }))}
+                          onChange={(val) => setReviewRating(Number(val))}
+                        />
                         <Input
-                          placeholder="Write a concise review..."
                           aria-label="Review comment"
                           value={reviewComment}
                           onChange={(e) => setReviewComment(e.target.value)}
@@ -859,7 +857,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
                       <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                         <Input
-                          placeholder="Report an issue with this listing..."
                           aria-label="Report reason"
                           value={reportReason}
                           onChange={(e) => setReportReason(e.target.value)}
@@ -923,25 +920,20 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       {flt.label}
                     </Button>
                   ))}
-                  <select
-                    aria-label="Sort Store applications"
+                  <SelectMenu
+                    ariaLabel="Sort Store applications"
+                    variant="sm"
+                    align="right"
+                    prefix="Sort:"
                     value={mpSort}
-                    onChange={(e) => setMpSort(e.target.value as StoreSort)}
-                    style={{
-                      height: 24,
-                      border: '1px solid var(--tb-border)',
-                      borderRadius: 'var(--tb-radius-sm)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      paddingInline: 6,
-                      fontSize: 11.5,
-                    }}
-                  >
-                    <option value="name">Sort: A–Z</option>
-                    <option value="updated">Sort: Recently Updated</option>
-                    <option value="downloads">Sort: Most Installed</option>
-                    <option value="rating">Sort: Top Rated</option>
-                  </select>
+                    options={[
+                      { value: 'name', label: 'A–Z' },
+                      { value: 'updated', label: 'Recently Updated' },
+                      { value: 'downloads', label: 'Most Installed' },
+                      { value: 'rating', label: 'Top Rated' },
+                    ]}
+                    onChange={(val) => setMpSort(val)}
+                  />
                 </div>
               </div>
 
@@ -1006,7 +998,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Input
-                placeholder="/home/Projects/my-app.tbapp"
                 aria-label="VFS package path"
                 value={vfsPkgPath}
                 onChange={(e) => setVfsPkgPath(e.target.value)}
@@ -1133,6 +1124,27 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               ) : null}
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {tab === 'plugins' ? (
+        <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 16 }}>
+          <DeveloperPluginsStoreView
+            plugins={sdk.system?.plugins}
+            query={query}
+            onTryInAssistant={(entry) => {
+              const starter =
+                entry.manifest.id === 'plugin.toolbox.chess-engine'
+                  ? 'Play a game of chess'
+                  : entry.manifest.id === 'plugin.toolbox.sketch-engine'
+                    ? 'Open a sketch canvas'
+                    : undefined;
+              void sdk.system?.launchApp?.(
+                'com.toolbox.assistant',
+                starter ? { prompt: starter } : undefined,
+              );
+            }}
+          />
         </div>
       ) : null}
 

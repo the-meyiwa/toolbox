@@ -124,33 +124,6 @@ export class VfsService {
           });
         }
       }
-      const welcomePath = '/home/Documents/Welcome.md';
-      if (!(await this.driver.get(welcomePath))) {
-        const welcomeBytes = encoder.encode(
-          [
-            '# Welcome to Toolbox 2.0',
-            '',
-            'Toolbox is a modular desktop computing environment.',
-            '',
-            '- Press Ctrl+K / Alt+Space to open the Application Launcher.',
-            '- Drop files onto the desktop to save them to `/home/Desktop`.',
-            '- Create new virtual workspaces from the Top Bar.',
-            '',
-          ].join('\n'),
-        );
-        await this.driver.put({
-          path: welcomePath,
-          name: 'Welcome.md',
-          parent: '/home/Documents',
-          kind: 'file',
-          mimeType: 'text/markdown; charset=utf-8',
-          size: welcomeBytes.byteLength,
-          content: welcomeBytes,
-          createdAt: now,
-          updatedAt: now,
-          revision: 1,
-        });
-      }
       this.booted = true;
       await this.refreshUsage();
     });

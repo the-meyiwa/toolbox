@@ -200,6 +200,37 @@ const CUSTOM_TOOL_MENUS: Record<
   },
 };
 
+const LEGACY_DEF_BY_APP_ID = new Map<string, RebirthLegacyToolDef>(
+  LEGACY_TOOL_DEFINITIONS.map((def) => [def.appId, def]),
+);
+const LEGACY_DEF_BY_ID = new Map<string, RebirthLegacyToolDef>(
+  LEGACY_TOOL_DEFINITIONS.map((def) => [def.legacyId, def]),
+);
+const preloadedTools = new Set<string>();
+
+/**
+ * Pre-warms a built-in Toolbox tool's JS module and CSS chunks in the background
+ * so installing or clicking Open renders instantaneously without a loading flash.
+ */
+export function preloadLegacyTool(appIdOrLegacyId: string): Promise<void> {
+  const def =
+    LEGACY_DEF_BY_APP_ID.get(appIdOrLegacyId) ?? LEGACY_DEF_BY_ID.get(appIdOrLegacyId);
+  if (!def || preloadedTools.has(def.legacyId)) return Promise.resolve();
+  preloadedTools.add(def.legacyId);
+
+  const tasks: Array<Promise<unknown>> = [];
+  const modLoader = LEGACY_TOOL_MODULES[`../../../legacy-toolbox/js/tools/${def.legacyId}.js`];
+  if (modLoader) tasks.push(modLoader().catch(() => {}));
+  for (const file of def.cssFiles) {
+    const cssLoader = LEGACY_CSS_MODULES[`../../../legacy-toolbox/css/${file}`];
+    if (cssLoader) tasks.push(cssLoader().catch(() => {}));
+  }
+  if (def.needsMaplibreCss) {
+    tasks.push(import('maplibre-gl/dist/maplibre-gl.css').catch(() => {}));
+  }
+  return Promise.all(tasks).then(() => undefined);
+}
+
 export function createLegacyToolNativeComponent(
   def: RebirthLegacyToolDef,
 ): ComponentType<{ sdk: ToolboxSDK }> {
@@ -221,12 +252,16 @@ export function createLegacyToolNativeComponent(
   }
 
   const customMenu = CUSTOM_TOOL_MENUS[def.legacyId];
+  const toolIcon = { kind: 'svg' as const, svg: def.svgIcon };
 
   return function LegacyRebirthToolApp({ sdk }: { sdk: ToolboxSDK }) {
     return (
       <StoreToolSurface
         sdk={sdk}
         toolId={def.legacyId}
+        toolName={def.name}
+        toolDescription={def.description}
+        toolIcon={toolIcon}
         fullBleed={def.fullBleed}
         loadModule={loadModule}
         loadStyles={loadStyles}

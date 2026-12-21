@@ -47,10 +47,15 @@ select,
 textarea {
   font: inherit;
   color: inherit;
+  margin: 0;
 }
 
 button {
   cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1,

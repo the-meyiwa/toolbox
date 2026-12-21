@@ -22,6 +22,8 @@ import {
   File,
   FileText,
   Folder,
+  Globe,
+  Hand,
   HardDrive,
   HelpCircle,
   Image,
@@ -35,6 +37,7 @@ import {
   Minimize2,
   Minus,
   Moon,
+  MoreHorizontal,
   Move,
   Palette,
   PanelLeft,
@@ -54,6 +57,7 @@ import {
   Shield,
   Sparkles,
   Square,
+  SquarePen,
   Sun,
   Terminal,
   Trash2,
@@ -130,7 +134,11 @@ export type IconName =
   | 'paperclip'
   | 'chevronDown'
   | 'barChart'
-  | 'palette';
+  | 'palette'
+  | 'moreHorizontal'
+  | 'squarePen'
+  | 'globe'
+  | 'hand';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   toolbox: Briefcase,
@@ -198,6 +206,10 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   chevronDown: ChevronDown,
   barChart: BarChart3,
   palette: Palette,
+  moreHorizontal: MoreHorizontal,
+  squarePen: SquarePen,
+  globe: Globe,
+  hand: Hand,
 };
 
 export interface IconProps {

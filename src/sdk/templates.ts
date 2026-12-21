@@ -72,7 +72,7 @@ Toolbox.lifecycle.ready();`,
       <button id="copy-btn">Copy</button>
     </div>
   </div>
-  <textarea id="editor" placeholder="Type notes stored privately to this application..."></textarea>
+  <textarea id="editor" aria-label="Notes"></textarea>
 </div>`,
       css: `html, body { height: 100%; margin: 0; background: var(--tb-surface); color: var(--tb-text); font-family: var(--tb-font-sans); }
 .pad { display: flex; flex-direction: column; height: 100%; }

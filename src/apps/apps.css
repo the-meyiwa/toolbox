@@ -929,7 +929,7 @@
 /* Store Destination Grid & Product Detail */
 .tb-store-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
   gap: 12px;
   align-content: start;
 }
@@ -937,11 +937,11 @@
 .tb-store-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: 10px;
+  padding: 14px 15px;
   border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
-  background: var(--tb-surface-alt);
+  border-radius: 14px;
+  background: var(--tb-surface);
   color: var(--tb-text);
   text-align: left;
   cursor: pointer;
@@ -952,13 +952,13 @@
 
 .tb-store-card:hover {
   border-color: var(--tb-border-strong);
-  background: var(--tb-surface-hover);
+  background: var(--tb-surface-elevated);
 }
 
 .tb-store-card-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   min-width: 0;
 }
 
@@ -966,11 +966,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-sm);
-  background: var(--tb-surface);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tb-text) 4%, var(--tb-surface-alt));
   flex-shrink: 0;
 }
 
@@ -1031,17 +1031,17 @@
 }
 
 .tb-settings-section {
-  animation: tb-settings-glide 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: tb-settings-glide 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes tb-settings-glide {
   from {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translate3d(0, 5px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 

@@ -145,7 +145,6 @@ export function EnvironmentPreviewPanel({
         <Input
           value={portInput}
           onChange={(e) => setPortInput(e.target.value)}
-          placeholder="Port (e.g. 5173)"
           aria-label="Development server port"
           style={{ width: 110, height: 26, fontSize: 12 }}
         />
@@ -240,34 +239,19 @@ export function EnvironmentPreviewPanel({
               >
                 <button
                   type="button"
+                  className="tb-app-tab"
+                  style={{ height: 22, padding: '0 4px' }}
                   onClick={() => setActivePort(p.port)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'inherit',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
                 >
                   <span>:{p.port}</span>
                   <Badge tone={exp.expired ? 'danger' : 'ok'}>{exp.label}</Badge>
                 </button>
                 <button
                   type="button"
+                  className="tb-chip-close-btn"
                   aria-label={`Close preview port ${p.port}`}
                   title="Close preview tab"
                   onClick={() => closePortTab(p.port)}
-                  style={{
-                    border: 'none',
-                    background: 'transparent',
-                    color: 'var(--tb-text-muted)',
-                    cursor: 'pointer',
-                    padding: 0,
-                    display: 'inline-flex',
-                  }}
                 >
                   <Icon name="close" size={11} />
                 </button>

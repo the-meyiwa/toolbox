@@ -1,56 +1,121 @@
 /* ==========================================================================
-   Toolbox Rebirth — Native Store Tool Design System Bridge
-   Maps legacy tool tokens and UI primitives onto Rebirth's live --tb-*
-   Quiet Technical Luxury tokens, strictly scoped under .tb-rebirth-tool-host
-   so multiple native tools run side-by-side without leaking into the shell.
+   Toolbox Rebirth — Native Tool Design System Bridge
+   Maps every v2 and legacy token onto Rebirth's live --tb-* tokens
+   (deep obsidian dark & crisp light), strictly scoped under
+   .tb-rebirth-tool-host plus body-mounted legacy dialogs/toasts.
    ========================================================================== */
 
-.tb-rebirth-tool-host {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: auto;
-  background: var(--tb-surface);
-  color: var(--tb-text);
-  font-family: var(--tb-font-sans);
-  font-size: 13px;
-  line-height: 1.5;
-
-  /* Live token bridge from Rebirth -> native legacy tool engines */
-  --bg: var(--tb-surface);
+.tb-rebirth-tool-host,
+.custom-dialog-backdrop,
+#toolbox-toast-container {
+  /* Live v2 Soft Monochrome tokens mapped from Rebirth's --tb-* */
+  --bg: var(--tb-bg);
   --bg-primary: var(--tb-surface);
   --bg-secondary: var(--tb-surface-alt);
-  --bg-card: var(--tb-surface-elevated);
+  --bg-card: var(--tb-surface);
+  --bg-subtle: var(--tb-surface-alt);
+  --bg-hover: var(--tb-surface-hover);
+  --bg-elevated: var(--tb-surface-elevated);
+  --bg-surface: var(--tb-surface);
+  --background: var(--tb-bg);
+  --card-bg: var(--tb-surface);
+
   --surface: var(--tb-surface);
   --surface-2: var(--tb-surface-alt);
   --surface-3: var(--tb-surface-hover);
+  --surface-secondary: var(--tb-surface-alt);
+  --surface-tertiary: var(--tb-surface-hover);
+  --surface-elevated: var(--tb-surface-elevated);
   --overlay: var(--tb-surface-elevated);
+
   --text: var(--tb-text);
   --text-primary: var(--tb-text);
   --text-2: var(--tb-text-secondary);
   --text-secondary: var(--tb-text-secondary);
   --text-3: var(--tb-text-muted);
-  --text-inverse: var(--tb-accent-fg);
-  --ink: var(--tb-accent);
-  --ink-hover: var(--tb-accent-hover);
+  --text-muted: var(--tb-text-muted);
+  --text-inverse: var(--tb-bg);
+
+  /* Crisp monochrome primary ink (matches main-branch Toolbox high-craft contrast) */
+  --ink: var(--tb-text);
+  --ink-hover: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  --accent: var(--tb-text);
+  --accent-hover: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  --accent-secondary: var(--tb-text-secondary);
+  --accent-contrast: var(--tb-bg);
+  --accent-soft: color-mix(in srgb, var(--tb-text) 8%, transparent);
+  --accent-glow: color-mix(in srgb, var(--tb-text) 14%, transparent);
+  --primary: var(--tb-text);
+  --primary-hover: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  --primary-light: var(--tb-surface-alt);
+
+  /* Borders & Hairlines */
   --line: var(--tb-border);
   --border: var(--tb-border);
+  --border-subtle: var(--tb-border-subtle);
+  --border-color: var(--tb-border);
+  --border-hover: var(--tb-border-strong);
   --line-strong: var(--tb-border-strong);
   --line-control: var(--tb-border-strong);
   --focus: var(--tb-border-focus);
   --scrim: var(--tb-scrim);
   --tint: var(--tb-surface-hover);
+
+  /* Semantic Status */
   --danger: var(--tb-danger);
+  --error: var(--tb-danger);
   --danger-soft: var(--tb-danger-bg);
   --success: var(--tb-ok);
   --success-soft: var(--tb-ok-bg);
   --warning: var(--tb-warn);
   --warning-soft: var(--tb-warn-bg);
+
+  /* Legacy monochrome scale aliases */
+  --black: var(--tb-text);
+  --white: var(--tb-surface);
+  --g50: var(--tb-surface-alt);
+  --g100: var(--tb-surface-hover);
+  --g150: var(--tb-border);
+  --g200: var(--tb-border-strong);
+  --g300: var(--tb-border-strong);
+  --g400: var(--tb-text-muted);
+  --g500: var(--tb-text-muted);
+  --g600: var(--tb-text-secondary);
+  --g700: var(--tb-text-secondary);
+  --g800: var(--tb-text);
+  --g900: var(--tb-text);
+  --p50: var(--tb-surface-alt);
+  --p100: var(--tb-surface-alt);
+  --p200: var(--tb-border-strong);
+  --p700: var(--tb-text);
+
+  /* Glass & Shadows */
+  --glass-surface: var(--tb-surface);
+  --glass-surface-strong: var(--tb-surface-elevated);
+  --glass-surface-soft: var(--tb-surface-alt);
+  --glass-line: var(--tb-border);
+  --glass-highlight: var(--tb-glass-highlight);
+  --glass-shadow: var(--tb-shadow-2);
+  --bg-glass: color-mix(in srgb, var(--tb-surface) 88%, transparent);
+  --bg-glass-subtle: color-mix(in srgb, var(--tb-surface) 74%, transparent);
+  --bg-glass-elevated: var(--tb-surface-elevated);
+  --backdrop-blur: blur(16px);
+  --backdrop-blur-sm: blur(10px);
+  --backdrop-blur-lg: blur(24px);
+  --highlight: inset 0 0 0 0 transparent;
+  --gradient: var(--tb-surface);
+  --shadow: var(--tb-shadow-1);
+  --shadow-xs: var(--tb-shadow-1);
+  --shadow-sm: var(--tb-shadow-1);
+  --shadow-md: var(--tb-shadow-2);
+  --shadow-lg: var(--tb-shadow-3);
+  --shadow-xl: var(--tb-shadow-3);
+  --shadow-elevated: var(--tb-shadow-3);
   --shadow-1: var(--tb-shadow-1);
   --shadow-2: var(--tb-shadow-2);
   --shadow-3: var(--tb-shadow-3);
 
+  /* Spacing & Control Metrics */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -62,51 +127,188 @@
   --space-12: 48px;
   --space-16: 64px;
 
-  --radius-ui: var(--tb-radius-md);
-  --radius-lg: var(--tb-radius-lg);
-  --radius-md: var(--tb-radius-md);
-  --radius-sm: var(--tb-radius-sm);
-  --radius-control: var(--tb-radius-control);
-  --radius-control-sm: var(--tb-radius-xs);
-  --radius-control-lg: var(--tb-radius-md);
+  --radius-ui: 11px;
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 11px;
+  --radius-lg: 14px;
+  --radius-control: 9px;
+  --radius-control-sm: 7px;
+  --radius-control-lg: 12px;
+  --radius-nested: 7px;
   --radius-pill: 999px;
 
+  --control-sm: 30px;
+  --control-md: 36px;
+  --control-lg: 44px;
+  --control-touch: 42px;
+  --control-inset: 3px;
+  --content-max: 1120px;
+  --tool-max: 960px;
+  --app-height: 100%;
+  --header-h: 0px;
+
+  /* Typography & Motion */
   --font-sans: var(--tb-font-sans);
   --font-mono: var(--tb-font-mono);
-  --header-h: 0px;
-  --dur-1: 100ms;
-  --dur-2: 150ms;
+  --sans: var(--tb-font-sans);
+  --mono: var(--tb-font-mono);
+  --font-pixel: var(--tb-font-sans);
+  --pixel: var(--tb-font-sans);
+  --font-readout: var(--tb-font-mono);
+  --readout: var(--tb-font-mono);
+
+  --dur-1: 110ms;
+  --dur-2: 160ms;
+  --dur-3: 240ms;
+  --dur-4: 360ms;
   --ease-out: var(--tb-ease);
-  --tk-glide: var(--tb-ease);
-  --tk-glow: 0 0 0 3px color-mix(in srgb, var(--tb-border-focus) 22%, transparent);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --tk-glide: cubic-bezier(0.16, 1, 0.3, 1);
+  --tk-glow: 0 0 0 3px color-mix(in srgb, var(--tb-border-focus) 20%, transparent);
 }
 
-/* Standard padded canvas for utility / kit tools */
-.tb-rebirth-tool-host:not([data-rebirth-fullbleed='true']) {
-  padding: 16px 20px;
+.tb-rebirth-tool-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+  font-size: 13.5px;
+  line-height: 1.5;
+  container-type: inline-size;
+  container-name: workspace;
 }
 
 /* Flush edge-to-edge framing for full-workspace suites */
 .tb-rebirth-tool-host[data-rebirth-fullbleed='true'] {
   padding: 0;
   overflow: hidden;
+  background: var(--tb-surface);
 }
 
-.tb-rebirth-tool-host > .st,
-.tb-rebirth-tool-host > .cb,
-.tb-rebirth-tool-host > .nt,
-.tb-rebirth-tool-host > .ml,
-.tb-rebirth-tool-host > .ve,
-.tb-rebirth-tool-host > .cal,
-.tb-rebirth-tool-host > .msg,
-.tb-rebirth-tool-host > .doc-shell,
-.tb-rebirth-tool-host > .pdf-ed,
-.tb-rebirth-tool-host > .lab3d,
-.tb-rebirth-tool-host > .pg-root,
-.tb-rebirth-tool-host > .cp-root,
-.tb-rebirth-tool-host > .ct-root,
-.tb-rebirth-tool-host > .music-root,
-.tb-rebirth-tool-host > .maps-root {
+/* Centered editorial canvas for utility / kit tools (matches main-branch Toolbox standard) */
+.tb-rebirth-tool-shell {
+  width: min(var(--tool-max, 960px), 100%);
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+}
+
+.tb-window-body .tb-rebirth-tool-shell {
+  width: 100%;
+  max-width: none;
+  padding: 16px 20px 28px;
+  gap: 14px;
+}
+
+@media (max-width: 768px) {
+  .tb-rebirth-tool-shell {
+    padding: 16px 16px 32px;
+    gap: 14px;
+  }
+}
+
+/* Quiet native Rebirth Tool Header for utility tools */
+.tb-rebirth-tool-header {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--tb-border-subtle);
+}
+
+.tb-window-body .tb-rebirth-tool-header {
+  display: none;
+}
+
+.tb-rebirth-tool-header-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tb-rebirth-tool-header-copy {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tb-rebirth-tool-header-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--tb-text);
+}
+
+.tb-rebirth-tool-header-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--tb-text-secondary);
+  line-height: 1.4;
+}
+
+.tb-rebirth-tool-body {
+  width: 100%;
+  min-width: 0;
+  animation: tb-tool-enter 200ms var(--tk-glide) backwards;
+}
+
+.tb-rebirth-tool-host[data-rebirth-fullbleed='true'] .tb-rebirth-tool-body {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes tb-tool-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Full-bleed suites fill 100% height cleanly without extra borders */
+.tb-rebirth-tool-host[data-rebirth-fullbleed='true'] .tb-rebirth-tool-body > :is(
+  .st,
+  .cb,
+  .nt,
+  .ml,
+  .ve,
+  .cal,
+  .msg,
+  .doc-shell,
+  .pdf-ed,
+  .lab3d,
+  .pg-root,
+  .cp-root,
+  .ct-root,
+  .music-root,
+  .maps-root
+) {
+  flex: 1 1 auto;
   height: 100% !important;
   min-height: 0 !important;
   border: none !important;
@@ -114,282 +316,295 @@
   box-shadow: none !important;
 }
 
-.tb-rebirth-tool-host > .mind {
-  max-width: none;
-  padding: 14px 18px;
+/* ---------------- Segmented Tabs (.pw-seg used by 30+ makeTabShell tools) ---------------- */
+
+.tb-rebirth-tool-host .pw-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  border-radius: 11px;
+  max-width: 100%;
 }
 
-/* ---------------- Legacy Tool Primitives Bridged to Rebirth ---------------- */
+.tb-rebirth-tool-host .pw-seg > button {
+  height: 30px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tb-text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease;
+}
 
-.tb-rebirth-tool-host .tool-section {
+.tb-rebirth-tool-host .pw-seg > button:hover {
+  color: var(--tb-text);
+  background: color-mix(in srgb, var(--tb-text) 4%, transparent);
+}
+
+.tb-rebirth-tool-host .pw-seg > button:is([aria-checked='true'], [aria-selected='true'], .active) {
+  background: var(--tb-surface-elevated);
+  border-color: var(--tb-border-strong);
+  color: var(--tb-text);
+  font-weight: 600;
+  box-shadow: var(--tb-shadow-1);
+}
+
+.tb-rebirth-tool-host .kit-tabs-root {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 16px;
+  gap: 18px;
 }
 
-.tb-rebirth-tool-host .tool-section:last-child {
-  margin-bottom: 0;
+.tb-rebirth-tool-host .kit-tab-panel {
+  min-width: 0;
 }
 
-.tb-rebirth-tool-host .tool-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--tb-text-secondary);
-  margin-bottom: 4px;
-}
+/* ---------------- Harmonize Controls Inside Tools ---------------- */
 
-.tb-rebirth-tool-host .tool-input,
 .tb-rebirth-tool-host .tool-select,
-.tb-rebirth-tool-host .tool-textarea {
-  width: 100%;
-  font-family: var(--tb-font-sans);
-  font-size: 13px;
-  color: var(--tb-text);
-  background: var(--tb-surface);
-  border: 1px solid var(--tb-border-strong);
-  border-radius: var(--tb-radius-control);
-  transition: border-color var(--tb-dur-fast) var(--tb-ease),
-    box-shadow var(--tb-dur-fast) var(--tb-ease);
+.tb-rebirth-tool-host select {
+  padding-right: 30px;
 }
 
-.tb-rebirth-tool-host .tool-input,
-.tb-rebirth-tool-host .tool-select {
-  height: 34px;
-  padding: 0 10px;
-}
-
-.tb-rebirth-tool-host .tool-textarea {
-  min-height: 140px;
-  padding: 10px 12px;
-  line-height: 1.5;
-  resize: vertical;
-  font-family: var(--tb-font-mono);
-}
-
-.tb-rebirth-tool-host :is(.tool-input, .tool-select, .tool-textarea):focus {
-  outline: none;
-  border-color: var(--tb-border-focus);
-  box-shadow: var(--tk-glow);
-}
-
-.tb-rebirth-tool-host :is(.tool-input, .tool-textarea)[readonly] {
-  background: var(--tb-surface-alt);
-}
-
-.tb-rebirth-tool-host .tool-controls,
-.tb-rebirth-tool-host .btn-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.tb-rebirth-tool-host .tool-split {
+.tb-rebirth-tool-host .tool-stats-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-@media (max-width: 720px) {
-  .tb-rebirth-tool-host .tool-split {
-    grid-template-columns: 1fr;
-  }
-}
-
-.tb-rebirth-tool-host .btn,
-.tb-rebirth-tool-host .copy-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--tb-radius-control);
-  border: 1px solid var(--tb-border-strong);
-  background: var(--tb-surface);
-  color: var(--tb-text);
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--tb-dur-fast) var(--tb-ease),
-    border-color var(--tb-dur-fast) var(--tb-ease),
-    color var(--tb-dur-fast) var(--tb-ease);
-}
-
-.tb-rebirth-tool-host .btn:hover:not(:disabled),
-.tb-rebirth-tool-host .copy-btn:hover:not(:disabled) {
-  background: var(--tb-surface-hover);
-  border-color: var(--tb-border-strong);
-}
-
-.tb-rebirth-tool-host .btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.tb-rebirth-tool-host .btn-primary {
-  background: var(--tb-accent);
-  border-color: var(--tb-accent);
-  color: var(--tb-accent-fg);
-}
-
-.tb-rebirth-tool-host .btn-primary:hover:not(:disabled) {
-  background: var(--tb-accent-hover);
-  border-color: var(--tb-accent-hover);
-}
-
-.tb-rebirth-tool-host .btn-secondary {
-  background: var(--tb-surface-alt);
-  border-color: var(--tb-border);
-  color: var(--tb-text);
-}
-
-.tb-rebirth-tool-host .btn-ghost {
-  background: transparent;
-  border-color: transparent;
-  color: var(--tb-text-secondary);
-}
-
-.tb-rebirth-tool-host .btn-ghost:hover:not(:disabled) {
-  background: var(--tb-surface-hover);
-  color: var(--tb-text);
-}
-
-.tb-rebirth-tool-host .btn-danger {
-  background: var(--tb-danger-bg);
-  border-color: var(--tb-danger-border);
-  color: var(--tb-danger);
-}
-
-.tb-rebirth-tool-host .btn-sm {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12px;
-}
-
-.tb-rebirth-tool-host .btn-icon {
-  width: 30px;
-  padding: 0;
-}
-
-.tb-rebirth-tool-host .tool-output,
-.tb-rebirth-tool-host .result-hero {
-  background: var(--tb-surface-alt);
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
-  padding: 14px 16px;
-}
-
-.tb-rebirth-tool-host .tool-stats-grid,
-.tb-rebirth-tool-host .stat-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+  gap: 10px;
 }
 
 .tb-rebirth-tool-host .tool-stat {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 12px 14px;
-  background: var(--tb-surface-alt);
+  padding: 14px 16px;
+  background: var(--tb-surface);
   border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-md);
+  border-radius: 12px;
+  box-shadow: none;
 }
 
 .tb-rebirth-tool-host .tool-stat-value {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 650;
+  letter-spacing: -0.025em;
   font-variant-numeric: tabular-nums;
   color: var(--tb-text);
 }
 
 .tb-rebirth-tool-host .tool-stat-label {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--tb-text-muted);
+  margin-top: 2px;
 }
 
-.tb-rebirth-tool-host .fz {
+.tb-rebirth-tool-host .color-swatch {
+  width: 100%;
+  height: 92px;
+  border-radius: 14px;
+  border: 1px solid var(--tb-border-strong);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.tb-rebirth-tool-host .color-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tb-rebirth-tool-host .color-input-group {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px 16px;
-  border: 1.5px dashed var(--tb-border-strong);
-  border-radius: var(--tb-radius-md);
-  background: var(--tb-surface-alt);
-  color: var(--tb-text-secondary);
-  text-align: center;
-  cursor: pointer;
-  transition: border-color var(--tb-dur-fast) var(--tb-ease),
-    background-color var(--tb-dur-fast) var(--tb-ease);
+  gap: 5px;
+  min-width: 0;
 }
 
-.tb-rebirth-tool-host .fz:hover,
-.tb-rebirth-tool-host .fz:is(.dragover, .is-drag, .drag) {
-  border-color: var(--tb-accent);
+/* ---------------- Legacy Dialogs (lib/dialog.js) Styled Natively in Rebirth ---------------- */
+
+.custom-dialog-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: var(--tb-z-modal, 980) !important;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--tb-scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.custom-dialog-backdrop.is-open {
+  opacity: 1;
+}
+
+.custom-dialog-backdrop.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.custom-dialog-window {
+  width: min(440px, 100%);
+  max-height: 85vh;
+  overflow: auto;
+  background: var(--tb-surface-elevated);
+  border: 1px solid var(--tb-border-strong);
+  border-radius: 16px;
+  box-shadow: var(--tb-shadow-4);
+  padding: 20px 22px;
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+  transform: translateY(6px) scale(0.98);
+  transition: transform 180ms var(--tb-ease);
+}
+
+.custom-dialog-backdrop.is-open .custom-dialog-window {
+  transform: none;
+}
+
+.custom-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--tb-text);
+}
+
+.custom-dialog-body {
+  margin-top: 8px;
+}
+
+.custom-dialog-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tb-text-secondary);
+  white-space: pre-line;
+}
+
+.custom-dialog-input-wrap {
+  margin-top: 12px;
+}
+
+.custom-dialog-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font-size: 13px;
+  outline: none;
+}
+
+.custom-dialog-input:focus {
+  border-color: var(--tb-border-focus);
+}
+
+.custom-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.custom-dialog-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.custom-dialog-btn:hover {
   background: var(--tb-surface-hover);
 }
 
-.tb-rebirth-tool-host .fz-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.custom-dialog-confirm.btn-primary {
+  background: var(--tb-text);
+  border-color: var(--tb-text);
+  color: var(--tb-bg);
 }
 
-.tb-rebirth-tool-host .fz-row {
+.custom-dialog-confirm.btn-primary:hover {
+  background: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  color: var(--tb-bg);
+}
+
+.custom-dialog-confirm.btn-danger {
+  background: var(--tb-danger);
+  border-color: var(--tb-danger);
+  color: #ffffff;
+}
+
+.custom-dialog-confirm.btn-danger:hover {
+  background: color-mix(in srgb, var(--tb-danger) 88%, #000000);
+  border-color: color-mix(in srgb, var(--tb-danger) 88%, #000000);
+  color: #ffffff;
+}
+
+/* Guarantee primary inverted buttons inside legacy tools keep readable contrast on hover */
+.tb-rebirth-tool-host .btn-primary:hover:not(:disabled),
+.tb-rebirth-tool-host .nt-btn-ink:hover:not(:disabled) {
+  background: var(--ink-hover);
+  border-color: var(--ink-hover);
+  color: var(--text-inverse);
+}
+
+/* Prevent slow 450ms mid-gray contrast flash in Notes when toggling Light/Dark themes */
+.tb-rebirth-tool-host .nt :is(button, [role='button'], .nt-nav-row, .nt-item, .nt-folder) {
+  transition-duration: 120ms !important;
+}
+
+/* ---------------- Loading & Error States ---------------- */
+
+.tb-rebirth-tool-loading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 10px;
-  padding: 8px 10px;
-  border: 1px solid var(--tb-border);
-  border-radius: var(--tb-radius-sm);
-  background: var(--tb-surface-alt);
+  height: 100%;
+  padding: 24px;
+  color: var(--tb-text-muted);
+  font-size: 13px;
 }
 
-.tb-rebirth-tool-host .seg,
-.tb-rebirth-tool-host .tab-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
-  border-radius: var(--tb-radius-md);
-  background: var(--tb-surface-alt);
-  border: 1px solid var(--tb-border);
-  flex-wrap: wrap;
+.tb-rebirth-tool-spinner {
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  border: 1.75px solid var(--tb-border-strong);
+  border-top-color: var(--tb-text);
+  animation: tb-tool-spin 650ms linear infinite;
 }
 
-.tb-rebirth-tool-host .seg > button,
-.tb-rebirth-tool-host .tab-bar > button {
-  height: 26px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--tb-radius-xs);
-  background: transparent;
-  color: var(--tb-text-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
+@keyframes tb-tool-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.tb-rebirth-tool-host .seg > button[aria-selected='true'],
-.tb-rebirth-tool-host .seg > button.active,
-.tb-rebirth-tool-host .tab-bar > button.active {
-  background: var(--tb-surface);
-  color: var(--tb-text);
-  box-shadow: var(--tb-shadow-1);
-}
-
-.tb-rebirth-tool-host :is(input[type='checkbox'], input[type='radio'], input[type='range']) {
-  accent-color: var(--tb-accent);
-}
-
-.tb-rebirth-tool-loading,
 .tb-rebirth-tool-error {
   display: flex;
   flex-direction: column;

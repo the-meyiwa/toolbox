@@ -103,13 +103,14 @@ describe('Wave R6 Desktop Polish, Spotlight Commands, Dock Tray & Rich Previews'
     expect(dockItems.length).toBeGreaterThan(0);
 
     // File Manager single-click selection must not show persistent inspector sidebar by default
+    await kernel.vfs.writeFile('/home/Documents/Notes.md', '# Notes');
     await runtime.launchApp('com.toolbox.files', { path: '/home/Documents' });
-    const welcomeRow = await screen.findByText('Welcome.md');
-    fireEvent.click(welcomeRow);
+    const notesRow = await screen.findByText('Notes.md');
+    fireEvent.click(notesRow);
     expect(document.querySelector('.tb-app-inspector')).toBeNull();
 
     // Ctrl+I opens floating Get Info dialog cleanly
-    fireEvent.keyDown(welcomeRow, { key: 'i', ctrlKey: true });
-    expect(await screen.findByText('Info — Welcome.md')).toBeTruthy();
+    fireEvent.keyDown(notesRow, { key: 'i', ctrlKey: true });
+    expect(await screen.findByText('Info — Notes.md')).toBeTruthy();
   });
 });

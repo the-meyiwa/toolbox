@@ -112,16 +112,18 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [client, refresh, sdk]);
 
   useEffect(() => {
-    void sdk.menus.setMenus([
-      {
-        id: 'file',
-        label: 'File',
-        items: [
-          { id: 'env:new', label: 'New Environment', shortcut: 'Ctrl+N' },
-          { id: 'env:refresh', label: 'Refresh', shortcut: 'Ctrl+R' },
-        ],
-      },
-    ]);
+    void sdk.menus
+      .setMenus([
+        {
+          id: 'file',
+          label: 'File',
+          items: [
+            { id: 'env:new', label: 'New Environment', shortcut: 'Ctrl+N' },
+            { id: 'env:refresh', label: 'Refresh', shortcut: 'Ctrl+R' },
+          ],
+        },
+      ])
+      .catch(() => {});
     const offMenu = sdk.menus.onAction((actionId) => {
       if (actionId === 'env:new') setCreatingOpen(true);
       else if (actionId === 'env:refresh') void refresh();
@@ -420,7 +422,6 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                 id="tb-env-name"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g. api-sandbox"
                 maxLength={80}
               />
             </div>
@@ -449,18 +450,8 @@ export function EnvironmentsApp({ sdk }: { sdk: ToolboxSDK }) {
                     <button
                       key={prof.id}
                       type="button"
+                      className={`tb-choice-card ${selected ? 'is-selected' : ''}`}
                       onClick={() => setNewProfile(prof.id)}
-                      style={{
-                        textAlign: 'left',
-                        padding: '8px 10px',
-                        borderRadius: 'var(--tb-radius-sm)',
-                        border: selected ? '1px solid var(--tb-accent)' : '1px solid var(--tb-border)',
-                        background: selected
-                          ? 'color-mix(in srgb, var(--tb-accent) 10%, var(--tb-surface-primary))'
-                          : 'var(--tb-surface-primary)',
-                        color: 'var(--tb-text-primary)',
-                        cursor: 'pointer',
-                      }}
                     >
                       <div style={{ fontSize: 12.5, fontWeight: 600 }}>{prof.label}</div>
                       <div style={{ fontSize: 11, color: 'var(--tb-text-secondary)', marginTop: 2 }}>

@@ -15,6 +15,7 @@ import type { HostBridge } from '@runtime/bridge/host-bridge';
 import type { AppIcon, AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
 import type { MarketplaceService } from '@runtime/marketplace';
 import type { PermissionDecision, PermissionService } from '@runtime/permissions';
+import type { PluginRegistryService } from '@runtime/plugins';
 
 export type { AppMenuItem, AppMenuSection };
 export const SDK_VERSION = '1.0.0';
@@ -51,6 +52,7 @@ export interface SystemCapabilityAccess {
   isolatedStorage?: IsolatedStorageService;
   storageHealth?: StorageHealthService;
   marketplace?: MarketplaceService;
+  plugins?: PluginRegistryService;
   execution?: ExecutionService;
   onVfsChange?: (cb: () => void) => () => void;
   createPreviewBridge?: (

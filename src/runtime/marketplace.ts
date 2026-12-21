@@ -1,3 +1,4 @@
+import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { createStore, type Store } from '@kernel/store';
 import { SDK_TEMPLATES } from '@sdk/templates';
 import { createMadselkieStoreListings } from './store-catalog';
@@ -176,6 +177,7 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
   const seeded = createInitialState().listings;
   const merged: Record<string, MarketplaceListing> = { ...seeded };
   for (const [id, entry] of Object.entries(obj.listings as Record<string, unknown>)) {
+    if (REMOVED_HARDCODED_GAME_APP_IDS.has(id)) continue;
     if (!entry || typeof entry !== 'object') continue;
     const item = entry as MarketplaceListing;
     try {
@@ -305,6 +307,10 @@ export class MarketplaceService {
         const rawMap: Record<string, unknown> = {};
         for (const item of saved) {
           if (item && typeof item.appId === 'string') {
+            if (REMOVED_HARDCODED_GAME_APP_IDS.has(item.appId)) {
+              await this.driver.delete(item.appId).catch(() => {});
+              continue;
+            }
             rawMap[item.appId] = item;
           }
         }

@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { Button, Icon } from '@design/index';
-import type { AppMenuSection, ToolboxSDK } from '@sdk/types';
+import './legacy-tool-foundation.css';
 import '../../../legacy-toolbox/css/kit.css';
 import './rebirth-bridge.css';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Icon } from '@design/index';
+import { AppIconView } from '@shell/AppIconView';
+import type { AppIcon } from '@runtime/manifest';
+import type { AppMenuSection, ToolboxSDK } from '@sdk/types';
 
 export interface LegacyToolModule {
   render: (container: HTMLElement) => void | Promise<void>;
@@ -12,6 +15,9 @@ export interface LegacyToolModule {
 export interface StoreToolSurfaceProps {
   sdk: ToolboxSDK;
   toolId: string;
+  toolName?: string;
+  toolDescription?: string;
+  toolIcon?: AppIcon;
   fullBleed?: boolean;
   loadModule: () => Promise<{ default?: LegacyToolModule } & Partial<LegacyToolModule>>;
   loadStyle?: () => Promise<unknown>;
@@ -72,6 +78,9 @@ async function handoffVfsFileToTool(
 export function StoreToolSurface({
   sdk,
   toolId,
+  toolName,
+  toolDescription,
+  toolIcon,
   fullBleed = false,
   loadModule,
   loadStyle,
@@ -83,9 +92,11 @@ export function StoreToolSurface({
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showLoader, setShowLoader] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const effectiveMenus = menus && menus.length > 0 ? menus : DEFAULT_TOOL_MENUS;
+  const displayName = toolName || sdk.app.name;
 
   useEffect(() => {
     void sdk.menus.setMenus(effectiveMenus).catch(() => {});
@@ -149,9 +160,20 @@ export function StoreToolSurface({
     const el = hostRef.current;
     if (!el) return;
 
+    // Ensure document viewport is never offset by an earlier scroll or body modal
+    if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+      window.scrollTo(0, 0);
+    }
+
     setLoading(true);
+    setShowLoader(false);
     setError(null);
     el.innerHTML = '';
+
+    // Only surface subtle spinner if mount takes > 140ms (avoids flash on preloaded tools)
+    const loaderTimer = window.setTimeout(() => {
+      if (!cancelled) setShowLoader(true);
+    }, 140);
 
     (async () => {
       try {
@@ -170,8 +192,13 @@ export function StoreToolSurface({
         instance = tool;
         await tool.render(el);
         if (!cancelled) {
+          window.clearTimeout(loaderTimer);
           setLoading(false);
+          setShowLoader(false);
           sdk.lifecycle.ready();
+          if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+            window.scrollTo(0, 0);
+          }
           const filePath =
             typeof sdk.app.launchArgs?.filePath === 'string' && sdk.app.launchArgs.filePath
               ? sdk.app.launchArgs.filePath
@@ -182,7 +209,9 @@ export function StoreToolSurface({
         }
       } catch (err) {
         if (!cancelled) {
+          window.clearTimeout(loaderTimer);
           setLoading(false);
+          setShowLoader(false);
           setError(err instanceof Error ? err.message : 'Unable to load tool.');
         }
       }
@@ -190,10 +219,15 @@ export function StoreToolSurface({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(loaderTimer);
       try {
         instance?.destroy?.();
       } catch {
         // ignore cleanup errors on unmount
+      }
+      // Clean up any orphaned legacy body-mounted dialogs when leaving a tool
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('.custom-dialog-backdrop').forEach((node) => node.remove());
       }
       if (el) el.innerHTML = '';
     };
@@ -209,7 +243,7 @@ export function StoreToolSurface({
         <div className="tb-rebirth-tool-error" role="alert">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--tb-text)' }}>
             <Icon name="alert" size={16} />
-            <strong>{sdk.app.name} could not load</strong>
+            <strong>{displayName} could not load</strong>
           </div>
           <p style={{ margin: 0, maxWidth: 440 }}>{error}</p>
           <Button size="sm" variant="primary" onClick={() => setReloadNonce((n) => n + 1)}>
@@ -221,26 +255,50 @@ export function StoreToolSurface({
     );
   }
 
+  const innerBody = (
+    <>
+      {loading && showLoader ? (
+        <div className="tb-rebirth-tool-loading" role="status">
+          <span className="tb-rebirth-tool-spinner" aria-hidden="true" />
+          <span>Opening {displayName}…</span>
+        </div>
+      ) : null}
+      <div
+        ref={hostRef}
+        className="tb-rebirth-tool-body"
+        style={{
+          display: loading ? 'none' : undefined,
+        }}
+      />
+    </>
+  );
+
   return (
     <div
       className="tb-app tb-rebirth-tool-host"
       data-rebirth-tool={toolId}
       data-rebirth-fullbleed={fullBleed ? 'true' : undefined}
     >
-      {loading ? (
-        <div className="tb-rebirth-tool-loading" role="status">
-          Loading {sdk.app.name}...
+      {fullBleed ? (
+        innerBody
+      ) : (
+        <div className="tb-rebirth-tool-shell">
+          <header className="tb-rebirth-tool-header">
+            {toolIcon ? (
+              <span className="tb-rebirth-tool-header-icon" aria-hidden="true">
+                <AppIconView icon={toolIcon} size={22} />
+              </span>
+            ) : null}
+            <div className="tb-rebirth-tool-header-copy">
+              <h1 className="tb-rebirth-tool-header-title">{displayName}</h1>
+              {toolDescription ? (
+                <p className="tb-rebirth-tool-header-desc">{toolDescription}</p>
+              ) : null}
+            </div>
+          </header>
+          {innerBody}
         </div>
-      ) : null}
-      <div
-        ref={hostRef}
-        style={{
-          width: '100%',
-          height: '100%',
-          minHeight: 0,
-          display: loading ? 'none' : 'contents',
-        }}
-      />
+      )}
     </div>
   );
 }

@@ -12,10 +12,17 @@ export function AppIconView({ icon, size = 18, className }: AppIconViewProps) {
     return <Icon name={icon.name} size={size} className={className} />;
   }
 
-  const safeSvg = sanitizeAppSvg(icon.svg);
+  const safeSvg = sanitizeAppSvg(icon.svg).replace(
+    /^<svg\b([^>]*)>/i,
+    (_m, attrs: string) => {
+      const cleaned = attrs
+        .replace(/\s+(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+      return `<svg${cleaned} width="${size}" height="${size}" style="display:block;width:100%;height:100%">`;
+    },
+  );
   return (
     <span
-      className={className}
+      className={className ? `tb-app-icon-svg ${className}` : 'tb-app-icon-svg'}
       aria-hidden="true"
       style={{
         width: size,

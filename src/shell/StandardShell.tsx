@@ -1,19 +1,18 @@
 import './standard.css';
+import '@apps/shared/stores.css';
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type FormEvent,
-  type PointerEvent as ReactPointerEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type TouchEvent as ReactTouchEvent,
 } from 'react';
-import { Icon } from '@design/index';
+import { Icon, SelectMenu, type IconName } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type {
-  StandardWidgetEntry,
   StandardWidgetId,
   WidgetSize,
 } from '@kernel/settings/settings-service';
@@ -24,6 +23,8 @@ import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
+import { DeveloperPluginsStoreView } from '@apps/shared/DeveloperPluginsStoreView';
+import { preloadLegacyTool } from '@apps/store-tools/legacy-tool-registry';
 
 export interface StandardShellProps {
   kernel: ToolboxKernel;
@@ -32,21 +33,23 @@ export interface StandardShellProps {
 
 type StandardTab = 'home' | 'tools' | 'files' | 'assistant' | 'settings' | 'app';
 type ToolsSubTab = 'my-tools' | 'store';
+type StoreCatalogKind = 'tools' | 'plugins';
 
 interface WidgetMeta {
   id: StandardWidgetId;
   title: string;
+  icon: IconName;
   sizes: WidgetSize[];
   defaultSize: WidgetSize;
 }
 
 const ALL_WIDGETS: WidgetMeta[] = [
-  { id: 'clock', title: 'Clock', sizes: ['1x1', '2x1'], defaultSize: '2x1' },
-  { id: 'files', title: 'Files', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
-  { id: 'notes', title: 'Notes', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
-  { id: 'assistant', title: 'Assistant', sizes: ['1x1', '2x1'], defaultSize: '2x1' },
-  { id: 'recent', title: 'Recent work', sizes: ['1x1', '2x1', '2x2'], defaultSize: '2x1' },
-  { id: 'calendar', title: 'Calendar', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
+  { id: 'clock', title: 'Clock', icon: 'sun', sizes: ['1x1', '2x1'], defaultSize: '2x1' },
+  { id: 'files', title: 'Files', icon: 'folder', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
+  { id: 'notes', title: 'Notes', icon: 'edit', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
+  { id: 'assistant', title: 'Assistant', icon: 'assistant', sizes: ['1x1', '2x1'], defaultSize: '2x1' },
+  { id: 'recent', title: 'Recent', icon: 'apps', sizes: ['1x1', '2x1', '2x2'], defaultSize: '2x1' },
+  { id: 'calendar', title: 'Calendar', icon: 'clipboard', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
 ];
 
 const WIDGET_META_MAP = new Map<StandardWidgetId, WidgetMeta>(
@@ -59,6 +62,16 @@ const PRIMARY_TABS: Array<{ id: 'home' | 'tools' | 'files'; label: string }> = [
   { id: 'files', label: 'Files' },
 ];
 
+const NON_TOOL_APP_IDS = new Set<string>([
+  'com.toolbox.settings',
+  'com.toolbox.monitor',
+  'com.toolbox.apps',
+  'com.toolbox.studio',
+  'com.toolbox.environments',
+  'com.toolbox.files',
+  'com.toolbox.terminal',
+]);
+
 const STORE_CATEGORIES = [
   'all',
   'productivity',
@@ -70,22 +83,36 @@ const STORE_CATEGORIES = [
   'experiments',
 ] as const;
 
-function nextWidgetSize(id: StandardWidgetId, current: WidgetSize): WidgetSize {
-  const allowed = WIDGET_META_MAP.get(id)?.sizes ?? ['1x1'];
-  const idx = allowed.indexOf(current);
-  return allowed[(idx + 1) % allowed.length] ?? '1x1';
-}
-
-function sizeToColsRows(size: WidgetSize): { cols: number; rows: number } {
-  if (size === '2x2') return { cols: 2, rows: 2 };
-  if (size === '2x1') return { cols: 2, rows: 1 };
-  return { cols: 1, rows: 1 };
-}
-
 function rowsForSize(size: WidgetSize): number {
-  if (size === '2x2') return 5;
+  if (size === '2x2') return 4;
   if (size === '2x1') return 3;
-  return 1;
+  return 2;
+}
+
+function scoreCommandMatch(app: AppManifest, q: string): number {
+  const name = app.name.toLowerCase();
+  const short = (app.shortName || '').toLowerCase();
+  const desc = (app.description || '').toLowerCase();
+
+  if (name === q || short === q) return 1000;
+  if (name.startsWith(q)) return 750;
+  if (short.startsWith(q)) return 680;
+
+  const nameWords = name.split(/[\s\-_/&]+/);
+  if (nameWords.some((w) => w.startsWith(q))) return 460;
+
+  const shortWords = short.split(/[\s\-_/&]+/);
+  if (shortWords.some((w) => w.startsWith(q))) return 400;
+
+  if (q.length >= 2 && name.includes(q)) return 240;
+  if (q.length >= 2 && short.includes(q)) return 200;
+
+  if (q.length >= 3) {
+    const descWords = desc.split(/[\s\-_/&,.;:]+/);
+    if (descWords.some((w) => w.startsWith(q))) return 110;
+    if (desc.includes(q)) return 60;
+  }
+  return 0;
 }
 
 export function StandardShell({ kernel, runtime }: StandardShellProps) {
@@ -100,14 +127,18 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const [tab, setTab] = useState<StandardTab>(settings.standardStartPage);
   const [returnTab, setReturnTab] = useState<'home' | 'tools' | 'files'>('tools');
   const [toolsSubTab, setToolsSubTab] = useState<ToolsSubTab>('my-tools');
+  const [storeCatalogKind, setStoreCatalogKind] = useState<StoreCatalogKind>('tools');
   const [toolsCategory, setToolsCategory] = useState<string>('all');
   const [storeCategory, setStoreCategory] = useState<string>('all');
+  const [storeSort, setStoreSort] = useState<'name' | 'installed' | 'category'>('name');
   const [activeAppId, setActiveAppId] = useState<string | null>(null);
   const [activeInstanceId, setActiveInstanceId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [toolsFilter, setToolsFilter] = useState('');
   const [storeBusyId, setStoreBusyId] = useState<string | null>(null);
   const [storeFeedback, setStoreFeedback] = useState<string | null>(null);
+  const [storeToast, setStoreToast] = useState<{ appId: string; name: string } | null>(null);
+  const storeToastTimerRef = useRef<number | null>(null);
 
   // Profile dropdown + inline sign-in form
   const [profileOpen, setProfileOpen] = useState(false);
@@ -117,12 +148,11 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const [signInError, setSignInError] = useState<string | null>(null);
   const profileWrapRef = useRef<HTMLDivElement>(null);
 
-  // Editable Home Widgets state + FLIP morphing
-  const [editingWidgets, setEditingWidgets] = useState(false);
-  const [widgetNotice, setWidgetNotice] = useState<string | null>(null);
-  const [resizingWidgetId, setResizingWidgetId] = useState<StandardWidgetId | null>(null);
-  const widgetGridRef = useRef<HTMLElement>(null);
-  const beforeRectsRef = useRef<Map<string, DOMRect> | null>(null);
+  // Command bar popover state
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+  const cmdWrapRef = useRef<HTMLDivElement>(null);
+  const cmdInputRef = useRef<HTMLInputElement>(null);
 
   // Live data for widgets
   const [now, setNow] = useState(() => new Date());
@@ -134,7 +164,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const apps = useMemo<AppManifest[]>(
     () =>
       Object.values(installedApps)
-        .filter((rec) => rec.enabled)
+        .filter((rec) => rec.enabled && !NON_TOOL_APP_IDS.has(rec.manifest.id))
         .map((rec) => rec.manifest)
         .sort((a, b) => a.name.localeCompare(b.name)),
     [installedApps],
@@ -214,8 +244,13 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       if (fromTab) setReturnTab(fromTab);
       else if (tab === 'home' || tab === 'tools' || tab === 'files') setReturnTab(tab);
       setProfileOpen(false);
+      setStoreToast(null);
+      if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        window.scrollTo(0, 0);
+      }
       setTab(targetTab);
       setActiveAppId(appId);
+      void preloadLegacyTool(appId);
       const existing = Object.values(runtime.instancesStore.getState()).find(
         (inst) => inst.appId === appId && inst.status !== 'crashed',
       );
@@ -240,127 +275,19 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     }
   }, [settings.standardStartPage, activeInstanceId, tab, openEmbeddedApp]);
 
-  // Capture widget bounding rects before mutating layout for 120fps FLIP morph
-  const captureWidgetRects = useCallback(() => {
-    const grid = widgetGridRef.current;
-    if (!grid || settings.reduceMotion) return;
-    const map = new Map<string, DOMRect>();
-    grid.querySelectorAll<HTMLElement>('[data-widget-id]').forEach((el) => {
-      const id = el.dataset.widgetId;
-      if (id) map.set(id, el.getBoundingClientRect());
-    });
-    beforeRectsRef.current = map;
-  }, [settings.reduceMotion]);
+  // Close command popover on outside pointer
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (cmdWrapRef.current && !cmdWrapRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    return () => window.removeEventListener('mousedown', onPointerDown);
+  }, [searchOpen]);
 
   const widgetItems = settings.standardWidgetItems;
-
-  useLayoutEffect(() => {
-    const before = beforeRectsRef.current;
-    beforeRectsRef.current = null;
-    const grid = widgetGridRef.current;
-    if (!before || before.size === 0 || !grid || settings.reduceMotion) return;
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-    grid.querySelectorAll<HTMLElement>('[data-widget-id]').forEach((card) => {
-      const id = card.dataset.widgetId;
-      if (!id) return;
-      const was = before.get(id);
-      if (!was) {
-        if (typeof card.animate === 'function') {
-          card.animate(
-            [
-              { opacity: 0, transform: 'translate3d(0, 10px, 0) scale(0.96)' },
-              { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
-            ],
-            { duration: 280, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
-          );
-        }
-        return;
-      }
-      const nowRect = card.getBoundingClientRect();
-      const dx = was.left - nowRect.left;
-      const dy = was.top - nowRect.top;
-      const sx = nowRect.width ? was.width / nowRect.width : 1;
-      const sy = nowRect.height ? was.height / nowRect.height : 1;
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.01 && Math.abs(sy - 1) < 0.01) {
-        return;
-      }
-      if (typeof card.animate === 'function') {
-        card.animate(
-          [
-            {
-              transformOrigin: 'top left',
-              transform: `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`,
-            },
-            {
-              transformOrigin: 'top left',
-              transform: 'translate3d(0, 0, 0) scale(1, 1)',
-            },
-          ],
-          { duration: 360, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-        );
-      }
-    });
-  }, [widgetItems, editingWidgets, settings.reduceMotion]);
-
-  const handleWidgetCornerPointerDown = useCallback(
-    (e: ReactPointerEvent<HTMLButtonElement>, entry: StandardWidgetEntry) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const grid = widgetGridRef.current;
-      const card = e.currentTarget.closest<HTMLElement>('[data-widget-id]');
-      if (!grid || !card) return;
-      const style = window.getComputedStyle(grid);
-      const colWidths = style.gridTemplateColumns.split(' ').filter(Boolean).map(parseFloat);
-      const rowHeights = style.gridAutoRows.split(' ').filter(Boolean).map(parseFloat);
-      const colStep = (colWidths[0] || 180) + (parseFloat(style.columnGap) || 12);
-      const rowStep = (rowHeights[0] || 108) + (parseFloat(style.rowGap) || 12);
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const from = sizeToColsRows(entry.size);
-      const allowed = WIDGET_META_MAP.get(entry.id)?.sizes ?? ['1x1'];
-      let liveSize: WidgetSize = entry.size;
-      let moved = false;
-      setResizingWidgetId(entry.id);
-
-      const onMove = (ev: PointerEvent) => {
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (Math.hypot(dx, dy) > 8) moved = true;
-        const cols = Math.min(2, Math.max(1, Math.round(from.cols + dx / colStep)));
-        const rows = Math.min(2, Math.max(1, Math.round(from.rows + dy / rowStep)));
-        const candidate = `${cols}x${rows}` as WidgetSize;
-        if (allowed.includes(candidate) && candidate !== liveSize) {
-          liveSize = candidate;
-          captureWidgetRects();
-          kernel.settings.resizeStandardWidget(entry.id, candidate);
-        }
-      };
-
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        window.removeEventListener('pointercancel', onUp);
-        setResizingWidgetId(null);
-        if (!moved) {
-          // Simple tap/click on corner grip cycles size smoothly
-          const cycled = nextWidgetSize(entry.id, entry.size);
-          captureWidgetRects();
-          kernel.settings.resizeStandardWidget(entry.id, cycled);
-          setWidgetNotice(`${WIDGET_META_MAP.get(entry.id)?.title ?? 'Widget'} resized to ${cycled}`);
-        } else {
-          setWidgetNotice(`${WIDGET_META_MAP.get(entry.id)?.title ?? 'Widget'} ${liveSize}`);
-        }
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp, { once: true });
-      window.addEventListener('pointercancel', onUp, { once: true });
-    },
-    [captureWidgetRects, kernel.settings],
-  );
 
   const timeString = useMemo(
     () =>
@@ -390,6 +317,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const recentApps = useMemo(() => {
     const out: AppManifest[] = [];
     for (const id of recentAppIds) {
+      if (NON_TOOL_APP_IDS.has(id)) continue;
       const rec = installedApps[id];
       if (rec?.enabled) out.push(rec.manifest);
     }
@@ -400,14 +328,16 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
     return apps
-      .filter(
-        (a) =>
-          a.name.toLowerCase().includes(q) ||
-          a.shortName.toLowerCase().includes(q) ||
-          (a.description || '').toLowerCase().includes(q),
-      )
-      .slice(0, 6);
+      .map((app) => ({ app, score: scoreCommandMatch(app, q) }))
+      .filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
+      .slice(0, 6)
+      .map((entry) => entry.app);
   }, [apps, searchQuery]);
+
+  useEffect(() => {
+    setActiveMatchIdx(0);
+  }, [searchQuery]);
 
   const filteredMyTools = useMemo(() => {
     const q = toolsFilter.trim().toLowerCase();
@@ -426,7 +356,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
 
   const filteredStoreListings = useMemo(() => {
     const q = toolsFilter.trim().toLowerCase();
-    return storeListings.filter((item) => {
+    const filtered = storeListings.filter((item) => {
       if (
         storeCategory !== 'all' &&
         (item.manifest.category || '').toLowerCase() !== storeCategory
@@ -441,12 +371,62 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
         item.manifest.developer.name.toLowerCase().includes(q)
       );
     });
-  }, [storeListings, toolsFilter, storeCategory]);
+    if (q) {
+      return [...filtered].sort((a, b) => {
+        const diff = scoreCommandMatch(b.manifest, q) - scoreCommandMatch(a.manifest, q);
+        if (diff !== 0) return diff;
+        return a.manifest.name.localeCompare(b.manifest.name);
+      });
+    }
+    return [...filtered].sort((a, b) => {
+      if (storeSort === 'installed') {
+        const ai = installedApps[a.appId] ? 0 : 1;
+        const bi = installedApps[b.appId] ? 0 : 1;
+        if (ai !== bi) return ai - bi;
+      } else if (storeSort === 'category') {
+        const ac = (a.manifest.category || 'utilities').localeCompare(
+          b.manifest.category || 'utilities',
+        );
+        if (ac !== 0) return ac;
+      }
+      return a.manifest.name.localeCompare(b.manifest.name);
+    });
+  }, [storeListings, toolsFilter, storeCategory, storeSort, installedApps]);
 
-  const availableWidgetsToAdd = useMemo(
-    () => ALL_WIDGETS.filter((w) => !widgetItems.some((item) => item.id === w.id)),
-    [widgetItems],
+  const storeInstalledCount = useMemo(
+    () => storeListings.filter((item) => Boolean(installedApps[item.appId])).length,
+    [storeListings, installedApps],
   );
+
+  const featuredStoreListings = useMemo(() => {
+    const preferredNames = [
+      'code playground',
+      'music studio',
+      'vector editor',
+      'maps',
+      'notes',
+      'video editor',
+    ];
+    const picked: MarketplaceListing[] = [];
+    for (const target of preferredNames) {
+      const match = storeListings.find(
+        (l) =>
+          l.manifest.name.toLowerCase() === target ||
+          l.manifest.shortName.toLowerCase() === target,
+      );
+      if (match && !picked.some((p) => p.appId === match.appId)) picked.push(match);
+      if (picked.length === 3) break;
+    }
+    if (picked.length < 3) {
+      for (const l of storeListings) {
+        if (!picked.some((p) => p.appId === l.appId)) picked.push(l);
+        if (picked.length === 3) break;
+      }
+    }
+    return picked;
+  }, [storeListings]);
+
+  const pluginCatalogCount = runtime.plugins.listCatalog().length;
 
   const activeManifest = activeAppId ? installedApps[activeAppId]?.manifest : null;
   const activeInstance = activeInstanceId ? instances[activeInstanceId] : null;
@@ -471,6 +451,9 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const handlePrimaryNav = useCallback(
     (target: 'home' | 'tools' | 'files') => {
       setProfileOpen(false);
+      if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
+        window.scrollTo(0, 0);
+      }
       if (target === 'files') {
         void openEmbeddedApp('com.toolbox.files', 'files', undefined, 'files');
       } else {
@@ -482,18 +465,68 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
 
   const handleCommandSubmit = useCallback(() => {
     const trimmed = searchQuery.trim();
+    setSearchOpen(false);
     if (!trimmed) {
       void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined, 'home');
       return;
     }
-    if (commandMatches[0] && commandMatches[0].name.toLowerCase() === trimmed.toLowerCase()) {
-      void openEmbeddedApp(commandMatches[0].id, 'app', undefined, 'home');
+    const chosen = commandMatches[activeMatchIdx];
+    if (
+      chosen &&
+      (activeMatchIdx < commandMatches.length &&
+        (chosen.name.toLowerCase() === trimmed.toLowerCase() ||
+          chosen.shortName.toLowerCase() === trimmed.toLowerCase()))
+    ) {
+      void openEmbeddedApp(chosen.id, 'app', undefined, 'home');
       setSearchQuery('');
       return;
     }
     void openEmbeddedApp('com.toolbox.assistant', 'assistant', { prompt: trimmed }, 'home');
     setSearchQuery('');
-  }, [searchQuery, commandMatches, openEmbeddedApp]);
+  }, [searchQuery, commandMatches, activeMatchIdx, openEmbeddedApp]);
+
+  const handleCommandKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLInputElement>) => {
+      const trimmed = searchQuery.trim();
+      const totalOptions = trimmed ? commandMatches.length + 1 : 0; // +1 for "Ask Assistant" row
+      if (e.key === 'Escape') {
+        if (searchOpen) {
+          e.preventDefault();
+          setSearchOpen(false);
+        } else if (searchQuery) {
+          e.preventDefault();
+          setSearchQuery('');
+        }
+        return;
+      }
+      if (e.key === 'ArrowDown' && totalOptions > 0) {
+        e.preventDefault();
+        setSearchOpen(true);
+        setActiveMatchIdx((idx) => (idx + 1) % totalOptions);
+        return;
+      }
+      if (e.key === 'ArrowUp' && totalOptions > 0) {
+        e.preventDefault();
+        setSearchOpen(true);
+        setActiveMatchIdx((idx) => (idx - 1 + totalOptions) % totalOptions);
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        if (searchOpen && trimmed && activeMatchIdx >= 0 && activeMatchIdx < commandMatches.length) {
+          const picked = commandMatches[activeMatchIdx];
+          if (picked) {
+            setSearchOpen(false);
+            setSearchQuery('');
+            void openEmbeddedApp(picked.id, 'app', undefined, 'home');
+            return;
+          }
+        }
+        handleCommandSubmit();
+      }
+    },
+    [searchQuery, commandMatches, searchOpen, activeMatchIdx, openEmbeddedApp, handleCommandSubmit],
+  );
 
   const handleProfileSignIn = useCallback(
     async (e: FormEvent) => {
@@ -525,9 +558,16 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       setStoreBusyId(listing.appId);
       setStoreFeedback(null);
       try {
-        await runtime.installPackage(listing.manifest, listing.source);
+        await Promise.all([
+          runtime.installPackage(listing.manifest, listing.source),
+          preloadLegacyTool(listing.appId),
+        ]);
         runtime.marketplace.recordDownload(listing.appId);
-        setStoreFeedback(`Installed ${listing.manifest.name}`);
+        setStoreToast({ appId: listing.appId, name: listing.manifest.name });
+        if (storeToastTimerRef.current) window.clearTimeout(storeToastTimerRef.current);
+        storeToastTimerRef.current = window.setTimeout(() => {
+          setStoreToast(null);
+        }, 7000);
       } catch (err) {
         setStoreFeedback(err instanceof Error ? err.message : 'Installation failed.');
       } finally {
@@ -536,6 +576,12 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     },
     [runtime],
   );
+
+  useEffect(() => {
+    return () => {
+      if (storeToastTimerRef.current) window.clearTimeout(storeToastTimerRef.current);
+    };
+  }, []);
 
   const handleUninstallApp = useCallback(
     async (appId: string, name: string) => {
@@ -556,21 +602,21 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   // Mobile swipe navigation between Home <-> Tools <-> Files
   const handleTouchStart = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
-      if (!settings.swipeGestures || isInFullApp || editingWidgets) return;
+      if (!settings.swipeGestures || isInFullApp) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest('input, textarea, select, [data-no-swipe]')) return;
       const touch = e.touches[0];
       if (!touch) return;
       touchStartRef.current = { x: touch.clientX, y: touch.clientY, t: Date.now() };
     },
-    [settings.swipeGestures, isInFullApp, editingWidgets],
+    [settings.swipeGestures, isInFullApp],
   );
 
   const handleTouchEnd = useCallback(
     (e: ReactTouchEvent<HTMLDivElement>) => {
       const start = touchStartRef.current;
       touchStartRef.current = null;
-      if (!start || !settings.swipeGestures || isInFullApp || editingWidgets) return;
+      if (!start || !settings.swipeGestures || isInFullApp) return;
       const touch = e.changedTouches[0];
       if (!touch) return;
       const dx = touch.clientX - start.x;
@@ -584,7 +630,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
         handlePrimaryNav(order[nextIdx]!);
       }
     },
-    [settings.swipeGestures, isInFullApp, editingWidgets, tab, handlePrimaryNav],
+    [settings.swipeGestures, isInFullApp, tab, handlePrimaryNav],
   );
 
   const shellClasses = [
@@ -717,24 +763,28 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                           : 'Local guest session active. Sign in when cloud auth is configured.'}
                       </span>
                     </div>
-                    <input
-                      type="email"
-                      className="tb-std-dropdown-input"
-                      placeholder="Email"
-                      aria-label="Email"
-                      autoComplete="email"
-                      value={signInEmail}
-                      onChange={(e) => setSignInEmail(e.target.value)}
-                    />
-                    <input
-                      type="password"
-                      className="tb-std-dropdown-input"
-                      placeholder="Password"
-                      aria-label="Password"
-                      autoComplete="current-password"
-                      value={signInPassword}
-                      onChange={(e) => setSignInPassword(e.target.value)}
-                    />
+                    <label className="tb-std-dropdown-field">
+                      <span className="tb-std-dropdown-label">Email</span>
+                      <input
+                        type="email"
+                        className="tb-std-dropdown-input"
+                        aria-label="Email"
+                        autoComplete="email"
+                        value={signInEmail}
+                        onChange={(e) => setSignInEmail(e.target.value)}
+                      />
+                    </label>
+                    <label className="tb-std-dropdown-field">
+                      <span className="tb-std-dropdown-label">Password</span>
+                      <input
+                        type="password"
+                        className="tb-std-dropdown-input"
+                        aria-label="Password"
+                        autoComplete="current-password"
+                        value={signInPassword}
+                        onChange={(e) => setSignInPassword(e.target.value)}
+                      />
+                    </label>
                     {signInError ? (
                       <div className="tb-std-signin-error" role="alert">
                         {signInError}
@@ -794,29 +844,46 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
         {tab === 'home' ? (
           <div className="tb-std-home tb-std-view-enter" key="view-home">
             <div className="tb-std-hero-copy">
-              <p className="tb-std-hero-kicker">Your tools, connected</p>
               <h1 className="tb-std-hero-title">What do you need to do?</h1>
-              <p className="tb-std-hero-sub">Describe the job, or open a tool.</p>
             </div>
 
             {settings.standardShowCommandBar ? (
-              <div className="tb-std-cmd-wrap">
-                <div className="tb-std-cmd-bar">
-                  <Icon name="search" size={15} />
+              <div className="tb-std-cmd-wrap" ref={cmdWrapRef}>
+                <div className={`tb-std-cmd-bar ${searchOpen && searchQuery.trim() ? 'is-open' : ''}`}>
+                  <span className="tb-std-cmd-icon" aria-hidden="true">
+                    <Icon name="search" size={16} />
+                  </span>
                   <input
+                    ref={cmdInputRef}
                     className="tb-std-cmd-input"
-                    type="search"
-                    placeholder="Ask Assistant, or search tools…"
+                    type="text"
+                    role="combobox"
+                    aria-expanded={Boolean(searchOpen && searchQuery.trim())}
+                    aria-controls="tb-std-cmd-listbox"
+                    aria-autocomplete="list"
                     aria-label="Search tools or ask Assistant"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleCommandSubmit();
-                      }
+                    onFocus={() => setSearchOpen(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchOpen(true);
                     }}
+                    onKeyDown={handleCommandKeyDown}
                   />
+                  {searchQuery ? (
+                    <button
+                      type="button"
+                      className="tb-std-cmd-clear"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSearchOpen(false);
+                        cmdInputRef.current?.focus();
+                      }}
+                    >
+                      <Icon name="close" size={13} />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="tb-std-cmd-submit"
@@ -827,53 +894,90 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     <Icon name="arrowRight" size={14} />
                   </button>
                 </div>
-                {commandMatches.length > 0 ? (
-                  <div className="tb-std-cmd-results" role="listbox" aria-label="Matching tools">
-                    {commandMatches.map((app) => (
+                {searchOpen && searchQuery.trim().length > 0 ? (
+                  <div
+                    id="tb-std-cmd-listbox"
+                    className="tb-std-cmd-results"
+                    role="listbox"
+                    aria-label="Matching tools"
+                  >
+                    {commandMatches.length > 0 ? (
+                      <div className="tb-std-cmd-section-label">Tools</div>
+                    ) : null}
+                    {commandMatches.map((app, idx) => (
                       <button
                         key={app.id}
                         type="button"
                         role="option"
-                        className="tb-std-cmd-item"
+                        aria-selected={activeMatchIdx === idx}
+                        className={`tb-std-cmd-item ${activeMatchIdx === idx ? 'is-selected' : ''}`}
+                        onMouseEnter={() => setActiveMatchIdx(idx)}
                         onClick={() => {
-                          void openEmbeddedApp(app.id, 'app', undefined, 'home');
+                          setSearchOpen(false);
                           setSearchQuery('');
+                          void openEmbeddedApp(app.id, 'app', undefined, 'home');
                         }}
                       >
                         <span className="tb-std-cmd-item-left">
-                          <AppIconView icon={app.icon} size={18} />
-                          <span>{app.name}</span>
+                          <span className="tb-std-cmd-item-icon">
+                            <AppIconView icon={app.icon} size={18} />
+                          </span>
+                          <span className="tb-std-cmd-item-text">
+                            <span className="tb-std-cmd-item-name">{app.name}</span>
+                            {app.description ? (
+                              <span className="tb-std-cmd-item-desc">{app.description}</span>
+                            ) : null}
+                          </span>
                         </span>
                         <span className="tb-std-cmd-item-meta">Open</span>
                       </button>
                     ))}
+                    <div className="tb-std-cmd-divider" />
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activeMatchIdx === commandMatches.length}
+                      className={`tb-std-cmd-item is-ask ${activeMatchIdx === commandMatches.length ? 'is-selected' : ''}`}
+                      onMouseEnter={() => setActiveMatchIdx(commandMatches.length)}
+                      onClick={() => {
+                        const q = searchQuery.trim();
+                        setSearchOpen(false);
+                        setSearchQuery('');
+                        void openEmbeddedApp('com.toolbox.assistant', 'assistant', { prompt: q }, 'home');
+                      }}
+                    >
+                      <span className="tb-std-cmd-item-left">
+                        <span className="tb-std-cmd-item-icon">
+                          <Icon name="assistant" size={16} />
+                        </span>
+                        <span className="tb-std-cmd-item-text">
+                          <span className="tb-std-cmd-item-name">Ask Assistant</span>
+                          <span className="tb-std-cmd-item-desc">“{searchQuery.trim()}”</span>
+                        </span>
+                      </span>
+                      <span className="tb-std-cmd-item-meta">↵</span>
+                    </button>
                   </div>
                 ) : null}
               </div>
             ) : null}
 
-            {settings.standardShowWidgets ? (
+            {settings.standardShowWidgets && widgetItems.length > 0 ? (
               <div className="tb-hw-wrap">
-                <section
-                  ref={widgetGridRef}
-                  className={`tb-std-widgets ${editingWidgets ? 'is-editing' : ''}`}
-                  aria-label="Home Widgets"
-                >
-                  {widgetItems.map((entry, idx) => {
+                <section className="tb-std-widgets" aria-label="Home Widgets">
+                  {widgetItems.map((entry) => {
                     const meta = WIDGET_META_MAP.get(entry.id);
                     if (!meta) return null;
                     const maxRows = rowsForSize(entry.size);
-                    const isResizing = resizingWidgetId === entry.id;
 
                     return (
                       <section
                         key={entry.id}
                         data-widget-id={entry.id}
                         data-size={entry.size}
-                        className={`tb-std-widget ${isResizing ? 'is-resizing' : ''}`}
+                        className="tb-std-widget"
                         aria-label={meta.title}
                         onClick={() => {
-                          if (editingWidgets) return;
                           if (entry.id === 'clock') {
                             kernel.settings.setClock24h(!settings.clock24h);
                           } else if (entry.id === 'files') {
@@ -896,71 +1000,16 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                         }}
                       >
                         <header className="tb-hw-head">
-                          <span className="tb-std-widget-kicker">{meta.title}</span>
-                          {editingWidgets ? (
-                            <span
-                              className="tb-hw-acts"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                className="tb-hw-btn"
-                                disabled={idx === 0}
-                                aria-label={`Move ${meta.title} earlier`}
-                                title="Move earlier"
-                                onClick={() => {
-                                  captureWidgetRects();
-                                  kernel.settings.moveStandardWidget(entry.id, -1);
-                                }}
-                              >
-                                <Icon name="arrowLeft" size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tb-hw-btn"
-                                disabled={idx === widgetItems.length - 1}
-                                aria-label={`Move ${meta.title} later`}
-                                title="Move later"
-                                onClick={() => {
-                                  captureWidgetRects();
-                                  kernel.settings.moveStandardWidget(entry.id, 1);
-                                }}
-                              >
-                                <Icon name="arrowRight" size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                className="tb-hw-btn tb-hw-size-btn"
-                                aria-label={`Resize ${meta.title} (${entry.size})`}
-                                title={`Resize (${entry.size})`}
-                                onClick={() => {
-                                  const next = nextWidgetSize(entry.id, entry.size);
-                                  captureWidgetRects();
-                                  kernel.settings.resizeStandardWidget(entry.id, next);
-                                }}
-                              >
-                                {entry.size}
-                              </button>
-                              <button
-                                type="button"
-                                className="tb-hw-btn is-remove"
-                                aria-label={`Remove ${meta.title}`}
-                                title={`Remove ${meta.title}`}
-                                onClick={() => {
-                                  captureWidgetRects();
-                                  kernel.settings.removeStandardWidget(entry.id);
-                                }}
-                              >
-                                <Icon name="close" size={12} />
-                              </button>
-                            </span>
-                          ) : null}
+                          <span className="tb-std-widget-kicker">
+                            <Icon name={meta.icon} size={12} />
+                            <span>{meta.title}</span>
+                          </span>
                         </header>
 
                         <div className="tb-hw-body">
                           {entry.id === 'clock' ? (
                             <div className="tb-hw-metric">
-                              <div className="tb-std-widget-val">{timeString}</div>
+                              <div className="tb-std-widget-val tb-hw-clock-val">{timeString}</div>
                               <div className="tb-std-widget-sub">{dateString}</div>
                             </div>
                           ) : entry.id === 'files' ? (
@@ -978,7 +1027,9 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                             ) : (
                               <div className="tb-hw-metric">
                                 <div className="tb-std-widget-val">{homeEntries.length}</div>
-                                <div className="tb-std-widget-sub">Items in Home</div>
+                                <div className="tb-std-widget-sub">
+                                  {homeEntries.length === 1 ? 'Item in Home' : 'Items in Home'}
+                                </div>
                               </div>
                             )
                           ) : entry.id === 'notes' ? (
@@ -993,16 +1044,14 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                               </div>
                             ) : (
                               <div className="tb-hw-metric">
-                                <div className="tb-std-widget-sub">Quick scratchpad &amp; notes</div>
+                                <div className="tb-std-widget-val">0</div>
+                                <div className="tb-std-widget-sub">Notes</div>
                               </div>
                             )
                           ) : entry.id === 'assistant' ? (
                             <div className="tb-hw-metric">
                               <div className="tb-std-widget-val tb-hw-val-sm">
-                                Ask Toolbox Assistant
-                              </div>
-                              <div className="tb-std-widget-sub">
-                                Chat, draw diagrams, run tools
+                                Assistant
                               </div>
                             </div>
                           ) : entry.id === 'recent' ? (
@@ -1017,9 +1066,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                               </div>
                             ) : (
                               <div className="tb-hw-metric">
-                                <div className="tb-std-widget-sub">
-                                  Tools you open appear here.
-                                </div>
+                                <div className="tb-std-widget-val">0</div>
+                                <div className="tb-std-widget-sub">Recent tools</div>
                               </div>
                             )
                           ) : (
@@ -1031,72 +1079,10 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                             </div>
                           )}
                         </div>
-
-                        {editingWidgets ? (
-                          <button
-                            type="button"
-                            className="tb-hw-grip"
-                            aria-label={`Drag to resize ${meta.title}`}
-                            onPointerDown={(e) => handleWidgetCornerPointerDown(e, entry)}
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false">
-                              <path d="M0.5 21A20.5 20.5 0 0 1 21 0.5" />
-                            </svg>
-                          </button>
-                        ) : null}
                       </section>
                     );
                   })}
                 </section>
-
-                <div className="tb-hw-bar">
-                  {editingWidgets ? (
-                    <>
-                      {availableWidgetsToAdd.map((w) => (
-                        <button
-                          key={w.id}
-                          type="button"
-                          className="tb-hw-add-chip"
-                          onClick={() => {
-                            captureWidgetRects();
-                            kernel.settings.addStandardWidget(w.id, w.defaultSize);
-                            setWidgetNotice(`Added ${w.title}`);
-                          }}
-                        >
-                          <Icon name="plus" size={12} />
-                          <span>{w.title}</span>
-                        </button>
-                      ))}
-                      <button
-                        type="button"
-                        className="tb-hw-link is-primary"
-                        onClick={() => {
-                          setEditingWidgets(false);
-                          setWidgetNotice(null);
-                        }}
-                      >
-                        Done
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="tb-hw-link"
-                      onClick={() => {
-                        setEditingWidgets(true);
-                        setWidgetNotice(null);
-                      }}
-                    >
-                      Edit widgets
-                    </button>
-                  )}
-                </div>
-                {widgetNotice ? (
-                  <p className="tb-hw-say" role="status" aria-live="polite">
-                    {widgetNotice}
-                  </p>
-                ) : null}
               </div>
             ) : null}
           </div>
@@ -1108,7 +1094,9 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 <p className="tb-std-tools-sub">
                   {toolsSubTab === 'my-tools'
                     ? `${filteredMyTools.length} installed tools ready to launch.`
-                    : `${filteredStoreListings.length} tools available in the Toolbox Store.`}
+                    : storeCatalogKind === 'plugins'
+                      ? 'Modular engines and capabilities for Toolbox and Toolbox Assistant.'
+                      : `${filteredStoreListings.length} user-facing tools available in the Tools Store.`}
                 </p>
               </div>
 
@@ -1149,7 +1137,6 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                   <input
                     type="search"
                     className="tb-std-filter-input"
-                    placeholder={toolsSubTab === 'my-tools' ? 'Search my tools…' : 'Search Store…'}
                     aria-label={toolsSubTab === 'my-tools' ? 'Search my tools' : 'Search Store'}
                     value={toolsFilter}
                     onChange={(e) => setToolsFilter(e.target.value)}
@@ -1187,6 +1174,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                       key={app.id}
                       type="button"
                       className="tb-std-tool-card"
+                      onMouseEnter={() => void preloadLegacyTool(app.id)}
+                      onFocus={() => void preloadLegacyTool(app.id)}
                       onClick={() => void openEmbeddedApp(app.id, 'app', undefined, 'tools')}
                     >
                       <span className="tb-std-tool-icon">
@@ -1204,87 +1193,280 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
               </>
             ) : (
               <>
-                <div className="tb-std-chip-bar" role="tablist" aria-label="Store categories">
-                  {STORE_CATEGORIES.map((cat) => (
+                <div className="tb-store-switch-row">
+                  <div className="tb-std-store-kind-bar" role="tablist" aria-label="Store catalog">
                     <button
-                      key={cat}
                       type="button"
                       role="tab"
-                      aria-selected={storeCategory === cat}
-                      className={`tb-std-chip ${storeCategory === cat ? 'is-active' : ''}`}
-                      onClick={() => setStoreCategory(cat)}
+                      aria-selected={storeCatalogKind === 'tools'}
+                      className={`tb-std-store-kind-btn ${storeCatalogKind === 'tools' ? 'is-active' : ''}`}
+                      onClick={() => setStoreCatalogKind('tools')}
                     >
-                      {cat === 'all' ? 'All' : cat[0]!.toUpperCase() + cat.slice(1)}
+                      <Icon name="apps" size={14} />
+                      <span>Tools Store</span>
+                      <span className="tb-store-count-pill" aria-hidden="true">{storeListings.length}</span>
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={storeCatalogKind === 'plugins'}
+                      className={`tb-std-store-kind-btn ${storeCatalogKind === 'plugins' ? 'is-active' : ''}`}
+                      onClick={() => setStoreCatalogKind('plugins')}
+                    >
+                      <Icon name="code" size={14} />
+                      <span>Developer Plugins Store</span>
+                      <span className="tb-store-count-pill" aria-hidden="true">{pluginCatalogCount}</span>
+                    </button>
+                  </div>
                 </div>
 
-                <div className="tb-std-store-grid">
-                  {filteredStoreListings.map((listing) => {
-                    const installed = Boolean(installedApps[listing.appId]);
-                    const isSystem = installedApps[listing.appId]?.manifest.class === 'system';
-                    const isBusy = storeBusyId === listing.appId;
-                    return (
-                      <article key={listing.appId} className="tb-std-store-card">
-                        <div className="tb-std-store-card-top">
-                          <span className="tb-std-tool-icon">
-                            <AppIconView icon={listing.manifest.icon} size={26} />
-                          </span>
-                          <div className="tb-std-tool-copy">
-                            <div className="tb-std-tool-name">{listing.manifest.name}</div>
-                            <div className="tb-std-store-dev">
-                              {listing.manifest.developer.name} · v{listing.manifest.version}
-                            </div>
-                          </div>
+                {storeCatalogKind === 'plugins' ? (
+                  <DeveloperPluginsStoreView
+                    plugins={runtime.plugins}
+                    query={toolsFilter}
+                    onTryInAssistant={(entry) => {
+                      const starter =
+                        entry.manifest.id === 'plugin.toolbox.chess-engine'
+                          ? 'Play a game of chess'
+                          : entry.manifest.id === 'plugin.toolbox.sketch-engine'
+                            ? 'Open a sketch canvas'
+                            : undefined;
+                      void openEmbeddedApp(
+                        'com.toolbox.assistant',
+                        'assistant',
+                        starter ? { prompt: starter } : undefined,
+                        'tools',
+                      );
+                    }}
+                  />
+                ) : (
+                  <>
+                    <div className="tb-store-banner">
+                      <div className="tb-store-banner-copy">
+                        <span className="tb-store-banner-eyebrow">
+                          <Icon name="apps" size={12} />
+                          <span>Toolbox Catalog</span>
+                        </span>
+                        <span className="tb-store-banner-title">Tools Store</span>
+                        <span className="tb-store-banner-sub">
+                          User-facing utilities and creative workspaces—sandboxed, offline-ready, and instant to install.
+                        </span>
+                      </div>
+                      <div className="tb-store-banner-stats">
+                        <span className="tb-store-stat-chip">
+                          <span className="tb-store-stat-dot" aria-hidden="true" />
+                          {storeInstalledCount} Installed
+                        </span>
+                        <span className="tb-store-stat-chip">
+                          {storeListings.length} Tools
+                        </span>
+                      </div>
+                    </div>
+
+                    {storeCategory === 'all' && !toolsFilter.trim() && featuredStoreListings.length > 0 ? (
+                      <>
+                        <div className="tb-store-section-head">
+                          <span className="tb-store-section-title">Featured Tools</span>
+                          <span className="tb-store-section-meta">Curated highlights</span>
                         </div>
-                        <p className="tb-std-store-desc">
-                          {listing.manifest.description || listing.manifest.shortName}
-                        </p>
-                        <div className="tb-std-store-foot">
-                          <span className="tb-std-store-cat">
-                            {listing.manifest.category || 'Utilities'}
-                          </span>
-                          <div className="tb-std-store-actions">
-                            {installed ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="tb-std-store-btn is-primary"
-                                  onClick={() =>
-                                    void openEmbeddedApp(listing.appId, 'app', undefined, 'tools')
-                                  }
-                                >
-                                  Open
-                                </button>
-                                {!isSystem ? (
-                                  <button
-                                    type="button"
-                                    className="tb-std-store-btn"
-                                    disabled={isBusy}
-                                    onClick={() =>
-                                      void handleUninstallApp(listing.appId, listing.manifest.name)
-                                    }
-                                  >
-                                    Remove
-                                  </button>
-                                ) : null}
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="tb-std-store-btn is-primary"
-                                disabled={isBusy}
-                                onClick={() => void handleInstallListing(listing)}
-                              >
-                                {isBusy ? 'Installing…' : 'Install'}
-                              </button>
-                            )}
-                          </div>
+                        <div className="tb-store-featured-grid">
+                          {featuredStoreListings.map((listing) => {
+                            const installed = Boolean(installedApps[listing.appId]);
+                            const isBusy = storeBusyId === listing.appId;
+                            return (
+                              <article key={`feat-${listing.appId}`} className="tb-store-featured-card">
+                                <div className="tb-store-featured-top">
+                                  <span className="tb-store-featured-icon">
+                                    <AppIconView icon={listing.manifest.icon} size={26} />
+                                  </span>
+                                  <div className="tb-store-item-meta">
+                                    <span className="tb-store-featured-eyebrow">
+                                      {listing.manifest.category || 'Utilities'}
+                                    </span>
+                                    <span className="tb-store-featured-name">
+                                      {listing.manifest.name}
+                                    </span>
+                                  </div>
+                                </div>
+                                <p className="tb-store-item-desc">
+                                  {listing.manifest.description || listing.manifest.shortName}
+                                </p>
+                                <div className="tb-store-item-foot">
+                                  <span className="tb-store-item-sub">
+                                    {listing.manifest.developer.name}
+                                    <span>·</span>
+                                    <span className="tb-store-version">v{listing.manifest.version}</span>
+                                  </span>
+                                  <div className="tb-store-actions">
+                                    {installed ? (
+                                      <button
+                                        type="button"
+                                        className="tb-store-pill-btn is-primary"
+                                        onMouseEnter={() => void preloadLegacyTool(listing.appId)}
+                                        onClick={() =>
+                                          void openEmbeddedApp(listing.appId, 'app', undefined, 'tools')
+                                        }
+                                      >
+                                        Open
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        className="tb-store-pill-btn is-primary"
+                                        disabled={isBusy}
+                                        onMouseEnter={() => void preloadLegacyTool(listing.appId)}
+                                        onClick={() => void handleInstallListing(listing)}
+                                      >
+                                        {isBusy ? 'Installing…' : 'Install'}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
                         </div>
-                      </article>
-                    );
-                  })}
-                </div>
+                      </>
+                    ) : null}
+
+                    <div className="tb-store-filter-bar">
+                      <div className="tb-std-chip-bar" role="tablist" aria-label="Store categories">
+                        {STORE_CATEGORIES.map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            role="tab"
+                            aria-selected={storeCategory === cat}
+                            className={`tb-std-chip ${storeCategory === cat ? 'is-active' : ''}`}
+                            onClick={() => setStoreCategory(cat)}
+                          >
+                            {cat === 'all' ? 'All' : cat[0]!.toUpperCase() + cat.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+
+                      <SelectMenu
+                        ariaLabel="Sort Tools Store"
+                        variant="sm"
+                        align="right"
+                        prefix="Sort:"
+                        value={storeSort}
+                        options={[
+                          { value: 'name', label: 'A to Z' },
+                          { value: 'installed', label: 'Installed first' },
+                          { value: 'category', label: 'Category' },
+                        ]}
+                        onChange={(val) => setStoreSort(val)}
+                      />
+                    </div>
+
+                    <div className="tb-store-section-head">
+                      <span className="tb-store-section-title">
+                        {storeCategory === 'all' ? 'All Tools' : `${storeCategory} Tools`}
+                      </span>
+                      <span className="tb-store-section-meta">
+                        {filteredStoreListings.length} {filteredStoreListings.length === 1 ? 'tool' : 'tools'}
+                      </span>
+                    </div>
+
+                    {filteredStoreListings.length === 0 ? (
+                      <div className="tb-store-empty">
+                        No tools match your current filter.
+                      </div>
+                    ) : (
+                      <div className="tb-store-catalog-grid">
+                        {filteredStoreListings.map((listing) => {
+                          const installed = Boolean(installedApps[listing.appId]);
+                          const isSystem = installedApps[listing.appId]?.manifest.class === 'system';
+                          const isBusy = storeBusyId === listing.appId;
+                          const isOfficial =
+                            listing.manifest.developer.name.toLowerCase().includes('toolbox') ||
+                            listing.manifest.developer.name.toLowerCase().includes('madselkie');
+                          return (
+                            <article key={listing.appId} className="tb-store-item-card">
+                              <div className="tb-store-item-head">
+                                <span className="tb-store-icon-tile">
+                                  <AppIconView icon={listing.manifest.icon} size={23} />
+                                  {installed ? (
+                                    <span
+                                      className="tb-store-installed-dot"
+                                      title="Installed"
+                                      aria-hidden="true"
+                                    />
+                                  ) : null}
+                                </span>
+                                <div className="tb-store-item-meta">
+                                  <div className="tb-store-item-title-row">
+                                    <span className="tb-store-item-name">{listing.manifest.name}</span>
+                                    <span className="tb-store-version">v{listing.manifest.version}</span>
+                                  </div>
+                                  <div className="tb-store-item-sub">
+                                    {isOfficial ? (
+                                      <span
+                                        className="tb-store-verified-dot"
+                                        title="Verified Toolbox publisher"
+                                        aria-hidden="true"
+                                      />
+                                    ) : null}
+                                    <span>{listing.manifest.developer.name}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <p className="tb-store-item-desc">
+                                {listing.manifest.description || listing.manifest.shortName}
+                              </p>
+                              <div className="tb-store-item-foot">
+                                <div className="tb-store-item-tags">
+                                  <span className="tb-store-cat-pill">
+                                    {listing.manifest.category || 'Utilities'}
+                                  </span>
+                                </div>
+                                <div className="tb-store-actions">
+                                  {installed ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        className="tb-store-pill-btn is-primary"
+                                        onMouseEnter={() => void preloadLegacyTool(listing.appId)}
+                                        onClick={() =>
+                                          void openEmbeddedApp(listing.appId, 'app', undefined, 'tools')
+                                        }
+                                      >
+                                        Open
+                                      </button>
+                                      {!isSystem ? (
+                                        <button
+                                          type="button"
+                                          className="tb-store-pill-btn is-ghost"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            void handleUninstallApp(listing.appId, listing.manifest.name)
+                                          }
+                                        >
+                                          Remove
+                                        </button>
+                                      ) : null}
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="tb-store-pill-btn is-primary"
+                                      disabled={isBusy}
+                                      onMouseEnter={() => void preloadLegacyTool(listing.appId)}
+                                      onClick={() => void handleInstallListing(listing)}
+                                    >
+                                      {isBusy ? 'Installing…' : 'Install'}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1366,6 +1548,35 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
           <span>Files</span>
         </button>
       </nav>
+      {storeToast ? (
+        <div className="tb-store-floating-toast" role="status" aria-live="polite">
+          <span className="tb-store-floating-check" aria-hidden="true">
+            <Icon name="check" size={13} />
+          </span>
+          <span className="tb-store-floating-copy">
+            <strong>{storeToast.name}</strong> is ready
+          </span>
+          <button
+            type="button"
+            className="tb-store-pill-btn is-primary"
+            onClick={() => {
+              const target = storeToast.appId;
+              setStoreToast(null);
+              void openEmbeddedApp(target, 'app', undefined, 'tools');
+            }}
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            className="tb-chip-close-btn"
+            aria-label="Dismiss notification"
+            onClick={() => setStoreToast(null)}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

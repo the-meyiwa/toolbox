@@ -1059,7 +1059,6 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                         id="tb-setup-email"
                         className="tb-setup-input"
                         type="email"
-                        placeholder="you@example.com"
                         autoComplete="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -1076,7 +1075,6 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                         id="tb-setup-password"
                         className="tb-setup-input"
                         type="password"
-                        placeholder="••••••••"
                         autoComplete="current-password"
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}

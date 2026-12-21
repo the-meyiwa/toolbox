@@ -96,16 +96,19 @@ describe('First-Time Setup & Environment Switching', () => {
     // Close dropdown
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
 
-    // Editable Home Widgets: enter edit mode, resize, remove, and add back
-    fireEvent.click(screen.getByRole('button', { name: 'Edit widgets' }));
-    const initialCount = kernel.settings.store.getState().standardWidgetItems.length;
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Notes' }));
-    expect(kernel.settings.store.getState().standardWidgetItems.length).toBe(initialCount - 1);
-    fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
-    expect(kernel.settings.store.getState().standardWidgetItems.length).toBe(initialCount);
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    // Quiet Home Widgets have ZERO individual edit buttons and no "Edit widgets" bar on Home
+    expect(screen.queryByRole('button', { name: 'Edit widgets' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Notes' })).toBeNull();
+    expect(screen.getByLabelText('Home Widgets')).toBeTruthy();
 
-    // Tools tab has My Tools and Store tabs
+    // Ranked Home search: typing "c" puts Calculator/Code Editor ahead of unrelated description matches
+    const searchInput = screen.getByLabelText('Search tools or ask Assistant');
+    fireEvent.focus(searchInput);
+    fireEvent.change(searchInput, { target: { value: 'c' } });
+    const options = screen.getAllByRole('option');
+    expect(options[0]?.textContent).toMatch(/Calculator/i);
+
+    // Tools tab has My Tools and Store tabs, and Store cleanly separates Tools Store & Developer Plugins Store
     fireEvent.click(primaryNav.querySelectorAll('button')[1]!);
     expect(screen.getByRole('tab', { name: 'My Tools' })).toBeTruthy();
     const storeTab = screen.getByRole('tab', { name: 'Store' });
@@ -113,5 +116,13 @@ describe('First-Time Setup & Environment Switching', () => {
     fireEvent.click(storeTab);
     expect(storeTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('Search Store')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Tools Store' })).toBeTruthy();
+    const pluginsStoreTab = screen.getByRole('tab', { name: 'Developer Plugins Store' });
+    expect(pluginsStoreTab).toBeTruthy();
+    fireEvent.click(pluginsStoreTab);
+    expect(screen.getByText('Chess Engine')).toBeTruthy();
+    expect(screen.getByText('Music Engine')).toBeTruthy();
+    expect(screen.getByText('Graphics Engine')).toBeTruthy();
+    expect(screen.getByText('Sketch Engine')).toBeTruthy();
   });
 });

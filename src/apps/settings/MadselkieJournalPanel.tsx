@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Button, Icon, Input } from '@design/index';
+import { Badge, Button, Icon, Input, SelectMenu } from '@design/index';
 import type { AuthService } from '@kernel/auth/auth-service';
 import {
   deleteJournalEntry,
@@ -203,7 +203,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
               <span style={{ color: 'var(--tb-text-secondary)' }}>Title</span>
               <Input
                 value={editor.title}
-                placeholder="Why we build local-first tools"
                 onChange={(e) => {
                   const title = e.target.value;
                   setEditor((prev) => ({
@@ -219,7 +218,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
               <span style={{ color: 'var(--tb-text-secondary)' }}>Slug</span>
               <Input
                 value={editor.slug}
-                placeholder="why-we-build-local-first-tools"
                 onChange={(e) =>
                   setEditor((prev) => ({
                     ...prev,
@@ -234,37 +232,24 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
               <span style={{ color: 'var(--tb-text-secondary)' }}>Category</span>
-              <select
+              <SelectMenu
+                ariaLabel="Category"
+                fullWidth
                 value={editor.category}
-                onChange={(e) =>
+                options={JOURNAL_CATEGORIES.map((cat) => ({ value: cat, label: cat }))}
+                onChange={(nextCat) =>
                   setEditor((prev) => ({
                     ...prev,
-                    category: e.target.value as JournalCategory,
+                    category: nextCat,
                   }))
                 }
-                style={{
-                  height: 32,
-                  padding: '0 10px',
-                  borderRadius: 'var(--tb-radius-sm)',
-                  border: '1px solid var(--tb-border)',
-                  background: 'var(--tb-surface-2)',
-                  color: 'var(--tb-text)',
-                  fontSize: 12.5,
-                }}
-              >
-                {JOURNAL_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              />
             </label>
 
             <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
               <span style={{ color: 'var(--tb-text-secondary)' }}>Reading Time (optional)</span>
               <Input
                 value={editor.readingTime}
-                placeholder={estimateReadingTime(editor.bodyMarkdown || 'sample')}
                 onChange={(e) =>
                   setEditor((prev) => ({ ...prev, readingTime: e.target.value }))
                 }
@@ -276,7 +261,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
             <span style={{ color: 'var(--tb-text-secondary)' }}>Excerpt</span>
             <Input
               value={editor.excerpt}
-              placeholder="A concise summary shown in the Journal index."
               onChange={(e) => setEditor((prev) => ({ ...prev, excerpt: e.target.value }))}
             />
           </label>
@@ -286,7 +270,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
               <span style={{ color: 'var(--tb-text-secondary)' }}>Cover Image URL (optional)</span>
               <Input
                 value={editor.coverImageUrl}
-                placeholder="https://..."
                 onChange={(e) =>
                   setEditor((prev) => ({ ...prev, coverImageUrl: e.target.value }))
                 }
@@ -297,7 +280,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
               <span style={{ color: 'var(--tb-text-secondary)' }}>Cover Alt Text (optional)</span>
               <Input
                 value={editor.coverImageAlt}
-                placeholder="Brief description of cover image"
                 onChange={(e) =>
                   setEditor((prev) => ({ ...prev, coverImageAlt: e.target.value }))
                 }
@@ -312,7 +294,6 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
             <textarea
               rows={10}
               value={editor.bodyMarkdown}
-              placeholder={'## Starting from friction\n\nWrite your article here...'}
               onChange={(e) =>
                 setEditor((prev) => ({ ...prev, bodyMarkdown: e.target.value }))
               }
@@ -321,7 +302,7 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
                 padding: 10,
                 borderRadius: 'var(--tb-radius-sm)',
                 border: '1px solid var(--tb-border)',
-                background: 'var(--tb-surface-2)',
+                background: 'var(--tb-surface-alt)',
                 color: 'var(--tb-text)',
                 fontFamily: 'var(--tb-font-mono)',
                 fontSize: 12.5,
@@ -391,7 +372,7 @@ export function MadselkieJournalPanel({ auth }: MadselkieJournalPanelProps) {
                     editor.id === item.id
                       ? '1px solid var(--tb-accent)'
                       : '1px solid var(--tb-border-subtle)',
-                  background: 'var(--tb-surface-2)',
+                  background: 'var(--tb-surface-alt)',
                 }}
               >
                 <div style={{ minWidth: 0 }}>

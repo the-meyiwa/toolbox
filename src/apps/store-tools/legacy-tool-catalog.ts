@@ -23,8 +23,14 @@ const NAME_OVERRIDES: Record<string, { name?: string; shortName?: string }> = {
   'word-counter': { name: 'Word & Text Studio', shortName: 'Words' },
 };
 
-/** Legacy tools superseded 1:1 by Rebirth's core desktop OS system apps. */
-const EXCLUDED_LEGACY_TOOL_IDS = new Set<string>(['assistant']);
+/** Legacy tools superseded by Rebirth system apps or retired as standalone hardcoded games. */
+const EXCLUDED_LEGACY_TOOL_IDS = new Set<string>(['assistant', 'chess', 'sudoku']);
+
+/** Standalone hardcoded game app IDs removed from Toolbox (Chess now lives as a Developer Plugin). */
+export const REMOVED_HARDCODED_GAME_APP_IDS = new Set<string>([
+  'dev.madselkie.chess',
+  'dev.madselkie.sudoku',
+]);
 
 /** Full-bleed workspace suites that render their own full-height edge-to-edge UI. */
 const FULL_BLEED_TOOL_IDS = new Set<string>([
@@ -83,8 +89,6 @@ const TOOL_CSS_MAP: Record<string, string[]> = {
   'interactive-map': ['maps.css'],
   calendar: ['calendar.css'],
   messaging: ['messaging.css'],
-  chess: ['chess.css'],
-  sudoku: ['sudoku.css'],
   '3d-lab': ['lab3d.css'],
   'automobile-guide': ['automobile-viewer.css', 'vehicle-controls.css', 'vehicle-injuries.css'],
   'toolbox-admin': ['admin.css', 'admin-subscribers.css'],

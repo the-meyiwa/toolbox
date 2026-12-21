@@ -8,7 +8,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react';
-import { Button, Icon } from '@design/index';
+import { Button, ContextMenu, Dialog, Icon, type ContextMenuItem } from '@design/index';
 import {
   AssistantGatewayError,
   fetchAssistantProviderStatus,
@@ -20,9 +20,9 @@ import {
   type AssistantStreamMeta,
 } from '@runtime/assistant/assistant-client';
 import {
-  ASSISTANT_TOOL_DEFINITIONS,
   buildSystemPrompt,
   executeAssistantTool,
+  getAssistantToolDefinitions,
   isToolConfirmationRequired,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
@@ -77,6 +77,7 @@ interface UiMessage {
 interface AssistantThread {
   id: string;
   title: string;
+  pinned?: boolean;
   createdAt: number;
   updatedAt: number;
   uiMessages: UiMessage[];
@@ -95,34 +96,51 @@ interface PendingConfirmation {
   resolve: (approved: boolean) => void;
 }
 
-const STARTER_PROMPTS: Array<{ text: string; icon: 'layers' | 'monitor' | 'play' | 'folder' }> = [
-  { text: 'Draw an architecture diagram', icon: 'layers' },
-  { text: 'Chart sorting time complexities', icon: 'monitor' },
-  { text: 'Build an interactive timer', icon: 'play' },
-  { text: 'Inspect my workspace', icon: 'folder' },
-];
-
-function groupThreadsByDate(threads: AssistantThread[]): Array<{ label: string; items: AssistantThread[] }> {
+function dayGroupLabel(ts: number): string {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfYesterday = startOfToday - 86_400_000;
-  const startOfWeek = startOfToday - 7 * 86_400_000;
-  const buckets: Record<string, AssistantThread[]> = {
-    Today: [],
-    Yesterday: [],
-    'Previous 7 days': [],
-    Older: [],
-  };
-  for (const t of threads) {
-    const ts = t.updatedAt || t.createdAt || 0;
-    if (ts >= startOfToday) buckets.Today!.push(t);
-    else if (ts >= startOfYesterday) buckets.Yesterday!.push(t);
-    else if (ts >= startOfWeek) buckets['Previous 7 days']!.push(t);
-    else buckets.Older!.push(t);
+  if (ts >= startOfToday) return 'Today';
+  if (ts >= startOfToday - 86_400_000) return 'Yesterday';
+  if (ts >= startOfToday - 6 * 86_400_000) return 'Previous 7 days';
+  if (ts >= startOfToday - 29 * 86_400_000) return 'Previous 30 days';
+  const d = new Date(ts);
+  return d.toLocaleDateString(undefined, {
+    month: 'long',
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  });
+}
+
+function groupThreadsByDate(threads: AssistantThread[]): Array<{ label: string; items: AssistantThread[] }> {
+  const ordered = [
+    ...threads.filter((t) => t.pinned),
+    ...threads.filter((t) => !t.pinned),
+  ];
+  const groups: Array<{ label: string; items: AssistantThread[] }> = [];
+  for (const t of ordered) {
+    const label = t.pinned ? 'Pinned' : dayGroupLabel(t.updatedAt || t.createdAt || Date.now());
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) {
+      last.items.push(t);
+    } else {
+      groups.push({ label, items: [t] });
+    }
   }
-  return Object.entries(buckets)
-    .filter(([, items]) => items.length > 0)
-    .map(([label, items]) => ({ label, items }));
+  return groups;
+}
+
+function threadAsMarkdown(thread: AssistantThread): string {
+  const lines = [`# ${thread.title || 'Chat'}`, ''];
+  for (const m of thread.uiMessages) {
+    if (m.role === 'error') continue;
+    const text = (m.text || '').trim();
+    if (!text && !m.attachments?.length) continue;
+    lines.push(`## ${m.role === 'user' ? 'You' : 'Assistant'}`, '');
+    if (m.attachments?.length) {
+      lines.push(`_Attached: ${m.attachments.map((a) => a.name).join(', ')}_`, '');
+    }
+    if (text) lines.push(text, '');
+  }
+  return lines.join('\n');
 }
 
 function createThread(): AssistantThread {
@@ -196,11 +214,27 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const threadsStateRef = useRef(threadsState);
   threadsStateRef.current = threadsState;
 
-  const [sidebarOpen, setSidebarOpen] = useState(() =>
-    typeof window === 'undefined' ? true : window.innerWidth >= 820,
-  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState('');
+  const [threadMenu, setThreadMenu] = useState<{
+    threadId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [renameDialog, setRenameDialog] = useState<{
+    threadId: string;
+    value: string;
+  } | null>(null);
   const [input, setInput] = useState('');
+  const [useBrowser, setUseBrowser] = useState(false);
+  const useBrowserRef = useRef(false);
+  useBrowserRef.current = useBrowser;
+  const [attachMenu, setAttachMenu] = useState<{ x: number; y: number } | null>(null);
+  const [vfsPickerOpen, setVfsPickerOpen] = useState(false);
+  const [vfsPickerPath, setVfsPickerPath] = useState('/home');
+  const [vfsPickerEntries, setVfsPickerEntries] = useState<
+    Array<{ path: string; name: string; kind: 'file' | 'directory'; size: number }>
+  >([]);
   const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -309,6 +343,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         threads: saved.threads.map((t) => ({
           id: t.id,
           title: t.title || 'New Thread',
+          pinned: Boolean(t.pinned),
           createdAt: t.createdAt || Date.now(),
           updatedAt: t.updatedAt || Date.now(),
           uiMessages: Array.isArray(t.uiMessages)
@@ -405,6 +440,138 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [commitThreads, stopGeneration],
   );
 
+  const openThreadById = useCallback(
+    (targetId: string) => {
+      if (busyRef.current && targetId !== threadsStateRef.current.activeThreadId) {
+        stopGeneration();
+      }
+      commitThreads((prev) => ({ ...prev, activeThreadId: targetId }));
+      if (typeof window !== 'undefined' && window.innerWidth < 820) {
+        setSidebarOpen(false);
+      }
+    },
+    [commitThreads, stopGeneration],
+  );
+
+  const renameThread = useCallback(
+    (targetId: string, nextTitle: string) => {
+      const clean = nextTitle.trim();
+      if (!clean) return;
+      updateThread(targetId, (t) => ({ ...t, title: clean }));
+    },
+    [updateThread],
+  );
+
+  const togglePinThread = useCallback(
+    (targetId: string) => {
+      updateThread(targetId, (t) => ({ ...t, pinned: !t.pinned }));
+    },
+    [updateThread],
+  );
+
+  const duplicateThread = useCallback(
+    (targetId: string) => {
+      const src = threadsStateRef.current.threads.find((t) => t.id === targetId);
+      if (!src) return;
+      const now = Date.now();
+      const copy: AssistantThread = {
+        ...src,
+        id: `thr-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `${src.title} (Copy)`,
+        pinned: false,
+        createdAt: now,
+        updatedAt: now,
+        uiMessages: src.uiMessages.map((m) => ({ ...m, streaming: false })),
+        apiMessages: [...src.apiMessages],
+      };
+      commitThreads((prev) => ({
+        activeThreadId: copy.id,
+        threads: [copy, ...prev.threads].slice(0, 30),
+      }));
+    },
+    [commitThreads],
+  );
+
+  const downloadThreadMarkdown = useCallback((thread: AssistantThread) => {
+    const md = threadAsMarkdown(thread);
+    const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const safeName =
+      (thread.title || 'chat').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'chat';
+    a.download = `${safeName}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }, []);
+
+  const menuTargetThread = useMemo(
+    () => (threadMenu ? threadsState.threads.find((t) => t.id === threadMenu.threadId) ?? null : null),
+    [threadMenu, threadsState.threads],
+  );
+
+  const threadContextItems = useMemo<ContextMenuItem[]>(() => {
+    if (!menuTargetThread) return [];
+    const t = menuTargetThread;
+    return [
+      {
+        id: 'open',
+        label: 'Open',
+        icon: 'chevronRight',
+        onSelect: () => openThreadById(t.id),
+      },
+      {
+        id: 'rename',
+        label: 'Rename',
+        icon: 'edit',
+        onSelect: () => setRenameDialog({ threadId: t.id, value: t.title }),
+      },
+      {
+        id: 'pin',
+        label: t.pinned ? 'Unpin' : 'Pin to top',
+        icon: 'pin',
+        onSelect: () => togglePinThread(t.id),
+      },
+      {
+        id: 'duplicate',
+        label: 'Duplicate',
+        icon: 'copy',
+        onSelect: () => duplicateThread(t.id),
+      },
+      {
+        id: 'copy',
+        label: 'Copy as text',
+        icon: 'copy',
+        onSelect: () => {
+          void navigator.clipboard?.writeText(threadAsMarkdown(t)).catch(() => {});
+        },
+      },
+      {
+        id: 'download',
+        label: 'Download as Markdown',
+        icon: 'file',
+        onSelect: () => downloadThreadMarkdown(t),
+      },
+      {
+        id: 'delete',
+        label: 'Delete',
+        icon: 'trash',
+        danger: true,
+        dividerBefore: true,
+        onSelect: () => deleteThread(t.id),
+      },
+    ];
+  }, [
+    menuTargetThread,
+    openThreadById,
+    togglePinThread,
+    duplicateThread,
+    downloadThreadMarkdown,
+    deleteThread,
+  ]);
+
   const clearCurrentThread = useCallback(() => {
     if (busyRef.current) stopGeneration();
     updateThread(activeThread.id, (t) => ({
@@ -415,6 +582,85 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       apiMessages: [],
     }));
   }, [activeThread.id, stopGeneration, updateThread]);
+
+  const loadVfsPickerDir = useCallback(
+    async (dirPath: string) => {
+      try {
+        const list = await sdk.fs.readdir(dirPath);
+        const visible = list
+          .filter((e) => !e.name.startsWith('.'))
+          .sort((a, b) =>
+            a.kind !== b.kind ? (a.kind === 'directory' ? -1 : 1) : a.name.localeCompare(b.name),
+          );
+        setVfsPickerPath(dirPath);
+        setVfsPickerEntries(
+          visible.map((e) => ({ path: e.path, name: e.name, kind: e.kind, size: e.size })),
+        );
+      } catch {
+        setVfsPickerEntries([]);
+      }
+    },
+    [sdk.fs],
+  );
+
+  const attachFromToolboxFile = useCallback(
+    async (filePath: string, fileName: string) => {
+      try {
+        const isImg = /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(fileName);
+        const id = `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        if (isImg) {
+          const bytes = await sdk.fs.readFile(filePath);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          }
+          const ext = fileName.split('.').pop()?.toLowerCase() || 'png';
+          const mime = ext === 'svg' ? 'image/svg+xml' : ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+          const dataUrl = `data:${mime};base64,${btoa(bin)}`;
+          setAttachments((prev) =>
+            [...prev, { id, name: fileName, mimeType: mime, kind: 'image' as const, dataUrl }].slice(
+              0,
+              MAX_ATTACHMENTS,
+            ),
+          );
+        } else {
+          const textContent = (await sdk.fs.readText(filePath)).slice(0, MAX_TEXT_ATTACHMENT_CHARS);
+          setAttachments((prev) =>
+            [
+              ...prev,
+              { id, name: fileName, mimeType: 'text/plain', kind: 'text' as const, textContent },
+            ].slice(0, MAX_ATTACHMENTS),
+          );
+        }
+        setVfsPickerOpen(false);
+        textareaRef.current?.focus();
+      } catch {
+        /* ignore unreadable file */
+      }
+    },
+    [sdk.fs],
+  );
+
+  const attachMenuItems = useMemo<ContextMenuItem[]>(
+    () => [
+      {
+        id: 'upload-device',
+        label: 'Upload files',
+        icon: 'upload',
+        onSelect: () => fileInputRef.current?.click(),
+      },
+      {
+        id: 'from-toolbox-files',
+        label: 'From Toolbox Files',
+        icon: 'folder',
+        onSelect: () => {
+          setVfsPickerOpen(true);
+          void loadVfsPickerDir('/home');
+        },
+      },
+    ],
+    [loadVfsPickerDir],
+  );
 
   const requestUserConfirmation = useCallback(
     (toolCallId: string, toolName: string, argsText: string): Promise<boolean> => {
@@ -549,6 +795,44 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       const thinkingStartRef = { at: 0 };
 
       try {
+        // When no cloud gateway is available, let active Developer Plugins handle direct intents locally
+        if (gatewayStatus && !gatewayStatus.available) {
+          const direct = await sdk.system?.plugins?.tryHandleDirectIntent(prompt, sdk);
+          if (direct) {
+            workingApiMessages = [
+              ...workingApiMessages,
+              { role: 'assistant', content: direct.text },
+            ];
+            updateThread(threadId, (t) => ({
+              ...t,
+              updatedAt: Date.now(),
+              uiMessages: t.uiMessages.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      streaming: false,
+                      text: direct.text,
+                      traces: direct.toolName
+                        ? [
+                            {
+                              id: `plugin-${Date.now().toString(36)}`,
+                              name: direct.toolName,
+                              argsPreview: '',
+                              status: 'done',
+                              summary: direct.toolSummary || 'Executed by plugin',
+                            },
+                          ]
+                        : m.traces,
+                      cards: direct.card ? [direct.card] : m.cards,
+                    }
+                  : m,
+              ),
+              apiMessages: workingApiMessages,
+            }));
+            return { ok: true, reply: direct.text };
+          }
+        }
+
         const token = await getFreshToken();
         const turnId = `turn-${now.toString(36)}`;
 
@@ -557,8 +841,9 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             throw new DOMException('Aborted by user', 'AbortError');
           }
 
+          const browserMode = useBrowserRef.current;
           const requestMessages: AssistantApiMessage[] = [
-            { role: 'system', content: buildSystemPrompt(sdk) },
+            { role: 'system', content: buildSystemPrompt(sdk, { useBrowser: browserMode }) },
             ...workingApiMessages,
           ];
 
@@ -568,7 +853,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
           const streamRes = await streamAssistantChat({
             messages: requestMessages,
-            tools: ASSISTANT_TOOL_DEFINITIONS,
+            tools: getAssistantToolDefinitions(sdk, { useBrowser: browserMode }),
             turnId,
             accessToken: token,
             refreshAccessToken: forceRefreshToken,
@@ -642,7 +927,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             }
             const toolName = tc.function.name;
             const argsPreview = summarizeArgs(tc.function.arguments);
-            const needsConfirm = isToolConfirmationRequired(toolName);
+            const needsConfirm = isToolConfirmationRequired(toolName, sdk);
 
             updateThread(threadId, (t) => ({
               ...t,
@@ -804,6 +1089,44 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           return { ok: false, error: 'Stopped.' };
         }
 
+        // If cloud gateway failed/unconfigured, give active Developer Plugins a chance to respond locally
+        if (!accumulatedReply && err instanceof AssistantGatewayError) {
+          const direct = await sdk.system?.plugins?.tryHandleDirectIntent(prompt, sdk).catch(() => null);
+          if (direct) {
+            workingApiMessages = [
+              ...workingApiMessages,
+              { role: 'assistant', content: direct.text },
+            ];
+            updateThread(threadId, (t) => ({
+              ...t,
+              updatedAt: Date.now(),
+              uiMessages: t.uiMessages.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      streaming: false,
+                      text: direct.text,
+                      traces: direct.toolName
+                        ? [
+                            {
+                              id: `plugin-${Date.now().toString(36)}`,
+                              name: direct.toolName,
+                              argsPreview: '',
+                              status: 'done',
+                              summary: direct.toolSummary || 'Executed by plugin',
+                            },
+                          ]
+                        : m.traces,
+                      cards: direct.card ? [direct.card] : m.cards,
+                    }
+                  : m,
+              ),
+              apiMessages: workingApiMessages,
+            }));
+            return { ok: true, reply: direct.text };
+          }
+        }
+
         const errMsg =
           err instanceof AssistantGatewayError
             ? err.message
@@ -834,7 +1157,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         setBusy(false);
       }
     },
-    [forceRefreshToken, getFreshToken, requestUserConfirmation, sdk, updateThread],
+    [forceRefreshToken, gatewayStatus, getFreshToken, requestUserConfirmation, sdk, updateThread],
   );
 
   const runPromptRef = useRef(runPrompt);
@@ -1039,81 +1362,107 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   return (
     <div className="tb-ast-shell" data-side={sidebarOpen ? 'open' : 'closed'}>
       <div className="tb-ast-body">
-        <aside className="tb-ast-sidebar" aria-label="Conversations">
-          <div className="tb-ast-sidebar-head">
-            <div className="tb-ast-sidebar-head-row">
-              <button
-                type="button"
-                className="tb-ast-newchat-btn"
-                onClick={() => {
-                  createNewThread();
-                  if (typeof window !== 'undefined' && window.innerWidth < 820) setSidebarOpen(false);
-                }}
-                aria-label="New Thread"
-              >
-                <Icon name="edit" size={15} />
-                <span>New chat</span>
-              </button>
-              <button
-                type="button"
-                className="tb-ast-icon-btn"
-                onClick={() => setSidebarOpen(false)}
-                aria-label="Hide conversations"
-                title="Hide chats"
-              >
-                <Icon name="sidebar" size={16} />
-              </button>
+        <aside
+          className="tb-ast-sidebar"
+          aria-label="Conversations"
+          aria-hidden={!sidebarOpen}
+        >
+          <div className="tb-ast-sidebar-inner">
+            <div className="tb-ast-sidebar-head">
+              <div className="tb-ast-sidebar-head-row">
+                <button
+                  type="button"
+                  className="tb-ast-newchat-btn"
+                  tabIndex={sidebarOpen ? 0 : -1}
+                  onClick={() => {
+                    createNewThread();
+                    if (typeof window !== 'undefined' && window.innerWidth < 820) setSidebarOpen(false);
+                  }}
+                  aria-label="New Thread"
+                >
+                  <Icon name="squarePen" size={16} />
+                  <span>New chat</span>
+                </button>
+                <button
+                  type="button"
+                  className="tb-ast-icon-btn tb-ast-side-toggle"
+                  tabIndex={sidebarOpen ? 0 : -1}
+                  onClick={() => setSidebarOpen(false)}
+                  aria-label="Hide conversations"
+                  title="Hide chats"
+                >
+                  <Icon name="sidebar" size={17} />
+                </button>
+              </div>
+              <label className="tb-ast-sidebar-search-wrap">
+                <Icon name="search" size={14} />
+                <input
+                  type="search"
+                  className="tb-ast-sidebar-search"
+                  tabIndex={sidebarOpen ? 0 : -1}
+                  aria-label="Search conversations"
+                  value={threadSearch}
+                  onChange={(e) => setThreadSearch(e.target.value)}
+                />
+              </label>
             </div>
-            <label className="tb-ast-sidebar-search-wrap">
-              <Icon name="search" size={14} />
-              <input
-                type="search"
-                className="tb-ast-sidebar-search"
-                placeholder="Search chats"
-                aria-label="Search conversations"
-                value={threadSearch}
-                onChange={(e) => setThreadSearch(e.target.value)}
-              />
-            </label>
+            <nav className="tb-ast-thread-list" aria-label="Conversation history">
+              {groupedThreads.length === 0 ? (
+                <div className="tb-ast-convs-empty">No matching chats.</div>
+              ) : (
+                groupedThreads.map((group) => (
+                  <div key={group.label} className="tb-ast-thread-group">
+                    <div className="tb-ast-convs-h">{group.label}</div>
+                    {group.items.map((t) => {
+                      const isMenuOpen = threadMenu?.threadId === t.id;
+                      return (
+                        <div
+                          key={t.id}
+                          className={`tb-ast-thread-item${t.id === activeThread.id ? ' is-active' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
+                          onClick={() => openThreadById(t.id)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setThreadMenu({
+                              threadId: t.id,
+                              x: e.clientX,
+                              y: e.clientY,
+                            });
+                          }}
+                        >
+                          <span className="tb-ast-thread-title">{t.title}</span>
+                          <button
+                            type="button"
+                            className="tb-ast-thread-more"
+                            tabIndex={sidebarOpen ? 0 : -1}
+                            aria-label={`Chat options for ${t.title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={isMenuOpen}
+                            title="Chat options"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setThreadMenu((cur) =>
+                                cur && cur.threadId === t.id
+                                  ? null
+                                  : {
+                                      threadId: t.id,
+                                      x: Math.round(rect.left),
+                                      y: Math.round(rect.bottom + 6),
+                                    },
+                              );
+                            }}
+                          >
+                            <Icon name="moreHorizontal" size={15} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
+              )}
+            </nav>
           </div>
-          <nav className="tb-ast-thread-list" aria-label="Conversation history">
-            {groupedThreads.length === 0 ? (
-              <div className="tb-ast-convs-empty">No matching chats.</div>
-            ) : (
-              groupedThreads.map((group) => (
-                <div key={group.label} className="tb-ast-thread-group">
-                  <div className="tb-ast-convs-h">{group.label}</div>
-                  {group.items.map((t) => (
-                    <div
-                      key={t.id}
-                      className={`tb-ast-thread-item${t.id === activeThread.id ? ' is-active' : ''}`}
-                      onClick={() => {
-                        if (busyRef.current) stopGeneration();
-                        commitThreads((prev) => ({ ...prev, activeThreadId: t.id }));
-                        if (typeof window !== 'undefined' && window.innerWidth < 820) {
-                          setSidebarOpen(false);
-                        }
-                      }}
-                    >
-                      <span className="tb-ast-thread-title">{t.title}</span>
-                      <button
-                        type="button"
-                        className="tb-ast-thread-del"
-                        aria-label={`Delete ${t.title}`}
-                        title="Delete chat"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deleteThread(t.id);
-                        }}
-                      >
-                        <Icon name="close" size={12} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ))
-            )}
-          </nav>
         </aside>
 
         <div
@@ -1124,29 +1473,27 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
         <div className="tb-ast-main">
           <header className="tb-ast-top">
-            {!sidebarOpen ? (
-              <button
-                type="button"
-                className="tb-ast-float-btn"
-                onClick={() => setSidebarOpen(true)}
-                aria-label="Show conversations"
-                title="Show chats"
-              >
-                <Icon name="sidebar" size={16} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={`tb-ast-float-btn${sidebarOpen ? ' is-hidden' : ''}`}
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Show conversations"
+              title="Show chats"
+              tabIndex={sidebarOpen ? -1 : 0}
+            >
+              <Icon name="sidebar" size={16} />
+            </button>
             <div className="tb-ast-top-spacer" />
-            {!sidebarOpen ? (
-              <button
-                type="button"
-                className="tb-ast-float-btn"
-                onClick={createNewThread}
-                aria-label="New chat"
-                title="New chat"
-              >
-                <Icon name="edit" size={16} />
-              </button>
-            ) : null}
+            <button
+              type="button"
+              className={`tb-ast-float-btn${sidebarOpen ? ' is-hidden' : ''}`}
+              onClick={createNewThread}
+              aria-label="New chat"
+              title="New chat"
+              tabIndex={sidebarOpen ? -1 : 0}
+            >
+              <Icon name="squarePen" size={16} />
+            </button>
           </header>
 
           {gatewayStatus && !gatewayStatus.available ? (
@@ -1182,22 +1529,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                   <Icon name="assistant" size={20} />
                 </div>
                 <h2 className="tb-ast-empty-title">What can I help with?</h2>
-                <p className="tb-ast-empty-sub">
-                  Ask anything, work with your files, or draw diagrams and charts inline.
-                </p>
-                <div className="tb-ast-pills">
-                  {STARTER_PROMPTS.map((suggestion) => (
-                    <button
-                      key={suggestion.text}
-                      type="button"
-                      className="tb-ast-pill"
-                      onClick={() => void runPrompt(suggestion.text)}
-                    >
-                      <Icon name={suggestion.icon} size={14} />
-                      <span>{suggestion.text}</span>
-                    </button>
-                  ))}
-                </div>
               </div>
             ) : null}
 
@@ -1340,7 +1671,32 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     {msg.cards && msg.cards.length > 0 ? (
                       <div className="tb-ast-cards">
                         {msg.cards.map((card, i) => (
-                          <AssistantInlineCardView key={`${msg.id}-card-${i}`} card={card} sdk={sdk} />
+                          <AssistantInlineCardView
+                            key={`${msg.id}-card-${i}`}
+                            card={card}
+                            sdk={sdk}
+                            onUpdatePayload={
+                              card.kind === 'plugin-card'
+                                ? (nextPayload) => {
+                                    updateThread(activeThread.id, (t) => ({
+                                      ...t,
+                                      uiMessages: t.uiMessages.map((m) =>
+                                        m.id === msg.id
+                                          ? {
+                                              ...m,
+                                              cards: (m.cards ?? []).map((c, ci) =>
+                                                ci === i && c.kind === 'plugin-card'
+                                                  ? { ...c, payload: nextPayload }
+                                                  : c,
+                                              ),
+                                            }
+                                          : m,
+                                      ),
+                                    }));
+                                  }
+                                : undefined
+                            }
+                          />
                         ))}
                       </div>
                     ) : null}
@@ -1486,13 +1842,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 rows={1}
                 className="tb-ast-textarea"
                 aria-label="Assistant prompt input"
-                placeholder={
-                  voiceState === 'listening'
-                    ? 'Listening…'
-                    : voiceState === 'transcribing'
-                      ? 'Transcribing…'
-                      : 'Message Assistant'
-                }
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={handleComposerKeyDown}
@@ -1504,12 +1853,33 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                   <button
                     type="button"
                     className="tb-ast-icon-btn tb-ast-attach-btn"
-                    aria-label="Attach file or image"
+                    aria-label="Add files"
+                    aria-haspopup="menu"
+                    aria-expanded={Boolean(attachMenu)}
                     title="Add files"
                     disabled={busy}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={(e) => {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setAttachMenu((cur) =>
+                        cur ? null : { x: Math.round(rect.left), y: Math.round(rect.top - 84) },
+                      );
+                    }}
                   >
                     <Icon name="plus" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tb-ast-icon-btn tb-ast-browser-btn${useBrowser ? ' is-on' : ''}`}
+                    aria-label="Use Browser"
+                    aria-pressed={useBrowser}
+                    title={useBrowser ? 'Live browser enabled' : 'Use Browser'}
+                    disabled={busy}
+                    onClick={() => {
+                      setUseBrowser((v) => !v);
+                      textareaRef.current?.focus();
+                    }}
+                  >
+                    <Icon name="globe" size={16} />
                   </button>
                   {voiceError ? (
                     <span className="tb-ast-voice-hint" style={{ color: 'var(--tb-danger)' }}>
@@ -1519,6 +1889,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     <span className="tb-ast-voice-hint">Listening… tap mic to finish</span>
                   ) : voiceState === 'transcribing' ? (
                     <span className="tb-ast-voice-hint">Transcribing…</span>
+                  ) : useBrowser ? (
+                    <span className="tb-ast-browser-pill">Browser</span>
                   ) : null}
                 </div>
 
@@ -1583,6 +1955,118 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           </div>
         </div>
       </div>
+
+      <ContextMenu
+        open={Boolean(attachMenu)}
+        x={attachMenu?.x ?? 0}
+        y={attachMenu?.y ?? 0}
+        items={attachMenuItems}
+        onClose={() => setAttachMenu(null)}
+      />
+
+      <Dialog
+        open={vfsPickerOpen}
+        title={`From Toolbox Files — ${vfsPickerPath}`}
+        onClose={() => setVfsPickerOpen(false)}
+        footer={
+          <Button size="sm" onClick={() => setVfsPickerOpen(false)}>
+            Cancel
+          </Button>
+        }
+      >
+        <div className="tb-ast-vfs-picker">
+          {vfsPickerPath !== '/home' ? (
+            <button
+              type="button"
+              className="tb-ast-vfs-row"
+              onClick={() => {
+                const parts = vfsPickerPath.split('/').filter(Boolean);
+                parts.pop();
+                void loadVfsPickerDir(parts.length ? `/${parts.join('/')}` : '/home');
+              }}
+            >
+              <Icon name="arrowLeft" size={14} />
+              <span>Back</span>
+            </button>
+          ) : null}
+          {vfsPickerEntries.length === 0 ? (
+            <div className="tb-ast-vfs-empty">This folder is empty.</div>
+          ) : (
+            vfsPickerEntries.map((entry) => (
+              <button
+                key={entry.path}
+                type="button"
+                className="tb-ast-vfs-row"
+                onClick={() => {
+                  if (entry.kind === 'directory') {
+                    void loadVfsPickerDir(entry.path);
+                  } else {
+                    void attachFromToolboxFile(entry.path, entry.name);
+                  }
+                }}
+              >
+                <Icon name={entry.kind === 'directory' ? 'folder' : 'file'} size={14} />
+                <span className="tb-ast-vfs-name">{entry.name}</span>
+              </button>
+            ))
+          )}
+        </div>
+      </Dialog>
+
+      <ContextMenu
+        open={Boolean(threadMenu && menuTargetThread)}
+        x={threadMenu?.x ?? 0}
+        y={threadMenu?.y ?? 0}
+        title={menuTargetThread?.title || 'New chat'}
+        items={threadContextItems}
+        onClose={() => setThreadMenu(null)}
+      />
+
+      <Dialog
+        open={Boolean(renameDialog)}
+        title="Rename chat"
+        onClose={() => setRenameDialog(null)}
+        footer={
+          <>
+            <Button size="sm" onClick={() => setRenameDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                if (renameDialog) {
+                  renameThread(renameDialog.threadId, renameDialog.value);
+                  setRenameDialog(null);
+                }
+              }}
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (renameDialog) {
+              renameThread(renameDialog.threadId, renameDialog.value);
+              setRenameDialog(null);
+            }
+          }}
+        >
+          <input
+            type="text"
+            className="tb-input"
+            aria-label="Chat name"
+            autoFocus
+            value={renameDialog?.value ?? ''}
+            onChange={(e) =>
+              setRenameDialog((prev) => (prev ? { ...prev, value: e.target.value } : null))
+            }
+          />
+        </form>
+      </Dialog>
     </div>
   );
 }

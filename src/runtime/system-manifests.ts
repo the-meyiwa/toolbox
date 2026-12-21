@@ -184,7 +184,7 @@ const RAW_SYSTEM_MANIFESTS = [
     developer: TOOLBOX_DEV,
     icon: { kind: 'builtin', name: 'assistant' },
     runtime: { mode: 'native', entry: '@apps/assistant', minSdkVersion: '1.0.0' },
-    window: { defaultWidth: 480, defaultHeight: 580, minWidth: 340, minHeight: 380, resizable: true, maximizable: true, singleton: true },
+    window: { defaultWidth: 840, defaultHeight: 620, minWidth: 400, minHeight: 420, resizable: true, maximizable: true, singleton: true },
     permissions: ['fs:read', 'fs:write', 'intents:send', 'intents:receive', 'notifications', 'storage', 'system:apps', 'system:processes'],
     intents: { handles: [{ action: 'ask-assistant', description: 'Send a prompt to the Assistant system app' }] },
   },

@@ -19,3 +19,8 @@ export {
   type ContextMenuItem,
   type ContextMenuProps,
 } from './components/ContextMenu';
+export {
+  SelectMenu,
+  type SelectOption,
+  type SelectMenuProps,
+} from './components/SelectMenu';

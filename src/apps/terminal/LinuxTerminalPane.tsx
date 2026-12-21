@@ -365,7 +365,7 @@ export function LinuxTerminalPane({
                     termRef.current?.focus();
                   }
                 }}
-                placeholder="Find..."
+                aria-label="Find in terminal"
                 style={{ width: 130, height: 24, fontSize: 11 }}
               />
             </div>

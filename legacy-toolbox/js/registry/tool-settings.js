@@ -79,49 +79,6 @@ export const TOOL_SETTINGS = {
     ],
   },
 
-  chess: {
-    title: 'Chess',
-    hint: 'Board, computer opponent and coaching',
-    groups: [
-      {
-        title: 'Board',
-        fields: [
-          { key: 'boardStyle', label: 'Board style', type: 'select', default: 'graphite',
-            options: [opt('graphite', 'Graphite'), opt('paper', 'Paper'), opt('contrast', 'High contrast'), opt('classic', 'Classic walnut')] },
-          { key: 'coordinates', label: 'Show coordinates', help: 'Files and ranks along the board edge.', type: 'toggle', default: true },
-          { key: 'legalMoves', label: 'Show legal moves', help: 'Dots on the squares the selected piece can reach.', type: 'toggle', default: true },
-          { key: 'lastMove', label: 'Highlight the last move', type: 'toggle', default: true },
-          { key: 'animate', label: 'Animate moves', type: 'toggle', default: true },
-          { key: 'sounds', label: 'Move sounds', type: 'toggle', default: false },
-          { key: 'autoQueen', label: 'Always promote to a queen', help: 'Skip the promotion picker.', type: 'toggle', default: false },
-          { key: 'autoFlip', label: 'Flip the board each turn', help: 'In two-player games on one device.', type: 'toggle', default: false },
-        ],
-      },
-      {
-        title: 'Computer',
-        fields: [
-          { key: 'strength', label: 'Computer strength', help: 'Level 1 plays loosely; level 10 searches as deep as it can in about three seconds.',
-            type: 'range', min: 1, max: 10, step: 1, default: 5, format: (v) => `Level ${v}` },
-          { key: 'timeControl', label: 'Clock', type: 'select', default: 'none',
-            options: [opt('none', 'No clock'), opt('1+0', 'Bullet 1 min'), opt('3+0', 'Blitz 3 min'), opt('3+2', 'Blitz 3 | 2'),
-              opt('5+0', 'Blitz 5 min'), opt('10+0', 'Rapid 10 min'), opt('15+10', 'Rapid 15 | 10'), opt('30+0', 'Classical 30 min')] },
-        ],
-      },
-      {
-        title: 'Coach',
-        hint: 'Off means the board never tells you what to play or how you played.',
-        fields: [
-          { key: 'hints', label: 'Best-move hints', help: 'Adds a Hint button that shows the engine\'s best move as an arrow.', type: 'toggle', default: true },
-          { key: 'review', label: 'Judge each move', help: 'Marks moves as best, good, inaccuracy, mistake or blunder, and says what was better.', type: 'toggle', default: true },
-          { key: 'evalBar', label: 'Evaluation bar', help: 'Shows who is better and by how much.', type: 'toggle', default: true },
-          { key: 'reviewDepth', label: 'Analysis depth', type: 'segmented', default: 'balanced',
-            options: [opt('fast', 'Fast'), opt('balanced', 'Balanced'), opt('deep', 'Deep')] },
-          { key: 'showOpening', label: 'Name the opening', type: 'toggle', default: true },
-        ],
-      },
-    ],
-  },
-
   'tech-device-comparisons': {
     title: 'Tech Device Comparisons',
     hint: 'Scores, units and what the comparison shows',

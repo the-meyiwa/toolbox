@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from '../icons';
 import { Button } from './Button';
 
@@ -26,7 +27,7 @@ export function Dialog({ open, title, onClose, children, footer, ariaLabelledBy 
 
   if (!open) return null;
 
-  return (
+  const dialogNode = (
     <div
       className="tb-dialog-backdrop"
       onMouseDown={(event) => {
@@ -52,4 +53,6 @@ export function Dialog({ open, title, onClose, children, footer, ariaLabelledBy 
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
 }

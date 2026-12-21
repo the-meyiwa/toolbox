@@ -1,6 +1,11 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, FileTypeIcon, Icon } from '@design/index';
-import type { AssistantInlineCard } from '@runtime/assistant/assistant-tools';
+import { resolveEnvironmentsApiBase } from '@kernel/execution/environments-client';
+import {
+  closeAssistantBrowserSession,
+  getActiveAssistantBrowserSessionId,
+  type AssistantInlineCard,
+} from '@runtime/assistant/assistant-tools';
 import type { ToolboxSDK } from '@sdk/types';
 import {
   handleMarkdownClick,
@@ -464,12 +469,340 @@ ${safeJs ? `<script>\n${safeJs}\n</script>` : ''}
   );
 }
 
-export const AssistantInlineCardView = memo(function AssistantInlineCardView({
+function LiveBrowserCard({
   card,
   sdk,
 }: {
+  card: Extract<AssistantInlineCard, { kind: 'live-browser' }>;
+  sdk: ToolboxSDK;
+}) {
+  const [live, setLive] = useState(() => getActiveAssistantBrowserSessionId(sdk) === card.sessionId);
+  const [ended, setEnded] = useState(false);
+  const [control, setControl] = useState(false);
+  const [url, setUrl] = useState(card.url || '');
+  const [shot, setShot] = useState<string | null>(card.image || null);
+  const [steps, setSteps] = useState<string[]>(card.did || []);
+  const [ripple, setRipple] = useState<{ id: number; x: number; y: number } | null>(null);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const keysRef = useRef<HTMLInputElement>(null);
+  const chainRef = useRef<Promise<void>>(Promise.resolve());
+  const typedRef = useRef('');
+  const typeTimerRef = useRef<number | null>(null);
+  const wheelAccRef = useRef(0);
+  const wheelTimerRef = useRef<number | null>(null);
+
+  const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const auth = sdk.system?.auth;
+    if (!auth) return {};
+    const token =
+      typeof auth.ensureValidAccessToken === 'function'
+        ? await auth.ensureValidAccessToken(false).catch(() => null)
+        : auth.getAccessToken();
+    return token && token.trim() ? { Authorization: `Bearer ${token.trim()}` } : {};
+  }, [sdk.system?.auth]);
+
+  const sendInput = useCallback(
+    async (body: Record<string, unknown>) => {
+      const base = resolveEnvironmentsApiBase();
+      const headers = await getAuthHeaders();
+      const res = await fetch(`${base}/api/browser/input`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ id: card.sessionId, ...body }),
+      });
+      if (res.status === 410) {
+        setLive(false);
+        setControl(false);
+        setEnded(true);
+      }
+    },
+    [card.sessionId, getAuthHeaders],
+  );
+
+  const queueInput = useCallback(
+    (body: Record<string, unknown>) => {
+      chainRef.current = chainRef.current.then(() => sendInput(body)).catch(() => {});
+    },
+    [sendInput],
+  );
+
+  // Stream live screencast frames over SSE while this browser session is active
+  useEffect(() => {
+    if (!live || ended) return;
+    const abort = new AbortController();
+    let mounted = true;
+    void (async () => {
+      try {
+        const base = resolveEnvironmentsApiBase();
+        const headers = await getAuthHeaders();
+        const res = await fetch(`${base}/api/browser/live?id=${encodeURIComponent(card.sessionId)}`, {
+          headers,
+          signal: abort.signal,
+        });
+        if (!res.ok || !res.body) {
+          if (mounted) setLive(false);
+          return;
+        }
+        const reader = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done || !mounted) break;
+          buf += dec.decode(value, { stream: true });
+          let idx: number;
+          while ((idx = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            const line = chunk.split('\n').find((l) => l.startsWith('data: '));
+            if (!line) continue;
+            try {
+              const ev = JSON.parse(line.slice(6)) as {
+                type?: string;
+                data?: string;
+                url?: string;
+                did?: string;
+              };
+              if (ev.type === 'frame' && ev.data) {
+                setShot(`data:image/jpeg;base64,${ev.data}`);
+              } else if (ev.type === 'nav' && ev.url) {
+                setUrl(ev.url);
+              } else if (ev.type === 'step' && ev.did) {
+                setSteps((prev) => [...prev, ev.did!]);
+              } else if (ev.type === 'closed') {
+                setLive(false);
+                setControl(false);
+                setEnded(true);
+                return;
+              }
+            } catch {
+              /* ignore malformed chunk */
+            }
+          }
+        }
+      } catch {
+        /* aborted or closed */
+      }
+      if (mounted) setLive(false);
+    })();
+    return () => {
+      mounted = false;
+      abort.abort();
+      if (typeTimerRef.current) window.clearTimeout(typeTimerRef.current);
+      if (wheelTimerRef.current) window.clearTimeout(wheelTimerRef.current);
+    };
+  }, [card.sessionId, ended, getAuthHeaders, live]);
+
+  const flushTyping = useCallback(() => {
+    if (typeTimerRef.current) {
+      window.clearTimeout(typeTimerRef.current);
+      typeTimerRef.current = null;
+    }
+    if (typedRef.current) {
+      const text = typedRef.current;
+      typedRef.current = '';
+      queueInput({ kind: 'type', text });
+    }
+  }, [queueInput]);
+
+  const handleStageClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!control || !stageRef.current) return;
+    e.preventDefault();
+    keysRef.current?.focus({ preventScroll: true });
+    flushTyping();
+    const rect = stageRef.current.getBoundingClientRect();
+    const rx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const ry = (e.clientY - rect.top) / Math.max(1, rect.height);
+    queueInput({ kind: 'click', x: rx, y: ry });
+    const rid = Date.now();
+    setRipple({ id: rid, x: e.clientX - rect.left, y: e.clientY - rect.top });
+    window.setTimeout(() => setRipple((cur) => (cur?.id === rid ? null : cur)), 600);
+  };
+
+  const handleStageWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (!control || !stageRef.current) return;
+    e.preventDefault();
+    wheelAccRef.current += e.deltaY;
+    const rect = stageRef.current.getBoundingClientRect();
+    const rx = (e.clientX - rect.left) / Math.max(1, rect.width);
+    const ry = (e.clientY - rect.top) / Math.max(1, rect.height);
+    if (wheelTimerRef.current) window.clearTimeout(wheelTimerRef.current);
+    wheelTimerRef.current = window.setTimeout(() => {
+      const dy = wheelAccRef.current;
+      wheelAccRef.current = 0;
+      queueInput({ kind: 'scroll', dy, x: rx, y: ry });
+    }, 60);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!control) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      flushTyping();
+      queueInput({ kind: 'key', key: 'SelectAll' });
+      return;
+    }
+    const special = new Set([
+      'Enter',
+      'Backspace',
+      'Tab',
+      'Escape',
+      'ArrowDown',
+      'ArrowUp',
+      'ArrowLeft',
+      'ArrowRight',
+      'PageDown',
+      'PageUp',
+    ]);
+    if (special.has(e.key)) {
+      e.preventDefault();
+      flushTyping();
+      queueInput({ kind: 'key', key: e.key });
+    }
+  };
+
+  const safeHref = /^https?:\/\//i.test(url) ? url : null;
+
+  return (
+    <div
+      className={`tb-lb-card${live ? ' is-live' : ''}${control ? ' is-control' : ''}${ended ? ' is-ended' : ''}`}
+    >
+      <div className="tb-lb-chrome">
+        <span className="tb-lb-dots" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
+        <div className="tb-lb-url" title={url}>
+          <Icon name={/^https:/i.test(url) ? 'shield' : 'globe'} size={12} />
+          <span className="tb-lb-url-text">{url || card.title}</span>
+        </div>
+        <span className="tb-lb-status">{ended ? 'Closed' : live ? 'Live' : 'Snapshot'}</span>
+      </div>
+
+      {shot ? (
+        <div
+          ref={stageRef}
+          className="tb-lb-stage"
+          onClick={handleStageClick}
+          onWheel={handleStageWheel}
+        >
+          <img className="tb-lb-shot" src={shot} alt={card.title || 'Live browser viewport'} />
+          {control ? (
+            <span className="tb-lb-badge">
+              <Icon name="hand" size={12} />
+              <span>You have the controls: click, scroll, and type</span>
+            </span>
+          ) : null}
+          {ripple ? (
+            <span className="tb-lb-ripple" style={{ left: ripple.x, top: ripple.y }} aria-hidden="true" />
+          ) : null}
+          <input
+            ref={keysRef}
+            className="tb-lb-keys"
+            aria-label="Type into live browser page"
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            onKeyDown={handleKeyDown}
+            onInput={(e) => {
+              const target = e.currentTarget;
+              typedRef.current += target.value;
+              target.value = '';
+              if (typeTimerRef.current) window.clearTimeout(typeTimerRef.current);
+              typeTimerRef.current = window.setTimeout(flushTyping, 120);
+            }}
+          />
+        </div>
+      ) : null}
+
+      <div className="tb-lb-foot">
+        <details className="tb-lb-did" open={Boolean(card.error)}>
+          <summary>
+            <Icon name="list" size={13} />
+            <span>
+              {steps.length} step{steps.length === 1 ? '' : 's'}
+            </span>
+            {card.error ? <b className="tb-lb-err">· {card.error}</b> : null}
+          </summary>
+          {steps.length > 0 ? (
+            <ol className="tb-lb-steps">
+              {steps.map((s, idx) => (
+                <li key={`${idx}-${s.slice(0, 16)}`}>{s}</li>
+              ))}
+            </ol>
+          ) : null}
+        </details>
+
+        <div className="tb-lb-actions">
+          {live && !ended ? (
+            <>
+              <button
+                type="button"
+                className={`tb-lb-btn${control ? ' is-control-active' : ''}`}
+                onClick={() => {
+                  const next = !control;
+                  setControl(next);
+                  if (next) {
+                    window.setTimeout(() => keysRef.current?.focus({ preventScroll: true }), 20);
+                  }
+                }}
+              >
+                <Icon name="hand" size={13} />
+                <span>{control ? 'Done' : 'Take control'}</span>
+              </button>
+              <button
+                type="button"
+                className="tb-lb-btn is-icon"
+                title="Back"
+                aria-label="Browser back"
+                onClick={() => queueInput({ kind: 'back' })}
+              >
+                <Icon name="arrowLeft" size={13} />
+              </button>
+              <button
+                type="button"
+                className="tb-lb-btn is-icon"
+                title="Close browser"
+                aria-label="Close live browser"
+                onClick={() => {
+                  setControl(false);
+                  setLive(false);
+                  setEnded(true);
+                  void closeAssistantBrowserSession(sdk, card.sessionId);
+                }}
+              >
+                <Icon name="stop" size={12} />
+              </button>
+            </>
+          ) : null}
+          {safeHref ? (
+            <a
+              className="tb-lb-btn is-icon"
+              href={safeHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open in new tab"
+              aria-label="Open page in new tab"
+            >
+              <Icon name="externalLink" size={13} />
+            </a>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const AssistantInlineCardView = memo(function AssistantInlineCardView({
+  card,
+  sdk,
+  onUpdatePayload,
+}: {
   card: AssistantInlineCard;
   sdk: ToolboxSDK;
+  onUpdatePayload?: (nextPayload: Record<string, unknown>) => void;
 }) {
   const [copiedCmd, setCopiedCmd] = useState(false);
 
@@ -649,5 +982,109 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
           </div>
         </div>
       );
+
+    case 'live-browser':
+      return <LiveBrowserCard card={card} sdk={sdk} />;
+
+    case 'browser-preview': {
+      const safeUrl = /^https?:\/\//i.test(card.url) ? card.url : null;
+      return (
+        <div className="tb-ast-card tb-bp-card">
+          <div className="tb-ast-card-head">
+            <div className="tb-ast-card-title">
+              <Icon name="globe" size={13} />
+              <span>{card.title || card.query || 'Web Source'}</span>
+            </div>
+            {safeUrl ? (
+              <a
+                className="tb-lb-btn is-icon"
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Open source"
+                aria-label="Open source in new tab"
+              >
+                <Icon name="externalLink" size={12} />
+              </a>
+            ) : null}
+          </div>
+          {safeUrl ? <div className="tb-bp-url">{safeUrl}</div> : null}
+          {card.excerpt ? <p className="tb-bp-excerpt">{card.excerpt}</p> : null}
+          {card.links && card.links.length > 0 ? (
+            <div className="tb-bp-links">
+              {card.links.slice(0, 5).map((link, idx) => (
+                <a
+                  key={`${link.href}-${idx}`}
+                  className="tb-bp-link"
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Icon name="externalLink" size={11} />
+                  <span>{link.text || link.href}</span>
+                </a>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    case 'image-gallery':
+      return (
+        <div className="tb-ast-card tb-ig-card">
+          <div className="tb-ast-card-head">
+            <div className="tb-ast-card-title">
+              <Icon name="image" size={13} />
+              <span>{card.title}</span>
+              <Badge>{card.images.length}</Badge>
+            </div>
+          </div>
+          <div className="tb-ig-grid">
+            {card.images.slice(0, 12).map((img, idx) => (
+              <a
+                key={`${img.src}-${idx}`}
+                href={img.src}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tb-ig-tile"
+                title={img.alt || img.src}
+              >
+                <img src={img.src} alt={img.alt || ''} loading="lazy" />
+              </a>
+            ))}
+          </div>
+        </div>
+      );
+
+    case 'plugin-card': {
+      const Renderer = sdk.system?.plugins?.getInlineCardRenderer(card.pluginId, card.cardType);
+      if (!Renderer) {
+        return (
+          <div className="tb-ast-card">
+            <div className="tb-ast-card-head">
+              <div className="tb-ast-card-title">
+                <Icon name="apps" size={13} />
+                <span>{card.title || 'Plugin Component'}</span>
+                <Badge>{card.pluginId}</Badge>
+              </div>
+            </div>
+            <div className="tb-ast-card-caption">
+              Enable this plugin in the Developer Plugins Store to interact with this component.
+            </div>
+          </div>
+        );
+      }
+      return (
+        <Renderer
+          pluginId={card.pluginId}
+          cardType={card.cardType}
+          title={card.title}
+          payload={card.payload}
+          sdk={sdk}
+          onUpdatePayload={onUpdatePayload}
+        />
+      );
+    }
   }
 });

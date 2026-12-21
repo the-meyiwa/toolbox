@@ -202,7 +202,7 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
   const initialPath =
     typeof sdk.app.launchArgs?.filePath === 'string' && sdk.app.launchArgs.filePath
       ? sdk.app.launchArgs.filePath
-      : '/home/Documents/Welcome.md';
+      : '/home/Documents/Untitled.md';
 
   const [filePath, setFilePath] = useState(initialPath);
   const [content, setContent] = useState('');
@@ -491,7 +491,6 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         <div className="tb-app-toolbar" style={{ paddingBlock: 5 }}>
           <Input
             aria-label="Find in document"
-            placeholder="Find text..."
             value={findQuery}
             autoFocus
             onChange={(e) => setFindQuery(e.target.value)}
@@ -533,11 +532,7 @@ export default function TextEditorApp({ sdk }: { sdk: ToolboxSDK }) {
         {showOutline ? (
           <aside className="tb-app-sidebar" style={{ width: 180 }} aria-label="Document outline">
             <div className="tb-app-section-label">Outline</div>
-            {headings.length === 0 ? (
-              <div style={{ padding: '6px 8px', color: 'var(--tb-text-muted)', fontSize: 11 }}>
-                Add headings with # to build an outline.
-              </div>
-            ) : (
+            {headings.length === 0 ? null : (
               <div className="tb-app-list">
                 {headings.map((h, i) => (
                   <button

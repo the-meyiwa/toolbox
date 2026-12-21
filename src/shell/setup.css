@@ -436,8 +436,15 @@
 }
 
 .tb-sbtn-primary:hover:not(:disabled) {
-  background: var(--tb-text);
-  opacity: 0.90;
+  background: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  color: var(--tb-bg);
+}
+
+.tb-sbtn-primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--tb-text) 78%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-text) 78%, var(--tb-bg));
+  color: var(--tb-bg);
 }
 
 .tb-sbtn-sm {
