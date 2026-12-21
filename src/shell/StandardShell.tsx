@@ -1,3 +1,4 @@
+import '../../legacy-toolbox/css/install-app.css';
 import './standard.css';
 import '@apps/shared/stores.css';
 import {
@@ -28,6 +29,8 @@ import { preloadLegacyTool } from '@apps/store-tools/legacy-tool-registry';
 import { subscribeLegacyNavigation } from '@runtime/legacy-bridge/shell-bridge';
 import { readNotes, type LegacyNote } from '../../legacy-toolbox/js/lib/notes-store.js';
 import { loadEvents, type LegacyCalendarEvent } from '../../legacy-toolbox/js/lib/calendar-store.js';
+import { openInstallGuide } from '../../legacy-toolbox/js/lib/install-app.js';
+import { canPromptInstall, isWebApp, promptInstall } from '../../legacy-toolbox/js/lib/web-app.js';
 
 export interface StandardShellProps {
   kernel: ToolboxKernel;
@@ -162,6 +165,15 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const [homeEntries, setHomeEntries] = useState<VfsStat[]>([]);
   const [realNotes, setRealNotes] = useState<LegacyNote[]>([]);
   const [upcomingEvents, setUpcomingEvents] = useState<LegacyCalendarEvent[]>([]);
+  const [installBannerHidden, setInstallBannerHidden] = useState<boolean>(() => {
+    try {
+      if (isWebApp()) return true;
+      const until = Number(localStorage.getItem('toolbox_install_banner_until') || 0);
+      return Date.now() < until;
+    } catch {
+      return false;
+    }
+  });
 
   // Mobile swipe gesture tracking
   const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
@@ -307,6 +319,40 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined, 'home');
     }
   }, [settings.standardStartPage, activeInstanceId, tab, openEmbeddedApp]);
+
+  // Route newly launched apps (e.g., Files -> Open / Open With -> Text Editor or Code Editor) into StandardShell viewport
+  const knownInstanceIdsRef = useRef<Set<string>>(new Set(Object.keys(runtime.instancesStore.getState())));
+  useEffect(() => {
+    const known = knownInstanceIdsRef.current;
+    const allIds = Object.keys(instances);
+    const newlyCreated = allIds.filter((id) => !known.has(id));
+    for (const id of allIds) known.add(id);
+    // Prune closed instance IDs
+    for (const id of [...known]) {
+      if (!instances[id]) known.delete(id);
+    }
+    if (newlyCreated.length === 0) return;
+    const latest = instances[newlyCreated[newlyCreated.length - 1]!];
+    if (!latest || latest.status === 'crashed' || latest.instanceId === activeInstanceId) return;
+    if (latest.appId === 'com.toolbox.files') {
+      setTab('files');
+      setActiveAppId(latest.appId);
+      setActiveInstanceId(latest.instanceId);
+    } else if (latest.appId === 'com.toolbox.assistant') {
+      setTab('assistant');
+      setActiveAppId(latest.appId);
+      setActiveInstanceId(latest.instanceId);
+    } else if (latest.appId === 'com.toolbox.settings') {
+      setTab('settings');
+      setActiveAppId(latest.appId);
+      setActiveInstanceId(latest.instanceId);
+    } else {
+      if (tab === 'home' || tab === 'tools' || tab === 'files') setReturnTab(tab);
+      setTab('app');
+      setActiveAppId(latest.appId);
+      setActiveInstanceId(latest.instanceId);
+    }
+  }, [instances, activeInstanceId, tab]);
 
   // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account) & cross-tool events into StandardShell
   useEffect(() => {
@@ -1203,6 +1249,78 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 </section>
               </div>
             ) : null}
+
+            {!installBannerHidden ? (
+              <div className="tb-std-install-banner" role="region" aria-label="Install Toolbox">
+                <div className="tb-std-install-left">
+                  <span className="tb-std-install-mark" aria-hidden="true">
+                    <Icon name="toolbox" size={18} />
+                  </span>
+                  <div className="tb-std-install-copy">
+                    <strong>Install Toolbox</strong>
+                    <span>Open it from your home screen or Dock, full screen, like any other app.</span>
+                  </div>
+                </div>
+                <div className="tb-std-install-actions">
+                  <button
+                    type="button"
+                    className="tb-std-install-btn"
+                    onClick={() => {
+                      if (canPromptInstall()) {
+                        void promptInstall().then((res) => {
+                          if (res === 'accepted') setInstallBannerHidden(true);
+                        });
+                      } else {
+                        openInstallGuide();
+                      }
+                    }}
+                  >
+                    {canPromptInstall() ? 'Install' : 'Show me how'}
+                  </button>
+                  <button
+                    type="button"
+                    className="tb-std-install-close"
+                    aria-label="Dismiss install banner"
+                    onClick={() => {
+                      try {
+                        localStorage.setItem(
+                          'toolbox_install_banner_until',
+                          String(Date.now() + 7 * 86_400_000),
+                        );
+                      } catch {
+                        /* ignore */
+                      }
+                      setInstallBannerHidden(true);
+                    }}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            <footer className="tb-std-footer" aria-label="Toolbox footer">
+              <div className="tb-std-footer-left">
+                <strong className="tb-std-footer-brand">Toolbox</strong>
+                <span>© 2026 · built by madselkie</span>
+              </div>
+              <div className="tb-std-footer-right">
+                <button
+                  type="button"
+                  className="tb-std-footer-link"
+                  onClick={() => void openEmbeddedApp('com.toolbox.settings', 'settings', { section: 'about' }, 'home')}
+                >
+                  About
+                </button>
+                <button
+                  type="button"
+                  className="tb-std-footer-link"
+                  onClick={() => void openEmbeddedApp('com.toolbox.settings', 'settings', { section: 'upgrade' }, 'home')}
+                >
+                  Become a supporter
+                </button>
+              </div>
+            </footer>
           </div>
         ) : tab === 'tools' ? (
           <div className="tb-std-tools tb-std-view-enter" key="view-tools">

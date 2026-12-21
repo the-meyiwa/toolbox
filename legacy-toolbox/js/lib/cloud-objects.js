@@ -44,7 +44,8 @@ export async function signObject(value, user, currentUser) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'You do not have access to this cloud file.');
   if (currentUser()?.id !== user.id) throw new Error('The account changed while opening this file.');
-  const signed = new URL(data.url);
-  if (signed.origin !== address.origin || signed.pathname !== address.pathname || !signed.searchParams.has('signature')) throw new Error('Invalid file download address.');
-  return signed.href;
+  const signed = new URL(data.url, address.origin);
+  const allowedOrigin = signed.origin === address.origin || signed.origin === 'https://tlbox.app' || signed.origin === 'https://www.tlbox.app';
+  if (!allowedOrigin || signed.pathname !== address.pathname || !signed.searchParams.has('signature')) throw new Error('Invalid file download address.');
+  return `${address.origin}${signed.pathname}${signed.search}`;
 }

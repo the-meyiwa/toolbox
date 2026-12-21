@@ -457,7 +457,26 @@ export class AppRuntime {
         return inst.appId === appId && win?.workspaceId === activeWsId;
       });
       if (existing) {
+        if (launchArgs) {
+          existing.launchArgs = launchArgs;
+          existing.bridge.setLaunchArgs(launchArgs);
+          this.instancesStore.setState((prev) => ({
+            ...prev,
+            [existing.instanceId]: { ...existing, launchArgs },
+          }));
+        }
         this.kernel.windows.focusWindow(existing.windowId);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('toolbox:app-relaunch', {
+              detail: {
+                appId,
+                instanceId: existing.instanceId,
+                launchArgs,
+              },
+            }),
+          );
+        }
         return existing;
       }
     }

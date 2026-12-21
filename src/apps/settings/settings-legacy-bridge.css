@@ -1,0 +1,584 @@
+/* Scoped styling bridge for legacy Settings panels (Mail, Music, Tools, Upgrade)
+   mounted inside .tb-legacy-settings-host so icons, cards, controls, and contrast
+   match Rebirth's design language in both Light and Dark themes. */
+
+.tb-legacy-settings-host {
+  --bg: var(--tb-bg);
+  --surface: var(--tb-surface);
+  --surface-2: var(--tb-surface-alt);
+  --surface-3: var(--tb-surface-hover);
+  --overlay: var(--tb-surface-elevated);
+  --fill-2: color-mix(in srgb, var(--tb-text) 8%, transparent);
+  --text: var(--tb-text);
+  --text-2: var(--tb-text-secondary);
+  --text-3: var(--tb-text-muted);
+  --line: var(--tb-border);
+  --line-strong: var(--tb-border-strong);
+  --line-control: var(--tb-border-strong);
+  --ink: var(--tb-accent);
+  --ink-hover: color-mix(in srgb, var(--tb-accent) 88%, var(--tb-bg));
+  --text-inverse: var(--tb-accent-fg);
+  --tint: color-mix(in srgb, var(--tb-text) 8%, transparent);
+  --danger: #ef4444;
+  --danger-soft: color-mix(in srgb, #ef4444 14%, transparent);
+  --font-sans: var(--tb-font-sans);
+  --font-mono: var(--tb-font-mono);
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-ui: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-control: 999px;
+  --radius-control-sm: 8px;
+  --control-sm: 34px;
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --stg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-1: 0 1px 4px rgb(0 0 0 / 0.14);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.22);
+  --shadow-3: 0 18px 44px rgb(0 0 0 / 0.34);
+  display: block;
+  width: 100%;
+  opacity: 1;
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+}
+
+/* Shared legacy buttons & inputs inside Settings */
+.tb-legacy-settings-host .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text);
+  font: 550 13px var(--tb-font-sans);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.tb-legacy-settings-host .btn:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+}
+
+.tb-legacy-settings-host .btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tb-legacy-settings-host .btn-sm {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+
+.tb-legacy-settings-host .btn-primary {
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: var(--tb-accent-fg);
+}
+
+.tb-legacy-settings-host .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tb-accent) 88%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-accent) 88%, var(--tb-bg));
+  color: var(--tb-accent-fg);
+}
+
+.tb-legacy-settings-host .tool-input,
+.tb-legacy-settings-host select {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text);
+  font: 400 13px var(--tb-font-sans);
+}
+
+.tb-legacy-settings-host .switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-surface-alt);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.tb-legacy-settings-host .switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tb-legacy-settings-host .switch:checked {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.tb-legacy-settings-host .switch:checked::after {
+  transform: translateX(18px);
+}
+
+/* ---------- Settings → Mail (.mls-*) ---------- */
+.tb-legacy-settings-host .mls {
+  width: 100%;
+}
+
+.tb-legacy-settings-host .mls-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 480px);
+  margin: 0 auto;
+  padding: 20px;
+  border-radius: 14px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+  text-align: center;
+}
+
+.tb-legacy-settings-host .mls-mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--tb-accent);
+  color: var(--tb-accent-fg);
+}
+
+.tb-legacy-settings-host .mls-mark svg {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.tb-legacy-settings-host .mls-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .mls-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--tb-text-secondary);
+  max-width: 400px;
+}
+
+.tb-legacy-settings-host .mls-providers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.tb-legacy-settings-host .mls-provider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
+  text-align: left;
+  background: var(--tb-surface-alt);
+  border: 1px solid var(--tb-border-strong);
+  border-radius: 12px;
+  color: var(--tb-text);
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.tb-legacy-settings-host .mls-provider:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+}
+
+.tb-legacy-settings-host .mls-provider-logo {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  color: var(--tb-text);
+  flex-shrink: 0;
+}
+
+.tb-legacy-settings-host .mls-provider-logo svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.tb-legacy-settings-host .mls-provider-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.tb-legacy-settings-host .mls-provider-text strong {
+  font-size: 13.5px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .mls-provider-text small {
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--tb-text-muted);
+}
+
+.tb-legacy-settings-host .mls-badge {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  color: var(--tb-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tb-legacy-settings-host .mls-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--tb-text-muted);
+  text-align: left;
+}
+
+.tb-legacy-settings-host .mls-note svg {
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.tb-legacy-settings-host .mls-muted {
+  font-size: 12.5px;
+  color: var(--tb-text-muted);
+}
+
+.tb-legacy-settings-host .mls-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.tb-legacy-settings-host .mls-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--tb-border);
+  border-radius: 12px;
+  background: var(--tb-surface-alt);
+}
+
+.tb-legacy-settings-host .mls-account-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tb-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tb-legacy-settings-host .mls-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--tb-surface-hover);
+  color: var(--tb-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.tb-legacy-settings-host .mls-check svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+.tb-legacy-settings-host .mls-disconnect {
+  border: 1px solid var(--tb-border);
+  background: transparent;
+  color: var(--tb-text-secondary);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tb-legacy-settings-host .mls-error {
+  font-size: 12.5px;
+  color: #ef4444;
+}
+
+/* ---------- Settings → Music (.stg-music) ---------- */
+.tb-legacy-settings-host .stg-music {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tb-legacy-settings-host .stg-card {
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  padding: 4px 16px;
+}
+
+.tb-legacy-settings-host .stg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.tb-legacy-settings-host .stg-row + .stg-row {
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-legacy-settings-host .stg-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-legacy-settings-host .stg-row-title {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .stg-row-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tb-text-muted);
+}
+
+/* ---------- Settings → Tools (.tp-*) ---------- */
+.tb-legacy-settings-host .tp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tb-legacy-settings-host .tp-card {
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  padding: 14px 16px 8px;
+}
+
+.tb-legacy-settings-host .tp-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.tb-legacy-settings-host .tp-card-icon {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--tb-surface-alt);
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .tp-card-icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.tb-legacy-settings-host .tp-card-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-legacy-settings-host .tp-card-title strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .tp-card-title small {
+  font-size: 12px;
+  color: var(--tb-text-muted);
+}
+
+.tb-legacy-settings-host .tp-group {
+  padding: 10px 0 4px;
+}
+
+.tb-legacy-settings-host .tp-group + .tp-group {
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-legacy-settings-host .tp-group-title {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--tb-text-muted);
+}
+
+.tb-legacy-settings-host .tp-group-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--tb-text-secondary);
+}
+
+.tb-legacy-settings-host .tp-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.tb-legacy-settings-host .tp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 0;
+}
+
+.tb-legacy-settings-host .tp-row + .tp-row {
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-legacy-settings-host .tp-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.tb-legacy-settings-host .tp-label {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .tp-help {
+  font-size: 12px;
+  color: var(--tb-text-muted);
+  margin-top: 2px;
+}
+
+.tb-legacy-settings-host .tp-seg {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--tb-surface-alt);
+  border: 1px solid var(--tb-border);
+  border-radius: 999px;
+}
+
+.tb-legacy-settings-host .tp-seg button {
+  border: 0;
+  background: transparent;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font: 500 12px var(--tb-font-sans);
+  color: var(--tb-text-secondary);
+  cursor: pointer;
+}
+
+.tb-legacy-settings-host .tp-seg button[aria-checked='true'] {
+  background: var(--tb-surface-elevated);
+  color: var(--tb-text);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16);
+}
+
+/* ---------- Settings → Upgrade (.upgrade-*) theme polish ---------- */
+.tb-legacy-settings-host .upgrade-card {
+  background: var(--tb-surface);
+  border-color: var(--tb-border);
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .upgrade-card.is-current {
+  border-color: var(--tb-accent);
+}
+
+.tb-legacy-settings-host .upgrade-seg {
+  background: var(--tb-surface-alt);
+  border: 1px solid var(--tb-border);
+}
+
+.tb-legacy-settings-host .upgrade-seg button {
+  color: var(--tb-text-secondary);
+}
+
+.tb-legacy-settings-host .upgrade-seg button.is-on {
+  background: var(--tb-surface-elevated);
+  color: var(--tb-text);
+}
+
+.tb-legacy-settings-host .upgrade-link {
+  color: var(--tb-text);
+}

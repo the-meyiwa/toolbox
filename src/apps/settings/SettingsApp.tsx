@@ -34,7 +34,13 @@ import { useOptionalStore } from '../shared/useExternalStore';
 import { MadselkieJournalPanel } from './MadselkieJournalPanel';
 import {
   claimUsername,
+  getRegisteredPasskeys,
+  isPasskeySupported,
+  MADSELKIE_EMAILS,
   persistUserProfile,
+  registerPasskey,
+  removeRegisteredPasskey,
+  type RegisteredPasskey,
 } from '../../../legacy-toolbox/js/lib/supabase.js';
 import {
   clearAssistantMemory,
@@ -42,12 +48,28 @@ import {
 } from '../../../legacy-toolbox/js/lib/ai-provider.js';
 import { getSupporterState } from '../../../legacy-toolbox/js/lib/supporter.js';
 import { clearToolState } from '../../../legacy-toolbox/js/lib/tool-state.js';
+import { createMailSetupUI } from '../../../legacy-toolbox/js/views/mail-setup.js';
+import { createMusicSetupUI } from '../../../legacy-toolbox/js/views/music-setup.js';
+import { renderToolPreferences } from '../../../legacy-toolbox/js/lib/tool-settings-ui.js';
+import { renderUpgradePage } from '../../../legacy-toolbox/js/lib/upgrade-plans.js';
+import { formatUpdateDate, UPDATES } from '../../../legacy-toolbox/js/lib/updates.js';
+import { openInstallGuide } from '../../../legacy-toolbox/js/lib/install-app.js';
+import '../../../legacy-toolbox/css/install-app.css';
+import '../../../legacy-toolbox/css/upgrade-plans.css';
+import './settings-legacy-bridge.css';
 
 type SectionId =
   | 'appearance'
   | 'general'
   | 'notifications'
+  | 'tools'
   | 'assistant'
+  | 'mail'
+  | 'music'
+  | 'passkeys'
+  | 'updates'
+  | 'upgrade'
+  | 'about'
   | 'typography'
   | 'windows'
   | 'workspaces'
@@ -56,6 +78,37 @@ type SectionId =
   | 'storage'
   | 'account'
   | 'madselkie-journal';
+
+function LegacySettingsHost({
+  mount,
+  depsKey,
+}: {
+  mount: (el: HTMLDivElement) => void | (() => void);
+  depsKey: string;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    el.innerHTML = '';
+    const cleanup = mount(el);
+    return () => {
+      try {
+        if (typeof cleanup === 'function') cleanup();
+      } catch {
+        /* ignore */
+      }
+      el.innerHTML = '';
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [depsKey]);
+  return (
+    <div
+      ref={hostRef}
+      className="tb-legacy-settings-host"
+    />
+  );
+}
 
 const ASSISTANT_PERSONAS: Array<{ id: AssistantPersona; name: string; tagline: string }> = [
   { id: 'balanced', name: 'Balanced', tagline: 'Clear, calm, adapts to the task' },
@@ -141,26 +194,50 @@ const DEFAULT_ENTITLEMENTS: EntitlementSnapshot = {
 };
 
 export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
+  const VALID_SECTIONS: SectionId[] = [
+    'appearance',
+    'general',
+    'notifications',
+    'tools',
+    'assistant',
+    'mail',
+    'music',
+    'passkeys',
+    'updates',
+    'upgrade',
+    'about',
+    'typography',
+    'windows',
+    'workspaces',
+    'linux',
+    'permissions',
+    'storage',
+    'account',
+    'madselkie-journal',
+  ];
+
   const initialSection =
     typeof sdk.app.launchArgs?.section === 'string' &&
-    [
-      'appearance',
-      'general',
-      'notifications',
-      'assistant',
-      'typography',
-      'windows',
-      'workspaces',
-      'linux',
-      'permissions',
-      'storage',
-      'account',
-      'madselkie-journal',
-    ].includes(sdk.app.launchArgs.section)
+    VALID_SECTIONS.includes(sdk.app.launchArgs.section as SectionId)
       ? (sdk.app.launchArgs.section as SectionId)
       : 'appearance';
 
   const [section, setSection] = useState<SectionId>(initialSection);
+
+  // Sync section when Settings is re-launched with new launchArgs (e.g., Footer "About" or "Become a supporter")
+  useEffect(() => {
+    const onRelaunch = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ appId?: string; launchArgs?: Record<string, unknown> }>).detail;
+      if (detail?.appId !== 'com.toolbox.settings') return;
+      const next = detail.launchArgs?.section;
+      if (typeof next === 'string' && VALID_SECTIONS.includes(next as SectionId)) {
+        setSection(next as SectionId);
+      }
+    };
+    window.addEventListener('toolbox:app-relaunch', onRelaunch);
+    return () => window.removeEventListener('toolbox:app-relaunch', onRelaunch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [settingsSearch, setSettingsSearch] = useState('');
   const [generalMsg, setGeneralMsg] = useState<string | null>(null);
   const [notifTestMsg, setNotifTestMsg] = useState<string | null>(null);
@@ -225,6 +302,18 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       return { supporter: false };
     }
   });
+  const [passkeys, setPasskeys] = useState<RegisteredPasskey[]>(() => {
+    try {
+      return getRegisteredPasskeys();
+    } catch {
+      return [];
+    }
+  });
+  const [passkeyMsg, setPasskeyMsg] = useState<string | null>(null);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const isVerifiedOwner = Boolean(
+    auth.user?.email && MADSELKIE_EMAILS.includes(auth.user.email.toLowerCase().trim()),
+  );
 
   useEffect(() => {
     const syncMem = () => {
@@ -316,43 +405,92 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     id: SectionId;
     label: string;
     icon: Parameters<typeof Icon>[0]['name'];
-    group: 'Preferences' | 'Desktop & System';
+    group: 'Account' | 'Personalise' | 'Apps' | 'Toolbox' | 'Desktop & System';
     keywords: string;
   }> = [
+    {
+      id: 'account',
+      label: 'Account & Developer',
+      icon: 'user',
+      group: 'Account',
+      keywords: 'profile display name username avatar sign in sign out developer capabilities verified owner',
+    },
+    {
+      id: 'passkeys',
+      label: 'Passkeys',
+      icon: 'shield',
+      group: 'Account',
+      keywords: 'passkey biometric fingerprint face id pin webauthn security sign in',
+    },
     {
       id: 'appearance',
       label: 'Appearance',
       icon: 'sun',
-      group: 'Preferences',
+      group: 'Personalise',
       keywords: 'theme light dark wallpaper background environment standard immersive setup frosted flat density widgets',
     },
     {
       id: 'general',
       label: 'General',
       icon: 'settings',
-      group: 'Preferences',
+      group: 'Personalise',
       keywords: 'units metric imperial auto save wrap code font size keep work suggestions haptics swipe gestures export import backup',
     },
     {
       id: 'notifications',
       label: 'Notifications',
       icon: 'bell',
-      group: 'Preferences',
+      group: 'Personalise',
       keywords: 'alerts notifications sound chime pulse bell test',
+    },
+    {
+      id: 'tools',
+      label: 'Tools',
+      icon: 'apps',
+      group: 'Apps',
+      keywords: 'per tool settings chess device comparisons notes quran preferences',
     },
     {
       id: 'assistant',
       label: 'Assistant',
       icon: 'assistant',
-      group: 'Preferences',
+      group: 'Apps',
       keywords: 'ai personality persona balanced executor debugger voice speech auto speak learn memory popup conversations',
     },
     {
-      id: 'account',
-      label: 'Account & Developer',
-      icon: 'user',
-      group: 'Preferences',
-      keywords: 'profile display name username avatar sign in sign out developer capabilities',
+      id: 'mail',
+      label: 'Mail',
+      icon: 'send',
+      group: 'Apps',
+      keywords: 'email gmail microsoft outlook imap sync mail accounts',
+    },
+    {
+      id: 'music',
+      label: 'Music',
+      icon: 'volume',
+      group: 'Apps',
+      keywords: 'youtube music spotify streaming audio library connect',
+    },
+    {
+      id: 'updates',
+      label: 'Update History',
+      icon: 'refresh',
+      group: 'Toolbox',
+      keywords: 'changelog release notes whats new updates version history',
+    },
+    {
+      id: 'upgrade',
+      label: 'Upgrade your toolbox',
+      icon: 'assistant',
+      group: 'Toolbox',
+      keywords: 'plans billing pro supporter upgrade subscription pricing',
+    },
+    {
+      id: 'about',
+      label: 'About Toolbox',
+      icon: 'info',
+      group: 'Toolbox',
+      keywords: 'about madselkie install app pwa dock home screen version',
     },
     {
       id: 'typography',
@@ -411,6 +549,50 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     <div className="tb-app">
       <div className="tb-app-split">
         <aside className="tb-app-sidebar" aria-label="Settings categories">
+          <button
+            type="button"
+            className={`tb-app-list-item ${section === 'account' ? 'is-selected' : ''}`.trim()}
+            onClick={() => setSection('account')}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              padding: '8px 10px',
+              marginBottom: 8,
+              borderRadius: 'var(--tb-radius-md)',
+              border: '1px solid var(--tb-border)',
+              background: 'var(--tb-surface-alt)',
+              textAlign: 'left',
+            }}
+          >
+            <span
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: '50%',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: 'var(--tb-surface-elevated)',
+                border: '1px solid var(--tb-border-strong)',
+                fontWeight: 600,
+                fontSize: 12,
+                flexShrink: 0,
+              }}
+            >
+              {(auth.user?.displayName || settings.displayName || 'T').slice(0, 2).toUpperCase()}
+            </span>
+            <span style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column' }}>
+              <strong style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {auth.user?.displayName || settings.displayName || 'Sign in'}
+              </strong>
+              <span style={{ fontSize: 11, color: 'var(--tb-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {auth.user?.username
+                  ? `@${auth.user.username}`
+                  : auth.user?.email || 'Sync profile & cloud files'}
+              </span>
+            </span>
+          </button>
           <div style={{ padding: '0 0 8px' }}>
             <Input
               type="search"
@@ -419,7 +601,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               onChange={(e) => setSettingsSearch(e.target.value)}
             />
           </div>
-          {(['Preferences', 'Desktop & System'] as const).map((group) => {
+          {(['Account', 'Personalise', 'Apps', 'Toolbox', 'Desktop & System'] as const).map((group) => {
             const items = visibleNavItems.filter((i) => i.group === group);
             if (items.length === 0) return null;
             return (
@@ -1979,10 +2161,215 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
             </div>
           ) : null}
 
+          {section === 'passkeys' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div>
+                    <strong>Passkeys</strong>
+                    <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
+                      Sign in with your face, fingerprint, or device PIN.
+                    </div>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={passkeyBusy || auth.status !== 'authenticated' || !isPasskeySupported()}
+                    onClick={async () => {
+                      setPasskeyBusy(true);
+                      setPasskeyMsg(null);
+                      try {
+                        const res = await registerPasskey();
+                        if (res?.error) {
+                          setPasskeyMsg(res.error);
+                        } else {
+                          setPasskeys(getRegisteredPasskeys());
+                          setPasskeyMsg('Passkey added on this device.');
+                        }
+                      } catch (err) {
+                        setPasskeyMsg(err instanceof Error ? err.message : 'Unable to register passkey.');
+                      } finally {
+                        setPasskeyBusy(false);
+                      }
+                    }}
+                  >
+                    {passkeyBusy ? 'Registering…' : 'Add Passkey'}
+                  </Button>
+                </div>
+                {!isPasskeySupported() ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                    Passkeys are not supported in this browser environment.
+                  </div>
+                ) : auth.status !== 'authenticated' ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                    Sign in to your Toolbox account to register a passkey.
+                  </div>
+                ) : passkeys.length === 0 ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                    No passkeys registered on this device yet.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {passkeys.map((pk) => (
+                      <div
+                        key={pk.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '8px 10px',
+                          borderRadius: 'var(--tb-radius-sm)',
+                          background: 'var(--tb-bg-subtle)',
+                          border: '1px solid var(--tb-border)',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: 13, fontWeight: 500 }}>
+                            {pk.deviceName || pk.name || 'Device Passkey'}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                            ID: {pk.id.slice(0, 14)}…
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={async () => {
+                            await removeRegisteredPasskey(null, pk.id).catch(() => {});
+                            setPasskeys(getRegisteredPasskeys());
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {passkeyMsg ? (
+                  <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>{passkeyMsg}</div>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'tools' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Per-Tool Preferences</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Each tool reads its preferences from here. Changes apply straight away.
+                </div>
+                <LegacySettingsHost
+                  depsKey={`tools:${auth.status}`}
+                  mount={(el) => {
+                    renderToolPreferences(el);
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'mail' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Connected Mail Accounts</strong>
+                <LegacySettingsHost
+                  depsKey={`mail:${auth.status}`}
+                  mount={(el) => {
+                    el.appendChild(createMailSetupUI({ variant: 'panel' }));
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'music' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Music Services</strong>
+                <LegacySettingsHost
+                  depsKey={`music:${auth.status}`}
+                  mount={(el) => {
+                    el.appendChild(createMusicSetupUI());
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'updates' ? (
+            <div className="tb-settings-section">
+              {UPDATES.map((rel) => (
+                <div key={rel.id} className="tb-settings-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <strong>{rel.title}</strong>
+                    <Badge tone="neutral">
+                      v{rel.version} · {formatUpdateDate(rel.date)}
+                    </Badge>
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+                    {rel.summary}
+                  </div>
+                  <ul style={{ margin: '4px 0 0 18px', padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                    {rel.highlights.map((h, i) => (
+                      <li key={i}>{h}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
+          {section === 'upgrade' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <strong>Upgrade your toolbox</strong>
+                <LegacySettingsHost
+                  depsKey={`upgrade:${auth.status}`}
+                  mount={(el) => {
+                    renderUpgradePage(el, { onSignIn: () => setSection('account') });
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {section === 'about' ? (
+            <div className="tb-settings-section">
+              <div className="tb-settings-card">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>Toolbox</strong>
+                  <Badge tone="neutral">v2.0.0</Badge>
+                </div>
+                <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+                  © 2026 · built by madselkie. An extensible computing environment with Standard and Immersive workspaces.
+                </div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => openInstallGuide()}
+                  >
+                    Install Toolbox App
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => setSection('upgrade')}
+                  >
+                    Become a supporter
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {section === 'account' ? (
             <div className="tb-settings-section">
               <div className="tb-settings-card">
-                <strong>Profile &amp; Identity</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <strong>Profile &amp; Identity</strong>
+                  {isVerifiedOwner ? <Badge tone="ok">Verified owner</Badge> : null}
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>

@@ -2,6 +2,10 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
+      "source": "/api/storage/:path*",
+      "destination": "https://tlbox.app/api/storage/:path*"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://toolbox-signaling.onrender.com/api/:path*"
     }

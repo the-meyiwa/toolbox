@@ -43,6 +43,7 @@ export function installLegacyRuntimeBridges(kernel: ToolboxKernel): () => void {
       import('../../../legacy-toolbox/js/lib/personalization.js').then((m) =>
         m.installPlaceholderLearning?.(),
       ),
+      import('../../../legacy-toolbox/js/lib/web-app.js').then((m) => m.installWebAppMode?.()),
     ]);
   }
 

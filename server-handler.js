@@ -1456,7 +1456,48 @@ export async function handleApiRequest(request, response) {
       }
     }
 
-    
+    // Cloud R2 storage proxy (handles /api/storage/config and /api/storage/objects/* on local dev and Render)
+    if (url.pathname === '/api/storage/config' || url.pathname.startsWith('/api/storage/objects/')) {
+      const storageOrigin = (process.env.TOOLBOX_STORAGE_ORIGIN || 'https://tlbox.app').replace(/\/$/, '');
+      const targetUrl = `${storageOrigin}${url.pathname}${url.search}`;
+      try {
+        const fwdHeaders = {};
+        for (const h of ['authorization', 'content-type', 'range', 'if-none-match', 'if-modified-since']) {
+          if (request.headers[h]) fwdHeaders[h] = request.headers[h];
+        }
+        let bodyBuf;
+        if (request.method === 'PUT' || request.method === 'POST') {
+          const chunks = [];
+          for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          bodyBuf = chunks.length > 0 ? Buffer.concat(chunks) : undefined;
+        }
+        const upstream = await fetch(targetUrl, {
+          method: request.method,
+          headers: fwdHeaders,
+          body: bodyBuf,
+          redirect: 'manual',
+          signal: AbortSignal.timeout(60000),
+        });
+        const respHeaders = {};
+        for (const [k, v] of upstream.headers.entries()) {
+          const kl = k.toLowerCase();
+          if (kl === 'content-encoding' || kl === 'transfer-encoding' || kl === 'connection') continue;
+          respHeaders[k] = v;
+        }
+        const data = Buffer.from(await upstream.arrayBuffer());
+        respHeaders['Content-Length'] = String(data.length);
+        response.writeHead(upstream.status, respHeaders);
+        response.end(data);
+        return true;
+      } catch (err) {
+        sendJson(request, response, 502, {
+          success: false,
+          error: err?.message || 'Could not reach online file storage.',
+        });
+        return true;
+      }
+    }
+
   }
 
   return false;

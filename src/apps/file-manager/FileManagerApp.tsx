@@ -1,3 +1,5 @@
+import '../../../legacy-toolbox/css/viewer.css';
+import '../../../legacy-toolbox/css/menu-motion.css';
 import './files.css';
 import JSZip from 'jszip';
 import {
@@ -96,13 +98,25 @@ const TAG_KEYS = Object.keys(TAG_COLORS) as TagColor[];
 const TAGS_STORAGE_KEY = 'toolbox.v2.file_tags';
 
 interface PreviewContent {
-  kind: 'text' | 'markdown' | 'json' | 'html' | 'image' | 'csv' | 'pdf' | 'audio' | 'video' | 'binary';
+  kind:
+    | 'text'
+    | 'markdown'
+    | 'json'
+    | 'html'
+    | 'image'
+    | 'csv'
+    | 'pdf'
+    | 'audio'
+    | 'video'
+    | 'archive'
+    | 'binary';
   text?: string;
   formattedText?: string;
   htmlMarkup?: string;
   imageUrl?: string;
   mediaUrl?: string;
   csvRows?: string[][];
+  archiveEntries?: Array<{ name: string; size: number; isDir: boolean }>;
   loading?: boolean;
 }
 
@@ -670,6 +684,101 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [cwd, loadDir, navigate, sdk]);
 
   // Shared preview loader used by both inline Split Preview pane and Quick Look modal
+  const TEXT_PREVIEW_EXT_RE =
+    /\.(md|markdown|txt|json|ts|tsx|js|mjs|cjs|jsx|css|scss|less|html|htm|yaml|yml|csv|tsv|log|py|sh|bash|zsh|sql|toml|xml|rs|go|java|c|cpp|h|hpp|rb|php|swift|kt|dart|ini|cfg|conf|env|graphql|vue|svelte|rtf)$/i;
+
+  const parseBinaryPreview = async (
+    target: VfsStat,
+    bytes: Uint8Array,
+  ): Promise<PreviewContent> => {
+    const ext = extOf(target.name);
+    if (ext === 'zip' && bytes.byteLength <= 32 * 1024 * 1024) {
+      try {
+        const zip = await JSZip.loadAsync(bytes);
+        const archiveEntries = Object.values(zip.files)
+          .slice(0, 120)
+          .map((entry) => ({
+            name: entry.name,
+            size:
+              (entry as unknown as { _data?: { uncompressedSize?: number } })._data
+                ?.uncompressedSize ?? 0,
+            isDir: Boolean(entry.dir),
+          }));
+        return { kind: 'archive', archiveEntries };
+      } catch {
+        return { kind: 'binary' };
+      }
+    }
+    if (/\.(docx|xlsx|pptx)$/i.test(target.name) && bytes.byteLength <= 20 * 1024 * 1024) {
+      try {
+        const zip = await JSZip.loadAsync(bytes);
+        if (ext === 'docx') {
+          const xml = (await zip.file('word/document.xml')?.async('string')) || '';
+          const text = xml
+            .replace(/<w:tab\/>/g, '\t')
+            .replace(/<w:br[^>]*\/>/g, '\n')
+            .replace(/<\/w:p>/g, '\n')
+            .replace(/<\/w:tc>/g, ' | ')
+            .replace(/<\/w:tr>/g, '\n')
+            .replace(/<[^>]+>/g, '')
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&apos;/g, "'")
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+          if (text) return { kind: 'text', text: text.slice(0, 40_000) };
+        } else if (ext === 'pptx') {
+          const slideFiles = Object.keys(zip.files)
+            .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+          const chunks: string[] = [];
+          for (let i = 0; i < Math.min(slideFiles.length, 30); i++) {
+            const xml = (await zip.file(slideFiles[i]!)?.async('string')) || '';
+            const text = xml.replace(/<a:p[^>]*>/g, '\n').replace(/<[^>]+>/g, '').trim();
+            if (text) chunks.push(`Slide ${i + 1}\n${text}`);
+          }
+          if (chunks.length > 0) return { kind: 'text', text: chunks.join('\n\n').slice(0, 40_000) };
+        } else if (ext === 'xlsx') {
+          const sharedXml = (await zip.file('xl/sharedStrings.xml')?.async('string')) || '';
+          const strings = Array.from(sharedXml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) =>
+            (m[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
+          );
+          const sheetXml = (await zip.file('xl/worksheets/sheet1.xml')?.async('string')) || '';
+          const rows: string[][] = [];
+          for (const rowMatch of sheetXml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+            const rowCells: string[] = [];
+            for (const cellMatch of rowMatch[1]!.matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
+              const attrs = cellMatch[1] || '';
+              const body = cellMatch[2] || '';
+              const val = body.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? '';
+              const inline = body.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1] ?? '';
+              if (inline) rowCells.push(inline);
+              else if (/t="s"/.test(attrs)) rowCells.push(strings[Number(val)] ?? val);
+              else rowCells.push(val);
+            }
+            if (rowCells.some((c) => c.trim())) rows.push(rowCells);
+            if (rows.length >= 80) break;
+          }
+          if (rows.length > 0) {
+            return {
+              kind: 'csv',
+              csvRows: rows,
+              text: rows.map((r) => r.join(', ')).join('\n'),
+            };
+          }
+          if (strings.length > 0) {
+            return { kind: 'text', text: strings.slice(0, 400).join('\n').slice(0, 40_000) };
+          }
+        }
+      } catch {
+        /* fall through */
+      }
+    }
+    return { kind: 'binary' };
+  };
+
   const loadPreviewForStat = useCallback(
     async (target: VfsStat): Promise<{ content: PreviewContent; objectUrl: string | null }> => {
       if (target.kind === 'directory') {
@@ -686,9 +795,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             target.mimeType === 'application/pdf' ||
             ext === 'pdf' ||
             target.mimeType.startsWith('audio/') ||
-            /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(target.name) ||
+            /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name) ||
             target.mimeType.startsWith('video/') ||
-            /\.(mp4|webm|mov|m4v)$/i.test(target.name);
+            /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(target.name);
           if (isMedia && typeof URL.createObjectURL === 'function') {
             const data = await cloudFs.readFile(target.path, {
               encoding: 'blob',
@@ -705,9 +814,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       ? 'image/jpeg'
                       : ext === 'webp'
                         ? 'image/webp'
-                        : ext === 'pdf'
-                          ? 'application/pdf'
-                          : 'application/octet-stream';
+                        : ext === 'gif'
+                          ? 'image/gif'
+                          : ext === 'avif'
+                            ? 'image/avif'
+                            : ext === 'pdf'
+                              ? 'application/pdf'
+                              : 'application/octet-stream';
             const blob =
               data instanceof Blob
                 ? data
@@ -719,7 +832,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             if (mime === 'application/pdf' || ext === 'pdf') {
               return { content: { kind: 'pdf', mediaUrl: objectUrl }, objectUrl };
             }
-            if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(target.name)) {
+            if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name)) {
               return { content: { kind: 'audio', mediaUrl: objectUrl }, objectUrl };
             }
             return { content: { kind: 'video', mediaUrl: objectUrl }, objectUrl };
@@ -730,15 +843,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             target.mimeType.includes('javascript') ||
             target.mimeType.includes('typescript') ||
             target.mimeType.includes('xml') ||
-            /\.(md|markdown|txt|json|ts|tsx|js|jsx|css|html|htm|yaml|yml|csv|tsv|log|py|sh|sql|toml|xml)$/i.test(
-              target.name,
-            );
-          if (isCloudTextLike && target.size <= 384 * 1024) {
+            TEXT_PREVIEW_EXT_RE.test(target.name);
+          if (isCloudTextLike && target.size <= 512 * 1024) {
             const rawData = await cloudFs.readFile(target.path, {
               encoding: 'utf-8',
               storage: 'online',
             });
-            const raw = (typeof rawData === 'string' ? rawData : '').slice(0, 40_000);
+            const raw = (typeof rawData === 'string' ? rawData : '').slice(0, 60_000);
             if (ext === 'csv' || ext === 'tsv') {
               return {
                 content: { kind: 'csv', text: raw, csvRows: parseCsvPreview(raw) },
@@ -762,6 +873,19 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               return { content: { kind: 'json', text: raw, formattedText: pretty }, objectUrl: null };
             }
             return { content: { kind: 'text', text: raw }, objectUrl: null };
+          }
+          if (/\.(docx|xlsx|pptx|zip)$/i.test(target.name) && target.size <= 20 * 1024 * 1024) {
+            const data = await cloudFs.readFile(target.path, {
+              encoding: 'blob',
+              storage: 'online',
+            });
+            const bytes =
+              data instanceof Blob
+                ? new Uint8Array(await data.arrayBuffer())
+                : data instanceof Uint8Array
+                  ? data
+                  : new TextEncoder().encode(String(data));
+            return { content: await parseBinaryPreview(target, bytes), objectUrl: null };
           }
           return { content: { kind: 'binary' }, objectUrl: null };
         }
@@ -787,6 +911,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             }
             return { content: { kind: 'binary' }, objectUrl: null };
           }
+          if (ext === 'html' || ext === 'htm') {
+            return { content: { kind: 'html', text: meta.content.slice(0, 60_000) }, objectUrl: null };
+          }
           if (ext === 'csv' || ext === 'tsv') {
             return {
               content: { kind: 'csv', text: meta.content, csvRows: parseCsvPreview(meta.content) },
@@ -810,9 +937,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             target.mimeType === 'application/pdf' ||
             ext === 'pdf' ||
             target.mimeType.startsWith('audio/') ||
-            /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(target.name) ||
+            /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name) ||
             target.mimeType.startsWith('video/') ||
-            /\.(mp4|webm|mov|m4v)$/i.test(target.name)) &&
+            /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(target.name)) &&
           typeof URL.createObjectURL === 'function'
         ) {
           const bytes = await vfs.readFile(target.path);
@@ -829,9 +956,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     ? 'image/jpeg'
                     : ext === 'webp'
                       ? 'image/webp'
-                      : ext === 'pdf'
-                        ? 'application/pdf'
-                        : 'application/octet-stream';
+                      : ext === 'gif'
+                        ? 'image/gif'
+                        : ext === 'avif'
+                          ? 'image/avif'
+                          : ext === 'pdf'
+                            ? 'application/pdf'
+                            : 'application/octet-stream';
           objectUrl = URL.createObjectURL(new Blob([copy.buffer], { type: mime }));
           if (mime.startsWith('image/') || isImageName(target.name)) {
             return { content: { kind: 'image', imageUrl: objectUrl }, objectUrl };
@@ -839,7 +970,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           if (mime === 'application/pdf' || ext === 'pdf') {
             return { content: { kind: 'pdf', mediaUrl: objectUrl }, objectUrl };
           }
-          if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(target.name)) {
+          if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name)) {
             return { content: { kind: 'audio', mediaUrl: objectUrl }, objectUrl };
           }
           return { content: { kind: 'video', mediaUrl: objectUrl }, objectUrl };
@@ -851,11 +982,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           target.mimeType.includes('javascript') ||
           target.mimeType.includes('typescript') ||
           target.mimeType.includes('xml') ||
-          /\.(md|markdown|txt|json|ts|tsx|js|jsx|css|html|htm|yaml|yml|csv|tsv|log|py|sh|sql|toml|xml)$/i.test(
-            target.name,
-          );
-        if (isTextLike && target.size <= 384 * 1024) {
-          const raw = (await vfs.readText(target.path)).slice(0, 40_000);
+          TEXT_PREVIEW_EXT_RE.test(target.name);
+        if (isTextLike && target.size <= 512 * 1024) {
+          const raw = (await vfs.readText(target.path)).slice(0, 60_000);
           if (ext === 'csv' || ext === 'tsv') {
             return {
               content: { kind: 'csv', text: raw, csvRows: parseCsvPreview(raw) },
@@ -880,59 +1009,16 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           }
           return { content: { kind: 'text', text: raw }, objectUrl: null };
         }
-        // Office document quick preview (.docx / .xlsx / .pptx)
-        if (/\.(docx|xlsx|pptx)$/i.test(target.name) && target.size <= 16 * 1024 * 1024) {
-          try {
-            const bytes = await vfs.readFile(target.path);
-            const zip = await JSZip.loadAsync(bytes);
-            if (ext === 'docx') {
-              const xml = (await zip.file('word/document.xml')?.async('string')) || '';
-              const text = xml
-                .replace(/<w:tab\/>/g, '\t')
-                .replace(/<w:br[^>]*\/>/g, '\n')
-                .replace(/<\/w:p>/g, '\n')
-                .replace(/<\/w:tc>/g, ' | ')
-                .replace(/<\/w:tr>/g, '\n')
-                .replace(/<[^>]+>/g, '')
-                .replace(/&amp;/g, '&')
-                .replace(/&lt;/g, '<')
-                .replace(/&gt;/g, '>')
-                .replace(/&quot;/g, '"')
-                .replace(/&apos;/g, "'")
-                .replace(/\n{3,}/g, '\n\n')
-                .trim();
-              if (text) return { content: { kind: 'text', text: text.slice(0, 40_000) }, objectUrl: null };
-            } else if (ext === 'pptx') {
-              const slideFiles = Object.keys(zip.files)
-                .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
-                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-              const chunks: string[] = [];
-              for (let i = 0; i < Math.min(slideFiles.length, 30); i++) {
-                const xml = (await zip.file(slideFiles[i]!)?.async('string')) || '';
-                const text = xml.replace(/<a:p[^>]*>/g, '\n').replace(/<[^>]+>/g, '').trim();
-                if (text) chunks.push(`Slide ${i + 1}\n${text}`);
-              }
-              if (chunks.length > 0) {
-                return { content: { kind: 'text', text: chunks.join('\n\n').slice(0, 40_000) }, objectUrl: null };
-              }
-            } else if (ext === 'xlsx') {
-              const sharedXml = (await zip.file('xl/sharedStrings.xml')?.async('string')) || '';
-              const strings = Array.from(sharedXml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) =>
-                (m[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
-              );
-              if (strings.length > 0) {
-                return {
-                  content: { kind: 'text', text: strings.slice(0, 400).join('\n').slice(0, 40_000) },
-                  objectUrl: null,
-                };
-              }
-            }
-          } catch {
-            /* fall back to binary view */
-          }
+        // Office document & ZIP archive preview (.docx / .xlsx / .pptx / .zip)
+        if (/\.(docx|xlsx|pptx|zip)$/i.test(target.name) && target.size <= 24 * 1024 * 1024) {
+          const bytes = await vfs.readFile(target.path);
+          return { content: await parseBinaryPreview(target, bytes), objectUrl: null };
         }
         return { content: { kind: 'binary' }, objectUrl: null };
-      } catch {
+      } catch (err) {
+        if (isOnlineCloudPath(target.path)) {
+          setErrorMsg(err instanceof Error ? err.message : 'Unable to load online file preview.');
+        }
         return { content: { kind: 'binary' }, objectUrl: null };
       }
     },
@@ -1499,36 +1585,45 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     navigate('/Online');
   };
 
-    const handleOpenFullViewer = async (item: VfsStat) => {
+  const readBlobForStat = useCallback(
+    async (entry: VfsStat): Promise<Blob> => {
+      if (isOnlineCloudPath(entry.path)) {
+        const cloudFs = await loadCloudFs();
+        const data = await cloudFs.readFile(entry.path, { encoding: 'blob', storage: 'online' });
+        return data instanceof Blob
+          ? data
+          : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : String(data)], {
+              type: entry.mimeType || 'application/octet-stream',
+            });
+      }
+      if (isLinuxPath(entry.path) && linux) {
+        return linux.downloadRemoteFile(toLinuxRel(entry.path));
+      }
+      const bytes = await vfs.readFile(entry.path);
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      return new Blob([copy.buffer], { type: entry.mimeType || 'application/octet-stream' });
+    },
+    [linux, vfs],
+  );
+
+  const handleOpenFullViewer = async (item: VfsStat) => {
     if (item.kind === 'directory') return;
     try {
-      const toBlob = async (): Promise<Blob> => {
-        if (isOnlineCloudPath(item.path)) {
-          const cloudFs = await loadCloudFs();
-          const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
-          return data instanceof Blob
-            ? data
-            : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : String(data)], {
-                type: item.mimeType || 'application/octet-stream',
-              });
-        }
-        if (isLinuxPath(item.path) && linux) {
-          return linux.downloadRemoteFile(toLinuxRel(item.path));
-        }
-        const bytes = await vfs.readFile(item.path);
-        const copy = new Uint8Array(bytes.byteLength);
-        copy.set(bytes);
-        return new Blob([copy.buffer], { type: item.mimeType || 'application/octet-stream' });
-      };
-      const blob = await toBlob();
-      await openFileViewer({
-        name: item.name,
-        path: item.path,
-        storage: isOnlineCloudPath(item.path) ? 'online' : 'offline',
-        type: item.mimeType || blob.type,
-        size: item.size || blob.size,
-        blob,
-      });
+      const siblingFiles = filteredEntries.filter((e) => e.kind === 'file');
+      const list = (siblingFiles.length > 0 ? siblingFiles : [item]).map((entry) => ({
+        name: entry.name,
+        path: entry.path,
+        storage: (isOnlineCloudPath(entry.path) ? 'online' : 'offline') as 'online' | 'offline',
+        type: entry.mimeType || 'application/octet-stream',
+        size: entry.size,
+        load: () => readBlobForStat(entry),
+      }));
+      const index = Math.max(
+        0,
+        list.findIndex((entry) => entry.path === item.path),
+      );
+      await openFileViewer(list[index]!, { list, index });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to open viewer');
     }
@@ -2002,7 +2097,12 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     }
     if (content.kind === 'image' && content.imageUrl) {
       return (
-        <div className="sv-media">
+        <div
+          className="sv-media sv-media-checkerboard"
+          onClick={() => void handleOpenFullViewer(item)}
+          title="Click to open in full viewer with edit tools"
+          style={{ cursor: 'zoom-in' }}
+        >
           <img src={content.imageUrl} alt={item.name} />
         </div>
       );
@@ -2077,6 +2177,42 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         <pre className="sv-code">
           {contentView === 'formatted' ? content.formattedText || content.text : content.text}
         </pre>
+      );
+    }
+    if (content.kind === 'archive' && content.archiveEntries) {
+      return (
+        <div className="sv-archive-preview">
+          <div className="sv-archive-head">
+            <span>{content.archiveEntries.length} items inside archive</span>
+            {!isLinuxPath(cwd) ? (
+              <button
+                type="button"
+                className="sv-top-btn is-primary"
+                onClick={() => void handleExtractArchive(item)}
+              >
+                Extract Archive
+              </button>
+            ) : null}
+          </div>
+          <div className="sv-table-wrap">
+            <table className="sv-table" aria-label="Archive contents">
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Size</th>
+                </tr>
+              </thead>
+              <tbody>
+                {content.archiveEntries.map((entry, idx) => (
+                  <tr key={`${entry.name}-${idx}`}>
+                    <td>{entry.name}</td>
+                    <td>{entry.isDir ? 'Folder' : formatBytes(entry.size)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       );
     }
     if (content.kind === 'text' && content.text != null) {
@@ -2248,22 +2384,35 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
         <div className="sv-detail-bar">
           {hasContentToggle ? (
-            <div className="sv-seg" role="group" aria-label="Content view">
+            <div
+              className={`sv-seg sv-seg-slider ${contentView === 'raw' ? 'is-raw' : ''}`}
+              role="group"
+              aria-label={inlinePreview.kind === 'html' ? 'HTML preview mode' : 'Content view'}
+            >
+              <span className="sv-seg-thumb" aria-hidden="true" />
               <button
                 type="button"
+                aria-pressed={contentView === 'formatted'}
                 className={`sv-seg-btn ${contentView === 'formatted' ? 'is-active' : ''}`}
                 onClick={() => setContentView('formatted')}
               >
-                <Icon name="eye" size={13} />
-                <span>{inlinePreview.kind === 'csv' ? 'Table' : 'Preview'}</span>
+                <Icon name={inlinePreview.kind === 'html' ? 'globe' : 'eye'} size={13} />
+                <span>
+                  {inlinePreview.kind === 'html'
+                    ? 'Webpage'
+                    : inlinePreview.kind === 'csv'
+                      ? 'Table'
+                      : 'Preview'}
+                </span>
               </button>
               <button
                 type="button"
+                aria-pressed={contentView === 'raw'}
                 className={`sv-seg-btn ${contentView === 'raw' ? 'is-active' : ''}`}
                 onClick={() => setContentView('raw')}
               >
                 <Icon name="code" size={13} />
-                <span>Source</span>
+                <span>{inlinePreview.kind === 'html' ? 'Code' : 'Source'}</span>
               </button>
             </div>
           ) : (
@@ -3121,10 +3270,39 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       >
         {quickLookTarget ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-              <Badge>{kindLabelOf(quickLookTarget)}</Badge>
-              {quickLookTarget.kind === 'file' ? <span>{formatBytes(quickLookTarget.size)}</span> : null}
-              <span>{formatWhen(quickLookTarget.updatedAt, true)}</span>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <Badge>{kindLabelOf(quickLookTarget)}</Badge>
+                {quickLookTarget.kind === 'file' ? <span>{formatBytes(quickLookTarget.size)}</span> : null}
+                <span>{formatWhen(quickLookTarget.updatedAt, true)}</span>
+              </div>
+              {quickLookContent && (quickLookContent.kind === 'html' || quickLookContent.kind === 'markdown' || quickLookContent.kind === 'json') ? (
+                <div
+                  className={`sv-seg-slider ${contentView === 'raw' ? 'is-raw' : ''}`}
+                  role="tablist"
+                  aria-label="Preview mode"
+                >
+                  <span className="sv-seg-thumb" aria-hidden="true" />
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={contentView === 'formatted'}
+                    className={`sv-seg-btn ${contentView === 'formatted' ? 'is-active' : ''}`}
+                    onClick={() => setContentView('formatted')}
+                  >
+                    {quickLookContent.kind === 'html' ? 'Webpage' : 'Formatted'}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={contentView === 'raw'}
+                    className={`sv-seg-btn ${contentView === 'raw' ? 'is-active' : ''}`}
+                    onClick={() => setContentView('raw')}
+                  >
+                    Code
+                  </button>
+                </div>
+              ) : null}
             </div>
             {renderPreviewBody(quickLookContent, quickLookTarget)}
           </div>

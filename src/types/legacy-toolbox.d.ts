@@ -73,6 +73,79 @@ declare module '*legacy-toolbox/js/lib/supabase.js' {
     conversations?: unknown[];
     deleted?: string[];
   } | null>;
+  export interface RegisteredPasskey {
+    id: string;
+    name?: string;
+    deviceName?: string;
+    createdAt?: string | number;
+    lastUsedAt?: string | number;
+  }
+  export function isPasskeySupported(): boolean;
+  export function getRegisteredPasskeys(user?: LegacySupabaseUser | null): RegisteredPasskey[];
+  export function registerPasskey(
+    user?: LegacySupabaseUser | null,
+    deviceName?: string | null,
+  ): Promise<{ success?: boolean; error?: string; passkey?: RegisteredPasskey }>;
+  export function removeRegisteredPasskey(
+    user: LegacySupabaseUser | null,
+    passkeyId: string,
+    password?: string | null,
+  ): Promise<{ success?: boolean; error?: string }>;
+  export function authenticateWithPasskey(
+    emailHint?: string | null,
+  ): Promise<{ success?: boolean; user?: LegacySupabaseUser; error?: string }>;
+}
+
+declare module '*legacy-toolbox/js/views/mail-setup.js' {
+  export function createMailSetupUI(opts?: {
+    onboarding?: boolean;
+    onComplete?: (() => void) | null;
+    variant?: 'panel' | 'page';
+  }): HTMLElement;
+}
+
+declare module '*legacy-toolbox/js/views/music-setup.js' {
+  export function createMusicSetupUI(): HTMLElement;
+}
+
+declare module '*legacy-toolbox/js/lib/tool-settings-ui.js' {
+  export function renderToolPreferences(container: HTMLElement, focusId?: string | null): void;
+}
+
+declare module '*legacy-toolbox/js/lib/upgrade-plans.js' {
+  export function renderUpgradePage(
+    container: HTMLElement,
+    opts?: { onSignIn?: () => void },
+  ): void;
+  export function mountUpgradePlans(
+    container: HTMLElement,
+    opts?: { onSignIn?: () => void },
+  ): void;
+}
+
+declare module '*legacy-toolbox/js/lib/updates.js' {
+  export interface ToolboxUpdateEntry {
+    id: string;
+    version: string;
+    date: string;
+    title: string;
+    summary: string;
+    highlights: string[];
+  }
+  export const UPDATES: ToolboxUpdateEntry[];
+  export function formatUpdateDate(isoDate: string): string;
+}
+
+declare module '*legacy-toolbox/js/lib/install-app.js' {
+  export function openInstallGuide(opts?: { family?: string; flow?: string }): unknown;
+  export function mountInstallBanner(wrap: HTMLElement): () => void;
+}
+
+declare module '*legacy-toolbox/js/lib/web-app.js' {
+  export function installWebAppMode(): void;
+  export function isWebApp(): boolean;
+  export function canPromptInstall(): boolean;
+  export function promptInstall(): Promise<string>;
 }
 
 declare module '*legacy-toolbox/js/lib/session-keeper.js' {

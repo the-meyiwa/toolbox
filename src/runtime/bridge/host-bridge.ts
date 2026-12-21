@@ -564,12 +564,17 @@ export class HostBridge {
     return { code: 'EXECUTION_ERROR', message: 'Operation could not be completed.' };
   }
 
+  setLaunchArgs(launchArgs?: Record<string, unknown>): void {
+    this.opts.launchArgs = launchArgs;
+  }
+
   /**
    * Builds the in-process SDK object consumed by NativeHost System Apps.
    * Uses the EXACT same HostBridge security & quota checks as sandboxed apps.
    */
   createDirectSdk(): ToolboxSDK {
     const manifest = this.opts.manifest;
+    const bridge = this;
 
     return {
       sdkVersion: SDK_VERSION,
@@ -578,7 +583,9 @@ export class HostBridge {
         name: manifest.name,
         version: manifest.version,
         instanceId: this.opts.instanceId,
-        launchArgs: this.opts.launchArgs,
+        get launchArgs() {
+          return bridge.opts.launchArgs;
+        },
       },
       lifecycle: {
         ready: () => {
