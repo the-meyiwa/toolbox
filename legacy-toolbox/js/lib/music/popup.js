@@ -53,6 +53,10 @@ export async function openMusicPopup({ item = null } = {}) {
   document.body.appendChild(el);
   document.body.classList.add('has-music-pop');
   const body = el.querySelector('.mu-pop-body');
+  await Promise.allSettled([
+    import('../../../css/music.css'),
+    import('../../../css/music-full-player.css'),
+  ]);
   const mod = await import('../../tools/music.js');
   const instance = Object.create(mod.default);
   pop = { el, instance, returnFocus, dropBack: null };
@@ -97,7 +101,8 @@ export function installMusicShortcut() {
     if (pop && e.key === 'Escape' && !document.querySelector('#toolbox-context-menu, .custom-dialog-backdrop')) {
       e.preventDefault(); e.stopPropagation(); closeMusicPopup(); return;
     }
-    if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || (e.key || '').toLowerCase() !== 'm') return;
+    const isM = (e.key || '').toLowerCase() === 'm' || e.code === 'KeyM';
+    if (!e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || !isM) return;
     if (e.defaultPrevented || e.target?.closest?.(EDITABLE)) return;
     if (KEEP_CTRL_M.has(document.body.dataset.toolId)) return;
     if (document.querySelector('.custom-dialog-backdrop, .settings-modal-backdrop.is-open, .fv.is-editing, .ast-modal')) return;

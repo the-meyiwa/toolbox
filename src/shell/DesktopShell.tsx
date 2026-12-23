@@ -300,10 +300,35 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           target.isContentEditable);
 
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        if (document.querySelector('#cpg-assistant-panel')) {
+          event.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent('toolbox:playground-assistant', {
+              detail: { mode: event.shiftKey ? 'ask' : 'agent' },
+            }),
+          );
+          return;
+        }
+        if (!event.shiftKey && target?.closest?.('.nt')) {
+          event.preventDefault();
+          window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant'));
+          return;
+        }
+        if (!event.shiftKey && target?.closest?.('.msg')) {
+          event.preventDefault();
+          window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
+          return;
+        }
         event.preventDefault();
         setLauncherOpen((v) => !v);
         setSystemMenuOpen(false);
         setNotifOpen(false);
+        return;
+      }
+
+      if ((event.metaKey || event.ctrlKey) && event.key === '/') {
+        event.preventDefault();
+        launchApp('com.toolbox.settings');
         return;
       }
 

@@ -133,6 +133,7 @@ declare module '*legacy-toolbox/js/lib/updates.js' {
     highlights: string[];
   }
   export const UPDATES: ToolboxUpdateEntry[];
+  export function latestUpdate(): ToolboxUpdateEntry | undefined;
   export function formatUpdateDate(isoDate: string): string;
 }
 
@@ -280,17 +281,24 @@ declare module '*legacy-toolbox/js/lib/artifacts.js' {
 }
 
 declare module '*legacy-toolbox/js/lib/tool-state.js' {
-  export function keepToolWork(
-    toolId: string,
-    container: HTMLElement,
-    instance?: Record<string, unknown> | null,
-  ): { restored?: Promise<boolean>; detach?: () => Promise<void> | void; flush?: () => Promise<void> | void } | null;
+  export function keepToolWork(opts: {
+    toolId: string;
+    root: HTMLElement;
+    instance?: Record<string, unknown> | null;
+    skipRestore?: boolean;
+    mergedFrom?: string | null;
+  }): { restored?: Promise<boolean>; detach?: () => Promise<void> | void; flush?: () => Promise<void> | void } | null;
+  export function startFresh(toolId: string): Promise<void>;
+  export function forgetTool(toolId: string): Promise<void>;
   export function clearToolState(everyone?: boolean): Promise<void>;
 }
 
 declare module '*legacy-toolbox/js/lib/admin-access.js' {
   export function installAdminAccess(): Promise<unknown>;
   export function refreshAdminAccess(): Promise<unknown>;
+  export function isOwner(user?: unknown): boolean;
+  export function canUseAdminTool(id: string): boolean;
+  export function toolVisibilityDecision(id: string): boolean | undefined;
 }
 
 declare module '*legacy-toolbox/js/lib/supporter.js' {
@@ -533,4 +541,158 @@ declare module '*legacy-toolbox/js/lib/actions/workspace.js' {
 
 declare module '*legacy-toolbox/js/lib/assistant/markdown.js' {
   export function renderMarkdown(md: string): string;
+}
+
+declare module '*legacy-toolbox/js/registry/merges.js' {
+  export const TOOL_MERGES: Record<
+    string,
+    { target: string; options: Record<string, unknown>; crossCategory?: boolean }
+  >;
+}
+
+declare module '*legacy-toolbox/js/registry/contextual.js' {
+  export const CONTEXTUAL_CONVERTERS: Set<string>;
+  export function listedTool(tool: { id: string; hidden?: boolean } | null | undefined): boolean;
+}
+
+declare module '*legacy-toolbox/js/registry/mobile.js' {
+  export const DESKTOP_AUTHORING: Set<string>;
+  export function phoneViewport(): boolean;
+  export function mobileInterface(id: string): 'assistant' | 'desktop' | 'universal';
+  export function interfaceAvailable(id: string, mobile?: boolean): boolean;
+}
+
+declare module '*legacy-toolbox/js/registry/layout.js' {
+  export const LONG_CONTENT_TOOL_IDS: Set<string>;
+  export const BARE_TOOL_IDS: Set<string>;
+  export const WIDE_TOOL_IDS: Set<string>;
+  export const FILL_TOOL_IDS: Set<string>;
+  export function toolScrollOwner(id: string): 'tool' | 'shell';
+}
+
+declare module '*legacy-toolbox/js/registry/tool-settings.js' {
+  export const TOOL_SETTINGS: Record<string, unknown>;
+}
+
+declare module '*legacy-toolbox/js/registry/index.js' {
+  export function resolveId(rawId: string): { id: string | null; redirected: boolean };
+  export function resolveRoute(raw: string): {
+    id: string | null;
+    redirected: boolean;
+    query: string;
+  };
+  export function canUseTool(tool: { id: string; admin?: boolean; hideSignedOut?: boolean } | null): boolean;
+  export function toolsAccepting(
+    kind: string,
+    opts?: { exclude?: string },
+  ): Array<{ id: string; name: string; description?: string; weight?: number }>;
+}
+
+declare module '*legacy-toolbox/js/lib/app-update.js' {
+  export function installAppUpdate(): void;
+  export function checkForUpdate(): Promise<unknown>;
+  export function reloadApp(): Promise<void>;
+}
+
+declare module '*legacy-toolbox/js/lib/broadcasts.js' {
+  export function startBroadcasts(): void;
+  export function checkBroadcasts(opts?: { force?: boolean }): Promise<unknown>;
+}
+
+declare module '*legacy-toolbox/js/lib/calendar-dates.js' {
+  export const TOOLBOX_BIRTHDAY: { month: number; day: number; label?: string };
+  export function isToolboxBirthday(now?: Date): boolean;
+  export function datesInText(text: string, now?: Date): Array<{ date: string; text: string; index: number }>;
+}
+
+declare module '*legacy-toolbox/js/lib/devices/quick-search.js' {
+  export interface QuickDeviceHit {
+    kind: 'device' | 'compare' | 'category';
+    category: string;
+    categoryLabel?: string;
+    device?: { id: string; name: string; brand?: string };
+    devices?: Array<{ id: string; name: string; brand?: string }>;
+    score?: number;
+  }
+  export function quickDeviceLookup(raw: string): Promise<QuickDeviceHit | null>;
+  export function openQuickResult(hit: QuickDeviceHit): void;
+  export function quickResultHint(hit: QuickDeviceHit): string;
+  export function quickResultTitle(hit: QuickDeviceHit): string;
+}
+
+declare module '*legacy-toolbox/js/lib/music/popup.js' {
+  export function installMusicShortcut(): void;
+  export function openMusicPopup(opts?: { item?: unknown }): Promise<void>;
+  export function closeMusicPopup(): void;
+  export function openMusic(): void | Promise<void>;
+  export function isMusicPopupOpen(): boolean;
+  export function isMiniPlayerOpen(): boolean;
+}
+
+declare module '*legacy-toolbox/js/lib/text-actions.js' {
+  export function installTextActions(): void;
+}
+
+declare module '*legacy-toolbox/js/lib/back-stack.js' {
+  export function pushBack(close: () => void): () => void;
+  export function popBack(): boolean;
+  export function afterBack(fn: () => void): void;
+}
+
+declare module '*legacy-toolbox/js/lib/output-cleanup.js' {
+  export function observeToolOutputs(root: HTMLElement): MutationObserver;
+}
+
+declare module '*legacy-toolbox/js/lib/notifications.js' {
+  export interface LegacyNotificationItem {
+    id: string;
+    title: string;
+    message?: string;
+    type?: string;
+    link?: string | null;
+    read?: boolean;
+    date?: string;
+    data?: Record<string, unknown> | null;
+    sourceId?: string | null;
+  }
+  export class NotificationEngine {
+    static getNotifications(): Promise<LegacyNotificationItem[]>;
+    static saveNotifications(items: LegacyNotificationItem[]): Promise<void>;
+    static addNotification(
+      title: string,
+      message?: string,
+      type?: string,
+      link?: string | null,
+      sourceId?: string | null,
+      data?: Record<string, unknown> | null,
+    ): Promise<LegacyNotificationItem | null>;
+    static sendTest(): Promise<unknown>;
+    static markAsRead(id: string): Promise<void>;
+    static markAllAsRead(): Promise<void>;
+    static clearAll(): Promise<void>;
+    static getUnreadCount(): Promise<number>;
+  }
+  export function chime(id?: string): Promise<void>;
+  export function registration(): Promise<ServiceWorkerRegistration | null>;
+}
+
+declare module '*legacy-toolbox/js/lib/notification-sounds.js' {
+  export const CUSTOM_MAX_BYTES: number;
+  export function customSoundName(): string;
+  export function setCustomSound(file: File | null): Promise<{ ok?: boolean; name?: string; error?: string }>;
+  export function playNotificationSound(ctx: AudioContext | undefined, id?: string): Promise<void>;
+}
+
+declare module '*legacy-toolbox/js/lib/web-push.js' {
+  export function prepareWebPush(
+    getRegistration?: () => Promise<ServiceWorkerRegistration | null>,
+  ): Promise<boolean>;
+  export function enableWebPush(): Promise<{ ok?: boolean; error?: string } | boolean>;
+  export function disableWebPush(
+    getRegistration?: () => Promise<ServiceWorkerRegistration | null>,
+  ): Promise<boolean>;
+  export function webPushEnabled(
+    getRegistration?: () => Promise<ServiceWorkerRegistration | null>,
+  ): Promise<boolean>;
+  export function sendWebPushTest(): Promise<boolean>;
 }

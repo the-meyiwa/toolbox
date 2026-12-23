@@ -59,22 +59,44 @@ function db() {
 }
 const wait = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
 async function get(key) {
+  let local;
+  try {
+    const d = await db();
+    local = await wait(d.transaction(STORE).objectStore(STORE).get(key));
+  } catch { /* ignore local db error */ }
   const account = getCurrentUser()?.id;
   let cloud;
   if (account && key.startsWith(`${account}:`)) {
     try {
-      const { pullWorkspace } = await import('./workspace-sync.js');
-      const row = (await pullWorkspace(account, 'tool', key.slice(account.length + 1)))[0];
-      if (row && getCurrentUser()?.id === account) cloud = row.deleted ? null : (await import('./workspace-snapshot.js')).decodeSnapshot(row.value);
+      const pullPromise = (async () => {
+        const { pullWorkspace } = await import('./workspace-sync.js');
+        const row = (await pullWorkspace(account, 'tool', key.slice(account.length + 1)))[0];
+        if (row && getCurrentUser()?.id === account) {
+          return row.deleted ? null : (await import('./workspace-snapshot.js')).decodeSnapshot(row.value);
+        }
+        return undefined;
+      })();
+      cloud = await Promise.race([
+        pullPromise,
+        new Promise((resolve) => setTimeout(() => resolve(undefined), 700)),
+      ]);
     } catch { /* Restore local work when cloud is unavailable. */ }
   }
   if (cloud !== undefined) {
-    const d = await db(), tx = d.transaction(STORE, 'readwrite');
-    if (cloud === null) tx.objectStore(STORE).delete(key); else tx.objectStore(STORE).put(cloud, key);
-    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    const localAt = Number(local?.at || 0);
+    const cloudAt = Number(cloud?.at || 0);
+    // Never overwrite newer local work with stale or older cloud snapshots.
+    if (local && (cloud === null ? localAt > 0 : localAt > cloudAt)) {
+      return local;
+    }
+    try {
+      const d = await db(), tx = d.transaction(STORE, 'readwrite');
+      if (cloud === null) tx.objectStore(STORE).delete(key); else tx.objectStore(STORE).put(cloud, key);
+      await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+    } catch { /* best effort */ }
     return cloud;
   }
-  const d = await db(); return wait(d.transaction(STORE).objectStore(STORE).get(key));
+  return local;
 }
 async function put(key, value) {
   const d = await db();

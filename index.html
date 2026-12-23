@@ -8,19 +8,61 @@
       name="description"
       content="Modular desktop computing environment for productivity, development, and extensibility."
     />
+    <meta name="theme-color" content="#e9e9e7" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/logo.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem('toolbox.v2.theme') || 'system';
+          var isStandalone =
+            window.navigator.standalone === true ||
+            (window.matchMedia &&
+              (window.matchMedia('(display-mode: standalone)').matches ||
+                window.matchMedia('(display-mode: fullscreen)').matches ||
+                window.matchMedia('(display-mode: minimal-ui)').matches ||
+                window.matchMedia('(display-mode: window-controls-overlay)').matches));
+          if (isStandalone) document.documentElement.classList.add('webapp');
+
+          var legacyDarkIds = {
+            dark: 1,
+            midnight: 1,
+            obsidian: 1,
+            carbon: 1,
+            slate: 1,
+            nord: 1,
+            dracula: 1,
+            tokyo: 1,
+            monokai: 1,
+            forest: 1,
+            ocean: 1,
+            amber: 1,
+            rose: 1,
+            violet: 1,
+            mocha: 1,
+            graphite: 1,
+          };
+          var pref =
+            localStorage.getItem('toolbox.v2.theme') ||
+            localStorage.getItem('toolbox_theme') ||
+            'system';
+          if (pref === 'default') pref = 'light';
           var dark =
             pref === 'dark' ||
+            Boolean(legacyDarkIds[pref]) ||
             (pref === 'system' &&
               window.matchMedia &&
               window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+          var resolved = dark ? 'dark' : 'light';
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.style.colorScheme = resolved;
+          var metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme) metaTheme.setAttribute('content', dark ? '#0a0a0c' : '#e9e9e7');
+          var metaApple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+          if (metaApple) metaApple.setAttribute('content', dark ? 'black-translucent' : 'default');
         } catch (_e) {
           document.documentElement.dataset.theme = 'light';
         }

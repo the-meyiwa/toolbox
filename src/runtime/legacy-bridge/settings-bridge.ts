@@ -46,6 +46,16 @@ export function installSettingsBridge(kernel: ToolboxKernel): () => void {
     syncing = true;
     try {
       const legacyTheme = resolvedTheme === 'dark' ? 'dark' : 'default';
+      if (typeof document !== 'undefined') {
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) {
+          metaTheme.setAttribute('content', resolvedTheme === 'dark' ? '#0a0a0c' : '#e9e9e7');
+        }
+        const metaApple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+        if (metaApple) {
+          metaApple.setAttribute('content', resolvedTheme === 'dark' ? 'black-translucent' : 'default');
+        }
+      }
       if (typeof localStorage !== 'undefined') {
         try {
           localStorage.setItem('toolbox_theme', legacyTheme);
@@ -70,6 +80,8 @@ export function installSettingsBridge(kernel: ToolboxKernel): () => void {
         assistantPersona: REBIRTH_TO_LEGACY_PERSONA[s.assistantPersona] || 'zero-shot-executor',
         assistantVoice: s.assistantVoice,
         assistantAutoSpeak: s.assistantAutoSpeak,
+        assistantSpeechRate: s.assistantSpeechRate,
+        assistantAnim: s.assistantAnim,
         assistantLearns: s.assistantLearns,
         assistantPopup: s.assistantPopup,
         assistantOpenTo: s.assistantOpenTo,
@@ -139,7 +151,7 @@ export function installSettingsBridge(kernel: ToolboxKernel): () => void {
       }
       if (
         typeof legacy.notificationSoundName === 'string' &&
-        ['chime', 'pulse', 'soft', 'bell'].includes(legacy.notificationSoundName) &&
+        ['chime', 'pulse', 'soft', 'bell', 'custom'].includes(legacy.notificationSoundName) &&
         legacy.notificationSoundName !== cur.notificationSoundName
       ) {
         kernel.settings.setNotificationSoundName(
@@ -164,6 +176,19 @@ export function installSettingsBridge(kernel: ToolboxKernel): () => void {
         legacy.assistantAutoSpeak !== cur.assistantAutoSpeak
       ) {
         kernel.settings.setAssistantAutoSpeak(legacy.assistantAutoSpeak);
+      }
+      if (
+        typeof legacy.assistantSpeechRate === 'number' &&
+        Number.isFinite(legacy.assistantSpeechRate) &&
+        Math.abs(legacy.assistantSpeechRate - cur.assistantSpeechRate) > 0.005
+      ) {
+        kernel.settings.setAssistantSpeechRate(legacy.assistantSpeechRate);
+      }
+      if (
+        typeof legacy.assistantAnim === 'boolean' &&
+        legacy.assistantAnim !== cur.assistantAnim
+      ) {
+        kernel.settings.setAssistantAnim(legacy.assistantAnim);
       }
       if (
         typeof legacy.assistantLearns === 'boolean' &&

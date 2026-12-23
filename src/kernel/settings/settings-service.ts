@@ -20,14 +20,21 @@ export type StandardDensity = 'comfortable' | 'compact';
 export type StandardStartPage = 'home' | 'tools' | 'assistant';
 export type MobileNavStyle = 'dock' | 'gesture';
 export type WidgetSize = '1x1' | '2x1' | '2x2';
-export type StandardWidgetId = 'clock' | 'files' | 'notes' | 'recent' | 'assistant' | 'calendar';
+export type StandardWidgetId =
+  | 'clock'
+  | 'files'
+  | 'notes'
+  | 'recent'
+  | 'assistant'
+  | 'calendar'
+  | 'mind';
 export interface StandardWidgetEntry {
   id: StandardWidgetId;
   size: WidgetSize;
 }
 export type UnitSystem = 'metric' | 'imperial';
 export type EditorFontSize = 12 | 13 | 14 | 16;
-export type NotificationSoundName = 'chime' | 'pulse' | 'soft' | 'bell';
+export type NotificationSoundName = 'chime' | 'pulse' | 'soft' | 'bell' | 'custom';
 export type AssistantPersona =
   | 'balanced'
   | 'executor'
@@ -77,6 +84,8 @@ export interface EnvironmentSettings {
   assistantPersona: AssistantPersona;
   assistantVoice: AssistantVoiceId;
   assistantAutoSpeak: boolean;
+  assistantSpeechRate: number;
+  assistantAnim: boolean;
   assistantLearns: boolean;
   assistantPopup: boolean;
   assistantOpenTo: AssistantOpenTo;
@@ -126,11 +135,12 @@ const VALID_WIDGET_IDS = new Set<StandardWidgetId>([
   'recent',
   'assistant',
   'calendar',
+  'mind',
 ]);
 const VALID_WIDGET_SIZES = new Set<WidgetSize>(['1x1', '2x1', '2x2']);
 const VALID_UNIT_SYSTEM = new Set<UnitSystem>(['metric', 'imperial']);
 const VALID_EDITOR_FONT_SIZES = new Set<EditorFontSize>([12, 13, 14, 16]);
-const VALID_NOTIF_SOUNDS = new Set<NotificationSoundName>(['chime', 'pulse', 'soft', 'bell']);
+const VALID_NOTIF_SOUNDS = new Set<NotificationSoundName>(['chime', 'pulse', 'soft', 'bell', 'custom']);
 const VALID_PERSONAS = new Set<AssistantPersona>([
   'balanced',
   'executor',
@@ -150,6 +160,7 @@ function widgetNameToId(name: string): StandardWidgetId | null {
   if (lower === 'recent' || lower === 'recent work') return 'recent';
   if (lower === 'assistant') return 'assistant';
   if (lower === 'calendar') return 'calendar';
+  if (lower === 'mind') return 'mind';
   return null;
 }
 
@@ -167,6 +178,8 @@ function widgetIdToLabel(id: StandardWidgetId): string {
       return 'Assistant';
     case 'calendar':
       return 'Calendar';
+    case 'mind':
+      return 'Mind';
   }
 }
 
@@ -208,6 +221,8 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   assistantPersona: 'balanced',
   assistantVoice: 'gb-female',
   assistantAutoSpeak: false,
+  assistantSpeechRate: 1,
+  assistantAnim: true,
   assistantLearns: true,
   assistantPopup: true,
   assistantOpenTo: 'new',
@@ -391,6 +406,15 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
       typeof obj.assistantAutoSpeak === 'boolean'
         ? obj.assistantAutoSpeak
         : DEFAULT_SETTINGS.assistantAutoSpeak,
+    assistantSpeechRate:
+      typeof obj.assistantSpeechRate === 'number' &&
+      Number.isFinite(obj.assistantSpeechRate) &&
+      obj.assistantSpeechRate >= 0.9 &&
+      obj.assistantSpeechRate <= 1.25
+        ? Math.round(obj.assistantSpeechRate * 100) / 100
+        : DEFAULT_SETTINGS.assistantSpeechRate,
+    assistantAnim:
+      typeof obj.assistantAnim === 'boolean' ? obj.assistantAnim : DEFAULT_SETTINGS.assistantAnim,
     assistantLearns:
       typeof obj.assistantLearns === 'boolean'
         ? obj.assistantLearns
@@ -759,6 +783,15 @@ export class SettingsService {
 
   setAssistantAutoSpeak(assistantAutoSpeak: boolean): void {
     this.store.setState((prev) => ({ ...prev, assistantAutoSpeak: Boolean(assistantAutoSpeak) }));
+  }
+
+  setAssistantSpeechRate(rate: number): void {
+    const clamped = Math.round(Math.min(1.25, Math.max(0.9, Number(rate) || 1)) * 100) / 100;
+    this.store.setState((prev) => ({ ...prev, assistantSpeechRate: clamped }));
+  }
+
+  setAssistantAnim(assistantAnim: boolean): void {
+    this.store.setState((prev) => ({ ...prev, assistantAnim: Boolean(assistantAnim) }));
   }
 
   setAssistantLearns(assistantLearns: boolean): void {

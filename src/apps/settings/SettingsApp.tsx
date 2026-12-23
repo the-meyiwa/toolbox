@@ -54,6 +54,21 @@ import { renderToolPreferences } from '../../../legacy-toolbox/js/lib/tool-setti
 import { renderUpgradePage } from '../../../legacy-toolbox/js/lib/upgrade-plans.js';
 import { formatUpdateDate, UPDATES } from '../../../legacy-toolbox/js/lib/updates.js';
 import { openInstallGuide } from '../../../legacy-toolbox/js/lib/install-app.js';
+import {
+  chime,
+  NotificationEngine,
+  registration as getSwRegistration,
+} from '../../../legacy-toolbox/js/lib/notifications.js';
+import {
+  CUSTOM_MAX_BYTES,
+  customSoundName,
+  setCustomSound,
+} from '../../../legacy-toolbox/js/lib/notification-sounds.js';
+import {
+  disableWebPush,
+  enableWebPush,
+  webPushEnabled,
+} from '../../../legacy-toolbox/js/lib/web-push.js';
 import '../../../legacy-toolbox/css/install-app.css';
 import '../../../legacy-toolbox/css/upgrade-plans.css';
 import './settings-legacy-bridge.css';
@@ -223,8 +238,11 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       : 'appearance';
 
   const [section, setSection] = useState<SectionId>(initialSection);
+  const [focusToolId, setFocusToolId] = useState<string | null>(() =>
+    typeof sdk.app.launchArgs?.toolId === 'string' ? sdk.app.launchArgs.toolId : null,
+  );
 
-  // Sync section when Settings is re-launched with new launchArgs (e.g., Footer "About" or "Become a supporter")
+  // Sync section & focused tool when Settings is re-launched with new launchArgs (e.g., Footer "About", Tool Preferences)
   useEffect(() => {
     const onRelaunch = (ev: Event) => {
       const detail = (ev as CustomEvent<{ appId?: string; launchArgs?: Record<string, unknown> }>).detail;
@@ -232,6 +250,9 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       const next = detail.launchArgs?.section;
       if (typeof next === 'string' && VALID_SECTIONS.includes(next as SectionId)) {
         setSection(next as SectionId);
+      }
+      if (typeof detail.launchArgs?.toolId === 'string') {
+        setFocusToolId(detail.launchArgs.toolId);
       }
     };
     window.addEventListener('toolbox:app-relaunch', onRelaunch);
@@ -241,6 +262,29 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
   const [settingsSearch, setSettingsSearch] = useState('');
   const [generalMsg, setGeneralMsg] = useState<string | null>(null);
   const [notifTestMsg, setNotifTestMsg] = useState<string | null>(null);
+  const [customNotifSound, setCustomNotifSound] = useState<string>(() => {
+    try {
+      return customSoundName() || '';
+    } catch {
+      return '';
+    }
+  });
+  const [webPushOn, setWebPushOn] = useState(false);
+  const [webPushBusy, setWebPushBusy] = useState(false);
+  const customSoundInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (section !== 'notifications') return;
+    let alive = true;
+    void webPushEnabled(getSwRegistration)
+      .then((on) => {
+        if (alive) setWebPushOn(Boolean(on));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [section]);
   const [profileNameDraft, setProfileNameDraft] = useState('');
   const [profileUserDraft, setProfileUserDraft] = useState('');
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
@@ -868,14 +912,125 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         variant={settings.notificationSoundName === sound.id ? 'primary' : 'default'}
                         onClick={() => {
                           sdk.system?.settings?.setNotificationSoundName(sound.id);
-                          playNotificationTone(sound.id);
+                          void chime(sound.id).catch(() => playNotificationTone(sound.id));
                         }}
                       >
                         {sound.label}
                       </Button>
                     ))}
+                    {customNotifSound ? (
+                      <Button
+                        size="sm"
+                        variant={settings.notificationSoundName === 'custom' ? 'primary' : 'default'}
+                        onClick={() => {
+                          sdk.system?.settings?.setNotificationSoundName('custom');
+                          void chime('custom').catch(() => {});
+                        }}
+                      >
+                        Custom ({customNotifSound})
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                    Custom audio file (up to {Math.round(CUSTOM_MAX_BYTES / 1024)} KB)
+                  </span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <Button
+                      size="sm"
+                      onClick={() => customSoundInputRef.current?.click()}
+                    >
+                      Upload Sound
+                    </Button>
+                    {customNotifSound ? (
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          await setCustomSound(null);
+                          setCustomNotifSound('');
+                          if (settings.notificationSoundName === 'custom') {
+                            sdk.system?.settings?.setNotificationSoundName('chime');
+                          }
+                          setNotifTestMsg('Custom sound removed.');
+                        }}
+                      >
+                        Remove Custom
+                      </Button>
+                    ) : null}
+                    <input
+                      ref={customSoundInputRef}
+                      type="file"
+                      accept="audio/*"
+                      hidden
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (file.size > CUSTOM_MAX_BYTES) {
+                          setNotifTestMsg(
+                            `Audio file exceeds ${Math.round(CUSTOM_MAX_BYTES / 1024)} KB limit.`,
+                          );
+                          return;
+                        }
+                        try {
+                          const res = await setCustomSound(file);
+                          if (res?.error) {
+                            setNotifTestMsg(res.error);
+                          } else {
+                            setCustomNotifSound(customSoundName() || file.name);
+                            sdk.system?.settings?.setNotificationSoundName('custom');
+                            void chime('custom').catch(() => {});
+                            setNotifTestMsg(`Custom notification sound set (${file.name}).`);
+                          }
+                        } catch (err) {
+                          setNotifTestMsg(
+                            err instanceof Error ? err.message : 'Unable to save custom sound.',
+                          );
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <label className="tb-switch-row">
+                  <span>System Web Push alerts (deliver reminders &amp; messages in the background)</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    disabled={webPushBusy}
+                    checked={webPushOn}
+                    onChange={async (e) => {
+                      const next = e.target.checked;
+                      setWebPushBusy(true);
+                      setNotifTestMsg(null);
+                      try {
+                        if (next) {
+                          const res = await enableWebPush();
+                          const ok = typeof res === 'boolean' ? res : Boolean(res?.ok);
+                          setWebPushOn(ok);
+                          setNotifTestMsg(
+                            ok
+                              ? 'System Web Push notifications enabled.'
+                              : (typeof res === 'object' && res?.error) ||
+                                  'Browser push permission was not granted.',
+                          );
+                        } else {
+                          await disableWebPush(getSwRegistration);
+                          setWebPushOn(false);
+                          setNotifTestMsg('System Web Push notifications disabled.');
+                        }
+                      } catch (err) {
+                        setNotifTestMsg(
+                          err instanceof Error ? err.message : 'Could not update Web Push status.',
+                        );
+                      } finally {
+                        setWebPushBusy(false);
+                      }
+                    }}
+                  />
+                </label>
 
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Button
@@ -886,8 +1041,21 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         return;
                       }
                       if (settings.notificationSound) {
-                        playNotificationTone(settings.notificationSoundName);
+                        void chime(settings.notificationSoundName).catch(() =>
+                          playNotificationTone(
+                            settings.notificationSoundName === 'custom'
+                              ? 'chime'
+                              : settings.notificationSoundName,
+                          ),
+                        );
                       }
+                      await NotificationEngine.addNotification(
+                        'Toolbox Notification Test',
+                        'Alerts are active and ready.',
+                        'info',
+                        null,
+                        `test-${Date.now()}`,
+                      ).catch(() => {});
                       await sdk.notifications.send({
                         title: 'Toolbox Notification Test',
                         body: 'Alerts are active and ready.',
@@ -960,6 +1128,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         window.speechSynthesis.cancel();
                         const utter = new SpeechSynthesisUtterance(chosen.sample);
                         utter.lang = chosen.lang;
+                        utter.rate = settings.assistantSpeechRate || 1;
                         window.speechSynthesis.speak(utter);
                       }
                     }}
@@ -968,6 +1137,23 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     <span>Preview</span>
                   </Button>
                 </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>
+                    Speech rate ({(settings.assistantSpeechRate || 1).toFixed(2)}×)
+                  </span>
+                  <input
+                    type="range"
+                    aria-label="Assistant speech rate"
+                    min={0.9}
+                    max={1.25}
+                    step={0.05}
+                    value={settings.assistantSpeechRate || 1}
+                    onChange={(e) =>
+                      sdk.system?.settings?.setAssistantSpeechRate(Number(e.target.value))
+                    }
+                    style={{ width: 160, accentColor: 'var(--tb-text)' }}
+                  />
+                </div>
                 <label className="tb-switch-row">
                   <span>Read new Assistant replies aloud automatically</span>
                   <input
@@ -975,6 +1161,15 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     className="tb-toggle-input"
                     checked={settings.assistantAutoSpeak}
                     onChange={(e) => sdk.system?.settings?.setAssistantAutoSpeak(e.target.checked)}
+                  />
+                </label>
+                <label className="tb-switch-row">
+                  <span>Animate incoming Assistant responses</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    checked={settings.assistantAnim}
+                    onChange={(e) => sdk.system?.settings?.setAssistantAnim(e.target.checked)}
                   />
                 </label>
               </div>
@@ -1185,6 +1380,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         { id: 'files', label: 'Files', defaultSize: '1x1' },
                         { id: 'notes', label: 'Notes', defaultSize: '1x1' },
                         { id: 'calendar', label: 'Calendar', defaultSize: '1x1' },
+                        { id: 'mind', label: 'Mind', defaultSize: '1x1' },
                         { id: 'assistant', label: 'Assistant', defaultSize: '2x1' },
                         { id: 'recent', label: 'Recent', defaultSize: '2x1' },
                       ] as const
@@ -2260,9 +2456,9 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   Each tool reads its preferences from here. Changes apply straight away.
                 </div>
                 <LegacySettingsHost
-                  depsKey={`tools:${auth.status}`}
+                  depsKey={`tools:${auth.status}:${focusToolId || ''}`}
                   mount={(el) => {
-                    renderToolPreferences(el);
+                    renderToolPreferences(el, focusToolId);
                   }}
                 />
               </div>

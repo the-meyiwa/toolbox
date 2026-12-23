@@ -26,11 +26,31 @@ import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
 import { DeveloperPluginsStoreView } from '@apps/shared/DeveloperPluginsStoreView';
 import { preloadLegacyTool } from '@apps/store-tools/legacy-tool-registry';
+import {
+  canAccessLegacyTool,
+  isLegacyToolListedInDirectory,
+  resolveLegacyToolAppId,
+} from '@apps/store-tools/legacy-tool-catalog';
 import { subscribeLegacyNavigation } from '@runtime/legacy-bridge/shell-bridge';
 import { readNotes, type LegacyNote } from '../../legacy-toolbox/js/lib/notes-store.js';
 import { loadEvents, type LegacyCalendarEvent } from '../../legacy-toolbox/js/lib/calendar-store.js';
+import { readMind } from '../../legacy-toolbox/js/lib/mind-store.js';
 import { openInstallGuide } from '../../legacy-toolbox/js/lib/install-app.js';
 import { canPromptInstall, isWebApp, promptInstall } from '../../legacy-toolbox/js/lib/web-app.js';
+import { isToolboxBirthday } from '../../legacy-toolbox/js/lib/calendar-dates.js';
+import {
+  openQuickResult,
+  quickDeviceLookup,
+  quickResultHint,
+  quickResultTitle,
+  type QuickDeviceHit,
+} from '../../legacy-toolbox/js/lib/devices/quick-search.js';
+import {
+  NotificationEngine,
+  type LegacyNotificationItem,
+} from '../../legacy-toolbox/js/lib/notifications.js';
+import { popBack } from '../../legacy-toolbox/js/lib/back-stack.js';
+import { toolsAccepting } from '../../legacy-toolbox/js/registry/index.js';
 
 export interface StandardShellProps {
   kernel: ToolboxKernel;
@@ -56,6 +76,7 @@ const ALL_WIDGETS: WidgetMeta[] = [
   { id: 'assistant', title: 'Assistant', icon: 'assistant', sizes: ['1x1', '2x1'], defaultSize: '2x1' },
   { id: 'recent', title: 'Recent', icon: 'apps', sizes: ['1x1', '2x1', '2x2'], defaultSize: '2x1' },
   { id: 'calendar', title: 'Calendar', icon: 'clipboard', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
+  { id: 'mind', title: 'Mind', icon: 'layers', sizes: ['1x1', '2x1', '2x2'], defaultSize: '1x1' },
 ];
 
 const WIDGET_META_MAP = new Map<StandardWidgetId, WidgetMeta>(
@@ -121,6 +142,60 @@ function scoreCommandMatch(app: AppManifest, q: string): number {
   return 0;
 }
 
+interface SmartPasteSuggestion {
+  kindLabel: string;
+  preview: string;
+  tools: Array<{ legacyId: string; appId: string; name: string }>;
+}
+
+function detectSmartPaste(raw: string): SmartPasteSuggestion | null {
+  const text = raw.trim();
+  if (text.length < 8 || text.length > 200_000) return null;
+
+  const build = (kindLabel: string, ids: string[]): SmartPasteSuggestion | null => {
+    const seen = new Set<string>();
+    const tools: Array<{ legacyId: string; appId: string; name: string }> = [];
+    for (const id of ids) {
+      if (seen.has(id) || !canAccessLegacyTool(id)) continue;
+      const appId = resolveLegacyToolAppId(id);
+      if (!appId) continue;
+      seen.add(id);
+      const accepting = toolsAccepting(kindLabel.toLowerCase()).find((t) => t.id === id);
+      const label = accepting?.name || id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      tools.push({ legacyId: id, appId, name: label });
+    }
+    return tools.length > 0
+      ? { kindLabel, preview: text.slice(0, 72).replace(/\s+/g, ' '), tools: tools.slice(0, 4) }
+      : null;
+  };
+
+  if (/^eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*$/.test(text)) {
+    return build('JWT Token', ['jwt-decoder', 'json-tools']);
+  }
+  if (/^-----BEGIN [A-Z0-9 ]+-----/.test(text)) {
+    return build('Certificate / Key', ['cert-decoder', 'hash-generator']);
+  }
+  if ((text.startsWith('{') && text.endsWith('}')) || (text.startsWith('[') && text.endsWith(']'))) {
+    try {
+      JSON.parse(text);
+      return build('JSON', ['json-tools', 'text-diff', 'string-escaper']);
+    } catch {
+      /* not valid json */
+    }
+  }
+  const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length >= 2 && lines.every((l) => l.includes(','))) {
+    const firstCols = lines[0]!.split(',').length;
+    if (firstCols >= 2 && lines.slice(1, 5).every((l) => l.split(',').length === firstCols)) {
+      return build('CSV', ['json-tools', 'ledger', 'data-bot']);
+    }
+  }
+  if (/^(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|CREATE\s+TABLE)\b/i.test(text)) {
+    return build('SQL', ['json-tools', 'code-playground']);
+  }
+  return null;
+}
+
 export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const settings = useStore(kernel.settings.store);
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
@@ -154,17 +229,33 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const [signInError, setSignInError] = useState<string | null>(null);
   const profileWrapRef = useRef<HTMLDivElement>(null);
 
-  // Command bar popover state
+  // Notifications popover (synced with legacy NotificationEngine, broadcasts, reminders, messages)
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [legacyNotifs, setLegacyNotifs] = useState<LegacyNotificationItem[]>([]);
+  const notifWrapRef = useRef<HTMLDivElement>(null);
+
+  // Catalog visibility reactivity (admin tool grants + responsive phone gating)
+  const [adminAccessRev, setAdminAccessRev] = useState(0);
+  const [isPhoneViewport, setIsPhoneViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth <= 768,
+  );
+
+  // Command bar popover state + Device Quick-Search + Smart Paste
   const [searchOpen, setSearchOpen] = useState(false);
   const [activeMatchIdx, setActiveMatchIdx] = useState(0);
+  const [deviceHit, setDeviceHit] = useState<QuickDeviceHit | null>(null);
+  const [smartPaste, setSmartPaste] = useState<SmartPasteSuggestion | null>(null);
   const cmdWrapRef = useRef<HTMLDivElement>(null);
   const cmdInputRef = useRef<HTMLInputElement>(null);
+  const toolsFilterRef = useRef<HTMLInputElement>(null);
 
   // Live data for widgets
   const [now, setNow] = useState(() => new Date());
   const [homeEntries, setHomeEntries] = useState<VfsStat[]>([]);
   const [realNotes, setRealNotes] = useState<LegacyNote[]>([]);
   const [upcomingEvents, setUpcomingEvents] = useState<LegacyCalendarEvent[]>([]);
+  const [mindFacts, setMindFacts] = useState<Array<{ id: string; label: string; kind: string }>>([]);
+  const [birthdayDismissed, setBirthdayDismissed] = useState(false);
   const [installBannerHidden, setInstallBannerHidden] = useState<boolean>(() => {
     try {
       if (isWebApp()) return true;
@@ -178,14 +269,53 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   // Mobile swipe gesture tracking
   const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
-  const apps = useMemo<AppManifest[]>(
-    () =>
-      Object.values(installedApps)
-        .filter((rec) => rec.enabled && !NON_TOOL_APP_IDS.has(rec.manifest.id))
-        .map((rec) => rec.manifest)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [installedApps],
-  );
+  const isSignedIn = auth.status === 'authenticated';
+
+  useEffect(() => {
+    const onAdminChange = () => setAdminAccessRev((v) => v + 1);
+    const onResize = () => setIsPhoneViewport(window.innerWidth <= 768);
+    window.addEventListener('toolbox:admin-access', onAdminChange);
+    window.addEventListener('toolbox:authchange', onAdminChange);
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('toolbox:admin-access', onAdminChange);
+      window.removeEventListener('toolbox:authchange', onAdminChange);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const apps = useMemo<AppManifest[]>(() => {
+    void adminAccessRev;
+    return Object.values(installedApps)
+      .filter(
+        (rec) =>
+          rec.enabled &&
+          !NON_TOOL_APP_IDS.has(rec.manifest.id) &&
+          isLegacyToolListedInDirectory(rec.manifest.id, {
+            mobile: isPhoneViewport,
+            signedIn: isSignedIn,
+          }),
+      )
+      .map((rec) => rec.manifest)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [installedApps, adminAccessRev, isPhoneViewport, isSignedIn]);
+
+  const searchableApps = useMemo<AppManifest[]>(() => {
+    void adminAccessRev;
+    return Object.values(installedApps)
+      .filter(
+        (rec) =>
+          rec.enabled &&
+          !NON_TOOL_APP_IDS.has(rec.manifest.id) &&
+          isLegacyToolListedInDirectory(rec.manifest.id, {
+            mobile: isPhoneViewport,
+            signedIn: isSignedIn,
+            includeContextual: true,
+          }),
+      )
+      .map((rec) => rec.manifest)
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [installedApps, adminAccessRev, isPhoneViewport, isSignedIn]);
 
   const myToolsCategories = useMemo(() => {
     const cats = new Set<string>(['all']);
@@ -195,13 +325,17 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     return Array.from(cats);
   }, [apps]);
 
-  const storeListings = useMemo<MarketplaceListing[]>(
-    () =>
-      Object.values(marketplaceState.listings).sort((a, b) =>
-        a.manifest.name.localeCompare(b.manifest.name),
-      ),
-    [marketplaceState.listings],
-  );
+  const storeListings = useMemo<MarketplaceListing[]>(() => {
+    void adminAccessRev;
+    return Object.values(marketplaceState.listings)
+      .filter((listing) =>
+        isLegacyToolListedInDirectory(listing.appId, {
+          mobile: isPhoneViewport,
+          signedIn: isSignedIn,
+        }),
+      )
+      .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+  }, [marketplaceState.listings, adminAccessRev, isPhoneViewport, isSignedIn]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 30_000);
@@ -245,20 +379,82 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       } catch {
         /* ignore */
       }
+      try {
+        const graph = readMind();
+        const explicit = (graph?.entities || [])
+          .filter((e) => {
+            const source = typeof e.source === 'string' ? e.source.toLowerCase() : '';
+            if (e.inferred === true || source === 'inferred') return false;
+            const label = String(e.name || e.label || e.title || '').trim();
+            return label.length > 0;
+          })
+          .slice(0, 8)
+          .map((e, idx) => ({
+            id: String(e.id || idx),
+            label: String(e.name || e.label || e.title || '').trim(),
+            kind: String(e.type || e.kind || 'Memory'),
+          }));
+        if (mounted) setMindFacts(explicit);
+      } catch {
+        /* ignore */
+      }
     };
     loadLifeWidgets();
     const off = kernel.bus.on('vfs:change', () => void loadHomeEntries());
     window.addEventListener('storage', loadLifeWidgets);
-    window.addEventListener('toolbox:noteschange', loadLifeWidgets);
+    window.addEventListener('toolbox:notes-changed', loadLifeWidgets);
     window.addEventListener('toolbox:calendarchange', loadLifeWidgets);
+    window.addEventListener('toolbox:mindchange', loadLifeWidgets);
     return () => {
       mounted = false;
       off();
       window.removeEventListener('storage', loadLifeWidgets);
-      window.removeEventListener('toolbox:noteschange', loadLifeWidgets);
+      window.removeEventListener('toolbox:notes-changed', loadLifeWidgets);
       window.removeEventListener('toolbox:calendarchange', loadLifeWidgets);
+      window.removeEventListener('toolbox:mindchange', loadLifeWidgets);
     };
   }, [kernel]);
+
+  // Live Notifications sync (legacy NotificationEngine + broadcasts + reminders + messages)
+  useEffect(() => {
+    let alive = true;
+    const refreshNotifs = () => {
+      void NotificationEngine.getNotifications()
+        .then((items) => {
+          if (alive) setLegacyNotifs(Array.isArray(items) ? items : []);
+        })
+        .catch(() => {});
+    };
+    refreshNotifs();
+    window.addEventListener('toolbox:notifications-updated', refreshNotifs);
+    window.addEventListener('toolbox:authchange', refreshNotifs);
+    window.addEventListener('storage', refreshNotifs);
+    return () => {
+      alive = false;
+      window.removeEventListener('toolbox:notifications-updated', refreshNotifs);
+      window.removeEventListener('toolbox:authchange', refreshNotifs);
+      window.removeEventListener('storage', refreshNotifs);
+    };
+  }, []);
+
+  // Close notifications dropdown on outside pointer or Escape
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (notifWrapRef.current && !notifWrapRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [notifOpen]);
 
   // Close profile dropdown on outside pointer or Escape
   useEffect(() => {
@@ -289,28 +485,36 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       if (fromTab) setReturnTab(fromTab);
       else if (tab === 'home' || tab === 'tools' || tab === 'files') setReturnTab(tab);
       setProfileOpen(false);
+      setNotifOpen(false);
       setStoreToast(null);
       if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
         window.scrollTo(0, 0);
       }
-      setTab(targetTab);
-      setActiveAppId(appId);
-      void preloadLegacyTool(appId);
+      // Phone gating: Code Playground uses an Assistant-first experience on phones
+      let resolvedAppId = appId;
+      let resolvedTab = targetTab;
+      if (isPhoneViewport && appId === 'dev.madselkie.code-playground') {
+        resolvedAppId = 'com.toolbox.assistant';
+        resolvedTab = 'assistant';
+      }
+      setTab(resolvedTab);
+      setActiveAppId(resolvedAppId);
+      void preloadLegacyTool(resolvedAppId);
       const existing = Object.values(runtime.instancesStore.getState()).find(
-        (inst) => inst.appId === appId && inst.status !== 'crashed',
+        (inst) => inst.appId === resolvedAppId && inst.status !== 'crashed',
       );
       if (existing && !launchArgs) {
         setActiveInstanceId(existing.instanceId);
         return;
       }
       try {
-        const inst = await runtime.launchApp(appId, launchArgs);
+        const inst = await runtime.launchApp(resolvedAppId, launchArgs);
         setActiveInstanceId(inst.instanceId);
       } catch {
         setActiveInstanceId(null);
       }
     },
-    [runtime, tab],
+    [runtime, tab, isPhoneViewport],
   );
 
   // If user configured Assistant as start page, open it cleanly on mount
@@ -354,10 +558,14 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     }
   }, [instances, activeInstanceId, tab]);
 
-  // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account) & cross-tool events into StandardShell
+  // Route legacy hash navigation (#pdf-editor, #json-formatter, #files, #assistant, #settings, #account, #home, #tools) & cross-tool events into StandardShell
   useEffect(() => {
     return subscribeLegacyNavigation((req) => {
-      if (req.kind === 'files') {
+      if (req.kind === 'home') {
+        setTab('home');
+      } else if (req.kind === 'tools') {
+        setTab('tools');
+      } else if (req.kind === 'files') {
         void openEmbeddedApp('com.toolbox.files', 'files', req.args);
       } else if (req.kind === 'assistant') {
         void openEmbeddedApp('com.toolbox.assistant', 'assistant', req.args);
@@ -377,6 +585,128 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       }
     });
   }, [openEmbeddedApp, runtime]);
+
+  // Global Keyboard Shortcuts & Smart Paste (matching main's shell blueprint)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target?.closest?.(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor',
+        ),
+      );
+
+      // Ctrl/Cmd + K (context-aware Assistant trigger)
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        if (document.querySelector('#cpg-assistant-panel')) {
+          e.preventDefault();
+          window.dispatchEvent(
+            new CustomEvent('toolbox:playground-assistant', {
+              detail: { mode: e.shiftKey ? 'ask' : 'agent' },
+            }),
+          );
+          return;
+        }
+        if (!e.shiftKey && target?.closest?.('.nt')) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant'));
+          return;
+        }
+        if (!e.shiftKey && target?.closest?.('.msg')) {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
+          return;
+        }
+        e.preventDefault();
+        if (tab === 'assistant') {
+          const composer = document.querySelector<HTMLTextAreaElement>(
+            '.tb-ast-input, .ast-composer textarea, textarea[aria-label*="Assistant" i]',
+          );
+          composer?.focus();
+          return;
+        }
+        void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined);
+        return;
+      }
+
+      // Ctrl/Cmd + / -> Settings
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '/') {
+        e.preventDefault();
+        void openEmbeddedApp('com.toolbox.settings', 'settings');
+        return;
+      }
+
+      // `/` focuses Home search or Tools filter when not typing
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/' && !inEditable) {
+        if (tab === 'home' && cmdInputRef.current) {
+          e.preventDefault();
+          cmdInputRef.current.focus();
+          setSearchOpen(true);
+          return;
+        }
+        if (tab === 'tools' && toolsFilterRef.current) {
+          e.preventDefault();
+          toolsFilterRef.current.focus();
+          return;
+        }
+      }
+
+      // Escape: close popovers -> popBack() -> leave active tool
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        if (profileOpen) {
+          setProfileOpen(false);
+          return;
+        }
+        if (notifOpen) {
+          setNotifOpen(false);
+          return;
+        }
+        if (smartPaste) {
+          setSmartPaste(null);
+          return;
+        }
+        if (popBack()) {
+          e.preventDefault();
+          return;
+        }
+        if (
+          !inEditable &&
+          (tab === 'app' || tab === 'assistant' || tab === 'settings') &&
+          !document.querySelector(
+            '.custom-dialog-backdrop, .fv, .mu-pop, .ia-modal-backdrop, .finder-context-menu, [role="dialog"]',
+          )
+        ) {
+          e.preventDefault();
+          setTab(returnTab);
+        }
+      }
+    };
+
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable = Boolean(
+        target?.closest?.(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor',
+        ),
+      );
+      const isHomeCmd = target === cmdInputRef.current;
+      if (inEditable && !isHomeCmd) return;
+      if (tab === 'app' || tab === 'assistant' || tab === 'files' || tab === 'settings') return;
+      const text = e.clipboardData?.getData('text/plain') || '';
+      const suggestion = detectSmartPaste(text);
+      if (suggestion) {
+        setSmartPaste(suggestion);
+        setSearchOpen(true);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [tab, returnTab, profileOpen, notifOpen, smartPaste, openEmbeddedApp]);
 
   // Close command popover on outside pointer
   useEffect(() => {
@@ -430,17 +760,47 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const commandMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return [];
-    return apps
+    return searchableApps
       .map((app) => ({ app, score: scoreCommandMatch(app, q) }))
       .filter((entry) => entry.score > 0)
       .sort((a, b) => b.score - a.score || a.app.name.localeCompare(b.app.name))
       .slice(0, 6)
       .map((entry) => entry.app);
-  }, [apps, searchQuery]);
+  }, [searchableApps, searchQuery]);
+
+  // Live Device Quick-Search ("18 pro vs s23 plus", "rtx 5090 vs 4090")
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 3) {
+      setDeviceHit(null);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      void quickDeviceLookup(q)
+        .then((hit) => {
+          if (alive) setDeviceHit(hit);
+        })
+        .catch(() => {
+          if (alive) setDeviceHit(null);
+        });
+    }, 120);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   useEffect(() => {
     setActiveMatchIdx(0);
-  }, [searchQuery]);
+  }, [searchQuery, deviceHit]);
+
+  const unreadNotifCount = useMemo(
+    () => legacyNotifs.filter((n) => !n.read).length,
+    [legacyNotifs],
+  );
+
+  const isBirthdayToday = useMemo(() => isToolboxBirthday(now), [now]);
 
   const filteredMyTools = useMemo(() => {
     const q = toolsFilter.trim().toLowerCase();
@@ -566,19 +926,41 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     [openEmbeddedApp],
   );
 
+  const openDeviceHit = useCallback(
+    (hit: QuickDeviceHit) => {
+      setSearchOpen(false);
+      setSearchQuery('');
+      setDeviceHit(null);
+      setSmartPaste(null);
+      try {
+        openQuickResult(hit);
+      } catch {
+        const devAppId = resolveLegacyToolAppId('tech-device-comparisons');
+        if (devAppId) void openEmbeddedApp(devAppId, 'app', undefined, 'home');
+      }
+    },
+    [openEmbeddedApp],
+  );
+
   const handleCommandSubmit = useCallback(() => {
     const trimmed = searchQuery.trim();
     setSearchOpen(false);
+    setSmartPaste(null);
     if (!trimmed) {
       void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined, 'home');
+      return;
+    }
+    // Blueprint 2B: Enter opens confident Device / "A vs B" lookup directly in Device Comparisons
+    if (deviceHit) {
+      openDeviceHit(deviceHit);
       return;
     }
     const chosen = commandMatches[activeMatchIdx];
     if (
       chosen &&
-      (activeMatchIdx < commandMatches.length &&
-        (chosen.name.toLowerCase() === trimmed.toLowerCase() ||
-          chosen.shortName.toLowerCase() === trimmed.toLowerCase()))
+      activeMatchIdx < commandMatches.length &&
+      (chosen.name.toLowerCase() === trimmed.toLowerCase() ||
+        chosen.shortName.toLowerCase() === trimmed.toLowerCase())
     ) {
       void openEmbeddedApp(chosen.id, 'app', undefined, 'home');
       setSearchQuery('');
@@ -586,16 +968,18 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     }
     void openEmbeddedApp('com.toolbox.assistant', 'assistant', { prompt: trimmed }, 'home');
     setSearchQuery('');
-  }, [searchQuery, commandMatches, activeMatchIdx, openEmbeddedApp]);
+  }, [searchQuery, deviceHit, openDeviceHit, commandMatches, activeMatchIdx, openEmbeddedApp]);
 
   const handleCommandKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLInputElement>) => {
       const trimmed = searchQuery.trim();
-      const totalOptions = trimmed ? commandMatches.length + 1 : 0; // +1 for "Ask Assistant" row
+      const deviceOffset = deviceHit ? 1 : 0;
+      const totalOptions = trimmed ? deviceOffset + commandMatches.length + 1 : 0; // +1 for "Ask Assistant" row
       if (e.key === 'Escape') {
-        if (searchOpen) {
+        if (searchOpen || smartPaste) {
           e.preventDefault();
           setSearchOpen(false);
+          setSmartPaste(null);
         } else if (searchQuery) {
           e.preventDefault();
           setSearchQuery('');
@@ -616,19 +1000,49 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        if (searchOpen && trimmed && activeMatchIdx >= 0 && activeMatchIdx < commandMatches.length) {
-          const picked = commandMatches[activeMatchIdx];
-          if (picked) {
+        // Blueprint 2B: Ctrl/Cmd+Enter opens the first suggested tool (or device match)
+        if (e.ctrlKey || e.metaKey) {
+          if (deviceHit) {
+            openDeviceHit(deviceHit);
+            return;
+          }
+          if (commandMatches[0]) {
             setSearchOpen(false);
             setSearchQuery('');
-            void openEmbeddedApp(picked.id, 'app', undefined, 'home');
+            void openEmbeddedApp(commandMatches[0].id, 'app', undefined, 'home');
             return;
+          }
+        }
+        if (searchOpen && trimmed) {
+          if (deviceHit && activeMatchIdx === 0) {
+            openDeviceHit(deviceHit);
+            return;
+          }
+          const toolIdx = activeMatchIdx - deviceOffset;
+          if (toolIdx >= 0 && toolIdx < commandMatches.length) {
+            const picked = commandMatches[toolIdx];
+            if (picked) {
+              setSearchOpen(false);
+              setSearchQuery('');
+              void openEmbeddedApp(picked.id, 'app', undefined, 'home');
+              return;
+            }
           }
         }
         handleCommandSubmit();
       }
     },
-    [searchQuery, commandMatches, searchOpen, activeMatchIdx, openEmbeddedApp, handleCommandSubmit],
+    [
+      searchQuery,
+      deviceHit,
+      openDeviceHit,
+      smartPaste,
+      commandMatches,
+      searchOpen,
+      activeMatchIdx,
+      openEmbeddedApp,
+      handleCommandSubmit,
+    ],
   );
 
   const handleProfileSignIn = useCallback(
@@ -816,6 +1230,99 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
             <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={14} />
           </button>
 
+          <div className="tb-std-notif-wrap" ref={notifWrapRef}>
+            <button
+              id="header-notif-btn"
+              type="button"
+              className={`tb-std-icon-btn tb-std-notif-btn ${notifOpen ? 'is-open' : ''}`}
+              aria-label="Notifications"
+              aria-haspopup="dialog"
+              aria-expanded={notifOpen}
+              title="Notifications"
+              onClick={() => {
+                setProfileOpen(false);
+                setNotifOpen((v) => !v);
+              }}
+            >
+              <Icon name="bell" size={14} />
+              {unreadNotifCount > 0 ? (
+                <span className="tb-std-notif-badge" aria-label={`${unreadNotifCount} unread`}>
+                  {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+                </span>
+              ) : null}
+            </button>
+
+            {notifOpen ? (
+              <div
+                className="tb-std-notif-menu"
+                role="dialog"
+                aria-label="Notifications"
+              >
+                <div className="tb-std-notif-head">
+                  <strong>Notifications</strong>
+                  <div className="tb-std-notif-head-actions">
+                    {unreadNotifCount > 0 ? (
+                      <button
+                        type="button"
+                        className="tb-std-notif-link"
+                        onClick={() => {
+                          void NotificationEngine.markAllAsRead().then(() =>
+                            NotificationEngine.getNotifications().then(setLegacyNotifs),
+                          );
+                        }}
+                      >
+                        Mark all read
+                      </button>
+                    ) : null}
+                    {legacyNotifs.length > 0 ? (
+                      <button
+                        type="button"
+                        className="tb-std-notif-link"
+                        onClick={() => {
+                          void NotificationEngine.clearAll().then(() => setLegacyNotifs([]));
+                        }}
+                      >
+                        Clear
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+                {legacyNotifs.length === 0 ? (
+                  <div className="tb-std-notif-empty">No notifications yet.</div>
+                ) : (
+                  <div className="tb-std-notif-list">
+                    {legacyNotifs.slice(0, 25).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`tb-std-notif-item ${item.read ? '' : 'is-unread'}`}
+                        onClick={() => {
+                          void NotificationEngine.markAsRead(item.id).then(() =>
+                            NotificationEngine.getNotifications().then(setLegacyNotifs),
+                          );
+                          setNotifOpen(false);
+                          if (item.link?.startsWith('#')) {
+                            window.location.hash = item.link;
+                          } else if (item.link) {
+                            window.open(item.link, '_blank', 'noopener,noreferrer');
+                          }
+                        }}
+                      >
+                        <div className="tb-std-notif-item-title">
+                          {!item.read ? <span className="tb-std-notif-dot" aria-hidden="true" /> : null}
+                          <span>{item.title}</span>
+                        </div>
+                        {item.message ? (
+                          <div className="tb-std-notif-item-body">{item.message}</div>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+
           <div className="tb-std-profile-wrap" ref={profileWrapRef}>
             <button
               type="button"
@@ -978,13 +1485,29 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       <main className="tb-std-main">
         {tab === 'home' ? (
           <div className="tb-std-home tb-std-view-enter" key="view-home">
+            {isBirthdayToday && !birthdayDismissed ? (
+              <div className="tb-std-birthday-banner" role="status">
+                <span>Happy birthday from Toolbox.</span>
+                <button
+                  type="button"
+                  className="tb-std-install-close"
+                  aria-label="Dismiss birthday message"
+                  onClick={() => setBirthdayDismissed(true)}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </div>
+            ) : null}
+
             <div className="tb-std-hero-copy">
               <h1 className="tb-std-hero-title">What do you need to do?</h1>
             </div>
 
             {settings.standardShowCommandBar ? (
               <div className="tb-std-cmd-wrap" ref={cmdWrapRef}>
-                <div className={`tb-std-cmd-bar ${searchOpen && searchQuery.trim() ? 'is-open' : ''}`}>
+                <div
+                  className={`tb-std-cmd-bar ${searchOpen && (searchQuery.trim() || smartPaste) ? 'is-open' : ''}`}
+                >
                   <span className="tb-std-cmd-icon" aria-hidden="true">
                     <Icon name="search" size={16} />
                   </span>
@@ -993,7 +1516,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     className="tb-std-cmd-input"
                     type="text"
                     role="combobox"
-                    aria-expanded={Boolean(searchOpen && searchQuery.trim())}
+                    aria-expanded={Boolean(searchOpen && (searchQuery.trim() || smartPaste))}
                     aria-controls="tb-std-cmd-listbox"
                     aria-autocomplete="list"
                     aria-label="Search tools or ask Assistant"
@@ -1001,6 +1524,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     onFocus={() => setSearchOpen(true)}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
+                      setSmartPaste(null);
                       setSearchOpen(true);
                     }}
                     onKeyDown={handleCommandKeyDown}
@@ -1012,6 +1536,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                       aria-label="Clear search"
                       onClick={() => {
                         setSearchQuery('');
+                        setDeviceHit(null);
+                        setSmartPaste(null);
                         setSearchOpen(false);
                         cmdInputRef.current?.focus();
                       }}
@@ -1029,69 +1555,136 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     <Icon name="arrowRight" size={14} />
                   </button>
                 </div>
-                {searchOpen && searchQuery.trim().length > 0 ? (
+                {searchOpen && (searchQuery.trim().length > 0 || smartPaste) ? (
                   <div
                     id="tb-std-cmd-listbox"
                     className="tb-std-cmd-results"
                     role="listbox"
                     aria-label="Matching tools"
                   >
+                    {smartPaste ? (
+                      <>
+                        <div className="tb-std-cmd-section-label">
+                          Pasted {smartPaste.kindLabel}
+                        </div>
+                        {smartPaste.tools.map((tool) => (
+                          <button
+                            key={`paste-${tool.legacyId}`}
+                            type="button"
+                            role="option"
+                            className="tb-std-cmd-item"
+                            onClick={() => {
+                              setSmartPaste(null);
+                              setSearchOpen(false);
+                              setSearchQuery('');
+                              void openEmbeddedApp(tool.appId, 'app', undefined, 'home');
+                            }}
+                          >
+                            <span className="tb-std-cmd-item-left">
+                              <span className="tb-std-cmd-item-icon">
+                                <Icon name="clipboard" size={15} />
+                              </span>
+                              <span className="tb-std-cmd-item-text">
+                                <span className="tb-std-cmd-item-name">Open in {tool.name}</span>
+                                <span className="tb-std-cmd-item-desc">{smartPaste.preview}</span>
+                              </span>
+                            </span>
+                            <span className="tb-std-cmd-item-meta">Open</span>
+                          </button>
+                        ))}
+                        {searchQuery.trim().length > 0 ? <div className="tb-std-cmd-divider" /> : null}
+                      </>
+                    ) : null}
+                    {deviceHit ? (
+                      <>
+                        <div className="tb-std-cmd-section-label">Device Lookup</div>
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={activeMatchIdx === 0}
+                          className={`tb-std-cmd-item ${activeMatchIdx === 0 ? 'is-selected' : ''}`}
+                          onMouseEnter={() => setActiveMatchIdx(0)}
+                          onClick={() => openDeviceHit(deviceHit)}
+                        >
+                          <span className="tb-std-cmd-item-left">
+                            <span className="tb-std-cmd-item-icon">
+                              <Icon name="apps" size={16} />
+                            </span>
+                            <span className="tb-std-cmd-item-text">
+                              <span className="tb-std-cmd-item-name">{quickResultTitle(deviceHit)}</span>
+                              <span className="tb-std-cmd-item-desc">{quickResultHint(deviceHit)}</span>
+                            </span>
+                          </span>
+                          <span className="tb-std-cmd-item-meta">Compare</span>
+                        </button>
+                        <div className="tb-std-cmd-divider" />
+                      </>
+                    ) : null}
                     {commandMatches.length > 0 ? (
                       <div className="tb-std-cmd-section-label">Tools</div>
                     ) : null}
-                    {commandMatches.map((app, idx) => (
-                      <button
-                        key={app.id}
-                        type="button"
-                        role="option"
-                        aria-selected={activeMatchIdx === idx}
-                        className={`tb-std-cmd-item ${activeMatchIdx === idx ? 'is-selected' : ''}`}
-                        onMouseEnter={() => setActiveMatchIdx(idx)}
-                        onClick={() => {
-                          setSearchOpen(false);
-                          setSearchQuery('');
-                          void openEmbeddedApp(app.id, 'app', undefined, 'home');
-                        }}
-                      >
-                        <span className="tb-std-cmd-item-left">
-                          <span className="tb-std-cmd-item-icon">
-                            <AppIconView icon={app.icon} size={18} />
+                    {commandMatches.map((app, idx) => {
+                      const optionIndex = idx + (deviceHit ? 1 : 0);
+                      return (
+                        <button
+                          key={app.id}
+                          type="button"
+                          role="option"
+                          aria-selected={activeMatchIdx === optionIndex}
+                          className={`tb-std-cmd-item ${activeMatchIdx === optionIndex ? 'is-selected' : ''}`}
+                          onMouseEnter={() => setActiveMatchIdx(optionIndex)}
+                          onClick={() => {
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                            void openEmbeddedApp(app.id, 'app', undefined, 'home');
+                          }}
+                        >
+                          <span className="tb-std-cmd-item-left">
+                            <span className="tb-std-cmd-item-icon">
+                              <AppIconView icon={app.icon} size={18} />
+                            </span>
+                            <span className="tb-std-cmd-item-text">
+                              <span className="tb-std-cmd-item-name">{app.name}</span>
+                              {app.description ? (
+                                <span className="tb-std-cmd-item-desc">{app.description}</span>
+                              ) : null}
+                            </span>
                           </span>
-                          <span className="tb-std-cmd-item-text">
-                            <span className="tb-std-cmd-item-name">{app.name}</span>
-                            {app.description ? (
-                              <span className="tb-std-cmd-item-desc">{app.description}</span>
-                            ) : null}
+                          <span className="tb-std-cmd-item-meta">Open</span>
+                        </button>
+                      );
+                    })}
+                    {searchQuery.trim().length > 0 ? (
+                      <>
+                        <div className="tb-std-cmd-divider" />
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected={activeMatchIdx === commandMatches.length + (deviceHit ? 1 : 0)}
+                          className={`tb-std-cmd-item is-ask ${activeMatchIdx === commandMatches.length + (deviceHit ? 1 : 0) ? 'is-selected' : ''}`}
+                          onMouseEnter={() =>
+                            setActiveMatchIdx(commandMatches.length + (deviceHit ? 1 : 0))
+                          }
+                          onClick={() => {
+                            const q = searchQuery.trim();
+                            setSearchOpen(false);
+                            setSearchQuery('');
+                            void openEmbeddedApp('com.toolbox.assistant', 'assistant', { prompt: q }, 'home');
+                          }}
+                        >
+                          <span className="tb-std-cmd-item-left">
+                            <span className="tb-std-cmd-item-icon">
+                              <Icon name="assistant" size={16} />
+                            </span>
+                            <span className="tb-std-cmd-item-text">
+                              <span className="tb-std-cmd-item-name">Ask Assistant</span>
+                              <span className="tb-std-cmd-item-desc">“{searchQuery.trim()}”</span>
+                            </span>
                           </span>
-                        </span>
-                        <span className="tb-std-cmd-item-meta">Open</span>
-                      </button>
-                    ))}
-                    <div className="tb-std-cmd-divider" />
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={activeMatchIdx === commandMatches.length}
-                      className={`tb-std-cmd-item is-ask ${activeMatchIdx === commandMatches.length ? 'is-selected' : ''}`}
-                      onMouseEnter={() => setActiveMatchIdx(commandMatches.length)}
-                      onClick={() => {
-                        const q = searchQuery.trim();
-                        setSearchOpen(false);
-                        setSearchQuery('');
-                        void openEmbeddedApp('com.toolbox.assistant', 'assistant', { prompt: q }, 'home');
-                      }}
-                    >
-                      <span className="tb-std-cmd-item-left">
-                        <span className="tb-std-cmd-item-icon">
-                          <Icon name="assistant" size={16} />
-                        </span>
-                        <span className="tb-std-cmd-item-text">
-                          <span className="tb-std-cmd-item-name">Ask Assistant</span>
-                          <span className="tb-std-cmd-item-desc">“{searchQuery.trim()}”</span>
-                        </span>
-                      </span>
-                      <span className="tb-std-cmd-item-meta">↵</span>
-                    </button>
+                          <span className="tb-std-cmd-item-meta">↵</span>
+                        </button>
+                      </>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -1133,6 +1726,10 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                           } else if (entry.id === 'calendar') {
                             const calApp = apps.find((a) => a.id.includes('calendar'));
                             if (calApp) void openEmbeddedApp(calApp.id, 'app', undefined, 'home');
+                            else setTab('tools');
+                          } else if (entry.id === 'mind') {
+                            const mindAppId = resolveLegacyToolAppId('mind');
+                            if (mindAppId) void openEmbeddedApp(mindAppId, 'app', undefined, 'home');
                             else setTab('tools');
                           }
                         }}
@@ -1219,6 +1816,22 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                               <div className="tb-hw-metric">
                                 <div className="tb-std-widget-val">0</div>
                                 <div className="tb-std-widget-sub">Recent tools</div>
+                              </div>
+                            )
+                          ) : entry.id === 'mind' ? (
+                            mindFacts.length > 0 ? (
+                              <div className="tb-hw-rows">
+                                {mindFacts.slice(0, maxRows).map((fact) => (
+                                  <div key={fact.id} className="tb-hw-row">
+                                    <span className="tb-hw-row-label">{fact.label}</span>
+                                    <span className="tb-hw-row-meta">{fact.kind}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="tb-hw-metric">
+                                <div className="tb-std-widget-val">0</div>
+                                <div className="tb-std-widget-sub">Saved memories</div>
                               </div>
                             )
                           ) : upcomingEvents.length > 0 && entry.size !== '1x1' ? (
@@ -1371,6 +1984,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 <label className="tb-std-filter-wrap">
                   <Icon name="search" size={14} />
                   <input
+                    ref={toolsFilterRef}
                     type="search"
                     className="tb-std-filter-input"
                     aria-label={toolsSubTab === 'my-tools' ? 'Search my tools' : 'Search Store'}

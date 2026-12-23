@@ -6,6 +6,7 @@ import { defineConfig, loadEnv } from 'vite';
 import { handleApiRequest } from './server-handler.js';
 import { handleLinuxWebSocketUpgrade } from './server-linux-sessions.js';
 import { handleEnvironmentsWebSocketUpgrade } from './server-lib/environments/http-handler.js';
+import { latestUpdate } from './legacy-toolbox/js/lib/updates.js';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -28,10 +29,15 @@ export default defineConfig(({ command, mode }) => {
         name: 'toolbox-version',
         apply: 'build',
         generateBundle() {
+          const release = typeof latestUpdate === 'function' ? latestUpdate() : null;
           this.emitFile({
             type: 'asset',
             fileName: 'version.json',
-            source: JSON.stringify({ build: buildId, version: '2.0.0' }),
+            source: JSON.stringify({
+              build: buildId,
+              version: release?.version || '2.0.0',
+              release,
+            }),
           });
         },
       },

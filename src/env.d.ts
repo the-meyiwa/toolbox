@@ -27,6 +27,8 @@ declare module '*legacy-toolbox/js/registry/tools.js' {
     offline?: boolean;
     admin?: boolean;
     account?: boolean;
+    hideSignedOut?: boolean;
+    related?: string[];
     icon?: string;
     weight?: number;
   }

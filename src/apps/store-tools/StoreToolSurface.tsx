@@ -8,8 +8,14 @@ import type { AppIcon } from '@runtime/manifest';
 import type { AppMenuSection, ToolboxSDK } from '@sdk/types';
 import { giveToTool, toItem } from '../../../legacy-toolbox/js/lib/interop.js';
 import { acknowledgeHandoff, takeHandoff } from '../../../legacy-toolbox/js/lib/artifacts.js';
-import { keepToolWork } from '../../../legacy-toolbox/js/lib/tool-state.js';
+import { keepToolWork, startFresh } from '../../../legacy-toolbox/js/lib/tool-state.js';
 import { setContextSource } from '../../../legacy-toolbox/js/lib/assistant-context.js';
+import { observeToolOutputs } from '../../../legacy-toolbox/js/lib/output-cleanup.js';
+import { TOOL_SETTINGS } from '../../../legacy-toolbox/js/registry/tool-settings.js';
+import {
+  canAccessLegacyTool,
+  getLegacyToolDefById,
+} from './legacy-tool-catalog';
 
 export interface LegacyToolModule {
   render: (container: HTMLElement) => void | Promise<void>;
@@ -39,10 +45,14 @@ const DEFAULT_TOOL_MENUS: AppMenuSection[] = [
     items: [
       { id: 'tool:focus-input', label: 'Focus Primary Input', shortcut: 'Ctrl+L' },
       { id: 'tool:copy-output', label: 'Copy Output' },
-      { id: 'tool:reload', label: 'Reload Tool', separator: true },
+      { id: 'tool:preferences', label: 'Tool Preferences…', separator: true },
+      { id: 'tool:start-fresh', label: 'Start Fresh' },
+      { id: 'tool:reload', label: 'Reload Tool' },
     ],
   },
 ];
+
+const consumedLaunchQueryByInstance = new Map<string, string>();
 
 async function handoffVfsFileToTool(
   sdk: ToolboxSDK,
@@ -100,12 +110,36 @@ export function StoreToolSurface({
 
   const effectiveMenus = menus && menus.length > 0 ? menus : DEFAULT_TOOL_MENUS;
   const displayName = toolName || sdk.app.name;
+  const hasPrefs = Object.prototype.hasOwnProperty.call(TOOL_SETTINGS, toolId);
+  const relatedTools = (getLegacyToolDefById(toolId)?.related || [])
+    .map((id) => getLegacyToolDefById(id))
+    .filter((d): d is NonNullable<typeof d> => Boolean(d && !d.hidden && canAccessLegacyTool(d.legacyId)));
+
+  const handleOpenToolPrefs = () => {
+    window.dispatchEvent(
+      new CustomEvent('toolbox:open-settings', { detail: { section: 'tools', toolId } }),
+    );
+  };
+
+  const handleStartFresh = () => {
+    void Promise.resolve(startFresh(toolId))
+      .catch(() => {})
+      .finally(() => setReloadNonce((n) => n + 1));
+  };
 
   useEffect(() => {
     void sdk.menus.setMenus(effectiveMenus).catch(() => {});
     const unsub = sdk.menus.onAction((actionId) => {
       if (actionId === 'tool:reload') {
         setReloadNonce((n) => n + 1);
+        return;
+      }
+      if (actionId === 'tool:preferences') {
+        handleOpenToolPrefs();
+        return;
+      }
+      if (actionId === 'tool:start-fresh') {
+        handleStartFresh();
         return;
       }
       const root = hostRef.current;
@@ -161,8 +195,39 @@ export function StoreToolSurface({
     let cancelled = false;
     let instance: LegacyToolModule | null = null;
     let toolWorkHandle: { detach?: () => Promise<void> | void; flush?: () => Promise<void> | void } | null = null;
+    let outputObserver: MutationObserver | null = null;
     const el = hostRef.current;
     if (!el) return;
+
+    const prevBodyToolId = typeof document !== 'undefined' ? document.body.dataset.toolId : undefined;
+    if (typeof document !== 'undefined') {
+      document.body.dataset.toolId = toolId;
+    }
+
+    // If launched with query params (e.g., from a merged route like #json-formatter -> ?mode=format),
+    // consume them once per instance so returning to this tool later restores saved work via keepToolWork.
+    const rawLaunchQuery =
+      typeof sdk.app.launchArgs?.query === 'string' && sdk.app.launchArgs.query
+        ? sdk.app.launchArgs.query
+        : '';
+    const launchQuery =
+      rawLaunchQuery && consumedLaunchQueryByInstance.get(sdk.app.instanceId) !== rawLaunchQuery
+        ? rawLaunchQuery
+        : '';
+    if (launchQuery) {
+      consumedLaunchQueryByInstance.set(sdk.app.instanceId, launchQuery);
+    }
+    const mergedFrom = launchQuery
+      ? new URLSearchParams(launchQuery.startsWith('?') ? launchQuery.slice(1) : launchQuery).get('mergedFrom')
+      : null;
+    if (launchQuery && typeof window !== 'undefined') {
+      try {
+        const q = launchQuery.startsWith('?') ? launchQuery : `?${launchQuery}`;
+        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${toolId}${q}`);
+      } catch {
+        /* ignore */
+      }
+    }
 
     const onIncomingWork = async (ev: Event) => {
       const detail = (ev as CustomEvent<{ toolId?: string }>).detail;
@@ -212,6 +277,11 @@ export function StoreToolSurface({
         instance = tool;
         await tool.render(el);
         if (!cancelled) {
+          try {
+            outputObserver = observeToolOutputs(el);
+          } catch {
+            outputObserver = null;
+          }
           window.clearTimeout(loaderTimer);
           setLoading(false);
           setShowLoader(false);
@@ -242,15 +312,27 @@ export function StoreToolSurface({
             if (filePath) {
               await handoffVfsFileToTool(sdk, filePath, el, instance);
             } else {
-              // Restore and keep tool work across switches (matching main's tool-state.js)
+              // Restore and keep tool work across switches (synchronous handle registration)
               try {
-                const handle = await Promise.resolve(
-                  keepToolWork(toolId, el, instance as unknown as Record<string, unknown>),
-                );
-                toolWorkHandle = handle ?? null;
+                toolWorkHandle =
+                  keepToolWork({
+                    toolId,
+                    root: el,
+                    instance: instance as unknown as Record<string, unknown>,
+                    skipRestore: Boolean(launchQuery),
+                    mergedFrom,
+                  }) ?? null;
               } catch {
                 toolWorkHandle = null;
               }
+            }
+          }
+          // Clean up temporary query hash after the tool has read its preset params
+          if (launchQuery && typeof window !== 'undefined') {
+            try {
+              window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+            } catch {
+              /* ignore */
             }
           }
         }
@@ -268,6 +350,15 @@ export function StoreToolSurface({
       cancelled = true;
       window.clearTimeout(loaderTimer);
       window.removeEventListener('toolbox:incomingwork', onIncomingWork);
+      try {
+        outputObserver?.disconnect();
+      } catch {
+        /* ignore */
+      }
+      if (typeof document !== 'undefined' && document.body.dataset.toolId === toolId) {
+        if (prevBodyToolId) document.body.dataset.toolId = prevBodyToolId;
+        else delete document.body.dataset.toolId;
+      }
       try {
         void toolWorkHandle?.detach?.();
       } catch {
@@ -353,8 +444,54 @@ export function StoreToolSurface({
                 <p className="tb-rebirth-tool-header-desc">{toolDescription}</p>
               ) : null}
             </div>
+            <div className="tb-rebirth-tool-header-actions">
+              {hasPrefs ? (
+                <button
+                  type="button"
+                  className="tb-rebirth-tool-action-btn"
+                  title={`${displayName} preferences`}
+                  aria-label={`${displayName} preferences`}
+                  onClick={handleOpenToolPrefs}
+                >
+                  <Icon name="settings" size={14} />
+                  <span>Preferences</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="tb-rebirth-tool-action-btn"
+                title="Reset inputs and start fresh"
+                aria-label="Start fresh"
+                onClick={handleStartFresh}
+              >
+                <Icon name="refresh" size={13} />
+                <span>Start fresh</span>
+              </button>
+            </div>
           </header>
           {innerBody}
+          {relatedTools.length > 0 ? (
+            <aside className="tb-rebirth-tool-related" aria-label="Related tools">
+              <span className="tb-rebirth-tool-related-label">Related tools</span>
+              <div className="tb-rebirth-tool-related-chips">
+                {relatedTools.map((rel) => (
+                  <button
+                    key={rel.legacyId}
+                    type="button"
+                    className="tb-rebirth-tool-related-chip"
+                    onClick={() => {
+                      window.dispatchEvent(
+                        new CustomEvent('toolbox:open-tool', { detail: { toolId: rel.legacyId } }),
+                      );
+                    }}
+                  >
+                    <AppIconView icon={{ kind: 'svg', svg: rel.svgIcon }} size={14} />
+                    <span>{rel.name}</span>
+                  </button>
+                ))}
+              </div>
+            </aside>
+          ) : null}
         </div>
       )}
     </div>

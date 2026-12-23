@@ -1,5 +1,11 @@
 import type { AppCategory, AppPermission, FileAssociation } from '@runtime/manifest';
 import { TOOLS, type LegacyToolMeta } from '../../../legacy-toolbox/js/registry/tools.js';
+import { CONTEXTUAL_CONVERTERS } from '../../../legacy-toolbox/js/registry/contextual.js';
+import { DESKTOP_AUTHORING, interfaceAvailable } from '../../../legacy-toolbox/js/registry/mobile.js';
+import { BARE_TOOL_IDS, FILL_TOOL_IDS, WIDE_TOOL_IDS } from '../../../legacy-toolbox/js/registry/layout.js';
+import { resolveRoute } from '../../../legacy-toolbox/js/registry/index.js';
+import { canUseAdminTool, toolVisibilityDecision } from '../../../legacy-toolbox/js/lib/admin-access.js';
+import { getCurrentUser } from '../../../legacy-toolbox/js/lib/supabase.js';
 
 /** Preserves all previously published dev.madselkie.* app IDs while mapping every remaining tool cleanly. */
 const LEGACY_ID_TO_APP_ID_OVERRIDES: Record<string, string> = {
@@ -34,26 +40,12 @@ export const REMOVED_HARDCODED_GAME_APP_IDS = new Set<string>([
 
 /** Full-bleed workspace suites that render their own full-height edge-to-edge UI. */
 const FULL_BLEED_TOOL_IDS = new Set<string>([
-  'study',
-  'container-planner',
-  'notes',
-  'mail',
-  'video-editor',
-  'calendar',
-  'messaging',
+  ...BARE_TOOL_IDS,
   'scribe',
   'ledger',
   'podium',
   'pdf-editor',
-  'code-playground',
-  'code-tutor',
-  'interactive-map',
-  'music',
-  '3d-lab',
-  'automobile-guide',
-  'anatomy-explorer',
   'architecture-editor',
-  'books-library',
   'toolbox-admin',
 ]);
 
@@ -217,6 +209,15 @@ export interface RebirthLegacyToolDef {
   category: AppCategory;
   svgIcon: string;
   fullBleed: boolean;
+  bare: boolean;
+  wide: boolean;
+  fill: boolean;
+  hidden: boolean;
+  admin: boolean;
+  contextual: boolean;
+  desktopOnly: boolean;
+  hideSignedOut: boolean;
+  related: string[];
   permissions: AppPermission[];
   window: {
     defaultWidth: number;
@@ -239,6 +240,9 @@ export const LEGACY_TOOL_DEFINITIONS: RebirthLegacyToolDef[] = TOOLS.filter(
   const appId = getRebirthAppIdForLegacyTool(tool.id);
   const name = NAME_OVERRIDES[tool.id]?.name || tool.name;
   const shortName = deriveShortName(name, tool.id);
+  // Read base `hidden` flag safely without triggering the runtime getter override if already installed
+  const desc = Object.getOwnPropertyDescriptor(tool, 'hidden');
+  const isBaseHidden = desc && 'value' in desc ? Boolean(desc.value) : Boolean(tool.hidden && !tool.admin);
   return {
     legacyId: tool.id,
     appId,
@@ -250,6 +254,15 @@ export const LEGACY_TOOL_DEFINITIONS: RebirthLegacyToolDef[] = TOOLS.filter(
       tool.icon ||
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
     fullBleed: FULL_BLEED_TOOL_IDS.has(tool.id),
+    bare: BARE_TOOL_IDS.has(tool.id),
+    wide: WIDE_TOOL_IDS.has(tool.id),
+    fill: FILL_TOOL_IDS.has(tool.id),
+    hidden: isBaseHidden,
+    admin: Boolean(tool.admin),
+    contextual: CONTEXTUAL_CONVERTERS.has(tool.id),
+    desktopOnly: DESKTOP_AUTHORING.has(tool.id),
+    hideSignedOut: Boolean(tool.hideSignedOut),
+    related: Array.isArray(tool.related) ? tool.related.filter((r) => !EXCLUDED_LEGACY_TOOL_IDS.has(r)) : [],
     permissions: derivePermissions(tool),
     window: deriveWindowBounds(tool),
     fileAssociations: FILE_ASSOCIATIONS_MAP[tool.id],
@@ -261,7 +274,90 @@ export const LEGACY_TOOL_DEFINITIONS: RebirthLegacyToolDef[] = TOOLS.filter(
 const LEGACY_BY_ID = new Map<string, RebirthLegacyToolDef>(
   LEGACY_TOOL_DEFINITIONS.map((def) => [def.legacyId, def]),
 );
+const LEGACY_BY_APP_ID = new Map<string, RebirthLegacyToolDef>(
+  LEGACY_TOOL_DEFINITIONS.map((def) => [def.appId, def]),
+);
+
+export function getLegacyToolDefById(legacyId: string): RebirthLegacyToolDef | undefined {
+  return LEGACY_BY_ID.get(legacyId);
+}
+
+export function getLegacyToolDefByAppId(appId: string): RebirthLegacyToolDef | undefined {
+  return LEGACY_BY_APP_ID.get(appId);
+}
+
+/**
+ * Resolves a legacy tool slug (including 60+ merged/aliased slugs from `merges.js`
+ * like `json-formatter`, `case-digest`, `beat-maker`) into its canonical Rebirth appId,
+ * legacyId, and preserved preset query string.
+ */
+export function resolveLegacyToolRoute(rawSlugWithQuery: string): {
+  appId: string;
+  legacyId: string;
+  query: string;
+  redirected: boolean;
+} | null {
+  const resolved = resolveRoute(rawSlugWithQuery);
+  if (!resolved.id) return null;
+  if (resolved.id === 'assistant') {
+    return {
+      appId: 'com.toolbox.assistant',
+      legacyId: 'assistant',
+      query: resolved.query,
+      redirected: resolved.redirected,
+    };
+  }
+  const def = LEGACY_BY_ID.get(resolved.id);
+  if (!def) return null;
+  return {
+    appId: def.appId,
+    legacyId: def.legacyId,
+    query: resolved.query,
+    redirected: resolved.redirected,
+  };
+}
 
 export function resolveLegacyToolAppId(legacyId: string): string | undefined {
-  return LEGACY_BY_ID.get(legacyId)?.appId;
+  const direct = LEGACY_BY_ID.get(legacyId);
+  if (direct) return direct.appId;
+  return resolveLegacyToolRoute(legacyId)?.appId;
+}
+
+/**
+ * Mirrors main's `canUseTool`: enforces admin/private gates, signed-out gates,
+ * and mobile desktop-authoring gates.
+ */
+export function canAccessLegacyTool(
+  legacyIdOrAppId: string,
+  opts?: { mobile?: boolean; signedIn?: boolean },
+): boolean {
+  const def = LEGACY_BY_ID.get(legacyIdOrAppId) ?? LEGACY_BY_APP_ID.get(legacyIdOrAppId);
+  if (!def) return true; // Non-legacy Rebirth native apps remain accessible
+  if (opts?.mobile !== undefined ? !interfaceAvailable(def.legacyId, opts.mobile) : !interfaceAvailable(def.legacyId)) {
+    return false;
+  }
+  const isSignedIn = opts?.signedIn !== undefined ? opts.signedIn : Boolean(getCurrentUser());
+  if (def.hideSignedOut && !isSignedIn) return false;
+  const override = def.legacyId === 'toolbox-admin' ? undefined : toolVisibilityDecision(def.legacyId);
+  if (typeof override === 'boolean') return override;
+  if (def.admin) return canUseAdminTool(def.legacyId);
+  return true;
+}
+
+/**
+ * Mirrors main's `listedTool(tool)` + `canUseTool(tool)`:
+ * - Excludes the 30 `hidden: true` inline-viewer tools (PDF/image/video/audio utilities & browser)
+ *   from general Tools/Store browsing (they stay inside File Viewer & Assistant).
+ * - Excludes the 8 `CONTEXTUAL_CONVERTERS` from general browsing (still callable via search/interop).
+ * - Enforces private/admin tool gating and mobile phone gating.
+ */
+export function isLegacyToolListedInDirectory(
+  legacyIdOrAppId: string,
+  opts?: { mobile?: boolean; signedIn?: boolean; includeContextual?: boolean },
+): boolean {
+  const def = LEGACY_BY_ID.get(legacyIdOrAppId) ?? LEGACY_BY_APP_ID.get(legacyIdOrAppId);
+  if (!def) return true;
+  if (def.hidden) return false;
+  if (!opts?.includeContextual && def.contextual) return false;
+  return canAccessLegacyTool(def.legacyId, opts);
 }
