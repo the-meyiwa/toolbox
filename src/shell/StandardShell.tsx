@@ -198,6 +198,27 @@ function detectSmartPaste(raw: string): SmartPasteSuggestion | null {
   return null;
 }
 
+/* Main mounts its Add-to-home-screen banner on the landing page (js/lib/install-app.js).
+   Rebirth keeps the same banner on Home, inside the flat page flow. */
+function HomeInstallBanner() {
+  const ref = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let live = true;
+    void import('../../legacy-toolbox/js/lib/install-app.js')
+      .then((m) => {
+        if (live) m.mountInstallBanner(el);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+      el.innerHTML = '';
+    };
+  }, []);
+  return <section ref={ref} className="lp-install" id="install-banner" hidden aria-label="Install Toolbox" />;
+}
+
 export function StandardShell({ kernel, runtime }: StandardShellProps) {
   useEffect(() => {
     installLegacyShellParity();
@@ -630,11 +651,13 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
           composer?.focus();
           return;
         }
-        void openEmbeddedApp('com.toolbox.assistant', 'assistant', undefined);
-        return;
-      }
+            void import('../../legacy-toolbox/js/lib/assistant-mini.js')
+              .then((m) => m.toggleMini())
+              .catch(() => {});
+            return;
+          }
 
-      // Ctrl/Cmd + / -> Settings
+          // Ctrl/Cmd + / -> Settings
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '/') {
         e.preventDefault();
         void openEmbeddedApp('com.toolbox.settings', 'settings');
@@ -1505,9 +1528,10 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
               </div>
             ) : null}
 
-            <div className="tb-std-hero-copy">
-              <h1 className="tb-std-hero-title">What do you need to do?</h1>
-            </div>
+                <div className="tb-std-hero-copy">
+                  <h1 className="tb-std-hero-title">What do you need to do?</h1>
+                </div>
+                <HomeInstallBanner />
 
             {settings.standardShowCommandBar ? (
               <div className="tb-std-cmd-wrap" ref={cmdWrapRef}>
@@ -1948,7 +1972,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 <h1 className="tb-std-tools-title">Tools</h1>
                 <p className="tb-std-tools-sub">
                   {toolsSubTab === 'my-tools'
-                    ? `${filteredMyTools.length} installed tools ready to launch.`
+                    ? `${filteredMyTools.length} installed tools ready to launch · ${storeListings.length} more in the Store.`
                     : storeCatalogKind === 'plugins'
                       ? 'Modular engines and capabilities for Toolbox and Toolbox Assistant.'
                       : `${filteredStoreListings.length} user-facing tools available in the Tools Store.`}
@@ -2111,7 +2135,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                       <div className="tb-store-banner-stats">
                         <span className="tb-store-stat-chip">
                           <span className="tb-store-stat-dot" aria-hidden="true" />
-                          {storeInstalledCount} Installed
+                          {storeInstalledCount} Installed from Store
                         </span>
                         <span className="tb-store-stat-chip">
                           {storeListings.length} Tools

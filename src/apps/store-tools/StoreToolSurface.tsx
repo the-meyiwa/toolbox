@@ -287,7 +287,12 @@ export function StoreToolSurface({
           setShowLoader(false);
           sdk.lifecycle.ready();
           try {
-            setContextSource(() => ({ activeToolId: toolId, toolName: displayName }));
+                setContextSource(() => ({
+                  page: 'tool',
+                  tool: { id: toolId, name: displayName, description: toolDescription ?? '' },
+                  instance,
+                  root: el,
+                }));
           } catch {
             /* ignore */
           }

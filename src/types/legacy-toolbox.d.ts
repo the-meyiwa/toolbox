@@ -333,6 +333,12 @@ declare module '*legacy-toolbox/js/lib/assistant-context.js' {
   export function setContextSource(source: (() => Record<string, unknown> | null) | null): void;
 }
 
+declare module '*legacy-toolbox/js/lib/assistant-mini.js' {
+  export function openMini(options?: Record<string, unknown>): Promise<unknown>;
+  export function toggleMini(options?: Record<string, unknown>): Promise<unknown>;
+  export function isMiniOpen(): boolean;
+}
+
 declare module '*legacy-toolbox/js/lib/notes-store.js' {
   export interface LegacyNote {
     id: string;

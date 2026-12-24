@@ -3,6 +3,8 @@
    installed once on shell mount. */
 import '../../legacy-toolbox/css/app-update.css';
 import '../../legacy-toolbox/css/glass-contrast.css';
+import '../../legacy-toolbox/css/viewer.css';
+import '../../legacy-toolbox/css/mobile-viewport.css';
 
 let installed = false;
 

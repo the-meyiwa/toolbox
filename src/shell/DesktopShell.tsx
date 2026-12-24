@@ -325,12 +325,12 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
           return;
         }
-        event.preventDefault();
-        setLauncherOpen((v) => !v);
-        setSystemMenuOpen(false);
-        setNotifOpen(false);
-        return;
-      }
+            event.preventDefault();
+            void import('../../legacy-toolbox/js/lib/assistant-mini.js')
+              .then((m) => m.toggleMini())
+              .catch(() => {});
+            return;
+          }
 
       if ((event.metaKey || event.ctrlKey) && event.key === '/') {
         event.preventDefault();
