@@ -16,6 +16,7 @@
 @import url("./container-builder.css");
 @import url("./vehicle-controls.css");
 @import url("./maps.css");
+@import url("./chess.css");
 @import url("./devices.css");
 @import url("./lab3d.css");
 @import url("./settings.css");
@@ -58,10 +59,13 @@
 @import url("./install-app.css");
 @import url("./mobile-viewport.css");
 @import url("./books-library.css");
+@import url("./sudoku.css");
 
 @import url("./shape.css");
 @import url("./video-editor.css");
 @import url("./navigation-search.css");
+@import url("./quickstart.css");
+@import url("./quickstart-scenes.css");
 @import url("./glass-contrast.css");
 @import url("./app-update.css");
 @import url("./prompt-focus.css");

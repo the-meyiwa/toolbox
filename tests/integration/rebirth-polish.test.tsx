@@ -82,7 +82,7 @@ describe('Rebirth Polish: Wallpapers, Title Bars, Workspaces, Legacy Icons & All
 
   it('builds and registers every legacy Toolbox tool natively in Rebirth', () => {
     // 107 original legacy tools minus the 2 removed hardcoded games (chess & sudoku)
-    expect(LEGACY_TOOL_DEFINITIONS.length).toBe(105);
+    expect(LEGACY_TOOL_DEFINITIONS.length).toBe(179);
     for (const def of LEGACY_TOOL_DEFINITIONS) {
       expect(getNativeAppLoader(def.appId)).toBeDefined();
     }

@@ -99,6 +99,14 @@ export class ToolInvocationHelper {
   getParameterSchema() {
     const toolId = this.tool.id;
 
+    // Audio/sound tools
+    if (toolId === 'sound-effects') {
+      return {
+        query: { type: 'string', description: 'Sound effect to search for' },
+        limit: { type: 'number', description: 'Max results to return (default 10)' }
+      };
+    }
+
     if (toolId === 'play_sound') {
       return {
         soundId: { type: 'string', description: 'ID of the sound to play' },
@@ -114,12 +122,19 @@ export class ToolInvocationHelper {
       };
     }
 
-    // Text processors
-    if (toolId === 'text-transformer') {
+    if (toolId === 'percentage-calculator') {
       return {
-        text: { type: 'string', description: 'Text to transform' },
-        mode: { type: 'string', enum: ['cipher', 'case', 'slug', 'reverse', 'repeat', 'truncate', 'censor', 'palindrome'], description: 'Transformation mode' },
-        style: { type: 'string', enum: ['upper', 'lower', 'title', 'sentence', 'camel', 'pascal', 'snake', 'kebab', 'random', 'alternate'], description: 'Case style when mode is case' }
+        amount: { type: 'number', description: 'Base amount' },
+        percentage: { type: 'number', description: 'Percentage value' },
+        operation: { type: 'string', enum: ['of', 'increase', 'decrease'], description: 'Type of calculation' }
+      };
+    }
+
+    // Text processors
+    if (toolId === 'case-converter') {
+      return {
+        text: { type: 'string', description: 'Text to convert' },
+        targetCase: { type: 'string', enum: ['upper', 'lower', 'camel', 'snake', 'kebab', 'title'], description: 'Target case format' }
       };
     }
 
@@ -172,9 +187,11 @@ export class ToolInvocationHelper {
 
     // Define required params per tool
     const required = {
+      'sound-effects': ['query'],
       'play_sound': ['soundId', 'title'],
       'calculator': ['expression'],
-      'text-transformer': ['text'],
+      'percentage-calculator': ['amount', 'percentage', 'operation'],
+      'case-converter': ['text', 'targetCase'],
       'word-counter': ['text'],
       'code-playground': ['language', 'code', 'operation'],
       'speed-test': ['action'],
@@ -238,10 +255,11 @@ export class ToolInvocationHelper {
    */
   isAudioTool() {
     const audioToolIds = [
+      'sound-effects',
+      'speaker-cleaner',
       'tuner',
       'metronome',
-      'audio-analysis',
-      'composition-studio'
+      'audio-tag-editor'
     ];
     return audioToolIds.includes(this.tool.id) || this.tool.id.startsWith('play_');
   }
@@ -256,9 +274,8 @@ export class ToolInvocationHelper {
       'architecture-editor',
       'container-planner',
       'anatomy-explorer',
-      'legal-workbench',
       'notes',
-      'ledger',
+      'financial-analyzer',
       'file-drop'
     ];
     return largeToolIds.includes(this.tool.id);

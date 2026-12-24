@@ -19,6 +19,8 @@ import type {
 } from '@kernel/settings/settings-service';
 import type { VfsStat } from '@kernel/vfs/types';
 import { AppWindowHost } from '@runtime/hosts/AppWindowHost';
+import { BirthdayBanner } from './BirthdayBanner';
+import { installLegacyShellParity } from './legacy-shell-parity';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
@@ -197,6 +199,9 @@ function detectSmartPaste(raw: string): SmartPasteSuggestion | null {
 }
 
 export function StandardShell({ kernel, runtime }: StandardShellProps) {
+  useEffect(() => {
+    installLegacyShellParity();
+  }, []);
   const settings = useStore(kernel.settings.store);
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
   const installedApps = useStore(runtime.registry.store);
@@ -1171,9 +1176,10 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       className={shellClasses}
       data-environment="standard"
       onTouchStart={handleTouchStart}
-      onTouchEnd={handleTouchEnd}
-    >
-      <header className="tb-std-header">
+          onTouchEnd={handleTouchEnd}
+        >
+          <BirthdayBanner />
+          <header className="tb-std-header">
         <div className="tb-std-header-left">
           {isInFullApp ? (
             <button

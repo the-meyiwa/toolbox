@@ -11,7 +11,6 @@ const RECIPES = {
   notifications: { selector: '.stg-section-head, .stg-card', kind: 'control', step: 30 },
   general: { selector: '.stg-section-head, .stg-card', kind: 'control', step: 30 },
   mail: { selector: '.stg-section, .mail-account-card', kind: 'surface', step: 34 },
-  updates: { selector: '.stg-section-head, .stg-card', kind: 'surface', step: 30 },
   support: { selector: '.stg-support > *', kind: 'surface', step: 36 },
 };
 

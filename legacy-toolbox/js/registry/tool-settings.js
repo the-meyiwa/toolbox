@@ -42,38 +42,101 @@ export const TOOL_SETTINGS = {
     }],
   },
 
-  'legal-workbench': {
-    title: 'Legal Workbench',
-    hint: 'Court authorities, tenancy rules, reminders and court bundles',
+  'case-digest': {
+    title: 'Case Digest',
+    hint: 'Page references, exports and the court authorities are weighed for',
+    groups: [{
+      title: 'Digest',
+      fields: [
+        { key: 'forum', label: 'Weigh authorities before', help: 'Shows whether each cited case binds this court.', type: 'select', default: 'HC',
+          options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
+        { key: 'pages', label: 'Show page references', help: 'For PDFs: the page each extract comes from.', type: 'toggle', default: true },
+        { key: 'exportToa', label: 'Include the table of authorities in exports', type: 'toggle', default: true },
+      ],
+    }],
+  },
+
+  'legal-document-analyzer': {
+    title: 'Legal Document Analyzer',
+    hint: 'Tenancy rules and calendar reminders',
+    groups: [{
+      title: 'Review',
+      fields: [
+        { key: 'state', label: 'Tenancy rules', help: 'Which State\'s tenancy law the checks assume.', type: 'select', default: 'auto',
+          options: [opt('auto', 'Detect from the document'), opt('lagos', 'Lagos State'), opt('fct', 'FCT'), opt('other', 'Another State')] },
+        { key: 'showInfo', label: 'Show suggestions for optional clauses', type: 'toggle', default: true },
+        { key: 'leadDays', label: 'Calendar reminder before each deadline', type: 'select', default: '7',
+          options: [opt('0', 'No reminder'), opt('1', '1 day before'), opt('3', '3 days before'), opt('7', '1 week before'), opt('14', '2 weeks before')] },
+      ],
+    }],
+  },
+
+  'legal-research': {
+    title: 'Legal Research Planner',
+    hint: 'Default court and databases',
+    groups: [{
+      title: 'Plans',
+      fields: [
+        { key: 'forum', label: 'Usual court', type: 'select', default: 'HC',
+          options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
+        { key: 'scholar', label: 'Include Google Scholar queries', type: 'toggle', default: true },
+      ],
+    }],
+  },
+
+  'legal-pdf': {
+    title: 'Legal PDF Bundle & Stamping',
+    hint: 'Numbering, exhibits and e-filing size',
+    groups: [{
+      title: 'Bundle',
+      fields: [
+        { key: 'pagePosition', label: 'Page number position', type: 'select', default: 'bottom-center',
+          options: [opt('bottom-center', 'Bottom centre'), opt('bottom-right', 'Bottom right'), opt('top-right', 'Top right')] },
+        { key: 'exhibitScheme', label: 'Exhibit marks', type: 'segmented', default: 'letters',
+          options: [opt('letters', 'A, B, C'), opt('numbers', '1, 2, 3'), opt('initials', 'Initials + number')] },
+        { key: 'capMB', label: 'E-filing size cap', help: 'Bundles above this are compressed; 0 turns it off.', type: 'range', min: 0, max: 50, step: 1, default: 10, format: (v) => (v ? `${v} MB` : 'Off') },
+      ],
+    }],
+  },
+
+  chess: {
+    title: 'Chess',
+    hint: 'Board, computer opponent and coaching',
     groups: [
       {
-        title: 'Digest & Research',
+        title: 'Board',
         fields: [
-          { key: 'forum', label: 'Weigh authorities before', help: 'Default court for binding-authority checks and research plans.', type: 'select', default: 'HC',
-            options: [opt('SC', 'Supreme Court'), opt('CA', 'Court of Appeal'), opt('FHC', 'Federal High Court'), opt('HC', 'State High Court'), opt('FCTHC', 'FCT High Court'), opt('NIC', 'National Industrial Court'), opt('MC', "Magistrates' Court")] },
-          { key: 'pages', label: 'Show page references', help: 'For PDFs: the page each extract comes from.', type: 'toggle', default: true },
-          { key: 'exportToa', label: 'Include the table of authorities in exports', type: 'toggle', default: true },
-          { key: 'scholar', label: 'Include Google Scholar queries', type: 'toggle', default: true },
+          { key: 'boardStyle', label: 'Board style', type: 'select', default: 'graphite',
+            options: [opt('graphite', 'Graphite'), opt('paper', 'Paper'), opt('contrast', 'High contrast'), opt('classic', 'Classic walnut')] },
+          { key: 'coordinates', label: 'Show coordinates', help: 'Files and ranks along the board edge.', type: 'toggle', default: true },
+          { key: 'legalMoves', label: 'Show legal moves', help: 'Dots on the squares the selected piece can reach.', type: 'toggle', default: true },
+          { key: 'lastMove', label: 'Highlight the last move', type: 'toggle', default: true },
+          { key: 'animate', label: 'Animate moves', type: 'toggle', default: true },
+          { key: 'sounds', label: 'Move sounds', type: 'toggle', default: false },
+          { key: 'autoQueen', label: 'Always promote to a queen', help: 'Skip the promotion picker.', type: 'toggle', default: false },
+          { key: 'autoFlip', label: 'Flip the board each turn', help: 'In two-player games on one device.', type: 'toggle', default: false },
         ],
       },
       {
-        title: 'Contract Review',
+        title: 'Computer',
         fields: [
-          { key: 'state', label: 'Tenancy rules', help: 'Which State\'s tenancy law the checks assume.', type: 'select', default: 'auto',
-            options: [opt('auto', 'Detect from the document'), opt('lagos', 'Lagos State'), opt('fct', 'FCT'), opt('other', 'Another State')] },
-          { key: 'showInfo', label: 'Show suggestions for optional clauses', type: 'toggle', default: true },
-          { key: 'leadDays', label: 'Calendar reminder before each deadline', type: 'select', default: '7',
-            options: [opt('0', 'No reminder'), opt('1', '1 day before'), opt('3', '3 days before'), opt('7', '1 week before'), opt('14', '2 weeks before')] },
+          { key: 'strength', label: 'Computer strength', help: 'Level 1 plays loosely; level 10 searches as deep as it can in about three seconds.',
+            type: 'range', min: 1, max: 10, step: 1, default: 5, format: (v) => `Level ${v}` },
+          { key: 'timeControl', label: 'Clock', type: 'select', default: 'none',
+            options: [opt('none', 'No clock'), opt('1+0', 'Bullet 1 min'), opt('3+0', 'Blitz 3 min'), opt('3+2', 'Blitz 3 | 2'),
+              opt('5+0', 'Blitz 5 min'), opt('10+0', 'Rapid 10 min'), opt('15+10', 'Rapid 15 | 10'), opt('30+0', 'Classical 30 min')] },
         ],
       },
       {
-        title: 'Court Bundle',
+        title: 'Coach',
+        hint: 'Off means the board never tells you what to play or how you played.',
         fields: [
-          { key: 'pagePosition', label: 'Page number position', type: 'select', default: 'bottom-center',
-            options: [opt('bottom-center', 'Bottom centre'), opt('bottom-right', 'Bottom right'), opt('top-right', 'Top right')] },
-          { key: 'exhibitScheme', label: 'Exhibit marks', type: 'segmented', default: 'letters',
-            options: [opt('letters', 'A, B, C'), opt('numbers', '1, 2, 3'), opt('initials', 'Initials + number')] },
-          { key: 'capMB', label: 'E-filing size cap', help: 'Bundles above this are compressed; 0 turns it off.', type: 'range', min: 0, max: 50, step: 1, default: 10, format: (v) => (v ? `${v} MB` : 'Off') },
+          { key: 'hints', label: 'Best-move hints', help: 'Adds a Hint button that shows the engine\'s best move as an arrow.', type: 'toggle', default: true },
+          { key: 'review', label: 'Judge each move', help: 'Marks moves as best, good, inaccuracy, mistake or blunder, and says what was better.', type: 'toggle', default: true },
+          { key: 'evalBar', label: 'Evaluation bar', help: 'Shows who is better and by how much.', type: 'toggle', default: true },
+          { key: 'reviewDepth', label: 'Analysis depth', type: 'segmented', default: 'balanced',
+            options: [opt('fast', 'Fast'), opt('balanced', 'Balanced'), opt('deep', 'Deep')] },
+          { key: 'showOpening', label: 'Name the opening', type: 'toggle', default: true },
         ],
       },
     ],
@@ -255,13 +318,27 @@ export const TOOL_SETTINGS = {
           { key: 'amountInWords', label: 'Print the amount in words', help: 'For example "One Million Naira Only", as banks and many clients expect.', type: 'toggle', default: true },
         ],
       },
+    ],
+  },
+
+  timesheet: {
+    title: 'Timesheet & Billables',
+    hint: 'Billing increments, week start and defaults for new entries',
+    groups: [
       {
-        title: 'Timesheet & Billables',
+        title: 'Time',
         fields: [
           { key: 'increment', label: 'Round billed time up to', help: 'Six-minute units (a tenth of an hour) are usual for legal work.', type: 'select', default: '6',
             options: [opt('0', 'The exact minute'), opt('6', '6 minutes (0.1 hour)'), opt('15', '15 minutes'), opt('30', '30 minutes')] },
           { key: 'weekStart', label: 'Week starts on', type: 'segmented', default: '1', options: [opt('1', 'Monday'), opt('0', 'Sunday')] },
           { key: 'billable', label: 'New entries are billable', type: 'toggle', default: true },
+          { key: 'currency', label: 'Currency for rates', type: 'select', default: 'NGN',
+            options: [opt('NGN', 'Nigerian Naira (NGN)'), opt('USD', 'US Dollar (USD)'), opt('GBP', 'British Pound (GBP)'), opt('EUR', 'Euro (EUR)')] },
+        ],
+      },
+      {
+        title: 'Invoicing',
+        fields: [
           { key: 'group', label: 'Invoice lines', help: 'How unbilled time turns into invoice lines.', type: 'segmented', default: 'entry',
             options: [opt('entry', 'One per entry'), opt('matter', 'One per matter')] },
         ],

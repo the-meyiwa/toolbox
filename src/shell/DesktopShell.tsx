@@ -10,6 +10,8 @@ import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { ActivityPopover } from './ActivityPopover';
+import { BirthdayBanner } from './BirthdayBanner';
+import { installLegacyShellParity } from './legacy-shell-parity';
 import { AppLauncher, type LauncherFileEntry } from './AppLauncher';
 import { ContextMenu } from './ContextMenu';
 import { DesktopSurface } from './DesktopSurface';
@@ -36,6 +38,10 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const instances = useStore(runtime.instancesStore);
   const storeState = useStore(runtime.marketplace.store);
   const pendingPermission = useStore(runtime.permissions.pendingRequestStore);
+
+  useEffect(() => {
+    installLegacyShellParity();
+  }, []);
 
   const apps = useMemo<AppManifest[]>(
     () =>
@@ -1137,10 +1143,11 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     }
   };
 
-  return (
-    <div className="tb-shell">
-      <div
-        className="tb-wallpaper-layer"
+      return (
+        <div className="tb-shell">
+          <BirthdayBanner />
+          <div
+            className="tb-wallpaper-layer"
         data-wallpaper={settings.wallpaper}
         style={{ background: wallpaperStyle.background }}
         aria-hidden="true"

@@ -2,6 +2,38 @@
 
 declare const __TOOLBOX_BUILD__: string;
 
+declare module '*legacy-toolbox/js/lib/app-update.js' {
+  export function installAppUpdate(): void;
+}
+declare module '*legacy-toolbox/js/lib/glass-contrast.js' {
+  export function installGlassContrast(): void;
+}
+declare module '*legacy-toolbox/js/lib/music/popup.js' {
+  export function installMusicShortcut(): void;
+  export function openMusicPopup(opts?: { item?: unknown }): Promise<void>;
+  export function closeMusicPopup(): void;
+  export function isMusicPopupOpen(): boolean;
+  export function openMusic(): void;
+}
+declare module '*legacy-toolbox/js/lib/quickstart/guide.js' {
+  export function installQuickStart(): void;
+  export function showQuickStartAtLaunch(): boolean;
+  export function openQuickStart(opts?: { tool?: string | null; chapter?: number; fromLaunch?: boolean }): Promise<unknown>;
+  export function showsAtStartup(): boolean;
+  export function setShowAtStartup(on: boolean): void;
+}
+declare module '*legacy-toolbox/js/lib/calendar-dates.js' {
+  export function isToolboxBirthday(now?: Date): boolean;
+}
+declare module '*legacy-toolbox/js/lib/install-app.js' {
+  export function mountInstallBanner(wrap: HTMLElement | null): void;
+  export function openInstallGuide(opts?: { family?: string; flow?: string }): void;
+}
+declare module '*legacy-toolbox/js/lib/web-app.js' {
+  export function installWebAppMode(): void;
+  export function isWebApp(win?: unknown): boolean;
+}
+
 declare module '*legacy-toolbox/js/lib/file-icons.js' {
   export function detectFileCategory(filename?: string, kind?: string | boolean): string;
   export function getFileTypeColor(filename?: string, kind?: string | boolean): string;

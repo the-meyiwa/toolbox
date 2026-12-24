@@ -7,6 +7,7 @@ const MENUS = {
   '3d-lab': '.lab-bar-right',
   calculator: '.calc-mode-bar',
   'math-utility': '.mx-modes',
+  'diseases-database': '#dis-filter-pills',
   'compound-database': '#cd-cat-group',
   'cosmetics-database': '.cz-tabs',
 };
