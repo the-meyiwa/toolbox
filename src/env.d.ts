@@ -15,13 +15,6 @@ declare module '*legacy-toolbox/js/lib/music/popup.js' {
   export function isMusicPopupOpen(): boolean;
   export function openMusic(): void;
 }
-declare module '*legacy-toolbox/js/lib/quickstart/guide.js' {
-  export function installQuickStart(): void;
-  export function showQuickStartAtLaunch(): boolean;
-  export function openQuickStart(opts?: { tool?: string | null; chapter?: number; fromLaunch?: boolean }): Promise<unknown>;
-  export function showsAtStartup(): boolean;
-  export function setShowAtStartup(on: boolean): void;
-}
 declare module '*legacy-toolbox/js/lib/calendar-dates.js' {
   export function isToolboxBirthday(now?: Date): boolean;
 }
