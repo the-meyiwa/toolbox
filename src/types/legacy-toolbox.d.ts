@@ -112,11 +112,14 @@ declare module '*legacy-toolbox/js/lib/tool-settings-ui.js' {
   export function renderToolPreferences(container: HTMLElement, focusId?: string | null): void;
 }
 
-declare module '*legacy-toolbox/js/lib/upgrade-plans.js' {
-  export function renderUpgradePage(
+declare module '*legacy-toolbox/js/lib/flutterwave-contribution.js' {
+  export function renderContributionSettings(
     container: HTMLElement,
-    opts?: { onSignIn?: () => void },
+    onSignIn?: () => void,
   ): void;
+}
+
+declare module '*legacy-toolbox/js/lib/upgrade-plans.js' {
   export function mountUpgradePlans(
     container: HTMLElement,
     opts?: { onSignIn?: () => void },

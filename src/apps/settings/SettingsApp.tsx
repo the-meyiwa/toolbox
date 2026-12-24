@@ -51,7 +51,7 @@ import { clearToolState } from '../../../legacy-toolbox/js/lib/tool-state.js';
 import { createMailSetupUI } from '../../../legacy-toolbox/js/views/mail-setup.js';
 import { createMusicSetupUI } from '../../../legacy-toolbox/js/views/music-setup.js';
 import { renderToolPreferences } from '../../../legacy-toolbox/js/lib/tool-settings-ui.js';
-import { renderUpgradePage } from '../../../legacy-toolbox/js/lib/upgrade-plans.js';
+import { renderContributionSettings } from '../../../legacy-toolbox/js/lib/flutterwave-contribution.js';
 import { formatUpdateDate, UPDATES } from '../../../legacy-toolbox/js/lib/updates.js';
 import { openInstallGuide } from '../../../legacy-toolbox/js/lib/install-app.js';
 import {
@@ -2523,7 +2523,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <LegacySettingsHost
                   depsKey={`upgrade:${auth.status}`}
                   mount={(el) => {
-                    renderUpgradePage(el, { onSignIn: () => setSection('account') });
+                    renderContributionSettings(el, () => setSection('account'));
                   }}
                 />
               </div>
