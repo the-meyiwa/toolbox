@@ -38,18 +38,19 @@
     background-color 220ms ease;
 }
 
-.tb-std-shell .tb-std-widget:hover,
-.tb-std-shell.is-flat .tb-std-widget:hover {
-  background: var(--tb-surface-elevated);
-  border-color: var(--tb-border-strong);
-  box-shadow: var(--tb-shadow-card-hover);
-  transform: translate3d(0, -3px, 0);
-}
+  /* Hover = a quiet, stationary enlargement. No lift, no travel. */
+  .tb-std-shell .tb-std-widget:hover,
+  .tb-std-shell.is-flat .tb-std-widget:hover {
+    background: var(--tb-surface-elevated);
+    border-color: var(--tb-border-strong);
+    box-shadow: var(--tb-shadow-card-hover);
+    transform: scale(1.012);
+  }
 
-.tb-std-shell .tb-std-widget:active,
-.tb-std-shell.is-flat .tb-std-widget:active {
-  transform: translate3d(0, -1px, 0) scale(0.985);
-}
+  .tb-std-shell .tb-std-widget:active,
+  .tb-std-shell.is-flat .tb-std-widget:active {
+    transform: scale(0.994);
+  }
 
 /* Widget kickers speak the setup "eyebrow" language */
 .tb-std-shell .tb-std-widget-kicker {

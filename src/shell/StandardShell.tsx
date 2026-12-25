@@ -2,6 +2,8 @@ import '../../legacy-toolbox/css/install-app.css';
 import './standard.css';
 import '@apps/shared/stores.css';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -60,6 +62,8 @@ export interface StandardShellProps {
   kernel: ToolboxKernel;
   runtime: AppRuntime;
 }
+
+const AboutPage = lazy(() => import('../about/AboutPage'));
 
 type StandardTab = 'home' | 'tools' | 'files' | 'assistant' | 'settings' | 'app';
 type ToolsSubTab = 'my-tools' | 'store';
@@ -230,6 +234,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
 
   // Profile dropdown + inline sign-in form
   const [profileOpen, setProfileOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const aboutPresence = usePresence(aboutOpen, 340);
   const [signInEmail, setSignInEmail] = useState('');
   const [signInPassword, setSignInPassword] = useState('');
   const [signInBusy, setSignInBusy] = useState(false);
@@ -603,8 +609,15 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
 
       // Global Keyboard Shortcuts & Smart Paste (matching main's shell blueprint)
       useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
+        const onKeyDown = (e: KeyboardEvent) => {
+          if (aboutOpen) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              setAboutOpen(false);
+            }
+            return;
+          }
+          const target = e.target as HTMLElement | null;
       const inEditable = Boolean(
         target?.closest?.(
           'input, textarea, select, [contenteditable]:not([contenteditable="false"]), .cm-editor, .monaco-editor',
@@ -691,7 +704,14 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('paste', onPaste);
     };
-  }, [tab, returnTab, profileOpen, notifOpen, smartPaste, openEmbeddedApp]);
+      }, [tab, returnTab, profileOpen, notifOpen, smartPaste, openEmbeddedApp, aboutOpen]);
+
+      // Other surfaces (e.g. Settings > About) can ask for the About page.
+      useEffect(() => {
+        const onOpenAbout = () => setAboutOpen(true);
+        window.addEventListener('tb:open-about', onOpenAbout);
+        return () => window.removeEventListener('tb:open-about', onOpenAbout);
+      }, []);
 
   // Close command popover on outside pointer
   useEffect(() => {
@@ -1907,13 +1927,13 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 <span>© 2026 · built by madselkie</span>
               </div>
               <div className="tb-std-footer-right">
-                <button
-                  type="button"
-                  className="tb-std-footer-link"
-                  onClick={() => void openEmbeddedApp('com.toolbox.settings', 'settings', { section: 'about' }, 'home')}
-                >
-                  About
-                </button>
+                    <button
+                      type="button"
+                      className="tb-std-footer-link"
+                      onClick={() => setAboutOpen(true)}
+                    >
+                      About
+                    </button>
                 <button
                   type="button"
                   className="tb-std-footer-link"
@@ -2415,6 +2435,23 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
             <Icon name="close" size={12} />
           </button>
         </div>
+      ) : null}
+      {aboutPresence.mounted ? (
+        <Suspense fallback={null}>
+          <AboutPage
+            closing={aboutPresence.closing}
+            onClose={() => setAboutOpen(false)}
+            onInstall={() => {
+              setAboutOpen(false);
+              openInstallGuide();
+            }}
+            onOpenStore={() => {
+              setAboutOpen(false);
+              setTab('tools');
+              setToolsSubTab('store');
+            }}
+          />
+        </Suspense>
       ) : null}
     </div>
   );

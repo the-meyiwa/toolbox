@@ -2540,14 +2540,20 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
                   © 2026 · built by madselkie. An extensible computing environment with Standard and Immersive workspaces.
                 </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    onClick={() => openInstallGuide()}
-                  >
-                    Install Toolbox App
-                  </Button>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <Button
+                        size="sm"
+                        onClick={() => window.dispatchEvent(new CustomEvent('tb:open-about'))}
+                      >
+                        The Toolbox story
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => openInstallGuide()}
+                      >
+                        Install Toolbox App
+                      </Button>
                   <Button
                     size="sm"
                     onClick={() => setSection('upgrade')}
