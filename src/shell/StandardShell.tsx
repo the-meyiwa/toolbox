@@ -21,6 +21,7 @@ import type { VfsStat } from '@kernel/vfs/types';
 import { AppWindowHost } from '@runtime/hosts/AppWindowHost';
 import { BirthdayBanner } from './BirthdayBanner';
 import { installLegacyShellParity } from './legacy-shell-parity';
+import { handleAssistantShortcut, preloadMiniAssistant } from './assistant-shortcut';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
@@ -591,8 +592,14 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
     });
   }, [openEmbeddedApp, runtime]);
 
-  // Global Keyboard Shortcuts & Smart Paste (matching main's shell blueprint)
-  useEffect(() => {
+      // Warm the mini Assistant chunk so the first Ctrl/Cmd+K is instant
+      useEffect(() => {
+        const id = window.setTimeout(preloadMiniAssistant, 1200);
+        return () => window.clearTimeout(id);
+      }, []);
+
+      // Global Keyboard Shortcuts & Smart Paste (matching main's shell blueprint)
+      useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const inEditable = Boolean(
@@ -601,40 +608,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
         ),
       );
 
-      // Ctrl/Cmd + K (context-aware Assistant trigger)
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
-        if (document.querySelector('#cpg-assistant-panel')) {
-          e.preventDefault();
-          window.dispatchEvent(
-            new CustomEvent('toolbox:playground-assistant', {
-              detail: { mode: e.shiftKey ? 'ask' : 'agent' },
-            }),
-          );
-          return;
-        }
-        if (!e.shiftKey && target?.closest?.('.nt')) {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent('toolbox:notes-ask-assistant'));
-          return;
-        }
-        if (!e.shiftKey && target?.closest?.('.msg')) {
-          e.preventDefault();
-          window.dispatchEvent(new CustomEvent('toolbox:messages-ask-assistant'));
-          return;
-        }
-        e.preventDefault();
-        if (tab === 'assistant') {
-          const composer = document.querySelector<HTMLTextAreaElement>(
-            '.tb-ast-input, .ast-composer textarea, textarea[aria-label*="Assistant" i]',
-          );
-          composer?.focus();
-          return;
-        }
-            void import('../../legacy-toolbox/js/lib/assistant-mini.js')
-              .then((m) => m.toggleMini())
-              .catch(() => {});
-            return;
-          }
+      // Ctrl/Cmd + K (context-aware Assistant shortcut, shared with Desktop shell)
+      if (handleAssistantShortcut(e, target, { assistantTabActive: tab === 'assistant' })) return;
 
           // Ctrl/Cmd + / -> Settings
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === '/') {
