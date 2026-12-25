@@ -6,6 +6,7 @@ import { useStore } from './useStore';
 
 export interface SystemMenuProps {
   open: boolean;
+  closing?: boolean;
   kernel: ToolboxKernel;
   onClose: () => void;
   onLaunchApp: (appId: string) => void;
@@ -19,6 +20,7 @@ function formatMb(bytes: number): string {
 
 export function SystemMenu({
   open,
+  closing = false,
   kernel,
   onClose,
   onLaunchApp,
@@ -60,7 +62,7 @@ export function SystemMenu({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   const pct = usage.quotaBytes
     ? Math.min(100, Math.round((usage.totalBytes / usage.quotaBytes) * 100))
@@ -69,7 +71,7 @@ export function SystemMenu({
   const activeWs = kernel.workspaces.getActiveWorkspace();
 
   return (
-    <div ref={ref} className="tb-popover tb-popover--left tb-quick-settings" role="menu" aria-label="Quick Settings">
+        <div ref={ref} className={`tb-popover tb-popover--left tb-quick-settings ${closing ? 'is-closing' : ''}`} role="menu" aria-label="Quick Settings">
       <div className="tb-popover-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>

@@ -15,6 +15,7 @@ export interface LauncherFileEntry {
 
 export interface AppLauncherProps {
   open: boolean;
+  closing?: boolean;
   kernel: ToolboxKernel;
   apps: AppManifest[];
   recentAppIds: string[];
@@ -76,6 +77,7 @@ function tryEvaluateQuickMath(raw: string): { expression: string; formatted: str
 
 export function AppLauncher({
   open,
+  closing = false,
   kernel,
   apps,
   recentAppIds,
@@ -375,7 +377,7 @@ export function AppLauncher({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, navigableEntries, highlightIndex, onClose]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   const hasAnyResults = navigableEntries.length > 0;
 
@@ -386,7 +388,7 @@ export function AppLauncher({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="tb-launcher" role="dialog" aria-modal="true" aria-label="Application Launcher">
+      <div className={`tb-launcher ${closing ? 'is-closing' : ''}`} role="dialog" aria-modal="true" aria-label="Application Launcher">
         <div className="tb-launcher-search">
           <Icon name="search" size={16} />
           <input

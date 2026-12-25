@@ -27,6 +27,7 @@ import { WindowSwitcher } from './WindowSwitcher';
 import { subscribeLegacyNavigation } from '@runtime/legacy-bridge/shell-bridge';
 import type { ContextMenuItem } from './types';
 import { useStore } from './useStore';
+import { usePresence } from './use-presence';
 
 export interface DesktopShellProps {
   kernel: ToolboxKernel;
@@ -94,6 +95,11 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     open: false,
     selectedIndex: 0,
   });
+  const launcherPresence = usePresence(launcherOpen, 200);
+  const systemMenuPresence = usePresence(systemMenuOpen, 200);
+  const notifPresence = usePresence(notifOpen, 200);
+  const activityPresence = usePresence(activityOpen, 200);
+  const switcherPresence = usePresence(switcher.open, 180);
   const [ctxMenu, setCtxMenu] = useState<{
     open: boolean;
     x: number;
@@ -1260,8 +1266,9 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
       />
 
-      <AppLauncher
-        open={launcherOpen}
+          <AppLauncher
+            open={launcherOpen}
+            closing={launcherPresence.closing}
         kernel={kernel}
         apps={apps}
         recentAppIds={recentAppIds}
@@ -1278,8 +1285,9 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         }}
       />
 
-      <SystemMenu
-        open={systemMenuOpen}
+          <SystemMenu
+            open={systemMenuOpen}
+            closing={systemMenuPresence.closing}
         kernel={kernel}
         onClose={() => setSystemMenuOpen(false)}
         onLaunchApp={launchApp}
@@ -1287,20 +1295,23 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onCloseAllWindows={() => void runtime.closeAllWindows()}
       />
 
-      <NotificationCenter
-        open={notifOpen}
+          <NotificationCenter
+            open={notifOpen}
+            closing={notifPresence.closing}
         kernel={kernel}
         onClose={() => setNotifOpen(false)}
       />
 
-      <ActivityPopover
-        open={activityOpen}
+          <ActivityPopover
+            open={activityOpen}
+            closing={activityPresence.closing}
         kernel={kernel}
         onClose={() => setActivityOpen(false)}
       />
 
-      <WindowSwitcher
-        open={switcher.open}
+          <WindowSwitcher
+            open={switcher.open}
+            closing={switcherPresence.closing}
         windows={switcherWindows}
         selectedIndex={switcher.selectedIndex}
         appsById={appsById}

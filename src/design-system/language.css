@@ -1,0 +1,294 @@
+/* ============================================================================
+   TOOLBOX — "SETUP" UI LANGUAGE
+   Anchored on the First-Time Setup flow: floating white cards (22px radius,
+   hairline border, soft depth), uppercase kickers, ink-coloured primary
+   buttons, white-pill segmented controls and spring-driven slide motion.
+   Additive layer: selectors carry higher specificity than the legacy sheets
+   so the language survives import-order changes.
+   ============================================================================ */
+
+:root {
+  --tb-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --tb-ease-pop: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --tb-radius-card: 22px;
+  --tb-radius-tile: 16px;
+  --tb-radius-control-lg: 11px;
+  --tb-shadow-card: 0 1px 2px rgba(32, 33, 35, 0.04), 0 10px 30px rgba(32, 33, 35, 0.06);
+  --tb-shadow-card-hover: 0 2px 6px rgba(32, 33, 35, 0.05), 0 18px 44px rgba(32, 33, 35, 0.11);
+  --tb-shadow-ink: 0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+[data-theme='dark'] {
+  --tb-shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.5);
+  --tb-shadow-card-hover: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 46px rgba(0, 0, 0, 0.6);
+  --tb-shadow-ink: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* ---------- 1. Home widgets: floating white cards ---------- */
+.tb-std-shell .tb-std-widget,
+.tb-std-shell.is-flat .tb-std-widget {
+  background: var(--tb-surface-elevated);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-card);
+  box-shadow: var(--tb-shadow-card);
+  transition:
+    transform 320ms var(--tb-ease-spring),
+    box-shadow 320ms var(--tb-ease-spring),
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.tb-std-shell .tb-std-widget:hover,
+.tb-std-shell.is-flat .tb-std-widget:hover {
+  background: var(--tb-surface-elevated);
+  border-color: var(--tb-border-strong);
+  box-shadow: var(--tb-shadow-card-hover);
+  transform: translate3d(0, -3px, 0);
+}
+
+.tb-std-shell .tb-std-widget:active,
+.tb-std-shell.is-flat .tb-std-widget:active {
+  transform: translate3d(0, -1px, 0) scale(0.985);
+}
+
+/* Widget kickers speak the setup "eyebrow" language */
+.tb-std-shell .tb-std-widget-kicker {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+/* ---------- 2. Tool + Store cards ---------- */
+    .tb-std-tool-card,
+    .tb-store-item-card,
+    .tb-store-featured-card,
+    .tb-std-shell .tb-std-tool-card,
+    .tb-std-shell .tb-store-item-card,
+    .tb-std-shell .tb-store-featured-card {
+  border-radius: var(--tb-radius-tile);
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface-elevated);
+  box-shadow: var(--tb-shadow-card);
+  transition:
+    transform 280ms var(--tb-ease-spring),
+    box-shadow 280ms var(--tb-ease-spring),
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+    .tb-std-tool-card:hover,
+    .tb-store-item-card:hover,
+    .tb-store-featured-card:hover,
+    .tb-std-shell .tb-std-tool-card:hover,
+    .tb-std-shell .tb-store-item-card:hover,
+    .tb-std-shell .tb-store-featured-card:hover {
+  border-color: var(--tb-border-strong);
+  box-shadow: var(--tb-shadow-card-hover);
+  transform: translate3d(0, -2px, 0);
+}
+
+/* ---------- 3. Buttons: ink primary like the setup Continue button ---------- */
+.tb-btn {
+  border-radius: var(--tb-radius-control-lg);
+  transition:
+    background-color var(--tb-dur-fast) var(--tb-ease),
+    border-color var(--tb-dur-fast) var(--tb-ease),
+    color var(--tb-dur-fast) var(--tb-ease),
+    transform 160ms var(--tb-ease-spring),
+    box-shadow 220ms ease;
+}
+
+.tb-btn:active:not(:disabled) { transform: scale(0.98); }
+.tb-btn--sm { border-radius: 9px; }
+
+.tb-btn.tb-btn--primary {
+  background: var(--tb-text);
+  border-color: var(--tb-text);
+  color: var(--tb-bg);
+  box-shadow: var(--tb-shadow-ink);
+}
+
+.tb-btn.tb-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-text) 86%, var(--tb-bg));
+  color: var(--tb-bg);
+}
+
+.tb-btn.tb-btn--primary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--tb-text) 78%, var(--tb-bg));
+  border-color: color-mix(in srgb, var(--tb-text) 78%, var(--tb-bg));
+  color: var(--tb-bg);
+}
+
+/* ---------- 4. Segmented nav: white pill in a soft well ---------- */
+.tb-std-shell .tb-std-nav {
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tb-text) 6%, transparent);
+}
+
+.tb-std-shell .tb-std-nav-btn {
+  height: 30px;
+  border-radius: 999px;
+  transition:
+    background-color 220ms var(--tb-ease-spring),
+    color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.tb-std-shell .tb-std-nav-btn.is-active {
+  background: var(--tb-surface-elevated);
+  color: var(--tb-text);
+  box-shadow: 0 1px 3px rgba(32, 33, 35, 0.12), 0 0 0 1px var(--tb-border);
+}
+
+/* ---------- 5. Spring slide motion for menus / overlays ---------- */
+@keyframes tb-ui-slide-down {
+  0% { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.97); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes tb-ui-slide-right {
+  0% { opacity: 0; transform: translate3d(18px, -6px, 0) scale(0.96); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes tb-ui-rise {
+  0% { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes tb-ui-view-in {
+  0% { opacity: 0; transform: translate3d(0, 12px, 0); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.tb-std-shell .tb-std-profile-menu,
+.tb-std-shell .tb-std-notif-menu {
+  animation: tb-ui-slide-right 340ms var(--tb-ease-spring) both;
+  transform-origin: top right;
+  will-change: transform, opacity;
+}
+
+.tb-menu-dropdown,
+.tb-shell .tb-menu-dropdown {
+  animation: tb-ui-slide-down 300ms var(--tb-ease-spring) both;
+  transform-origin: top left;
+  will-change: transform, opacity;
+}
+
+.tb-popover,
+.tb-shell .tb-popover {
+  animation: tb-ui-slide-right 300ms var(--tb-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+.tb-launcher {
+  animation: tb-ui-rise 380ms var(--tb-ease-spring) both;
+  will-change: transform, opacity;
+}
+
+.tb-switcher {
+  animation: tb-ui-rise 300ms var(--tb-ease-spring) both;
+}
+
+    .tb-std-view-enter,
+    .tb-std-shell .tb-std-view-enter {
+      animation: tb-ui-view-in 340ms var(--tb-ease-spring) backwards;
+    }
+
+    /* ---------- 5b. Exit motion: panels finish sliding out before unmount ---------- */
+    @keyframes tb-ui-slide-right-out {
+      0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      100% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.97); }
+    }
+
+    @keyframes tb-ui-slide-down-out {
+      0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      100% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.97); }
+    }
+
+    @keyframes tb-ui-rise-out {
+      0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+      100% { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.98); }
+    }
+
+    .tb-std-shell .tb-std-profile-menu.is-closing,
+    .tb-std-shell .tb-std-notif-menu.is-closing {
+      animation: tb-ui-slide-right-out 200ms var(--tb-ease-spring) both;
+      pointer-events: none;
+      transform-origin: top right;
+    }
+
+    .tb-menu-dropdown.is-closing,
+    .tb-shell .tb-menu-dropdown.is-closing {
+      animation: tb-ui-slide-down-out 180ms var(--tb-ease-spring) both;
+      pointer-events: none;
+      transform-origin: top left;
+    }
+
+    .tb-popover.is-closing,
+    .tb-shell .tb-popover.is-closing {
+      animation: tb-ui-slide-right-out 180ms var(--tb-ease-spring) both;
+      pointer-events: none;
+    }
+
+    .tb-launcher.is-closing {
+      animation: tb-ui-rise-out 200ms var(--tb-ease-spring) both;
+      pointer-events: none;
+    }
+
+    .tb-switcher.is-closing {
+      animation: tb-ui-rise-out 160ms var(--tb-ease-spring) both;
+      pointer-events: none;
+    }
+
+/* ---------- 6. Unified focus ring ---------- */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--tb-border-focus);
+  outline-offset: 2px;
+}
+
+/* ---------- 7. Reduced motion ---------- */
+    @media (prefers-reduced-motion: reduce) {
+      .tb-std-shell .tb-std-widget,
+      .tb-std-tool-card,
+      .tb-store-item-card,
+      .tb-store-featured-card,
+      .tb-btn {
+        transition: none;
+      }
+      .tb-std-shell .tb-std-profile-menu,
+      .tb-std-shell .tb-std-notif-menu,
+      .tb-menu-dropdown,
+      .tb-popover,
+      .tb-launcher,
+      .tb-switcher,
+      .tb-std-view-enter {
+        animation: none !important;
+      }
+    }
+
+    [data-reduce-motion='true'] .tb-std-shell .tb-std-widget,
+    [data-reduce-motion='true'] .tb-std-tool-card,
+    [data-reduce-motion='true'] .tb-store-item-card,
+    [data-reduce-motion='true'] .tb-store-featured-card,
+    [data-reduce-motion='true'] .tb-btn {
+      transition: none !important;
+    }
+
+    [data-reduce-motion='true'] .tb-std-shell .tb-std-profile-menu,
+    [data-reduce-motion='true'] .tb-std-shell .tb-std-notif-menu,
+    [data-reduce-motion='true'] .tb-menu-dropdown,
+    [data-reduce-motion='true'] .tb-popover,
+    [data-reduce-motion='true'] .tb-launcher,
+    [data-reduce-motion='true'] .tb-switcher,
+    [data-reduce-motion='true'] .tb-std-view-enter {
+      animation: none !important;
+    }

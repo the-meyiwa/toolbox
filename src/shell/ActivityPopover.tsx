@@ -5,6 +5,7 @@ import { useStore } from './useStore';
 
 export interface ActivityPopoverProps {
   open: boolean;
+  closing?: boolean;
   kernel: ToolboxKernel;
   onClose: () => void;
 }
@@ -13,7 +14,7 @@ function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-export function ActivityPopover({ open, kernel, onClose }: ActivityPopoverProps) {
+export function ActivityPopover({ open, closing = false, kernel, onClose }: ActivityPopoverProps) {
   const ref = useRef<HTMLDivElement>(null);
   const tasks = useStore(kernel.activity.store);
   const clipHistory = useStore(kernel.clipboard.historyStore);
@@ -42,7 +43,7 @@ export function ActivityPopover({ open, kernel, onClose }: ActivityPopoverProps)
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open && !closing) return null;
 
   const filteredClips = clipQuery.trim()
     ? clipHistory.filter((c) => c.text.toLowerCase().includes(clipQuery.trim().toLowerCase()))
@@ -51,9 +52,9 @@ export function ActivityPopover({ open, kernel, onClose }: ActivityPopoverProps)
   return (
     <div
       ref={ref}
-      className="tb-popover tb-popover--right"
-      role="dialog"
-      aria-label="Activity and Clipboard History"
+          className={`tb-popover tb-popover--right ${closing ? 'is-closing' : ''}`}
+          role="dialog"
+          aria-label="Activity and Clipboard History"
       style={{ width: 340 }}
     >
       <div

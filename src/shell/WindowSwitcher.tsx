@@ -4,6 +4,7 @@ import { AppIconView } from './AppIconView';
 
 export interface WindowSwitcherProps {
   open: boolean;
+  closing?: boolean;
   windows: WindowRecord[];
   selectedIndex: number;
   appsById: Map<string, AppManifest>;
@@ -12,16 +13,17 @@ export interface WindowSwitcherProps {
 
 export function WindowSwitcher({
   open,
+  closing = false,
   windows,
   selectedIndex,
   appsById,
   onSelect,
 }: WindowSwitcherProps) {
-  if (!open || windows.length === 0) return null;
+  if ((!open && !closing) || windows.length === 0) return null;
 
   return (
     <div className="tb-switcher-backdrop" role="presentation">
-      <div className="tb-switcher" role="listbox" aria-label="Window Switcher">
+          <div className={`tb-switcher ${closing ? 'is-closing' : ''}`} role="listbox" aria-label="Window Switcher">
         <div className="tb-switcher-head">Switch Window (Alt+Tab)</div>
         <div className="tb-switcher-list">
           {windows.map((win, idx) => {

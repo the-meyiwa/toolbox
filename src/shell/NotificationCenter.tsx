@@ -5,11 +5,12 @@ import { useStore } from './useStore';
 
 export interface NotificationCenterProps {
   open: boolean;
+  closing?: boolean;
   kernel: ToolboxKernel;
   onClose: () => void;
 }
 
-export function NotificationCenter({ open, kernel, onClose }: NotificationCenterProps) {
+export function NotificationCenter({ open, closing = false, kernel, onClose }: NotificationCenterProps) {
   const ref = useRef<HTMLDivElement>(null);
   const state = useStore(kernel.notifications.store);
 
@@ -74,12 +75,12 @@ export function NotificationCenter({ open, kernel, onClose }: NotificationCenter
         </div>
       ) : null}
 
-      {open ? (
-        <div
-          ref={ref}
-          className="tb-popover tb-popover--right"
-          role="dialog"
-          aria-label="Notification Center"
+          {open || closing ? (
+            <div
+              ref={ref}
+              className={`tb-popover tb-popover--right ${closing ? 'is-closing' : ''}`}
+              role="dialog"
+              aria-label="Notification Center"
         >
           <div
             className="tb-popover-section"

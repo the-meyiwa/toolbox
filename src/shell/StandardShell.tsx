@@ -27,6 +27,7 @@ import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
+import { usePresence } from './use-presence';
 import { DeveloperPluginsStoreView } from '@apps/shared/DeveloperPluginsStoreView';
 import { preloadLegacyTool } from '@apps/store-tools/legacy-tool-registry';
 import {
@@ -239,6 +240,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [legacyNotifs, setLegacyNotifs] = useState<LegacyNotificationItem[]>([]);
   const notifWrapRef = useRef<HTMLDivElement>(null);
+  const notifPresence = usePresence(notifOpen, 220);
+  const profilePresence = usePresence(profileOpen, 220);
 
   // Catalog visibility reactivity (admin tool grants + responsive phone gating)
   const [adminAccessRev, setAdminAccessRev] = useState(0);
@@ -1235,11 +1238,11 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
               ) : null}
             </button>
 
-            {notifOpen ? (
-              <div
-                className="tb-std-notif-menu"
-                role="dialog"
-                aria-label="Notifications"
+                {notifPresence.mounted ? (
+                  <div
+                    className={`tb-std-notif-menu ${notifPresence.closing ? 'is-closing' : ''}`}
+                    role="dialog"
+                    aria-label="Notifications"
               >
                 <div className="tb-std-notif-head">
                   <strong>Notifications</strong>
@@ -1327,9 +1330,9 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
               </span>
             </button>
 
-            {profileOpen ? (
-              <div
-                className="tb-std-profile-menu"
+                {profilePresence.mounted ? (
+                  <div
+                    className={`tb-std-profile-menu ${profilePresence.closing ? 'is-closing' : ''}`}
                 role="dialog"
                 aria-label={auth.status === 'authenticated' ? 'Profile menu' : 'Sign in menu'}
               >
