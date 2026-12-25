@@ -1736,7 +1736,8 @@
 .tb-std-footer-link {
   border: 0;
   background: transparent;
-  padding: 0;
+  padding: 6px 2px;
+  margin: -6px -2px;
   color: var(--tb-text-secondary);
   font-family: inherit;
   font-size: 12px;

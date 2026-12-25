@@ -835,8 +835,8 @@ export const TopBar = memo(function TopBar({
           title={auth.user ? `${auth.user.displayName} (${auth.user.email})` : 'Guest Session'}
           aria-label="Account and System Info"
         >
-          <Icon name="user" size={13} />
-          <span>{userInitials}</span>
+              <Icon name="user" size={13} />
+              <span>{auth.user ? userInitials : 'Guest'}</span>
         </button>
 
         <time className="tb-topbar-clock" dateTime={now.toISOString()}>

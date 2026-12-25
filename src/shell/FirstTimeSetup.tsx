@@ -421,7 +421,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
 
         <button
           type="button"
-          className={`tb-setup-skip ${step === 5 ? 'is-hidden' : ''}`}
+          className={`tb-setup-skip ${step === 5 || step === 0 ? 'is-hidden' : ''}`}
           onClick={handleSkipWithoutSetup}
         >
           {isMobileViewport ? 'Skip' : 'Continue without setup'}
