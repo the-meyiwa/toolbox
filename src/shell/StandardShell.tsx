@@ -198,27 +198,6 @@ function detectSmartPaste(raw: string): SmartPasteSuggestion | null {
   return null;
 }
 
-/* Main mounts its Add-to-home-screen banner on the landing page (js/lib/install-app.js).
-   Rebirth keeps the same banner on Home, inside the flat page flow. */
-function HomeInstallBanner() {
-  const ref = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let live = true;
-    void import('../../legacy-toolbox/js/lib/install-app.js')
-      .then((m) => {
-        if (live) m.mountInstallBanner(el);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-      el.innerHTML = '';
-    };
-  }, []);
-  return <section ref={ref} className="lp-install" id="install-banner" hidden aria-label="Install Toolbox" />;
-}
-
 export function StandardShell({ kernel, runtime }: StandardShellProps) {
   useEffect(() => {
     installLegacyShellParity();
@@ -1531,7 +1510,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                 <div className="tb-std-hero-copy">
                   <h1 className="tb-std-hero-title">What do you need to do?</h1>
                 </div>
-                <HomeInstallBanner />
+
 
             {settings.standardShowCommandBar ? (
               <div className="tb-std-cmd-wrap" ref={cmdWrapRef}>
@@ -1549,8 +1528,9 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     aria-expanded={Boolean(searchOpen && (searchQuery.trim() || smartPaste))}
                     aria-controls="tb-std-cmd-listbox"
                     aria-autocomplete="list"
-                    aria-label="Search tools or ask Assistant"
-                    value={searchQuery}
+                        aria-label="Search tools or ask Assistant"
+                        placeholder="Search tools or ask Assistant…"
+                        value={searchQuery}
                     onFocus={() => setSearchOpen(true)}
                     onChange={(e) => {
                       setSearchQuery(e.target.value);
@@ -1826,13 +1806,14 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                                 <div className="tb-std-widget-sub">Notes</div>
                               </div>
                             )
-                          ) : entry.id === 'assistant' ? (
-                            <div className="tb-hw-metric">
-                              <div className="tb-std-widget-val tb-hw-val-sm">
-                                Assistant
-                              </div>
-                            </div>
-                          ) : entry.id === 'recent' ? (
+                              ) : entry.id === 'assistant' ? (
+                                <div className="tb-hw-metric">
+                                  <div className="tb-std-widget-val tb-hw-val-sm">
+                                    Ask anything
+                                  </div>
+                                  <div className="tb-std-widget-sub">Cmd/Ctrl + K</div>
+                                </div>
+                              ) : entry.id === 'recent' ? (
                             recentApps.length > 0 ? (
                               <div className="tb-hw-rows">
                                 {recentApps.slice(0, maxRows).map((a) => (
@@ -1975,7 +1956,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                     ? `${filteredMyTools.length} installed tools ready to launch · ${storeListings.length} more in the Store.`
                     : storeCatalogKind === 'plugins'
                       ? 'Modular engines and capabilities for Toolbox and Toolbox Assistant.'
-                      : `${filteredStoreListings.length} user-facing tools available in the Tools Store.`}
+                          : `${storeListings.length} user-facing tools available in the Tools Store.`}
                 </p>
               </div>
 

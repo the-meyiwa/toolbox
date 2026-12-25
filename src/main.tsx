@@ -30,4 +30,14 @@ async function bootstrap() {
   );
 }
 
-void bootstrap();
+void bootstrap().catch((err) => {
+  console.error('[Toolbox] Boot failed:', err);
+  const rootEl = document.getElementById('root');
+  if (!rootEl) return;
+  rootEl.innerHTML =
+    '<div role="alert" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;gap:12px;padding:24px;text-align:center;font-family:system-ui,sans-serif">' +
+    '<h1 style="margin:0;font-size:20px">Toolbox could not start</h1>' +
+    '<p style="margin:0;opacity:.7;max-width:420px">Storage may be unavailable in this browser. Reload to try again.</p>' +
+    '<button type="button" onclick="location.reload()" style="padding:8px 16px;border-radius:999px;border:1px solid currentColor;background:transparent;cursor:pointer">Reload Toolbox</button>' +
+    '</div>';
+});
