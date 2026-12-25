@@ -105,7 +105,20 @@ export function openInstallGuide({ family, flow } = {}) {
     if (reduced()) done(); else setTimeout(done, 380);
   }
   const unregister = pushBack(close);
-  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const onKey = (e) => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const list = Array.from(modal.querySelectorAll(FOCUSABLE)).filter(el => el.offsetParent !== null || el === document.activeElement);
+    if (!list.length) { e.preventDefault(); modal.focus({ preventScroll: true }); return; }
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    const inside = modal.contains(active);
+    if (e.shiftKey) {
+      if (!inside || active === first || active === modal) { e.preventDefault(); last.focus(); }
+    } else if (!inside || active === last) { e.preventDefault(); first.focus(); }
+  };
   document.addEventListener('keydown', onKey, true);
   const offState = onInstallStateChange(() => { if (!closed) render(); });
   window.addEventListener('toolbox:appinstalled', renderDone, { once: true });
