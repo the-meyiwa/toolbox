@@ -2,67 +2,252 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
 /**
- * The About page's centrepiece.
+ * The About page's three.js centrepiece: one continuous, scroll-driven morph
+ * through three legible forms, built from 3,600 points.
  *
- * A single sheet of 2,400 points — a page, a picture — folds itself into the
- * outline of an app window, then disperses into a quiet constellation. One
- * continuous morph, driven by the hero's scroll progress, so the story the
- * copy tells and the object on screen move together.
- *
- * The morph is damped and scroll-tied: it can be scrubbed backwards, never
- * cuts mid-way, and always settles on the exact end state.
+ *   1. The page      — an outline, a photo (sky, sun, mountain ridge), a title
+ *                      bar, six lines of text and a footer.
+ *   2. The window    — frame, three title dots, a title, a sidebar with a
+ *                      selected row, a separator and six cards with inner text.
+ *   3. The field     — twelve tool tiles, each with a centre mark, receding in
+ *                      perspective: the Store around the first tool.
  */
 
 export interface AboutSceneProps {
-  /** The sticky stage the canvas fills. */
   stageRef: React.RefObject<HTMLDivElement | null>;
-  /** 0..1 scroll progress through the hero, written by the page. */
   progressRef: React.RefObject<number>;
   reducedMotion?: boolean;
 }
 
-const COUNT = 2400;
-const COLS = 64;
-const ROWS = Math.ceil(COUNT / COLS);
+const COUNT = 3600;
 
-const SHEET_WIDTH = 4.6;
-const SHEET_HEIGHT = 2.9;
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-const WINDOW_HALF_W = 2.5;
-const WINDOW_HALF_H = 1.65;
-const WINDOW_CORNER = 0.42;
-
-const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = clamp01((x - edge0) / (edge1 - edge0));
+function smoothstep(a: number, b: number, x: number): number {
+  const t = clamp01((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
 
-function signedRoundRectDistance(x: number, y: number, hw: number, hh: number, r: number): number {
-  const qx = Math.abs(x) - (hw - r);
-  const qy = Math.abs(y) - (hh - r);
-  const ax = Math.max(qx, 0);
-  const ay = Math.max(qy, 0);
-  return Math.min(Math.max(qx, qy), 0) + Math.hypot(ax, ay) - r;
+type Seg = { len: number; at: (u: number) => [number, number] };
+
+function roundedRectPerimeter(hw: number, hh: number, r: number): Seg[] {
+  const sx = Math.max(0.0001, 2 * (hw - r));
+  const sy = Math.max(0.0001, 2 * (hh - r));
+  const arc = (Math.PI / 2) * r;
+  return [
+    { len: sx, at: (u) => [-(hw - r) + u * sx, hh] },
+    {
+      len: arc,
+      at: (u) => {
+        const a = Math.PI / 2 - u * (Math.PI / 2);
+        return [hw - r + Math.cos(a) * r, hh - r + Math.sin(a) * r];
+      },
+    },
+    { len: sy, at: (u) => [hw, hh - r - u * sy] },
+    {
+      len: arc,
+      at: (u) => {
+        const a = -u * (Math.PI / 2);
+        return [hw - r + Math.cos(a) * r, -(hh - r) + Math.sin(a) * r];
+      },
+    },
+    { len: sx, at: (u) => [hw - r - u * sx, -hh] },
+    {
+      len: arc,
+      at: (u) => {
+        const a = -Math.PI / 2 - u * (Math.PI / 2);
+        return [-(hw - r) + Math.cos(a) * r, -(hh - r) + Math.sin(a) * r];
+      },
+    },
+    { len: sy, at: (u) => [-hw, -(hh - r) + u * sy] },
+    {
+      len: arc,
+      at: (u) => {
+        const a = Math.PI - u * (Math.PI / 2);
+        return [-(hw - r) + Math.cos(a) * r, hh - r + Math.sin(a) * r];
+      },
+    },
+  ];
 }
 
-/** Sample the rounded-rectangle outline as a closed loop of points. */
-function roundedRectLoop(hw: number, hh: number, r: number, cornerSteps = 12): THREE.Vector3[] {
-  const corners = [
-    { cx: hw - r, cy: hh - r, start: 0 },
-    { cx: -(hw - r), cy: hh - r, start: Math.PI / 2 },
-    { cx: -(hw - r), cy: -(hh - r), start: Math.PI },
-    { cx: hw - r, cy: -(hh - r), start: Math.PI * 1.5 },
-  ];
-  const points: [number, number][] = [];
-  for (const corner of corners) {
-    for (let s = 0; s <= cornerSteps; s += 1) {
-      const angle = corner.start + (s / cornerSteps) * (Math.PI / 2);
-      points.push([corner.cx + Math.cos(angle) * r, corner.cy + Math.sin(angle) * r]);
+function samplePerimeter(segs: Seg[], count: number, dx = 0, dy = 0): Float32Array {
+  let total = 0;
+  for (const s of segs) total += s.len;
+  const out = new Float32Array(count * 3);
+  for (let i = 0; i < count; i += 1) {
+    let rem = (i / count) * total;
+    let segIndex = segs.length - 1;
+    for (let k = 0; k < segs.length; k += 1) {
+      const s = segs[k] as Seg;
+      if (rem <= s.len) {
+        segIndex = k;
+        break;
+      }
+      rem -= s.len;
     }
+    const s = segs[segIndex] as Seg;
+    const u = s.len <= 0 ? 0 : clamp01(rem / s.len);
+    const pt = s.at(u);
+    out[i * 3] = pt[0] + dx;
+    out[i * 3 + 1] = pt[1] + dy;
+    out[i * 3 + 2] = 0;
   }
-  return points.map(([x, y]) => new THREE.Vector3(x, y, 0.01));
+  return out;
+}
+
+interface P {
+  x: number;
+  y: number;
+  col: THREE.Color;
+}
+
+function loopList(hw: number, hh: number, r: number, n: number, col: THREE.Color, dx = 0, dy = 0): P[] {
+  const arr = samplePerimeter(roundedRectPerimeter(hw, hh, r), n, dx, dy);
+  const out: P[] = [];
+  for (let i = 0; i < n; i += 1) {
+    out.push({ x: arr[i * 3] ?? 0, y: arr[i * 3 + 1] ?? 0, col });
+  }
+  return out;
+}
+
+function lineList(x0: number, x1: number, y: number, n: number, col: THREE.Color): P[] {
+  const out: P[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const u = n <= 1 ? 0.5 : i / (n - 1);
+    out.push({ x: x0 + (x1 - x0) * u, y, col });
+  }
+  return out;
+}
+
+function circleList(cx: number, cy: number, r: number, n: number, col: THREE.Color): P[] {
+  const out: P[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const a = (i / n) * Math.PI * 2;
+    out.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, col });
+  }
+  return out;
+}
+
+interface Fit {
+  pos: Float32Array;
+  col: Float32Array;
+}
+
+function fitList(list: P[], count: number): Fit {
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const len = Math.max(1, list.length);
+  for (let i = 0; i < count; i += 1) {
+    const p = list[Math.min(len - 1, Math.floor((i * len) / count))];
+    if (!p) continue;
+    pos[i * 3] = p.x;
+    pos[i * 3 + 1] = p.y;
+    col[i * 3] = p.col.r;
+    col[i * 3 + 1] = p.col.g;
+    col[i * 3 + 2] = p.col.b;
+  }
+  return { pos, col };
+}
+
+interface Layouts {
+  page: Fit;
+  win: Fit;
+  field: Fit;
+}
+
+function buildLayouts(ink: THREE.Color, accent: THREE.Color, bg: THREE.Color): Layouts {
+  const soft = ink.clone().lerp(bg, 0.48);
+  const sky = accent.clone().lerp(bg, 0.6);
+
+  // ---------- 1. The page ----------
+  const pageList: P[] = [];
+  pageList.push(...loopList(1.3, 1.75, 0.22, 520, ink));
+
+  // the photo: 40 x 30 dots with a sun, a ridge and sky
+  for (let i = 0; i < 1200; i += 1) {
+    const col = i % 40;
+    const row = Math.floor(i / 40);
+    const x = -1.0 + (col / 39) * 2.0;
+    const y = 1.32 - (row / 29) * 0.87;
+    const sdx = (x - 0.52) / 0.17;
+    const sdy = (y - 0.98) / 0.085;
+    const inSun = sdx * sdx + sdy * sdy <= 1;
+    const ridge = 0.7 + 0.11 * Math.sin(x * 2.4 + 0.5) + 0.05 * Math.sin(x * 6.1);
+    const c = inSun ? accent : y < ridge ? ink : sky;
+    pageList.push({ x, y, col: c });
+  }
+
+  // title bar: two thick rows
+  pageList.push(...lineList(-1.0, -0.25, 1.47, 120, ink));
+  pageList.push(...lineList(-1.0, -0.25, 1.4, 120, ink));
+
+  // six lines of text
+  const fracs = [1, 1, 0.94, 1, 0.98, 0.62];
+  for (let l = 0; l < 6; l += 1) {
+    const y = 0.12 - l * 0.28;
+    const f = fracs[l] ?? 1;
+    pageList.push(...lineList(-1.0, -1.0 + 2.0 * f, y, 260, l < 2 ? ink : soft));
+  }
+
+  // footer line and page dot
+  pageList.push(...lineList(-1.0, -0.55, -1.52, 70, soft));
+  pageList.push(...circleList(1.0, -1.52, 0.03, 40, soft));
+
+  // ---------- 2. The window ----------
+  const winList: P[] = [];
+  winList.push(...loopList(2.9, 1.75, 0.34, 520, ink));
+
+  const cardCx = [-0.765, 0.575, 1.915];
+  const cardCy = [0.13, -0.97];
+  for (let c = 0; c < 6; c += 1) {
+    const cx = cardCx[c % 3] ?? 0;
+    const cy = cardCy[Math.floor(c / 3)] ?? 0;
+    const cc = c === 0 ? accent : ink;
+    winList.push(...loopList(0.56, 0.42, 0.1, 220, cc, cx, cy));
+    winList.push(...lineList(cx - 0.4, cx + 0.24, cy + 0.12, 40, soft));
+    winList.push(...lineList(cx - 0.4, cx + 0.4, cy - 0.08, 40, c === 0 ? accent : soft));
+  }
+
+  // title dots, title dash
+  winList.push(...circleList(-2.68, 1.5, 0.065, 90, accent));
+  winList.push(...circleList(-2.46, 1.5, 0.065, 90, accent));
+  winList.push(...circleList(-2.24, 1.5, 0.065, 90, accent));
+  winList.push(...lineList(-0.45, 0.45, 1.5, 80, soft));
+
+  // sidebar rows + separator
+  for (let r = 0; r < 8; r += 1) {
+    winList.push(...lineList(-2.68, -1.88, 1.0 - r * 0.3, 110, r === 1 ? accent : soft));
+  }
+  for (let k = 0; k < 100; k += 1) {
+    winList.push({ x: -1.6, y: 1.0 - (k / 99) * 2.5, col: soft });
+  }
+
+  // ---------- 3. The field: twelve tiles with a centre mark ----------
+  const fieldList: P[] = [];
+  const tileCx = [-2.475, -0.825, 0.825, 2.475];
+  const tileCy = [1.15, 0, -1.15];
+  for (let t = 0; t < 12; t += 1) {
+    const cx = tileCx[t % 4] ?? 0;
+    const cy = tileCy[Math.floor(t / 4)] ?? 0;
+    const isAccent = t === 0 || t === 5;
+    fieldList.push(...loopList(0.62, 0.4, 0.12, 240, isAccent ? accent : ink, cx, cy));
+    fieldList.push(...lineList(cx - 0.22, cx + 0.22, cy, 60, isAccent ? accent : soft));
+  }
+
+  return {
+    page: fitList(pageList, COUNT),
+    win: fitList(winList, COUNT),
+    field: fitList(fieldList, COUNT),
+  };
+}
+
+function makeLoop(segs: Seg[], material: THREE.LineBasicMaterial): THREE.LineLoop {
+  const arr = samplePerimeter(segs, 180);
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i < 180; i += 1) {
+    pts.push(new THREE.Vector3(arr[i * 3] ?? 0, arr[i * 3 + 1] ?? 0, 0));
+  }
+  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), material);
 }
 
 export function AboutScene({ stageRef, progressRef, reducedMotion = false }: AboutSceneProps) {
@@ -92,140 +277,74 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
     camera.position.set(0, 0, 8);
     camera.lookAt(0, 0, 0);
 
-    // Read the ink + accent straight from the design tokens, so light/dark match.
     const rootStyle = getComputedStyle(document.documentElement);
-    const inkHex = (rootStyle.getPropertyValue('--tb-text') || '#202123').trim() || '#202123';
-    const accentHex = (rootStyle.getPropertyValue('--tb-accent') || '#466b9b').trim() || '#466b9b';
-    const ink = new THREE.Color(inkHex);
-    const accent = new THREE.Color(accentHex);
-
-    // Deterministic pseudo-random so the composition is identical on every visit.
-    let seed = 1337;
-    const rand = () => {
-      seed = (seed * 16807) % 2147483647;
-      return (seed - 1) / 2147483646;
-    };
-
-    const sheet = new Float32Array(COUNT * 3);
-    const windowTarget = new Float32Array(COUNT * 3);
-    const cloud = new Float32Array(COUNT * 3);
-    const colors = new Float32Array(COUNT * 3);
-
-    // ---------- Layout 1: the sheet (a flat page, tiny z-jitter) ----------
-    for (let i = 0; i < COUNT; i += 1) {
-      const col = i % COLS;
-      const row = Math.floor(i / COLS);
-      const u = col / (COLS - 1);
-      const v = ROWS <= 1 ? 0.5 : row / (ROWS - 1);
-      const sx = (u - 0.5) * (SHEET_WIDTH - 0.24) + (rand() - 0.5) * 0.03;
-      const sy = (v - 0.5) * (SHEET_HEIGHT - 0.24) + (rand() - 0.5) * 0.03;
-      const sz = (rand() - 0.5) * 0.034;
-      const ix = i * 3;
-      sheet[ix] = sx;
-      sheet[ix + 1] = sy;
-      sheet[ix + 2] = sz;
-    }
-
-    // ---------- Layout 2: the window (the sheet hollows into a frame) ----------
-    // Points that sat near the sheet's edge are projected onto a rounded
-    // rectangle outline; the rest contract into a quiet interior.
-    for (let i = 0; i < COUNT; i += 1) {
-      const ix = i * 3;
-      const sx = sheet[ix] ?? 0;
-      const sy = sheet[ix + 1] ?? 0;
-      const d = signedRoundRectDistance(sx, sy, WINDOW_HALF_W, WINDOW_HALF_H, WINDOW_CORNER);
-      if (d > -0.26) {
-        const eps = 0.001;
-        const gx =
-          signedRoundRectDistance(sx + eps, sy, WINDOW_HALF_W, WINDOW_HALF_H, WINDOW_CORNER) -
-          signedRoundRectDistance(sx - eps, sy, WINDOW_HALF_W, WINDOW_HALF_H, WINDOW_CORNER);
-        const gy =
-          signedRoundRectDistance(sx, sy + eps, WINDOW_HALF_W, WINDOW_HALF_H, WINDOW_CORNER) -
-          signedRoundRectDistance(sx, sy - eps, WINDOW_HALF_W, WINDOW_HALF_H, WINDOW_CORNER);
-        const len = Math.hypot(gx, gy) || 1;
-        windowTarget[ix] = sx - (d * gx) / len;
-        windowTarget[ix + 1] = sy - (d * gy) / len;
-        windowTarget[ix + 2] = (rand() - 0.5) * 0.02;
-      } else {
-        windowTarget[ix] = sx * 0.9;
-        windowTarget[ix + 1] = sy * 0.9;
-        windowTarget[ix + 2] = (rand() - 0.5) * 0.14;
+    const readColor = (name: string, fallback: string) => {
+      try {
+        const raw = rootStyle.getPropertyValue(name).trim();
+        if (raw) return new THREE.Color(raw);
+      } catch {
+        // fall through to the fallback
       }
-    }
+      return new THREE.Color(fallback);
+    };
+    const ink = readColor('--tb-text', '#202123');
+    const accent = readColor('--tb-accent', '#466b9b');
+    const bg = readColor('--tb-bg', '#f5f5f3');
 
-    // ---------- Layout 3: the constellation (a Fibonacci sphere) ----------
-    for (let i = 0; i < COUNT; i += 1) {
-      const ix = i * 3;
-      const idx = i + 0.5;
-      const phi = Math.acos(1 - (2 * idx) / COUNT);
-      const theta = Math.PI * (1 + Math.sqrt(5)) * idx;
-      const radius = 2.02 + (rand() - 0.5) * 0.34;
-      // A slightly flattened spheroid reads as a line of thought, not a ball.
-      cloud[ix] = Math.cos(theta) * Math.sin(phi) * radius * 1.28;
-      cloud[ix + 1] = Math.sin(theta) * Math.sin(phi) * radius * 0.82;
-      cloud[ix + 2] = Math.cos(phi) * radius * 0.86;
-    }
-
-    // ---------- Colour: mostly ink, a restrained accent minority ----------
-    for (let i = 0; i < COUNT; i += 1) {
-      const ix = i * 3;
-      const d = signedRoundRectDistance(
-        sheet[ix] ?? 0,
-        sheet[ix + 1] ?? 0,
-        WINDOW_HALF_W,
-        WINDOW_HALF_H,
-        WINDOW_CORNER,
-      );
-      const isOutline = d > -0.26;
-      const useAccent = (isOutline && rand() < 0.2) || rand() < 0.035;
-      const c = useAccent ? accent : ink;
-      colors[ix] = c.r;
-      colors[ix + 1] = c.g;
-      colors[ix + 2] = c.b;
-    }
+    const layouts = buildLayouts(ink, accent, bg);
+    const pg = layouts.page.pos;
+    const pc = layouts.page.col;
+    const wg = layouts.win.pos;
+    const wc = layouts.win.col;
+    const fg = layouts.field.pos;
+    const fc = layouts.field.col;
 
     const geometry = new THREE.BufferGeometry();
-    const positionAttr = new THREE.BufferAttribute(new Float32Array(sheet), 3);
+    const positionAttr = new THREE.BufferAttribute(new Float32Array(pg), 3);
     positionAttr.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', positionAttr);
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const colorAttr = new THREE.BufferAttribute(new Float32Array(pc), 3);
+    colorAttr.setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute('color', colorAttr);
 
     const pointsMaterial = new THREE.PointsMaterial({
-      size: 0.052,
+      size: 0.05,
       sizeAttenuation: true,
       vertexColors: true,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
       depthWrite: false,
     });
-
     const points = new THREE.Points(geometry, pointsMaterial);
 
-    // The hairline that completes the window as it forms.
-    const loopPoints = roundedRectLoop(WINDOW_HALF_W * 1.02, WINDOW_HALF_H * 1.02, WINDOW_CORNER);
-    const loopGeometry = new THREE.BufferGeometry().setFromPoints(loopPoints);
-    const loopMaterial = new THREE.LineBasicMaterial({
-      color: accent,
+    const pageHairlineMat = new THREE.LineBasicMaterial({
+      color: ink,
       transparent: true,
       opacity: 0,
       depthWrite: false,
     });
-    const loop = new THREE.LineLoop(loopGeometry, loopMaterial);
+    const windowHairlineMat = new THREE.LineBasicMaterial({
+      color: ink,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const pageHairline = makeLoop(roundedRectPerimeter(1.3, 1.75, 0.22), pageHairlineMat);
+    const windowHairline = makeLoop(roundedRectPerimeter(2.9, 1.75, 0.34), windowHairlineMat);
 
     const group = new THREE.Group();
-    group.position.y = 0.42;
+    group.position.y = 0.7;
     group.add(points);
-    group.add(loop);
+    group.add(pageHairline);
+    group.add(windowHairline);
     scene.add(group);
 
-    // ---------- Sizing ----------
     const resize = () => {
       const w = stage.clientWidth;
       const h = stage.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // Pull back on narrow viewports so the sheet never clips.
       camera.position.z = 8 * Math.max(1, 1.3 / camera.aspect);
       camera.updateProjectionMatrix();
     };
@@ -233,7 +352,6 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
     resizeObserver.observe(stage);
     resize();
 
-    // ---------- Pointer parallax (gentle, damped) ----------
     let pointerX = 0;
     let pointerY = 0;
     let smoothX = 0;
@@ -244,8 +362,8 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
     };
     window.addEventListener('pointermove', onPointerMove, { passive: true });
 
-    // ---------- The morph ----------
-    const posArray = positionAttr.array as Float32Array;
+    const posArr = positionAttr.array as Float32Array;
+    const colArr = colorAttr.array as Float32Array;
     let damped = prefersReduced ? 0.52 : 0;
     let elapsed = 0;
     let previous = performance.now();
@@ -257,43 +375,53 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
       elapsed += dt;
 
       const target = prefersReduced ? 0.52 : clamp01(progressRef.current ?? 0);
-      // Frame-rate independent damping: the morph eases into every scroll
-      // position and settles exactly on it — no snaps, no half-finished states.
       damped += (target - damped) * (1 - Math.pow(0.0015, dt));
       const p = damped;
 
-      const wWindow = smoothstep(0.26, 0.46, p);
-      const wCloud = smoothstep(0.68, 0.9, p);
+      const wWindow = smoothstep(0.24, 0.46, p);
+      const wField = smoothstep(0.7, 0.9, p);
 
       for (let i = 0; i < COUNT; i += 1) {
         const ix = i * 3;
-        const sx = sheet[ix] ?? 0;
-        const sy = sheet[ix + 1] ?? 0;
-        const sz = sheet[ix + 2] ?? 0;
-        const wx0 = windowTarget[ix] ?? 0;
-        const wy0 = windowTarget[ix + 1] ?? 0;
-        const wz0 = windowTarget[ix + 2] ?? 0;
+        const px = pg[ix] ?? 0;
+        const py = pg[ix + 1] ?? 0;
+        const wx = wg[ix] ?? 0;
+        const wy = wg[ix + 1] ?? 0;
+        const fx = fg[ix] ?? 0;
+        const fy = fg[ix + 1] ?? 0;
+        const ax = px + (wx - px) * wWindow;
+        const ay = py + (wy - py) * wWindow;
+        posArr[ix] = ax + (fx - ax) * wField;
+        posArr[ix + 1] = ay + (fy - ay) * wField;
+        posArr[ix + 2] = 0;
 
-        const wx = sx + (wx0 - sx) * wWindow;
-        const wy = sy + (wy0 - sy) * wWindow;
-        const wz = sz + (wz0 - sz) * wWindow;
-
-        posArray[ix] = wx + ((cloud[ix] ?? 0) - wx) * wCloud;
-        posArray[ix + 1] = wy + ((cloud[ix + 1] ?? 0) - wy) * wCloud;
-        posArray[ix + 2] = wz + ((cloud[ix + 2] ?? 0) - wz) * wCloud;
+        let cr = (pc[ix] ?? 0) + ((wc[ix] ?? 0) - (pc[ix] ?? 0)) * wWindow;
+        cr = cr + ((fc[ix] ?? 0) - cr) * wField;
+        let cg = (pc[ix + 1] ?? 0) + ((wc[ix + 1] ?? 0) - (pc[ix + 1] ?? 0)) * wWindow;
+        cg = cg + ((fc[ix + 1] ?? 0) - cg) * wField;
+        let cb = (pc[ix + 2] ?? 0) + ((wc[ix + 2] ?? 0) - (pc[ix + 2] ?? 0)) * wWindow;
+        cb = cb + ((fc[ix + 2] ?? 0) - cb) * wField;
+        colArr[ix] = cr;
+        colArr[ix + 1] = cg;
+        colArr[ix + 2] = cb;
       }
       positionAttr.needsUpdate = true;
+      colorAttr.needsUpdate = true;
 
       smoothX += (pointerX - smoothX) * 0.05;
       smoothY += (pointerY - smoothY) * 0.05;
 
-      const tilt = 1 - wWindow;
-      group.rotation.x = -0.52 * tilt + smoothY * 0.12;
-      group.rotation.y = 0.42 * tilt + smoothX * 0.22 + elapsed * 0.045 * wCloud;
-      group.scale.setScalar(1 + 0.04 * wCloud);
+      const pageTiltX = -0.34;
+      const pageTiltY = 0.42;
+      const fieldTiltY = -0.24 + Math.sin(elapsed * 0.3) * 0.07;
+      const breathe = Math.sin(elapsed * 0.45) * 0.018;
+      group.rotation.x = pageTiltX * (1 - wWindow) * (1 - wField) + -0.58 * wField + smoothY * 0.1 + breathe;
+      group.rotation.y = pageTiltY * (1 - wWindow) * (1 - wField) + fieldTiltY * wField + smoothX * 0.16;
+      group.scale.setScalar(1 + 0.03 * wField - 0.1 * wWindow * (1 - wField));
+      group.position.y = 0.7 + 0.28 * wWindow;
 
-      // Hairline completes the window, then lets go as the constellation opens.
-      loopMaterial.opacity = 0.55 * wWindow * (1 - wCloud);
+      pageHairlineMat.opacity = 0.16 * (1 - wWindow);
+      windowHairlineMat.opacity = 0.22 * wWindow * (1 - wField);
 
       renderer.render(scene, camera);
 
@@ -310,8 +438,10 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
       window.removeEventListener('pointermove', onPointerMove);
       geometry.dispose();
       pointsMaterial.dispose();
-      loopGeometry.dispose();
-      loopMaterial.dispose();
+      pageHairline.geometry.dispose();
+      pageHairlineMat.dispose();
+      windowHairline.geometry.dispose();
+      windowHairlineMat.dispose();
       renderer.dispose();
     };
   }, [progressRef, reducedMotion, stageRef]);

@@ -306,6 +306,51 @@
   }
 }
 
+/* ---------- Opener: the statement, on its own screen ---------- */
+.tb-about-opener {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8vw;
+}
+
+.tb-about-opener-inner {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 1120px;
+  will-change: transform, opacity;
+}
+
+.tb-about-opener-title {
+  margin: 28px 0 0;
+  font-size: clamp(52px, 10.4vw, 132px);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+  font-weight: 600;
+}
+
+.tb-about-opener-lede {
+  margin: 30px 0 0;
+  max-width: 600px;
+  font-size: clamp(16px, 1.5vw, 20px);
+  line-height: 1.55;
+  letter-spacing: -0.008em;
+  color: var(--tb-text-secondary);
+}
+
+.tb-about-opener-cue {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 56px;
+  font-size: 11.5px;
+  letter-spacing: 0.01em;
+  color: var(--tb-text-muted);
+}
+
 /* ---------- Story sections ---------- */
 .tb-about-section {
   position: relative;
@@ -468,7 +513,7 @@
 /* ---------- The rail (horizontal travel on vertical scroll) ---------- */
 .tb-about-rail-section {
   position: relative;
-  height: 260vh;
+  height: 360vh;
 }
 
 .tb-about-rail-sticky {
@@ -484,9 +529,21 @@
 
 .tb-about-rail-head {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: 24px;
   padding: 0 8vw;
+}
+
+.tb-about-rail-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tb-about-rail-copy .tb-about-lede {
+  margin-top: 0;
+  max-width: 560px;
 }
 
 .tb-about-rail-hint {
@@ -554,7 +611,25 @@
   color: var(--tb-text-secondary);
 }
 
+.tb-about-rail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
 .tb-about-rail-tag {
+  padding-top: 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: right;
+  color: var(--tb-text-muted);
+}
+
+.tb-about-rail-first {
   margin-top: auto;
   font-size: 10.5px;
   font-weight: 600;
@@ -751,5 +826,246 @@
   .tb-about-back,
   .tb-about-btn {
     transition: none !important;
+  }
+}
+/* ---------- What lives in the window ---------- */
+.tb-about-areas {
+  padding-top: 0;
+}
+
+.tb-about-areas-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.tb-about-areas-head .tb-about-headline {
+  margin-top: 0;
+}
+
+.tb-about-areas-count {
+  font-size: 11.5px;
+  color: var(--tb-text-muted);
+  white-space: nowrap;
+}
+
+.tb-about-areas-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 42px;
+}
+
+.tb-about-area {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 20px 24px;
+  border-radius: var(--tb-radius-card);
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface-elevated);
+  box-shadow: var(--tb-shadow-card);
+}
+
+.tb-about-area-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--tb-text) 5.5%, transparent);
+  color: var(--tb-text);
+}
+
+.tb-about-area h3 {
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.tb-about-area p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--tb-text-secondary);
+}
+
+/* ---------- The wall: every tool, scrolling ---------- */
+.tb-about-wall {
+  position: relative;
+  padding: clamp(96px, 15vh, 170px) 0;
+  overflow: hidden;
+}
+
+.tb-about-wall-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 8vw;
+}
+
+.tb-about-marquee {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 52px;
+}
+
+.tb-about-marquee-row {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: tb-about-marquee 90s linear infinite;
+}
+
+.tb-about-marquee-row.is-reverse {
+  animation-direction: reverse;
+}
+
+.tb-about-marquee-row:hover {
+  animation-play-state: paused;
+}
+
+.tb-about-marquee-set {
+  display: flex;
+  gap: 10px;
+  padding-right: 10px;
+}
+
+.tb-about-marquee-chip {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface-elevated);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--tb-text);
+  white-space: nowrap;
+}
+
+@keyframes tb-about-marquee {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* ---------- The details: a spec sheet ---------- */
+.tb-about-craft-list {
+  margin-top: 44px;
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-about-craft-row {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 24px;
+  align-items: baseline;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.tb-about-craft-key {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--tb-text-muted);
+}
+
+.tb-about-craft-val {
+  margin: 0;
+  max-width: 720px;
+  font-size: clamp(15px, 1.3vw, 17px);
+  line-height: 1.55;
+  color: var(--tb-text);
+}
+
+/* ---------- The maker ---------- */
+.tb-about-maker-sig {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 40px;
+}
+
+.tb-about-maker-mark {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: var(--tb-text);
+  color: var(--tb-bg);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.tb-about-maker-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tb-about-maker-name strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.tb-about-maker-name span {
+  font-size: 12px;
+  color: var(--tb-text-muted);
+}
+
+@media (max-width: 1100px) {
+  .tb-about-areas-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .tb-about-areas-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tb-about-craft-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .tb-about-wall-head {
+    padding: 0 6vw;
+  }
+}
+
+.tb-about.is-reduced .tb-about-marquee-row {
+  animation: none;
+  width: auto;
+  flex-wrap: wrap;
+}
+
+.tb-about.is-reduced .tb-about-marquee-set + .tb-about-marquee-set {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-about-marquee-row {
+    animation: none !important;
+    width: auto;
+    flex-wrap: wrap;
+  }
+
+  .tb-about-marquee-set + .tb-about-marquee-set {
+    display: none;
   }
 }

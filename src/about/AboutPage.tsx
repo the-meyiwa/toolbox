@@ -21,6 +21,12 @@ interface Beat {
   lines: string[];
 }
 
+const OPENER = {
+  kicker: 'The short version',
+  title: 'So I built my own.',
+  lede: 'It started with one image that needed to become a PDF. Every site I tried had a terrible interface and was buried in ads.',
+};
+
 const BEATS: Beat[] = [
   {
     kicker: '01 — The start',
@@ -32,7 +38,7 @@ const BEATS: Beat[] = [
   },
   {
     kicker: '03 — The decision',
-    lines: ['Quick to open.', 'Simple to navigate.', 'Excellent to look at.', 'So I built my own.'],
+    lines: ['Quick to open.', 'Simple to navigate.', 'Excellent to look at.'],
   },
 ];
 
@@ -81,26 +87,173 @@ const SPECS: Spec[] = [
   { value: 0, label: 'ads, ever' },
 ];
 
+interface Area {
+  icon: IconName;
+  title: string;
+  body: string;
+}
+
+const AREAS: Area[] = [
+  {
+    icon: 'columns',
+    title: 'Two workspaces',
+    body: 'Standard for a focused home. Immersive for a full desktop with windows, a Dock and floating apps.',
+  },
+  {
+    icon: 'apps',
+    title: 'The Store',
+    body: '135 user-facing tools and 4 developer plugins. Install one and it is simply there — no checkout.',
+  },
+  {
+    icon: 'assistant',
+    title: 'The Assistant',
+    body: 'Cmd/Ctrl + K from anywhere. It knows the tool or file in front of you.',
+  },
+  {
+    icon: 'folder',
+    title: 'Files',
+    body: 'One quiet place for everything you make, reachable straight from the home widgets.',
+  },
+  {
+    icon: 'squarePen',
+    title: 'Notes',
+    body: 'Notes, checklists and journals, sitting beside your files.',
+  },
+  {
+    icon: 'refresh',
+    title: 'Automations',
+    body: 'Recipes that run on their own: daily briefings, recurring reminders, weekly notes.',
+  },
+  {
+    icon: 'palette',
+    title: 'Settings',
+    body: 'Themes, wallpapers, density, start page, notifications — all in one place.',
+  },
+  {
+    icon: 'download',
+    title: 'Install',
+    body: 'Add Toolbox to your home screen or Dock, full screen, like any other app.',
+  },
+];
+
 interface RailItem {
   icon: IconName;
   name: string;
   blurb: string;
+  tag: string;
   origin?: boolean;
 }
 
 const RAIL: RailItem[] = [
-  { icon: 'image', name: 'Image to PDF', blurb: 'The one that started it all.', origin: true },
-  { icon: 'text', name: 'Text Editor', blurb: 'Clean documents and Markdown.' },
-  { icon: 'calculator', name: 'Calculator', blurb: 'Precision arithmetic, instantly.' },
-  { icon: 'squarePen', name: 'Notes', blurb: 'Notes, checklists and journals.' },
-  { icon: 'folder', name: 'Files', blurb: 'Everything, one quiet place.' },
-  { icon: 'code', name: 'Code Editor', blurb: 'A workspace for source code.' },
-  { icon: 'terminal', name: 'Terminal', blurb: 'A shell that opens in a blink.' },
-  { icon: 'assistant', name: 'Assistant', blurb: 'Ask anything, from anywhere.' },
-  { icon: 'apps', name: 'Store', blurb: '135 tools, one install away.' },
-  { icon: 'globe', name: 'Maps', blurb: 'Search places and get directions.' },
-  { icon: 'layers', name: 'Workspaces', blurb: 'Standard or Immersive. Your call.' },
-  { icon: 'shield', name: 'Private by default', blurb: 'Sandboxed, offline-ready tools.' },
+  { icon: 'image', name: 'Image to PDF', blurb: 'The one that started it all.', tag: 'Images', origin: true },
+  { icon: 'image', name: 'Image Converter', blurb: 'PNG, JPEG, WebP, AVIF — no upload.', tag: 'Images' },
+  { icon: 'image', name: 'Image Compressor', blurb: 'Shrink files with a live quality preview.', tag: 'Images' },
+  { icon: 'image', name: 'Image Resizer', blurb: 'By pixels or percent, ratio locked.', tag: 'Images' },
+  { icon: 'eye', name: 'Image Metadata', blurb: 'Read EXIF and GPS — and strip it.', tag: 'Images' },
+  { icon: 'file', name: 'PDF Merge', blurb: 'Combine PDFs and reorder the pages.', tag: 'PDF' },
+  { icon: 'file', name: 'PDF Split', blurb: 'Ranges, every N pages, or a ZIP.', tag: 'PDF' },
+  { icon: 'file', name: 'PDF Editor', blurb: 'Annotate, sign, redact, watermark.', tag: 'PDF' },
+  { icon: 'text', name: 'Scribe', blurb: 'Documents to .docx, .odt and .md.', tag: 'Text' },
+  { icon: 'text', name: 'Markdown Preview', blurb: 'Write Markdown, see HTML live.', tag: 'Text' },
+  { icon: 'text', name: 'Word Counter', blurb: 'Words, reading time and limits.', tag: 'Text' },
+  { icon: 'grid', name: 'Ledger', blurb: 'Spreadsheets with formulas and sheets.', tag: 'Numbers' },
+  { icon: 'calculator', name: 'Calculator', blurb: 'Standard to graphing and RPN.', tag: 'Numbers' },
+  { icon: 'activity', name: 'Math Utility', blurb: 'Exact CAS, calculus, statistics.', tag: 'Numbers' },
+  { icon: 'refresh', name: 'Unit Converter', blurb: 'Length, weight, temperature, storage.', tag: 'Numbers' },
+  { icon: 'code', name: 'Code Playground', blurb: 'JS, TypeScript, Python, SQL.', tag: 'Developer' },
+  { icon: 'code', name: 'JSON Formatter', blurb: 'Beautify, minify and validate.', tag: 'Developer' },
+  { icon: 'code', name: 'Regex Tester', blurb: 'Live match highlighting.', tag: 'Developer' },
+  { icon: 'columns', name: 'Podium', blurb: 'Slide decks that save as .pptx.', tag: 'Business' },
+  { icon: 'barChart', name: 'Invoice Generator', blurb: 'Line items, tax, save as PDF.', tag: 'Business' },
+  { icon: 'barChart', name: 'Amortization Schedule', blurb: 'Loans, extra payments, interest saved.', tag: 'Business' },
+  { icon: 'barChart', name: 'Runway & Burn Rate', blurb: 'Months of cash left, growth included.', tag: 'Business' },
+  { icon: 'shield', name: 'Password Generator', blurb: 'Strong passwords, strength meter.', tag: 'Security' },
+  { icon: 'shield', name: 'Contrast Checker', blurb: 'WCAG contrast and passing shades.', tag: 'Design' },
+  { icon: 'palette', name: 'Color Converter', blurb: 'HEX, RGB and HSL in a blink.', tag: 'Design' },
+  { icon: 'grid', name: 'QR Generator', blurb: 'Custom QR codes, PNG download.', tag: 'Design' },
+  { icon: 'server', name: 'DNS Lookup', blurb: 'A, MX, TXT, CNAME for any domain.', tag: 'Networking' },
+  { icon: 'activity', name: 'Timer & Stopwatch', blurb: 'Countdown, laps and a chime.', tag: 'Everyday' },
+  { icon: 'squarePen', name: 'Notebook', blurb: 'Notes, checklists and journals.', tag: 'Everyday' },
+  { icon: 'folder', name: 'Files', blurb: 'Everything, one quiet place.', tag: 'Everyday' },
+  { icon: 'terminal', name: 'Terminal', blurb: 'A shell that opens in a blink.', tag: 'Everyday' },
+  { icon: 'assistant', name: 'Assistant', blurb: 'Ask anything, from anywhere.', tag: 'Everyday' },
+  { icon: 'globe', name: 'Maps', blurb: 'Places, directions and travel times.', tag: 'Everyday' },
+  { icon: 'volume', name: 'Music', blurb: 'Your playlists and albums, in one place.', tag: 'Music' },
+  { icon: 'layers', name: '3D Lab', blurb: 'Build 3D scenes, export GLB, OBJ, STL.', tag: 'Modeling' },
+  { icon: 'eye', name: 'Anatomy Explorer', blurb: '927 anatomical structures in 3D.', tag: 'Modeling' },
+  { icon: 'apps', name: 'Store', blurb: '135 tools, one install away.', tag: 'Everyday' },
+  { icon: 'layers', name: 'Workspaces', blurb: 'Standard or Immersive. Your call.', tag: 'Everyday' },
+  { icon: 'shield', name: 'Private by default', blurb: 'Sandboxed, offline-ready tools.', tag: 'Everywhere' },
+];
+
+const ALL_TOOLS: string[] = [
+  '3D Lab', 'AI Watermark Remover', 'Algorithm Lab', 'Amortization Schedule', 'Anatomy Explorer',
+  'Architecture Editor', 'Aspect Ratio', 'Assistant', 'Audio Analysis', 'Audio Tag & MP3 Editor',
+  'Automations', 'Base64 Codec', 'Beam Calculator', 'Beat Maker', 'Bible', 'Books Library',
+  'Break-Even Analysis', 'Browser', 'Business Days Calculator', 'Calculator', 'Calendar',
+  'Cap Table & Dilution', 'Case Comparator', 'Case Converter', 'Case Digest', 'Chemical Compound Database',
+  'Chemical Equation Balancer', 'Chess', 'Chord & Scale Finder', 'Clean Text', 'Code Playground', 'Code Tutor',
+  'Color Converter', 'Color Palette', 'Composition Studio', 'Compound Interest', 'Construction Estimator',
+  'Container Builder', 'Contrast Checker', 'Cosmetics Database', 'Cost Analyzer', 'Cron Parser', 'CSV to JSON',
+  'Currency Exchange', 'Data Bot', 'Depreciation Schedule', 'Dictionary', 'Diseases & Pathology Database',
+  'DNS Lookup', 'Document Analyzer', 'Domain Availability', 'Ear Training', 'Email Signature Builder',
+  'Employee Cost Calculator', 'File Checksum', 'File Compressor', 'File Decompressor', 'Financial Analyzer',
+  'Find & Replace', 'Flowchart to Code', 'Hash Generator', 'HTML Entity Codec', 'Image Compressor',
+  'Image Converter', 'Image Cropper', 'Image Metadata', 'Image Resizer', 'Image to PDF', 'Instrument Tuner',
+  'Invoice Generator', 'IP Lookup', 'JSON Formatter', 'JWT Decoder', 'Ledger', 'Legal Document Analyzer',
+  'Legal PDF Bundle & Stamping', 'Legal Research Planner', 'Local File Drop', 'Logic Lab', 'Lorem Ipsum',
+  'MAC Address Lookup', 'Mail Client', 'Maps', 'Margin & Markup', 'Markdown Preview', 'Math Utility',
+  'Meeting Cost Calculator', 'Messaging', 'Metronome', 'Mind', 'Music', 'Music Theory Library', 'Notebook',
+  'NPV, IRR & Payback', 'Number Base', 'Ohms Law & Power', 'Password Generator', 'PDF Editor', 'PDF Merge',
+  'PDF Split', 'Percentage Calculator', 'Periodic Table of Elements', 'Piano & Instruments', 'Podium',
+  'PTO & Leave Tracker', 'QR Generator', 'Quran', 'Random Number', 'Regex Tester', 'Remove Duplicates',
+  'Resistor Colour Code', 'Reverse DNS Lookup', 'Runway & Burn Rate', 'Salary Converter', 'Scribe',
+  'Sitemap & Robots Viewer', 'Slug Generator', 'Sort Lines', 'Sound Effects', 'Speaker Cleaner', 'Speed Test',
+  'SSL Certificate Viewer', 'Stoichiometry & Reaction Yields', 'Study', 'Subnet Calculator', 'Sudoku',
+  'Tech Device comparisons', 'Tempo & Delay Times', 'Text Diff', 'Timer & Stopwatch', 'Timesheet & Billables',
+  'Timestamp Converter', 'Toolbox Admin', 'UML Diagram', 'Unit Converter', 'Unit Economics', 'URL Analyzer',
+  'URL Codec', 'UUID Generator', 'VAT & Sales Tax', 'Vehicle Guide', 'Video Editor', 'Video Player',
+  'Voltage Drop & Cable Size', 'Weather Forecast', 'WHOIS Lookup', 'Wiki', 'Word Counter',
+];
+
+const WALL_ROWS: string[][] = (() => {
+  const rows: string[][] = [[], [], [], [], [], []];
+  ALL_TOOLS.forEach((name, index) => {
+    rows[index % 6]?.push(name);
+  });
+  return rows;
+})();
+
+interface CraftRow {
+  k: string;
+  v: string;
+}
+
+const CRAFT: CraftRow[] = [
+  {
+    k: 'Motion',
+    v: 'Menus slide, they never pop. Every animation eases in and ends where it was headed — nothing stops halfway.',
+  },
+  {
+    k: 'Depth',
+    v: 'Floating white cards, a hairline border, a soft shadow. Enough to tell layers apart, never enough to shout.',
+  },
+  {
+    k: 'Type',
+    v: 'One family, tuned by size and tracking: headlines tight, labels small and spaced.',
+  },
+  {
+    k: 'Keys',
+    v: 'Search up front, and the Assistant on Cmd/Ctrl + K from any workspace.',
+  },
+  {
+    k: 'Privacy',
+    v: 'Sandboxed, offline-ready tools. Converters run in the tab — nothing is uploaded.',
+  },
+  {
+    k: 'Focus',
+    v: 'No splash screens, no cookie walls, no ads. Toolbox opens like a light switch.',
+  },
 ];
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -112,6 +265,8 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 
 export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: AboutPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const openerInnerRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLElement | null>(null);
@@ -146,7 +301,7 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  // Scroll-driven stage: hero beats, rail travel, progress bar.
+  // Scroll-driven stage: opener handoff, hero beats, rail travel, progress bar.
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -162,7 +317,16 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
 
       const maxScroll = Math.max(1, scroller.scrollHeight - vh);
       if (progressBarRef.current) {
-        progressBarRef.current.style.transform = `scaleX(${clamp01(scrollTop / maxScroll).toFixed(4)})`;
+        progressBarRef.current.style.transform = 'scaleX(' + clamp01(scrollTop / maxScroll).toFixed(4) + ')';
+      }
+
+      const opener = openerRef.current;
+      const openerInner = openerInnerRef.current;
+      if (opener && openerInner && !reducedMotion) {
+        const rect = opener.getBoundingClientRect();
+        const p = clamp01((scrollerTop - rect.top) / Math.max(1, rect.height));
+        openerInner.style.transform = 'translate3d(0, ' + (-p * 64).toFixed(2) + 'px, 0)';
+        openerInner.style.opacity = (1 - smoothstep(0.45, 1, p)).toFixed(3);
       }
 
       const hero = heroRef.current;
@@ -181,7 +345,7 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
             const opacity = enter * (1 - leave);
             const y = (1 - enter) * 36 - leave * 30;
             el.style.opacity = opacity.toFixed(3);
-            el.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
+            el.style.transform = 'translate3d(0, ' + y.toFixed(2) + 'px, 0)';
             el.style.visibility = opacity > 0.002 ? 'visible' : 'hidden';
           });
         }
@@ -197,10 +361,9 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
         const rect = rail.getBoundingClientRect();
         const span = Math.max(1, rect.height - vh);
         const p = clamp01((scrollerTop - rect.top) / span);
-        // Cubic ease-in-out so the rail starts, travels and settles cleanly.
         const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
         const maxShift = Math.max(0, track.scrollWidth - scroller.clientWidth + 56);
-        track.style.transform = `translate3d(${(-maxShift * eased).toFixed(2)}px, 0, 0)`;
+        track.style.transform = 'translate3d(' + (-maxShift * eased).toFixed(2) + 'px, 0, 0)';
       }
     };
 
@@ -291,6 +454,33 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
       </header>
 
       <div className="tb-about-scroll" ref={scrollRef}>
+        <section className="tb-about-opener" ref={openerRef} aria-label="So I built my own">
+          <div className="tb-about-opener-inner" ref={openerInnerRef}>
+            <span className="tb-about-kicker" data-reveal>
+              {OPENER.kicker}
+            </span>
+            <h1 className="tb-about-opener-title">
+              {OPENER.title.split(' ').map((word, index) => (
+                <span
+                  key={word}
+                  className="tb-about-word"
+                  data-reveal
+                  style={{ '--i': index } as CSSProperties}
+                >
+                  <span className="tb-about-word-inner">{word}</span>{' '}
+                </span>
+              ))}
+            </h1>
+            <p className="tb-about-opener-lede" data-reveal style={{ '--i': 4 } as CSSProperties}>
+              {OPENER.lede}
+            </p>
+            <div className="tb-about-opener-cue" aria-hidden="true">
+              <span>Scroll — it starts with one image</span>
+              <span className="tb-about-hint-line" />
+            </div>
+          </div>
+        </section>
+
         <section className="tb-about-hero" ref={heroRef} aria-label="The story">
           <div className="tb-about-stage" ref={stageRef}>
             <AboutScene stageRef={stageRef} progressRef={heroProgressRef} reducedMotion={reducedMotion} />
@@ -304,16 +494,19 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
                   }}
                 >
                   <span className="tb-about-kicker">{beat.kicker}</span>
-                  <h1 className="tb-about-beat-title">
+                  <h2 className="tb-about-beat-title">
                     {beat.lines.map((line, lineIndex) => (
                       <span
                         key={line}
-                        className={`tb-about-beat-line${lineIndex === beat.lines.length - 1 ? ' is-final' : ''}`}
+                        className={
+                          'tb-about-beat-line' +
+                          (lineIndex === beat.lines.length - 1 ? ' is-final' : '')
+                        }
                       >
                         {line}
                       </span>
                     ))}
-                  </h1>
+                  </h2>
                 </div>
               ))}
             </div>
@@ -326,12 +519,12 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
 
         <section className="tb-about-section tb-about-principle" aria-label="The principle">
           <span className="tb-about-kicker" data-reveal>
-            02 — The principle
+            04 — The principle
           </span>
           <h2 className="tb-about-headline">
             {PRINCIPLE_WORDS.map((word, index) => (
               <span
-                key={`${word}-${index}`}
+                key={word + '-' + index}
                 className="tb-about-word"
                 data-reveal
                 style={{ '--i': index } as CSSProperties}
@@ -364,7 +557,7 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
         <section className="tb-about-section tb-about-system" aria-label="The system">
           <div className="tb-about-system-copy">
             <span className="tb-about-kicker" data-reveal>
-              03 — The system
+              05 — The system
             </span>
             <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
               One converter grew up into a workspace.
@@ -387,22 +580,62 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           </div>
         </section>
 
-        <section className="tb-about-rail-section" ref={railRef} aria-label="A few tools">
+        <section className="tb-about-section tb-about-areas" aria-label="What lives in the window">
+          <div className="tb-about-areas-head">
+            <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
+              What lives in the window.
+            </h2>
+            <span className="tb-about-areas-count" data-reveal>
+              Eight parts, one place
+            </span>
+          </div>
+          <div className="tb-about-areas-grid">
+            {AREAS.map((area, index) => (
+              <article
+                key={area.title}
+                className="tb-about-area"
+                data-reveal
+                style={{ '--i': index } as CSSProperties}
+              >
+                <span className="tb-about-area-icon">
+                  <Icon name={area.icon} size={17} />
+                </span>
+                <h3>{area.title}</h3>
+                <p>{area.body}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="tb-about-rail-section" ref={railRef} aria-label="The tools">
           <div className="tb-about-rail-sticky">
             <div className="tb-about-rail-head">
-              <span className="tb-about-kicker">The rail — a few of the 135</span>
+              <div className="tb-about-rail-copy">
+                <span className="tb-about-kicker">06 — The tools</span>
+                <h2 className="tb-about-headline tb-about-headline-sm">It kept growing from there.</h2>
+                <p className="tb-about-lede">
+                  A few of the 135 — converters, editors, calculators and the everyday utilities that ended up
+                  living beside the first one.
+                </p>
+              </div>
               <span className="tb-about-rail-hint">Keep scrolling</span>
             </div>
             <div className="tb-about-rail-viewport">
               <div className="tb-about-rail-track" ref={railTrackRef}>
                 {RAIL.map((item) => (
-                  <div key={item.name} className={`tb-about-rail-card${item.origin ? ' is-origin' : ''}`}>
-                    <span className="tb-about-rail-icon">
-                      <Icon name={item.icon} size={18} />
-                    </span>
+                  <div
+                    key={item.name}
+                    className={'tb-about-rail-card' + (item.origin ? ' is-origin' : '')}
+                  >
+                    <div className="tb-about-rail-top">
+                      <span className="tb-about-rail-icon">
+                        <Icon name={item.icon} size={18} />
+                      </span>
+                      <span className="tb-about-rail-tag">{item.tag}</span>
+                    </div>
                     <span className="tb-about-rail-name">{item.name}</span>
                     <span className="tb-about-rail-blurb">{item.blurb}</span>
-                    {item.origin ? <span className="tb-about-rail-tag">The first tool</span> : null}
+                    {item.origin ? <span className="tb-about-rail-first">The first tool</span> : null}
                   </div>
                 ))}
               </div>
@@ -410,9 +643,89 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           </div>
         </section>
 
+        <section className="tb-about-wall" aria-label="Every tool on one wall">
+          <div className="tb-about-wall-head">
+            <span className="tb-about-kicker" data-reveal>
+              07 — The wall
+            </span>
+            <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
+              Everything, on one wall.
+            </h2>
+            <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
+              Every tool in the Store — converters and editors, calculators and dashboards, a chemistry set and
+              a law library — sharing one place and one design language.
+            </p>
+          </div>
+          <div className="tb-about-marquee" aria-hidden="true">
+            {WALL_ROWS.map((row, rowIndex) => (
+              <div
+                key={rowIndex}
+                className={'tb-about-marquee-row' + (rowIndex % 2 === 1 ? ' is-reverse' : '')}
+                style={{ animationDuration: row.length * 2.2 + 's' }}
+              >
+                {[0, 1].map((copyIndex) => (
+                  <span key={copyIndex} className="tb-about-marquee-set">
+                    {row.map((name) => (
+                      <span key={copyIndex + '-' + name} className="tb-about-marquee-chip">
+                        {name}
+                      </span>
+                    ))}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="tb-about-section tb-about-craft" aria-label="The details">
+          <span className="tb-about-kicker" data-reveal>
+            08 — The details
+          </span>
+          <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
+            Excellent to look at, in practice.
+          </h2>
+          <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
+            The standard starts at the setup screen and carries straight through every panel in the app.
+          </p>
+          <div className="tb-about-craft-list">
+            {CRAFT.map((row, index) => (
+              <div
+                key={row.k}
+                className="tb-about-craft-row"
+                data-reveal
+                style={{ '--i': index } as CSSProperties}
+              >
+                <span className="tb-about-craft-key">{row.k}</span>
+                <p className="tb-about-craft-val">{row.v}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="tb-about-section tb-about-maker" aria-label="The maker">
+          <span className="tb-about-kicker" data-reveal>
+            09 — The maker
+          </span>
+          <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
+            Designed and built by one person.
+          </h2>
+          <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
+            Toolbox is designed, built and maintained by madselkie. Every tool is chosen and refined against
+            the same rule — quick to open, simple to navigate, excellent to look at — so the whole Store feels
+            like one product, not 135 of them.
+          </p>
+          <div className="tb-about-maker-sig" data-reveal style={{ '--i': 3 } as CSSProperties}>
+            <span className="tb-about-maker-mark">M</span>
+            <span className="tb-about-maker-name">
+              <strong>Meyiwa-Meyigbene Nifemi Edun</strong>
+              <span>madselkie — maker of Toolbox</span>
+            </span>
+          </div>
+        </section>
+
         <section className="tb-about-section tb-about-invite" aria-label="The invitation">
           <span className="tb-about-kicker" data-reveal>
-            04 — The invitation
+            10 — The invitation
           </span>
           <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
             Make it yours.
