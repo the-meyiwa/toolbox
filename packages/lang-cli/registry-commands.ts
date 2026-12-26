@@ -765,7 +765,7 @@ export async function cmdDeprecate(
 export async function cmdPublisher(
   subCmd: string,
   args: string[],
-  opts: { name?: string; label?: string; reason?: string; bio?: string },
+  opts: { name?: string; secret?: string; label?: string; reason?: string; bio?: string },
   ctx: RegistryCliContext,
   io: CliIo,
 ): Promise<CliCommandResult> {
@@ -785,6 +785,7 @@ export async function cmdPublisher(
         {
           handle: check.handle,
           displayName: opts.name?.trim() || check.handle,
+          ...(opts.secret ? { secret: opts.secret } : {}),
           bio: opts.bio,
         },
         cred?.token ?? '',

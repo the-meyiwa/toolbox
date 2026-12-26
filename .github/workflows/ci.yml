@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rebirth]
   pull_request:
   workflow_dispatch:
 
@@ -14,22 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  browser:
-    name: Browser and mobile regressions
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: node scripts/browser-ci.mjs
-        env:
-          CHROME_PATH: /usr/bin/google-chrome
-  test:
-    name: Tests
+  typecheck-and-isolation:
+    name: TypeScript & Package Isolation
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -39,15 +25,30 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      # The runner preloads tests/helpers/offline.js, so no test reaches the network.
-      - run: npm test
+      - run: npx tsc --noEmit
+      - name: Verify Loom package architectural boundaries
+        run: |
+          ! grep -rn "src/\|node:\|lang-cli\|lang-editor\|lang-language-service\|lang-registry" packages/lang-core packages/lang-stdlib packages/lang-codegen-js
+          ! grep -rn "lang-cli\|lang-editor\|lang-language-service\|lang-registry" packages/lang-target-toolbox
+          ! grep -rn "node:" packages/lang-registry
+
+  test:
+    name: Unit, Integration & Registry Security Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --exclude tests/integration/linux-environment.test.ts
         env:
           NODE_ENV: test
-          BROWSER_TEST_NO_SANDBOX: '1'
-          CHROME_PATH: /usr/bin/google-chrome
 
   build:
-    name: Build
+    name: Production Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

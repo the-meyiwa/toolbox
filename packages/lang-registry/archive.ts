@@ -86,12 +86,17 @@ export function shouldExcludeFromArchive(posixPath: string): boolean {
   return EXCLUDED_PATTERNS.some((re) => re.test(base));
 }
 
+const DISALLOWED_UNICODE_PATH_RE = /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
 export function validateArchiveFilePath(rawPath: string): { ok: true; normalized: string } | { ok: false; error: string } {
   if (typeof rawPath !== 'string' || !rawPath) {
     return { ok: false, error: 'Archive entry path cannot be empty.' };
   }
-  if (rawPath.includes('\0')) {
-    return { ok: false, error: `Archive entry path contains null byte.` };
+  if (rawPath.includes('\0') || DISALLOWED_UNICODE_PATH_RE.test(rawPath)) {
+    return { ok: false, error: `Archive entry path contains disallowed control or bidi Unicode characters.` };
+  }
+  if (rawPath.normalize('NFC') !== rawPath) {
+    return { ok: false, error: `Archive entry path "${rawPath}" must use canonical NFC Unicode normalization.` };
   }
   if (rawPath.includes('\\')) {
     return { ok: false, error: `Archive entry path "${rawPath}" must use POSIX "/" separators.` };

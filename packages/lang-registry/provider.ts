@@ -144,7 +144,7 @@ export interface RegistryProvider {
   listPublishers(): Promise<RegistryPublisherProfile[]>;
   listPublisherPackages(handle: string): Promise<RegistryPackageSummary[]>;
   createPublisher(
-    input: { handle: string; displayName: string; bio?: string; website?: string },
+    input: { handle: string; displayName: string; secret?: string; bio?: string; website?: string },
     token: string,
   ): Promise<RegistryPublisherProfile>;
   registerPublicKey(
@@ -205,8 +205,9 @@ export class HttpRegistryProvider implements RegistryProvider {
     route: string,
     opts: { body?: unknown; token?: string; allow404?: boolean } = {},
   ): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const useAbortSignal = !(typeof window !== 'undefined' && typeof process !== 'undefined' && process.versions?.node);
+    const controller = useAbortSignal ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
     try {
       const headers: Record<string, string> = {
         Accept: 'application/json',
@@ -221,7 +222,7 @@ export class HttpRegistryProvider implements RegistryProvider {
         method,
         headers,
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-        signal: controller.signal,
+        ...(controller ? { signal: controller.signal } : {}),
       });
 
       if (res.status === 404 && opts.allow404) {
@@ -256,7 +257,7 @@ export class HttpRegistryProvider implements RegistryProvider {
         `Unable to reach Loom registry at ${this.baseUrl}: ${err instanceof Error ? err.message : 'Network error'}`,
       );
     } finally {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -298,12 +299,13 @@ export class HttpRegistryProvider implements RegistryProvider {
   }
 
   async downloadArchive(name: string, version: string): Promise<{ bytes: Uint8Array; integrity: string }> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const useAbortSignal = !(typeof window !== 'undefined' && typeof process !== 'undefined' && process.versions?.node);
+    const controller = useAbortSignal ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), this.timeoutMs) : null;
     try {
       const res = await this.fetchImpl(
         `${this.baseUrl}/v1/packages/${encodePackageNameForUrl(name)}/${encodeURIComponent(version)}/download`,
-        { signal: controller.signal },
+        controller ? { signal: controller.signal } : undefined,
       );
       if (!res.ok) {
         throw new RegistryHttpError(res.status, `HTTP_${res.status}`, `Failed to download ${name}@${version} (${res.status}).`);
@@ -312,7 +314,7 @@ export class HttpRegistryProvider implements RegistryProvider {
       const integrity = res.headers.get('X-Loom-Integrity') ?? '';
       return { bytes: buf, integrity };
     } finally {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -368,7 +370,7 @@ export class HttpRegistryProvider implements RegistryProvider {
   }
 
   async createPublisher(
-    input: { handle: string; displayName: string; bio?: string; website?: string },
+    input: { handle: string; displayName: string; secret?: string; bio?: string; website?: string },
     token: string,
   ): Promise<RegistryPublisherProfile> {
     return this.requestJson<RegistryPublisherProfile>('POST', '/v1/publishers', {

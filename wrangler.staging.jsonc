@@ -1,0 +1,29 @@
+// Cloudflare Staging deployment for Toolbox & Loom Package Registry.
+// Strictly isolated from production (separate Worker, separate R2 bucket, separate D1 database).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "toolbox-staging",
+  "keep_vars": true,
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-09-22",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "REGISTRY_ENVIRONMENT": "staging",
+    "REGISTRY_PUBLIC_URL": "https://toolbox-staging.meyigbenee.workers.dev/api/loom-registry",
+    "REGISTRY_ALLOWED_ORIGINS": "https://toolbox-staging.meyigbenee.workers.dev",
+    "BACKEND_URL": "https://toolbox-signaling-staging.onrender.com"
+  },
+  "observability": { "enabled": true },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "toolbox-files-staging" }],
+  "d1_databases": [
+    {
+      "binding": "REGISTRY_DB",
+      "database_name": "loom-registry-staging",
+      "database_id": "d10c1574-83b3-43a0-9eba-e1b36ea1e00f"
+    }
+  ]
+}

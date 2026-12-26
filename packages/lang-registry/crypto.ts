@@ -100,6 +100,32 @@ export async function computePublicKeyFingerprint(publicKeySpkiBase64: string): 
 }
 
 /**
+ * Cryptographically verifies that a base64 SPKI string is a valid importable Ed25519 public key
+ * and computes its canonical SHA-256 fingerprint.
+ */
+export async function validateEd25519PublicKeySpki(
+  publicKeySpkiBase64: string,
+): Promise<{ ok: true; fingerprint: string } | { ok: false; error: string }> {
+  try {
+    const spkiBytes = decodeBase64(publicKeySpkiBase64);
+    if (spkiBytes.byteLength < 32 || spkiBytes.byteLength > 256) {
+      return { ok: false, error: 'Invalid Ed25519 SPKI public key length.' };
+    }
+    await globalThis.crypto.subtle.importKey(
+      'spki',
+      toArrayBuffer(spkiBytes),
+      { name: 'Ed25519' },
+      false,
+      ['verify'],
+    );
+    const fingerprint = await computePublicKeyFingerprint(publicKeySpkiBase64);
+    return { ok: true, fingerprint };
+  } catch {
+    return { ok: false, error: 'Public key is not a valid Ed25519 SPKI key.' };
+  }
+}
+
+/**
  * Generates a fresh Ed25519 key pair for publisher package signing.
  */
 export async function generatePublisherKeyPair(label?: string): Promise<PublisherKeyPair> {

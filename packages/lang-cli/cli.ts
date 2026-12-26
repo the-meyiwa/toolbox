@@ -245,6 +245,7 @@ export async function runLoomCli(
         rest.slice(1),
         {
           name: getStringFlag(flags, '--name'),
+          secret: getStringFlag(flags, '--secret'),
           label: getStringFlag(flags, '--label'),
           reason: getStringFlag(flags, '--reason'),
           bio: getStringFlag(flags, '--bio'),

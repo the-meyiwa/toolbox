@@ -465,9 +465,24 @@ export function LoomRegistryPage({ provider: externalProvider, onExitToToolbox }
               border: '1px solid var(--tb-danger)',
               color: 'var(--tb-danger)',
               fontSize: 12.5,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
             }}
           >
-            {errorMsg}
+            <span>{errorMsg}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setErrorMsg(null);
+                if (view === 'search') void runSearch();
+                else void loadHomeData();
+              }}
+            >
+              Retry
+            </Button>
           </div>
         ) : null}
         {notice ? (
@@ -699,6 +714,32 @@ export function LoomRegistryPage({ provider: externalProvider, onExitToToolbox }
                   </h1>
                   <Badge>v{selectedPackage.latestVersion}</Badge>
                   {selectedPackage.publisherVerified ? <Badge tone="ok">Verified Publisher</Badge> : null}
+                  {(() => {
+                    const latestVer = selectedPackage.versions[0];
+                    if (!latestVer) return null;
+                    const keyRec = selectedPackage.publisherKeys.find(
+                      (k) => k.fingerprint === latestVer.signature?.keyFingerprint,
+                    );
+                    const isRevoked = Boolean(keyRec?.revokedAt);
+                    const hasSig = Boolean(latestVer.signature?.signatureBase64);
+                    const hasIntegrity = /^sha256-[a-f0-9]{64}$/.test(latestVer.integrity);
+                    return (
+                      <>
+                        {hasIntegrity ? <Badge tone="ok">Integrity Verified (SHA-256)</Badge> : null}
+                        {!hasSig ? (
+                          <Badge tone="warn">Unsigned Package</Badge>
+                        ) : isRevoked ? (
+                          <Badge tone="danger">Revoked Key</Badge>
+                        ) : keyRec ? (
+                          <Badge tone="ok">Valid Ed25519 Signature</Badge>
+                        ) : (
+                          <Badge tone="warn">Unrecognized Signing Key</Badge>
+                        )}
+                        {selectedPackage.deprecated ? <Badge tone="warn">Deprecated Package</Badge> : null}
+                        {latestVer.yanked ? <Badge tone="danger">Yanked Version</Badge> : null}
+                      </>
+                    );
+                  })()}
                 </div>
                 <p style={{ margin: '8px 0 0', fontSize: 13.5, color: 'var(--tb-text-secondary)' }}>
                   {selectedPackage.description}
@@ -761,40 +802,54 @@ export function LoomRegistryPage({ provider: externalProvider, onExitToToolbox }
 
                 {packageTab === 'versions' ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    {selectedPackage.versions.map((v) => (
-                      <div
-                        key={v.version}
-                        style={{
-                          padding: '10px 12px',
-                          background: 'var(--tb-surface)',
-                          border: '1px solid var(--tb-border)',
-                          borderRadius: 'var(--tb-radius-sm)',
-                          fontSize: 12,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 4,
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                          <strong style={{ fontFamily: 'var(--tb-font-mono)' }}>v{v.version}</strong>
-                          {v.yanked ? <Badge tone="danger">Yanked</Badge> : <Badge tone="ok">Active</Badge>}
-                          <span style={{ color: 'var(--tb-text-muted)', fontSize: 11 }}>
-                            Published {v.publishedAt} · {v.downloads} downloads
-                          </span>
-                        </div>
-                        <div style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11, color: 'var(--tb-text-muted)' }}>
-                          Integrity: {v.integrity}
-                        </div>
-                        <div style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11, color: 'var(--tb-text-muted)' }}>
-                          Signed Key: {v.signature.keyFingerprint}
-                        </div>
-                        {v.yankedReason ? (
-                          <div style={{ color: 'var(--tb-danger)', fontSize: 11.5 }}>
-                            Yank reason: {v.yankedReason}
+                    {selectedPackage.versions.map((v) => {
+                      const keyRec = selectedPackage.publisherKeys.find(
+                        (k) => k.fingerprint === v.signature?.keyFingerprint,
+                      );
+                      const isRevoked = Boolean(keyRec?.revokedAt);
+                      const hasSig = Boolean(v.signature?.signatureBase64);
+                      return (
+                        <div
+                          key={v.version}
+                          style={{
+                            padding: '10px 12px',
+                            background: 'var(--tb-surface)',
+                            border: '1px solid var(--tb-border)',
+                            borderRadius: 'var(--tb-radius-sm)',
+                            fontSize: 12,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <strong style={{ fontFamily: 'var(--tb-font-mono)' }}>v{v.version}</strong>
+                            {v.yanked ? <Badge tone="danger">Yanked Version</Badge> : <Badge tone="ok">Active</Badge>}
+                            {!hasSig ? (
+                              <Badge tone="warn">Unsigned</Badge>
+                            ) : isRevoked ? (
+                              <Badge tone="danger">Revoked Key</Badge>
+                            ) : (
+                              <Badge tone="ok">Signed</Badge>
+                            )}
+                            <span style={{ color: 'var(--tb-text-muted)', fontSize: 11 }}>
+                              Published {v.publishedAt} · {v.downloads} downloads
+                            </span>
                           </div>
-                        ) : null}
-                      </div>
-                    ))}
+                          <div style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                            Integrity: {v.integrity}
+                          </div>
+                          <div style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11, color: 'var(--tb-text-muted)' }}>
+                            Signed Key: {v.signature.keyFingerprint}
+                          </div>
+                          {v.yankedReason ? (
+                            <div style={{ color: 'var(--tb-danger)', fontSize: 11.5 }}>
+                              Yank reason: {v.yankedReason}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : null}
 

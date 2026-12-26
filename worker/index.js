@@ -41,7 +41,12 @@ export default {
       }
     }
 
-    return env.ASSETS.fetch(request);
+    if (env.ASSETS) return env.ASSETS.fetch(request);
+    return Response.json({
+      ok: true,
+      service: 'toolbox-loom-registry',
+      registry: '/api/loom-registry/v1/health',
+    });
   },
 
   // Runs every 10 minutes (see "triggers" in wrangler.jsonc). Render's free plan puts the
