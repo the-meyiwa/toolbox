@@ -1,0 +1,44 @@
+{
+  "name": "@madselkie/loom",
+  "version": "0.7.0",
+  "description": "Standalone compiler, test runner, formatter, and package manager CLI for the Loom programming language.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "loom": "./dist/loom.mjs"
+  },
+  "files": [
+    "dist/loom.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ],
+  "keywords": [
+    "loom",
+    "programming-language",
+    "compiler",
+    "cli",
+    "package-manager",
+    "toolchain"
+  ],
+  "homepage": "https://tlbox.app/registry",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/the-meyiwa/toolbox.git",
+    "directory": "packages/loom-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/the-meyiwa/toolbox/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {}
+}

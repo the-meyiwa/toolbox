@@ -18,6 +18,7 @@ import { compareSemver, isValidRange, isValidSemver, maxSatisfyingSemver, satisf
 import { cmdCheck, cmdTest, type CliCommandResult, type CliIo } from './commands';
 import {
   getCredential,
+  getEffectiveDefaultRegistry,
   listLocalSigningKeys,
   loadActiveSigningKey,
   loadUserConfig,
@@ -44,15 +45,13 @@ export interface RegistryCliContext {
 
 function getProvider(ctx: RegistryCliContext): RegistryProvider {
   if (ctx.provider) return ctx.provider;
-  const cfg = loadUserConfig(ctx.loomHome);
-  const url = ctx.registryUrl || cfg.defaultRegistry;
+  const url = ctx.registryUrl || getEffectiveDefaultRegistry(ctx.loomHome);
   return new HttpRegistryProvider({ baseUrl: url });
 }
 
 function resolveRegistryUrl(ctx: RegistryCliContext): string {
   if (ctx.provider) return ctx.provider.baseUrl;
-  const cfg = loadUserConfig(ctx.loomHome);
-  return (ctx.registryUrl || cfg.defaultRegistry).replace(/\/+$/, '');
+  return (ctx.registryUrl || getEffectiveDefaultRegistry(ctx.loomHome)).replace(/\/+$/, '');
 }
 
 /**

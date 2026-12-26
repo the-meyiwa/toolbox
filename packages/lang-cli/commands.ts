@@ -32,6 +32,61 @@ function slugifyId(name: string): string {
   return clean.length >= 2 ? clean : 'loomapp';
 }
 
+const EMPTY_LOCKFILE = `{
+  "schema": "loom.lock.v1",
+  "packages": []
+}
+`;
+
+const DEFAULT_GITIGNORE = `dist/
+.loom-cache/
+`;
+
+function makeReadme(name: string, template: ProjectTemplate): string {
+  if (template === 'library') {
+    return `# ${name}
+
+A reusable Loom library.
+
+## Commands
+
+\`\`\`bash
+loom check
+loom test
+loom fmt --check
+loom build
+\`\`\`
+`;
+  }
+  if (template === 'app') {
+    return `# ${name}
+
+A Toolbox application written in Loom.
+
+## Commands
+
+\`\`\`bash
+loom check
+loom build
+loom run
+\`\`\`
+`;
+  }
+  return `# ${name}
+
+A standalone Loom project.
+
+## Commands
+
+\`\`\`bash
+loom check
+loom test
+loom run
+loom build
+\`\`\`
+`;
+}
+
 function makeTemplateFiles(name: string, template: ProjectTemplate): Record<string, string> {
   const slug = slugifyId(name);
   if (template === 'library') {
@@ -61,6 +116,9 @@ pub fn test_greet() -> Void {
   t.assert_eq(lib.add(2, 3), 5)
 }
 `,
+      'project.lock': EMPTY_LOCKFILE,
+      '.gitignore': DEFAULT_GITIGNORE,
+      'README.md': makeReadme(name, template),
     };
   }
 
@@ -93,10 +151,13 @@ pub fn test_greeting() -> Void {
   t.assert_eq(app.format_greeting("  loom "), "Hello, Loom!")
 }
 `,
+      'project.lock': EMPTY_LOCKFILE,
+      '.gitignore': DEFAULT_GITIGNORE,
+      'README.md': makeReadme(name, template),
     };
   }
 
-  // Default: Toolbox app template
+  // Optional Toolbox UI application template
   return {
     'project.loom': `project {
   id: "dev.local.${slug}",
@@ -124,6 +185,9 @@ async fn main() -> Result<Void, Error> {
   return Ok()
 }
 `,
+    'project.lock': EMPTY_LOCKFILE,
+    '.gitignore': DEFAULT_GITIGNORE,
+    'README.md': makeReadme(name, template),
   };
 }
 
@@ -132,30 +196,49 @@ export function cmdNew(
   template: ProjectTemplate,
   io: CliIo,
 ): CliCommandResult {
-  if (!projectName || projectName.includes('..') || projectName.includes('/') || projectName.includes('\\')) {
-    io.stderr('Error: Provide a simple project directory name (e.g. `loom new my-app`).');
+  const trimmed = projectName.trim();
+  if (
+    !trimmed ||
+    trimmed === '.' ||
+    trimmed === '..' ||
+    trimmed.includes('..') ||
+    trimmed.includes('/') ||
+    trimmed.includes('\\') ||
+    trimmed.includes('\0')
+  ) {
+    io.stderr('Error: Provide a simple project directory name (e.g. `loom new hello-world`).');
     return { exitCode: 1 };
   }
-  const destDir = path.resolve(io.cwd, projectName);
+  const destDir = path.resolve(io.cwd, trimmed);
   if (fs.existsSync(destDir) && fs.readdirSync(destDir).length > 0) {
-    io.stderr(`Error: Directory "${projectName}" already exists and is not empty.`);
+    io.stderr(`Error: Directory "${trimmed}" already exists and is not empty.`);
     return { exitCode: 1 };
   }
 
-  const files = makeTemplateFiles(projectName, template);
+  const files = makeTemplateFiles(trimmed, template);
   for (const [rel, content] of Object.entries(files)) {
     const abs = path.join(destDir, rel);
     fs.mkdirSync(path.dirname(abs), { recursive: true });
     fs.writeFileSync(abs, content, 'utf-8');
   }
 
-  io.stdout(`Created Loom ${template} project "${projectName}" at ${destDir}`);
+  const cdTarget = /\s/.test(trimmed) ? `"${trimmed}"` : trimmed;
+  io.stdout(`Created Loom ${template} project "${trimmed}" at ${destDir}`);
   io.stdout(`Files: ${Object.keys(files).join(', ')}`);
   io.stdout('');
   io.stdout('Next steps:');
-  io.stdout(`  cd ${projectName}`);
-  io.stdout(template === 'library' ? '  loom test' : '  loom check');
-  io.stdout('  loom build');
+  io.stdout(`  cd ${cdTarget}`);
+  if (template === 'library') {
+    io.stdout('  loom check');
+    io.stdout('  loom test');
+  } else if (template === 'cli') {
+    io.stdout('  loom check');
+    io.stdout('  loom run');
+    io.stdout('  loom test');
+  } else {
+    io.stdout('  loom check');
+    io.stdout('  loom build');
+  }
   return { exitCode: 0 };
 }
 
@@ -402,13 +485,13 @@ export async function cmdBuild(
 
 export async function cmdRun(
   targetArg: string | undefined,
-  opts: { registryDir?: string; verifyLock?: boolean },
+  opts: { registryDir?: string; verifyLock?: boolean; json?: boolean; scriptArgs?: string[] },
   io: CliIo,
 ): Promise<CliCommandResult> {
   const resolvedPath = targetArg ? path.resolve(io.cwd, targetArg) : discoverProjectRoot(io.cwd);
   const loaded = loadProject(resolvedPath);
   if (!loaded.config || loaded.diagnostics.some((d) => d.severity === 'error')) {
-    io.stderr(renderHumanDiagnostics(loaded.diagnostics));
+    emitCommandResult('run', loaded.diagnostics, undefined, undefined, opts.json, io);
     return { exitCode: 1 };
   }
 
@@ -419,7 +502,7 @@ export async function cmdRun(
     writeLockfile: false,
   });
   if (!depRes.ok) {
-    io.stderr(renderHumanDiagnostics(depRes.diagnostics));
+    emitCommandResult('run', depRes.diagnostics, undefined, undefined, opts.json, io);
     return { exitCode: 1 };
   }
 
@@ -436,7 +519,7 @@ export async function cmdRun(
     // Build a verified .tbapp + sandboxed preview HTML without bypassing Toolbox's sandbox CSP
     const compiled = await compileLoomProject(host, { entryPath: project.entry });
     if (!compiled.ok || !compiled.manifest || !compiled.source || !compiled.tbappJson) {
-      io.stderr(renderHumanDiagnostics(compiled.diagnostics, host));
+      emitCommandResult('run', compiled.diagnostics, host, undefined, opts.json, io);
       return { exitCode: 1 };
     }
     const outDirAbs = path.resolve(project.rootDir, project.outDir);
@@ -459,12 +542,12 @@ export async function cmdRun(
     return { exitCode: 0 };
   }
 
-  // Portable script execution
+  // Portable script execution (Node.js runtime — zero Toolbox dependency)
   const ext = getStdModuleSignatures();
   const graph = buildModuleGraph(project.entry, host, ext);
   const checked = checkModuleGraph(graph, ext);
   if (checked.diagnostics.some((d) => d.severity === 'error')) {
-    io.stderr(renderHumanDiagnostics(checked.diagnostics, host));
+    emitCommandResult('run', checked.diagnostics, host, undefined, opts.json, io);
     return { exitCode: 1 };
   }
 
@@ -478,6 +561,9 @@ export async function cmdRun(
     print: (...args: unknown[]) => io.stdout(args.map(String).join(' ')),
     log: (entry: { scope: string; level: string; message: string }) =>
       io.stdout(`[${entry.scope}][${entry.level}] ${entry.message}`),
+    cwd: io.cwd,
+    env: process.env,
+    args: opts.scriptArgs ?? [],
     runWorker: emitted.workerJs
       ? async (payload: unknown) => {
           const runner = new Function('payload', `var userFn = (${emitted.workerJs}); return userFn(payload);`);
@@ -497,6 +583,9 @@ export async function cmdRun(
       const val = (res as { value?: { code?: string; message?: string } }).value;
       io.stderr(`Error (${val?.code ?? 'err'}): ${val?.message ?? String(val)}`);
       return { exitCode: 1 };
+    }
+    if (typeof res === 'number' && Number.isInteger(res)) {
+      return { exitCode: Math.max(0, Math.min(255, res)) };
     }
     return { exitCode: 0 };
   } catch (err) {

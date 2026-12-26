@@ -11,8 +11,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { PublisherKeyPair } from '../lang-registry/crypto';
+import { LOOM_OFFICIAL_REGISTRY_URL } from './version';
 
-export const DEFAULT_OFFICIAL_REGISTRY_URL = 'https://registry.loom.toolbox.dev';
+export const DEFAULT_OFFICIAL_REGISTRY_URL = LOOM_OFFICIAL_REGISTRY_URL;
 
 export interface RegistryEndpointConfig {
   name: string;
@@ -38,7 +39,27 @@ export interface StoredCredentialsFile {
 }
 
 export function getLoomHomeDir(override?: string): string {
-  return path.resolve(override || process.env.LOOM_HOME || path.join(os.homedir(), '.loom'));
+  if (override) return path.resolve(override);
+  if (process.env.LOOM_HOME) return path.resolve(process.env.LOOM_HOME);
+  const legacyHome = path.join(os.homedir(), '.loom');
+  if (fs.existsSync(legacyHome)) return path.resolve(legacyHome);
+  if (process.platform === 'win32' && process.env.APPDATA) {
+    return path.resolve(path.join(process.env.APPDATA, 'loom'));
+  }
+  if (process.platform === 'linux' && process.env.XDG_CONFIG_HOME) {
+    return path.resolve(path.join(process.env.XDG_CONFIG_HOME, 'loom'));
+  }
+  return path.resolve(legacyHome);
+}
+
+export function getLoomCacheDir(loomHome?: string): string {
+  return path.join(getLoomHomeDir(loomHome), 'cache');
+}
+
+export function getEffectiveDefaultRegistry(loomHome?: string): string {
+  const envOverride = process.env.LOOM_REGISTRY_URL?.trim();
+  if (envOverride) return envOverride.replace(/\/+$/, '');
+  return loadUserConfig(loomHome).defaultRegistry.replace(/\/+$/, '');
 }
 
 function ensurePrivateDir(dir: string): void {

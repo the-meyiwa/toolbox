@@ -256,6 +256,11 @@ function needsSpaceBetween(
   // `#{` has a space inside `#{ a: 1 }` unless immediately closed `#{}`
   if (prev.kind === 'map_start') return !(curr.kind === 'punct' && curr.value === '}');
 
+  // Preserve space after `use` before relative module paths (`use ./foo`, `use ../bar`)
+  if (prev.kind === 'keyword' && prev.value === 'use' && curr.kind === 'punct' && curr.value === '.') {
+    return true;
+  }
+
   // Tight punctuation
   if (curr.kind === 'punct' && [',', ';', ':', '.', ')', ']'].includes(curr.value)) return false;
   if (prev.kind === 'punct' && ['(', '[', '.'].includes(prev.value)) return false;

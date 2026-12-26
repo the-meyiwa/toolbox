@@ -62,3 +62,14 @@ src/design-system/* -> monochromatic CSS variables + SVG icons + primitive UI co
 - **Uninstall Cleanup (`AppRuntime.uninstallApp`)**: Closes all active instances of the app, revokes all permissions (`PermissionService.revokeAll`), clears isolated KV storage, deletes `/apps/<appId>`, and removes the registry record (protected against System Applications).
 - **Marketplace (`src/runtime/marketplace.ts`)**: Local catalog & publishing store supporting free and paid pricing metadata, changelogs, reviews/ratings, and listing reports.
 - **Interop (`src/runtime/interop.ts`)**: Routes `openFile(filePath)` via `fileAssociations` and dispatches typed intents (`open-directory`, `open-file`, `calculate`, `ask-assistant`, `inspect-json`) between applications, auto-launching a declared target handler if none is active.
+
+---
+
+## Loom Language & Standalone CLI Distribution
+
+Loom is a general-purpose programming language with Toolbox as an optional target (`target: "toolbox"`), not a hard dependency:
+
+- **Core Compiler & Portable Libraries (`packages/lang-core/`, `packages/lang-stdlib/`, `packages/lang-codegen-js/`)**: Strictly independent of Toolbox (`src/`), Node.js built-ins, and registry infrastructure (enforced in CI).
+- **Optional Toolbox Target (`packages/lang-target-toolbox/`)**: Compiles `toolbox/*` apps into capability-inferred `.tbapp` packages compatible with `AppRuntime` and `HostBridge`.
+- **Registry Client & Edge Server (`packages/lang-registry/`, `worker/loom-registry.js`)**: Provider-neutral HTTPS registry client, deterministic `loom.archive.v1` format, Ed25519 signing/verification, and Cloudflare Worker + D1/Supabase + R2 server live at `https://tlbox.app/api/loom-registry` and `https://tlbox.app/registry`.
+- **Standalone CLI Distribution (`packages/lang-cli/`, `packages/loom-cli/`, `scripts/build-loom-cli.mjs`)**: Bundles the full toolchain into a zero-dependency Node.js ≥ 20 ESM package (`@madselkie/loom`, `bin: { "loom": "./dist/loom.mjs" }`) tested in isolated clean-room installs outside the monorepo (`scripts/verify-loom-standalone.mjs`). See `docs/loom/` for public developer documentation.

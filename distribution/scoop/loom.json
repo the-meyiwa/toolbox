@@ -1,0 +1,22 @@
+{
+  "version": "0.7.0",
+  "description": "Standalone compiler, formatter, test runner, and package manager CLI for the Loom programming language (requires Node.js >= 20 LTS).",
+  "homepage": "https://tlbox.app/registry",
+  "license": "MIT",
+  "depends": "nodejs-lts",
+  "url": "https://github.com/the-meyiwa/toolbox/releases/download/loom-v0.7.0/loom.mjs",
+  "hash": "REPLACE_WITH_RELEASE_LOOM_MJS_SHA256",
+  "bin": [
+    [
+      "node",
+      "loom",
+      "$dir\\loom.mjs"
+    ]
+  ],
+  "checkver": {
+    "github": "https://github.com/the-meyiwa/toolbox"
+  },
+  "autoupdate": {
+    "url": "https://github.com/the-meyiwa/toolbox/releases/download/loom-v$version/loom.mjs"
+  }
+}
