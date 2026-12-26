@@ -19,6 +19,7 @@ export interface AboutPageProps {
 interface Beat {
   kicker: string;
   lines: string[];
+  note: string;
 }
 
 const OPENER = {
@@ -31,25 +32,35 @@ const BEATS: Beat[] = [
   {
     kicker: '01 — The start',
     lines: ['One image.', 'One PDF.', "That's all I wanted."],
+    note: 'A single image that needed to become a PDF.',
   },
   {
     kicker: '02 — The noise',
-    lines: ['Every site I tried had a terrible UI', 'and was absolutely engulfed in ads.'],
+    lines: ['Every site I tried', 'had a terrible UI', 'and was absolutely', 'engulfed in ads.'],
+    note: 'Every single one. That was the whole search.',
   },
   {
     kicker: '03 — The decision',
     lines: ['Quick to open.', 'Simple to navigate.', 'Excellent to look at.'],
+    note: 'So I built my own. Every tool since has been held to that bar.',
   },
 ];
 
-/** [fade-in start, fade-in end, fade-out start, fade-out end] in hero progress 0..1 */
-const BEAT_WINDOWS: [number, number, number, number][] = [
-  [0.02, 0.1, 0.26, 0.34],
-  [0.36, 0.44, 0.58, 0.66],
-  [0.7, 0.78, 1.5, 1.6],
+interface BeatTiming {
+  inStart: number;
+  inEnd: number;
+  outStart: number;
+  outEnd: number;
+}
+
+/** One clock for the whole sequence: hero scroll progress, 0..1. */
+const BEAT_TIMINGS: BeatTiming[] = [
+  { inStart: 0.0, inEnd: 0.085, outStart: 0.255, outEnd: 0.315 },
+  { inStart: 0.325, inEnd: 0.405, outStart: 0.565, outEnd: 0.625 },
+  { inStart: 0.635, inEnd: 0.72, outStart: 0.94, outEnd: 1.0 },
 ];
 
-const PRINCIPLE_WORDS = 'Quick to open. Simple to navigate. Excellent to look at.'.split(' ');
+const PRINCIPLE_WORDS = 'The rule never changed.'.split(' ');
 
 interface Pillar {
   icon: IconName;
@@ -263,6 +274,14 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+interface BeatRefs {
+  root: HTMLDivElement | null;
+  kicker: HTMLSpanElement | null;
+  lines: Array<HTMLSpanElement | null>;
+  note: HTMLParagraphElement | null;
+  rule: HTMLSpanElement | null;
+}
+
 export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: AboutPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -274,8 +293,10 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const scrollHintRef = useRef<HTMLDivElement | null>(null);
   const backBtnRef = useRef<HTMLButtonElement | null>(null);
-  const beatsRef = useRef<Array<HTMLDivElement | null>>([]);
-  const heroProgressRef = useRef(0);
+      const beatRefs = useRef<BeatRefs[]>(
+        BEATS.map(() => ({ root: null, kicker: null, lines: [], note: null, rule: null })),
+      );
+      const heroProgressRef = useRef(0);
 
   const [reducedMotion] = useState(
     () =>
@@ -307,13 +328,67 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
     if (!scroller) return;
 
     let raf = 0;
+    let lastTime = 0;
+    let heroTarget = 0;
+    let heroSmooth = 0;
+    let heroPrimed = false;
 
-    const update = () => {
-      raf = 0;
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+    // The beats run on one damped clock (hero progress 0..1): the kicker fades
+    // in, the headline lines rise out of a mask one after another, the note
+    // follows and a hairline fills while the beat is being read. Leaving
+    // reverses the same motion, top line first.
+    const paintBeats = (p: number) => {
+      BEATS.forEach((_beat, index) => {
+        const refs = beatRefs.current[index];
+        const root = refs?.root;
+        if (!refs || !root) return;
+
+        const t = BEAT_TIMINGS[index] ?? { inStart: 0, inEnd: 0.1, outStart: 2, outEnd: 3 };
+        const enter = smoothstep(t.inStart, t.inEnd, p);
+        const leave = smoothstep(t.outStart, t.outEnd, p);
+        const visible = enter > 0.001 && leave < 0.999;
+
+        root.style.visibility = visible ? 'visible' : 'hidden';
+        if (!visible) return;
+
+        if (refs.kicker) {
+          refs.kicker.style.opacity = (enter * (1 - leave)).toFixed(3);
+          refs.kicker.style.transform = 'translate3d(0, ' + ((1 - enter) * 8 - leave * 8).toFixed(2) + 'px, 0)';
+        }
+
+        const count = refs.lines.length;
+        const lineSpan = 0.55;
+        const step = count > 1 ? (1 - lineSpan) / (count - 1) : 0;
+
+        for (let i = 0; i < count; i += 1) {
+          const line = refs.lines[i];
+          if (!line) continue;
+          const tin = easeOutCubic(clamp01((enter - i * step) / lineSpan));
+          const tout = easeOutCubic(clamp01((leave - i * step) / lineSpan));
+          const y = (1 - tin) * 112 - tout * 112;
+          line.style.transform = 'translate3d(0, ' + y.toFixed(2) + '%, 0)';
+        }
+
+        if (refs.note) {
+          const noteIn = smoothstep(0.45, 1, enter);
+          refs.note.style.opacity = (noteIn * (1 - leave)).toFixed(3);
+          refs.note.style.transform =
+            'translate3d(0, ' + ((1 - noteIn) * 14 - leave * 10).toFixed(2) + 'px, 0)';
+        }
+
+        if (refs.rule) {
+          const read = clamp01((p - t.inEnd) / Math.max(0.0001, t.outStart - t.inEnd));
+          refs.rule.style.transform = 'scaleX(' + read.toFixed(4) + ')';
+        }
+      });
+    };
+
+    const read = () => {
       const vh = scroller.clientHeight;
       const scrollTop = scroller.scrollTop;
-      const scrollerRect = scroller.getBoundingClientRect();
-      const scrollerTop = scrollerRect.top;
+      const scrollerTop = scroller.getBoundingClientRect().top;
 
       const maxScroll = Math.max(1, scroller.scrollHeight - vh);
       if (progressBarRef.current) {
@@ -333,25 +408,22 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
       if (hero) {
         const rect = hero.getBoundingClientRect();
         const span = Math.max(1, rect.height - vh);
-        const p = clamp01((scrollerTop - rect.top) / span);
-        heroProgressRef.current = p;
-
-        if (!reducedMotion) {
-          beatsRef.current.forEach((el, index) => {
-            if (!el) return;
-            const [inA, inB, outA, outB] = BEAT_WINDOWS[index] ?? [0, 0, 0, 0];
-            const enter = smoothstep(inA, inB, p);
-            const leave = smoothstep(outA, outB, p);
-            const opacity = enter * (1 - leave);
-            const y = (1 - enter) * 36 - leave * 30;
-            el.style.opacity = opacity.toFixed(3);
-            el.style.transform = 'translate3d(0, ' + y.toFixed(2) + 'px, 0)';
-            el.style.visibility = opacity > 0.002 ? 'visible' : 'hidden';
-          });
-        }
+        heroTarget = clamp01((scrollerTop - rect.top) / span);
+        heroProgressRef.current = heroTarget;
 
         if (scrollHintRef.current) {
-          scrollHintRef.current.style.opacity = (1 - smoothstep(0.0, 0.07, p)).toFixed(3);
+          scrollHintRef.current.style.opacity = (1 - smoothstep(0.0, 0.06, heroTarget)).toFixed(3);
+        }
+
+        if (!reducedMotion) {
+          if (!heroPrimed) {
+            heroSmooth = heroTarget;
+            heroPrimed = true;
+          }
+          if (!raf) {
+            lastTime = performance.now();
+            raf = requestAnimationFrame(frame);
+          }
         }
       }
 
@@ -367,17 +439,24 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
       }
     };
 
-    const requestUpdate = () => {
-      if (!raf) raf = requestAnimationFrame(update);
+    const frame = (now: number) => {
+      raf = 0;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      const k = 1 - Math.pow(0.0012, dt);
+      heroSmooth += (heroTarget - heroSmooth) * k;
+      if (Math.abs(heroTarget - heroSmooth) < 0.0004) heroSmooth = heroTarget;
+      paintBeats(heroSmooth);
+      if (heroSmooth !== heroTarget) raf = requestAnimationFrame(frame);
     };
 
-    scroller.addEventListener('scroll', requestUpdate, { passive: true });
-    const resizeObserver = new ResizeObserver(requestUpdate);
+    scroller.addEventListener('scroll', read, { passive: true });
+    const resizeObserver = new ResizeObserver(read);
     resizeObserver.observe(scroller);
-    update();
+    read();
 
     return () => {
-      scroller.removeEventListener('scroll', requestUpdate);
+      scroller.removeEventListener('scroll', read);
       resizeObserver.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
@@ -484,32 +563,61 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
         <section className="tb-about-hero" ref={heroRef} aria-label="The story">
           <div className="tb-about-stage" ref={stageRef}>
             <AboutScene stageRef={stageRef} progressRef={heroProgressRef} reducedMotion={reducedMotion} />
-            <div className="tb-about-beats">
-              {BEATS.map((beat, index) => (
-                <div
-                  key={beat.kicker}
-                  className="tb-about-beat"
-                  ref={(el) => {
-                    beatsRef.current[index] = el;
-                  }}
-                >
-                  <span className="tb-about-kicker">{beat.kicker}</span>
-                  <h2 className="tb-about-beat-title">
-                    {beat.lines.map((line, lineIndex) => (
+                <div className="tb-about-beats">
+                  {BEATS.map((beat, index) => (
+                    <div
+                      key={beat.kicker}
+                      className="tb-about-beat"
+                      ref={(el) => {
+                        beatRefs.current[index]!.root = el;
+                      }}
+                    >
                       <span
-                        key={line}
-                        className={
-                          'tb-about-beat-line' +
-                          (lineIndex === beat.lines.length - 1 ? ' is-final' : '')
-                        }
+                        className="tb-about-kicker"
+                        ref={(el) => {
+                          beatRefs.current[index]!.kicker = el;
+                        }}
                       >
-                        {line}
+                        {beat.kicker}
                       </span>
-                    ))}
-                  </h2>
+                      <h2 className="tb-about-beat-title">
+                        {beat.lines.map((line, lineIndex) => (
+                          <span key={line + '-' + lineIndex} className="tb-about-line">
+                            <span
+                              className={
+                                'tb-about-line-inner' +
+                                (index === BEATS.length - 1 && lineIndex === beat.lines.length - 1
+                                  ? ' is-accent'
+                                  : '')
+                              }
+                              ref={(el) => {
+                                beatRefs.current[index]!.lines[lineIndex] = el;
+                              }}
+                            >
+                              {line}
+                            </span>
+                          </span>
+                        ))}
+                      </h2>
+                      <p
+                        className="tb-about-beat-note"
+                        ref={(el) => {
+                          beatRefs.current[index]!.note = el;
+                        }}
+                      >
+                        {beat.note}
+                      </p>
+                      <span className="tb-about-beat-rule" aria-hidden="true">
+                        <span
+                          className="tb-about-beat-rule-fill"
+                          ref={(el) => {
+                            beatRefs.current[index]!.rule = el;
+                          }}
+                        />
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
             <div className="tb-about-hint" ref={scrollHintRef} aria-hidden="true">
               <span>Scroll — the page becomes a window</span>
               <span className="tb-about-hint-line" />
@@ -534,7 +642,8 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
             ))}
           </h2>
           <p className="tb-about-lede" data-reveal style={{ '--i': 3 } as CSSProperties}>
-            Toolbox started as one small converter. The rule it was built on never changed.
+                Toolbox started as one small converter. Everything since has been held to the same three
+                things.
           </p>
           <div className="tb-about-pillars">
             {PILLARS.map((pillar, index) => (

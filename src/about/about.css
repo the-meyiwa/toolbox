@@ -168,7 +168,7 @@
 /* ---------- Hero: the sticky three.js stage ---------- */
 .tb-about-hero {
   position: relative;
-  height: 340vh;
+  height: 380vh;
 }
 
 .tb-about-stage {
@@ -186,17 +186,8 @@
   display: block;
 }
 
-.tb-about-stage::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 42%;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(to top, var(--tb-bg) 8%, transparent);
-}
+/* The split layout means copy and object never overlap, so the stage
+   needs no scrim. */
 
 .tb-about-beats {
   position: absolute;
@@ -205,24 +196,19 @@
   pointer-events: none;
 }
 
+/* Each beat owns the left column of the stage, vertically centred. The 3D
+   object is framed in the right half by AboutScene. Motion inside the beat
+   (masked lines, note, rule) is written per frame by script. */
 .tb-about-beat {
   position: absolute;
-  left: 8vw;
-  right: 8vw;
-  bottom: 12vh;
-  max-width: 1120px;
+  left: 6.5vw;
+  top: 50%;
+  width: min(34vw, 520px);
+  transform: translate3d(0, -50%, 0);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  opacity: 0;
   visibility: hidden;
-  transform: translate3d(0, 36px, 0);
-  will-change: transform, opacity;
-  /* Targets are written per scroll frame; these transitions let each beat
-     ease into its new state instead of snapping when the scroll jumps. */
-  transition:
-    opacity 200ms ease-out,
-    transform 220ms ease-out;
 }
 
 .tb-about-kicker {
@@ -246,28 +232,67 @@
 }
 
 .tb-about-beat-title {
-  margin: 20px 0 0;
+  margin: 24px 0 0;
   display: flex;
   flex-direction: column;
-  gap: 0.02em;
-  font-size: clamp(36px, 5.8vw, 76px);
-  line-height: 1.02;
-  letter-spacing: -0.038em;
+  align-items: flex-start;
+  font-size: clamp(26px, 2.9vw, 44px);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
   font-weight: 600;
-  text-wrap: balance;
 }
 
-.tb-about-beat-line {
+/* Masked line: the outer span clips, the inner span is translated by script */
+.tb-about-line {
   display: block;
+  max-width: 100%;
+  overflow: hidden;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
 }
 
-.tb-about-beat:last-child .tb-about-beat-line.is-final {
+.tb-about-line-inner {
+  display: block;
+  transform: translate3d(0, 112%, 0);
+  will-change: transform;
+}
+
+.tb-about-line-inner.is-accent {
   color: var(--tb-accent);
+}
+
+.tb-about-beat-note {
+  margin: 22px 0 0;
+  max-width: 34ch;
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.005em;
+  color: var(--tb-text-secondary);
+  will-change: opacity, transform;
+}
+
+.tb-about-beat-rule {
+  display: block;
+  width: 56px;
+  height: 2px;
+  margin-top: 26px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--tb-text) 12%, transparent);
+}
+
+.tb-about-beat-rule-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--tb-accent);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
 }
 
 .tb-about-hint {
   position: absolute;
-  right: 8vw;
+  left: 6.5vw;
   bottom: 5vh;
   z-index: 3;
   display: flex;
@@ -701,6 +726,32 @@
 }
 
 /* ---------- Responsive ---------- */
+/* Narrow / portrait stages stack: the object lifts to the top of the canvas
+   (AboutScene reads the same breakpoint from the aspect ratio) and the beats
+   stand at the bottom, still one at a time. */
+@media (max-aspect-ratio: 5/4) {
+  .tb-about-beat {
+    left: 7vw;
+    right: 7vw;
+    top: auto;
+    bottom: 9vh;
+    width: auto;
+    transform: none;
+  }
+
+  .tb-about-beat-title {
+    font-size: clamp(26px, 6vw, 40px);
+  }
+
+  .tb-about-beat-note {
+    font-size: 14px;
+  }
+
+  .tb-about-hint {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .tb-about-pillars {
     grid-template-columns: 1fr;
@@ -723,12 +774,6 @@
 
   .tb-about-mark {
     display: none;
-  }
-
-  .tb-about-beat {
-    left: 6vw;
-    right: 6vw;
-    bottom: 10vh;
   }
 
   .tb-about-section {
@@ -786,10 +831,23 @@
 
 .tb-about.is-reduced .tb-about-beat {
   position: static;
-  opacity: 1;
-  visibility: visible;
+  width: auto;
   transform: none;
-  transition: none;
+  visibility: visible;
+}
+
+.tb-about.is-reduced .tb-about-kicker,
+.tb-about.is-reduced .tb-about-beat-note {
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+.tb-about.is-reduced .tb-about-line-inner {
+  transform: none !important;
+}
+
+.tb-about.is-reduced .tb-about-beat-rule {
+  display: none;
 }
 
 .tb-about.is-reduced .tb-about-hint {

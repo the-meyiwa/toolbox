@@ -339,18 +339,35 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
     group.add(windowHairline);
     scene.add(group);
 
-    const resize = () => {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
-      if (!w || !h) return;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.position.z = 8 * Math.max(1, 1.3 / camera.aspect);
-      camera.updateProjectionMatrix();
-    };
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(stage);
-    resize();
+        // Framing is a layout, written in fractions of the stage:
+        //  - wide stages put the object in the right half and leave the left
+        //    column to the copy, so the two never collide;
+        //  - narrow stages centre the object and lift it to leave the copy below.
+        const frameState = { shiftX: 0, baseScale: 1, offsetY: 0 };
+        const FIELD_WIDTH = 6.19;
+
+        const resize = () => {
+          const w = stage.clientWidth;
+          const h = stage.clientHeight;
+          if (!w || !h) return;
+          renderer.setSize(w, h, false);
+          const aspect = w / h;
+          camera.aspect = aspect;
+          camera.position.z = 8 * Math.max(1, 1.3 / aspect);
+          camera.updateProjectionMatrix();
+
+          const halfH = Math.tan((camera.fov * Math.PI) / 360) * camera.position.z;
+          const halfW = halfH * aspect;
+          const wide = smoothstep(1.0, 1.25, aspect);
+          const desktopScale = Math.min(0.95, (0.5 * 2 * halfW) / FIELD_WIDTH);
+
+          frameState.shiftX = wide * 0.34 * halfW;
+          frameState.baseScale = 1 + (desktopScale - 1) * wide;
+          frameState.offsetY = (1 - wide) * 0.3 * halfH;
+        };
+        const resizeObserver = new ResizeObserver(resize);
+        resizeObserver.observe(stage);
+        resize();
 
     let pointerX = 0;
     let pointerY = 0;
@@ -378,8 +395,11 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
       damped += (target - damped) * (1 - Math.pow(0.0015, dt));
       const p = damped;
 
-      const wWindow = smoothstep(0.24, 0.46, p);
-      const wField = smoothstep(0.7, 0.9, p);
+        // Timeline synced to the beats in AboutPage: the page becomes the
+        // cluttered window as beat 01 leaves, and the window becomes the tile
+        // field as beat 02 leaves.
+        const wWindow = smoothstep(0.255, 0.5, p);
+        const wField = smoothstep(0.565, 0.8, p);
 
       for (let i = 0; i < COUNT; i += 1) {
         const ix = i * 3;
@@ -417,8 +437,12 @@ export function AboutScene({ stageRef, progressRef, reducedMotion = false }: Abo
       const breathe = Math.sin(elapsed * 0.45) * 0.018;
       group.rotation.x = pageTiltX * (1 - wWindow) * (1 - wField) + -0.58 * wField + smoothY * 0.1 + breathe;
       group.rotation.y = pageTiltY * (1 - wWindow) * (1 - wField) + fieldTiltY * wField + smoothX * 0.16;
-      group.scale.setScalar(1 + 0.03 * wField - 0.1 * wWindow * (1 - wField));
-      group.position.y = 0.7 + 0.28 * wWindow;
+          // The page starts a touch smaller and opens up into the window;
+          // the field is the widest form of the three.
+          const settle = (0.92 + 0.08 * wWindow) * (1 + 0.03 * wField);
+          group.scale.setScalar(frameState.baseScale * settle);
+          group.position.x = frameState.shiftX;
+          group.position.y = frameState.offsetY + 0.12 * wWindow;
 
       pageHairlineMat.opacity = 0.16 * (1 - wWindow);
       windowHairlineMat.opacity = 0.22 * wWindow * (1 - wField);
