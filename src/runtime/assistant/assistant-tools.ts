@@ -8,6 +8,7 @@ import type {
 import { resolveEnvironmentsApiBase } from '@kernel/execution/environments-client';
 import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
 import type { ToolboxSDK } from '@sdk/types';
+import type { AppManifest, AppSourceBundle } from '@runtime/manifest';
 import type { PluginInlineCardData } from '@runtime/plugins/types';
 import { sanitizeSvg } from '../../../legacy-toolbox/js/lib/svg-sanitize.js';
 import {
@@ -16,6 +17,13 @@ import {
   isLegacyConfirmationTool,
 } from '@runtime/legacy-bridge/assistant-bridge';
 import type { AssistantToolDefinition } from './assistant-client';
+import { activeProjectRegistry, selectDevelopmentBackend } from './development-orchestrator';
+import {
+  getLoomDevelopmentEnvironment,
+  resolveProjectLocation,
+  type LoomProjectTarget,
+  type LoomStarterTemplate,
+} from './loom-dev-env';
 
 const MAX_READ_CHARS = 16_000;
 const FETCH_SCRAPE_TOOL_NAMES = new Set([
@@ -214,9 +222,61 @@ export type AssistantInlineCard =
       title: string;
       payload: Record<string, unknown>;
     }
+  | {
+      kind: 'loom-app-preview';
+      slug: string;
+      projectPath: string;
+      target: LoomProjectTarget;
+      manifest: AppManifest;
+      source: AppSourceBundle;
+      tbappJson?: string;
+      totalBytes: number;
+      durationMs: number;
+      inferredPermissions: string[];
+      warningsCount: number;
+    }
+  | {
+      kind: 'loom-diagnostics';
+      slug: string;
+      projectPath: string;
+      title: string;
+      ok: boolean;
+      errorCount: number;
+      warningCount: number;
+      diagnostics: Array<{
+        code: string;
+        severity: string;
+        file: string;
+        startLine: number;
+        startCol: number;
+        message: string;
+        hint?: string;
+      }>;
+      tests?: {
+        total: number;
+        passed: number;
+        failed: number;
+        durationMs: number;
+        cases: Array<{
+          file: string;
+          name: string;
+          passed: boolean;
+          error?: string;
+          durationMs: number;
+        }>;
+      };
+      stdout?: string[];
+      stderr?: string[];
+    }
   | PluginInlineCardData;
 
-const CONFIRMATION_REQUIRED_TOOLS = new Set(['linux_exec', 'write_file', 'close_app']);
+const CONFIRMATION_REQUIRED_TOOLS = new Set([
+  'linux_exec',
+  'write_file',
+  'close_app',
+  'loom_delete_file',
+  'loom_install_app',
+]);
 
 export function isToolConfirmationRequired(toolName: string, sdk?: ToolboxSDK): boolean {
   if (CONFIRMATION_REQUIRED_TOOLS.has(toolName)) return true;
@@ -698,6 +758,244 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'loom_list_projects',
+      description:
+        'List all saved development projects in /home/Projects and identify whether each uses native Loom or legacy Classic Web format.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_create_project',
+      description:
+        'Create a new native Loom project under /home/Projects/<slug>. Preferred way to build new Toolbox applications (target="toolbox"), portable CLI scripts (target="script"), or reusable libraries (target="library").',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Human-readable application or library name.' },
+          slug: { type: 'string', description: 'Optional URL-safe folder slug under /home/Projects.' },
+          target: {
+            type: 'string',
+            enum: ['toolbox', 'script', 'library'],
+            description: 'Use "toolbox" for Toolbox UI apps, "script" for portable programs, "library" for shared packages.',
+          },
+          template: {
+            type: 'string',
+            enum: ['toolbox', 'script', 'library', 'single'],
+            description: 'Starter layout ("single" creates a single-file main.loom Toolbox app).',
+          },
+          description: { type: 'string', description: 'Short description of what the project does.' },
+          category: { type: 'string', description: 'Toolbox category (utilities, productivity, development, media, etc.).' },
+          files: {
+            type: 'object',
+            description: 'Optional initial relative-path -> UTF-8 source map to write immediately.',
+          },
+          overwrite: { type: 'boolean', description: 'Allow overwriting an existing project folder.' },
+        },
+        required: ['name'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_inspect_project',
+      description:
+        'Inspect an existing project in /home/Projects/<slug>: detects Loom vs legacy Classic Web backend, lists files, target, dependencies, and inferred permissions.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or /home/Projects/<slug> path (defaults to active project).' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_read_file',
+      description: 'Read a source or manifest file inside a Loom project.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          filePath: { type: 'string', description: 'Project-relative path (e.g. "project.loom", "src/main.loom").' },
+        },
+        required: ['filePath'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_write_file',
+      description:
+        'Create or update a source file inside a Loom project under /home/Projects/<slug>. Syncs automatically with the Loom Language Service.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          filePath: { type: 'string', description: 'Project-relative path (e.g. "src/main.loom", "tests/app.test.loom").' },
+          content: { type: 'string', description: 'Complete UTF-8 source text for the file.' },
+        },
+        required: ['filePath', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_delete_file',
+      description: 'Delete a file inside a Loom project. Requires user confirmation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          filePath: { type: 'string', description: 'Project-relative file path to remove.' },
+        },
+        required: ['filePath'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_rename_file',
+      description: 'Rename or move a file inside a Loom project.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          oldPath: { type: 'string', description: 'Existing project-relative path.' },
+          newPath: { type: 'string', description: 'New project-relative path.' },
+        },
+        required: ['oldPath', 'newPath'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_search_project',
+      description: 'Search text across all files inside a Loom project.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          query: { type: 'string', description: 'Substring to search for.' },
+        },
+        required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_check_project',
+      description:
+        'Run the real Loom parser, type-checker, and Toolbox permission verifier on a project. Returns structured diagnostics (code, severity, file, line, col, message, hint) and repair budget status.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          filePath: { type: 'string', description: 'Optional single file to filter diagnostics to.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_build_project',
+      description:
+        'Compile a Loom project with the real Loom compiler. For Toolbox apps, produces a verified .tbapp bundle and launches a live sandboxed preview card directly in the conversation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          target: { type: 'string', enum: ['toolbox', 'script', 'library'], description: 'Optional target override.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_run_tests',
+      description: 'Execute the Loom project test suite (tests/*.test.loom) using the real Loom test runner and return per-case pass/fail results.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          files: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional subset of test file paths to run.',
+          },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_run_script',
+      description: 'Execute a portable Loom script project (target="script") and capture stdout, stderr, and runtime errors.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          entry: { type: 'string', description: 'Optional entry file override.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_inspect_dependencies',
+      description: 'Inspect declared Loom project dependencies and lockfile state.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+          install: { type: 'boolean', description: 'When true, initialize/check declared dependencies.' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_install_app',
+      description:
+        'Install or update a built Loom Toolbox application into the user local Toolbox App Registry so it appears in the Launcher. Requires user confirmation.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'loom_open_in_studio',
+      description:
+        'Open a Loom (or legacy Classic Web) project directly in Toolbox Developer Studio for continued editing, previewing, and packaging.',
+      parameters: {
+        type: 'object',
+        properties: {
+          project: { type: 'string', description: 'Project slug or path (defaults to active project).' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'browser_extract_images',
       description: 'Extract deduplicated images from a public webpage and display them as an inline image gallery.',
       parameters: {
@@ -728,7 +1026,12 @@ export function buildSystemPrompt(sdk: ToolboxSDK, options?: { useBrowser?: bool
     'Use the provided tools to inspect real files, windows, settings, Store apps, and Remote Linux workspaces before answering.',
     'Never fabricate command outputs, file contents, or tool results. If a tool fails, is denied by the user, or lacks permissions, state the exact reason honestly.',
     'Format responses in clean, readable prose and structured Markdown (headings, tables, lists, code fences, LaTeX math with $...$ / $$...$$). Avoid decorative emoji spam or raw HTML entities.',
-    'When a visual, diagram, chart, or interactive widget will make your answer dramatically clearer—or when the user asks you to draw, plot, or build a quick interactive demo—call draw_illustration, render_chart, render_html_preview, or create_task_plan so it renders live directly inside your response.',
+    'When a visual, diagram, chart, or interactive widget will make your answer dramatically clearer—or when the user asks you to draw, plot, or build a quick inline HTML snippet—call draw_illustration, render_chart, render_html_preview, or create_task_plan.',
+    'SOFTWARE DEVELOPMENT (LOOM-FIRST): Loom is the preferred native development language and toolchain for building new Toolbox applications and portable programs. When a user asks to build, create, or modify an application or program:',
+    '  1. Choose the right target: target="toolbox" (using std/ui and toolbox/*) for interactive Toolbox desktop applications; target="script" for portable CLI/script programs (never use toolbox/* or std/ui in portable scripts); target="library" for reusable modules.',
+    '  2. Use loom_create_project, loom_inspect_project, loom_read_file, loom_write_file, loom_check_project, loom_build_project, loom_run_tests, loom_run_script, loom_install_app, and loom_open_in_studio.',
+    '  3. Always verify with an iterative edit -> loom_check_project -> repair -> loom_build_project -> loom_run_tests loop. Never declare an app complete until diagnostics are clean and build/tests pass. Respect repair attempt budgets and report real blockers honestly.',
+    '  4. Preserve existing legacy Classic Web projects (manifest.json without project.loom) without silently converting them; use render_html_preview only for lightweight inline HTML/CSS/JS widgets.',
     'Note that Toolbox calls its app catalogue "Store" (never "Marketplace").',
     `Current workspace: ${activeWs ? `${activeWs.name} (${activeWs.id})` : 'unknown'} | All workspaces: ${wsList.map((w) => w.name).join(', ') || 'Main'}`,
     `Open processes (${procs.length}): ${procs.map((p) => `${p.appName} [${p.status}]`).join(', ') || 'none'}`,
@@ -767,7 +1070,16 @@ export async function executeAssistantTool(
   sdk: ToolboxSDK,
   name: string,
   rawArgs: string,
+  context?: { threadId?: string },
 ): Promise<ToolExecutionOutcome> {
+  const threadId = context?.threadId || 'default';
+  const resolveActiveOrArgProject = (rawProject: unknown): string => {
+    const explicit = typeof rawProject === 'string' ? rawProject.trim() : '';
+    if (explicit) return explicit;
+    const active = activeProjectRegistry.get(threadId);
+    if (active) return active.projectPath;
+    throw new Error('No project specified and no active Loom project in this conversation.');
+  };
   let args: Record<string, unknown>;
   try {
     args = parseArgs(rawArgs);
@@ -1870,6 +2182,424 @@ export async function executeAssistantTool(
                 ? `Extracted ${products.length} structured item(s) from ${title}.`
                 : String(data.text || '').slice(0, 260) || `Scraped ${title}.`,
           },
+        };
+      }
+
+      case 'loom_list_projects': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const projects = await env.listProjects();
+        return {
+          ok: true,
+          data: { projects, activeProject: activeProjectRegistry.get(threadId) },
+          summary: `${projects.length} project${projects.length === 1 ? '' : 's'} in /home/Projects`,
+        };
+      }
+
+      case 'loom_create_project': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const projectName = String(args.name ?? '').trim();
+        if (!projectName) {
+          return { ok: false, error: 'Project name is required.', summary: 'Missing project name' };
+        }
+        const backendDecision = selectDevelopmentBackend({ prompt: `${projectName} ${String(args.description ?? '')}` });
+        const target =
+          args.target === 'toolbox' || args.target === 'script' || args.target === 'library'
+            ? (args.target as LoomProjectTarget)
+            : backendDecision.recommendedTarget ?? 'toolbox';
+        const template =
+          args.template === 'toolbox' ||
+          args.template === 'script' ||
+          args.template === 'library' ||
+          args.template === 'single'
+            ? (args.template as LoomStarterTemplate)
+            : target;
+        const filesArg =
+          args.files && typeof args.files === 'object' && !Array.isArray(args.files)
+            ? Object.fromEntries(
+                Object.entries(args.files as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]),
+              )
+            : undefined;
+        const created = await env.createProject({
+          name: projectName,
+          slug: typeof args.slug === 'string' ? args.slug : undefined,
+          target,
+          template,
+          description: typeof args.description === 'string' ? args.description : undefined,
+          category: typeof args.category === 'string' ? args.category : undefined,
+          files: filesArg,
+          overwrite: Boolean(args.overwrite),
+        });
+        activeProjectRegistry.patch(threadId, created.projectPath, created.slug, {
+          backend: 'loom',
+          target: created.target,
+          appId: created.info.id,
+          name: created.info.name,
+          files: created.files,
+          changedFiles: created.files,
+        });
+        return {
+          ok: true,
+          data: created,
+          summary: `Created Loom ${created.target} project ${created.projectPath}`,
+        };
+      }
+
+      case 'loom_inspect_project': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const inspected = await env.inspectProject(ref);
+        const decision = selectDevelopmentBackend({ existingBackend: inspected.backend });
+        activeProjectRegistry.patch(threadId, inspected.projectPath, inspected.slug, {
+          backend: inspected.backend === 'legacy-web' ? 'legacy-web' : 'loom',
+          target: inspected.info?.target,
+          appId: inspected.info?.id,
+          name: inspected.info?.name,
+          files: inspected.files.map((f) => f.path),
+        });
+        return {
+          ok: true,
+          data: { ...inspected, backendDecision: decision },
+          summary: `Inspected ${inspected.slug} (${inspected.backend}, ${inspected.files.length} files)`,
+        };
+      }
+
+      case 'loom_read_file': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const filePath = String(args.filePath ?? '').trim();
+        const read = await env.readFile(ref, filePath);
+        return {
+          ok: true,
+          data: read,
+          summary: `Read ${read.filePath} (${read.bytes} B)`,
+        };
+      }
+
+      case 'loom_write_file': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const filePath = String(args.filePath ?? '').trim();
+        const content = String(args.content ?? '');
+        const written = await env.writeFile(projectPath, filePath, content);
+        const allFiles = await env.listFiles(projectPath);
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          backend: 'loom',
+          files: allFiles.map((f) => f.path),
+          changedFiles: [written.filePath],
+        });
+        return {
+          ok: true,
+          data: { projectPath, ...written },
+          summary: `Wrote ${written.filePath} (${written.bytes} B)`,
+        };
+      }
+
+      case 'loom_delete_file': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const filePath = String(args.filePath ?? '').trim();
+        await env.deleteFile(projectPath, filePath);
+        const allFiles = await env.listFiles(projectPath);
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          files: allFiles.map((f) => f.path),
+          changedFiles: [filePath],
+        });
+        return {
+          ok: true,
+          data: { projectPath, deleted: filePath },
+          summary: `Deleted ${filePath}`,
+        };
+      }
+
+      case 'loom_rename_file': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const oldPath = String(args.oldPath ?? '').trim();
+        const newPath = String(args.newPath ?? '').trim();
+        await env.renameFile(projectPath, oldPath, newPath);
+        const allFiles = await env.listFiles(projectPath);
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          files: allFiles.map((f) => f.path),
+          changedFiles: [newPath],
+        });
+        return {
+          ok: true,
+          data: { projectPath, oldPath, newPath },
+          summary: `Renamed ${oldPath} → ${newPath}`,
+        };
+      }
+
+      case 'loom_search_project': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const query = String(args.query ?? '').trim();
+        const matches = await env.searchProject(ref, query);
+        return {
+          ok: true,
+          data: { query, matches },
+          summary: `${matches.length} match${matches.length === 1 ? '' : 'es'} for "${query}"`,
+        };
+      }
+
+      case 'loom_check_project': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const filePath = typeof args.filePath === 'string' && args.filePath.trim() ? args.filePath.trim() : undefined;
+        const diag = await env.getDiagnostics(projectPath, filePath);
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          backend: 'loom',
+          target: diag.target,
+          lastCheckOk: diag.ok,
+          lastErrorCount: diag.errorCount,
+        });
+        return {
+          ok: diag.ok,
+          data: diag,
+          error: diag.ok
+            ? undefined
+            : diag.repairBudgetExceeded
+              ? `Repair attempt budget exceeded (${diag.repairAttempt}/${diag.maxRepairAttempts}) with ${diag.errorCount} error(s). Report the blocker clearly to the user.`
+              : `Found ${diag.errorCount} compiler error(s). Inspect structured diagnostics and apply targeted fixes.`,
+          summary: diag.ok
+            ? `Check passed (${diag.warningCount} warning${diag.warningCount === 1 ? '' : 's'})`
+            : `Check found ${diag.errorCount} error${diag.errorCount === 1 ? '' : 's'} (attempt ${diag.repairAttempt}/${diag.maxRepairAttempts})`,
+          card: !diag.ok
+            ? {
+                kind: 'loom-diagnostics',
+                slug,
+                projectPath,
+                title: `Loom Diagnostics · ${slug}`,
+                ok: diag.ok,
+                errorCount: diag.errorCount,
+                warningCount: diag.warningCount,
+                diagnostics: diag.diagnostics.slice(0, 20),
+              }
+            : undefined,
+        };
+      }
+
+      case 'loom_build_project': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const targetOverride =
+          args.target === 'toolbox' || args.target === 'script' || args.target === 'library'
+            ? (args.target as LoomProjectTarget)
+            : undefined;
+        const built = await env.buildProject(projectPath, targetOverride);
+        const errorCount = built.diagnostics.filter((d) => d.severity === 'error').length;
+        const warningCount = built.diagnostics.filter((d) => d.severity === 'warning').length;
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          backend: 'loom',
+          target: built.target,
+          appId: built.manifest?.id,
+          name: built.manifest?.name,
+          lastBuildOk: built.ok,
+          lastCheckOk: errorCount === 0,
+          lastErrorCount: errorCount,
+        });
+
+        if (!built.ok) {
+          return {
+            ok: false,
+            data: {
+              projectPath,
+              target: built.target,
+              durationMs: built.durationMs,
+              diagnostics: built.diagnostics,
+            },
+            error: `Loom build failed with ${errorCount} error(s).`,
+            summary: `Build failed (${errorCount} error${errorCount === 1 ? '' : 's'})`,
+            card: {
+              kind: 'loom-diagnostics',
+              slug,
+              projectPath,
+              title: `Loom Build Failed · ${slug}`,
+              ok: false,
+              errorCount,
+              warningCount,
+              diagnostics: built.diagnostics.slice(0, 20),
+            },
+          };
+        }
+
+        return {
+          ok: true,
+          data: {
+            projectPath,
+            slug,
+            target: built.target,
+            durationMs: built.durationMs,
+            totalBytes: built.totalBytes,
+            inferredPermissions: built.inferredPermissions,
+            appId: built.manifest?.id,
+            appName: built.manifest?.name,
+            version: built.manifest?.version,
+            warningCount,
+            previewLaunched: Boolean(built.target === 'toolbox' && built.manifest && built.source),
+          },
+          summary: `Built ${built.manifest?.name || slug} (${built.target}, ${(built.totalBytes / 1024).toFixed(1)} KB in ${built.durationMs}ms)`,
+          card:
+            built.target === 'toolbox' && built.manifest && built.source
+              ? {
+                  kind: 'loom-app-preview',
+                  slug,
+                  projectPath,
+                  target: built.target,
+                  manifest: built.manifest,
+                  source: built.source,
+                  tbappJson: built.tbappJson,
+                  totalBytes: built.totalBytes,
+                  durationMs: built.durationMs,
+                  inferredPermissions: built.inferredPermissions,
+                  warningsCount: warningCount,
+                }
+              : {
+                  kind: 'loom-diagnostics',
+                  slug,
+                  projectPath,
+                  title: `Loom Build Succeeded · ${slug}`,
+                  ok: true,
+                  errorCount: 0,
+                  warningCount,
+                  diagnostics: built.diagnostics.slice(0, 12),
+                },
+        };
+      }
+
+      case 'loom_run_tests': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const files = Array.isArray(args.files) ? args.files.map(String) : undefined;
+        const res = await env.runTests(projectPath, files);
+        const summaryText = `${res.passed}/${res.total} passed (${res.durationMs}ms)`;
+        activeProjectRegistry.patch(threadId, projectPath, slug, {
+          lastTestSummary: summaryText,
+        });
+        const errCount = res.diagnostics.filter((d) => d.severity === 'error').length;
+        return {
+          ok: res.ok,
+          data: res,
+          error: res.ok
+            ? undefined
+            : errCount > 0
+              ? `Test compilation failed with ${errCount} error(s).`
+              : `${res.failed} of ${res.total} test(s) failed.`,
+          summary: res.total === 0 && errCount === 0 ? 'No test files found' : `Tests: ${summaryText}`,
+          card: {
+            kind: 'loom-diagnostics',
+            slug,
+            projectPath,
+            title: `Loom Tests · ${slug}`,
+            ok: res.ok,
+            errorCount: errCount + res.failed,
+            warningCount: res.diagnostics.filter((d) => d.severity === 'warning').length,
+            diagnostics: res.diagnostics.slice(0, 16),
+            tests: {
+              total: res.total,
+              passed: res.passed,
+              failed: res.failed,
+              durationMs: res.durationMs,
+              cases: res.cases.slice(0, 30).map((c) => ({
+                file: c.file,
+                name: c.name,
+                passed: c.passed,
+                error: c.error,
+                durationMs: c.durationMs,
+              })),
+            },
+          },
+        };
+      }
+
+      case 'loom_run_script': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        const entry = typeof args.entry === 'string' && args.entry.trim() ? args.entry.trim() : undefined;
+        const res = await env.runProject(projectPath, entry);
+        const errCount = res.diagnostics.filter((d) => d.severity === 'error').length;
+        return {
+          ok: res.ok,
+          data: res,
+          error: res.ok ? undefined : res.stderr.join('\n') || 'Loom script execution failed.',
+          summary: res.ok
+            ? `Ran ${slug} (${res.durationMs}ms, ${res.stdout.length} output line${res.stdout.length === 1 ? '' : 's'})`
+            : `Script failed (${slug})`,
+          card: {
+            kind: 'loom-diagnostics',
+            slug,
+            projectPath,
+            title: `Loom Script Output · ${slug}`,
+            ok: res.ok,
+            errorCount: errCount + (res.ok ? 0 : 1),
+            warningCount: 0,
+            diagnostics: res.diagnostics.slice(0, 12),
+            stdout: res.stdout,
+            stderr: res.stderr,
+          },
+        };
+      }
+
+      case 'loom_inspect_dependencies': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const res = args.install
+          ? await env.installDependencies(ref)
+          : await env.inspectDependencies(ref);
+        return {
+          ok: res.ok,
+          data: res,
+          summary: `${Object.keys(res.dependencies).length} dependency declaration(s)`,
+        };
+      }
+
+      case 'loom_install_app': {
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const ref = resolveActiveOrArgProject(args.project);
+        const installed = await env.installBuiltApp(ref);
+        if (!installed.ok) {
+          return {
+            ok: false,
+            error: installed.error || 'Installation failed.',
+            summary: 'Install failed',
+          };
+        }
+        return {
+          ok: true,
+          data: installed,
+          summary: `${installed.updated ? 'Updated' : 'Installed'} ${installed.name} v${installed.version}`,
+        };
+      }
+
+      case 'loom_open_in_studio': {
+        const ref = resolveActiveOrArgProject(args.project);
+        const { slug, projectPath } = resolveProjectLocation(ref);
+        if (!sdk.system?.launchApp) {
+          return { ok: false, error: 'Application launcher capability is unavailable.', summary: 'Launch unavailable' };
+        }
+        if (sdk.system.entitlements && !sdk.system.entitlements.can('dev.studio.local')) {
+          return {
+            ok: false,
+            error: 'Developer Studio requires developer account access.',
+            summary: 'Developer Studio access required',
+          };
+        }
+        const env = getLoomDevelopmentEnvironment(sdk);
+        const inspected = await env.inspectProject(projectPath);
+        const launched = await sdk.system.launchApp('com.toolbox.studio', {
+          mode: inspected.backend === 'legacy-web' ? 'web' : 'loom',
+          projectSlug: slug,
+        });
+        return {
+          ok: true,
+          data: { slug, projectPath, backend: inspected.backend, ...launched },
+          summary: `Opened ${slug} in Developer Studio`,
         };
       }
 

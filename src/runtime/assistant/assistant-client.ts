@@ -71,6 +71,7 @@ export interface StreamAssistantChatOptions {
   messages: AssistantApiMessage[];
   tools?: AssistantToolDefinition[];
   turnId?: string;
+  requestId?: string;
   accessToken?: string | null;
   refreshAccessToken?: () => Promise<string | null>;
   signal?: AbortSignal;
@@ -86,6 +87,7 @@ export interface StreamAssistantChatResult {
   finishReason: string | null;
   providerMeta: AssistantStreamMeta | null;
   usage: AssistantUsage | null;
+  clientFirstTokenMs?: number;
 }
 
 function buildAuthHeaders(accessToken?: string | null): Record<string, string> {
@@ -151,6 +153,7 @@ export async function streamAssistantChat(
     messages,
     tools,
     turnId,
+    requestId,
     accessToken,
     refreshAccessToken,
     signal,
@@ -159,12 +162,15 @@ export async function streamAssistantChat(
     onMeta,
   } = options;
 
+  const tReqStart = performance.now();
+  let clientFirstTokenMs: number | undefined;
   const base = resolveEnvironmentsApiBase();
   const makeRequest = (token: string | null | undefined) =>
     fetch(`${base}/api/assistant/v2/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(requestId ? { 'X-Request-Id': requestId } : {}),
         ...buildAuthHeaders(token),
       },
       body: JSON.stringify({
@@ -225,12 +231,18 @@ export async function streamAssistantChat(
 
   const emitText = (chunk: string) => {
     if (!chunk) return;
+    if (clientFirstTokenMs === undefined) {
+      clientFirstTokenMs = Math.round(performance.now() - tReqStart);
+    }
     content += chunk;
     onDelta?.(chunk);
   };
 
   const emitThinking = (chunk: string) => {
     if (!chunk) return;
+    if (clientFirstTokenMs === undefined) {
+      clientFirstTokenMs = Math.round(performance.now() - tReqStart);
+    }
     thinking += chunk;
     onThinking?.(chunk);
   };
@@ -463,6 +475,9 @@ export async function streamAssistantChat(
     }));
 
   if (!content.trim() && toolCalls.length === 0 && !sawDone && !finishReason) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted by user', 'AbortError');
+    }
     throw new AssistantGatewayError(
       'The Assistant stream ended unexpectedly before returning a response. Please try again.',
       502,
@@ -477,5 +492,6 @@ export async function streamAssistantChat(
     finishReason,
     providerMeta,
     usage,
+    clientFirstTokenMs,
   };
 }

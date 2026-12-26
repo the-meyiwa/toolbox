@@ -466,6 +466,7 @@ export class RebirthVoiceInputSession {
 let activeAudio: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let activeAbort: AbortController | null = null;
+let speechGeneration = 0;
 
 function cleanTextForSpeech(raw: string): string {
   return String(raw || '')
@@ -481,10 +482,13 @@ function cleanTextForSpeech(raw: string): string {
 }
 
 export function stopAssistantSpeech(): void {
+  speechGeneration += 1;
   activeAbort?.abort();
   activeAbort = null;
   if (activeAudio) {
     try {
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
       activeAudio.src = '';
     } catch {
@@ -517,6 +521,7 @@ export async function speakAssistantText(
   } = {},
 ): Promise<void> {
   stopAssistantSpeech();
+  const myGen = speechGeneration;
   const clean = cleanTextForSpeech(rawText);
   if (!clean) {
     opts.onEnd?.();
@@ -528,6 +533,7 @@ export async function speakAssistantText(
 
   try {
     const token = await Promise.resolve(opts.getAccessToken?.() ?? null);
+    if (controller.signal.aborted || myGen !== speechGeneration) return;
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (token && token.trim()) {
       headers.Authorization = `Bearer ${token.trim()}`;
@@ -539,39 +545,47 @@ export async function speakAssistantText(
       body: JSON.stringify({ text: clean.slice(0, 3000) }),
       signal: controller.signal,
     });
+    if (controller.signal.aborted || myGen !== speechGeneration) return;
     if (res.ok) {
       const blob = await res.blob();
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || myGen !== speechGeneration) return;
       const url = URL.createObjectURL(blob);
       activeAudioUrl = url;
       const audio = new Audio(url);
       activeAudio = audio;
       audio.onended = () => {
-        stopAssistantSpeech();
+        if (myGen === speechGeneration) stopAssistantSpeech();
         opts.onEnd?.();
       };
       audio.onerror = () => {
-        stopAssistantSpeech();
+        if (myGen === speechGeneration) stopAssistantSpeech();
         opts.onEnd?.();
       };
       await audio.play();
       return;
     }
   } catch {
-    if (controller.signal.aborted) return;
+    if (controller.signal.aborted || myGen !== speechGeneration) return;
   }
 
-  // Fallback to browser SpeechSynthesis
+  if (controller.signal.aborted || myGen !== speechGeneration) return;
+
+  // Fallback to browser SpeechSynthesis (guarded against superseded generations)
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
+      window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(clean.slice(0, 3000));
-      utterance.onend = () => opts.onEnd?.();
-      utterance.onerror = () => opts.onEnd?.();
+      utterance.onend = () => {
+        if (myGen === speechGeneration) opts.onEnd?.();
+      };
+      utterance.onerror = () => {
+        if (myGen === speechGeneration) opts.onEnd?.();
+      };
       window.speechSynthesis.speak(utterance);
       return;
     } catch {
       /* ignore */
     }
   }
-  opts.onEnd?.();
+  if (myGen === speechGeneration) opts.onEnd?.();
 }

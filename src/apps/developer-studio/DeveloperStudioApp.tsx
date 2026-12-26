@@ -778,6 +778,16 @@ export default function DeveloperStudioApp({
     }
   };
 
+  // Load saved /home/Projects/<slug> when launched from Assistant or Files handoff
+  useEffect(() => {
+    const requestedSlug =
+      typeof sdk.app.launchArgs?.projectSlug === 'string' ? sdk.app.launchArgs.projectSlug.trim() : '';
+    if (!requestedSlug) return;
+    void handleLoadProject(requestedSlug);
+    // Run once on mount when launchArgs specifies projectSlug
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleImportPackageFile = async (file: File) => {
     try {
       const rawText = await file.text();

@@ -117,6 +117,8 @@ export { emitJavaScript } from ${JSON.stringify(path.join(ROOT, 'packages/lang-c
 export { getStdModuleSignatures } from ${JSON.stringify(path.join(ROOT, 'packages/lang-stdlib/signatures.ts'))};
 export { LoomLanguageService } from ${JSON.stringify(path.join(ROOT, 'packages/lang-language-service/service.ts'))};
 export { LoomRegistryServer, packDeterministicArchive } from ${JSON.stringify(path.join(ROOT, 'packages/lang-registry/index.ts'))};
+export { buildManagedContext } from ${JSON.stringify(path.join(ROOT, 'src/runtime/assistant/context-manager.ts'))};
+export { buildAssistantLoomStarterFiles } from ${JSON.stringify(path.join(ROOT, 'src/runtime/assistant/loom-dev-env.ts'))};
 `,
   );
 
@@ -277,6 +279,57 @@ async function main() {
       await r2.json();
     });
 
+    // 7b. Assistant context compaction (100 messages) & Loom app build+test workflow
+    const longHistory = [];
+    for (let i = 0; i < 40; i++) {
+      longHistory.push({ role: 'user', content: `Turn ${i}: inspect and update Loom app module ${i}` });
+      longHistory.push({
+        role: 'assistant',
+        content: null,
+        tool_calls: [{ id: `c_${i}`, type: 'function', function: { name: 'loom_read_file', arguments: '{"filePath":"src/main.loom"}' } }],
+      });
+      longHistory.push({
+        role: 'tool',
+        tool_call_id: `c_${i}`,
+        name: 'loom_read_file',
+        content: JSON.stringify({ ok: true, data: { filePath: 'src/main.loom', content: 'x'.repeat(3000) } }),
+      });
+      longHistory.push({ role: 'assistant', content: `Completed update ${i}.` });
+    }
+    benchmarks.assistantContextBuild = await bench('assistant:context-build-160-msgs', () => {
+      mod.buildManagedContext({
+        systemPrompt: 'Toolbox Assistant system prompt.',
+        history: longHistory,
+        activeProject: {
+          slug: 'bench-app',
+          projectPath: '/home/Projects/bench-app',
+          backend: 'loom',
+          target: 'toolbox',
+          files: ['project.loom', 'src/main.loom', 'src/model.loom', 'tests/model.test.loom'],
+          changedFiles: ['src/main.loom'],
+          lastCheckOk: true,
+          lastBuildOk: true,
+          updatedAt: Date.now(),
+        },
+      });
+    });
+
+    const starterLoom = mod.buildAssistantLoomStarterFiles({
+      slug: 'bench-loom-app',
+      name: 'Bench Loom App',
+      target: 'toolbox',
+      template: 'toolbox',
+    });
+    const astLs = new mod.LoomLanguageService();
+    astLs.openWorkspace(
+      'ast-bench',
+      Object.entries(starterLoom).map(([p, content]) => ({ path: p, content, version: 1 })),
+    );
+    benchmarks.assistantLoomBuildAndTest = await bench('assistant:loom-build-and-test', async () => {
+      await astLs.buildProject('ast-bench', 'toolbox');
+      await astLs.runTests('ast-bench');
+    });
+
     // 8. Optional live production HTTP latency probe
     let liveProbe = null;
     if (runLive) {
@@ -347,6 +400,12 @@ async function main() {
       }
       if (benchmarks.loom20ModCompile.medianMs > 80) {
         failures.push(`loom20ModCompile median ${benchmarks.loom20ModCompile.medianMs}ms exceeded budget 80ms`);
+      }
+      if (benchmarks.assistantContextBuild.medianMs > 25) {
+        failures.push(`assistantContextBuild median ${benchmarks.assistantContextBuild.medianMs}ms exceeded budget 25ms`);
+      }
+      if (benchmarks.assistantLoomBuildAndTest.medianMs > 80) {
+        failures.push(`assistantLoomBuildAndTest median ${benchmarks.assistantLoomBuildAndTest.medianMs}ms exceeded budget 80ms`);
       }
       if (failures.length > 0) {
         console.error('\nPERFORMANCE BUDGET FAILURES:\n - ' + failures.join('\n - '));

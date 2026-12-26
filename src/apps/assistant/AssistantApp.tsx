@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -26,6 +27,8 @@ import {
   isToolConfirmationRequired,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
+import { buildManagedContext } from '@runtime/assistant/context-manager';
+import { activeProjectRegistry } from '@runtime/assistant/development-orchestrator';
 import {
   buildLegacyMindAndPersonaContext,
   resetLoadedLegacyToolGroups,
@@ -49,15 +52,38 @@ import './assistant.css';
 
 const STORAGE_KEY = 'assistant_threads_v3';
 const LEGACY_STORAGE_KEY = 'assistant_threads_v2';
-const MAX_TOOL_ROUNDS = 8;
+const MAX_TOOL_ROUNDS = 14;
 const MAX_ATTACHMENTS = 5;
 const MAX_TEXT_ATTACHMENT_CHARS = 12_000;
+const VISIBLE_MSG_STEP = 40;
+
+const TOOL_STAGE_LABELS: Record<string, string> = {
+  loom_list_projects: 'Listing projects',
+  loom_create_project: 'Creating Loom project',
+  loom_inspect_project: 'Inspecting project',
+  loom_read_file: 'Reading Loom source',
+  loom_write_file: 'Writing source file',
+  loom_delete_file: 'Deleting project file',
+  loom_rename_file: 'Renaming project file',
+  loom_search_project: 'Searching project',
+  loom_check_project: 'Checking compilation',
+  loom_build_project: 'Building application',
+  loom_run_tests: 'Running Loom tests',
+  loom_run_script: 'Running Loom script',
+  loom_inspect_dependencies: 'Checking dependencies',
+  loom_install_app: 'Installing application',
+  loom_open_in_studio: 'Opening in Developer Studio',
+};
+
+function toolDisplayLabel(toolName: string): string {
+  return TOOL_STAGE_LABELS[toolName] || toolName;
+}
 
 interface ToolTraceItem {
   id: string;
   name: string;
   argsPreview: string;
-  status: 'running' | 'awaiting-confirmation' | 'done' | 'error' | 'denied';
+  status: 'running' | 'awaiting-confirmation' | 'done' | 'error' | 'denied' | 'cancelled';
   summary: string;
 }
 
@@ -208,6 +234,261 @@ function buildApiUserContent(
   return [{ type: 'text', text: combinedText }, ...imageParts];
 }
 
+interface AssistantMessageRowProps {
+  msg: UiMessage;
+  busy: boolean;
+  copiedMsgId: string | null;
+  speakingMsgId: string | null;
+  sdk: ToolboxSDK;
+  onCopy: (msg: UiMessage) => void;
+  onEdit: (text: string) => void;
+  onToggleSpeak: (msg: UiMessage) => void;
+  onRegenerate: (msgId: string) => void;
+  onUpdatePluginCard: (msgId: string, cardIndex: number, nextPayload: Record<string, unknown>) => void;
+}
+
+const AssistantMessageRow = memo(function AssistantMessageRow({
+  msg,
+  busy,
+  copiedMsgId,
+  speakingMsgId,
+  sdk,
+  onCopy,
+  onEdit,
+  onToggleSpeak,
+  onRegenerate,
+  onUpdatePluginCard,
+}: AssistantMessageRowProps) {
+  const activeTrace = msg.traces?.find(
+    (tr) => tr.status === 'running' || tr.status === 'awaiting-confirmation',
+  );
+
+  return (
+    <div
+      className={`tb-ast-msg ${
+        msg.role === 'user' ? 'is-user' : msg.role === 'error' ? 'is-error' : 'is-assistant'
+      }`}
+    >
+      {msg.role === 'user' ? (
+        <>
+          <div className="tb-ast-user-bubble">
+            {msg.attachments && msg.attachments.length > 0 ? (
+              <div className="tb-ast-user-attachments">
+                {msg.attachments.map((att, idx) =>
+                  att.kind === 'image' && att.dataUrl ? (
+                    <img
+                      key={`${att.name}-${idx}`}
+                      src={att.dataUrl}
+                      alt={att.name}
+                      className="tb-ast-user-thumb"
+                    />
+                  ) : (
+                    <span key={`${att.name}-${idx}`} className="tb-ast-user-file-chip">
+                      <Icon name="file" size={11} /> {att.name}
+                    </span>
+                  ),
+                )}
+              </div>
+            ) : null}
+            <div>{msg.text}</div>
+          </div>
+          <div className="tb-ast-foot">
+            <div className="tb-ast-foot-actions">
+              <button
+                type="button"
+                className="tb-ast-foot-btn"
+                onClick={() => onCopy(msg)}
+                title="Copy message"
+              >
+                <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={12} />
+              </button>
+              <button
+                type="button"
+                className="tb-ast-foot-btn"
+                disabled={busy}
+                onClick={() => onEdit(msg.text)}
+                title="Edit in composer"
+              >
+                <Icon name="edit" size={12} />
+              </button>
+            </div>
+          </div>
+        </>
+      ) : msg.role === 'error' ? (
+        <div className="tb-ast-error-box">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--tb-danger)' }}>
+            <Icon name="alert" size={14} />
+            <strong>Assistant Error</strong>
+          </div>
+          <div>{msg.text}</div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <Button
+              size="sm"
+              onClick={() => {
+                void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' });
+              }}
+            >
+              Open Settings
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="tb-ast-assistant-body">
+          {msg.thinking || (msg.traces && msg.traces.length > 0) ? (
+            <details className="tb-ast-process" open={Boolean(msg.streaming && !msg.text)}>
+              <summary>
+                {msg.streaming ? (
+                  <span className="tb-ast-glyph" aria-hidden="true">
+                    <span className="tb-ast-glyph-core" />
+                    <span className="tb-ast-glyph-ring r1">
+                      <b />
+                      <b />
+                    </span>
+                  </span>
+                ) : (
+                  <Icon name="check" size={13} />
+                )}
+                <span className={msg.streaming ? 'tb-ast-shimmer' : undefined}>
+                  {msg.streaming
+                    ? activeTrace
+                      ? `${toolDisplayLabel(activeTrace.name)}…`
+                      : msg.traces && msg.traces.length > 0
+                        ? `Working (${msg.traces.length} step${msg.traces.length === 1 ? '' : 's'})…`
+                        : 'Thinking…'
+                    : msg.traces && msg.traces.length > 0
+                      ? `Work details · ${msg.traces.length} tool call${msg.traces.length === 1 ? '' : 's'}${msg.thinkingSeconds ? ` · Thought for ${msg.thinkingSeconds}s` : ''}`
+                      : `Thought for ${msg.thinkingSeconds || 1}s`}
+                </span>
+              </summary>
+              <div className="tb-ast-process-body">
+                {msg.thinking ? <div className="tb-ast-thinking-text">{msg.thinking}</div> : null}
+                {msg.traces && msg.traces.length > 0 ? (
+                  <div className="tb-assistant-traces" aria-label="Tool calls">
+                    {msg.traces.map((tr) => (
+                      <div key={tr.id} className="tb-assistant-trace">
+                        <Icon
+                          name={
+                            tr.status === 'done'
+                              ? 'check'
+                              : tr.status === 'error' ||
+                                  tr.status === 'denied' ||
+                                  tr.status === 'cancelled'
+                                ? 'alert'
+                                : 'terminal'
+                          }
+                          size={12}
+                        />
+                        <span className="tb-assistant-trace-name">
+                          {toolDisplayLabel(tr.name)}
+                        </span>
+                        {tr.argsPreview ? (
+                          <span
+                            style={{
+                              opacity: 0.7,
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {tr.argsPreview}
+                          </span>
+                        ) : null}
+                        <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{tr.summary}</span>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </details>
+          ) : null}
+
+          {msg.cards && msg.cards.length > 0 ? (
+            <div className="tb-ast-cards">
+              {msg.cards.map((card, i) => (
+                <AssistantInlineCardView
+                  key={`${msg.id}-card-${i}`}
+                  card={card}
+                  sdk={sdk}
+                  onUpdatePayload={
+                    card.kind === 'plugin-card'
+                      ? (nextPayload) => onUpdatePluginCard(msg.id, i, nextPayload)
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          ) : null}
+
+          {msg.text ? (
+            <AssistantMarkdown text={msg.text} streaming={Boolean(msg.streaming)} />
+          ) : msg.streaming ? (
+            <div className="tb-ast-thinking-inline">
+              <span className="tb-ast-glyph" aria-hidden="true">
+                <span className="tb-ast-glyph-core" />
+                <span className="tb-ast-glyph-ring r1">
+                  <b />
+                  <b />
+                </span>
+              </span>
+              <span className="tb-ast-shimmer">
+                {activeTrace ? `${toolDisplayLabel(activeTrace.name)}…` : 'Thinking…'}
+              </span>
+            </div>
+          ) : null}
+
+          {!msg.streaming ? (
+            <div className="tb-ast-foot">
+              <div className="tb-ast-foot-actions">
+                {msg.text ? (
+                  <>
+                    <button
+                      type="button"
+                      className="tb-ast-foot-btn"
+                      onClick={() => onCopy(msg)}
+                      title="Copy reply"
+                    >
+                      <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={13} />
+                      {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
+                    </button>
+                    <button
+                      type="button"
+                      className="tb-ast-foot-btn"
+                      onClick={() => onToggleSpeak(msg)}
+                      title={speakingMsgId === msg.id ? 'Stop reading' : 'Read aloud'}
+                    >
+                      <Icon name={speakingMsgId === msg.id ? 'stop' : 'volume'} size={13} />
+                      {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
+                    </button>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  className="tb-ast-foot-btn"
+                  disabled={busy}
+                  onClick={() => onRegenerate(msg.id)}
+                  title="Regenerate response"
+                >
+                  <Icon name="refresh" size={13} /> Retry
+                </button>
+              </div>
+              {msg.meta ? (
+                <div className="tb-assistant-meta">
+                  <span>
+                    {msg.meta.label} · {msg.meta.model}
+                    {typeof msg.meta.firstTokenMs === 'number'
+                      ? ` · ${msg.meta.firstTokenMs}ms`
+                      : ''}
+                  </span>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+});
+
 export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const authState = useOptionalStore(sdk.system?.auth?.store, {
     status: 'guest' as const,
@@ -254,9 +535,14 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const [showJump, setShowJump] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(VISIBLE_MSG_STEP);
+  const [projectRevision, setProjectRevision] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
   const confirmRef = useRef<PendingConfirmation | null>(null);
+  const draftsRef = useRef<Record<string, string>>({});
+  const inputRef = useRef(input);
+  inputRef.current = input;
   const feedRef = useRef<HTMLDivElement>(null);
   const feedEndRef = useRef<HTMLDivElement>(null);
   const pinnedBottomRef = useRef(true);
@@ -343,14 +629,33 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const commitThreads = useCallback(
     (updater: (prev: PersistedThreadsState) => PersistedThreadsState) => {
+      const t0 = performance.now();
       const next = updater(threadsStateRef.current);
       threadsStateRef.current = next;
       setThreadsState(next);
       void sdk.storage.set(STORAGE_KEY, next).catch(() => {});
       scheduleCloudThreadSync(next);
+      sdk.system?.perf?.record('storage', 'assistant:persist', performance.now() - t0);
       return next;
     },
-    [sdk.storage, scheduleCloudThreadSync],
+    [sdk.storage, sdk.system?.perf, scheduleCloudThreadSync],
+  );
+
+  /**
+   * Transient state update during SSE streaming — updates React UI smoothly without
+   * serializing all conversation threads to IndexedDB or rescheduling cloud sync on every token.
+   */
+  const updateThreadTransient = useCallback(
+    (threadId: string, updater: (t: AssistantThread) => AssistantThread) => {
+      const prev = threadsStateRef.current;
+      const next: PersistedThreadsState = {
+        ...prev,
+        threads: prev.threads.map((t) => (t.id === threadId ? updater(t) : t)),
+      };
+      threadsStateRef.current = next;
+      setThreadsState(next);
+    },
+    [],
   );
 
   const updateThread = useCallback(
@@ -533,8 +838,11 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const createNewThread = useCallback(() => {
     if (busyRef.current) stopGeneration();
+    draftsRef.current[threadsStateRef.current.activeThreadId] = inputRef.current;
     resetLoadedLegacyToolGroups();
     const fresh = createThread();
+    setInput('');
+    setVisibleLimit(VISIBLE_MSG_STEP);
     commitThreads((prev) => ({
       activeThreadId: fresh.id,
       threads: [fresh, ...prev.threads].slice(0, 30),
@@ -546,6 +854,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       if (targetId === threadsStateRef.current.activeThreadId && busyRef.current) {
         stopGeneration();
       }
+      activeProjectRegistry.clear(targetId);
+      delete draftsRef.current[targetId];
       deletedThreadIdsRef.current = [...deletedThreadIdsRef.current, targetId].slice(-100);
       commitThreads((prev) => {
         const remaining = prev.threads.filter((t) => t.id !== targetId);
@@ -565,8 +875,14 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const openThreadById = useCallback(
     (targetId: string) => {
-      if (busyRef.current && targetId !== threadsStateRef.current.activeThreadId) {
+      const currentId = threadsStateRef.current.activeThreadId;
+      if (busyRef.current && targetId !== currentId) {
         stopGeneration();
+      }
+      if (targetId !== currentId) {
+        draftsRef.current[currentId] = inputRef.current;
+        setInput(draftsRef.current[targetId] ?? '');
+        setVisibleLimit(VISIBLE_MSG_STEP);
       }
       commitThreads((prev) => ({ ...prev, activeThreadId: targetId }));
       if (typeof window !== 'undefined' && window.innerWidth < 820) {
@@ -985,6 +1301,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
         const token = await getFreshToken();
         const turnId = `turn-${now.toString(36)}`;
+        const turnStartMs = performance.now();
         const mindAndPersonaContext = await buildLegacyMindAndPersonaContext(prompt);
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
@@ -997,14 +1314,21 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             .filter((m) => m.role === 'user')
             .slice(-2)
             .map((m) => (typeof m.content === 'string' ? m.content : prompt));
+
+          const ctxStartMs = performance.now();
           const systemPromptBase = buildSystemPrompt(sdk, { useBrowser: browserMode });
-          const fullSystemPrompt = mindAndPersonaContext
-            ? `${systemPromptBase}\n\n${mindAndPersonaContext}`
-            : systemPromptBase;
-          const requestMessages: AssistantApiMessage[] = [
-            { role: 'system', content: fullSystemPrompt },
-            ...workingApiMessages,
-          ];
+          const managedCtx = buildManagedContext({
+            systemPrompt: systemPromptBase,
+            history: workingApiMessages,
+            activeProject: activeProjectRegistry.get(threadId),
+            mindAndPersonaContext,
+          });
+          sdk.system?.perf?.record(
+            'runtime',
+            'assistant:context-build',
+            performance.now() - ctxStartMs,
+          );
+
           const toolDefs = await getAssistantToolDefinitionsAsync(sdk, {
             useBrowser: browserMode,
             recentUserTexts,
@@ -1014,16 +1338,18 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           let roundText = '';
           const needsSeparator = accumulatedReply.trim().length > 0;
           let insertedSeparator = false;
+          const requestId = `${turnId}-r${round}`;
 
           const streamRes = await streamAssistantChat({
-            messages: requestMessages,
+            messages: managedCtx.messages,
             tools: toolDefs,
             turnId,
+            requestId,
             accessToken: token,
             refreshAccessToken: forceRefreshToken,
             signal: controller.signal,
             onMeta: (meta) => {
-              updateThread(threadId, (t) => ({
+              updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
                   m.id === assistantMsgId ? { ...m, meta } : m,
@@ -1033,7 +1359,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             onThinking: (chunk) => {
               if (!thinkingStartRef.at) thinkingStartRef.at = Date.now();
               const secs = Math.max(1, Math.round((Date.now() - thinkingStartRef.at) / 1000));
-              updateThread(threadId, (t) => ({
+              updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
                   m.id === assistantMsgId
@@ -1050,7 +1376,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               }
               roundText += delta;
               accumulatedReply += chunkToAppend;
-              updateThread(threadId, (t) => ({
+              updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
                   m.id === assistantMsgId ? { ...m, text: `${m.text}${chunkToAppend}` } : m,
@@ -1058,6 +1384,10 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               }));
             },
           });
+
+          if (typeof streamRes.clientFirstTokenMs === 'number') {
+            sdk.system?.perf?.record('network', 'assistant:first-token', streamRes.clientFirstTokenMs);
+          }
 
           const textFromStream = streamRes.content || roundText;
 
@@ -1080,20 +1410,37 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
               apiMessages: workingApiMessages,
             }));
+            sdk.system?.perf?.record(
+              'runtime',
+              'assistant:turn-total',
+              performance.now() - turnStartMs,
+            );
             return { ok: true, reply: accumulatedReply || textFromStream };
           }
 
-          // Execute each requested tool call before committing the assistant+tool pair atomically
+          // Execute each requested tool call (with per-round duplicate-call guard)
           const toolResponses: AssistantApiMessage[] = [];
+          const executedInRound = new Map<string, string>();
           for (const tc of streamRes.toolCalls) {
             if (controller.signal.aborted) {
               throw new DOMException('Aborted by user', 'AbortError');
             }
             const toolName = tc.function.name;
             const argsPreview = summarizeArgs(tc.function.arguments);
+            const dedupeKey = `${toolName}::${tc.function.arguments.trim()}`;
+            if (executedInRound.has(dedupeKey)) {
+              toolResponses.push({
+                role: 'tool',
+                tool_call_id: tc.id,
+                name: toolName,
+                content: executedInRound.get(dedupeKey)!,
+              });
+              continue;
+            }
+
             const needsConfirm = isToolConfirmationRequired(toolName, sdk);
 
-            updateThread(threadId, (t) => ({
+            updateThreadTransient(threadId, (t) => ({
               ...t,
               uiMessages: t.uiMessages.map((m) =>
                 m.id === assistantMsgId
@@ -1124,7 +1471,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             }
 
             if (!approved) {
-              updateThread(threadId, (t) => ({
+              updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
                   m.id === assistantMsgId
@@ -1139,20 +1486,22 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     : m,
                 ),
               }));
+              const deniedPayload = JSON.stringify({
+                ok: false,
+                deniedByUser: true,
+                error: `User denied permission to run "${toolName}".`,
+              });
+              executedInRound.set(dedupeKey, deniedPayload);
               toolResponses.push({
                 role: 'tool',
                 tool_call_id: tc.id,
                 name: toolName,
-                content: JSON.stringify({
-                  ok: false,
-                  deniedByUser: true,
-                  error: `User denied permission to run "${toolName}".`,
-                }),
+                content: deniedPayload,
               });
               continue;
             }
 
-            updateThread(threadId, (t) => ({
+            updateThreadTransient(threadId, (t) => ({
               ...t,
               uiMessages: t.uiMessages.map((m) =>
                 m.id === assistantMsgId
@@ -1166,8 +1515,20 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
             }));
 
-            const outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments);
-            updateThread(threadId, (t) => ({
+            const toolStartMs = performance.now();
+            const outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments, {
+              threadId,
+            });
+            sdk.system?.perf?.record(
+              'runtime',
+              'assistant:tool-exec',
+              performance.now() - toolStartMs,
+            );
+            if (toolName.startsWith('loom_')) {
+              setProjectRevision((v) => v + 1);
+            }
+
+            updateThreadTransient(threadId, (t) => ({
               ...t,
               uiMessages: t.uiMessages.map((m) =>
                 m.id === assistantMsgId
@@ -1188,15 +1549,17 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
             }));
 
+            const resultPayload = JSON.stringify(
+              outcome.ok
+                ? { ok: true, data: outcome.data }
+                : { ok: false, error: outcome.error, ...(outcome.data ? { data: outcome.data } : {}) },
+            );
+            executedInRound.set(dedupeKey, resultPayload);
             toolResponses.push({
               role: 'tool',
               tool_call_id: tc.id,
               name: toolName,
-              content: JSON.stringify(
-                outcome.ok
-                  ? { ok: true, data: outcome.data }
-                  : { ok: false, error: outcome.error },
-              ),
+              content: resultPayload,
             });
           }
 
@@ -1245,6 +1608,11 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 ? {
                     ...m,
                     streaming: false,
+                    traces: (m.traces ?? []).map((tr) =>
+                      tr.status === 'running' || tr.status === 'awaiting-confirmation'
+                        ? { ...tr, status: 'cancelled', summary: 'Cancelled' }
+                        : tr,
+                    ),
                     text: m.text ? `${m.text}\n\n[Stopped]` : 'Response stopped.',
                   }
                 : m,
@@ -1321,7 +1689,15 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         setBusy(false);
       }
     },
-    [forceRefreshToken, gatewayStatus, getFreshToken, requestUserConfirmation, sdk, updateThread],
+    [
+      forceRefreshToken,
+      gatewayStatus,
+      getFreshToken,
+      requestUserConfirmation,
+      sdk,
+      updateThread,
+      updateThreadTransient,
+    ],
   );
 
   const runPromptRef = useRef(runPrompt);
@@ -1514,6 +1890,44 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeThread.uiMessages, runPrompt],
   );
 
+  const handleEditInComposer = useCallback((text: string) => {
+    setInput(text);
+    textareaRef.current?.focus();
+  }, []);
+
+  const handleUpdatePluginCard = useCallback(
+    (msgId: string, cardIndex: number, nextPayload: Record<string, unknown>) => {
+      updateThread(activeThread.id, (t) => ({
+        ...t,
+        uiMessages: t.uiMessages.map((m) =>
+          m.id === msgId
+            ? {
+                ...m,
+                cards: (m.cards ?? []).map((c, ci) =>
+                  ci === cardIndex && c.kind === 'plugin-card' ? { ...c, payload: nextPayload } : c,
+                ),
+              }
+            : m,
+        ),
+      }));
+    },
+    [activeThread.id, updateThread],
+  );
+
+  const activeProject = useMemo(() => {
+    void projectRevision;
+    return activeProjectRegistry.get(activeThread.id);
+  }, [activeThread.id, projectRevision]);
+
+  const hiddenEarlierCount = Math.max(0, activeThread.uiMessages.length - visibleLimit);
+  const visibleMessages = useMemo(
+    () =>
+      hiddenEarlierCount > 0
+        ? activeThread.uiMessages.slice(hiddenEarlierCount)
+        : activeThread.uiMessages,
+    [activeThread.uiMessages, hiddenEarlierCount],
+  );
+
   // Auto-submit prompt if launched with launchArgs.prompt (e.g. from Standard Home command bar)
   useEffect(() => {
     const p = typeof sdk.app.launchArgs?.prompt === 'string' ? sdk.app.launchArgs.prompt.trim() : '';
@@ -1648,6 +2062,22 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               <Icon name="sidebar" size={16} />
             </button>
             <div className="tb-ast-top-spacer" />
+            {activeProject ? (
+              <button
+                type="button"
+                className="tb-ast-active-proj-pill"
+                title={`Open ${activeProject.projectPath} in Developer Studio`}
+                onClick={() => {
+                  void sdk.system?.launchApp?.('com.toolbox.studio', {
+                    mode: activeProject.backend === 'legacy-web' ? 'web' : 'loom',
+                    projectSlug: activeProject.slug,
+                  });
+                }}
+              >
+                <Icon name="code" size={13} />
+                <span>{activeProject.slug}</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className={`tb-ast-float-btn${sidebarOpen ? ' is-hidden' : ''}`}
@@ -1696,240 +2126,32 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
             ) : null}
 
-            {activeThread.uiMessages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`tb-ast-msg ${
-                  msg.role === 'user'
-                    ? 'is-user'
-                    : msg.role === 'error'
-                      ? 'is-error'
-                      : 'is-assistant'
-                }`}
-              >
-                {msg.role === 'user' ? (
-                  <>
-                    <div className="tb-ast-user-bubble">
-                      {msg.attachments && msg.attachments.length > 0 ? (
-                        <div className="tb-ast-user-attachments">
-                          {msg.attachments.map((att, idx) =>
-                            att.kind === 'image' && att.dataUrl ? (
-                              <img
-                                key={`${att.name}-${idx}`}
-                                src={att.dataUrl}
-                                alt={att.name}
-                                className="tb-ast-user-thumb"
-                              />
-                            ) : (
-                              <span key={`${att.name}-${idx}`} className="tb-ast-user-file-chip">
-                                <Icon name="file" size={11} /> {att.name}
-                              </span>
-                            ),
-                          )}
-                        </div>
-                      ) : null}
-                      <div>{msg.text}</div>
-                    </div>
-                    <div className="tb-ast-foot">
-                      <div className="tb-ast-foot-actions">
-                        <button
-                          type="button"
-                          className="tb-ast-foot-btn"
-                          onClick={() => handleCopyMessage(msg)}
-                          title="Copy message"
-                        >
-                          <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="tb-ast-foot-btn"
-                          disabled={busy}
-                          onClick={() => {
-                            setInput(msg.text);
-                            textareaRef.current?.focus();
-                          }}
-                          title="Edit in composer"
-                        >
-                          <Icon name="edit" size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                ) : msg.role === 'error' ? (
-                  <div className="tb-ast-error-box">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--tb-danger)' }}>
-                      <Icon name="alert" size={14} />
-                      <strong>Assistant Error</strong>
-                    </div>
-                    <div>{msg.text}</div>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' });
-                        }}
-                      >
-                        Open Settings
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="tb-ast-assistant-body">
-                    {(msg.thinking || (msg.traces && msg.traces.length > 0)) ? (
-                      <details className="tb-ast-process" open={Boolean(msg.streaming && !msg.text)}>
-                        <summary>
-                          {msg.streaming ? (
-                            <span className="tb-ast-glyph" aria-hidden="true">
-                              <span className="tb-ast-glyph-core" />
-                              <span className="tb-ast-glyph-ring r1">
-                                <b />
-                                <b />
-                              </span>
-                            </span>
-                          ) : (
-                            <Icon name="check" size={13} />
-                          )}
-                          <span className={msg.streaming ? 'tb-ast-shimmer' : undefined}>
-                            {msg.streaming
-                              ? msg.traces && msg.traces.length > 0
-                                ? `Working (${msg.traces.length} step${msg.traces.length === 1 ? '' : 's'})…`
-                                : 'Thinking…'
-                              : msg.traces && msg.traces.length > 0
-                                ? `Work details · ${msg.traces.length} tool call${msg.traces.length === 1 ? '' : 's'}${msg.thinkingSeconds ? ` · Thought for ${msg.thinkingSeconds}s` : ''}`
-                                : `Thought for ${msg.thinkingSeconds || 1}s`}
-                          </span>
-                        </summary>
-                        <div className="tb-ast-process-body">
-                          {msg.thinking ? (
-                            <div className="tb-ast-thinking-text">{msg.thinking}</div>
-                          ) : null}
-                          {msg.traces && msg.traces.length > 0 ? (
-                            <div className="tb-assistant-traces" aria-label="Tool calls">
-                              {msg.traces.map((tr) => (
-                                <div key={tr.id} className="tb-assistant-trace">
-                                  <Icon
-                                    name={
-                                      tr.status === 'done'
-                                        ? 'check'
-                                        : tr.status === 'error' || tr.status === 'denied'
-                                          ? 'alert'
-                                          : 'terminal'
-                                    }
-                                    size={12}
-                                  />
-                                  <span className="tb-assistant-trace-name">{tr.name}</span>
-                                  {tr.argsPreview ? (
-                                    <span style={{ opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                      {tr.argsPreview}
-                                    </span>
-                                  ) : null}
-                                  <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{tr.summary}</span>
-                                </div>
-                              ))}
-                            </div>
-                          ) : null}
-                        </div>
-                      </details>
-                    ) : null}
-
-                    {msg.cards && msg.cards.length > 0 ? (
-                      <div className="tb-ast-cards">
-                        {msg.cards.map((card, i) => (
-                          <AssistantInlineCardView
-                            key={`${msg.id}-card-${i}`}
-                            card={card}
-                            sdk={sdk}
-                            onUpdatePayload={
-                              card.kind === 'plugin-card'
-                                ? (nextPayload) => {
-                                    updateThread(activeThread.id, (t) => ({
-                                      ...t,
-                                      uiMessages: t.uiMessages.map((m) =>
-                                        m.id === msg.id
-                                          ? {
-                                              ...m,
-                                              cards: (m.cards ?? []).map((c, ci) =>
-                                                ci === i && c.kind === 'plugin-card'
-                                                  ? { ...c, payload: nextPayload }
-                                                  : c,
-                                              ),
-                                            }
-                                          : m,
-                                      ),
-                                    }));
-                                  }
-                                : undefined
-                            }
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-
-                    {msg.text ? (
-                      <AssistantMarkdown text={msg.text} streaming={Boolean(msg.streaming)} />
-                    ) : msg.streaming ? (
-                      <div className="tb-ast-thinking-inline">
-                        <span className="tb-ast-glyph" aria-hidden="true">
-                          <span className="tb-ast-glyph-core" />
-                          <span className="tb-ast-glyph-ring r1">
-                            <b />
-                            <b />
-                          </span>
-                        </span>
-                        <span className="tb-ast-shimmer">Thinking…</span>
-                      </div>
-                    ) : null}
-
-                    {!msg.streaming ? (
-                      <div className="tb-ast-foot">
-                        <div className="tb-ast-foot-actions">
-                          {msg.text ? (
-                            <>
-                              <button
-                                type="button"
-                                className="tb-ast-foot-btn"
-                                onClick={() => handleCopyMessage(msg)}
-                                title="Copy reply"
-                              >
-                                <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={13} />
-                                {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
-                              </button>
-                              <button
-                                type="button"
-                                className="tb-ast-foot-btn"
-                                onClick={() => handleToggleSpeak(msg)}
-                                title={speakingMsgId === msg.id ? 'Stop reading' : 'Read aloud'}
-                              >
-                                <Icon name={speakingMsgId === msg.id ? 'stop' : 'volume'} size={13} />
-                                {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
-                              </button>
-                            </>
-                          ) : null}
-                          <button
-                            type="button"
-                            className="tb-ast-foot-btn"
-                            disabled={busy}
-                            onClick={() => handleRegenerate(msg.id)}
-                            title="Regenerate response"
-                          >
-                            <Icon name="refresh" size={13} /> Retry
-                          </button>
-                        </div>
-                        {msg.meta ? (
-                          <div className="tb-assistant-meta">
-                            <span>
-                              {msg.meta.label} · {msg.meta.model}
-                              {typeof msg.meta.firstTokenMs === 'number'
-                                ? ` · ${msg.meta.firstTokenMs}ms`
-                                : ''}
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                )}
+            {hiddenEarlierCount > 0 ? (
+              <div className="tb-ast-earlier-wrap">
+                <button
+                  type="button"
+                  className="tb-ast-earlier-btn"
+                  onClick={() => setVisibleLimit((n) => n + VISIBLE_MSG_STEP)}
+                >
+                  Show earlier messages ({hiddenEarlierCount} more)
+                </button>
               </div>
+            ) : null}
+
+            {visibleMessages.map((msg) => (
+              <AssistantMessageRow
+                key={msg.id}
+                msg={msg}
+                busy={busy}
+                copiedMsgId={copiedMsgId}
+                speakingMsgId={speakingMsgId}
+                sdk={sdk}
+                onCopy={handleCopyMessage}
+                onEdit={handleEditInComposer}
+                onToggleSpeak={handleToggleSpeak}
+                onRegenerate={handleRegenerate}
+                onUpdatePluginCard={handleUpdatePluginCard}
+              />
             ))}
             <div ref={feedEndRef} />
           </div>

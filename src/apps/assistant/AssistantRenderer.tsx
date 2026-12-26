@@ -6,6 +6,9 @@ import {
   getActiveAssistantBrowserSessionId,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
+import { getLoomDevelopmentEnvironment } from '@runtime/assistant/loom-dev-env';
+import type { HostBridge } from '@runtime/bridge/host-bridge';
+import { SandboxFrame } from '@runtime/hosts/iframe-host';
 import type { ToolboxSDK } from '@sdk/types';
 import {
   handleMarkdownClick,
@@ -1063,6 +1066,12 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
     case 'legacy-result':
       return <LegacyResultCard toolName={card.toolName} title={card.title} payload={card.payload} />;
 
+    case 'loom-app-preview':
+      return <LoomAppPreviewCard card={card} sdk={sdk} />;
+
+    case 'loom-diagnostics':
+      return <LoomDiagnosticsCard card={card} sdk={sdk} />;
+
     case 'plugin-card': {
       const Renderer = sdk.system?.plugins?.getInlineCardRenderer(card.pluginId, card.cardType);
       if (!Renderer) {
@@ -1132,6 +1141,278 @@ const LegacyResultCard = memo(function LegacyResultCard({
         </div>
       </div>
       <div ref={hostRef} className="tb-ast-legacy-card-body" />
+    </div>
+  );
+});
+
+const LoomAppPreviewCard = memo(function LoomAppPreviewCard({
+  card,
+  sdk,
+}: {
+  card: Extract<AssistantInlineCard, { kind: 'loom-app-preview' }>;
+  sdk: ToolboxSDK;
+}) {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<'install' | 'export' | 'rebuild' | null>(null);
+  const [liveBundle, setLiveBundle] = useState(() => ({
+    manifest: card.manifest,
+    source: card.source,
+    totalBytes: card.totalBytes,
+    durationMs: card.durationMs,
+    inferredPermissions: card.inferredPermissions,
+  }));
+  const [bridgeState, setBridgeState] = useState<{ bridge: HostBridge; dispose: () => void } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!sdk.system?.createPreviewBridge) return;
+    const created = sdk.system.createPreviewBridge(liveBundle.manifest, {
+      source: liveBundle.source,
+    });
+    setBridgeState(created);
+    return () => {
+      created.dispose();
+    };
+  }, [liveBundle.manifest, liveBundle.source, reloadKey, sdk.system]);
+
+  const handleRebuild = async () => {
+    setBusyAction('rebuild');
+    setStatusNote(null);
+    try {
+      const env = getLoomDevelopmentEnvironment(sdk);
+      const rebuilt = await env.buildProject(card.projectPath, 'toolbox');
+      if (rebuilt.ok && rebuilt.manifest && rebuilt.source) {
+        setLiveBundle({
+          manifest: rebuilt.manifest,
+          source: rebuilt.source,
+          totalBytes: rebuilt.totalBytes,
+          durationMs: rebuilt.durationMs,
+          inferredPermissions: rebuilt.inferredPermissions,
+        });
+        setReloadKey((k) => k + 1);
+        setStatusNote(`Rebuilt in ${rebuilt.durationMs}ms`);
+      } else {
+        setStatusNote(`Rebuild failed (${rebuilt.diagnostics.length} issue(s))`);
+      }
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : 'Rebuild failed');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleInstall = async () => {
+    setBusyAction('install');
+    setStatusNote(null);
+    try {
+      const env = getLoomDevelopmentEnvironment(sdk);
+      const res = await env.installBuiltApp(card.projectPath);
+      setStatusNote(
+        res.ok
+          ? `${res.updated ? 'Updated' : 'Installed'} ${res.name} v${res.version}`
+          : res.error || 'Install failed',
+      );
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : 'Install failed');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleExport = async () => {
+    setBusyAction('export');
+    setStatusNote(null);
+    try {
+      const env = getLoomDevelopmentEnvironment(sdk);
+      const res = await env.exportTbapp(card.projectPath);
+      setStatusNote(res.ok ? `Exported ${res.outputPath}` : res.error || 'Export failed');
+    } catch (err) {
+      setStatusNote(err instanceof Error ? err.message : 'Export failed');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const canOpenStudio = !sdk.system?.entitlements || sdk.system.entitlements.can('dev.studio.local');
+
+  return (
+    <div
+      className={`tb-ast-card tb-ast-card-preview tb-ast-loom-preview${expanded ? ' is-expanded' : ''}`}
+      data-loom-project={card.slug}
+    >
+      <div className="tb-ast-card-head">
+        <div className="tb-ast-card-title">
+          <Icon name="code" size={13} />
+          <span>{liveBundle.manifest.name}</span>
+          <Badge tone="ok">Loom</Badge>
+          <span className="tb-ast-exec-time">
+            {(liveBundle.totalBytes / 1024).toFixed(1)} KB · {liveBundle.durationMs}ms
+          </span>
+        </div>
+        <div className="tb-ast-card-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busyAction !== null}
+            onClick={() => void handleRebuild()}
+            title="Rebuild & reload Loom app"
+          >
+            <Icon name="refresh" size={12} /> Rebuild
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busyAction !== null}
+            onClick={() => void handleInstall()}
+            title="Install app into Toolbox Launcher"
+          >
+            <Icon name="download" size={12} /> Install
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busyAction !== null}
+            onClick={() => void handleExport()}
+            title="Export SHA-256 .tbapp package"
+          >
+            .tbapp
+          </Button>
+          {canOpenStudio ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void sdk.system?.launchApp?.('com.toolbox.studio', {
+                  mode: 'loom',
+                  projectSlug: card.slug,
+                });
+              }}
+              title="Open project in Developer Studio"
+            >
+              <Icon name="studio" size={12} /> Open in Studio
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setExpanded((e) => !e)}
+            title={expanded ? 'Collapse preview' : 'Expand preview'}
+          >
+            <Icon name={expanded ? 'restore' : 'maximize'} size={12} />
+          </Button>
+        </div>
+      </div>
+
+      {bridgeState ? (
+        <div
+          className="tb-ast-loom-frame-wrap"
+          style={{ height: expanded ? 480 : 340 }}
+        >
+          <SandboxFrame
+            key={`${card.slug}-${reloadKey}`}
+            manifest={liveBundle.manifest}
+            source={liveBundle.source}
+            bridge={bridgeState.bridge}
+            instanceId={`ast-loom-preview-${card.slug}-${reloadKey}`}
+            reloadKey={reloadKey}
+            theme={sdk.theme.get()}
+          />
+        </div>
+      ) : (
+        <div className="tb-ast-card-caption">Sandboxed preview runtime is initializing…</div>
+      )}
+
+      <div className="tb-ast-card-caption tb-ast-loom-meta-bar">
+        <span>{card.projectPath}</span>
+        {liveBundle.inferredPermissions.length > 0 ? (
+          <span>Permissions: {liveBundle.inferredPermissions.join(', ')}</span>
+        ) : (
+          <span>No elevated permissions</span>
+        )}
+        {statusNote ? <strong className="tb-ast-loom-status">{statusNote}</strong> : null}
+      </div>
+    </div>
+  );
+});
+
+const LoomDiagnosticsCard = memo(function LoomDiagnosticsCard({
+  card,
+  sdk,
+}: {
+  card: Extract<AssistantInlineCard, { kind: 'loom-diagnostics' }>;
+  sdk: ToolboxSDK;
+}) {
+  const canOpenStudio = !sdk.system?.entitlements || sdk.system.entitlements.can('dev.studio.local');
+
+  return (
+    <div className="tb-ast-card tb-ast-loom-diag" data-loom-project={card.slug}>
+      <div className="tb-ast-card-head">
+        <div className="tb-ast-card-title">
+          <Icon name={card.ok ? 'check' : 'alert'} size={13} />
+          <span>{card.title}</span>
+          <Badge tone={card.ok ? 'ok' : 'danger'}>
+            {card.tests
+              ? `${card.tests.passed}/${card.tests.total} passed`
+              : card.ok
+                ? 'Clean'
+                : `${card.errorCount} error${card.errorCount === 1 ? '' : 's'}`}
+          </Badge>
+        </div>
+        <div className="tb-ast-card-actions">
+          {canOpenStudio ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void sdk.system?.launchApp?.('com.toolbox.studio', {
+                  mode: 'loom',
+                  projectSlug: card.slug,
+                });
+              }}
+            >
+              <Icon name="studio" size={12} /> Open in Studio
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
+      {card.diagnostics.length > 0 ? (
+        <ul className="tb-ast-loom-diag-list">
+          {card.diagnostics.map((d, i) => (
+            <li key={`${d.code}-${d.file}-${d.startLine}-${i}`} className={`is-${d.severity}`}>
+              <code>
+                {d.file}:{d.startLine}:{d.startCol} [{d.code}]
+              </code>{' '}
+              <span>{d.message}</span>
+              {d.hint ? <span className="tb-ast-plan-note"> — {d.hint}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {card.tests && card.tests.cases.length > 0 ? (
+        <ul className="tb-ast-loom-diag-list">
+          {card.tests.cases.map((tc, i) => (
+            <li key={`${tc.file}-${tc.name}-${i}`} className={tc.passed ? 'is-pass' : 'is-error'}>
+              <Icon name={tc.passed ? 'check' : 'alert'} size={11} />{' '}
+              <code>{tc.name}</code>{' '}
+              <span className="tb-ast-plan-note">
+                ({tc.file} · {tc.durationMs}ms)
+              </span>
+              {tc.error ? <div className="tb-ast-loom-test-err">{tc.error}</div> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {(card.stdout && card.stdout.length > 0) || (card.stderr && card.stderr.length > 0) ? (
+        <pre className="tb-ast-exec-out">
+          {[...(card.stdout ?? []), ...(card.stderr ?? [])].join('\n')}
+        </pre>
+      ) : null}
     </div>
   );
 });
