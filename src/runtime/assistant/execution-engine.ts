@@ -633,6 +633,26 @@ export class TaskContinuityRegistry {
     this.persist();
   }
 
+  recordInterruptedTurn(threadId: string, goal: string, partialText?: string): void {
+    const cur = this.get(threadId);
+    const task: ActiveTaskRef = cur.activeTask && cur.activeTask.status !== 'completed'
+      ? {
+          ...cur.activeTask,
+          status: 'interrupted',
+          updatedAt: Date.now(),
+        }
+      : {
+          id: `task-${Date.now().toString(36)}`,
+          goal: goal.slice(0, 180),
+          status: 'interrupted',
+          completedSteps: partialText?.trim() ? ['Started response before stop'] : [],
+          remainingSteps: ['Continue response cleanly from where generation stopped'],
+          updatedAt: Date.now(),
+        };
+    this.byThread.set(threadId, { ...cur, activeTask: task });
+    this.persist();
+  }
+
   finalizeTask(
     threadId: string,
     completionStatus: CompletionStatus,

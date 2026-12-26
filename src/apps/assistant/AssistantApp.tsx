@@ -2153,17 +2153,29 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         const aborted =
           (err instanceof DOMException && err.name === 'AbortError') ||
           (err instanceof Error && err.name === 'AbortError');
-        taskContinuityRegistry.finalizeTask(threadId, aborted ? 'cancelled' : 'blocked_infrastructure');
         if (aborted) {
+          taskContinuityRegistry.recordInterruptedTurn(threadId, displayPrompt, accumulatedReply);
+          // Preserve the user's prompt and any partial streamed output in apiMessages so
+          // "Continue where we stopped" has full conversational context without dangling tool_calls.
+          const stoppedApiHistory: AssistantApiMessage[] = [
+            ...workingApiMessages,
+            {
+              role: 'assistant',
+              content: accumulatedReply.trim()
+                ? `${accumulatedReply.trim()}\n\n[Generation stopped by user]`
+                : '[Generation stopped by user before completion]',
+            },
+          ];
           updateThread(threadId, (t) => ({
             ...t,
             updatedAt: Date.now(),
-            apiMessages: baseApiMessages,
+            apiMessages: stoppedApiHistory,
             uiMessages: t.uiMessages.map((m) =>
               m.id === assistantMsgId
                 ? {
                     ...m,
                     streaming: false,
+                    completionStatus: 'cancelled',
                     traces: (m.traces ?? []).map((tr) =>
                       tr.status === 'running' || tr.status === 'awaiting-confirmation'
                         ? { ...tr, status: 'cancelled', summary: 'Cancelled' }
@@ -2176,6 +2188,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           }));
           return { ok: false, error: 'Stopped.' };
         }
+        taskContinuityRegistry.finalizeTask(threadId, 'blocked_infrastructure');
 
         // If cloud gateway failed/unconfigured, give active Developer Plugins a chance to respond locally
         if (!accumulatedReply && err instanceof AssistantGatewayError) {

@@ -106,13 +106,13 @@ const RESEARCH_RE =
   /\b(?:search\s+(?:the\s+)?web|browse|latest|current\s+(?:news|price|version|status)|news|today'?s|website|https?:\/\/|look\s+up|compare\s+prices|find\s+sources|cite\s+sources|check\s+online|research\b)\b/i;
 
 const DEV_CREATE_RE =
-  /\b(?:loom|(?:build|create|make|develop)\s+(?:me\s+)?(?:a|an|my)\s+(?:[\w-]+\s+){0,5}(?:app|application|tool|program|script|library|widget|game|calculator|tracker|timer)\b|create\s+(?:me\s+)?an?\s+loom\s+project|project\.loom|tbapp|developer\s+studio|compile|unit\s+test)\b/i;
+  /\b(?:(?:build|create|make|develop|scaffold|generate)\s+(?:me\s+)?(?:a|an|my)\s+(?:[\w-]+\s+){0,5}(?:app|application|tool|program|script|library|widget|game|calculator|tracker|timer|loom\s+project)\b|loom_(?:create|write|read|check|build|run|list|inspect|delete|rename|search|install|open)\w*|project\.loom|tbapp|developer\s+studio|compile|unit\s+test)\b/i;
 
 const DEV_MODIFY_RE =
   /\b(?:fix\s+(?:the\s+)?(?:bug|error|build|test|previous\s+implementation|compilation)|add\s+(?:a\s+|an\s+)?(?:button|feature|screen|tab|test|dependency|reset|dark\s+mode)|refactor|rebuild|re-?run\s+(?:loom_)?(?:check|tests?)|install\s+(?:the\s+)?app|open\s+(?:it|the\s+project|this)\s+in\s+(?:developer\s+)?studio|preview\s+(?:the\s+)?app|inspect\s+(?:the\s+)?project)\b/i;
 
 const ARTIFACT_GEN_RE =
-  /\b(?:create\s+(?:a|an)\s+(?:document|report|artifact|markdown|csv|spreadsheet|json|guide|plan|spec|memo|notes?)\b|save\s+(?:this|it|that)\s+(?:as\s+)?(?:a\s+)?(?:file|artifact|markdown|document|csv|json)|export\s+to\s+(?:file|artifact|csv|markdown)|write\s+to\s+file)\b/i;
+  /\b(?:create\s+(?:a|an)\s+(?:[\w-]+\s+){0,2}(?:document|report|artifact|markdown|csv|spreadsheet|json|guide|plan|spec|memo|notes?|file)\b|save\s+(?:this|it|that|a)\s+(?:as\s+)?(?:a\s+)?(?:file|artifact|markdown|document|csv|json)|export\s+to\s+(?:file|artifact|csv|markdown)|write\s+(?:a\s+|the\s+)?file\b|write\s+to\s+file|\bwrite_file\b|\bsave_artifact\b)/i;
 
 const EDIT_CONTENT_RE =
   /\b(?:make\s+(?:it|that|this)\s+(?:shorter|longer|clearer|simpler|formal|casual|better)|rewrite\s+(?:it|that|this)|edit\s+(?:it|that|the\s+(?:document|artifact|report|draft|file))|update\s+(?:the\s+)?(?:document|artifact|report|spreadsheet|file)|revise\s+(?:it|that|the\s+(?:document|artifact|draft))|add\s+(?:that|this|a\s+section)\s+to\s+(?:the\s+)?(?:existing\s+)?(?:document|artifact|spreadsheet|file|report)|change\s+the\s+(?:first|second|third|fourth|\d+(?:st|nd|rd|th)?)\s+(?:option|item|point|section))\b/i;
@@ -340,6 +340,9 @@ export function classifyIntent(input: IntentInput): IntentClassification {
   ) {
     primary = 'project_modification';
     confidence = 0.93;
+  } else if (ARTIFACT_GEN_RE.test(prompt) && !hasArtifactRef) {
+    primary = 'file_generation';
+    confidence = 0.92;
   } else if (
     DEV_CREATE_RE.test(prompt) &&
     !hasArtifactRef &&
@@ -350,11 +353,8 @@ export function classifyIntent(input: IntentInput): IntentClassification {
   } else if (hasArtifactRef || (EDIT_CONTENT_RE.test(prompt) && (input.activeArtifacts?.length || input.recentUiMessages?.length))) {
     primary = 'edit_content';
     confidence = hasArtifactRef ? 0.93 : 0.84;
-  } else if (ARTIFACT_GEN_RE.test(prompt)) {
-    primary = 'file_generation';
-    confidence = 0.9;
-  } else if (input.hasAttachments || FILE_ANALYSIS_RE.test(prompt)) {
-    primary = 'file_analysis';
+  } else if (input.hasAttachments || FILE_ANALYSIS_RE.test(prompt) || /\/home\/[\w./-]+/.test(prompt)) {
+    primary = /\b(?:write|save|create)\b/i.test(prompt) ? 'file_generation' : 'file_analysis';
     confidence = 0.9;
   } else if ((input.useBrowser || RESEARCH_RE.test(prompt)) && !constraints.forbidWebSearch) {
     primary = 'research';
@@ -409,7 +409,7 @@ export function classifyIntent(input: IntentInput): IntentClassification {
     !hasTaskRef &&
     !secondary.includes('sensitive_operation') &&
     !secondary.includes('background_task') &&
-    !/\b(?:my\s+(?:files|projects|apps|calendar|emails|notes|memory|workspace|desktop|settings)|remember\s+that|forget\s+that|draw|chart|plot|diagram|graph|linux|bash|shell\s+command)\b/i.test(
+    !/\b(?:my\s+(?:files|projects|apps|calendar|emails|notes|memory|workspace|desktop|settings)|remember\s+that|forget\s+that|draw|chart|plot|diagram|graph|linux|bash|shell\s+command|write_file|read_file|save_artifact|browse_web|linux_exec|launch_app|close_app)\b|\/home\/[\w./-]+/i.test(
       prompt,
     );
 
