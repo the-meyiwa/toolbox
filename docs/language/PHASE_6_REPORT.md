@@ -11,17 +11,17 @@
 | Area | Status | Evidence |
 | --- | --- | --- |
 | Infrastructure Audit (`PHASE_6_INFRASTRUCTURE_AUDIT.md`) | **Implemented & Locally verified** | Inspected `worker/`, `supabase/`, `wrangler.jsonc`, `.github/workflows/`, `packages/lang-registry/`, `packages/lang-cli/`, and live Cloudflare/Supabase account state. |
-| Persistent Metadata Stores (`SupabaseRegistryMetadataStore` + `D1RegistryMetadataStore`) | **Staging deployed & Staging externally verified** | `packages/lang-registry/supabase-store.ts` (PostgREST contract + `23505` unit-tested) and `packages/lang-registry/d1-store.ts` (deployed live on Cloudflare D1 `loom-registry-staging`, UUID `d10c1574-83b3-43a0-9eba-e1b36ea1e00f`). |
-| Versioned Idempotent SQL Migrations (PostgreSQL + Cloudflare D1) | **Staging deployed** (D1) / **Blocked by owner action** (Prod Postgres) | Applied `worker/d1-migrations/0001_loom_registry.sql` (9 tables + `trg_loom_package_versions_immutable` trigger) live to D1 `loom-registry-staging`. PostgreSQL migration `supabase/migrations/20261226160000_loom_registry.sql` (13 tables, RLS-private credentials, `service_role`-only RPC) ready for production Supabase. |
-| Cloudflare Worker + R2 Direct Edge Adapter (`worker/loom-registry.js`) | **Staging deployed & Staging externally verified** | Deployed live as `toolbox-staging` (`https://toolbox-staging.meyigbenee.workers.dev/api/loom-registry`, bundle SHA-256 `33ba3267e33ce9ede18ea794c2c6dffde64c58d413f53db25bcb041cfdb03b8a`, ETag `eb0dfc01b76a2c7899d315b6aaacbe704068663c619167ea4c4f64a6bbe87d70`) bound to D1 `REGISTRY_DB` + R2 `toolbox-files-staging` (`WEUR`). |
-| Staging & Production Environment Separation (`wrangler.staging.jsonc`, `.env.registry.example`) | **Staging deployed** / **Production untouched** | Isolated Staging Worker (`toolbox-staging`), D1 (`loom-registry-staging`), and R2 (`toolbox-files-staging`). Production Worker `toolbox` and production R2 `toolbox-files` were not modified. |
-| Security Hardening, Transactional Publish & Observability | **Staging externally verified** | Compensating blob rollback, concurrent publish mutex (`409`), live immutability enforcement (`409 VERSION_IMMUTABLE`), suspended account blocking (`403`), SPKI Ed25519 validation, Unicode bidi/NFC path blocking, Content-Type (`415`), CORS allowlist (`204`), `X-Request-Id`, redacted logs, `/v1/metrics`. |
-| Live External HTTP Smoke Suite (`scripts/loom-registry-smoke.mjs`) | **Staging externally verified** | **7/7 checks passed** against `https://toolbox-staging.meyigbenee.workers.dev/api/loom-registry` (see §3 below). |
+| Persistent Metadata Stores (`SupabaseRegistryMetadataStore` + `D1RegistryMetadataStore`) | **Production deployed & Production externally verified** | `packages/lang-registry/d1-store.ts` deployed live to Staging D1 (`loom-registry-staging`, `d10c1574-83b3-43a0-9eba-e1b36ea1e00f`) and Production D1 (`loom-registry-prod`, `cb6d534b-74fb-4cba-9ed6-e13bcccacb59`); `supabase-store.ts` verified via PostgREST contract tests. |
+| Versioned Idempotent SQL Migrations (PostgreSQL + Cloudflare D1) | **Staging & Production deployed** (D1) | Applied `worker/d1-migrations/0001_loom_registry.sql` (9 tables + `trg_loom_package_versions_immutable` trigger) live to both `loom-registry-staging` and `loom-registry-prod`. PostgreSQL migration `supabase/migrations/20261226160000_loom_registry.sql` retained for optional Supabase backends. |
+| Cloudflare Worker + R2 Direct Edge Adapter (`worker/loom-registry.js`) | **Production deployed & Production externally verified** | Deployed live to Staging (`toolbox-staging`) and Production (`toolbox` version `241`, ID `82aca252-f9e8-490a-b841-16cc274e33bd`, custom domain `https://tlbox.app`) with `ASSETS` (`not_found_handling: single-page-application`), `REGISTRY_DB` (`loom-registry-prod`), and `FILES` (`toolbox-files`). |
+| Staging & Production Environment Separation (`wrangler.staging.jsonc`, `wrangler.jsonc`) | **Production deployed** | Complete resource isolation: Staging (`toolbox-staging` + `loom-registry-staging` + `toolbox-files-staging`) vs Production (`toolbox` + `loom-registry-prod` + `toolbox-files`). |
+| Security Hardening, Transactional Publish & Observability | **Production externally verified** | Compensating blob rollback, concurrent publish mutex (`409`), live immutability enforcement (`409 VERSION_IMMUTABLE`), suspended account blocking (`403`), SPKI Ed25519 validation, Unicode bidi/NFC path blocking, Content-Type (`415`), strict CORS allowlist (`https://tlbox.app`), `X-Request-Id`, redacted logs, `/v1/metrics`. |
+| Live External HTTP Smoke Suite (`scripts/loom-registry-smoke.mjs`) | **Staging & Production externally verified** | **7/7 checks passed** on Staging (`toolbox-staging.meyigbenee.workers.dev`) and **7/7 checks passed** on Production (`https://tlbox.app/api/loom-registry`), plus `200` on `https://tlbox.app/`, `/registry`, and `/version.json`. |
 | Live End-to-End CLI Lifecycle & Lockfile Reproducibility | **Staging externally verified** | **18/18 CLI steps passed** live against Cloudflare Staging (`publisher create`, `login`, `whoami`, `keygen`, `keys`, `check`, `test`, signed `publish` v1.0.0 & v1.1.0, `409` republish rejection, `search`, `info`, `add`, `list`, `audit`, `run`, `install --verify-lock` pin verification, `logout`). |
-| Developer Studio & Public `/registry` Verification UX | **Implemented & Locally verified** | Distinct badges (`Verified Publisher`, `Valid Ed25519 Signature`, `Integrity Verified (SHA-256)`, `Unsigned Package`, `Revoked Key`, `Deprecated Package`, `Yanked Version`) + Retry on API errors. |
-| CI/CD & Approval-Gated Deploy Workflows | **Implemented** | `.github/workflows/ci.yml` + `.github/workflows/deploy-registry.yml` (Staging -> Production approval gate). |
-| Staging Deployed & Externally Verified | **Staging deployed & Staging externally verified** | Provisioned & verified live on Cloudflare (`WEUR`) on 2026-12-26 with zero impact on production resources. |
-| Production Deployed & Externally Verified | **Blocked by owner action** | Awaiting explicit owner approval and production secret configuration before modifying production `toolbox` Worker, `toolbox-files`, or production database. |
+| Developer Studio & Public `/registry` Verification UX | **Production deployed** | Live at `https://tlbox.app/registry` (`HTTP 200`, same-origin `/api/loom-registry`) with distinct verification badges and Retry handling. |
+| CI/CD & Approval-Gated Deploy Workflows | **Implemented** | `.github/workflows/ci.yml`, `.github/workflows/deploy-registry.yml`, and Cloudflare Workers Builds auto-deploy connected to `origin/main`. |
+| Staging Deployed & Externally Verified | **Staging deployed & Staging externally verified** | Provisioned & verified live on Cloudflare (`WEUR`) on 2026-12-26. |
+| Production Deployed & Externally Verified | **Production deployed & Production externally verified** | Promoted on 2026-12-26 with owner approval: Worker version `241`, D1 `loom-registry-prod`, R2 `toolbox-files`, `https://tlbox.app/registry` (`200`), and `7/7` production HTTP smoke checks passing. |
 
 ---
 
@@ -79,11 +79,29 @@
 
 ---
 
-## 5. Remaining Owner Actions Required for Production Deployment
+## 5. Live Cloudflare Production Verification Evidence (Externally Verified)
 
-Staging is already live and externally verified. Production resources (`toolbox` Worker, `toolbox-files` R2 bucket, and production database) were intentionally left untouched. To promote to Production:
+**Live Production Registry API:** `https://tlbox.app/api/loom-registry`  
+**Live Public Registry UI:** `https://tlbox.app/registry` (`HTTP 200`)  
+**Cloudflare Worker:** `toolbox` (version `241`, ID `82aca252-f9e8-490a-b841-16cc274e33bd`, deployed via Cloudflare Workers Builds from `origin/main`)  
+**D1 Database:** `loom-registry-prod` (`cb6d534b-74fb-4cba-9ed6-e13bcccacb59`, `WEUR`, migrated via `worker/d1-migrations/0001_loom_registry.sql`)  
+**R2 Bucket:** `toolbox-files` (bound as `FILES`)
 
-1. **Choose Production Metadata Store** (either a dedicated Production Cloudflare D1 database `loom-registry-prod` with `worker/d1-migrations/0001_loom_registry.sql`, or Production Supabase PostgreSQL with `supabase/migrations/20261226160000_loom_registry.sql`).
-2. **Configure Production Secrets & Bindings** in `wrangler.jsonc` / Cloudflare Workers secrets (never commit real values; see `.env.registry.example`).
-3. **Configure GitHub Environments & Secrets** (`staging`, `production` with required reviewer approval; `CLOUDFLARE_STAGING_API_TOKEN`, `CLOUDFLARE_PROD_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `STAGING_REGISTRY_URL`, `PRODUCTION_REGISTRY_URL`).
-4. **Approve & Deploy Production**: Run `.github/workflows/deploy-registry.yml` with `target=production` (or deploy `wrangler.jsonc` explicitly) and run `node scripts/loom-registry-smoke.mjs --url <production-url>`.
+### 5.1 Live Production HTTP Smoke Suite (`node scripts/loom-registry-smoke.mjs --url https://tlbox.app/api/loom-registry`)
+
+| Check | Status | Latency | `X-Request-Id` | Result |
+| --- | --- | --- | --- | --- |
+| `GET /v1/health` | `200` | `635.6ms` | `req_5be2d9b344a12db9` | **PASS** |
+| `GET /v1/metrics` | `200` | `200.0ms` | `req_1d72cbd771eb5281` | **PASS** |
+| `GET /v1/packages` | `200` | `244.9ms` | `req_e2ee2f89df70f43b` | **PASS** |
+| `GET /v1/publishers` | `200` | `247.9ms` | `req_69d710c608b554cc` | **PASS** |
+| `GET /v1/advisories` | `200` | `245.7ms` | `req_97dee3a2eb2e9656` | **PASS** |
+| `OPTIONS /v1/packages` (CORS) | `204` | `232.8ms` | `req_93db0e2b2be61f97` | **PASS** |
+| `POST /v1/packages` (unauth rejected) | `401` | `210.8ms` | `req_52d7e093e67e5052` | **PASS** |
+
+* Verified core Toolbox routes remain healthy: `GET https://tlbox.app/` (`200`), `GET https://tlbox.app/registry` (`200`), `GET https://tlbox.app/version.json` (`200`), and `Access-Control-Allow-Origin: https://tlbox.app`.
+* Production database intentionally contains `0` test packages/publishers (all write/publish E2E validation ran against isolated Staging).
+
+### 5.2 Optional Follow-Up Hardening
+* Add `CLOUDFLARE_STAGING_API_TOKEN`, `CLOUDFLARE_PROD_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions if you also want manual dispatch via `.github/workflows/deploy-registry.yml` alongside Cloudflare Workers Builds.
+* Create your official production publisher account and publish initial verified `@loom/*` starter packages when ready.
