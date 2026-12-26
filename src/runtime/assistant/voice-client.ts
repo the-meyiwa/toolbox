@@ -517,6 +517,9 @@ export async function speakAssistantText(
   rawText: string,
   opts: {
     getAccessToken?: () => Promise<string | null> | string | null;
+    voice?: string;
+    lang?: string;
+    rate?: number;
     onEnd?: () => void;
   } = {},
 ): Promise<void> {
@@ -527,6 +530,13 @@ export async function speakAssistantText(
     opts.onEnd?.();
     return;
   }
+
+  const rate =
+    typeof opts.rate === 'number' && Number.isFinite(opts.rate)
+      ? Math.max(0.75, Math.min(1.5, opts.rate))
+      : 1;
+  const voice = typeof opts.voice === 'string' && opts.voice.trim() ? opts.voice.trim() : undefined;
+  const lang = typeof opts.lang === 'string' && opts.lang.trim() ? opts.lang.trim() : undefined;
 
   const controller = new AbortController();
   activeAbort = controller;
@@ -542,7 +552,11 @@ export async function speakAssistantText(
     const res = await fetch(`${apiBase}/api/assistant/tts`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ text: clean.slice(0, 3000) }),
+      body: JSON.stringify({
+        text: clean.slice(0, 3000),
+        ...(voice ? { voice } : {}),
+        ...(rate !== 1 ? { rate } : {}),
+      }),
       signal: controller.signal,
     });
     if (controller.signal.aborted || myGen !== speechGeneration) return;
@@ -552,6 +566,7 @@ export async function speakAssistantText(
       const url = URL.createObjectURL(blob);
       activeAudioUrl = url;
       const audio = new Audio(url);
+      audio.playbackRate = rate;
       activeAudio = audio;
       audio.onended = () => {
         if (myGen === speechGeneration) stopAssistantSpeech();
@@ -575,6 +590,8 @@ export async function speakAssistantText(
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(clean.slice(0, 3000));
+      if (lang) utterance.lang = lang;
+      utterance.rate = rate;
       utterance.onend = () => {
         if (myGen === speechGeneration) opts.onEnd?.();
       };

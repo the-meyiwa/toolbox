@@ -67,9 +67,12 @@ export class AssistantGatewayError extends Error {
   }
 }
 
+export type AssistantExecutionMode = 'auto' | 'fast' | 'reasoning';
+
 export interface StreamAssistantChatOptions {
   messages: AssistantApiMessage[];
   tools?: AssistantToolDefinition[];
+  mode?: AssistantExecutionMode;
   turnId?: string;
   requestId?: string;
   accessToken?: string | null;
@@ -154,6 +157,7 @@ export async function streamAssistantChat(
   const {
     messages,
     tools,
+    mode,
     turnId,
     requestId,
     accessToken,
@@ -178,6 +182,7 @@ export async function streamAssistantChat(
       },
       body: JSON.stringify({
         messages,
+        ...(mode && mode !== 'auto' ? { mode } : {}),
         ...(tools && tools.length > 0 ? { tools } : {}),
         ...(turnId ? { turnId } : {}),
       }),

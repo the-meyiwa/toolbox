@@ -123,6 +123,7 @@ export interface ToolExecutionOutcome {
   ok: boolean;
   data?: unknown;
   error?: string;
+  timedOut?: boolean;
   summary: string;
   card?: AssistantInlineCard;
 }
@@ -268,6 +269,15 @@ export type AssistantInlineCard =
       stdout?: string[];
       stderr?: string[];
     }
+  | {
+      kind: 'artifact';
+      path: string;
+      title: string;
+      format: 'markdown' | 'csv' | 'json' | 'code' | 'text';
+      content: string;
+      bytes: number;
+      version: number;
+    }
   | PluginInlineCardData;
 
 const CONFIRMATION_REQUIRED_TOOLS = new Set([
@@ -296,31 +306,74 @@ export function isToolConfirmationRequired(
   return Boolean(sdk?.system?.plugins?.isPluginToolConfirmationRequired(toolName));
 }
 
+const MAX_TOOLS_SERIALIZED_BYTES = 22_000;
+const LOOM_TOOL_PREFIX = 'loom_';
+
+function hasDevelopmentIntent(texts: string[]): boolean {
+  const joined = texts.join(' ');
+  return /\b(loom|build|create|develop|app|application|project|compile|diagnostic|test|script|library|code|studio|tbapp|fix|bug|refactor|feature|component)\b/i.test(
+    joined,
+  );
+}
+
 export function getAssistantToolDefinitions(
   sdk: ToolboxSDK,
-  options?: { useBrowser?: boolean },
+  options?: { useBrowser?: boolean; includeLoom?: boolean },
 ): AssistantToolDefinition[] {
   const pluginDefs = sdk.system?.plugins?.getActiveAssistantToolDefinitions() ?? [];
-  const all = [...ASSISTANT_TOOL_DEFINITIONS, ...pluginDefs];
-  if (options?.useBrowser) {
-    return all.filter((tool) => !FETCH_SCRAPE_TOOL_NAMES.has(tool.function.name));
-  }
+  const includeLoom = options?.includeLoom !== false;
+  const all = [...ASSISTANT_TOOL_DEFINITIONS, ...pluginDefs].filter((tool) => {
+    const name = tool.function.name;
+    if (options?.useBrowser && FETCH_SCRAPE_TOOL_NAMES.has(name)) return false;
+    if (!includeLoom && name.startsWith(LOOM_TOOL_PREFIX) && name !== 'loom_list_projects' && name !== 'loom_create_project') {
+      return false;
+    }
+    return true;
+  });
   return all;
 }
 
 export async function getAssistantToolDefinitionsAsync(
   sdk: ToolboxSDK,
-  options?: { useBrowser?: boolean; recentUserTexts?: string[]; hasFile?: boolean },
+  options?: {
+    useBrowser?: boolean;
+    recentUserTexts?: string[];
+    hasFile?: boolean;
+    hasActiveProject?: boolean;
+  },
 ): Promise<AssistantToolDefinition[]> {
-  const base = getAssistantToolDefinitions(sdk, { useBrowser: options?.useBrowser });
+  const recentTexts = options?.recentUserTexts ?? [];
+  const devMode = Boolean(options?.hasActiveProject) || hasDevelopmentIntent(recentTexts);
+  const base = getAssistantToolDefinitions(sdk, {
+    useBrowser: options?.useBrowser,
+    includeLoom: devMode,
+  });
+
+  // During active Loom development turns, avoid bloating the payload with unrelated legacy
+  // domain schemas so total request bytes stay well below the server 64 KB provider cap.
+  if (devMode) {
+    return base.slice(0, 64);
+  }
+
   const existingNames = new Set(base.map((t) => t.function.name));
   const legacyDefs = await getLegacyAssistantToolDefinitions({
-    recentUserTexts: options?.recentUserTexts ?? [],
+    recentUserTexts: recentTexts,
     existingNames,
     useBrowser: options?.useBrowser,
     hasFile: options?.hasFile,
   });
-  return [...base, ...legacyDefs].slice(0, 124);
+
+  // Pack legacy tools strictly within the serialized tool-schema byte budget
+  const combined: AssistantToolDefinition[] = [...base];
+  let currentBytes = new TextEncoder().encode(JSON.stringify(combined)).byteLength;
+  for (const def of legacyDefs) {
+    if (combined.length >= 96) break;
+    const size = new TextEncoder().encode(JSON.stringify(def)).byteLength + 1;
+    if (currentBytes + size > MAX_TOOLS_SERIALIZED_BYTES) break;
+    combined.push(def);
+    currentBytes += size;
+  }
+  return combined;
 }
 
 export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
@@ -1008,6 +1061,46 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'save_artifact',
+      description:
+        'Create or update a persistent artifact (research report, document, CSV spreadsheet, JSON data, or code file) under /home/Documents/Artifacts so the user can view, edit, download, or revise it across conversations.',
+      parameters: {
+        type: 'object',
+        properties: {
+          filename: { type: 'string', description: 'Artifact file name (e.g. "market-research.md", "budget.csv", "schema.json").' },
+          title: { type: 'string', description: 'Human-readable artifact title.' },
+          content: { type: 'string', description: 'Complete UTF-8 artifact content.' },
+          format: { type: 'string', enum: ['markdown', 'csv', 'json', 'code', 'text'] },
+        },
+        required: ['filename', 'content'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_artifacts',
+      description: 'List saved Assistant artifacts in /home/Documents/Artifacts.',
+      parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_artifact',
+      description: 'Read an existing saved artifact from /home/Documents/Artifacts to inspect or revise it.',
+      parameters: {
+        type: 'object',
+        properties: {
+          filename: { type: 'string', description: 'Artifact file name inside /home/Documents/Artifacts.' },
+        },
+        required: ['filename'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'browser_extract_images',
       description: 'Extract deduplicated images from a public webpage and display them as an inline image gallery.',
       parameters: {
@@ -1078,7 +1171,69 @@ function parseArgs(rawArgs: string): Record<string, unknown> {
   }
 }
 
+const ARTIFACTS_ROOT = '/home/Documents/Artifacts';
+const DEFAULT_TOOL_TIMEOUT_MS = 45_000;
+
+function sanitizeArtifactFilename(raw: string): string {
+  const base = String(raw || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .split('/')
+    .pop() || '';
+  if (!base || base === '.' || base === '..' || /[\x00-\x1F\x7F:]/.test(base) || base.length > 100) {
+    throw new Error(`Invalid artifact filename "${raw}".`);
+  }
+  return base.replace(/[^a-zA-Z0-9._ -]/g, '-');
+}
+
+function inferArtifactFormat(filename: string, rawFormat?: unknown): 'markdown' | 'csv' | 'json' | 'code' | 'text' {
+  if (
+    rawFormat === 'markdown' ||
+    rawFormat === 'csv' ||
+    rawFormat === 'json' ||
+    rawFormat === 'code' ||
+    rawFormat === 'text'
+  ) {
+    return rawFormat;
+  }
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  if (ext === 'md' || ext === 'markdown') return 'markdown';
+  if (ext === 'csv') return 'csv';
+  if (ext === 'json') return 'json';
+  if (['loom', 'ts', 'tsx', 'js', 'jsx', 'py', 'html', 'css', 'sql', 'sh'].includes(ext)) return 'code';
+  return 'text';
+}
+
 export async function executeAssistantTool(
+  sdk: ToolboxSDK,
+  name: string,
+  rawArgs: string,
+  context?: { threadId?: string; timeoutMs?: number },
+): Promise<ToolExecutionOutcome> {
+  const timeoutMs = context?.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<ToolExecutionOutcome>((resolve) => {
+    timer = setTimeout(() => {
+      resolve({
+        ok: false,
+        timedOut: true,
+        error: `Tool "${name}" timed out after ${Math.round(timeoutMs / 1000)}s.`,
+        summary: `Timed out (${Math.round(timeoutMs / 1000)}s)`,
+      });
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([
+      executeAssistantToolInner(sdk, name, rawArgs, context),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function executeAssistantToolInner(
   sdk: ToolboxSDK,
   name: string,
   rawArgs: string,
@@ -2641,6 +2796,77 @@ export async function executeAssistantTool(
           ok: true,
           data: { slug, projectPath, backend: inspected.backend, ...launched },
           summary: `Opened ${slug} in Developer Studio`,
+        };
+      }
+
+      case 'save_artifact': {
+        const filename = sanitizeArtifactFilename(String(args.filename ?? ''));
+        if (typeof args.content !== 'string') {
+          return { ok: false, error: 'save_artifact requires string content.', summary: 'Invalid content' };
+        }
+        const content = args.content;
+        const format = inferArtifactFormat(filename, args.format);
+        const title = (typeof args.title === 'string' && args.title.trim()) || filename;
+        await sdk.fs.mkdir(ARTIFACTS_ROOT, { recursive: true });
+        const fullPath = `${ARTIFACTS_ROOT}/${filename}`;
+        const existed = await sdk.fs.exists(fullPath);
+        const mime =
+          format === 'json'
+            ? 'application/json'
+            : format === 'csv'
+              ? 'text/csv; charset=utf-8'
+              : format === 'markdown'
+                ? 'text/markdown; charset=utf-8'
+                : 'text/plain; charset=utf-8';
+        await sdk.fs.writeFile(fullPath, content, mime);
+        const bytes = new TextEncoder().encode(content).byteLength;
+        return {
+          ok: true,
+          data: { path: fullPath, filename, title, format, bytes, updated: existed },
+          summary: `${existed ? 'Updated' : 'Saved'} artifact ${filename} (${bytes} B)`,
+          card: {
+            kind: 'artifact',
+            path: fullPath,
+            title,
+            format,
+            content,
+            bytes,
+            version: existed ? 2 : 1,
+          },
+        };
+      }
+
+      case 'list_artifacts': {
+        await sdk.fs.mkdir(ARTIFACTS_ROOT, { recursive: true });
+        const entries = await sdk.fs.readdir(ARTIFACTS_ROOT);
+        const items = entries
+          .filter((e) => e.kind === 'file')
+          .map((e) => ({ filename: e.name, path: e.path, size: e.size, updatedAt: e.updatedAt }))
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+        return {
+          ok: true,
+          data: { root: ARTIFACTS_ROOT, artifacts: items },
+          summary: `${items.length} saved artifact${items.length === 1 ? '' : 's'}`,
+        };
+      }
+
+      case 'read_artifact': {
+        const filename = sanitizeArtifactFilename(String(args.filename ?? ''));
+        const fullPath = `${ARTIFACTS_ROOT}/${filename}`;
+        const content = await sdk.fs.readText(fullPath);
+        const format = inferArtifactFormat(filename);
+        const bytes = new TextEncoder().encode(content).byteLength;
+        return {
+          ok: true,
+          data: {
+            path: fullPath,
+            filename,
+            format,
+            bytes,
+            content: content.slice(0, MAX_READ_CHARS),
+            truncated: content.length > MAX_READ_CHARS,
+          },
+          summary: `Read artifact ${filename} (${bytes} B)`,
         };
       }
 

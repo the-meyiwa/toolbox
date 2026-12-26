@@ -20,8 +20,9 @@ export interface ContextBuildResult {
   estimatedChars: number;
 }
 
-const DEFAULT_MAX_CONTEXT_CHARS = 72_000;
-const OLD_TOOL_RESULT_MAX_CHARS = 1_200;
+const DEFAULT_MAX_CONTEXT_CHARS = 36_000;
+const OLD_TOOL_RESULT_MAX_CHARS = 900;
+const RECENT_TOOL_RESULT_MAX_CHARS = 6_000;
 
 export function classifyAssistantTask(
   prompt: string,
@@ -104,6 +105,22 @@ function compactOldToolMessage(msg: AssistantApiMessage): { msg: AssistantApiMes
       compacted: true,
     };
   }
+}
+
+function compactRecentToolMessage(msg: AssistantApiMessage): { msg: AssistantApiMessage; compacted: boolean } {
+  if (msg.role !== 'tool' || typeof msg.content !== 'string') {
+    return { msg, compacted: false };
+  }
+  if (msg.content.length <= RECENT_TOOL_RESULT_MAX_CHARS) {
+    return { msg, compacted: false };
+  }
+  return {
+    msg: {
+      ...msg,
+      content: `${msg.content.slice(0, RECENT_TOOL_RESULT_MAX_CHARS)}\n...[truncated for context budget]`,
+    },
+    compacted: true,
+  };
 }
 
 /**
@@ -191,7 +208,13 @@ export function buildManagedContext(options: ContextBuildOptions): ContextBuildR
   let compactedToolOutputs = 0;
   const processedGroups = groups.map((group, idx) => {
     const isRecent = idx >= groups.length - recentCount;
-    if (isRecent) return group;
+    if (isRecent) {
+      return group.map((msg) => {
+        const res = compactRecentToolMessage(msg);
+        if (res.compacted) compactedToolOutputs += 1;
+        return res.msg;
+      });
+    }
     return group.map((msg) => {
       const res = compactOldToolMessage(msg);
       if (res.compacted) compactedToolOutputs += 1;
