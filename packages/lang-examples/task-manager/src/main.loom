@@ -1,0 +1,246 @@
+use std/ui as ui
+use std/collections as cols
+use std/text as text
+use std/validate as validate
+use std/crypto as crypto
+use std/time as time
+use toolbox/storage as storage
+use toolbox/window as win
+use toolbox/lifecycle as lifecycle
+
+record Task {
+  id: Text,
+  title: Text,
+  priority: Text,
+  done: Bool,
+  created_at: Text,
+}
+
+fn priority_tone(p: Text) -> Text {
+  return match p {
+    "high" => "danger",
+    "medium" => "warn",
+    _ => "neutral",
+  }
+}
+
+async fn persist_tasks(items: List<Task>) -> Result<Void, Error> {
+  await storage.set("tasks_v1", items)?
+  let active = cols.count(items, fn(t: Task) => !t.done)
+  await win.set_title("Tasks (${active} active)")?
+  if active > 0 {
+    await win.set_badge(Some("${active}"))?
+  } else {
+    await win.clear_badge()?
+  }
+  return Ok()
+}
+
+fn filter_tasks(items: List<Task>, mode: Text, query: Text) -> List<Task> {
+  let q = text.to_lower(text.trim(query))
+  return cols.filter(items, fn(t: Task) => {
+    let status_ok = match mode {
+      "active" => !t.done,
+      "done" => t.done,
+      _ => true,
+    }
+    let search_ok = q.len() == 0 || text.contains(text.to_lower(t.title), q)
+    status_ok && search_ok
+  })
+}
+
+async fn main() -> Result<Void, Error> {
+  let tasks = ui.state([
+    Task {
+      id: "seed-1",
+      title: "Review quarterly roadmap",
+      priority: "high",
+      done: false,
+      created_at: time.format_date(time.now()),
+    },
+    Task {
+      id: "seed-2",
+      title: "Archive completed notes",
+      priority: "low",
+      done: true,
+      created_at: time.format_date(time.now()),
+    },
+  ])
+  let draft_title = ui.state("")
+  let draft_priority = ui.state("medium")
+  let filter_mode = ui.state("all")
+  let search_query = ui.state("")
+  let editing_id = ui.state("")
+  let editing_text = ui.state("")
+  let error_msg = ui.state("")
+
+  // Hydrate persisted tasks from Toolbox isolated storage
+  let saved = await storage.get("tasks_v1")?
+  match saved {
+    Some(raw) => {
+      tasks.set(raw)
+    },
+    None => {
+      await persist_tasks(tasks.get())?
+    },
+  }
+
+  let _close_sub = lifecycle.on_before_close(fn() => {
+    let _ = storage.set("tasks_v1", tasks.get())
+  })
+
+  let add_task = async fn() => {
+    let title_check = validate.non_empty("Task title", draft_title.get())
+    match title_check {
+      Err(issue) => {
+        error_msg.set(issue.message)
+      },
+      Ok(clean_title) => {
+        let len_check = validate.max_len("Task title", clean_title, 120)
+        match len_check {
+          Err(issue) => {
+            error_msg.set(issue.message)
+          },
+          Ok(valid_title) => {
+            error_msg.set("")
+            let new_task = Task {
+              id: crypto.random_uuid(),
+              title: valid_title,
+              priority: draft_priority.get(),
+              done: false,
+              created_at: time.format_date(time.now()),
+            }
+            let next = cols.prepend(tasks.get(), new_task)
+            tasks.set(next)
+            draft_title.set("")
+            let _ = await persist_tasks(next)
+          },
+        }
+      },
+    }
+  }
+
+  let toggle_task = async fn(target_id: Text, next_done: Bool) => {
+    let next = cols.map(tasks.get(), fn(t: Task) => {
+      if t.id == target_id {
+        return t with { done: next_done }
+      }
+      return t
+    })
+    tasks.set(next)
+    let _ = await persist_tasks(next)
+  }
+
+  let delete_task = async fn(target_id: Text) => {
+    let next = cols.filter(tasks.get(), fn(t: Task) => t.id != target_id)
+    tasks.set(next)
+    let _ = await persist_tasks(next)
+  }
+
+  let save_edit = async fn(target_id: Text) => {
+    let check = validate.non_empty("Task title", editing_text.get())
+    match check {
+      Err(issue) => {
+        error_msg.set(issue.message)
+      },
+      Ok(valid_title) => {
+        error_msg.set("")
+        let next = cols.map(tasks.get(), fn(t: Task) => {
+          if t.id == target_id {
+            return t with { title: valid_title }
+          }
+          return t
+        })
+        tasks.set(next)
+        editing_id.set("")
+        editing_text.set("")
+        let _ = await persist_tasks(next)
+      },
+    }
+  }
+
+  let _app_sub = ui.mount_app(fn() => {
+    let all_items = tasks.get()
+    let mode = filter_mode.get()
+    let visible = filter_tasks(all_items, mode, search_query.get())
+    let completed_count = cols.count(all_items, fn(t: Task) => t.done)
+    let total_count = all_items.len()
+    let pct = if total_count == 0 {
+      0.0
+    } else {
+      (Float.from_int(completed_count) / Float.from_int(total_count)) * 100.0
+    }
+
+    ui.column([
+      ui.row([
+        ui.heading("Personal Task Manager"),
+        ui.spacer(),
+        ui.badge("${completed_count}/${total_count} completed", "success"),
+      ]),
+      ui.progress_bar(pct, "Completion progress"),
+      ui.when(error_msg.get().len() > 0, fn() => ui.error_banner("Validation Error", error_msg.get())),
+      ui.card([
+        ui.form([
+          ui.row([
+            ui.input("task-draft", draft_title.get(), "What needs to get done?", fn(v: Text) => draft_title.set(v)),
+            ui.select("task-priority", draft_priority.get(), [
+              ui.SelectOption { value: "low", label: "Low" },
+              ui.SelectOption { value: "medium", label: "Medium" },
+              ui.SelectOption { value: "high", label: "High" },
+            ], fn(v: Text) => draft_priority.set(v)),
+            ui.button("Add Task", fn() => {
+              let _ = add_task()
+            }),
+          ]),
+        ], fn() => {
+          let _ = add_task()
+        }),
+      ]),
+      ui.row([
+        ui.tabs(mode, [
+          ui.TabItem { id: "all", label: "All (${total_count})" },
+          ui.TabItem { id: "active", label: "Active (${total_count - completed_count})" },
+          ui.TabItem { id: "done", label: "Completed (${completed_count})" },
+        ], fn(id: Text) => filter_mode.set(id)),
+        ui.spacer(),
+        ui.input("task-search", search_query.get(), "Filter tasks...", fn(v: Text) => search_query.set(v)),
+      ]),
+      ui.when(visible.len() == 0, fn() => ui.empty_state(
+        "No matching tasks",
+        "Add a new task above or adjust your active filter.",
+      )),
+      ui.when(visible.len() > 0, fn() => ui.each(visible, fn(t: Task) => {
+        let is_editing = editing_id.get() == t.id
+        ui.card([
+          ui.when(is_editing, fn() => ui.row([
+            ui.input("edit-task-input", editing_text.get(), "Edit title...", fn(v: Text) => editing_text.set(v)),
+            ui.button("Save", fn() => {
+              let _ = save_edit(t.id)
+            }),
+            ui.button_variant("Cancel", "ghost", fn() => {
+              editing_id.set("")
+              editing_text.set("")
+            }),
+          ])),
+          ui.when(!is_editing, fn() => ui.row([
+            ui.checkbox(t.title, t.done, fn(checked: Bool) => {
+              let _ = toggle_task(t.id, checked)
+            }),
+            ui.spacer(),
+            ui.badge(t.priority, priority_tone(t.priority)),
+            ui.muted(t.created_at),
+            ui.button_variant("Edit", "secondary", fn() => {
+              editing_id.set(t.id)
+              editing_text.set(t.title)
+            }),
+            ui.button_variant("Delete", "danger", fn() => {
+              let _ = delete_task(t.id)
+            }),
+          ])),
+        ])
+      })),
+    ])
+  })
+
+  return Ok()
+}

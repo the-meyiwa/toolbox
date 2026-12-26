@@ -6,9 +6,12 @@
 
 import { handleStorage } from './storage.js';
 import { publicCacheKey } from './public-cache.js';
+import { handleLoomRegistryRequest } from './loom-registry.js';
 
 export default {
   async fetch(request, env, ctx) {
+    const registryRes = await handleLoomRegistryRequest(request, env);
+    if (registryRes) return registryRes;
     const stored = await handleStorage(request, env);
     if (stored) return stored;
     const url = new URL(request.url);

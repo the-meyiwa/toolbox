@@ -1,0 +1,11 @@
+project {
+  id: "dev.loom.invoiceapp",
+  name: "invoice-app",
+  version: "0.1.0",
+  description: "Application consuming money-lib via local path dependency.",
+  target: "script",
+  entry: "src/main.loom",
+  dependencies: {
+    money: "path:../money-lib",
+  },
+}

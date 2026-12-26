@@ -6,17 +6,37 @@ import {
   pickRandomWallpaper,
   readImageFileAsDataUrl,
   saveCustomWallpaperDataUrl,
+  type WallpaperFit,
   type WallpaperPreset,
 } from './wallpapers';
 
-export type { WallpaperPreset } from './wallpapers';
+export type { WallpaperFit, WallpaperPreset } from './wallpapers';
 export type ThemePreference = 'light' | 'dark' | 'system';
 export type TypographyPreset = 'geist' | 'manrope' | 'system';
 export type DockPosition = 'bottom' | 'left' | 'right';
 export type DockSize = 'sm' | 'md' | 'lg';
 export type EnvironmentMode = 'standard' | 'immersive';
 export type StandardSurfaceStyle = 'frosted' | 'flat';
-export type StandardDensity = 'comfortable' | 'compact';
+export type StandardDensity = 'comfortable' | 'compact' | 'spacious';
+export type MotionLevel = 'full' | 'reduced' | 'minimal';
+export type FontScale = 0.9 | 1 | 1.1;
+
+export interface AccentPresetDef {
+  id: string;
+  label: string;
+  light: string;
+  dark: string;
+}
+
+export const ACCENT_PRESETS: readonly AccentPresetDef[] = [
+  { id: 'default', label: 'Slate Blue', light: '#466b9b', dark: '#91b4e5' },
+  { id: 'graphite', label: 'Graphite', light: '#3f434a', dark: '#b4bac4' },
+  { id: 'emerald', label: 'Emerald', light: '#247454', dark: '#6bc79e' },
+  { id: 'teal', label: 'Teal', light: '#236e7a', dark: '#6bc1cf' },
+  { id: 'amber', label: 'Amber', light: '#9a651e', dark: '#e3b060' },
+  { id: 'violet', label: 'Violet', light: '#5c4b99', dark: '#b2a2eb' },
+  { id: 'crimson', label: 'Crimson', light: '#9e3636', dark: '#e88383' },
+] as const;
 export type StandardStartPage = 'home' | 'tools' | 'assistant';
 export type MobileNavStyle = 'dock' | 'gesture';
 export type WidgetSize = '1x1' | '2x1' | '2x2';
@@ -49,16 +69,24 @@ export interface EnvironmentSettings {
   setupCompleted: boolean;
   environmentMode: EnvironmentMode;
   theme: ThemePreference;
+  accentColor: string;
   typography: TypographyPreset;
+  fontScale: FontScale;
+  motionLevel: MotionLevel;
   pinnedApps: string[];
   desktopPinnedApps: string[];
   clock24h: boolean;
+  showMenuBarDate: boolean;
   reduceMotion: boolean;
   showDesktopIcons: boolean;
   wallpaper: WallpaperPreset;
+  wallpaperFit: WallpaperFit;
+  wallpaperDim: boolean;
+  dockVisible: boolean;
   dockPosition: DockPosition;
   dockSize: DockSize;
   dockAutoHide: boolean;
+  dockMagnification: boolean;
   manualTilingEnabled: boolean;
   standardSurfaceStyle: StandardSurfaceStyle;
   standardDensity: StandardDensity;
@@ -187,16 +215,24 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   setupCompleted: false,
   environmentMode: 'standard',
   theme: 'system',
+  accentColor: 'default',
   typography: 'geist',
+  fontScale: 1,
+  motionLevel: 'full',
   pinnedApps: DEFAULT_PINNED,
   desktopPinnedApps: DEFAULT_DESKTOP_PINNED,
   clock24h: false,
+  showMenuBarDate: true,
   reduceMotion: false,
   showDesktopIcons: true,
   wallpaper: 'gradient-mist',
+  wallpaperFit: 'fill',
+  wallpaperDim: false,
+  dockVisible: true,
   dockPosition: 'bottom',
   dockSize: 'md',
   dockAutoHide: false,
+  dockMagnification: true,
   manualTilingEnabled: false,
   standardSurfaceStyle: 'frosted',
   standardDensity: 'comfortable',
@@ -236,7 +272,7 @@ const VALID_DOCK_POS = new Set<DockPosition>(['bottom', 'left', 'right']);
 const VALID_DOCK_SIZE = new Set<DockSize>(['sm', 'md', 'lg']);
 const VALID_ENV_MODE = new Set<EnvironmentMode>(['standard', 'immersive']);
 const VALID_SURFACE_STYLE = new Set<StandardSurfaceStyle>(['frosted', 'flat']);
-const VALID_DENSITY = new Set<StandardDensity>(['comfortable', 'compact']);
+const VALID_DENSITY = new Set<StandardDensity>(['comfortable', 'compact', 'spacious']);
 const VALID_START_PAGE = new Set<StandardStartPage>(['home', 'tools', 'assistant']);
 const VALID_MOBILE_NAV = new Set<MobileNavStyle>(['dock', 'gesture']);
 
@@ -256,9 +292,31 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const desktopPinnedApps = Array.isArray(obj.desktopPinnedApps)
     ? obj.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
     : DEFAULT_SETTINGS.desktopPinnedApps;
+  const accentColor =
+    typeof obj.accentColor === 'string' &&
+    (ACCENT_PRESETS.some((p) => p.id === obj.accentColor) || /^#[0-9a-fA-F]{6}$/.test(obj.accentColor))
+      ? obj.accentColor
+      : DEFAULT_SETTINGS.accentColor;
+  const fontScale: FontScale =
+    obj.fontScale === 0.9 || obj.fontScale === 1 || obj.fontScale === 1.1
+      ? obj.fontScale
+      : DEFAULT_SETTINGS.fontScale;
+  const motionLevel: MotionLevel =
+    obj.motionLevel === 'full' || obj.motionLevel === 'reduced' || obj.motionLevel === 'minimal'
+      ? obj.motionLevel
+      : obj.reduceMotion
+        ? 'reduced'
+        : DEFAULT_SETTINGS.motionLevel;
   const wallpaper: WallpaperPreset = isValidWallpaperPreset(obj.wallpaper)
     ? obj.wallpaper
     : pickRandomWallpaper();
+  const wallpaperFit: WallpaperFit =
+    obj.wallpaperFit === 'fill' ||
+    obj.wallpaperFit === 'fit' ||
+    obj.wallpaperFit === 'stretch' ||
+    obj.wallpaperFit === 'center'
+      ? obj.wallpaperFit
+      : DEFAULT_SETTINGS.wallpaperFit;
   const dockPosition = VALID_DOCK_POS.has(obj.dockPosition as DockPosition)
     ? (obj.dockPosition as DockPosition)
     : DEFAULT_SETTINGS.dockPosition;
@@ -343,20 +401,35 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
         : DEFAULT_SETTINGS.setupCompleted,
     environmentMode,
     theme,
+    accentColor,
     typography,
+    fontScale,
+    motionLevel,
     pinnedApps,
     desktopPinnedApps,
     clock24h: Boolean(obj.clock24h),
-    reduceMotion: Boolean(obj.reduceMotion),
+    showMenuBarDate:
+      typeof obj.showMenuBarDate === 'boolean'
+        ? obj.showMenuBarDate
+        : DEFAULT_SETTINGS.showMenuBarDate,
+    reduceMotion: motionLevel !== 'full' || Boolean(obj.reduceMotion),
     showDesktopIcons:
       typeof obj.showDesktopIcons === 'boolean'
         ? obj.showDesktopIcons
         : DEFAULT_SETTINGS.showDesktopIcons,
     wallpaper,
+    wallpaperFit,
+    wallpaperDim: Boolean(obj.wallpaperDim),
+    dockVisible:
+      typeof obj.dockVisible === 'boolean' ? obj.dockVisible : DEFAULT_SETTINGS.dockVisible,
     dockPosition,
     dockSize,
     dockAutoHide:
       typeof obj.dockAutoHide === 'boolean' ? obj.dockAutoHide : DEFAULT_SETTINGS.dockAutoHide,
+    dockMagnification:
+      typeof obj.dockMagnification === 'boolean'
+        ? obj.dockMagnification
+        : DEFAULT_SETTINGS.dockMagnification,
     manualTilingEnabled:
       typeof obj.manualTilingEnabled === 'boolean'
         ? obj.manualTilingEnabled
@@ -479,7 +552,10 @@ export class SettingsService {
 
   boot(): void {
     this.applyTheme();
+    this.applyAccent();
     this.applyTypography();
+    this.applyFontScale();
+    this.applyDensity();
     this.applyMotion();
     void loadCustomWallpaperDataUrl().then((dataUrl) => {
       this.customWallpaperStore.setState(dataUrl);
@@ -559,7 +635,11 @@ export class SettingsService {
   }
 
   setReduceMotion(reduceMotion: boolean): void {
-    this.store.setState((prev) => ({ ...prev, reduceMotion }));
+    this.store.setState((prev) => ({
+      ...prev,
+      reduceMotion,
+      motionLevel: reduceMotion ? (prev.motionLevel === 'minimal' ? 'minimal' : 'reduced') : 'full',
+    }));
     this.applyMotion();
   }
 
@@ -602,6 +682,59 @@ export class SettingsService {
     await this.setCustomWallpaperDataUrl(null);
   }
 
+  setWallpaperFit(wallpaperFit: WallpaperFit): void {
+    this.store.setState((prev) => ({ ...prev, wallpaperFit }));
+  }
+
+  setWallpaperDim(wallpaperDim: boolean): void {
+    this.store.setState((prev) => ({ ...prev, wallpaperDim: Boolean(wallpaperDim) }));
+  }
+
+  setDockVisible(dockVisible: boolean): void {
+    this.store.setState((prev) => ({ ...prev, dockVisible: Boolean(dockVisible) }));
+  }
+
+  setShowMenuBarDate(showMenuBarDate: boolean): void {
+    this.store.setState((prev) => ({ ...prev, showMenuBarDate: Boolean(showMenuBarDate) }));
+  }
+
+  setAccentColor(accentColor: string): void {
+    const valid =
+      ACCENT_PRESETS.some((p) => p.id === accentColor) || /^#[0-9a-fA-F]{6}$/.test(accentColor)
+        ? accentColor
+        : 'default';
+    this.store.setState((prev) => ({ ...prev, accentColor: valid }));
+    this.applyAccent();
+  }
+
+  setFontScale(fontScale: FontScale): void {
+    const valid: FontScale =
+      fontScale === 0.9 || fontScale === 1 || fontScale === 1.1 ? fontScale : 1;
+    this.store.setState((prev) => ({ ...prev, fontScale: valid }));
+    this.applyFontScale();
+  }
+
+  setMotionLevel(motionLevel: MotionLevel): void {
+    const valid: MotionLevel =
+      motionLevel === 'full' || motionLevel === 'reduced' || motionLevel === 'minimal'
+        ? motionLevel
+        : 'full';
+    this.store.setState((prev) => ({
+      ...prev,
+      motionLevel: valid,
+      reduceMotion: valid !== 'full',
+    }));
+    this.applyMotion();
+  }
+
+  restoreDefaultWallpaper(): void {
+    this.store.setState((prev) => ({
+      ...prev,
+      wallpaper: DEFAULT_SETTINGS.wallpaper,
+      wallpaperFit: DEFAULT_SETTINGS.wallpaperFit,
+    }));
+  }
+
   setDockPosition(dockPosition: DockPosition): void {
     this.store.setState((prev) => ({ ...prev, dockPosition }));
   }
@@ -612,6 +745,10 @@ export class SettingsService {
 
   setDockAutoHide(dockAutoHide: boolean): void {
     this.store.setState((prev) => ({ ...prev, dockAutoHide }));
+  }
+
+  setDockMagnification(dockMagnification: boolean): void {
+    this.store.setState((prev) => ({ ...prev, dockMagnification: Boolean(dockMagnification) }));
   }
 
   setManualTilingEnabled(manualTilingEnabled: boolean): void {
@@ -635,6 +772,7 @@ export class SettingsService {
   setStandardDensity(standardDensity: StandardDensity): void {
     const valid = VALID_DENSITY.has(standardDensity) ? standardDensity : 'comfortable';
     this.store.setState((prev) => ({ ...prev, standardDensity: valid }));
+    this.applyDensity();
   }
 
   setStandardStartPage(standardStartPage: StandardStartPage): void {
@@ -887,11 +1025,47 @@ export class SettingsService {
     }
   }
 
+  private applyFontScale(): void {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.fontScale = String(this.store.getState().fontScale);
+    }
+  }
+
+  private applyDensity(): void {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.dataset.density = this.store.getState().standardDensity;
+    }
+  }
+
+  private applyAccent(): void {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    const root = document.documentElement;
+    const accent = this.store.getState().accentColor;
+    const resolved = this.resolvedThemeStore.getState();
+    if (!accent || accent === 'default') {
+      root.style.removeProperty('--tb-accent');
+      root.style.removeProperty('--tb-accent-hover');
+      root.style.removeProperty('--tb-border-focus');
+      return;
+    }
+    const preset = ACCENT_PRESETS.find((p) => p.id === accent);
+    const hex = preset ? (resolved === 'dark' ? preset.dark : preset.light) : accent;
+    root.style.setProperty('--tb-accent', hex);
+    root.style.setProperty('--tb-border-focus', hex);
+    root.style.setProperty(
+      '--tb-accent-hover',
+      resolved === 'dark'
+        ? `color-mix(in srgb, ${hex} 88%, #ffffff)`
+        : `color-mix(in srgb, ${hex} 86%, #000000)`,
+    );
+  }
+
   private applyMotion(): void {
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.dataset.reduceMotion = this.store.getState().reduceMotion
-        ? 'true'
-        : 'false';
+      const state = this.store.getState();
+      const reduced = state.reduceMotion || state.motionLevel !== 'full';
+      document.documentElement.dataset.reduceMotion = reduced ? 'true' : 'false';
+      document.documentElement.dataset.motionLevel = state.motionLevel;
     }
   }
 
@@ -901,6 +1075,7 @@ export class SettingsService {
     if (typeof document !== 'undefined' && document.documentElement) {
       document.documentElement.dataset.theme = resolved;
     }
+    this.applyAccent();
     this.bus.emit('theme:changed', { resolved });
   }
 }

@@ -1,0 +1,8 @@
+project {
+  id: "dev.loom.moneylib",
+  name: "money-lib",
+  version: "1.0.0",
+  description: "Reusable exact-cents currency arithmetic library.",
+  target: "library",
+  entry: "src/lib.loom",
+}

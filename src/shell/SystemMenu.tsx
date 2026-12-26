@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Badge, Button, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { ThemePreference, TypographyPreset } from '@kernel/settings/settings-service';
+import type { DockPosition, ThemePreference, TypographyPreset } from '@kernel/settings/settings-service';
 import { useStore } from './useStore';
 
 export interface SystemMenuProps {
@@ -9,9 +9,10 @@ export interface SystemMenuProps {
   closing?: boolean;
   kernel: ToolboxKernel;
   onClose: () => void;
-  onLaunchApp: (appId: string) => void;
+  onLaunchApp: (appId: string, openArgs?: Record<string, unknown>) => void;
   onOpenStore?: () => void;
   onCloseAllWindows?: () => void;
+  onRestartDesktop?: () => void;
 }
 
 function formatMb(bytes: number): string {
@@ -26,6 +27,7 @@ export function SystemMenu({
   onLaunchApp,
   onOpenStore,
   onCloseAllWindows,
+  onRestartDesktop,
 }: SystemMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const settings = useStore(kernel.settings.store);
@@ -82,9 +84,23 @@ export function SystemMenu({
               {auth.user ? auth.user.email : `Workspace: ${activeWs.name}`}
             </div>
           </div>
-          <Badge tone={ent.developer.subscriptionStatus === 'active' ? 'ok' : 'neutral'}>
-            {ent.developer.subscriptionStatus === 'active' ? 'Developer' : 'Standard'}
-          </Badge>
+          {(() => {
+            void ent;
+            const role = kernel.entitlements.getAccountRole();
+            const label =
+              role === 'admin'
+                ? 'Admin'
+                : role === 'developer'
+                  ? 'Developer'
+                  : role === 'standard'
+                    ? 'Standard'
+                    : 'Guest';
+            return (
+              <Badge tone={role === 'admin' || role === 'developer' ? 'ok' : 'neutral'}>
+                {label}
+              </Badge>
+            );
+          })()}
         </div>
       </div>
 
@@ -127,20 +143,38 @@ export function SystemMenu({
       </div>
 
       <div className="tb-popover-section">
+        <div className="tb-popover-label">Dock Position</div>
+        <div className="tb-theme-seg">
+          {(
+            [
+              { id: 'bottom' as DockPosition, label: 'Bottom' },
+              { id: 'left' as DockPosition, label: 'Left' },
+              { id: 'right' as DockPosition, label: 'Right' },
+            ] as const
+          ).map((pos) => (
+            <Button
+              key={pos.id}
+              size="sm"
+              variant={settings.dockPosition === pos.id ? 'primary' : 'default'}
+              onClick={() => kernel.settings.setDockPosition(pos.id)}
+            >
+              {pos.label}
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      <div className="tb-popover-section">
         <div className="tb-popover-label">Quick Controls</div>
         <div className="tb-quick-grid">
           <button
             type="button"
-            className={`tb-quick-toggle ${settings.manualTilingEnabled ? 'is-active' : ''}`.trim()}
-            aria-pressed={settings.manualTilingEnabled}
-            onClick={() => {
-              const next = !settings.manualTilingEnabled;
-              kernel.settings.setManualTilingEnabled(next);
-              if (next) kernel.windows.applyManualTiling(activeWs.id);
-            }}
+            className={`tb-quick-toggle ${settings.dockAutoHide ? 'is-active' : ''}`.trim()}
+            aria-pressed={settings.dockAutoHide}
+            onClick={() => kernel.settings.setDockAutoHide(!settings.dockAutoHide)}
           >
             <Icon name="layers" size={13} />
-            <span>Manual Tiling</span>
+            <span>Auto-Hide Dock</span>
           </button>
 
           <button
@@ -195,13 +229,59 @@ export function SystemMenu({
           type="button"
           className="tb-sys-row"
           onClick={() => {
+            onLaunchApp('com.toolbox.about');
+            onClose();
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Icon name="info" size={14} />
+            <span>About Toolbox</span>
+          </span>
+          <Icon name="chevronRight" size={13} />
+        </button>
+
+        <button
+          type="button"
+          className="tb-sys-row"
+          onClick={() => {
             onLaunchApp('com.toolbox.settings');
             onClose();
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <Icon name="settings" size={14} />
-            <span>Environment Settings</span>
+            <span>Desktop Settings</span>
+          </span>
+          <Icon name="chevronRight" size={13} />
+        </button>
+
+        <button
+          type="button"
+          className="tb-sys-row"
+          onClick={() => {
+            if (onOpenStore) onOpenStore();
+            else onLaunchApp('com.toolbox.apps');
+            onClose();
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Icon name="apps" size={14} />
+            <span>Application Manager</span>
+          </span>
+          <Icon name="chevronRight" size={13} />
+        </button>
+
+        <button
+          type="button"
+          className="tb-sys-row"
+          onClick={() => {
+            onLaunchApp('com.toolbox.settings', { section: 'keyboard' });
+            onClose();
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <Icon name="terminal" size={14} />
+            <span>Keyboard Shortcuts</span>
           </span>
           <Icon name="chevronRight" size={13} />
         </button>
@@ -221,35 +301,34 @@ export function SystemMenu({
           <Badge>{activeProcCount} open</Badge>
         </button>
 
-        <button
-          type="button"
-          className="tb-sys-row"
-          onClick={() => {
-            onLaunchApp('com.toolbox.studio');
-            onClose();
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Icon name="studio" size={14} />
-            <span>Developer Studio</span>
-          </span>
-          <Icon name="chevronRight" size={13} />
-        </button>
+        {onRestartDesktop ? (
+          <button
+            type="button"
+            className="tb-sys-row"
+            onClick={() => {
+              onRestartDesktop();
+              onClose();
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Icon name="refresh" size={14} />
+              <span>Restart Desktop Environment</span>
+            </span>
+          </button>
+        ) : null}
 
         <button
           type="button"
           className="tb-sys-row"
           onClick={() => {
-            if (onOpenStore) onOpenStore();
-            else onLaunchApp('com.toolbox.apps');
+            kernel.settings.setEnvironmentMode('standard');
             onClose();
           }}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            <Icon name="apps" size={14} />
-            <span>Toolbox Store</span>
+            <Icon name="arrowLeft" size={14} />
+            <span>Exit Desktop Mode</span>
           </span>
-          <Icon name="chevronRight" size={13} />
         </button>
 
         {onCloseAllWindows ? (

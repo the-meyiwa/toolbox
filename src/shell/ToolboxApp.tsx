@@ -1,10 +1,13 @@
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppRuntime } from '@runtime/lifecycle';
 import { DesktopShell } from './DesktopShell';
 import { FirstTimeSetup } from './FirstTimeSetup';
 import { StandardShell } from './StandardShell';
 import { useStore } from './useStore';
+import { LoomRegistryPage } from '../registry/LoomRegistryPage';
+
+const MOBILE_VIEWPORT_QUERY = '(max-width: 768px)';
 
 export interface ToolboxAppProps {
   kernel: ToolboxKernel;
@@ -62,10 +65,55 @@ class ToolboxErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
 
 export function ToolboxApp({ kernel, runtime }: ToolboxAppProps) {
   const settings = useStore(kernel.settings.store);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(MOBILE_VIEWPORT_QUERY).matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(MOBILE_VIEWPORT_QUERY);
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const [isRegistryRoute, setIsRegistryRoute] = useState(() =>
+    typeof window !== 'undefined' &&
+    (window.location.pathname === '/registry' || window.location.pathname.startsWith('/registry/')),
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPop = () => {
+      setIsRegistryRoute(
+        window.location.pathname === '/registry' || window.location.pathname.startsWith('/registry/'),
+      );
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  if (isRegistryRoute) {
+    return (
+      <ToolboxErrorBoundary>
+        <LoomRegistryPage
+          onExitToToolbox={() => {
+            window.history.pushState({}, '', '/');
+            setIsRegistryRoute(false);
+          }}
+        />
+      </ToolboxErrorBoundary>
+    );
+  }
+
+  const useStandard = isMobileViewport || settings.environmentMode === 'standard';
 
   const shell = !settings.setupCompleted ? (
     <FirstTimeSetup kernel={kernel} />
-  ) : settings.environmentMode === 'standard' ? (
+  ) : useStandard ? (
     <StandardShell kernel={kernel} runtime={runtime} />
   ) : (
     <DesktopShell kernel={kernel} runtime={runtime} />

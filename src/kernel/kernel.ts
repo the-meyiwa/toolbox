@@ -63,7 +63,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
 
   const authUser = auth.store.getState().user;
   if (authUser) {
-    entitlements.setAuthenticatedUser(authUser.userId);
+    entitlements.setAuthenticatedUser(authUser.userId, { email: authUser.email });
   }
 
   return {

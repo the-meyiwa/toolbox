@@ -1,0 +1,53 @@
+# Implementation Roadmap (Updated Post-Design Review)
+
+This roadmap incorporates findings from the Phase 0 Design Review (`DESIGN_REVIEW.md`, `COMPILER_GAP_ANALYSIS.md`, `STANDARD_LIBRARY_SPEC.md`, `TOOLBOX_INTEGRATION_REVIEW.md`, and `PHASE_1_SPECIFICATION.md`).
+
+---
+
+## Phase 0: Design Sign-Off *(COMPLETED)*
+* **Baseline**: Frozen Phase 0 prototype (`packages/lang-prototype/`, 3/3 integration tests passing on `rebirth`).
+* **Gate Criteria**: All 6 blocking decisions in [OPEN_QUESTIONS.md](./OPEN_QUESTIONS.md) formally approved by project owner (`ADR-001` through `ADR-006`).
+
+## Phase 1: Multi-File Compiler Foundation *(COMPLETED)*
+* **Detailed Spec**: See [PHASE_1_SPECIFICATION.md](./PHASE_1_SPECIFICATION.md).
+* **Delivered**: `packages/lang-core/` (lexer, parser, `SourceHost` + `ModuleGraph`, structured type system, HIR lowering, tree shaking), `packages/lang-codegen-js/` (hygienic ES2022 emitter, multi-file Base64-VLQ Source Map v3, single `workerJs` dispatcher), initial Tier 1 `std/*` (6 modules), and initial `packages/lang-target-toolbox/` `.tbapp` packaging (33/33 Phase 0+1 tests passing).
+
+## Phase 2: Application Development & Real-World Validation *(COMPLETED)*
+* **Detailed Spec & Report**: See [PHASE_2_SPECIFICATION.md](./PHASE_2_SPECIFICATION.md), [REFERENCE_APPLICATIONS.md](./REFERENCE_APPLICATIONS.md), [DEVELOPER_FRICTION.md](./DEVELOPER_FRICTION.md), and [PHASE_2_REPORT.md](./PHASE_2_REPORT.md).
+* **Delivered**:
+  1. Audited & expanded portable Tier 1 `std/*` to **13 modules** (`text`, `collections`, `math`, `json`, `task`, `path`, plus `time`, `validate`, `regex`, `crypto`, `log`, `test`, and reactive `std/ui`).
+  2. Implemented portable reactive `std/ui` (`State<T>`, `Derived<T>`, `mount_app`, accessible forms/tables/charts/tabs/modals, `.dispose()` lifecycle) with zero UI syntax in `lang-core`.
+  3. Audited & aligned all `toolbox/*` bindings against real `sandbox-bootstrap.ts` + `host-bridge.ts` contracts (`net.fetch` `.text`, `assets`, `clipboard.readText/writeText`, `fs.writeFile/delete`, `theme.get`, disposable listeners) and added worker-scoped tree shaking (`-71.5%` workerJs size).
+  4. Built and verified **four real-world applications** 100% in Loom (`packages/lang-examples/{task-manager,data-dashboard,api-explorer,budget-studio}`), all compiling in `2–4 ms` to `29–46 KB` `.tbapp` packages and executing in real `AppRuntime` (49/49 Loom tests passing).
+
+## Phase 2.5: Independent Quality Review *(COMPLETED)*
+* **Audit & Fixes**: See [PHASE_2_5_AUDIT.md](./PHASE_2_5_AUDIT.md) and [PHASE_2_5_FIXES.md](./PHASE_2_5_FIXES.md).
+* **Delivered**: Adversarial audit of compiler, stdlib, reactive `std/ui`, and security boundaries; fixed 6 confirmed defects (`Derived<T>` re-render detach, record/list mutation checks, missing return path `E305`, bidirectional generic empty-list inference `DF-06`, template-URL origin `E408`, `text.truncate` clamping) with full regression coverage.
+
+## Phase 3: Complete Developer Toolchain (`packages/lang-cli`) *(COMPLETED)*
+* **Detailed Docs**: See [CLI_REFERENCE.md](./CLI_REFERENCE.md), [PROJECT_STRUCTURE.md](./PROJECT_STRUCTURE.md), [FORMATTING.md](./FORMATTING.md), [PACKAGE_MANAGEMENT.md](./PACKAGE_MANAGEMENT.md), [TESTING.md](./TESTING.md), [DEVELOPMENT_WORKFLOW.md](./DEVELOPMENT_WORKFLOW.md), and [PHASE_3_REPORT.md](./PHASE_3_REPORT.md).
+* **Delivered**:
+  1. Unified `loom` CLI (`new`, `init`, `check`, `build`, `run`, `test`, `fmt`, `clean`) consuming `lang-core`, `lang-stdlib`, `lang-codegen-js`, and `lang-target-toolbox` with `loom.diagnostics.v1` JSON output.
+  2. Parser-gated canonical formatter (`loom fmt --check / --write`) preserving comments and `${expr}` interpolations with proven idempotence.
+  3. Zero-Toolbox `loom test` discovery & sync/async test runner over `std/test`.
+  4. Registry-neutral `PackageRegistry` + `LocalFsRegistry`, local path & versioned dependency resolution, SHA-256 integrity, deterministic `project.lock` (`loom.lock.v1`), cycle/tamper/traversal guards, and cross-package Toolbox permission enforcement (`E409`).
+  5. Complete runnable examples (`single-file`, `multi-file`, `money-lib`, `invoice-app`, plus 4 Toolbox apps).
+
+## Phase 4: Developer Studio Integration (`packages/lang-language-service` + `packages/lang-editor` + Studio Workspace) *(COMPLETED)*
+* **Detailed Docs & Report**: See [DEVELOPER_STUDIO_INTEGRATION.md](./DEVELOPER_STUDIO_INTEGRATION.md) and [PHASE_4_REPORT.md](./PHASE_4_REPORT.md).
+* **Delivered**:
+  1. Dedicated off-main-thread Web Worker language service (`packages/lang-language-service/`) consuming `lang-core`, `lang-stdlib`, `lang-codegen-js`, `lang-target-toolbox`, and `lang-cli/formatter.ts` with multi-workspace isolation, monotonic versioning, cancellation, stale-response rejection, and explicit crash recovery (`restart()`).
+  2. Native CodeMirror 6 Loom extension (`packages/lang-editor/` + `CodeMirrorPane.tsx`) with grammar-accurate `StreamLanguage` highlighting, folding, `@codemirror/lint` diagnostics + gutter, context-aware autocomplete (with Toolbox permission badges), hover tooltips, `F12` Go to Definition, `Shift-F12` Find References, and `Shift-Alt-F` canonical formatting.
+  3. Native Loom IDE workspace inside Developer Studio (`LoomWorkspacePanel.tsx` + `DeveloperStudioApp.tsx` `Web | Loom` mode toggle, auto-detection of saved `/home/Projects/<slug>` Loom projects, 4 starter templates, Explorer, Command Palette, Diagnostics/Tests/Permission Inspector/Output/Symbols panels, live `SandboxFrame` preview, local `AppRegistry` install, and `.tbapp` export).
+  4. Verified with 13 new Phase 4 tests (9 unit + 4 integration; 41/41 non-skipped test files, 207/207 passing tests, 0 regressions, clean Vite production build).
+* **Deferred to Phase 5**: Optional Lezer LR incremental grammar upgrade and `sandbox-bootstrap.ts` runtime stack-trace source-map decoding.
+
+## Phase 5: Package Registry, Publisher Identity & Ecosystem Infrastructure *(IMPLEMENTED & LOCALLY VERIFIED)*
+* **Detailed Docs & Report**: See [REGISTRY_ARCHITECTURE.md](./REGISTRY_ARCHITECTURE.md), [REGISTRY_API.md](./REGISTRY_API.md), and [PHASE_5_REPORT.md](./PHASE_5_REPORT.md).
+* **Delivered**:
+  1. Portable, registry-neutral `packages/lang-registry/` (package identity & anti-spoofing rules, SemVer 2.0.0 range resolver, deterministic `loom.archive.v1` format, Web Crypto Ed25519 keygen/signing/verification/rotation/revocation, `RegistryProvider` + `HttpRegistryProvider`, and complete `/v1` `LoomRegistryServer` with rate limiting, auth throttling, version immutability, and audit logging).
+  2. Relational PostgreSQL schema (`supabase/loom-registry.sql` with 12 tables, immutability triggers, and RLS) and Cloudflare Worker + R2 adapter (`worker/loom-registry.js`).
+  3. Extended `packages/lang-cli/` with scoped `@scope/name` imports, async SemVer & Ed25519-verified remote resolution, backwards-compatible `project.lock`, `0600` local key/credential storage, and full registry CLI commands (`login`, `logout`, `whoami`, `search`, `info`, `add`, `remove`, `install`, `update`, `list`, `outdated`, `audit`, `publish`, `unpublish`, `deprecate`, `publisher`).
+  4. Native Developer Studio **Packages** tab (`LoomPackageManagerPanel.tsx`) and official public **Loom Registry Website** (`/registry` via `LoomRegistryPage.tsx`).
+  5. Verified locally with 10 new Phase 5 tests (43/43 non-skipped test files, 217/217 passing tests, 0 TypeScript errors, clean Vite production build, 0 boundary leaks).
+* **Remaining for Production Launch**: Apply `supabase/loom-registry.sql` to live Supabase, connect persistent SQL store to hosted registry service, configure `LOOM_REGISTRY_BACKEND_URL`, and run live production smoke tests. Optional future work: OS keychain integration, Lezer LR grammar, and standalone JSON-RPC LSP wrapper.

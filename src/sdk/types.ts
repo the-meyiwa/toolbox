@@ -13,6 +13,7 @@ import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manag
 import type { AppRegistry } from '@runtime/app-registry';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import type { AppIcon, AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
+import type { InteropService } from '@runtime/interop';
 import type { MarketplaceService } from '@runtime/marketplace';
 import type { PermissionDecision, PermissionService } from '@runtime/permissions';
 import type { PluginRegistryService } from '@runtime/plugins';
@@ -68,7 +69,30 @@ export interface SystemCapabilityAccess {
   auth?: AuthService;
   entitlements?: EntitlementService;
   registry?: AppRegistry;
+  interop?: InteropService;
   permissions?: PermissionService;
+  getAppState?(appId: string): 'available' | 'installed' | 'running' | 'disabled' | 'unavailable';
+  getInstalledCapabilities?(): Array<{
+    id: string;
+    name: string;
+    description: string;
+    appId: string;
+    appName: string;
+    version: string;
+    inputTypes?: string[];
+    outputTypes?: string[];
+    requiredPermissions?: AppManifest['permissions'];
+  }>;
+  getRegisteredCommands?(): Array<{
+    id: string;
+    label: string;
+    description?: string;
+    appId: string;
+    appName: string;
+    intentAction?: string;
+    shortcut?: string;
+  }>;
+  setDefaultAppForExtension?(ext: string, appId: string): boolean;
   processes?: {
     list(): ProcessRecord[];
     subscribe(cb: () => void): () => void;

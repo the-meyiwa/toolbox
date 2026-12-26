@@ -36,6 +36,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/file-manager', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 840, defaultHeight: 540, minWidth: 520, minHeight: 360, resizable: true, maximizable: true, singleton: false },
     permissions: ['fs:read', 'fs:write', 'clipboard:write', 'notifications', 'intents:send', 'intents:receive', 'window:manage'],
+    aliases: ['finder', 'explorer', 'folders', 'storage'],
+    capabilities: [
+      { id: 'files.manage', name: 'File Management', description: 'Browse, organize, inspect, import, and export files and folders.' },
+    ],
+    commands: [
+      { id: 'files.open-home', label: 'Open Home Folder', description: 'Browse your home directory in File Manager', intentAction: 'open-directory' },
+    ],
     fileAssociations: [{ extensions: ['.tbapp'], role: 'viewer' }],
     intents: { handles: [{ action: 'open-directory', description: 'Open directory path in File Manager' }] },
   },
@@ -53,6 +60,10 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/terminal', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 740, defaultHeight: 460, minWidth: 420, minHeight: 280, resizable: true, maximizable: true, singleton: false },
     permissions: ['fs:read', 'fs:write', 'clipboard:write', 'intents:send', 'system:processes'],
+    aliases: ['shell', 'console', 'cli', 'bash'],
+    capabilities: [
+      { id: 'shell.execute', name: 'Command Shell', description: 'Execute workspace filesystem and process commands.' },
+    ],
   },
   {
     schemaVersion: 1,
@@ -68,6 +79,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/code-editor', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 900, defaultHeight: 580, minWidth: 540, minHeight: 360, resizable: true, maximizable: true, singleton: false },
     permissions: ['fs:read', 'fs:write', 'clipboard:read', 'clipboard:write', 'notifications', 'intents:receive', 'window:manage'],
+    aliases: ['ide', 'source', 'editor'],
+    capabilities: [
+      { id: 'code.edit', name: 'Code Editing', description: 'Edit source code files with syntax highlighting.', inputTypes: ['.ts', '.tsx', '.js', '.jsx', '.json', '.css', '.html'] },
+    ],
+    commands: [
+      { id: 'code.new-file', label: 'New Code File', description: 'Open Code Editor to create a source file' },
+    ],
     fileAssociations: [
       { extensions: ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.json', '.css', '.html', '.svg', '.yaml', '.yml'], role: 'editor' },
     ],
@@ -87,6 +105,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/text-editor', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 720, defaultHeight: 520, minWidth: 420, minHeight: 300, resizable: true, maximizable: true, singleton: false },
     permissions: ['fs:read', 'fs:write', 'clipboard:read', 'clipboard:write', 'notifications', 'intents:receive', 'window:manage'],
+    aliases: ['notes', 'markdown', 'writer', 'notepad'],
+    capabilities: [
+      { id: 'document.edit', name: 'Document Editing', description: 'Write and edit plain text and Markdown documents.', inputTypes: ['.md', '.txt', '.csv'] },
+    ],
+    commands: [
+      { id: 'text.new-doc', label: 'New Text Document', description: 'Create a new document in Text Editor' },
+    ],
     fileAssociations: [{ extensions: ['.md', '.markdown', '.txt', '.log', '.csv'], role: 'editor' }],
     intents: { handles: [{ action: 'open-file', description: 'Open text document in Text Editor' }] },
   },
@@ -104,6 +129,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/calculator', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 390, defaultHeight: 520, minWidth: 320, minHeight: 420, resizable: true, maximizable: true, singleton: false },
     permissions: ['storage', 'clipboard:write', 'intents:receive'],
+    aliases: ['calc', 'math', 'scientific'],
+    capabilities: [
+      { id: 'math.evaluate', name: 'Mathematical Computation', description: 'Evaluate arithmetic, scientific, and programmer expressions.' },
+    ],
+    commands: [
+      { id: 'calc.open', label: 'Evaluate Expression', description: 'Open Calculator to compute expressions', intentAction: 'calculate' },
+    ],
     intents: { handles: [{ action: 'calculate', description: 'Evaluate a mathematical expression' }] },
   },
   {
@@ -120,6 +152,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/app-manager', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 840, defaultHeight: 560, minWidth: 540, minHeight: 360, resizable: true, maximizable: true, singleton: true },
     permissions: ['system:apps', 'fs:read', 'notifications', 'window:manage', 'intents:receive'],
+    aliases: ['store', 'catalog', 'packages', 'plugins'],
+    capabilities: [
+      { id: 'apps.manage', name: 'Application Management', description: 'Install, uninstall, inspect, and configure Toolbox tools and engines.' },
+    ],
+    commands: [
+      { id: 'apps.open-store', label: 'Open Tools Store', description: 'Browse available Toolbox applications', intentAction: 'open-store' },
+    ],
     intents: {
       handles: [
         { action: 'inspect-app', description: 'Inspect an installed tool in Tools Manager' },
@@ -141,6 +180,10 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/developer-studio', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 980, defaultHeight: 640, minWidth: 640, minHeight: 440, resizable: true, maximizable: true, singleton: true },
     permissions: ['system:apps', 'fs:read', 'fs:write', 'storage', 'notifications', 'clipboard:write'],
+    aliases: ['studio', 'sdk', 'builder', 'ide'],
+    capabilities: [
+      { id: 'apps.develop', name: 'Application Development', description: 'Build, preview, validate, and package Toolbox applications.' },
+    ],
   },
   {
     schemaVersion: 1,
@@ -186,6 +229,13 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/assistant', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 840, defaultHeight: 620, minWidth: 400, minHeight: 420, resizable: true, maximizable: true, singleton: true },
     permissions: ['fs:read', 'fs:write', 'intents:send', 'intents:receive', 'notifications', 'storage', 'system:apps', 'system:processes'],
+    aliases: ['ai', 'chat', 'copilot'],
+    capabilities: [
+      { id: 'ai.assist', name: 'Intelligent Assistance', description: 'Orchestrate Toolbox apps, files, and workflows conversationally.' },
+    ],
+    commands: [
+      { id: 'assistant.ask', label: 'Ask Assistant', description: 'Start a conversation with Toolbox Assistant', intentAction: 'ask-assistant' },
+    ],
     intents: { handles: [{ action: 'ask-assistant', description: 'Send a prompt to the Assistant system app' }] },
   },
   {
@@ -202,6 +252,25 @@ const RAW_SYSTEM_MANIFESTS = [
     runtime: { mode: 'native', entry: '@apps/settings', minSdkVersion: '1.0.0' },
     window: { defaultWidth: 800, defaultHeight: 560, minWidth: 520, minHeight: 380, resizable: true, maximizable: true, singleton: true },
     permissions: ['system:settings', 'system:apps', 'notifications'],
+    aliases: ['preferences', 'config', 'theme'],
+    capabilities: [
+      { id: 'system.configure', name: 'System Preferences', description: 'Configure appearance, desktop, shortcuts, permissions, and account settings.' },
+    ],
+  },
+  {
+    schemaVersion: 1,
+    id: 'com.toolbox.about',
+    name: 'About Toolbox',
+    shortName: 'About',
+    version: '2.0.0',
+    description: 'Version and identity information for Toolbox.',
+    class: 'system',
+    category: 'system',
+    developer: TOOLBOX_DEV,
+    icon: { kind: 'builtin', name: 'info' },
+    runtime: { mode: 'native', entry: '@apps/about', minSdkVersion: '1.0.0' },
+    window: { defaultWidth: 308, defaultHeight: 396, minWidth: 308, minHeight: 396, resizable: false, maximizable: false, singleton: true },
+    permissions: [],
   },
 ] as const;
 

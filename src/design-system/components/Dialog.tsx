@@ -40,7 +40,11 @@ export function Dialog({ open, title, onClose, children, footer, ariaLabelledBy 
       (first ?? root).focus({ preventScroll: true });
     }
     return () => {
-      if (previouslyFocused && typeof previouslyFocused.focus === 'function') {
+      if (
+        previouslyFocused &&
+        previouslyFocused.isConnected &&
+        typeof previouslyFocused.focus === 'function'
+      ) {
         previouslyFocused.focus({ preventScroll: true });
       }
     };

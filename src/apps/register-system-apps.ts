@@ -24,6 +24,7 @@ export function registerSystemApps(): void {
   registerNativeApp('com.toolbox.monitor', () => import('./system-monitor/SystemMonitorApp'));
   registerNativeApp('com.toolbox.assistant', () => import('./assistant/AssistantApp'));
   registerNativeApp('com.toolbox.settings', () => import('./settings/SettingsApp'));
+  registerNativeApp('com.toolbox.about', () => import('./about/DesktopAboutApp'));
 
   // All 107 legacy Toolbox tools built natively into Rebirth (installable from Store)
   for (const def of LEGACY_TOOL_DEFINITIONS) {

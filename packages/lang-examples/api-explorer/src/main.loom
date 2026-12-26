@@ -1,0 +1,128 @@
+use std/ui as ui
+use std/json as json
+use std/task as task
+use std/time as time
+use std/text as text
+use std/collections as cols
+use std/log as log
+use toolbox/net as net
+
+record ReleaseItem {
+  name: Text,
+  version: Text,
+  summary: Text,
+  published: Text,
+}
+
+fn decode_releases(payload: AnyValue) -> Result<List<ReleaseItem>, Error> {
+  let raw_list = json.get_list(payload, "results")?
+  let out = MutList.new()
+  for item in raw_list {
+    let name = json.get_text(item, "name")?
+    let version = json.get_text(item, "version")?
+    let summary = json.get_text(item, "summary")?
+    let iso = json.get_text(item, "published_at")?
+    let dt = time.parse_iso(iso)?
+    out.push(ReleaseItem {
+      name: name,
+      version: version,
+      summary: summary,
+      published: time.format_date(dt),
+    })
+  }
+  return Ok(out.to_readonly())
+}
+
+async fn fetch_releases(query: Text, logger: log.Logger) -> Result<List<ReleaseItem>, Error> {
+  let clean_q = text.trim(query)
+  let url = if clean_q.len() == 0 {
+    "https://api.example.org/v1/releases"
+  } else {
+    "https://api.example.org/v1/releases?q=${clean_q}"
+  }
+  logger.info("Fetching releases", #{ "url": url })
+  let timed = await task.timeout(5000, net.get_json(url))?
+  let payload = timed?
+  return decode_releases(payload)
+}
+
+async fn main() -> Result<Void, Error> {
+  let logger = log.create("api-explorer", "info")
+  let query = ui.state("")
+  let items = ui.state([ReleaseItem { name: "", version: "", summary: "", published: "" }])
+  let loading = ui.state(false)
+  let err_message = ui.state("")
+  let has_searched = ui.state(false)
+
+  let run_search = async fn() => {
+    loading.set(true)
+    err_message.set("")
+    has_searched.set(true)
+    let res = await fetch_releases(query.get(), logger)
+    match res {
+      Ok(found) => {
+        items.set(found)
+        loading.set(false)
+      },
+      Err(err) => {
+        logger.error("Release search failed", #{ "code": err.code, "message": err.message })
+        items.set([])
+        err_message.set(err.message)
+        loading.set(false)
+      },
+    }
+  }
+
+  items.set([])
+  await run_search()
+
+  let _app_sub = ui.mount_app(fn() => {
+    let current = items.get()
+    let is_loading = loading.get()
+    let err = err_message.get()
+
+    ui.column([
+      ui.row([
+        ui.heading("API Release Explorer"),
+        ui.spacer(),
+        ui.badge("HTTPS Allowlisted", "success"),
+      ]),
+      ui.card([
+        ui.form([
+          ui.row([
+            ui.input("api-query", query.get(), "Search packages (e.g. parser, crypto)...", fn(v: Text) => query.set(v)),
+            ui.button_disabled("Search", is_loading, fn() => {
+              let _ = run_search()
+            }),
+          ]),
+        ], fn() => {
+          let _ = run_search()
+        }),
+      ]),
+      ui.when(is_loading, fn() => ui.loading_state("Querying https://api.example.org...")),
+      ui.when(err.len() > 0, fn() => ui.column([
+        ui.error_banner("Request Failed", err),
+        ui.row([
+          ui.button_variant("Retry Request", "secondary", fn() => {
+            let _ = run_search()
+          }),
+        ]),
+      ])),
+      ui.when(!is_loading && err.len() == 0 && has_searched.get() && current.len() == 0, fn() => ui.empty_state(
+        "No matching releases",
+        "Try another search query.",
+      )),
+      ui.when(!is_loading && current.len() > 0, fn() => ui.each(current, fn(r: ReleaseItem) => ui.card([
+        ui.row([
+          ui.subheading(r.name),
+          ui.badge("v${r.version}", "neutral"),
+          ui.spacer(),
+          ui.muted("Published ${r.published}"),
+        ]),
+        ui.text(r.summary),
+      ]))),
+    ])
+  })
+
+  return Ok()
+}

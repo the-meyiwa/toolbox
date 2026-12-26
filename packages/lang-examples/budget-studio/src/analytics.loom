@@ -1,0 +1,49 @@
+use ./models as models
+use std/collections as cols
+use std/math as math
+use std/ui as ui
+
+pub record BudgetSummary {
+  total_income: Float,
+  total_expense: Float,
+  net_balance: Float,
+  savings_rate_pct: Float,
+  over_limit: Bool,
+}
+
+pub fn summarize(entries: List<models.BudgetEntry>, settings: models.BudgetSettings) -> BudgetSummary {
+  let incomes = cols.filter(entries, fn(e: models.BudgetEntry) => !models.is_expense(e.kind))
+  let expenses = cols.filter(entries, fn(e: models.BudgetEntry) => models.is_expense(e.kind))
+
+  let total_inc = math.round_to(math.sum_float(cols.map(incomes, fn(e: models.BudgetEntry) => e.amount)), 2)
+  let total_exp = math.round_to(math.sum_float(cols.map(expenses, fn(e: models.BudgetEntry) => e.amount)), 2)
+  let net = math.round_to(total_inc - total_exp, 2)
+  let rate = if total_inc <= 0.0 {
+    0.0
+  } else {
+    math.round_to((net / total_inc) * 100.0, 1)
+  }
+
+  return BudgetSummary {
+    total_income: total_inc,
+    total_expense: total_exp,
+    net_balance: net,
+    savings_rate_pct: rate,
+    over_limit: total_exp > settings.monthly_limit,
+  }
+}
+
+pub fn expense_bars(entries: List<models.BudgetEntry>, currency: Text) -> List<ui.ChartBar> {
+  let expenses = cols.filter(entries, fn(e: models.BudgetEntry) => models.is_expense(e.kind))
+  let grouped = cols.group_by(expenses, fn(e: models.BudgetEntry) => e.category)
+  let cats = grouped.keys()
+  return cols.map(cats, fn(cat: Text) => {
+    let bucket = grouped.get(cat) ?? []
+    let sum = math.round_to(math.sum_float(cols.map(bucket, fn(e: models.BudgetEntry) => e.amount)), 2)
+    ui.ChartBar {
+      label: cat,
+      value: sum,
+      display: "${currency}${sum}",
+    }
+  })
+}

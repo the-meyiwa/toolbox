@@ -227,8 +227,21 @@ export function AppLauncher({
         run: () => onOpenStore(),
       });
     }
+    for (const app of apps) {
+      for (const appCmd of app.commands || []) {
+        cmds.push({
+          id: `appcmd:${app.id}:${appCmd.id}`,
+          label: `${app.shortName}: ${appCmd.label}`,
+          description: appCmd.description || `Run ${appCmd.label} in ${app.name}`,
+          keywords: `${app.name} ${app.shortName} ${appCmd.label} ${(app.aliases || []).join(' ')}`,
+          icon: app.icon.kind === 'builtin' ? app.icon.name : 'apps',
+          shortcut: appCmd.shortcut,
+          run: () => onLaunchApp(app.id),
+        });
+      }
+    }
     return cmds;
-  }, [kernel, onOpenMissionControl, onOpenStore, settings.manualTilingEnabled, settings.showDesktopIcons]);
+  }, [apps, kernel, onLaunchApp, onOpenMissionControl, onOpenStore, settings.manualTilingEnabled, settings.showDesktopIcons]);
 
   const matchingCommands = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -248,7 +261,9 @@ export function AppLauncher({
     return apps.filter((app) => {
       if (category !== 'all' && app.category !== category) return false;
       if (!q) return true;
-      return `${app.name} ${app.shortName} ${app.description} ${app.category} ${app.id}`
+      const aliases = (app.aliases || []).join(' ');
+      const capabilities = (app.capabilities || []).map((c) => `${c.name} ${c.description}`).join(' ');
+      return `${app.name} ${app.shortName} ${app.description} ${app.category} ${app.id} ${aliases} ${capabilities}`
         .toLowerCase()
         .includes(q);
     });
@@ -611,6 +626,7 @@ export function AppLauncher({
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           <span className="tb-launcher-row-name">{listing.manifest.name}</span>
+                          <Badge>Available</Badge>
                           <Badge>by {listing.manifest.developer.name}</Badge>
                         </div>
                         <div className="tb-launcher-row-desc">{listing.manifest.description}</div>
@@ -661,6 +677,7 @@ export function AppLauncher({
                       <span className="tb-launcher-row-icon">
                         <FileTypeIcon
                           name={file.name}
+                          path={file.path}
                           kind={file.kind === 'directory' ? 'folder' : 'file'}
                           size={20}
                         />

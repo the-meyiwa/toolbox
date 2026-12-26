@@ -1,0 +1,14 @@
+use money as money
+
+pub fn compute_invoice() -> Result<Text, Error> {
+  let line1 = money.of(2400, "USD")
+  let line2 = money.of(650, "USD")
+  let total = money.add(line1, line2)?
+  return Ok("Invoice Total: ${money.format(total)}")
+}
+
+pub fn main() -> Result<Void, Error> {
+  let summary = compute_invoice()?
+  print(summary)
+  return Ok()
+}

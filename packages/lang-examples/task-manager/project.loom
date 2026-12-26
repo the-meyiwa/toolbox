@@ -1,0 +1,10 @@
+project {
+  id: "dev.loom.taskmanager",
+  name: "Loom Task Manager",
+  version: "1.0.0",
+  description: "Personal task manager with filtering, inline editing, validation, and persistent storage.",
+  category: "productivity",
+  entry: "src/main.loom",
+  author: "Loom Reference Suite",
+  window: { width: 720, height: 560, min_width: 420, min_height: 360 },
+}

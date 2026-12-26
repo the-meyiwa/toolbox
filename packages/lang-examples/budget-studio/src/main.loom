@@ -1,0 +1,269 @@
+use ./models as models
+use ./analytics as analytics
+use ./components as components
+use std/ui as ui
+use std/collections as cols
+use std/validate as validate
+use std/time as time
+use std/crypto as crypto
+use std/log as log
+use toolbox/app as app
+use toolbox/storage as storage
+use toolbox/clipboard as clipboard
+use toolbox/notifications as notify
+use toolbox/menus as menus
+use toolbox/window as win
+
+async fn main() -> Result<Void, Error> {
+  let logger = log.create("budget-studio", "info")
+  let guide_tip = app.asset("assets/guide.txt") ?? "Track monthly spending and savings."
+
+  let settings = ui.state(models.BudgetSettings {
+    currency: "\$",
+    monthly_limit: 2500.0,
+  })
+  let entries = ui.state([
+    models.BudgetEntry {
+      id: "e-1",
+      label: "Monthly Salary",
+      category: "Salary",
+      amount: 4500.0,
+      kind: models.Income,
+      date: time.format_date(time.now()),
+    },
+    models.BudgetEntry {
+      id: "e-2",
+      label: "Apartment Rent",
+      category: "Housing",
+      amount: 1400.0,
+      kind: models.Expense,
+      date: time.format_date(time.now()),
+    },
+    models.BudgetEntry {
+      id: "e-3",
+      label: "Groceries",
+      category: "Food",
+      amount: 320.5,
+      kind: models.Expense,
+      date: time.format_date(time.now()),
+    },
+  ])
+
+  let label_draft = ui.state("")
+  let amount_draft = ui.state("")
+  let category_draft = ui.state("Housing")
+  let kind_draft = ui.state("expense")
+  let settings_open = ui.state(false)
+  let limit_draft = ui.state("2500")
+  let currency_draft = ui.state("\$")
+  let error_text = ui.state("")
+
+  let persist = async fn(next_entries: List<models.BudgetEntry>, next_settings: models.BudgetSettings) => {
+    let _ = await storage.set("budget_entries_v1", next_entries)
+    let _ = await storage.set("budget_settings_v1", next_settings)
+    let sum = analytics.summarize(next_entries, next_settings)
+    let _ = await win.set_title("Budget Studio (${next_settings.currency}${sum.net_balance})")
+  }
+
+  // Hydrate saved state if present
+  let saved_settings = await storage.get("budget_settings_v1")?
+  match saved_settings {
+    Some(s) => {
+      settings.set(s)
+    },
+    None => {},
+  }
+  let saved_entries = await storage.get("budget_entries_v1")?
+  match saved_entries {
+    Some(e) => {
+      entries.set(e)
+    },
+    None => {
+      await persist(entries.get(), settings.get())
+    },
+  }
+
+  // Register application menus
+  let _ = await menus.set_menus([
+    menus.MenuSection {
+      id: "budget",
+      label: "Budget",
+      items: [
+        menus.MenuItem { id: "copy-summary", label: "Copy Summary", shortcut: Some("Cmd+Shift+C"), disabled: false },
+        menus.MenuItem { id: "open-settings", label: "Budget Settings", shortcut: Some("Cmd+,"), disabled: false },
+      ],
+    },
+  ])
+
+  let export_summary = async fn() => {
+    let s = analytics.summarize(entries.get(), settings.get())
+    let cur = settings.get().currency
+    let line = "Budget Summary: Income ${cur}${s.total_income} | Expenses ${cur}${s.total_expense} | Net ${cur}${s.net_balance} (${s.savings_rate_pct}%)"
+    let _ = await clipboard.write_text(line)
+    let _ = await notify.send("Budget Summary Copied", line)
+    logger.info("Exported budget summary", #{ "net": s.net_balance })
+  }
+
+  let _menu_sub = menus.on_action(fn(action_id: Text) => {
+    if action_id == "copy-summary" {
+      let _ = export_summary()
+    } else if action_id == "open-settings" {
+      settings_open.set(true)
+    }
+  })
+
+  let add_entry = async fn() => {
+    let label_res = validate.non_empty("Description", label_draft.get())
+    let amt_parse = Float.parse(amount_draft.get())
+    match label_res {
+      Err(issue) => {
+        error_text.set(issue.message)
+      },
+      Ok(clean_label) => {
+        match amt_parse {
+          Err(err) => {
+            error_text.set("Amount must be a valid number (${err.message}).")
+          },
+          Ok(amt) => {
+            let range_res = validate.in_range_float("Amount", amt, 0.01, 10000000.0)
+            match range_res {
+              Err(issue) => {
+                error_text.set(issue.message)
+              },
+              Ok(valid_amt) => {
+                error_text.set("")
+                let entry_kind = if kind_draft.get() == "income" {
+                  models.Income
+                } else {
+                  models.Expense
+                }
+                let created = models.BudgetEntry {
+                  id: crypto.random_uuid(),
+                  label: clean_label,
+                  category: category_draft.get(),
+                  amount: valid_amt,
+                  kind: entry_kind,
+                  date: time.format_date(time.now()),
+                }
+                let next = cols.prepend(entries.get(), created)
+                entries.set(next)
+                label_draft.set("")
+                amount_draft.set("")
+                await persist(next, settings.get())
+              },
+            }
+          },
+        }
+      },
+    }
+  }
+
+  let remove_entry = async fn(target_id: Text) => {
+    let next = cols.filter(entries.get(), fn(e: models.BudgetEntry) => e.id != target_id)
+    entries.set(next)
+    await persist(next, settings.get())
+  }
+
+  let save_settings = async fn() => {
+    let parsed_limit = Float.parse(limit_draft.get())
+    match parsed_limit {
+      Err(_) => {
+        error_text.set("Monthly limit must be a positive number.")
+      },
+      Ok(lim) => {
+        if lim <= 0.0 {
+          error_text.set("Monthly limit must be greater than zero.")
+        } else {
+          error_text.set("")
+          let next_s = models.BudgetSettings {
+            currency: currency_draft.get(),
+            monthly_limit: lim,
+          }
+          settings.set(next_s)
+          settings_open.set(false)
+          await persist(entries.get(), next_s)
+        }
+      },
+    }
+  }
+
+  let _app_sub = ui.mount_app(fn() => {
+    let cur_entries = entries.get()
+    let cur_settings = settings.get()
+    let sum = analytics.summarize(cur_entries, cur_settings)
+    let bars = analytics.expense_bars(cur_entries, cur_settings.currency)
+
+    ui.column([
+      ui.row([
+        ui.heading("Budget Studio"),
+        ui.spacer(),
+        ui.button_variant("Copy Summary", "secondary", fn() => {
+          let _ = export_summary()
+        }),
+        ui.button_variant("Settings", "secondary", fn() => {
+          limit_draft.set("${cur_settings.monthly_limit}")
+          currency_draft.set(cur_settings.currency)
+          settings_open.set(true)
+        }),
+      ]),
+      ui.muted(guide_tip),
+      ui.when(error_text.get().len() > 0, fn() => ui.error_banner("Input Error", error_text.get())),
+      components.summary_grid(sum, cur_settings),
+      ui.card([
+        ui.subheading("Record Entry"),
+        ui.form([
+          ui.row([
+            ui.input("entry-label", label_draft.get(), "Description", fn(v: Text) => label_draft.set(v)),
+            ui.input("entry-amount", amount_draft.get(), "Amount", fn(v: Text) => amount_draft.set(v)),
+            ui.select("entry-kind", kind_draft.get(), [
+              ui.SelectOption { value: "expense", label: "Expense" },
+              ui.SelectOption { value: "income", label: "Income" },
+            ], fn(v: Text) => kind_draft.set(v)),
+            ui.select("entry-cat", category_draft.get(), [
+              ui.SelectOption { value: "Housing", label: "Housing" },
+              ui.SelectOption { value: "Food", label: "Food" },
+              ui.SelectOption { value: "Transport", label: "Transport" },
+              ui.SelectOption { value: "Salary", label: "Salary" },
+              ui.SelectOption { value: "Other", label: "Other" },
+            ], fn(v: Text) => category_draft.set(v)),
+            ui.button("Add Entry", fn() => {
+              let _ = add_entry()
+            }),
+          ]),
+        ], fn() => {
+          let _ = add_entry()
+        }),
+      ]),
+      ui.when(bars.len() > 0, fn() => ui.card([
+        ui.subheading("Spending by Category"),
+        ui.bar_chart(bars),
+      ])),
+      ui.when(cur_entries.len() == 0, fn() => ui.empty_state("No entries yet", "Record your first income or expense above.")),
+      ui.when(cur_entries.len() > 0, fn() => ui.each(cur_entries, fn(e: models.BudgetEntry) => components.entry_card(e, cur_settings.currency, fn(id: Text) => {
+        let _ = remove_entry(id)
+      }))),
+      ui.modal(settings_open.get(), "Budget Settings", ui.column([
+        ui.row([
+          ui.text("Currency symbol:"),
+          ui.select("settings-currency", currency_draft.get(), [
+            ui.SelectOption { value: "\$", label: "USD (\$)" },
+            ui.SelectOption { value: "EUR ", label: "EUR" },
+            ui.SelectOption { value: "GBP ", label: "GBP" },
+          ], fn(v: Text) => currency_draft.set(v)),
+        ]),
+        ui.row([
+          ui.text("Monthly limit:"),
+          ui.input("settings-limit", limit_draft.get(), "2500", fn(v: Text) => limit_draft.set(v)),
+        ]),
+        ui.row([
+          ui.button("Save Settings", fn() => {
+            let _ = save_settings()
+          }),
+          ui.button_variant("Cancel", "ghost", fn() => settings_open.set(false)),
+        ]),
+      ]), fn() => settings_open.set(false)),
+    ])
+  })
+
+  return Ok()
+}

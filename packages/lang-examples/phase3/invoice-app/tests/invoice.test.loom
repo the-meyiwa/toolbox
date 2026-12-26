@@ -1,0 +1,7 @@
+use std/test as t
+use ../src/main as inv
+
+pub fn test_invoice_total() -> Void {
+  let summary = t.assert_ok(inv.compute_invoice())
+  t.assert_eq(summary, "Invoice Total: USD 30.50")
+}

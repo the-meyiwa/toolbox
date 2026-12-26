@@ -33,7 +33,7 @@ export function installAuthBridge(kernel: ToolboxKernel): () => void {
 
   const syncUserToKernel = () => {
     const user = kernel.auth.store.getState().user;
-    kernel.entitlements.setAuthenticatedUser(user?.userId ?? null);
+    kernel.entitlements.setAuthenticatedUser(user?.userId ?? null, { email: user?.email ?? null });
     if (user) {
       const curSettings = kernel.settings.store.getState();
       const patch: { displayName?: string; username?: string; profileAvatar?: string } = {};

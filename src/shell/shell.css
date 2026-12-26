@@ -26,6 +26,51 @@
   contain: strict;
 }
 
+.tb-wallpaper-layer--next {
+  animation: tb-wallpaper-fade 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes tb-wallpaper-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+[data-reduce-motion='true'] .tb-wallpaper-layer--next {
+  animation: none;
+}
+
+/* Workspace crossfade layer: sits cleanly above desktop icons and below dock/topbar */
+.tb-workspace-layer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--tb-z-window-base);
+  pointer-events: none;
+  animation: tb-workspace-switch 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tb-workspace-layer > * {
+  pointer-events: auto;
+}
+
+@keyframes tb-workspace-switch {
+  from {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+[data-reduce-motion='true'] .tb-workspace-layer {
+  animation: none;
+}
+
 /* ---------------- Top System Bar ---------------- */
 
 .tb-topbar {
@@ -347,14 +392,32 @@
   color: var(--tb-text);
   text-align: center;
   cursor: default;
-  transition: background-color var(--tb-dur-fast) var(--tb-ease),
-    border-color var(--tb-dur-fast) var(--tb-ease);
+  transition:
+    background-color 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 120ms ease;
+}
+
+.tb-desktop-item:hover .tb-desktop-item-icon {
+  transform: scale(1.02);
 }
 
 .tb-desktop-item.is-dragging {
   will-change: transform;
   transition: none;
+  opacity: 0.85;
   z-index: 4;
+}
+
+.tb-desktop-marquee {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  border: 1px solid var(--tb-accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tb-accent) 14%, transparent);
+  pointer-events: none;
 }
 
 .tb-desktop-surface.is-light-labels .tb-desktop-item {
@@ -399,6 +462,7 @@
   background: var(--tb-surface);
   color: var(--tb-text);
   box-shadow: var(--tb-shadow-sm);
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .tb-desktop-item-label {
@@ -441,9 +505,13 @@
 @keyframes tb-win-open {
   from {
     opacity: 0;
+    translate: 0 7px;
+    scale: 0.97;
   }
   to {
     opacity: 1;
+    translate: 0 0;
+    scale: 1;
   }
 }
 
@@ -459,12 +527,14 @@
   box-shadow: var(--tb-shadow-window);
   overflow: hidden;
   contain: layout style;
-  animation: tb-win-open var(--tb-dur-window) var(--tb-ease);
+  transition:
+    border-color 100ms ease,
+    box-shadow 100ms ease;
+  animation: tb-win-open 190ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .tb-window.is-interacting {
   will-change: transform, width, height;
-  animation: none;
   transition: none;
 }
 
@@ -753,8 +823,42 @@
   background: transparent;
   color: var(--tb-text);
   flex-shrink: 0;
-  transition: background-color var(--tb-dur-fast) var(--tb-ease),
-    border-color var(--tb-dur-fast) var(--tb-ease);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tb-dock[data-magnify='true'] .tb-dock-item:hover {
+  transform: scale(1.1);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  z-index: 2;
+}
+
+.tb-dock[data-magnify='true'] .tb-dock-item:hover + .tb-dock-item,
+.tb-dock[data-magnify='true'] .tb-dock-item:has(+ .tb-dock-item:hover) {
+  transform: scale(1.04);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tb-dock-item:active {
+  transform: scale(0.92);
+  opacity: 0.78;
+  transition: transform 90ms ease, opacity 90ms ease;
+}
+
+[data-reduce-motion='true'] .tb-dock-item,
+[data-reduce-motion='true'] .tb-dock[data-magnify='true'] .tb-dock-item:hover,
+[data-reduce-motion='true'] .tb-dock[data-magnify='true'] .tb-dock-item:hover + .tb-dock-item,
+[data-reduce-motion='true'] .tb-dock[data-magnify='true'] .tb-dock-item:has(+ .tb-dock-item:hover) {
+  transform: none;
+  transition: none;
 }
 
 .tb-dock--size-sm .tb-dock-item {
@@ -820,14 +924,14 @@
 .tb-dock-item[data-tooltip]:focus-visible::before {
   opacity: 1;
   transform: translate(-50%, 0);
-  transition-delay: 380ms;
+  transition-delay: 350ms;
 }
 
 .tb-dock-item[data-tooltip]:hover::after,
 .tb-dock-item[data-tooltip]:focus-visible::after {
   opacity: 1;
   transform: translate(-50%, 0) rotate(45deg);
-  transition-delay: 380ms;
+  transition-delay: 350ms;
 }
 
 .tb-dock-wrap--pos-left .tb-dock-item[data-tooltip]::before {

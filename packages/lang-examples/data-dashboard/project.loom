@@ -1,0 +1,10 @@
+project {
+  id: "dev.loom.datadashboard",
+  name: "Loom Metrics Dashboard",
+  version: "1.0.0",
+  description: "Interactive revenue and product metrics dashboard with tables, charts, sorting, and worker analytics.",
+  category: "productivity",
+  entry: "src/main.loom",
+  author: "Loom Reference Suite",
+  window: { width: 880, height: 640, min_width: 520, min_height: 400 },
+}

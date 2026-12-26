@@ -29,11 +29,11 @@ export function detectFileCategory(filename = '', kind = '') {
   if (['doc', 'docx', 'rtf', 'odt', 'epub', 'pages'].includes(ext) || k === 'document') return 'document';
   if (['ppt', 'pptx', 'odp', 'key'].includes(ext) || k === 'presentation') return 'presentation';
   if (['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif', 'bmp', 'ico', 'tiff', 'avif', 'heic'].includes(ext) || k === 'image' || k === 'svg') return 'image';
-  if (['json', 'json5', 'jsonld'].includes(ext) || k === 'json') return 'json';
-  if (['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'ipynb', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'sql', 'sh', 'bash', 'c', 'cpp', 'h', 'hpp', 'cc', 'rs', 'go', 'java', 'kt', 'swift', 'rb', 'php', 'cs', 'dart', 'lua', 'r', 'yaml', 'yml', 'toml', 'xml', 'vue', 'svelte'].includes(ext) || k === 'code' || k === 'html') return 'code';
+  if (['json', 'json5', 'jsonld', 'lock'].includes(ext) || k === 'json') return 'json';
+  if (['loom', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'py', 'ipynb', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'sql', 'sh', 'bash', 'c', 'cpp', 'h', 'hpp', 'cc', 'rs', 'go', 'java', 'kt', 'swift', 'rb', 'php', 'cs', 'dart', 'lua', 'r', 'yaml', 'yml', 'toml', 'xml', 'vue', 'svelte'].includes(ext) || k === 'code' || k === 'html') return 'code';
   if (['mp3', 'wav', 'ogg', 'm4a', 'flac', 'aac', 'opus', 'mid', 'midi'].includes(ext) || k === 'audio') return 'audio';
   if (['mp4', 'webm', 'mov', 'avi', 'mkv', 'm4v'].includes(ext) || k === 'video') return 'video';
-  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar', 'bz2', 'xz'].includes(ext) || k === 'archive') return 'archive';
+  if (['zip', 'tar', 'gz', 'tgz', '7z', 'rar', 'bz2', 'xz', 'tbapp'].includes(ext) || k === 'archive') return 'archive';
   if (['ttf', 'otf', 'woff', 'woff2'].includes(ext) || k === 'font') return 'font';
   if (['txt', 'text', 'log', 'ini', 'cfg', 'env'].includes(ext) || k === 'text') return 'text';
   if (ext === 'md' || ext === 'markdown' || ext === 'mdx' || k === 'markdown') return 'markdown';
@@ -93,6 +93,7 @@ const KIND = {
 };
 /* Code takes its language's own colour, so a folder of sources is easy to scan. */
 const EXT_COLOR = {
+  loom: '#3B6EA8',
   html: '#E34F26', htm: '#E34F26', css: '#2965F1', scss: '#C6538C', sass: '#C6538C', less: '#1D365D',
   js: '#C9A400', mjs: '#C9A400', cjs: '#C9A400', jsx: '#0EA5C6', ts: '#3178C6', tsx: '#3178C6',
   py: '#3572A5', ipynb: '#DA5B0B', sql: '#D9822B', sh: '#2F3E46', bash: '#2F3E46', rs: '#B7410E', go: '#00ADD8',

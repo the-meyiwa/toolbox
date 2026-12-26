@@ -228,3 +228,31 @@
   --tb-z-context: 990;
   --tb-z-toast: 1000;
 }
+
+/* Interface Density Presets */
+[data-density='compact'] {
+  --tb-space-3: 8px;
+  --tb-space-4: 12px;
+  --tb-space-5: 16px;
+  --tb-space-6: 18px;
+}
+
+[data-density='spacious'] {
+  --tb-space-3: 16px;
+  --tb-space-4: 20px;
+  --tb-space-5: 26px;
+  --tb-space-6: 32px;
+}
+
+/* Text Scaling Presets */
+[data-font-scale='0.9'] {
+  --tb-text-sm: 11px;
+  --tb-text-base: 12px;
+  --tb-text-md: 13px;
+}
+
+[data-font-scale='1.1'] {
+  --tb-text-sm: 13px;
+  --tb-text-base: 14.5px;
+  --tb-text-md: 15.5px;
+}

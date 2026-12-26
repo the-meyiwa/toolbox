@@ -21,6 +21,61 @@ import { isBuiltinRebirthStoreTool } from './store-catalog';
 import { SYSTEM_APP_MANIFESTS } from './system-manifests';
 
 const SESSION_STORAGE_KEY = 'toolbox.v2.window_session';
+const ACTIVITY_LOG_KEY = 'toolbox.v2.app_activity_log';
+const MAX_ACTIVITY_ENTRIES = 100;
+
+export type AppLifecycleState = 'available' | 'installed' | 'running' | 'disabled' | 'unavailable';
+
+export interface AppActivityEntry {
+  id: string;
+  appId: string;
+  appName: string;
+  event: 'opened' | 'closed' | 'installed' | 'uninstalled' | 'enabled' | 'disabled';
+  timestamp: number;
+}
+
+export interface RegisteredCapabilityRecord {
+  id: string;
+  name: string;
+  description: string;
+  appId: string;
+  appName: string;
+  version: string;
+  inputTypes?: string[];
+  outputTypes?: string[];
+  requiredPermissions?: AppPermission[];
+}
+
+export interface RegisteredCommandRecord {
+  id: string;
+  label: string;
+  description?: string;
+  appId: string;
+  appName: string;
+  intentAction?: string;
+  shortcut?: string;
+}
+
+function loadActivityLog(): AppActivityEntry[] {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(ACTIVITY_LOG_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AppActivityEntry[]).slice(0, MAX_ACTIVITY_ENTRIES) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveActivityLog(entries: AppActivityEntry[]): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(ACTIVITY_LOG_KEY, JSON.stringify(entries.slice(0, MAX_ACTIVITY_ENTRIES)));
+  } catch {
+    /* ignore quota errors */
+  }
+}
 
 interface PersistedWindowEntry {
   appId: string;
@@ -60,6 +115,7 @@ export class AppRuntime {
   readonly interop: InteropService;
   readonly instancesStore: Store<Record<string, AppInstance>> = createStore({});
   readonly recentAppIdsStore: Store<string[]> = createStore<string[]>([]);
+  readonly activityLogStore: Store<AppActivityEntry[]> = createStore<AppActivityEntry[]>(loadActivityLog());
 
   private nextInstanceNum = 1;
   private sessionTrackingEnabled = false;
@@ -76,6 +132,113 @@ export class AppRuntime {
       const launched = await this.launchApp(appId, args);
       return { instanceId: launched.instanceId };
     });
+    // Ensure uninstalled or disabled applications cannot push new notifications
+    this.kernel.notifications.setAppValidator((appId) => {
+      if (appId.startsWith('com.toolbox.') || appId === 'system') return true;
+      const rec = this.registry.get(appId);
+      return Boolean(rec && rec.enabled);
+    });
+    // Revoke active Developer Studio instances immediately if developer access is lost
+    this.kernel.entitlements.store.subscribe(() => {
+      if (!this.kernel.entitlements.can('dev.studio.local')) {
+        for (const inst of Object.values(this.instancesStore.getState())) {
+          if (inst.appId === 'com.toolbox.studio') {
+            void this.closeInstance(inst.instanceId);
+          }
+        }
+      }
+    });
+  }
+
+  private recordActivity(
+    appId: string,
+    appName: string,
+    event: AppActivityEntry['event'],
+  ): void {
+    const entry: AppActivityEntry = {
+      id: `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      appId,
+      appName,
+      event,
+      timestamp: Date.now(),
+    };
+    const next = [entry, ...this.activityLogStore.getState()].slice(0, MAX_ACTIVITY_ENTRIES);
+    this.activityLogStore.setState(next);
+    saveActivityLog(next);
+  }
+
+  getAppState(appId: string): AppLifecycleState {
+    if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
+      return 'unavailable';
+    }
+    const running = Object.values(this.instancesStore.getState()).some(
+      (inst) => inst.appId === appId && inst.status !== 'closing',
+    );
+    if (running) return 'running';
+    const rec = this.registry.get(appId);
+    if (rec) {
+      if (!rec.enabled) return 'disabled';
+      return 'installed';
+    }
+    if (this.marketplace.get(appId)) {
+      return 'available';
+    }
+    return 'unavailable';
+  }
+
+  getInstalledCapabilities(): RegisteredCapabilityRecord[] {
+    const out: RegisteredCapabilityRecord[] = [];
+    const seen = new Set<string>();
+    for (const rec of this.registry.list({ includeDisabled: false })) {
+      for (const cap of rec.manifest.capabilities || []) {
+        const key = `${rec.manifest.id}:${cap.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({
+          id: cap.id,
+          name: cap.name,
+          description: cap.description,
+          appId: rec.manifest.id,
+          appName: rec.manifest.name,
+          version: rec.manifest.version,
+          inputTypes: cap.inputTypes,
+          outputTypes: cap.outputTypes,
+          requiredPermissions: cap.requiredPermissions,
+        });
+      }
+    }
+    return out;
+  }
+
+  findAppsByCapability(query: string): InstalledAppRecord[] {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    return this.registry.list({ includeDisabled: false }).filter((rec) => {
+      const caps = rec.manifest.capabilities || [];
+      return caps.some((c) =>
+        `${c.id} ${c.name} ${c.description} ${(c.inputTypes || []).join(' ')} ${(c.outputTypes || []).join(' ')}`
+          .toLowerCase()
+          .includes(q),
+      );
+    });
+  }
+
+  getRegisteredCommands(): RegisteredCommandRecord[] {
+    const out: RegisteredCommandRecord[] = [];
+    for (const rec of this.registry.list({ includeDisabled: false })) {
+      for (const cmd of rec.manifest.commands || []) {
+        out.push({
+          id: `${rec.manifest.id}:${cmd.id}`,
+          label: cmd.label,
+          description: cmd.description,
+          appId: rec.manifest.id,
+          appName: rec.manifest.name,
+          intentAction: cmd.intentAction,
+          shortcut: cmd.shortcut,
+        });
+      }
+    }
+    return out;
   }
 
   async boot(opts: { restoreSession?: boolean } = {}): Promise<void> {
@@ -343,11 +506,16 @@ export class AppRuntime {
 
     if (perms.has('system:apps')) {
       access.registry = this.registry;
+      access.interop = this.interop;
       access.permissions = this.permissions;
       access.entitlements = this.kernel.entitlements;
       access.marketplace = this.marketplace;
       access.plugins = this.plugins;
       access.settings = this.kernel.settings;
+      access.getAppState = (id) => this.getAppState(id);
+      access.getInstalledCapabilities = () => this.getInstalledCapabilities();
+      access.getRegisteredCommands = () => this.getRegisteredCommands();
+      access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
       access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
       access.installPackage = (m, s) => this.installPackage(m, s);
       access.updatePackage = (id, m, s) => this.updatePackage(id, m, s);
@@ -409,6 +577,8 @@ export class AppRuntime {
     }
 
     if (perms.has('intents:send') || perms.has('system:apps')) {
+      access.interop = this.interop;
+      access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
       access.getAppsForFile = (filePath: string) => {
         const matched = this.interop.getAppsForFile(filePath);
         const map = new Map<string, { id: string; name: string; icon: AppManifest['icon'] }>();
@@ -447,6 +617,9 @@ export class AppRuntime {
     }
     if (!rec.enabled) {
       throw new Error(`Application "${rec.manifest.name}" is disabled.`);
+    }
+    if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
+      throw new Error('Access denied: Developer Studio requires an authorized developer account.');
     }
 
     const activeWsId =
@@ -544,6 +717,7 @@ export class AppRuntime {
     this.recentAppIdsStore.setState((prev) =>
       [appId, ...prev.filter((id) => id !== appId)].slice(0, 6),
     );
+    this.recordActivity(rec.manifest.id, rec.manifest.name, 'opened');
     return instance;
   }
 
@@ -644,6 +818,7 @@ export class AppRuntime {
       const { [instanceId]: _removed, ...rest } = prev;
       return rest;
     });
+    this.recordActivity(inst.appId, inst.manifest.name, 'closed');
     this.kernel.windows.closeWindow(inst.windowId);
   }
 
@@ -658,6 +833,7 @@ export class AppRuntime {
     });
     try {
       const rec = await this.registry.install(manifest, source);
+      this.recordActivity(rec.manifest.id, rec.manifest.name, 'installed');
       this.kernel.activity.completeTask(taskId, `v${manifest.version} installed`);
       return rec;
     } catch (err) {
@@ -713,16 +889,19 @@ export class AppRuntime {
   }
 
   async disableApp(appId: string): Promise<void> {
-    await this.registry.setEnabled(appId, false);
+    const rec = await this.registry.setEnabled(appId, false);
     for (const inst of Object.values(this.instancesStore.getState())) {
       if (inst.appId === appId) {
         await this.closeInstance(inst.instanceId);
       }
     }
+    this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
+    this.recordActivity(appId, rec.manifest.name, 'disabled');
   }
 
   async enableApp(appId: string): Promise<void> {
-    await this.registry.setEnabled(appId, true);
+    const rec = await this.registry.setEnabled(appId, true);
+    this.recordActivity(appId, rec.manifest.name, 'enabled');
   }
 
   async uninstallApp(appId: string): Promise<void> {
@@ -739,12 +918,15 @@ export class AppRuntime {
         }
       }
       this.permissions.revokeAll(appId);
+      this.interop.pruneAppOverrides(appId);
       await this.kernel.isolatedStorage.clear(appId);
       const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
       if (await this.kernel.vfs.exists(appDir)) {
         await this.kernel.vfs.delete(appDir, { recursive: true });
       }
       await this.registry.uninstall(appId);
+      this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
+      this.recordActivity(appId, existingName, 'uninstalled');
       this.kernel.activity.completeTask(taskId, 'Removed cleanly');
     } catch (err) {
       this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Uninstall failed');

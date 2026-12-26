@@ -445,16 +445,18 @@ ${safeJs ? `<script>\n${safeJs}\n</script>` : ''}
           >
             <Icon name={expanded ? 'restore' : 'maximize'} size={12} />
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              void sdk.system?.launchApp?.('com.toolbox.studio');
-            }}
-            title="Open Developer Studio"
-          >
-            <Icon name="studio" size={12} /> Studio
-          </Button>
+          {sdk.system?.entitlements?.can('dev.studio.local') ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                void sdk.system?.launchApp?.('com.toolbox.studio');
+              }}
+              title="Open Developer Studio"
+            >
+              <Icon name="studio" size={12} /> Studio
+            </Button>
+          ) : null}
         </div>
       </div>
       <iframe

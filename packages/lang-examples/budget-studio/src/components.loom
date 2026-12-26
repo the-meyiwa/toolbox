@@ -1,0 +1,37 @@
+use ./models as models
+use ./analytics as analytics
+use std/ui as ui
+
+pub fn summary_grid(summary: analytics.BudgetSummary, settings: models.BudgetSettings) -> ui.UiNode {
+  let limit_note = if summary.over_limit {
+    "Over monthly limit (${settings.currency}${settings.monthly_limit})"
+  } else {
+    "Within limit (${settings.currency}${settings.monthly_limit})"
+  }
+  return ui.grid(4, [
+    ui.stat("Income", "${settings.currency}${summary.total_income}", "Total inflows"),
+    ui.stat("Expenses", "${settings.currency}${summary.total_expense}", limit_note),
+    ui.stat("Net Balance", "${settings.currency}${summary.net_balance}", "Income minus expenses"),
+    ui.stat("Savings Rate", "${summary.savings_rate_pct}%", "Target >= 20%"),
+  ])
+}
+
+pub fn entry_card(
+  entry: models.BudgetEntry,
+  currency: Text,
+  on_delete: fn(Text) -> Void,
+) -> ui.UiNode {
+  let tone = if models.is_expense(entry.kind) { "danger" } else { "success" }
+  let sign = if models.is_expense(entry.kind) { "-" } else { "+" }
+  return ui.card([
+    ui.row([
+      ui.subheading(entry.label),
+      ui.badge(entry.category, "neutral"),
+      ui.badge(models.kind_label(entry.kind), tone),
+      ui.spacer(),
+      ui.text("${sign}${currency}${entry.amount}"),
+      ui.muted(entry.date),
+      ui.button_variant("Remove", "danger", fn() => on_delete(entry.id)),
+    ]),
+  ])
+}

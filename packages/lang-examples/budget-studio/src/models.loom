@@ -1,0 +1,32 @@
+pub choice EntryKind {
+  Income,
+  Expense,
+}
+
+pub record BudgetEntry {
+  id: Text,
+  label: Text,
+  category: Text,
+  amount: Float,
+  kind: EntryKind,
+  date: Text,
+}
+
+pub record BudgetSettings {
+  currency: Text,
+  monthly_limit: Float,
+}
+
+pub fn kind_label(k: EntryKind) -> Text {
+  return match k {
+    Income => "Income",
+    Expense => "Expense",
+  }
+}
+
+pub fn is_expense(k: EntryKind) -> Bool {
+  return match k {
+    Income => false,
+    Expense => true,
+  }
+}

@@ -1,0 +1,11 @@
+project {
+  id: "dev.loom.budgetstudio",
+  name: "Loom Budget Studio",
+  version: "1.0.0",
+  description: "Multi-module personal finance tracker with analytics, reusable components, settings, and persistence.",
+  category: "productivity",
+  entry: "src/main.loom",
+  assets: ["assets/guide.txt"],
+  author: "Loom Reference Suite",
+  window: { width: 860, height: 620, min_width: 500, min_height: 400 },
+}

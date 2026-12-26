@@ -4,6 +4,7 @@ import type { AuthState } from '@kernel/auth/auth-service';
 import type { Capability, EntitlementSnapshot } from '@kernel/entitlements/entitlement-service';
 import type { LinuxCapabilities } from '@kernel/execution/execution-service';
 import {
+  ACCENT_PRESETS,
   DEFAULT_SETTINGS,
   type AssistantOpenTo,
   type AssistantPersona,
@@ -12,6 +13,8 @@ import {
   type DockSize,
   type EditorFontSize,
   type EnvironmentMode,
+  type FontScale,
+  type MotionLevel,
   type NotificationSoundName,
   type StandardDensity,
   type StandardStartPage,
@@ -231,13 +234,29 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     'madselkie-journal',
   ];
 
+  const rawLaunchSection = sdk.app.launchArgs?.section;
+  const normalizedLaunchSection = rawLaunchSection === 'keyboard' ? 'windows' : rawLaunchSection;
   const initialSection =
-    typeof sdk.app.launchArgs?.section === 'string' &&
-    VALID_SECTIONS.includes(sdk.app.launchArgs.section as SectionId)
-      ? (sdk.app.launchArgs.section as SectionId)
+    typeof normalizedLaunchSection === 'string' &&
+    VALID_SECTIONS.includes(normalizedLaunchSection as SectionId)
+      ? (normalizedLaunchSection as SectionId)
       : 'appearance';
 
   const [section, setSection] = useState<SectionId>(initialSection);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 768px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 768px)');
+    const onChange = () => setIsMobileViewport(mq.matches);
+    onChange();
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
   const [focusToolId, setFocusToolId] = useState<string | null>(() =>
     typeof sdk.app.launchArgs?.toolId === 'string' ? sdk.app.launchArgs.toolId : null,
   );
@@ -247,7 +266,8 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     const onRelaunch = (ev: Event) => {
       const detail = (ev as CustomEvent<{ appId?: string; launchArgs?: Record<string, unknown> }>).detail;
       if (detail?.appId !== 'com.toolbox.settings') return;
-      const next = detail.launchArgs?.section;
+      const rawNext = detail.launchArgs?.section;
+      const next = rawNext === 'keyboard' ? 'windows' : rawNext;
       if (typeof next === 'string' && VALID_SECTIONS.includes(next as SectionId)) {
         setSection(next as SectionId);
       }
@@ -260,6 +280,25 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [settingsSearch, setSettingsSearch] = useState('');
+  const [searchHighlight, setSearchHighlight] = useState(0);
+  const [shortcutFilter, setShortcutFilter] = useState('');
+  const searchWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('.tb-app')) {
+          e.preventDefault();
+          const input = searchWrapRef.current?.querySelector('input');
+          input?.focus();
+          input?.select();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [generalMsg, setGeneralMsg] = useState<string | null>(null);
   const [notifTestMsg, setNotifTestMsg] = useState<string | null>(null);
   const [customNotifSound, setCustomNotifSound] = useState<string>(() => {
@@ -471,7 +510,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       label: 'Appearance',
       icon: 'sun',
       group: 'Personalise',
-      keywords: 'theme light dark wallpaper background environment standard immersive setup frosted flat density widgets',
+      keywords: 'theme light dark wallpaper background environment standard desktop mode setup frosted flat density widgets',
     },
     {
       id: 'general',
@@ -580,7 +619,53 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     },
   ];
 
+  const settingIndex: Array<{
+    id: string;
+    label: string;
+    desc: string;
+    section: SectionId;
+    category: string;
+    keywords: string;
+  }> = [
+    { id: 's-theme', label: 'Theme Appearance', desc: 'Light, Dark, or System appearance', section: 'appearance', category: 'Appearance', keywords: 'theme light dark system' },
+    { id: 's-accent', label: 'Accent Colour', desc: 'Choose a preset or custom accent colour', section: 'appearance', category: 'Appearance', keywords: 'accent color colour blue emerald violet custom' },
+    { id: 's-density', label: 'Interface Density', desc: 'Compact, Comfortable, or Spacious spacing', section: 'appearance', category: 'Appearance', keywords: 'density compact comfortable spacious spacing' },
+    { id: 's-motion', label: 'Motion Preference', desc: 'Full, Reduced, or Minimal interface transitions', section: 'appearance', category: 'Appearance', keywords: 'motion animation reduce minimal accessibility' },
+    { id: 's-wallpaper', label: 'Desktop Background & Dimming', desc: 'Gradients, solids, custom image, fit & dim', section: 'appearance', category: 'Appearance', keywords: 'wallpaper background image fit fill dim' },
+    { id: 's-dock', label: 'Dock Visibility, Position & Magnification', desc: 'Show/hide dock, position, size, auto-hide & hover scale', section: 'appearance', category: 'Appearance', keywords: 'dock position bottom left right hide magnify size' },
+    { id: 's-menubar', label: 'Menu Bar Clock & Date', desc: '24-hour clock and date visibility in the top bar', section: 'appearance', category: 'Appearance', keywords: 'clock date menu bar topbar 24h time' },
+    { id: 's-desktop-icons', label: 'Desktop Icons', desc: 'Show or hide shortcuts and files on the desktop', section: 'appearance', category: 'Appearance', keywords: 'desktop icons shortcuts visibility' },
+    { id: 's-env', label: 'Toolbox Environment', desc: 'Switch between Standard and Desktop Mode', section: 'appearance', category: 'Appearance', keywords: 'environment standard desktop mode setup' },
+    { id: 's-font', label: 'Typeface Preset', desc: 'Geist Sans, Manrope, or System UI', section: 'typography', category: 'Typography', keywords: 'font typeface geist manrope system sans' },
+    { id: 's-scale', label: 'Text Scaling', desc: 'Scale UI typography (90%, 100%, 110%)', section: 'typography', category: 'Typography', keywords: 'text size scale zoom readability' },
+    { id: 's-tiling', label: 'Window Organization & Tiling', desc: 'Overlapping windows or optional manual tiling', section: 'windows', category: 'Windows & Keyboard', keywords: 'windows tiling cascade snap' },
+    { id: 's-shortcuts', label: 'Keyboard Shortcuts Reference', desc: 'Global desktop, window, and Files shortcuts', section: 'windows', category: 'Windows & Keyboard', keywords: 'keyboard shortcuts hotkeys keybindings' },
+    { id: 's-workspaces', label: 'Virtual Workspaces', desc: 'Create, rename, and switch workspaces', section: 'workspaces', category: 'Workspaces', keywords: 'workspace virtual desktop spaces' },
+    { id: 's-notif', label: 'Notifications & Sounds', desc: 'In-app alerts, sound presets, custom sound, and web push', section: 'notifications', category: 'Notifications', keywords: 'notifications alerts sound chime push dnd' },
+    { id: 's-general', label: 'Units, Editor & Backup', desc: 'Metric/Imperial, auto-save, code font size, export/import', section: 'general', category: 'General', keywords: 'general units editor backup export import reset' },
+    { id: 's-tools', label: 'Per-Tool Preferences', desc: 'Configure individual Toolbox utilities', section: 'tools', category: 'Apps', keywords: 'tools preferences apps' },
+    { id: 's-assistant', label: 'Assistant Persona & Voice', desc: 'Response style, voice, speech rate, and memory', section: 'assistant', category: 'Apps', keywords: 'assistant ai voice memory persona' },
+    { id: 's-mail', label: 'Mail Accounts', desc: 'Connect and manage email providers', section: 'mail', category: 'Apps', keywords: 'mail email gmail outlook imap' },
+    { id: 's-music', label: 'Music Services', desc: 'Connect audio streaming accounts', section: 'music', category: 'Apps', keywords: 'music spotify youtube audio' },
+    { id: 's-account', label: 'Account & Developer Profile', desc: 'Display name, username, sign-in, and developer tier', section: 'account', category: 'Account', keywords: 'account profile sign in developer' },
+    { id: 's-passkeys', label: 'Passkeys & Security', desc: 'Manage biometric passkey sign-in methods', section: 'passkeys', category: 'Account', keywords: 'passkeys security biometric webauthn' },
+    { id: 's-permissions', label: 'Application Permissions', desc: 'Review and revoke sandboxed app capabilities', section: 'permissions', category: 'Desktop & System', keywords: 'permissions sandbox privacy grants' },
+    { id: 's-storage', label: 'Storage & Snapshots', desc: 'Inspect VFS usage, partitions, and clear caches', section: 'storage', category: 'Desktop & System', keywords: 'storage vfs cache snapshot backup trash' },
+    { id: 's-linux', label: 'Linux Environment', desc: 'Configure terminal runtime backend', section: 'linux', category: 'Desktop & System', keywords: 'linux terminal container runtime' },
+    { id: 's-updates', label: 'Update History', desc: 'View release notes and version history', section: 'updates', category: 'Toolbox', keywords: 'updates changelog release notes' },
+    { id: 's-about', label: 'About Toolbox', desc: 'Version, story, and app installation', section: 'about', category: 'Toolbox', keywords: 'about version madselkie install' },
+  ];
+
   const searchLower = settingsSearch.trim().toLowerCase();
+  const matchedSettings = searchLower
+    ? settingIndex.filter(
+        (entry) =>
+          entry.label.toLowerCase().includes(searchLower) ||
+          entry.desc.toLowerCase().includes(searchLower) ||
+          entry.category.toLowerCase().includes(searchLower) ||
+          entry.keywords.includes(searchLower),
+      )
+    : [];
   const visibleNavItems = searchLower
     ? navItems.filter(
         (item) =>
@@ -637,13 +722,63 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               </span>
             </span>
           </button>
-          <div style={{ padding: '0 0 8px' }}>
+          <div ref={searchWrapRef} style={{ padding: '0 0 8px', position: 'relative' }}>
             <Input
               type="search"
+              placeholder="Search settings…"
               aria-label="Search settings"
               value={settingsSearch}
-              onChange={(e) => setSettingsSearch(e.target.value)}
+              onChange={(e) => {
+                setSettingsSearch(e.target.value);
+                setSearchHighlight(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  setSettingsSearch('');
+                  setSearchHighlight(0);
+                } else if (e.key === 'ArrowDown' && matchedSettings.length > 0) {
+                  e.preventDefault();
+                  setSearchHighlight((i) => (i + 1) % matchedSettings.length);
+                } else if (e.key === 'ArrowUp' && matchedSettings.length > 0) {
+                  e.preventDefault();
+                  setSearchHighlight((i) => (i - 1 + matchedSettings.length) % matchedSettings.length);
+                } else if (e.key === 'Enter' && matchedSettings.length > 0) {
+                  e.preventDefault();
+                  const chosen = matchedSettings[Math.min(searchHighlight, matchedSettings.length - 1)];
+                  if (chosen) {
+                    setSection(chosen.section);
+                    setSettingsSearch('');
+                  }
+                }
+              }}
             />
+            {searchLower ? (
+              <div className="tb-settings-search-results" role="listbox" aria-label="Matching settings">
+                {matchedSettings.length === 0 ? (
+                  <div className="tb-settings-search-empty">No settings match “{settingsSearch}”.</div>
+                ) : (
+                  matchedSettings.slice(0, 8).map((entry, idx) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === searchHighlight}
+                      className={`tb-settings-search-hit ${idx === searchHighlight ? 'is-active' : ''}`.trim()}
+                      onClick={() => {
+                        setSection(entry.section);
+                        setSettingsSearch('');
+                      }}
+                    >
+                      <span className="tb-settings-search-hit-row">
+                        <strong>{entry.label}</strong>
+                        <span className="tb-settings-search-cat">{entry.category}</span>
+                      </span>
+                      <span className="tb-settings-search-desc">{entry.desc}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            ) : null}
           </div>
           {(['Account', 'Personalise', 'Apps', 'Toolbox', 'Desktop & System'] as const).map((group) => {
             const items = visibleNavItems.filter((i) => i.group === group);
@@ -1272,7 +1407,9 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   <div>
                     <strong>Toolbox Environment</strong>
                     <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
-                      Switch between the focused Standard workspace and the Immersive multi-window desktop.
+                      {isMobileViewport
+                        ? 'Toolbox runs in Standard mode on mobile devices.'
+                        : 'Switch between the focused Standard workspace and multi-window Desktop Mode.'}
                     </div>
                   </div>
                   <Button
@@ -1283,27 +1420,29 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     <span>Run Setup</span>
                   </Button>
                 </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {(
-                    [
-                      { id: 'standard' as EnvironmentMode, label: 'Standard' },
-                      { id: 'immersive' as EnvironmentMode, label: 'Immersive' },
-                    ] as const
-                  ).map((mode) => (
-                    <Button
-                      key={mode.id}
-                      variant={settings.environmentMode === mode.id ? 'primary' : 'default'}
-                      onClick={() => sdk.system?.settings?.setEnvironmentMode(mode.id)}
-                    >
-                      {mode.label}
-                    </Button>
-                  ))}
-                </div>
+                {!isMobileViewport ? (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {(
+                      [
+                        { id: 'standard' as EnvironmentMode, label: 'Standard' },
+                        { id: 'immersive' as EnvironmentMode, label: 'Desktop Mode' },
+                      ] as const
+                    ).map((mode) => (
+                      <Button
+                        key={mode.id}
+                        variant={settings.environmentMode === mode.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setEnvironmentMode(mode.id)}
+                      >
+                        {mode.label}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
               </div>
 
               <div className="tb-settings-card">
-                <strong>Theme Appearance</strong>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <strong>Theme &amp; Accent</strong>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {(['light', 'dark', 'system'] as ThemePreference[]).map((pref) => (
                     <Button
                       key={pref}
@@ -1313,6 +1452,63 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       {pref[0]!.toUpperCase() + pref.slice(1)}
                     </Button>
                   ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>Accent colour</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    {ACCENT_PRESETS.map((preset) => {
+                      const active = settings.accentColor === preset.id;
+                      const swatchColor = resolvedTheme === 'dark' ? preset.dark : preset.light;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          title={preset.label}
+                          aria-label={`Accent ${preset.label}`}
+                          aria-pressed={active}
+                          className={`tb-accent-swatch ${active ? 'is-selected' : ''}`.trim()}
+                          style={{ backgroundColor: swatchColor }}
+                          onClick={() => sdk.system?.settings?.setAccentColor(preset.id)}
+                        />
+                      );
+                    })}
+                    <label
+                      className="tb-accent-custom"
+                      title="Custom accent colour"
+                      aria-label="Custom accent colour"
+                    >
+                      <input
+                        type="color"
+                        value={
+                          settings.accentColor.startsWith('#')
+                            ? settings.accentColor
+                            : resolvedTheme === 'dark'
+                              ? '#91b4e5'
+                              : '#466b9b'
+                        }
+                        onChange={(e) => sdk.system?.settings?.setAccentColor(e.target.value)}
+                      />
+                    </label>
+                    {settings.accentColor !== 'default' ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => sdk.system?.settings?.setAccentColor('default')}
+                      >
+                        Reset
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="tb-settings-preview" aria-label="Live appearance preview">
+                  <div className="tb-settings-preview-bar">
+                    <span className="tb-settings-preview-title">Live Preview</span>
+                    <Badge>{settings.standardDensity}</Badge>
+                  </div>
+                  <div className="tb-settings-preview-body">
+                    <span>Accent, density, and typography update immediately across Toolbox.</span>
+                    <span className="tb-settings-preview-pill">Primary Action</span>
+                  </div>
                 </div>
               </div>
 
@@ -1336,7 +1532,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 12.5 }}>Density</span>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    {(['comfortable', 'compact'] as StandardDensity[]).map((dens) => (
+                    {(['compact', 'comfortable', 'spacious'] as StandardDensity[]).map((dens) => (
                       <Button
                         key={dens}
                         size="sm"
@@ -1344,6 +1540,21 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         onClick={() => sdk.system?.settings?.setStandardDensity(dens)}
                       >
                         {dens[0]!.toUpperCase() + dens.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Motion</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(['full', 'reduced', 'minimal'] as MotionLevel[]).map((lvl) => (
+                      <Button
+                        key={lvl}
+                        size="sm"
+                        variant={settings.motionLevel === lvl ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setMotionLevel(lvl)}
+                      >
+                        {lvl[0]!.toUpperCase() + lvl.slice(1)}
                       </Button>
                     ))}
                   </div>
@@ -1438,6 +1649,15 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       <Icon name="upload" size={12} />
                       <span>Upload Wallpaper</span>
                     </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        sdk.system?.settings?.restoreDefaultWallpaper();
+                        setWallpaperMsg('Default wallpaper restored.');
+                      }}
+                    >
+                      Restore Default
+                    </Button>
                     {customWallpaperUrl ? (
                       <Button
                         size="sm"
@@ -1452,6 +1672,30 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     ) : null}
                   </div>
                 </div>
+                {customWallpaperUrl && settings.wallpaper === 'custom' ? (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>Image Positioning</span>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      {(
+                        [
+                          { id: 'fill', label: 'Fill' },
+                          { id: 'fit', label: 'Fit' },
+                          { id: 'stretch', label: 'Stretch' },
+                          { id: 'center', label: 'Center' },
+                        ] as const
+                      ).map((opt) => (
+                        <Button
+                          key={opt.id}
+                          size="sm"
+                          variant={settings.wallpaperFit === opt.id ? 'primary' : 'default'}
+                          onClick={() => sdk.system?.settings?.setWallpaperFit(opt.id)}
+                        >
+                          {opt.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
                 <input
                   ref={wallpaperInputRef}
                   type="file"
@@ -1609,6 +1853,15 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                 </div>
                 <label className="tb-switch-row">
+                  <span>Show Dock</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    checked={settings.dockVisible}
+                    onChange={(e) => sdk.system?.settings?.setDockVisible(e.target.checked)}
+                  />
+                </label>
+                <label className="tb-switch-row">
                   <span>Auto-hide Dock</span>
                   <input
                     type="checkbox"
@@ -1617,10 +1870,37 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                     onChange={(e) => sdk.system?.settings?.setDockAutoHide(e.target.checked)}
                   />
                 </label>
+                <label className="tb-switch-row">
+                  <span>Subtle Dock hover magnification</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    checked={settings.dockMagnification}
+                    onChange={(e) => sdk.system?.settings?.setDockMagnification(e.target.checked)}
+                  />
+                </label>
               </div>
 
               <div className="tb-settings-card">
                 <strong>Shell Preferences</strong>
+                <label className="tb-switch-row">
+                  <span>Dim desktop wallpaper for legibility</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    checked={settings.wallpaperDim}
+                    onChange={(e) => sdk.system?.settings?.setWallpaperDim(e.target.checked)}
+                  />
+                </label>
+                <label className="tb-switch-row">
+                  <span>Show date alongside clock in Menu Bar</span>
+                  <input
+                    type="checkbox"
+                    className="tb-toggle-input"
+                    checked={settings.showMenuBarDate}
+                    onChange={(e) => sdk.system?.settings?.setShowMenuBarDate(e.target.checked)}
+                  />
+                </label>
                 <label className="tb-switch-row">
                   <span>Use 24-hour clock in Top Bar</span>
                   <input
@@ -1713,6 +1993,27 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       {preset.label}
                     </Button>
                   ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                  <span style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>Interface Text Scale</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {(
+                      [
+                        { value: 0.9 as FontScale, label: '90% Compact' },
+                        { value: 1 as FontScale, label: '100% Default' },
+                        { value: 1.1 as FontScale, label: '110% Large' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.value}
+                        size="sm"
+                        variant={settings.fontScale === opt.value ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setFontScale(opt.value)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -1818,35 +2119,68 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
 
               <div className="tb-settings-card">
-                <strong>Cross-Platform Keyboard Shortcuts</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <strong>Cross-Platform Keyboard Shortcuts</strong>
+                  <Input
+                    type="search"
+                    placeholder="Filter shortcuts…"
+                    aria-label="Filter keyboard shortcuts"
+                    value={shortcutFilter}
+                    onChange={(e) => setShortcutFilter(e.target.value)}
+                    style={{ maxWidth: 210 }}
+                  />
+                </div>
                 <table className="tb-app-table">
                   <thead>
                     <tr>
                       <th>Action</th>
-                      <th>Shortcut (Win / Linux / Mac)</th>
+                      <th>Category</th>
+                      <th>Shortcut</th>
                     </tr>
                   </thead>
                   <tbody>
                     {[
-                      ['Application Launcher', 'Ctrl/Cmd + K or Alt + Space'],
-                      ['Mission Control', 'Alt + Up or Ctrl + Up'],
-                      ['Application Exposé', 'Alt + Down'],
-                      ['Switch Window', 'Alt + Tab'],
-                      ['Toggle Manual Tiling', 'Alt + T'],
-                      ['Swap Tiled Window', 'Alt + Shift + Left / Right'],
-                      ['Maximize / Restore', 'Alt + Enter'],
-                      ['Toggle Fullscreen', 'Alt + F'],
-                      ['Minimize Window', 'Alt + M'],
-                      ['Close Window', 'Alt + W'],
-                      ['Switch Workspace', 'Ctrl + Alt + Left / Right'],
-                    ].map(([action, shortcut]) => (
-                      <tr key={action}>
-                        <td>{action}</td>
-                        <td>
-                          <kbd>{shortcut}</kbd>
-                        </td>
-                      </tr>
-                    ))}
+                      ['Application Launcher / Global Search', 'Desktop', 'Ctrl/Cmd + Space or Ctrl/Cmd + K'],
+                      ['Open Files', 'Desktop', 'Ctrl/Cmd + Alt + F'],
+                      ['Open Settings', 'Desktop', 'Ctrl/Cmd + Alt + S'],
+                      ['Toggle Notifications', 'Desktop', 'Ctrl/Cmd + Shift + N'],
+                      ['Toggle Quick Settings', 'Desktop', 'Ctrl/Cmd + Shift + Q'],
+                      ['Show Desktop (Minimize / Restore All)', 'Desktop', 'Ctrl/Cmd + Alt + D'],
+                      ['Mission Control', 'Workspaces', 'Alt + Up'],
+                      ['Application Exposé', 'Windows', 'Alt + Down'],
+                      ['Switch Window', 'Windows', 'Alt + Tab'],
+                      ['Switch Workspace', 'Workspaces', 'Ctrl + Alt + Left / Right'],
+                      ['Maximize / Restore Window', 'Windows', 'Ctrl/Cmd + Alt + M or Alt + Enter'],
+                      ['Toggle Fullscreen', 'Windows', 'Alt + F'],
+                      ['Minimize Window', 'Windows', 'Alt + M'],
+                      ['Close Window', 'Windows', 'Alt + W'],
+                      ['Toggle Manual Tiling', 'Windows', 'Alt + T'],
+                      ['Files: Rename Selected', 'Files', 'F2'],
+                      ['Files: Go Back / Forward', 'Files', 'Alt + Left / Right'],
+                      ['Files: Go Home', 'Files', 'Ctrl/Cmd + Shift + H'],
+                      ['Files: Cycle View Mode', 'Files', 'Ctrl/Cmd + Shift + V'],
+                      ['Files: Get Info', 'Files', 'Alt + Enter'],
+                      ['Keyboard Shortcuts Reference', 'Desktop', 'Ctrl/Cmd + Shift + /'],
+                      ['Exit Desktop Mode', 'Desktop', 'Ctrl/Cmd + Shift + E'],
+                    ]
+                      .filter(([action, cat, key]) => {
+                        const q = shortcutFilter.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          action!.toLowerCase().includes(q) ||
+                          cat!.toLowerCase().includes(q) ||
+                          key!.toLowerCase().includes(q)
+                        );
+                      })
+                      .map(([action, cat, shortcut]) => (
+                        <tr key={action}>
+                          <td>{action}</td>
+                          <td style={{ color: 'var(--tb-text-muted)', fontSize: 11.5 }}>{cat}</td>
+                          <td>
+                            <kbd>{shortcut}</kbd>
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
@@ -2538,7 +2872,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   <Badge tone="neutral">v2.0.0</Badge>
                 </div>
                 <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
-                  © 2026 · built by madselkie. An extensible computing environment with Standard and Immersive workspaces.
+                  © 2026 · developed by Madselkie. An extensible computing environment with Standard and Desktop workspaces.
                 </div>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <Button
@@ -2772,14 +3106,18 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                             if (authMode === 'signup') {
                               const res = await sdk.system?.auth?.signUpWithPassword(email, password);
                               if (res?.session) {
-                                sdk.system?.entitlements?.setAuthenticatedUser(res.session.userId);
+                                sdk.system?.entitlements?.setAuthenticatedUser(res.session.userId, {
+                                  email: res.session.email,
+                                });
                               } else if (res?.requiresConfirmation) {
                                 setAuthInfoMsg('Check your email to confirm your account, then sign in.');
                               }
                             } else {
                               const session = await sdk.system?.auth?.signInWithPassword(email, password);
                               if (session) {
-                                sdk.system?.entitlements?.setAuthenticatedUser(session.userId);
+                                sdk.system?.entitlements?.setAuthenticatedUser(session.userId, {
+                                  email: session.email,
+                                });
                               }
                             }
                           } catch (err) {

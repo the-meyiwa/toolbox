@@ -74,6 +74,23 @@ export interface IntentHandleSpec {
   inputMimeTypes?: string[];
 }
 
+export interface AppCapabilitySpec {
+  id: string;
+  name: string;
+  description: string;
+  inputTypes?: string[];
+  outputTypes?: string[];
+  requiredPermissions?: AppPermission[];
+}
+
+export interface AppCommandSpec {
+  id: string;
+  label: string;
+  description?: string;
+  intentAction?: string;
+  shortcut?: string;
+}
+
 export interface AppManifest {
   schemaVersion: 1;
   id: string;
@@ -106,6 +123,9 @@ export interface AppManifest {
     singleton: boolean;
   };
   permissions: AppPermission[];
+  aliases?: string[];
+  capabilities?: AppCapabilitySpec[];
+  commands?: AppCommandSpec[];
   networkAllowlist?: string[];
   dependencies?: Record<string, string>;
   fileAssociations?: FileAssociation[];
@@ -391,6 +411,64 @@ export function validateAppManifest(
         }))
     : undefined;
 
+  const aliases = Array.isArray(obj.aliases)
+    ? obj.aliases
+        .filter((a): a is string => typeof a === 'string' && a.trim().length > 0 && !EMOJI_RE.test(a))
+        .map((a) => a.trim().slice(0, 40))
+        .slice(0, 12)
+    : undefined;
+
+  const capabilities = Array.isArray(obj.capabilities)
+    ? obj.capabilities
+        .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+        .filter(
+          (c) =>
+            typeof c.id === 'string' &&
+            c.id.trim().length > 0 &&
+            typeof c.name === 'string' &&
+            c.name.trim().length > 0,
+        )
+        .map((c) => ({
+          id: String(c.id).trim().slice(0, 64),
+          name: String(c.name).trim().slice(0, 64),
+          description: typeof c.description === 'string' ? c.description.trim().slice(0, 180) : '',
+          inputTypes: Array.isArray(c.inputTypes)
+            ? c.inputTypes.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+            : undefined,
+          outputTypes: Array.isArray(c.outputTypes)
+            ? c.outputTypes.filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+            : undefined,
+          requiredPermissions: Array.isArray(c.requiredPermissions)
+            ? c.requiredPermissions.filter(
+                (p): p is AppPermission =>
+                  typeof p === 'string' && ALL_PERMISSIONS.has(p as AppPermission),
+              )
+            : undefined,
+        }))
+        .slice(0, 16)
+    : undefined;
+
+  const commands = Array.isArray(obj.commands)
+    ? obj.commands
+        .filter((cmd): cmd is Record<string, unknown> => Boolean(cmd && typeof cmd === 'object'))
+        .filter(
+          (cmd) =>
+            typeof cmd.id === 'string' &&
+            cmd.id.trim().length > 0 &&
+            typeof cmd.label === 'string' &&
+            cmd.label.trim().length > 0 &&
+            !EMOJI_RE.test(cmd.label),
+        )
+        .map((cmd) => ({
+          id: String(cmd.id).trim().slice(0, 64),
+          label: String(cmd.label).trim().slice(0, 64),
+          description: typeof cmd.description === 'string' ? cmd.description.trim().slice(0, 160) : undefined,
+          intentAction: typeof cmd.intentAction === 'string' ? cmd.intentAction.trim().slice(0, 64) : undefined,
+          shortcut: typeof cmd.shortcut === 'string' ? cmd.shortcut.trim().slice(0, 24) : undefined,
+        }))
+        .slice(0, 16)
+    : undefined;
+
   return {
     schemaVersion: 1,
     id,
@@ -426,6 +504,9 @@ export function validateAppManifest(
       singleton: Boolean(winObj.singleton),
     },
     permissions,
+    ...(aliases && aliases.length > 0 ? { aliases } : {}),
+    ...(capabilities && capabilities.length > 0 ? { capabilities } : {}),
+    ...(commands && commands.length > 0 ? { commands } : {}),
     networkAllowlist,
     dependencies:
       obj.dependencies && typeof obj.dependencies === 'object'

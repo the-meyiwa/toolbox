@@ -42,7 +42,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
   const [launchReady, setLaunchReady] = useState(false);
   const [skippedDefaults, setSkippedDefaults] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth <= 720 : false,
+    typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
   );
 
   const [email, setEmail] = useState(auth.user?.email || '');
@@ -56,7 +56,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const onResize = () => setIsMobileViewport(window.innerWidth <= 720);
+    const onResize = () => setIsMobileViewport(window.innerWidth <= 768);
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -196,7 +196,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
     return 'tb-setup-panel';
   };
 
-  const isStandard = settings.environmentMode === 'standard';
+  const isStandard = isMobileViewport || settings.environmentMode === 'standard';
   const isDark = resolvedTheme === 'dark';
   const timeText = settings.clock24h ? '14:30' : '2:30 PM';
   const showChromeProgress = step >= 1 && step <= 4;
@@ -338,7 +338,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
         </div>
       </div>
       <div className="tb-setup-preview-caption">
-        {isStandard ? 'Live Standard Preview' : 'Live Immersive Desktop Preview'}
+        {isStandard ? 'Live Standard Preview' : 'Live Desktop Mode Preview'}
       </div>
     </div>
   );
@@ -471,7 +471,14 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
               <button
                 type="button"
                 className="tb-sbtn tb-sbtn-primary"
-                onClick={() => goTo(1)}
+                onClick={() => {
+                  if (isMobileViewport) {
+                    kernel.settings.setEnvironmentMode('standard');
+                    goTo(2);
+                  } else {
+                    goTo(1);
+                  }
+                }}
               >
                 Quick Setup
                 <svg
@@ -518,14 +525,16 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                       ? 'Clean mobile app with bottom tabs, frosted widgets, and instant full-screen tools.'
                       : 'Clean top navigation, frosted home widgets, and full-page tools with zero desktop chrome.',
                   },
-                  {
-                    id: 'immersive' as EnvironmentMode,
-                    name: 'Immersive',
-                    tag: isMobileViewport ? 'Spatial' : 'Desktop OS',
-                    desc: isMobileViewport
-                      ? 'Wallpaper canvas, floating translucent sheets, and a fluid glass bottom Dock.'
-                      : 'Multi-window desktop workspace with custom wallpapers, Dock, floating apps, and workspaces.',
-                  },
+                  ...(!isMobileViewport
+                    ? [
+                        {
+                          id: 'immersive' as EnvironmentMode,
+                          name: 'Desktop Mode',
+                          tag: 'Desktop OS',
+                          desc: 'Multi-window desktop workspace with custom wallpapers, Dock, floating apps, and workspaces.',
+                        },
+                      ]
+                    : []),
                 ] as const
               ).map((opt) => {
                 const selected = settings.environmentMode === opt.id;
@@ -742,7 +751,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                 <button
                   type="button"
                   className="tb-sbtn tb-setup-desktop-back"
-                  onClick={() => goTo(1)}
+                  onClick={() => goTo(isMobileViewport ? 0 : 1)}
                 >
                   Back
                 </button>
@@ -780,11 +789,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
               <div>
                 <div className="tb-setup-kicker">Step 3 of 4</div>
                 <h2 className="tb-setup-heading">
-                  {isStandard
-                    ? 'Standard workspace'
-                    : isMobileViewport
-                      ? 'Immersive mobile'
-                      : 'Immersive desktop'}
+                  {isStandard ? 'Standard workspace' : 'Desktop Mode'}
                 </h2>
                 <p className="tb-setup-desc">
                   {isStandard
@@ -1163,7 +1168,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                   ? 'Ready'
                   : skippedDefaults
                     ? 'Applying default settings…'
-                    : `Preparing ${isStandard ? 'Standard' : 'Immersive'} workspace…`}
+                    : `Preparing ${isStandard ? 'Standard workspace' : 'Desktop Mode'}…`}
               </h2>
               <p className="tb-setup-desc">
                 {skippedDefaults

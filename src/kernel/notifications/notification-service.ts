@@ -70,6 +70,7 @@ export class NotificationService {
   private readonly persistedStore: Store<PersistedNotifications>;
   private readonly bus: EventBus<KernelEvents>;
   private readonly lastAppPush = new Map<string, number>();
+  private appValidator: ((appId: string) => boolean) | null = null;
   private nextId = 1;
 
   constructor(bus: EventBus<KernelEvents>) {
@@ -103,7 +104,14 @@ export class NotificationService {
     });
   }
 
+  setAppValidator(validator: ((appId: string) => boolean) | null): void {
+    this.appValidator = validator;
+  }
+
   push(input: PushNotificationInput): NotificationItem | null {
+    if (this.appValidator && !this.appValidator(input.appId)) {
+      return null;
+    }
     const now = Date.now();
     if (!input.bypassRateLimit) {
       const prev = this.lastAppPush.get(input.appId) || 0;

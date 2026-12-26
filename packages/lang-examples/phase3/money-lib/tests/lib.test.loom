@@ -1,0 +1,24 @@
+use std/test as t
+use std/task as task
+use ../src/lib as money
+
+pub fn test_add_and_format() -> Void {
+  let a = money.of(1250, "USD")
+  let b = money.of(375, "USD")
+  let sum = t.assert_ok(money.add(a, b))
+  t.assert_eq(sum.cents, 1625)
+  t.assert_eq(money.format(sum), "USD 16.25")
+}
+
+pub fn test_currency_mismatch() -> Void {
+  let usd = money.of(100, "USD")
+  let eur = money.of(100, "EUR")
+  let err = t.assert_err(money.add(usd, eur))
+  t.assert_eq(err.code, "money.currency_mismatch")
+}
+
+pub async fn test_async_money_check() -> Void {
+  await task.sleep(1)
+  let zero = money.of(0, "USD")
+  t.assert_eq(money.format(zero), "USD 0.00")
+}

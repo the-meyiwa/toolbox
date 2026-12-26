@@ -1,4 +1,5 @@
 export type WallpaperKind = 'solid' | 'gradient' | 'custom';
+export type WallpaperFit = 'fill' | 'fit' | 'stretch' | 'center';
 
 export interface WallpaperPresetDef {
   id: string;
@@ -150,13 +151,22 @@ export function resolveWallpaperStyle(
   preset: WallpaperPreset,
   resolvedTheme: 'light' | 'dark',
   customImageUrl?: string | null,
+  fit: WallpaperFit = 'fill',
 ): {
   background: string;
   usesLightDesktopLabels: boolean;
 } {
   if (preset === 'custom' && customImageUrl) {
+    const sizeSpec =
+      fit === 'fit'
+        ? 'contain'
+        : fit === 'stretch'
+          ? '100% 100%'
+          : fit === 'center'
+            ? 'auto'
+            : 'cover';
     return {
-      background: `url("${customImageUrl}") center / cover no-repeat, var(--tb-desktop-bg)`,
+      background: `url("${customImageUrl}") center / ${sizeSpec} no-repeat, var(--tb-desktop-bg)`,
       usesLightDesktopLabels: true,
     };
   }
@@ -166,6 +176,16 @@ export function resolveWallpaperStyle(
     background: isDark ? def.darkCss : def.lightCss,
     usesLightDesktopLabels: isDark ? true : Boolean(def.lightTextOnLight),
   };
+}
+
+export function preloadWallpaperImage(url: string): Promise<boolean> {
+  if (typeof Image === 'undefined') return Promise.resolve(true);
+  return new Promise<boolean>((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+  });
 }
 
 /* ---------------- Persistent Custom Wallpaper Image Store (IndexedDB) ---------------- */

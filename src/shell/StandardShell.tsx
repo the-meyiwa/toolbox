@@ -1062,7 +1062,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       try {
         const session = await kernel.auth.signInWithPassword(signInEmail.trim(), signInPassword);
         if (session) {
-          kernel.entitlements.setAuthenticatedUser(session.userId);
+          kernel.entitlements.setAuthenticatedUser(session.userId, { email: session.email });
           setSignInPassword('');
           setProfileOpen(false);
         }

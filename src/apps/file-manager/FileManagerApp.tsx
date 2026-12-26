@@ -23,7 +23,18 @@ import {
   SelectMenu,
   type ContextMenuItem,
 } from '@design/index';
-import { detectFileCategory, getFileTypeColor } from '../../design-system/FileTypeIcon';
+import {
+  FOLDER_COLORS,
+  FOLDER_GLYPH_OPTIONS,
+  detectFileCategory,
+  detectSystemFolderPreset,
+  getCustomFolderIcon,
+  getFileTypeColor,
+  resetCustomFolderIcon,
+  setCustomFolderIcon,
+  type FolderColorId,
+  type FolderGlyphId,
+} from '../../design-system/FileTypeIcon';
 import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
 import { basename, dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
@@ -359,6 +370,20 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [newName, setNewName] = useState('');
   const [renameTarget, setRenameTarget] = useState<VfsStat | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [customizeFolderTarget, setCustomizeFolderTarget] = useState<VfsStat | null>(null);
+  const [customFolderGlyph, setCustomFolderGlyph] = useState<FolderGlyphId>('none');
+  const [customFolderColor, setCustomFolderColor] = useState<FolderColorId>('slate');
+  const [customFolderImage, setCustomFolderImage] = useState<string | undefined>(undefined);
+  const customFolderIconInputRef = useRef<HTMLInputElement>(null);
+
+  const openCustomizeFolderDialog = useCallback((folder: VfsStat) => {
+    const existing = getCustomFolderIcon(folder.path);
+    const preset = detectSystemFolderPreset(folder.name, folder.path);
+    setCustomFolderGlyph(existing?.glyph ?? preset.glyph);
+    setCustomFolderColor(existing?.color ?? preset.color);
+    setCustomFolderImage(existing?.customImageDataUrl);
+    setCustomizeFolderTarget(folder);
+  }, []);
   const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
   const [infoTarget, setInfoTarget] = useState<VfsStat | null>(null);
   const [goToOpen, setGoToOpen] = useState(false);
@@ -1862,6 +1887,14 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       }
     }
 
+    if (!isMulti && item.kind === 'directory') {
+      items.push({
+        id: 'customize-icon',
+        label: 'Customize Folder Icon…',
+        onSelect: () => openCustomizeFolderDialog(item),
+      });
+    }
+
     if (!isMulti) {
       items.push({
         id: 'info',
@@ -1987,6 +2020,41 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     if (e.key === ' ' && selected) {
       e.preventDefault();
       setQuickLookTarget((cur) => (cur ? null : selected));
+      return;
+    }
+    if (e.altKey && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (historyIdx > 0) {
+        const nextIdx = historyIdx - 1;
+        setHistoryIdx(nextIdx);
+        setCwd(history[nextIdx]!);
+      }
+      return;
+    }
+    if (e.altKey && e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (historyIdx < history.length - 1) {
+        const nextIdx = historyIdx + 1;
+        setHistoryIdx(nextIdx);
+        setCwd(history[nextIdx]!);
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+      e.preventDefault();
+      navigate('/home');
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+      e.preventDefault();
+      const order: ViewMode[] = ['split', 'grid', 'list', 'columns'];
+      const next = order[(order.indexOf(viewMode) + 1) % order.length]!;
+      setViewMode(next);
+      return;
+    }
+    if (e.altKey && e.key === 'Enter' && selected) {
+      e.preventDefault();
+      setInfoTarget(selected);
       return;
     }
     if (e.key === 'Enter' && selected) {
@@ -2303,7 +2371,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       return (
         <div className="sv-detail-empty">
           <div className="sv-empty-icon is-large">
-            <FileTypeIcon name={singleSelected.name} kind="folder" size={42} />
+            <FileTypeIcon name={singleSelected.name} path={singleSelected.path} kind="folder" size={42} />
           </div>
           <h3>{singleSelected.name}</h3>
           <p>
@@ -2318,6 +2386,13 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             >
               <Icon name="folder" size={13} />
               <span>Open folder</span>
+            </button>
+            <button
+              type="button"
+              className="sv-top-btn"
+              onClick={() => openCustomizeFolderDialog(singleSelected)}
+            >
+              Customize icon
             </button>
             <button
               type="button"
@@ -2976,7 +3051,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           >
                             <FileTypeIcon
                               name={item.name}
+                              path={item.path}
                               kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                              folderState={cwd.startsWith(item.path) ? 'open' : 'closed'}
                               size={18}
                             />
                             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -3036,7 +3113,15 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                             <span className="sv-grid-glyph">
                               <FileTypeIcon
                                 name={item.name}
+                                path={item.path}
                                 kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                                folderState={
+                                  dropHoverPath === item.path
+                                    ? 'drop-target'
+                                    : isSel
+                                      ? 'selected'
+                                      : 'closed'
+                                }
                                 size={56}
                               />
                             </span>
@@ -3107,7 +3192,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                             <div className="sv-list-name-cell">
                               <FileTypeIcon
                                 name={item.name}
+                                path={item.path}
                                 kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                                folderState={isSel ? 'selected' : 'closed'}
                                 size={24}
                               />
                               <span>{item.name}</span>
@@ -3169,7 +3256,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               <div className="sv-master-cell">
                                 <FileTypeIcon
                                   name={item.name}
+                                  path={item.path}
                                   kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
+                                  folderState={isDrop ? 'drop-target' : isSel ? 'selected' : 'closed'}
                                   size={28}
                                 />
                                 <div className="sv-item-text">
@@ -3490,6 +3579,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
               <FileTypeIcon
                 name={infoTarget.name}
+                path={infoTarget.path}
                 kind={infoTarget.kind === 'directory' ? 'folder' : infoTarget.mimeType || 'file'}
                 size={36}
               />
@@ -3530,6 +3620,202 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               <span>{formatTimestamp(infoTarget.updatedAt)}</span>
               <span style={{ color: 'var(--tb-text-muted)' }}>Revision</span>
               <span>r{infoTarget.revision}</span>
+            </div>
+          </div>
+        ) : null}
+      </Dialog>
+
+      {/* Customize Folder Icon Dialog */}
+      <Dialog
+        open={Boolean(customizeFolderTarget)}
+        title={customizeFolderTarget ? `Customize Icon · ${customizeFolderTarget.name}` : 'Customize Folder Icon'}
+        onClose={() => setCustomizeFolderTarget(null)}
+        footer={
+          <>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                if (!customizeFolderTarget) return;
+                resetCustomFolderIcon(customizeFolderTarget.path);
+                setCustomizeFolderTarget(null);
+              }}
+            >
+              Restore Default
+            </Button>
+            <Button size="sm" onClick={() => setCustomizeFolderTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                if (!customizeFolderTarget) return;
+                setCustomFolderIcon(customizeFolderTarget.path, {
+                  glyph: customFolderGlyph,
+                  color: customFolderColor,
+                  customImageDataUrl: customFolderImage,
+                });
+                setCustomizeFolderTarget(null);
+              }}
+            >
+              Apply Icon
+            </Button>
+          </>
+        }
+      >
+        {customizeFolderTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <input
+              ref={customFolderIconInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file || file.size > 128 * 1024) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                  if (typeof reader.result === 'string') {
+                    setCustomFolderImage(reader.result);
+                  }
+                };
+                reader.readAsDataURL(file);
+              }}
+            />
+
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 14,
+                padding: '10px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--tb-border)',
+                background: 'var(--tb-surface-alt)',
+              }}
+            >
+              <FileTypeIcon
+                name={customizeFolderTarget.name}
+                path={customizeFolderTarget.path}
+                kind="folder"
+                size={48}
+                folderOverride={{
+                  glyph: customFolderGlyph,
+                  color: customFolderColor,
+                  customImageDataUrl: customFolderImage,
+                }}
+              />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{customizeFolderTarget.name}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                  Changes only this folder&rsquo;s visual appearance without modifying its contents.
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 6, color: 'var(--tb-text-secondary)' }}>
+                Folder Colour
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {FOLDER_COLORS.map((col) => (
+                  <button
+                    key={col.id}
+                    type="button"
+                    aria-label={col.label}
+                    aria-pressed={customFolderColor === col.id}
+                    onClick={() => setCustomFolderColor(col.id)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 9px',
+                      borderRadius: 6,
+                      fontSize: 11.5,
+                      border:
+                        customFolderColor === col.id
+                          ? '1.5px solid var(--tb-accent)'
+                          : '1px solid var(--tb-border)',
+                      background: 'var(--tb-surface)',
+                      color: 'var(--tb-text)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 10,
+                        height: 10,
+                        borderRadius: '50%',
+                        background: col.front,
+                        flexShrink: 0,
+                      }}
+                    />
+                    <span>{col.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 6, color: 'var(--tb-text-secondary)' }}>
+                Folder Symbol
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+                {FOLDER_GLYPH_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={customFolderGlyph === opt.id}
+                    onClick={() => {
+                      setCustomFolderGlyph(opt.id);
+                      setCustomFolderImage(undefined);
+                    }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '5px 7px',
+                      borderRadius: 6,
+                      fontSize: 11,
+                      border:
+                        customFolderGlyph === opt.id && !customFolderImage
+                          ? '1.5px solid var(--tb-accent)'
+                          : '1px solid var(--tb-border)',
+                      background: 'var(--tb-surface)',
+                      color: 'var(--tb-text)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <FileTypeIcon
+                      name={opt.label}
+                      kind="folder"
+                      size={18}
+                      folderOverride={{ glyph: opt.id, color: customFolderColor }}
+                    />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {opt.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
+                Custom emblem image (PNG, SVG, WebP · max 128 KB)
+              </span>
+              <div style={{ display: 'flex', gap: 6 }}>
+                {customFolderImage ? (
+                  <Button size="sm" variant="ghost" onClick={() => setCustomFolderImage(undefined)}>
+                    Clear Image
+                  </Button>
+                ) : null}
+                <Button size="sm" onClick={() => customFolderIconInputRef.current?.click()}>
+                  Upload Image…
+                </Button>
+              </div>
             </div>
           </div>
         ) : null}

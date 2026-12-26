@@ -44,7 +44,7 @@ describe('First-Time Setup & Environment Switching', () => {
     render(<ToolboxApp kernel={kernel} runtime={runtime} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Quick Setup/i }));
-    fireEvent.click(screen.getByRole('radio', { name: /Immersive/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /Desktop Mode/i }));
     expect(kernel.settings.store.getState().environmentMode).toBe('immersive');
 
     // Step 1 -> Step 2 -> Step 3 -> Step 4

@@ -3,7 +3,7 @@ import { Badge, Button, Dialog, Icon, Input, SelectMenu } from '@design/index';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { AppClass, AppPermission, InstalledAppRecord } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
-import { parseAppPackage } from '@runtime/packaging';
+import { MAX_PACKAGE_BYTES, parseAppPackage } from '@runtime/packaging';
 import { PERMISSION_META } from '@runtime/permissions';
 import { isBuiltinRebirthStoreTool } from '@runtime/store-catalog';
 import { AppIconView } from '@shell/AppIconView';
@@ -17,8 +17,8 @@ import { DEFAULT_SETTINGS, type EnvironmentSettings } from '@kernel/settings/set
 
 type TabId = 'installed' | 'store' | 'plugins' | 'package';
 type ClassFilter = 'all' | AppClass;
-type StoreFilter = 'all' | 'madselkie' | 'community' | 'installed' | 'updates';
-type StoreSort = 'name' | 'updated' | 'downloads' | 'rating';
+type StoreFilter = 'all' | 'madselkie' | 'community' | 'installed' | 'not-installed' | 'updates';
+type StoreSort = 'name' | 'updated';
 
 const STORE_CATEGORIES = [
   'all',
@@ -83,23 +83,30 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [classFilter, setClassFilter] = useState<ClassFilter>('all');
   const [query, setQuery] = useState('');
   const [selectedAppId, setSelectedAppId] = useState<string>(initialSelectedAppId);
+  const [installedDetailId, setInstalledDetailId] = useState<string | null>(
+    typeof sdk.app.launchArgs?.selectedAppId === 'string' && sdk.app.launchArgs.selectedAppId
+      ? sdk.app.launchArgs.selectedAppId
+      : null,
+  );
   const [selectedListingId, setSelectedListingId] = useState<string>(initialStoreAppId);
   const [appStorage, setAppStorage] = useState<AppStorageUsage | null>(null);
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
+  const [isUninstalling, setIsUninstalling] = useState(false);
+  const [busyAppId, setBusyAppId] = useState<string | null>(null);
+  const installingIdsRef = useRef<Set<string>>(new Set());
+  const uninstallingRef = useRef(false);
+  const pkgBusyRef = useRef(false);
 
-  // Store catalog browsing, detail progressive-disclosure, reviews & reports state
+  // Store catalog browsing & detail state
   const [storeDetailId, setStoreDetailId] = useState<string | null>(
     typeof sdk.app.launchArgs?.storeAppId === 'string' && sdk.app.launchArgs.storeAppId
       ? sdk.app.launchArgs.storeAppId
       : null,
   );
-  const [storeDetailSection, setStoreDetailSection] = useState<'overview' | 'permissions' | 'reviews'>('overview');
+  const [storeDetailSection, setStoreDetailSection] = useState<'overview' | 'permissions'>('overview');
   const [mpCategory, setMpCategory] = useState('all');
   const [mpDevFilter, setMpDevFilter] = useState<StoreFilter>('all');
   const [mpSort, setMpSort] = useState<StoreSort>('name');
-  const [reviewRating, setReviewRating] = useState(5);
-  const [reviewComment, setReviewComment] = useState('');
-  const [reportReason, setReportReason] = useState('');
   const [mpFeedback, setMpFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -108,6 +115,9 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [pkgPreview, setPkgPreview] = useState<Awaited<ReturnType<typeof parseAppPackage>> | null>(
     null,
   );
+  const [pkgValidating, setPkgValidating] = useState(false);
+  const [pkgInstalling, setPkgInstalling] = useState(false);
+  const [pkgDragOver, setPkgDragOver] = useState(false);
   const [pkgError, setPkgError] = useState<string | null>(null);
   const [pkgStatus, setPkgStatus] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +135,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       if (targetId) {
         setTab('installed');
         setSelectedAppId(targetId);
+        setInstalledDetailId(targetId);
       }
       return { appId: targetId };
     });
@@ -165,7 +176,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       .sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
   }, [classFilter, query, registryState]);
 
-  const selectedRecord = registryState[selectedAppId] || installedList[0] || null;
+  const selectedRecord =
+    (installedDetailId ? registryState[installedDetailId] : null) ||
+    registryState[selectedAppId] ||
+    installedList[0] ||
+    null;
 
   useEffect(() => {
     if (!selectedRecord || !sdk.system?.isolatedStorage) {
@@ -197,6 +212,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         if (mpDevFilter === 'madselkie' && item.manifest.developer.id !== 'madselkie') return false;
         if (mpDevFilter === 'community' && item.manifest.developer.id === 'madselkie') return false;
         if (mpDevFilter === 'installed' && !installed) return false;
+        if (mpDevFilter === 'not-installed' && installed) return false;
         if (
           mpDevFilter === 'updates' &&
           (!installed || compareSemver(item.manifest.version, installed.manifest.version) <= 0)
@@ -210,28 +226,76 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       })
       .sort((a, b) => {
         if (mpSort === 'updated') return (b.updatedAt || 0) - (a.updatedAt || 0);
-        if (mpSort === 'downloads') return (b.downloads || 0) - (a.downloads || 0);
-        if (mpSort === 'rating') {
-          const ra = sdk.system?.marketplace?.getAverageRating(a.appId).average ?? 0;
-          const rb = sdk.system?.marketplace?.getAverageRating(b.appId).average ?? 0;
-          if (rb !== ra) return rb - ra;
-        }
         return a.manifest.name.localeCompare(b.manifest.name);
       });
-  }, [marketplaceState.listings, mpCategory, mpDevFilter, mpSort, query, registryState, sdk.system?.marketplace]);
+  }, [marketplaceState.listings, mpCategory, mpDevFilter, mpSort, query, registryState]);
+
+  const handleInstallListing = async (listing: MarketplaceListing) => {
+    const id = listing.appId;
+    if (installingIdsRef.current.has(id) || registryState[id]) return;
+    installingIdsRef.current.add(id);
+    setBusyAppId(id);
+    setActionError(null);
+    setMpFeedback(null);
+    try {
+      await Promise.all([
+        sdk.system?.installPackage?.(listing.manifest, listing.source),
+        preloadLegacyTool(id),
+      ]);
+      setMpFeedback(`Installed ${listing.manifest.name}.`);
+      await sdk.notifications.send({
+        title: `Installed ${listing.manifest.name}`,
+        body: 'Ready to launch right now.',
+      });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Installation failed.');
+    } finally {
+      installingIdsRef.current.delete(id);
+      setBusyAppId((cur) => (cur === id ? null : cur));
+    }
+  };
 
   const selectedListing =
     marketplaceState.listings[selectedListingId] || storeListings[0] || null;
 
+  const inspectPackageFile = async (file: File) => {
+    if (pkgBusyRef.current) return;
+    const lowerName = file.name.toLowerCase();
+    if (!lowerName.endsWith('.tbapp') && !lowerName.endsWith('.json')) {
+      setPkgPreview(null);
+      setPkgError('Unsupported file format. Only .tbapp and .json package files are accepted.');
+      return;
+    }
+    if (file.size === 0) {
+      setPkgPreview(null);
+      setPkgError('Package file is empty.');
+      return;
+    }
+    if (file.size > MAX_PACKAGE_BYTES) {
+      setPkgPreview(null);
+      setPkgError(
+        `Package exceeds maximum allowed size (${Math.round(MAX_PACKAGE_BYTES / (1024 * 1024))} MB).`,
+      );
+      return;
+    }
+    await inspectPackageText(await file.text());
+  };
+
   const inspectPackageText = async (rawText: string) => {
+    if (pkgBusyRef.current) return;
+    pkgBusyRef.current = true;
+    setPkgValidating(true);
+    setPkgError(null);
+    setPkgStatus(null);
     try {
       const parsed = await parseAppPackage(rawText);
       setPkgPreview(parsed);
-      setPkgError(null);
-      setPkgStatus(null);
     } catch (err) {
       setPkgPreview(null);
       setPkgError(err instanceof Error ? err.message : 'Invalid application package.');
+    } finally {
+      pkgBusyRef.current = false;
+      setPkgValidating(false);
     }
   };
 
@@ -353,192 +417,321 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         ))}
 
         {tab !== 'package' ? (
-          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center' }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
             <Input
+              type="search"
+              placeholder="Search tools…"
               aria-label="Search applications"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              style={{ width: 190, height: 24 }}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation();
+                  setQuery('');
+                }
+              }}
+              style={{ width: 200, height: 26 }}
             />
           </div>
         ) : null}
       </div>
 
       {tab === 'installed' ? (
-        <div className="tb-app-split">
-          <aside className="tb-app-sidebar" style={{ width: 240 }}>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, paddingBottom: 6 }}>
-              {(['all', 'system', 'community', 'private'] as const).map((cls) => (
+        <div className="tb-app-main tb-tm-pane" style={{ padding: 16, gap: 14 }}>
+          {installedDetailId && selectedRecord && selectedRecord.manifest.id === installedDetailId ? (
+            <div className="tb-store-detail">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <Button
-                  key={cls}
                   size="sm"
-                  variant={classFilter === cls ? 'primary' : 'default'}
-                  onClick={() => setClassFilter(cls)}
-                >
-                  {cls[0]!.toUpperCase() + cls.slice(1)}
-                </Button>
-              ))}
-            </div>
-            <div className="tb-app-list">
-              {installedList.map((rec) => (
-                <button
-                  key={rec.manifest.id}
-                  type="button"
-                  className={`tb-app-list-item ${selectedRecord?.manifest.id === rec.manifest.id ? 'is-selected' : ''}`.trim()}
-                  onClick={() => setSelectedAppId(rec.manifest.id)}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <AppIconView icon={rec.manifest.icon} size={15} />
-                    <span
-                      style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {rec.manifest.name}
-                    </span>
-                  </span>
-                  <Badge>{rec.enabled ? rec.manifest.class : 'disabled'}</Badge>
-                </button>
-              ))}
-            </div>
-          </aside>
-
-          <div className="tb-app-main" style={{ padding: 16, gap: 16 }}>
-            {selectedRecord ? (
-              <>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'flex-start',
-                    gap: 12,
-                    borderBottom: '1px solid var(--tb-border)',
-                    paddingBottom: 12,
+                  variant="ghost"
+                  onClick={() => {
+                    setInstalledDetailId(null);
+                    setActionError(null);
                   }}
                 >
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <AppIconView icon={selectedRecord.manifest.icon} size={28} />
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
-                          {selectedRecord.manifest.name}
-                        </h2>
-                        <Badge>{selectedRecord.manifest.class}</Badge>
-                        <Badge>v{selectedRecord.manifest.version}</Badge>
-                        {!selectedRecord.enabled ? <Badge tone="warn">Disabled</Badge> : null}
-                      </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', marginTop: 2 }}>
-                        {selectedRecord.manifest.id} · {selectedRecord.manifest.developer.name}
-                        {selectedRecord.manifest.developer.verified ? ' (Verified)' : ''} ·{' '}
-                        {selectedRecord.manifest.runtime.mode}
-                      </div>
-                    </div>
-                  </div>
+                  <Icon name="arrowLeft" size={13} />
+                  <span>Back to Installed</span>
+                </Button>
+              </div>
 
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      disabled={!selectedRecord.enabled}
-                      onClick={() => void sdk.system?.launchApp?.(selectedRecord.manifest.id)}
-                    >
-                      Open
-                    </Button>
-                    {selectedRecord.manifest.class !== 'system' ? (
-                      <>
-                        <Button
-                          size="sm"
-                          onClick={() =>
-                            void sdk.system?.setAppEnabled?.(
-                              selectedRecord.manifest.id,
-                              !selectedRecord.enabled,
-                            )
-                          }
-                        >
-                          {selectedRecord.enabled ? 'Disable' : 'Enable'}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="danger"
-                          onClick={() => setUninstallConfirmId(selectedRecord.manifest.id)}
-                        >
-                          Uninstall
-                        </Button>
-                      </>
-                    ) : null}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 12,
+                  flexWrap: 'wrap',
+                  borderBottom: '1px solid var(--tb-border)',
+                  paddingBottom: 12,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                  <div className="tb-store-hero-icon">
+                    <AppIconView icon={selectedRecord.manifest.icon} size={28} />
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>
+                        {selectedRecord.manifest.name}
+                      </h2>
+                      <Badge>{selectedRecord.manifest.class}</Badge>
+                      <Badge>v{selectedRecord.manifest.version}</Badge>
+                      <Badge tone={selectedRecord.enabled ? 'ok' : 'warn'}>
+                        {selectedRecord.enabled ? 'Installed' : 'Disabled'}
+                      </Badge>
+                    </div>
+                    <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', marginTop: 3 }}>
+                      {selectedRecord.manifest.developer.name}
+                      {selectedRecord.manifest.developer.verified ? ' · Verified' : ''} ·{' '}
+                      {selectedRecord.manifest.id} · {selectedRecord.manifest.runtime.mode}
+                    </div>
                   </div>
                 </div>
 
-                <p style={{ margin: 0, color: 'var(--tb-text-secondary)' }}>
-                  {selectedRecord.manifest.description}
-                </p>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={!selectedRecord.enabled}
+                    onClick={() => void sdk.system?.launchApp?.(selectedRecord.manifest.id)}
+                  >
+                    Open
+                  </Button>
+                  {selectedRecord.manifest.class !== 'system' ? (
+                    <>
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          void sdk.system?.setAppEnabled?.(
+                            selectedRecord.manifest.id,
+                            !selectedRecord.enabled,
+                          )
+                        }
+                      >
+                        {selectedRecord.enabled ? 'Disable' : 'Enable'}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => setUninstallConfirmId(selectedRecord.manifest.id)}
+                      >
+                        Uninstall
+                      </Button>
+                    </>
+                  ) : null}
+                </div>
+              </div>
 
+              <p style={{ margin: 0, color: 'var(--tb-text-secondary)', lineHeight: 1.55 }}>
+                {selectedRecord.manifest.description}
+              </p>
+
+              <div>
+                <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
+                  Permissions
+                </div>
+                {renderPermissionMatrix(selectedRecord)}
+              </div>
+
+              {selectedRecord.versionHistory.length > 0 ? (
                 <div>
                   <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
-                    Permissions
+                    Version Rollback
                   </div>
-                  {renderPermissionMatrix(selectedRecord)}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {selectedRecord.versionHistory.map((h, idx) => (
+                      <Button
+                        key={h.snapshotId || `${h.version}-${h.updatedAt}-${idx}`}
+                        size="sm"
+                        onClick={async () => {
+                          setActionError(null);
+                          try {
+                            await sdk.system?.rollbackPackage?.(
+                              selectedRecord.manifest.id,
+                              h.snapshotId || h.version,
+                            );
+                          } catch (err) {
+                            setActionError(
+                              err instanceof Error ? err.message : 'Rollback failed.',
+                            );
+                          }
+                        }}
+                      >
+                        Roll back to v{h.version}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
+              ) : null}
 
-                {selectedRecord.versionHistory.length > 0 ? (
-                  <div>
-                    <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
-                      Version Rollback
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {selectedRecord.versionHistory.map((h, idx) => (
+              {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
+
+              {appStorage ? (
+                <div className="tb-settings-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                    <span style={{ fontWeight: 600 }}>Isolated App Storage</span>
+                    <span>
+                      {appStorage.keyCount} keys · {formatBytes(appStorage.bytesUsed)} /{' '}
+                      {formatBytes(appStorage.maxBytes)}
+                    </span>
+                  </div>
+                  <div className="tb-meter">
+                    <div
+                      className="tb-meter-fill"
+                      style={{
+                        width: `${Math.min(100, Math.round((appStorage.bytesUsed / Math.max(1, appStorage.maxBytes)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {(['all', 'system', 'community', 'private'] as const).map((cls) => (
+                    <Button
+                      key={cls}
+                      size="sm"
+                      variant={classFilter === cls ? 'primary' : 'ghost'}
+                      onClick={() => setClassFilter(cls)}
+                    >
+                      {cls[0]!.toUpperCase() + cls.slice(1)}
+                    </Button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--tb-text-muted)' }}>
+                  <span>
+                    {installedList.length} tool{installedList.length === 1 ? '' : 's'}
+                  </span>
+                  {query || classFilter !== 'all' ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setQuery('');
+                        setClassFilter('all');
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
+              {mpFeedback ? <Badge tone="ok">{mpFeedback}</Badge> : null}
+
+              {installedList.length === 0 ? (
+                <div className="tb-tm-empty">
+                  <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--tb-text)' }}>
+                    {query || classFilter !== 'all'
+                      ? 'No installed tools match your current filter.'
+                      : 'No tools installed yet.'}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+                    Browse the Tools Store to discover and install utilities into your workspace.
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {query || classFilter !== 'all' ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setQuery('');
+                          setClassFilter('all');
+                        }}
+                      >
+                        Clear Filters
+                      </Button>
+                    ) : null}
+                    <Button size="sm" variant="primary" onClick={() => setTab('store')}>
+                      Browse Tools Store
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="tb-store-grid">
+                  {installedList.map((rec) => (
+                    <div
+                      key={rec.manifest.id}
+                      className="tb-store-card tb-tm-card"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => {
+                        setSelectedAppId(rec.manifest.id);
+                        setInstalledDetailId(rec.manifest.id);
+                        setActionError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAppId(rec.manifest.id);
+                          setInstalledDetailId(rec.manifest.id);
+                        }
+                      }}
+                    >
+                      <div className="tb-store-card-head">
+                        <div className="tb-store-card-icon">
+                          <AppIconView icon={rec.manifest.icon} size={22} />
+                        </div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="tb-store-card-title" title={rec.manifest.name}>
+                            {rec.manifest.name}
+                          </div>
+                          <div className="tb-store-card-dev" title={rec.manifest.developer.name}>
+                            {rec.manifest.developer.name} · v{rec.manifest.version}
+                          </div>
+                        </div>
+                        <Badge tone={rec.enabled ? 'ok' : 'warn'}>
+                          {rec.enabled ? 'Installed' : 'Disabled'}
+                        </Badge>
+                      </div>
+                      <div className="tb-store-card-desc">{rec.manifest.description}</div>
+                      <div className="tb-tm-card-foot">
                         <Button
-                          key={h.snapshotId || `${h.version}-${h.updatedAt}-${idx}`}
                           size="sm"
-                          onClick={async () => {
-                            setActionError(null);
-                            try {
-                              await sdk.system?.rollbackPackage?.(
-                                selectedRecord.manifest.id,
-                                h.snapshotId || h.version,
-                              );
-                            } catch (err) {
-                              setActionError(
-                                err instanceof Error ? err.message : 'Rollback failed.',
-                              );
-                            }
+                          variant="primary"
+                          disabled={!rec.enabled}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void sdk.system?.launchApp?.(rec.manifest.id);
                           }}
                         >
-                          Roll back to v{h.version}
+                          Open
                         </Button>
-                      ))}
+                        <div style={{ display: 'flex', gap: 4 }}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedAppId(rec.manifest.id);
+                              setInstalledDetailId(rec.manifest.id);
+                            }}
+                          >
+                            Details
+                          </Button>
+                          {rec.manifest.class !== 'system' ? (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUninstallConfirmId(rec.manifest.id);
+                              }}
+                            >
+                              Uninstall
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ) : null}
-
-                {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
-
-                {appStorage ? (
-                  <div className="tb-settings-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-                      <span style={{ fontWeight: 600 }}>Isolated App Storage</span>
-                      <span>
-                        {appStorage.keyCount} keys · {formatBytes(appStorage.bytesUsed)} /{' '}
-                        {formatBytes(appStorage.maxBytes)}
-                      </span>
-                    </div>
-                    <div className="tb-meter">
-                      <div
-                        className="tb-meter-fill"
-                        style={{
-                          width: `${Math.min(100, Math.round((appStorage.bytesUsed / Math.max(1, appStorage.maxBytes)) * 100))}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <div className="tb-app-empty">Select an installed application to inspect details.</div>
-            )}
-          </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
         </div>
       ) : null}
 
@@ -554,10 +747,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               );
               const isEditableInStudio = !isBuiltinRebirthStoreTool(selectedListing.manifest);
               const isPinned = settingsState.pinnedApps.includes(selectedListing.appId);
-              const avg = sdk.system?.marketplace?.getAverageRating(selectedListing.appId) || {
-                average: 0,
-                count: 0,
-              };
               return (
                 <div className="tb-store-detail">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -587,18 +776,12 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           </h2>
                           <Badge>v{selectedListing.manifest.version}</Badge>
                           {hasUpdate ? <Badge tone="warn">Update available</Badge> : null}
-                          <Badge>
-                            {selectedListing.pricing.model === 'free'
-                              ? 'Free'
-                              : `${(selectedListing.pricing.amountMinorUnits / 100).toFixed(2)} ${selectedListing.pricing.currency}`}
-                          </Badge>
+                          {isInstalled ? <Badge tone="ok">Installed</Badge> : null}
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--tb-text-muted)', marginTop: 3 }}>
                           {selectedListing.manifest.developer.name}
                           {selectedListing.manifest.developer.verified ? ' · Verified' : ''} ·{' '}
-                          {selectedListing.manifest.category} ·{' '}
-                          {selectedListing.downloads || 0} install{selectedListing.downloads === 1 ? '' : 's'} ·{' '}
-                          {avg.count > 0 ? `${avg.average}/5 (${avg.count})` : 'No ratings yet'}
+                          {selectedListing.manifest.category} · {selectedListing.appId}
                         </div>
                       </div>
                     </div>
@@ -642,7 +825,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           >
                             {isPinned ? 'Unpin from Dock' : 'Pin to Dock'}
                           </Button>
-                          {isEditableInStudio ? (
+                          {isEditableInStudio && sdk.system?.entitlements?.can('dev.studio.local') ? (
                             <Button
                               size="sm"
                               onClick={() =>
@@ -667,32 +850,13 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           <Button
                             size="sm"
                             variant="primary"
+                            disabled={busyAppId === selectedListing.appId}
                             onMouseEnter={() => void preloadLegacyTool(selectedListing.appId)}
-                            onClick={async () => {
-                              setActionError(null);
-                              try {
-                                await Promise.all([
-                                  sdk.system?.installPackage?.(
-                                    selectedListing.manifest,
-                                    selectedListing.source,
-                                  ),
-                                  preloadLegacyTool(selectedListing.appId),
-                                ]);
-                                sdk.system?.marketplace?.recordDownload(selectedListing.appId);
-                                await sdk.notifications.send({
-                                  title: `Installed ${selectedListing.manifest.name}`,
-                                  body: 'Ready to launch right now.',
-                                });
-                              } catch (err) {
-                                setActionError(
-                                  err instanceof Error ? err.message : 'Installation failed.',
-                                );
-                              }
-                            }}
+                            onClick={() => void handleInstallListing(selectedListing)}
                           >
-                            Install
+                            {busyAppId === selectedListing.appId ? 'Installing…' : 'Install'}
                           </Button>
-                          {isEditableInStudio ? (
+                          {isEditableInStudio && sdk.system?.entitlements?.can('dev.studio.local') ? (
                             <Button
                               size="sm"
                               onClick={() =>
@@ -715,7 +879,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       [
                         { id: 'overview', label: 'Overview' },
                         { id: 'permissions', label: `Permissions (${selectedListing.manifest.permissions.length})` },
-                        { id: 'reviews', label: `Reviews (${selectedListing.reviews.length})` },
                       ] as const
                     ).map((sec) => (
                       <button
@@ -804,82 +967,6 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       ) : null}
                     </div>
                   ) : null}
-
-                  {storeDetailSection === 'reviews' ? (
-                    <div className="tb-settings-card">
-                      <div style={{ fontWeight: 600 }}>Reviews & Rating</div>
-                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                        <SelectMenu
-                          ariaLabel="Review rating"
-                          variant="sm"
-                          value={String(reviewRating)}
-                          options={[5, 4, 3, 2, 1].map((n) => ({
-                            value: String(n),
-                            label: `${n} / 5`,
-                          }))}
-                          onChange={(val) => setReviewRating(Number(val))}
-                        />
-                        <Input
-                          aria-label="Review comment"
-                          value={reviewComment}
-                          onChange={(e) => setReviewComment(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            if (!reviewComment.trim()) return;
-                            sdk.system?.marketplace?.addReview(selectedListing.appId, {
-                              author: sdk.system?.auth?.store.getState().user?.displayName || 'Local User',
-                              rating: reviewRating,
-                              comment: reviewComment,
-                            });
-                            setReviewComment('');
-                            setMpFeedback('Review published.');
-                          }}
-                        >
-                          Submit Review
-                        </Button>
-                      </div>
-
-                      {selectedListing.reviews.map((rev) => (
-                        <div
-                          key={rev.id}
-                          style={{
-                            paddingTop: 6,
-                            borderTop: '1px solid var(--tb-border-subtle)',
-                            fontSize: 12,
-                          }}
-                        >
-                          <strong>{rev.author}</strong> · {rev.rating}/5 — {rev.comment}
-                        </div>
-                      ))}
-
-                      <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
-                        <Input
-                          aria-label="Report reason"
-                          value={reportReason}
-                          onChange={(e) => setReportReason(e.target.value)}
-                          style={{ flex: 1 }}
-                        />
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            if (!reportReason.trim()) return;
-                            sdk.system?.marketplace?.reportListing(
-                              selectedListing.appId,
-                              reportReason,
-                            );
-                            setReportReason('');
-                            setMpFeedback('Report recorded.');
-                          }}
-                        >
-                          Report
-                        </Button>
-                      </div>
-                      {mpFeedback ? <Badge tone="ok">{mpFeedback}</Badge> : null}
-                    </div>
-                  ) : null}
                 </div>
               );
             })()
@@ -905,6 +992,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       { id: 'madselkie', label: 'by madselkie' },
                       { id: 'community', label: 'Community' },
                       { id: 'installed', label: 'Installed' },
+                      { id: 'not-installed', label: 'Not Installed' },
                       {
                         id: 'updates',
                         label: updatesAvailableCount > 0 ? `Updates (${updatesAvailableCount})` : 'Updates',
@@ -929,16 +1017,47 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     options={[
                       { value: 'name', label: 'A–Z' },
                       { value: 'updated', label: 'Recently Updated' },
-                      { value: 'downloads', label: 'Most Installed' },
-                      { value: 'rating', label: 'Top Rated' },
                     ]}
                     onChange={(val) => setMpSort(val)}
                   />
+                  {query || mpCategory !== 'all' || mpDevFilter !== 'all' ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setQuery('');
+                        setMpCategory('all');
+                        setMpDevFilter('all');
+                      }}
+                    >
+                      Clear
+                    </Button>
+                  ) : null}
                 </div>
               </div>
 
+              {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
+              {mpFeedback ? <Badge tone="ok">{mpFeedback}</Badge> : null}
+
               {storeListings.length === 0 ? (
-                <div className="tb-app-empty">No matching Store applications.</div>
+                <div className="tb-tm-empty">
+                  <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--tb-text)' }}>
+                    No matching tools found.
+                  </div>
+                  <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+                    Try adjusting your search query, category, or installation filter.
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setQuery('');
+                      setMpCategory('all');
+                      setMpDevFilter('all');
+                    }}
+                  >
+                    Reset Filters
+                  </Button>
+                </div>
               ) : (
                 <div className="tb-store-grid">
                   {storeListings.map((item) => {
@@ -948,17 +1067,27 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       installedRec &&
                         compareSemver(item.manifest.version, installedRec.manifest.version) > 0,
                     );
+                    const isBusy = busyAppId === item.appId;
                     return (
-                      <button
+                      <div
                         key={item.appId}
-                        type="button"
-                        className="tb-store-card"
+                        role="button"
+                        tabIndex={0}
+                        className="tb-store-card tb-tm-card"
                         onClick={() => {
                           setSelectedListingId(item.appId);
                           setStoreDetailId(item.appId);
                           setStoreDetailSection('overview');
                           setMpFeedback(null);
                           setActionError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedListingId(item.appId);
+                            setStoreDetailId(item.appId);
+                            setStoreDetailSection('overview');
+                          }
                         }}
                       >
                         <div className="tb-store-card-head">
@@ -970,15 +1099,53 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               {item.manifest.name}
                             </div>
                             <div className="tb-store-card-dev" title={item.manifest.developer.name}>
-                              {item.manifest.developer.name}
+                              {item.manifest.developer.name} · v{item.manifest.version}
                             </div>
                           </div>
                           <Badge tone={hasUpdate ? 'warn' : isInstalled ? 'ok' : 'neutral'}>
-                            {hasUpdate ? 'Update' : isInstalled ? 'Installed' : `v${item.manifest.version}`}
+                            {hasUpdate ? 'Update' : isInstalled ? 'Installed' : 'Available'}
                           </Badge>
                         </div>
                         <div className="tb-store-card-desc">{item.manifest.description}</div>
-                      </button>
+                        <div className="tb-tm-card-foot">
+                          {isInstalled ? (
+                            <Button
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void sdk.system?.launchApp?.(item.appId);
+                              }}
+                            >
+                              Open
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="primary"
+                              disabled={isBusy}
+                              onMouseEnter={() => void preloadLegacyTool(item.appId)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleInstallListing(item);
+                              }}
+                            >
+                              {isBusy ? 'Installing…' : 'Install'}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedListingId(item.appId);
+                              setStoreDetailId(item.appId);
+                              setStoreDetailSection('overview');
+                            }}
+                          >
+                            Details
+                          </Button>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
@@ -989,23 +1156,43 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       ) : null}
 
       {tab === 'package' ? (
-        <div className="tb-app-main" style={{ padding: 16, gap: 12 }}>
-          <div className="tb-settings-card">
-            <div style={{ fontWeight: 600 }}>Install .tbapp Application Package</div>
+        <div className="tb-app-main tb-tm-pane" style={{ padding: 16, gap: 12 }}>
+          <div
+            className={`tb-settings-card tb-pkg-dropzone ${pkgDragOver ? 'is-drag-over' : ''}`.trim()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setPkgDragOver(true);
+            }}
+            onDragLeave={() => setPkgDragOver(false)}
+            onDrop={async (e) => {
+              e.preventDefault();
+              setPkgDragOver(false);
+              const file = e.dataTransfer?.files?.[0];
+              if (!file) return;
+              await inspectPackageFile(file);
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 600 }}>Install .tbapp Application Package</div>
+              <Badge tone="neutral">SHA-256 Integrity Check</Badge>
+            </div>
             <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-              Every package is verified for strict schema compliance, sandbox isolation, and SHA-256
-              integrity before installation.
+              Drop a <code>.tbapp</code> or <code>.json</code> package here (up to 2 MB), upload from your device, or load from Toolbox Files. Schema compliance, sandbox boundaries, and SHA-256 payload integrity are verified before installation. Publisher metadata is self-declared and not cryptographically signed.
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <Input
                 aria-label="VFS package path"
+                placeholder="/home/Downloads/app.tbapp"
                 value={vfsPkgPath}
                 onChange={(e) => setVfsPkgPath(e.target.value)}
                 style={{ flex: 1, minWidth: 220 }}
               />
               <Button
                 size="sm"
+                disabled={pkgValidating || !vfsPkgPath.trim()}
                 onClick={async () => {
+                  setPkgValidating(true);
+                  setPkgError(null);
                   try {
                     const text = await sdk.fs.readText(vfsPkgPath.trim());
                     await inspectPackageText(text);
@@ -1013,12 +1200,13 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     setPkgError(
                       err instanceof Error ? err.message : 'Unable to read file from VFS.',
                     );
+                    setPkgValidating(false);
                   }
                 }}
               >
-                Load from VFS
+                {pkgValidating ? 'Validating…' : 'Load from VFS'}
               </Button>
-              <Button size="sm" onClick={() => fileInputRef.current?.click()}>
+              <Button size="sm" variant="primary" disabled={pkgValidating} onClick={() => fileInputRef.current?.click()}>
                 Upload .tbapp File
               </Button>
               <input
@@ -1030,28 +1218,34 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                   const file = e.target.files?.[0];
                   e.target.value = '';
                   if (!file) return;
-                  await inspectPackageText(await file.text());
+                  await inspectPackageFile(file);
                 }}
               />
             </div>
 
+            {pkgValidating ? <Badge tone="neutral">Inspecting &amp; verifying SHA-256 integrity…</Badge> : null}
             {pkgError ? <Badge tone="danger">{pkgError}</Badge> : null}
             {pkgStatus ? <Badge tone="ok">{pkgStatus}</Badge> : null}
           </div>
 
           {pkgPreview ? (
             <div className="tb-settings-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <Icon name="shield" size={16} />
                   <strong>{pkgPreview.manifest.name}</strong>
                   <Badge>v{pkgPreview.manifest.version}</Badge>
                   <Badge>{pkgPreview.manifest.class}</Badge>
+                  <Badge tone="ok">SHA-256 Integrity Verified</Badge>
                 </div>
                 <Button
                   size="sm"
                   variant="primary"
+                  disabled={pkgInstalling}
                   onClick={async () => {
+                    if (pkgBusyRef.current) return;
+                    pkgBusyRef.current = true;
+                    setPkgInstalling(true);
                     setPkgError(null);
                     try {
                       const exists = Boolean(registryState[pkgPreview.manifest.id]);
@@ -1070,10 +1264,17 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       setSelectedAppId(pkgPreview.manifest.id);
                     } catch (err) {
                       setPkgError(err instanceof Error ? err.message : 'Package installation failed.');
+                    } finally {
+                      pkgBusyRef.current = false;
+                      setPkgInstalling(false);
                     }
                   }}
                 >
-                  {registryState[pkgPreview.manifest.id] ? 'Update Package' : 'Install Package'}
+                  {pkgInstalling
+                    ? 'Installing…'
+                    : registryState[pkgPreview.manifest.id]
+                      ? 'Update Package'
+                      : 'Install Package'}
                 </Button>
               </div>
               <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
@@ -1150,33 +1351,46 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
       <Dialog
         open={Boolean(uninstallConfirmId)}
-        title="Uninstall Application"
-        onClose={() => setUninstallConfirmId(null)}
+        title="Uninstall Tool"
+        onClose={() => {
+          if (!uninstallingRef.current) setUninstallConfirmId(null);
+        }}
         footer={
           <>
-            <Button onClick={() => setUninstallConfirmId(null)}>Cancel</Button>
+            <Button disabled={isUninstalling} onClick={() => setUninstallConfirmId(null)}>
+              Cancel
+            </Button>
             <Button
               variant="danger"
+              disabled={isUninstalling}
               onClick={async () => {
-                if (!uninstallConfirmId) return;
+                if (!uninstallConfirmId || uninstallingRef.current) return;
+                uninstallingRef.current = true;
+                setIsUninstalling(true);
+                const targetId = uninstallConfirmId;
+                const removedName = registryState[targetId]?.manifest.name || targetId;
                 setActionError(null);
                 try {
-                  await sdk.system?.uninstallApp?.(uninstallConfirmId);
+                  await sdk.system?.uninstallApp?.(targetId);
+                  if (installedDetailId === targetId) setInstalledDetailId(null);
                   setUninstallConfirmId(null);
+                  setMpFeedback(`Uninstalled ${removedName}.`);
                 } catch (err) {
                   setActionError(err instanceof Error ? err.message : 'Uninstall failed.');
                   setUninstallConfirmId(null);
+                } finally {
+                  uninstallingRef.current = false;
+                  setIsUninstalling(false);
                 }
               }}
             >
-              Uninstall
+              {isUninstalling ? 'Uninstalling…' : 'Uninstall'}
             </Button>
           </>
         }
       >
-        <p>
-          Remove <strong>{uninstallConfirmId}</strong> and clear its isolated storage and
-          permissions?
+        <p style={{ margin: 0, lineHeight: 1.55 }}>
+          Remove <strong>{uninstallConfirmId ? registryState[uninstallConfirmId]?.manifest.name || uninstallConfirmId : ''}</strong> from your installed tools collection? Its isolated app storage and permissions will be cleared; your files in Toolbox Files will not be affected.
         </p>
       </Dialog>
     </div>

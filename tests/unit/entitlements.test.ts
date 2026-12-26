@@ -2,15 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { EntitlementService } from '@kernel/entitlements/entitlement-service';
 
 describe('EntitlementService', () => {
-  it('allows ordinary users to install and run apps locally without a developer subscription', () => {
+  it('allows ordinary users to install and run apps locally while restricting Developer Studio to authorized developers', () => {
     const ent = new EntitlementService();
     expect(ent.can('app.install.community')).toBe(true);
     expect(ent.can('app.run')).toBe(true);
-    expect(ent.can('dev.studio.local')).toBe(true);
+    expect(ent.can('dev.studio.local')).toBe(false);
+    expect(ent.getAccountRole()).toBe('guest');
 
     expect(ent.can('cloud.sync')).toBe(false);
     expect(ent.can('dev.publish')).toBe(false);
     expect(ent.can('dev.monetize')).toBe(false);
+
+    // Ordinary authenticated user remains 'standard' without developer privileges
+    ent.setAuthenticatedUser('std-user-1', { email: 'user@example.com' });
+    expect(ent.getAccountRole()).toBe('standard');
+    expect(ent.can('app.install.community')).toBe(true);
+    expect(ent.can('dev.studio.local')).toBe(false);
   });
 
   it('requires authenticated, verified, non-expired developer subscription for publishing and analytics', () => {

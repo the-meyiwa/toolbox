@@ -61,7 +61,8 @@ export const DesktopSurface = memo(function DesktopSurface({
     wsState.workspaces.find((w) => w.id === wsState.activeWorkspaceId) || wsState.workspaces[0]!;
 
   const [desktopFiles, setDesktopFiles] = useState<VfsStat[]>([]);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [dropActive, setDropActive] = useState(false);
 
   useEffect(() => {
@@ -124,7 +125,16 @@ export const DesktopSurface = memo(function DesktopSurface({
     pos: DesktopPosition,
   ) => {
     if (event.button !== 0) return;
-    setSelectedKey(item.key);
+    if (event.shiftKey || event.metaKey || event.ctrlKey) {
+      setSelectedKeys((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.key)) next.delete(item.key);
+        else next.add(item.key);
+        return next;
+      });
+    } else if (!selectedKeys.has(item.key)) {
+      setSelectedKeys(new Set([item.key]));
+    }
     const btn = event.currentTarget;
     const startX = event.clientX;
     const startY = event.clientY;
@@ -162,18 +172,64 @@ export const DesktopSurface = memo(function DesktopSurface({
       }
       btn.classList.remove('is-dragging');
       if (moved) {
-        const snapped = clampDesktopPos(
-          MARGIN + Math.round((lastPos.x - MARGIN) / CELL_W) * CELL_W,
-          MARGIN + Math.round((lastPos.y - MARGIN) / CELL_H) * CELL_H,
-        );
-        btn.style.transform = `translate3d(${snapped.x}px, ${snapped.y}px, 0)`;
-        kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, snapped);
+        // Keep the user's exact drop position (no forced auto-rearrange).
+        const finalPos = clampDesktopPos(lastPos.x, lastPos.y);
+        btn.style.transform = `translate3d(${finalPos.x}px, ${finalPos.y}px, 0)`;
+        kernel.workspaces.setDesktopItemPosition(activeWs.id, item.key, finalPos);
       }
     };
 
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('pointerup', finishDrag);
     window.addEventListener('pointercancel', finishDrag);
+  };
+
+  const handleSurfacePointerDown = (event: React.PointerEvent<HTMLElement>) => {
+    if (event.button !== 0 || event.target !== event.currentTarget) return;
+    setSelectedKeys(new Set());
+    kernel.windows.clearFocus();
+
+    const surfaceRect = event.currentTarget.getBoundingClientRect();
+    const startX = event.clientX - surfaceRect.left;
+    const startY = event.clientY - surfaceRect.top;
+    let dragging = false;
+
+    const onMove = (moveEv: PointerEvent) => {
+      const curX = moveEv.clientX - surfaceRect.left;
+      const curY = moveEv.clientY - surfaceRect.top;
+      if (!dragging && Math.hypot(curX - startX, curY - startY) < 6) return;
+      dragging = true;
+      const rx = Math.min(startX, curX);
+      const ry = Math.min(startY, curY);
+      const rw = Math.abs(curX - startX);
+      const rh = Math.abs(curY - startY);
+      setMarquee({ x: rx, y: ry, w: rw, h: rh });
+
+      const hits = new Set<string>();
+      items.forEach((item, idx) => {
+        const p =
+          activeWs.desktopPositions[item.key] ||
+          defaultGridPosition(idx, viewport.height);
+        const intersects =
+          p.x < rx + rw &&
+          p.x + CELL_W > rx &&
+          p.y < ry + rh &&
+          p.y + CELL_H > ry;
+        if (intersects) hits.add(item.key);
+      });
+      setSelectedKeys(hits);
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      setMarquee(null);
+    };
+
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   };
 
   const handleOsFileDrop = async (event: DragEvent<HTMLElement>) => {
@@ -210,12 +266,7 @@ export const DesktopSurface = memo(function DesktopSurface({
     <main
       className={`tb-desktop-surface ${dropActive ? 'is-drop-target' : ''} ${usesLightLabels ? 'is-light-labels' : ''}`.trim()}
       aria-label="Desktop Workspace"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          setSelectedKey(null);
-          kernel.windows.clearFocus();
-        }
-      }}
+      onPointerDown={handleSurfacePointerDown}
       onContextMenu={(e) => {
         if (e.target === e.currentTarget) {
           e.preventDefault();
@@ -236,6 +287,17 @@ export const DesktopSurface = memo(function DesktopSurface({
       }}
     >
       {dropActive ? <div className="tb-drop-hint">Drop files to save into /home/Desktop</div> : null}
+      {marquee ? (
+        <div
+          className="tb-desktop-marquee"
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${marquee.x}px, ${marquee.y}px, 0)`,
+            width: marquee.w,
+            height: marquee.h,
+          }}
+        />
+      ) : null}
       {iconsVisible
         ? items.map((item, idx) => {
             const pos =
@@ -245,7 +307,7 @@ export const DesktopSurface = memo(function DesktopSurface({
               <button
                 key={item.key}
                 type="button"
-                className={`tb-desktop-item ${selectedKey === item.key ? 'is-selected' : ''}`.trim()}
+                className={`tb-desktop-item ${selectedKeys.has(item.key) ? 'is-selected' : ''}`.trim()}
                 style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
                 onPointerDown={(e) => handleDragPointerDown(e, item, pos)}
                 onDoubleClick={() => {
@@ -278,7 +340,7 @@ export const DesktopSurface = memo(function DesktopSurface({
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  setSelectedKey(item.key);
+                  if (!selectedKeys.has(item.key)) setSelectedKeys(new Set([item.key]));
                   if (item.appId) onShortcutContextMenu(e, item.appId);
                   else if (item.stat && onFileContextMenu) onFileContextMenu(e, item.stat);
                 }}
@@ -289,7 +351,9 @@ export const DesktopSurface = memo(function DesktopSurface({
                   ) : (
                     <FileTypeIcon
                       name={item.label}
+                      path={item.filePath}
                       kind={item.kind === 'folder' ? 'folder' : item.stat?.mimeType || 'file'}
+                      folderState={selectedKeys.has(item.key) ? 'selected' : 'closed'}
                       size={28}
                     />
                   )}

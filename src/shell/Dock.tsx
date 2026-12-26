@@ -142,7 +142,11 @@ export const Dock = memo(function Dock({
     <div
       className={`tb-dock-wrap tb-dock-wrap--pos-${resolvedPos} ${resolvedAutoHide ? 'is-autohide' : ''}`.trim()}
     >
-      <nav className={`tb-dock tb-dock--size-${resolvedSize}`} aria-label="Application Dock">
+      <nav
+        className={`tb-dock tb-dock--size-${resolvedSize}`}
+        data-magnify={settings.dockMagnification ? 'true' : 'false'}
+        aria-label="Application Dock"
+      >
         <button
           type="button"
           className={`tb-dock-item ${launcherOpen ? 'is-focused' : ''}`.trim()}

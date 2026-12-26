@@ -1,10 +1,10 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
 } from 'react';
-import { Icon, type IconName } from '@design/index';
+import { Icon } from '@design/index';
 import { AboutScene } from './AboutScene';
 import './about.css';
 
@@ -12,253 +12,111 @@ export interface AboutPageProps {
   /** True while the page is finishing its exit animation. */
   closing?: boolean;
   onClose: () => void;
-  onInstall: () => void;
-  onOpenStore: () => void;
+  onInstall?: () => void;
+  onOpenStore?: () => void;
 }
 
-interface Beat {
+interface Principle {
+  num: string;
+  name: string;
+  body: string;
+}
+
+interface Chapter {
+  num: string;
   kicker: string;
+  shortLabel: string;
   lines: string[];
-  note: string;
+  accentLastLine?: boolean;
+  copy: string;
+  domains?: string[];
+  principles?: Principle[];
+  isClosing?: boolean;
 }
 
-const BEATS: Beat[] = [
+const CHAPTERS: Chapter[] = [
   {
+    num: '01',
     kicker: '01 — The start',
-    lines: ['One image.', 'One PDF.', "That's all I wanted."],
-    note: 'A single image that needed to become a PDF.',
+    shortLabel: 'The start',
+    lines: ['One image.', 'One PDF.', 'That’s all I wanted.'],
+    copy: 'A single image that needed to become a PDF.',
   },
   {
+    num: '02',
     kicker: '02 — The noise',
-    lines: ['Every site I tried', 'had a terrible UI', 'and was absolutely', 'engulfed in ads.'],
-    note: 'Every single one. That was the whole search.',
+    shortLabel: 'The noise',
+    lines: ['Every site I tried', 'made a simple task', 'unnecessarily difficult.'],
+    copy: 'Advertisements, clutter and interfaces that made simple things feel complicated.',
   },
   {
+    num: '03',
     kicker: '03 — The decision',
+    shortLabel: 'The decision',
     lines: ['Quick to open.', 'Simple to navigate.', 'Excellent to look at.'],
-    note: 'So I built my own. Every tool since has been held to that bar.',
+    accentLastLine: true,
+    copy: 'So I built my own. Every tool since has been held to that standard.',
+  },
+  {
+    num: '04',
+    kicker: '04 — The evolution',
+    shortLabel: 'The evolution',
+    lines: ['One tool became many.', 'The standard stayed the same.'],
+    copy: 'What started with a single utility grew into a collection of tools designed to solve different problems, without losing sight of the experience.',
+    domains: [
+      'Productivity',
+      'Development',
+      'Networking',
+      'Education',
+      'Documents',
+      'Intelligence',
+    ],
+  },
+  {
+    num: '05',
+    kicker: '05 — The philosophy',
+    shortLabel: 'The philosophy',
+    lines: ['Useful software should', 'respect your time.'],
+    copy: 'We believe the best tools don’t get in your way. They help you get things done.',
+    principles: [
+      { num: '01', name: 'Purposeful', body: 'Every tool should solve a meaningful problem.' },
+      { num: '02', name: 'Intuitive', body: 'Functionality should be easy to understand and use.' },
+      { num: '03', name: 'Considered', body: 'Design is part of the experience, not an afterthought.' },
+      { num: '04', name: 'Accessible', body: 'Useful capabilities should not be unnecessarily difficult to reach.' },
+      { num: '05', name: 'Consistent', body: 'Every part of the ecosystem should feel like it belongs.' },
+    ],
+  },
+  {
+    num: '06',
+    kicker: '06 — The closing',
+    shortLabel: 'The closing',
+    lines: ['There’s a tool for that.'],
+    accentLastLine: true,
+    copy: 'An evolving collection of useful software, built around a simple idea: make things easier.',
+    isClosing: true,
   },
 ];
 
-interface BeatTiming {
+interface ChapterTiming {
   inStart: number;
   inEnd: number;
+  dwell: number;
   outStart: number;
   outEnd: number;
 }
 
-/** One clock for the whole sequence: hero scroll progress, 0..1. */
-const BEAT_TIMINGS: BeatTiming[] = [
-  { inStart: -0.09, inEnd: -0.01, outStart: 0.255, outEnd: 0.315 },
-  { inStart: 0.325, inEnd: 0.405, outStart: 0.565, outEnd: 0.625 },
-  { inStart: 0.635, inEnd: 0.72, outStart: 0.94, outEnd: 1.0 },
-];
-
-const PRINCIPLE_WORDS = 'The rule never changed.'.split(' ');
-
-interface Pillar {
-  icon: IconName;
-  title: string;
-  body: string;
-}
-
-const PILLARS: Pillar[] = [
-  {
-    icon: 'activity',
-    title: 'Quick to open',
-    body: 'No splash screens, no cookie walls. Toolbox loads like a light switch.',
-  },
-  {
-    icon: 'search',
-    title: 'Simple to navigate',
-    body: 'One search bar, one command palette. Every tool is a keystroke away.',
-  },
-  {
-    icon: 'eye',
-    title: 'Excellent to look at',
-    body: 'A quiet interface that never shouts, never clutters and never gets in your way.',
-  },
-];
-
-interface Spec {
-  value: number;
-  label: string;
-}
-
-const SPECS: Spec[] = [
-  { value: 135, label: 'tools in the Store' },
-  { value: 4, label: 'developer plugins' },
-  { value: 2, label: 'workspaces' },
-  { value: 0, label: 'ads, ever' },
-];
-
-interface Area {
-  icon: IconName;
-  title: string;
-  body: string;
-}
-
-const AREAS: Area[] = [
-  {
-    icon: 'columns',
-    title: 'Two workspaces',
-    body: 'Standard for a focused home. Immersive for a full desktop with windows, a Dock and floating apps.',
-  },
-  {
-    icon: 'apps',
-    title: 'The Store',
-    body: '135 user-facing tools and 4 developer plugins. Install one and it is simply there — no checkout.',
-  },
-  {
-    icon: 'assistant',
-    title: 'The Assistant',
-    body: 'Cmd/Ctrl + K from anywhere. It knows the tool or file in front of you.',
-  },
-  {
-    icon: 'folder',
-    title: 'Files',
-    body: 'One quiet place for everything you make, reachable straight from the home widgets.',
-  },
-  {
-    icon: 'squarePen',
-    title: 'Notes',
-    body: 'Notes, checklists and journals, sitting beside your files.',
-  },
-  {
-    icon: 'refresh',
-    title: 'Automations',
-    body: 'Recipes that run on their own: daily briefings, recurring reminders, weekly notes.',
-  },
-  {
-    icon: 'palette',
-    title: 'Settings',
-    body: 'Themes, wallpapers, density, start page, notifications — all in one place.',
-  },
-  {
-    icon: 'download',
-    title: 'Install',
-    body: 'Add Toolbox to your home screen or Dock, full screen, like any other app.',
-  },
-];
-
-interface RailItem {
-  icon: IconName;
-  name: string;
-  blurb: string;
-  tag: string;
-  origin?: boolean;
-}
-
-const RAIL: RailItem[] = [
-  { icon: 'image', name: 'Image to PDF', blurb: 'The one that started it all.', tag: 'Images', origin: true },
-  { icon: 'image', name: 'Image Converter', blurb: 'PNG, JPEG, WebP, AVIF — no upload.', tag: 'Images' },
-  { icon: 'image', name: 'Image Compressor', blurb: 'Shrink files with a live quality preview.', tag: 'Images' },
-  { icon: 'image', name: 'Image Resizer', blurb: 'By pixels or percent, ratio locked.', tag: 'Images' },
-  { icon: 'eye', name: 'Image Metadata', blurb: 'Read EXIF and GPS — and strip it.', tag: 'Images' },
-  { icon: 'file', name: 'PDF Merge', blurb: 'Combine PDFs and reorder the pages.', tag: 'PDF' },
-  { icon: 'file', name: 'PDF Split', blurb: 'Ranges, every N pages, or a ZIP.', tag: 'PDF' },
-  { icon: 'file', name: 'PDF Editor', blurb: 'Annotate, sign, redact, watermark.', tag: 'PDF' },
-  { icon: 'text', name: 'Scribe', blurb: 'Documents to .docx, .odt and .md.', tag: 'Text' },
-  { icon: 'text', name: 'Markdown Preview', blurb: 'Write Markdown, see HTML live.', tag: 'Text' },
-  { icon: 'text', name: 'Word Counter', blurb: 'Words, reading time and limits.', tag: 'Text' },
-  { icon: 'grid', name: 'Ledger', blurb: 'Spreadsheets with formulas and sheets.', tag: 'Numbers' },
-  { icon: 'calculator', name: 'Calculator', blurb: 'Standard to graphing and RPN.', tag: 'Numbers' },
-  { icon: 'activity', name: 'Math Utility', blurb: 'Exact CAS, calculus, statistics.', tag: 'Numbers' },
-  { icon: 'refresh', name: 'Unit Converter', blurb: 'Length, weight, temperature, storage.', tag: 'Numbers' },
-  { icon: 'code', name: 'Code Playground', blurb: 'JS, TypeScript, Python, SQL.', tag: 'Developer' },
-  { icon: 'code', name: 'JSON Formatter', blurb: 'Beautify, minify and validate.', tag: 'Developer' },
-  { icon: 'code', name: 'Regex Tester', blurb: 'Live match highlighting.', tag: 'Developer' },
-  { icon: 'columns', name: 'Podium', blurb: 'Slide decks that save as .pptx.', tag: 'Business' },
-  { icon: 'barChart', name: 'Invoice Generator', blurb: 'Line items, tax, save as PDF.', tag: 'Business' },
-  { icon: 'barChart', name: 'Amortization Schedule', blurb: 'Loans, extra payments, interest saved.', tag: 'Business' },
-  { icon: 'barChart', name: 'Runway & Burn Rate', blurb: 'Months of cash left, growth included.', tag: 'Business' },
-  { icon: 'shield', name: 'Password Generator', blurb: 'Strong passwords, strength meter.', tag: 'Security' },
-  { icon: 'shield', name: 'Contrast Checker', blurb: 'WCAG contrast and passing shades.', tag: 'Design' },
-  { icon: 'palette', name: 'Color Converter', blurb: 'HEX, RGB and HSL in a blink.', tag: 'Design' },
-  { icon: 'grid', name: 'QR Generator', blurb: 'Custom QR codes, PNG download.', tag: 'Design' },
-  { icon: 'server', name: 'DNS Lookup', blurb: 'A, MX, TXT, CNAME for any domain.', tag: 'Networking' },
-  { icon: 'activity', name: 'Timer & Stopwatch', blurb: 'Countdown, laps and a chime.', tag: 'Everyday' },
-  { icon: 'squarePen', name: 'Notebook', blurb: 'Notes, checklists and journals.', tag: 'Everyday' },
-  { icon: 'folder', name: 'Files', blurb: 'Everything, one quiet place.', tag: 'Everyday' },
-  { icon: 'terminal', name: 'Terminal', blurb: 'A shell that opens in a blink.', tag: 'Everyday' },
-  { icon: 'assistant', name: 'Assistant', blurb: 'Ask anything, from anywhere.', tag: 'Everyday' },
-  { icon: 'globe', name: 'Maps', blurb: 'Places, directions and travel times.', tag: 'Everyday' },
-  { icon: 'volume', name: 'Music', blurb: 'Your playlists and albums, in one place.', tag: 'Music' },
-  { icon: 'layers', name: '3D Lab', blurb: 'Build 3D scenes, export GLB, OBJ, STL.', tag: 'Modeling' },
-  { icon: 'eye', name: 'Anatomy Explorer', blurb: '927 anatomical structures in 3D.', tag: 'Modeling' },
-  { icon: 'apps', name: 'Store', blurb: '135 tools, one install away.', tag: 'Everyday' },
-  { icon: 'layers', name: 'Workspaces', blurb: 'Standard or Immersive. Your call.', tag: 'Everyday' },
-  { icon: 'shield', name: 'Private by default', blurb: 'Sandboxed, offline-ready tools.', tag: 'Everywhere' },
-];
-
-const ALL_TOOLS: string[] = [
-  '3D Lab', 'AI Watermark Remover', 'Algorithm Lab', 'Amortization Schedule', 'Anatomy Explorer',
-  'Architecture Editor', 'Aspect Ratio', 'Assistant', 'Audio Analysis', 'Audio Tag & MP3 Editor',
-  'Automations', 'Base64 Codec', 'Beam Calculator', 'Beat Maker', 'Bible', 'Books Library',
-  'Break-Even Analysis', 'Browser', 'Business Days Calculator', 'Calculator', 'Calendar',
-  'Cap Table & Dilution', 'Case Comparator', 'Case Converter', 'Case Digest', 'Chemical Compound Database',
-  'Chemical Equation Balancer', 'Chess', 'Chord & Scale Finder', 'Clean Text', 'Code Playground', 'Code Tutor',
-  'Color Converter', 'Color Palette', 'Composition Studio', 'Compound Interest', 'Construction Estimator',
-  'Container Builder', 'Contrast Checker', 'Cosmetics Database', 'Cost Analyzer', 'Cron Parser', 'CSV to JSON',
-  'Currency Exchange', 'Data Bot', 'Depreciation Schedule', 'Dictionary', 'Diseases & Pathology Database',
-  'DNS Lookup', 'Document Analyzer', 'Domain Availability', 'Ear Training', 'Email Signature Builder',
-  'Employee Cost Calculator', 'File Checksum', 'File Compressor', 'File Decompressor', 'Financial Analyzer',
-  'Find & Replace', 'Flowchart to Code', 'Hash Generator', 'HTML Entity Codec', 'Image Compressor',
-  'Image Converter', 'Image Cropper', 'Image Metadata', 'Image Resizer', 'Image to PDF', 'Instrument Tuner',
-  'Invoice Generator', 'IP Lookup', 'JSON Formatter', 'JWT Decoder', 'Ledger', 'Legal Document Analyzer',
-  'Legal PDF Bundle & Stamping', 'Legal Research Planner', 'Local File Drop', 'Logic Lab', 'Lorem Ipsum',
-  'MAC Address Lookup', 'Mail Client', 'Maps', 'Margin & Markup', 'Markdown Preview', 'Math Utility',
-  'Meeting Cost Calculator', 'Messaging', 'Metronome', 'Mind', 'Music', 'Music Theory Library', 'Notebook',
-  'NPV, IRR & Payback', 'Number Base', 'Ohms Law & Power', 'Password Generator', 'PDF Editor', 'PDF Merge',
-  'PDF Split', 'Percentage Calculator', 'Periodic Table of Elements', 'Piano & Instruments', 'Podium',
-  'PTO & Leave Tracker', 'QR Generator', 'Quran', 'Random Number', 'Regex Tester', 'Remove Duplicates',
-  'Resistor Colour Code', 'Reverse DNS Lookup', 'Runway & Burn Rate', 'Salary Converter', 'Scribe',
-  'Sitemap & Robots Viewer', 'Slug Generator', 'Sort Lines', 'Sound Effects', 'Speaker Cleaner', 'Speed Test',
-  'SSL Certificate Viewer', 'Stoichiometry & Reaction Yields', 'Study', 'Subnet Calculator', 'Sudoku',
-  'Tech Device comparisons', 'Tempo & Delay Times', 'Text Diff', 'Timer & Stopwatch', 'Timesheet & Billables',
-  'Timestamp Converter', 'Toolbox Admin', 'UML Diagram', 'Unit Converter', 'Unit Economics', 'URL Analyzer',
-  'URL Codec', 'UUID Generator', 'VAT & Sales Tax', 'Vehicle Guide', 'Video Editor', 'Video Player',
-  'Voltage Drop & Cable Size', 'Weather Forecast', 'WHOIS Lookup', 'Wiki', 'Word Counter',
-];
-
-const WALL_ROWS: string[][] = (() => {
-  const rows: string[][] = [[], [], [], [], [], []];
-  ALL_TOOLS.forEach((name, index) => {
-    rows[index % 6]?.push(name);
-  });
-  return rows;
-})();
-
-interface CraftRow {
-  k: string;
-  v: string;
-}
-
-const CRAFT: CraftRow[] = [
-  {
-    k: 'Motion',
-    v: 'Menus slide, they never pop. Every animation eases in and ends where it was headed — nothing stops halfway.',
-  },
-  {
-    k: 'Depth',
-    v: 'Floating white cards, a hairline border, a soft shadow. Enough to tell layers apart, never enough to shout.',
-  },
-  {
-    k: 'Type',
-    v: 'One family, tuned by size and tracking: headlines tight, labels small and spaced.',
-  },
-  {
-    k: 'Keys',
-    v: 'Search up front, and the Assistant on Cmd/Ctrl + K from any workspace.',
-  },
-  {
-    k: 'Privacy',
-    v: 'Sandboxed, offline-ready tools. Converters run in the tab — nothing is uploaded.',
-  },
-  {
-    k: 'Focus',
-    v: 'No splash screens, no cookie walls, no ads. Toolbox opens like a light switch.',
-  },
+/**
+ * Scroll timeline (0..1) across all six chapters.
+ * Each chapter's dwell point aligns cleanly with its corresponding stage in AboutScene
+ * (0.0, 0.2, 0.4, 0.6, 0.8, 1.0).
+ */
+const TIMINGS: ChapterTiming[] = [
+  { inStart: -0.06, inEnd: -0.005, dwell: 0.0, outStart: 0.115, outEnd: 0.155 },
+  { inStart: 0.155, inEnd: 0.20, dwell: 0.20, outStart: 0.31, outEnd: 0.355 },
+  { inStart: 0.355, inEnd: 0.40, dwell: 0.40, outStart: 0.51, outEnd: 0.555 },
+  { inStart: 0.555, inEnd: 0.60, dwell: 0.60, outStart: 0.71, outEnd: 0.755 },
+  { inStart: 0.755, inEnd: 0.80, dwell: 0.80, outStart: 0.905, outEnd: 0.945 },
+  { inStart: 0.94, inEnd: 0.985, dwell: 1.0, outStart: 2.0, outEnd: 3.0 },
 ];
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value));
@@ -268,36 +126,66 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
 interface BeatRefs {
   root: HTMLDivElement | null;
   kicker: HTMLSpanElement | null;
   lines: Array<HTMLSpanElement | null>;
-  note: HTMLParagraphElement | null;
+  copy: HTMLParagraphElement | null;
+  extra: HTMLDivElement | null;
   rule: HTMLSpanElement | null;
 }
 
-export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: AboutPageProps) {
+const STACKED_QUERY = '(max-width: 960px), (max-aspect-ratio: 11/10), (max-height: 620px)';
+
+export function AboutPage({ closing = false, onClose, onOpenStore }: AboutPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const heroRef = useRef<HTMLElement | null>(null);
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const railRef = useRef<HTMLElement | null>(null);
-  const railTrackRef = useRef<HTMLDivElement | null>(null);
+  const runwayRef = useRef<HTMLElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const scrollHintRef = useRef<HTMLDivElement | null>(null);
   const backBtnRef = useRef<HTMLButtonElement | null>(null);
-      const beatRefs = useRef<BeatRefs[]>(
-        BEATS.map(() => ({ root: null, kicker: null, lines: [], note: null, rule: null })),
-      );
-      const heroProgressRef = useRef(0);
+  const progressRef = useRef(0);
+  const beatRefs = useRef<BeatRefs[]>(
+    CHAPTERS.map(() => ({ root: null, kicker: null, lines: [], copy: null, extra: null, rule: null })),
+  );
+  const stackedChapterRefs = useRef<Array<HTMLElement | null>>([]);
 
-  const [reducedMotion] = useState(
+  const [activeChapter, setActiveChapter] = useState(0);
+  const activeChapterRef = useRef(0);
+
+  const [reducedMotion, setReducedMotion] = useState(
     () =>
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
 
-  // Move focus into the page on open, without scrolling anything.
+  const [isStacked, setIsStacked] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia(STACKED_QUERY).matches,
+  );
+
+  // React to viewport & reduced-motion media query changes cleanly.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mqReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const mqStacked = window.matchMedia(STACKED_QUERY);
+    const onReduced = () => setReducedMotion(mqReduced.matches);
+    const onStacked = () => setIsStacked(mqStacked.matches);
+    mqReduced.addEventListener?.('change', onReduced);
+    mqStacked.addEventListener?.('change', onStacked);
+    return () => {
+      mqReduced.removeEventListener?.('change', onReduced);
+      mqStacked.removeEventListener?.('change', onStacked);
+    };
+  }, []);
+
+  // Move focus into the dialog on open without jumping scroll.
   useEffect(() => {
     backBtnRef.current?.focus({ preventScroll: true });
   }, []);
@@ -314,65 +202,101 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-      // Scroll-driven stage: hero beats, rail travel, progress bar.
+  const jumpToChapter = useCallback(
+    (index: number) => {
+      const scroller = scrollRef.current;
+      if (!scroller) return;
+
+      if (reducedMotion || isStacked) {
+        const el = stackedChapterRefs.current[index];
+        if (el) {
+          el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        }
+        return;
+      }
+
+      const runway = runwayRef.current;
+      if (!runway) return;
+      const timing = TIMINGS[index];
+      if (!timing) return;
+      const span = Math.max(1, runway.offsetHeight - scroller.clientHeight);
+      const targetTop = Math.round(timing.dwell * span);
+      scroller.scrollTo({ top: targetTop, behavior: 'smooth' });
+    },
+    [isStacked, reducedMotion],
+  );
+
+  // Scroll-driven narrative controller (supports both desktop sticky stage and mobile stacked flow).
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
 
     let raf = 0;
     let lastTime = 0;
-    let heroTarget = 0;
-    let heroSmooth = 0;
-    let heroPrimed = false;
+    let targetProgress = 0;
+    let smoothProgress = 0;
+    let primed = false;
 
-    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+    const updateActiveChapter = (p: number) => {
+      const next = Math.min(CHAPTERS.length - 1, Math.max(0, Math.round(p * (CHAPTERS.length - 1))));
+      if (next !== activeChapterRef.current) {
+        activeChapterRef.current = next;
+        setActiveChapter(next);
+      }
+    };
 
-    // The beats run on one damped clock (hero progress 0..1): the kicker fades
-    // in, the headline lines rise out of a mask one after another, the note
-    // follows and a hairline fills while the beat is being read. Leaving
-    // reverses the same motion, top line first.
-    const paintBeats = (p: number) => {
-      BEATS.forEach((_beat, index) => {
+    const paintDesktopBeats = (p: number) => {
+      CHAPTERS.forEach((_chapter, index) => {
         const refs = beatRefs.current[index];
         const root = refs?.root;
         if (!refs || !root) return;
 
-        const t = BEAT_TIMINGS[index] ?? { inStart: 0, inEnd: 0.1, outStart: 2, outEnd: 3 };
+        const t = TIMINGS[index]!;
         const enter = smoothstep(t.inStart, t.inEnd, p);
         const leave = smoothstep(t.outStart, t.outEnd, p);
         const visible = enter > 0.001 && leave < 0.999;
 
         root.style.visibility = visible ? 'visible' : 'hidden';
+        root.style.pointerEvents = visible && enter > 0.6 && leave < 0.3 ? 'auto' : 'none';
+        root.setAttribute('aria-hidden', visible ? 'false' : 'true');
         if (!visible) return;
 
         if (refs.kicker) {
           refs.kicker.style.opacity = (enter * (1 - leave)).toFixed(3);
-          refs.kicker.style.transform = 'translate3d(0, ' + ((1 - enter) * 8 - leave * 8).toFixed(2) + 'px, 0)';
+          refs.kicker.style.transform =
+            `translate3d(0, ${((1 - enter) * 8 - leave * 8).toFixed(2)}px, 0)`;
         }
 
         const count = refs.lines.length;
-        const lineSpan = 0.55;
+        const lineSpan = 0.56;
         const step = count > 1 ? (1 - lineSpan) / (count - 1) : 0;
-
         for (let i = 0; i < count; i += 1) {
           const line = refs.lines[i];
           if (!line) continue;
           const tin = easeOutCubic(clamp01((enter - i * step) / lineSpan));
           const tout = easeOutCubic(clamp01((leave - i * step) / lineSpan));
           const y = (1 - tin) * 112 - tout * 112;
-          line.style.transform = 'translate3d(0, ' + y.toFixed(2) + '%, 0)';
+          line.style.transform = `translate3d(0, ${y.toFixed(2)}%, 0)`;
         }
 
-        if (refs.note) {
-          const noteIn = smoothstep(0.45, 1, enter);
-          refs.note.style.opacity = (noteIn * (1 - leave)).toFixed(3);
-          refs.note.style.transform =
-            'translate3d(0, ' + ((1 - noteIn) * 14 - leave * 10).toFixed(2) + 'px, 0)';
+        if (refs.copy) {
+          const copyIn = smoothstep(0.35, 1, enter);
+          refs.copy.style.opacity = (copyIn * (1 - leave)).toFixed(3);
+          refs.copy.style.transform =
+            `translate3d(0, ${((1 - copyIn) * 14 - leave * 10).toFixed(2)}px, 0)`;
+        }
+
+        if (refs.extra) {
+          const extraIn = smoothstep(0.5, 1, enter);
+          refs.extra.style.opacity = (extraIn * (1 - leave)).toFixed(3);
+          refs.extra.style.transform =
+            `translate3d(0, ${((1 - extraIn) * 16 - leave * 12).toFixed(2)}px, 0)`;
         }
 
         if (refs.rule) {
-          const read = clamp01((p - t.inEnd) / Math.max(0.0001, t.outStart - t.inEnd));
-          refs.rule.style.transform = 'scaleX(' + read.toFixed(4) + ')';
+          const denom = Math.max(0.0001, (t.outStart > 1 ? 1 : t.outStart) - Math.max(0, t.inEnd));
+          const read = clamp01((p - Math.max(0, t.inEnd)) / denom);
+          refs.rule.style.transform = `scaleX(${read.toFixed(4)})`;
         }
       });
     };
@@ -380,46 +304,78 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
     const read = () => {
       const vh = scroller.clientHeight;
       const scrollTop = scroller.scrollTop;
-      const scrollerTop = scroller.getBoundingClientRect().top;
-
       const maxScroll = Math.max(1, scroller.scrollHeight - vh);
+      const overall = clamp01(scrollTop / maxScroll);
+
       if (progressBarRef.current) {
-        progressBarRef.current.style.transform = 'scaleX(' + clamp01(scrollTop / maxScroll).toFixed(4) + ')';
+        progressBarRef.current.style.transform = `scaleX(${overall.toFixed(4)})`;
       }
 
-      const hero = heroRef.current;
-      if (hero) {
-        const rect = hero.getBoundingClientRect();
+      if (reducedMotion) {
+        progressRef.current = overall;
+        updateActiveChapter(overall);
+        return;
+      }
+
+      if (isStacked) {
+        // Compute continuous chapter progress from each chapter article's position
+        // relative to the reading band just below the sticky mobile visual header.
+        const scrollerRect = scroller.getBoundingClientRect();
+        const anchorY = scrollerRect.top + vh * 0.46;
+        const centers: number[] = [];
+        for (let i = 0; i < CHAPTERS.length; i += 1) {
+          const el = stackedChapterRefs.current[i];
+          if (!el) continue;
+          const r = el.getBoundingClientRect();
+          centers.push(r.top + Math.min(r.height * 0.35, 110));
+        }
+
+        let p = overall;
+        if (centers.length === CHAPTERS.length) {
+          if (anchorY <= centers[0]!) {
+            p = 0;
+          } else if (anchorY >= centers[centers.length - 1]!) {
+            p = 1;
+          } else {
+            for (let i = 0; i < centers.length - 1; i += 1) {
+              const c0 = centers[i]!;
+              const c1 = centers[i + 1]!;
+              if (anchorY >= c0 && anchorY <= c1) {
+                const seg = (anchorY - c0) / Math.max(1, c1 - c0);
+                p = (i + seg) / (CHAPTERS.length - 1);
+                break;
+              }
+            }
+          }
+        }
+
+        progressRef.current = clamp01(p);
+        updateActiveChapter(p);
+        return;
+      }
+
+      const runway = runwayRef.current;
+      if (runway) {
+        const rect = runway.getBoundingClientRect();
+        const scrollerTop = scroller.getBoundingClientRect().top;
         const span = Math.max(1, rect.height - vh);
-        heroTarget = clamp01((scrollerTop - rect.top) / span);
-        heroProgressRef.current = heroTarget;
+        targetProgress = clamp01((scrollerTop - rect.top) / span);
+        progressRef.current = targetProgress;
+        updateActiveChapter(targetProgress);
 
         if (scrollHintRef.current) {
-          scrollHintRef.current.style.opacity = (1 - smoothstep(0.0, 0.06, heroTarget)).toFixed(3);
+          scrollHintRef.current.style.opacity = (1 - smoothstep(0.0, 0.045, targetProgress)).toFixed(3);
         }
 
-        if (!reducedMotion) {
-          if (!heroPrimed) {
-            // Start just below zero so beat 01 plays its entrance on open.
-            heroSmooth = -0.1;
-            heroPrimed = true;
-          }
-          if (!raf) {
-            lastTime = performance.now();
-            raf = requestAnimationFrame(frame);
-          }
+        if (!primed) {
+          // Prime slightly below zero so Chapter 01 plays its quiet entrance on open.
+          smoothProgress = -0.06;
+          primed = true;
         }
-      }
-
-      const rail = railRef.current;
-      const track = railTrackRef.current;
-      if (rail && track && !reducedMotion) {
-        const rect = rail.getBoundingClientRect();
-        const span = Math.max(1, rect.height - vh);
-        const p = clamp01((scrollerTop - rect.top) / span);
-        const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-        const maxShift = Math.max(0, track.scrollWidth - scroller.clientWidth + 56);
-        track.style.transform = 'translate3d(' + (-maxShift * eased).toFixed(2) + 'px, 0, 0)';
+        if (!raf) {
+          lastTime = performance.now();
+          raf = requestAnimationFrame(frame);
+        }
       }
     };
 
@@ -428,10 +384,14 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
       lastTime = now;
       const k = 1 - Math.pow(0.0012, dt);
-      heroSmooth += (heroTarget - heroSmooth) * k;
-      if (Math.abs(heroTarget - heroSmooth) < 0.0004) heroSmooth = heroTarget;
-      paintBeats(heroSmooth);
-      if (heroSmooth !== heroTarget) raf = requestAnimationFrame(frame);
+      smoothProgress += (targetProgress - smoothProgress) * k;
+      if (Math.abs(targetProgress - smoothProgress) < 0.00035) {
+        smoothProgress = targetProgress;
+      }
+      paintDesktopBeats(smoothProgress);
+      if (smoothProgress !== targetProgress) {
+        raf = requestAnimationFrame(frame);
+      }
     };
 
     scroller.addEventListener('scroll', read, { passive: true });
@@ -444,61 +404,67 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
       resizeObserver.disconnect();
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [reducedMotion]);
+  }, [isStacked, reducedMotion]);
 
-  // Reveal-on-enter + count-up for the spec strip.
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller) return;
-    if (reducedMotion) {
-      scroller.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => el.classList.add('is-visible'));
-      return;
+  const renderChapterExtras = (chapter: Chapter) => {
+    if (chapter.domains) {
+      return (
+        <ul className="tb-about-domains" aria-label="Areas of Toolbox">
+          {chapter.domains.map((domain) => (
+            <li key={domain} className="tb-about-domain">
+              {domain}
+            </li>
+          ))}
+        </ul>
+      );
     }
 
-    const revealObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add('is-visible');
-          revealObserver.unobserve(entry.target);
-        });
-      },
-      { root: scroller, threshold: 0.18, rootMargin: '0px 0px -6% 0px' },
-    );
-    scroller.querySelectorAll<HTMLElement>('[data-reveal]').forEach((el) => revealObserver.observe(el));
+    if (chapter.principles) {
+      return (
+        <ol className="tb-about-principles">
+          {chapter.principles.map((p) => (
+            <li key={p.num} className="tb-about-principle-row">
+              <span className="tb-about-principle-num">{p.num}</span>
+              <span className="tb-about-principle-text">
+                <strong>{p.name}</strong> — {p.body}
+              </span>
+            </li>
+          ))}
+        </ol>
+      );
+    }
 
-    const countObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return;
-          const el = entry.target as HTMLElement;
-          countObserver.unobserve(el);
-          const target = Number(el.dataset.countTo || '0');
-          const duration = 1100;
-          const startedAt = performance.now();
-          const tick = (now: number) => {
-            const t = Math.min(1, (now - startedAt) / duration);
-            const eased = 1 - Math.pow(1 - t, 3);
-            el.textContent = Math.round(target * eased).toString();
-            if (t < 1) requestAnimationFrame(tick);
-          };
-          requestAnimationFrame(tick);
-        });
-      },
-      { root: scroller, threshold: 0.5 },
-    );
-    scroller.querySelectorAll<HTMLElement>('[data-count-to]').forEach((el) => {
-      el.textContent = '0';
-      countObserver.observe(el);
-    });
+    if (chapter.isClosing) {
+      return (
+        <div className="tb-about-closing-block">
+          <div className="tb-about-actions">
+            <button type="button" className="tb-about-btn is-primary" onClick={onClose}>
+              Return to Toolbox
+            </button>
+            {onOpenStore ? (
+              <button type="button" className="tb-about-btn" onClick={onOpenStore}>
+                Browse the Store
+              </button>
+            ) : null}
+          </div>
+          <p className="tb-about-colophon">
+            <span>Toolbox</span>
+            <span aria-hidden="true">·</span>
+            <span>© 2026</span>
+          </p>
+        </div>
+      );
+    }
 
-    return () => {
-      revealObserver.disconnect();
-      countObserver.disconnect();
-    };
-  }, [reducedMotion]);
+    return null;
+  };
 
-  const rootClassName = ['tb-about', closing ? 'is-closing' : '', reducedMotion ? 'is-reduced' : '']
+  const rootClassName = [
+    'tb-about',
+    closing ? 'is-closing' : '',
+    reducedMotion ? 'is-reduced' : '',
+    isStacked ? 'is-stacked' : '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -513,287 +479,214 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           <Icon name="arrowLeft" size={14} />
           <span>Back to Toolbox</span>
         </button>
-            <span className="tb-about-mark">Toolbox — About</span>
-          </header>
-          <h1 className="tb-about-sr-only">About Toolbox</h1>
+        <span className="tb-about-mark">
+          Toolbox — {CHAPTERS[activeChapter]?.num ?? '01'} / 06
+        </span>
+      </header>
+      <h1 className="tb-about-sr-only">About Toolbox</h1>
 
       <div className="tb-about-scroll" ref={scrollRef}>
-
-        <section className="tb-about-hero" ref={heroRef} aria-label="The story">
-          <div className="tb-about-stage" ref={stageRef}>
-            <AboutScene stageRef={stageRef} progressRef={heroProgressRef} reducedMotion={reducedMotion} />
-                <div className="tb-about-beats">
-                  {BEATS.map((beat, index) => (
-                    <div
-                      key={beat.kicker}
-                      className="tb-about-beat"
-                      ref={(el) => {
-                        beatRefs.current[index]!.root = el;
-                      }}
-                    >
+        {reducedMotion ? (
+          /* Reduced-motion editorial fallback: all six chapters paired with static visual states */
+          <main className="tb-about-reduced-flow">
+            {CHAPTERS.map((chapter, index) => (
+              <article
+                key={chapter.num}
+                className="tb-about-reduced-chapter"
+                ref={(el) => {
+                  stackedChapterRefs.current[index] = el;
+                }}
+              >
+                <div className="tb-about-reduced-copy">
+                  <span className="tb-about-kicker">{chapter.kicker}</span>
+                  <h2 className="tb-about-beat-title">
+                    {chapter.lines.map((line, lineIndex) => (
                       <span
-                        className="tb-about-kicker"
-                        ref={(el) => {
-                          beatRefs.current[index]!.kicker = el;
-                        }}
+                        key={line}
+                        className={
+                          'tb-about-static-line' +
+                          (chapter.accentLastLine && lineIndex === chapter.lines.length - 1
+                            ? ' is-accent'
+                            : '')
+                        }
                       >
-                        {beat.kicker}
-                      </span>
-                      <h2 className="tb-about-beat-title">
-                        {beat.lines.map((line, lineIndex) => (
-                          <span key={line + '-' + lineIndex} className="tb-about-line">
-                            <span
-                              className={
-                                'tb-about-line-inner' +
-                                (index === BEATS.length - 1 && lineIndex === beat.lines.length - 1
-                                  ? ' is-accent'
-                                  : '')
-                              }
-                              ref={(el) => {
-                                beatRefs.current[index]!.lines[lineIndex] = el;
-                              }}
-                            >
-                              {line}
-                            </span>
-                          </span>
-                        ))}
-                      </h2>
-                      <p
-                        className="tb-about-beat-note"
-                        ref={(el) => {
-                          beatRefs.current[index]!.note = el;
-                        }}
-                      >
-                        {beat.note}
-                      </p>
-                      <span className="tb-about-beat-rule" aria-hidden="true">
-                        <span
-                          className="tb-about-beat-rule-fill"
-                          ref={(el) => {
-                            beatRefs.current[index]!.rule = el;
-                          }}
-                        />
-                      </span>
-                    </div>
-                  ))}
-                </div>
-            <div className="tb-about-hint" ref={scrollHintRef} aria-hidden="true">
-              <span>Scroll — the page becomes a window</span>
-              <span className="tb-about-hint-line" />
-            </div>
-          </div>
-        </section>
-
-        <section className="tb-about-section tb-about-principle" aria-label="The principle">
-          <span className="tb-about-kicker" data-reveal>
-            04 — The principle
-          </span>
-          <h2 className="tb-about-headline">
-            {PRINCIPLE_WORDS.map((word, index) => (
-              <span
-                key={word + '-' + index}
-                className="tb-about-word"
-                data-reveal
-                style={{ '--i': index } as CSSProperties}
-              >
-                <span className="tb-about-word-inner">{word}</span>{' '}
-              </span>
-            ))}
-          </h2>
-          <p className="tb-about-lede" data-reveal style={{ '--i': 3 } as CSSProperties}>
-                Toolbox started as one small converter. Everything since has been held to the same three
-                things.
-          </p>
-          <div className="tb-about-pillars">
-            {PILLARS.map((pillar, index) => (
-              <article
-                key={pillar.title}
-                className="tb-about-pillar"
-                data-reveal
-                style={{ '--i': index } as CSSProperties}
-              >
-                <span className="tb-about-pillar-icon">
-                  <Icon name={pillar.icon} size={18} />
-                </span>
-                <h3>{pillar.title}</h3>
-                <p>{pillar.body}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="tb-about-section tb-about-system" aria-label="The system">
-          <div className="tb-about-system-copy">
-            <span className="tb-about-kicker" data-reveal>
-              05 — The system
-            </span>
-            <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-              One converter grew up into a workspace.
-            </h2>
-            <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
-              The tool became a home: a text editor, a calculator, files, notes, a terminal, an assistant —
-              all sharing one window, one set of shortcuts and the same quiet taste. No tabs to juggle, no ads
-              to dodge.
-            </p>
-          </div>
-          <div className="tb-about-specs" data-reveal style={{ '--i': 1 } as CSSProperties}>
-            {SPECS.map((spec) => (
-              <div key={spec.label} className="tb-about-spec">
-                <span className="tb-about-spec-num" data-count-to={spec.value}>
-                  {spec.value}
-                </span>
-                <span className="tb-about-spec-label">{spec.label}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="tb-about-section tb-about-areas" aria-label="What lives in the window">
-          <div className="tb-about-areas-head">
-            <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-              What lives in the window.
-            </h2>
-            <span className="tb-about-areas-count" data-reveal>
-              Eight parts, one place
-            </span>
-          </div>
-          <div className="tb-about-areas-grid">
-            {AREAS.map((area, index) => (
-              <article
-                key={area.title}
-                className="tb-about-area"
-                data-reveal
-                style={{ '--i': index } as CSSProperties}
-              >
-                <span className="tb-about-area-icon">
-                  <Icon name={area.icon} size={17} />
-                </span>
-                <h3>{area.title}</h3>
-                <p>{area.body}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="tb-about-rail-section" ref={railRef} aria-label="The tools">
-          <div className="tb-about-rail-sticky">
-            <div className="tb-about-rail-head">
-              <div className="tb-about-rail-copy">
-                <span className="tb-about-kicker">06 — The tools</span>
-                <h2 className="tb-about-headline tb-about-headline-sm">It kept growing from there.</h2>
-                <p className="tb-about-lede">
-                  A few of the 135 — converters, editors, calculators and the everyday utilities that ended up
-                  living beside the first one.
-                </p>
-              </div>
-              <span className="tb-about-rail-hint">Keep scrolling</span>
-            </div>
-            <div className="tb-about-rail-viewport">
-              <div className="tb-about-rail-track" ref={railTrackRef}>
-                {RAIL.map((item) => (
-                  <div
-                    key={item.name}
-                    className={'tb-about-rail-card' + (item.origin ? ' is-origin' : '')}
-                  >
-                    <div className="tb-about-rail-top">
-                      <span className="tb-about-rail-icon">
-                        <Icon name={item.icon} size={18} />
-                      </span>
-                      <span className="tb-about-rail-tag">{item.tag}</span>
-                    </div>
-                    <span className="tb-about-rail-name">{item.name}</span>
-                    <span className="tb-about-rail-blurb">{item.blurb}</span>
-                    {item.origin ? <span className="tb-about-rail-first">The first tool</span> : null}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="tb-about-wall" aria-label="Every tool on one wall">
-          <div className="tb-about-wall-head">
-            <span className="tb-about-kicker" data-reveal>
-              07 — The wall
-            </span>
-            <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-              Everything, on one wall.
-            </h2>
-            <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
-              Every tool in the Store — converters and editors, calculators and dashboards, a chemistry set and
-              a law library — sharing one place and one design language.
-            </p>
-          </div>
-          <div className="tb-about-marquee" aria-hidden="true">
-            {WALL_ROWS.map((row, rowIndex) => (
-              <div
-                key={rowIndex}
-                className={'tb-about-marquee-row' + (rowIndex % 2 === 1 ? ' is-reverse' : '')}
-                style={{ animationDuration: row.length * 2.2 + 's' }}
-              >
-                {[0, 1].map((copyIndex) => (
-                  <span key={copyIndex} className="tb-about-marquee-set">
-                    {row.map((name) => (
-                      <span key={copyIndex + '-' + name} className="tb-about-marquee-chip">
-                        {name}
+                        {line}
                       </span>
                     ))}
-                  </span>
+                  </h2>
+                  <p className="tb-about-beat-copy">{chapter.copy}</p>
+                  {renderChapterExtras(chapter)}
+                </div>
+                <div className="tb-about-reduced-visual">
+                  <AboutScene progressRef={progressRef} staticStage={index} reducedMotion />
+                </div>
+              </article>
+            ))}
+          </main>
+        ) : isStacked ? (
+          /* Dedicated mobile / portrait editorial composition */
+          <main className="tb-about-mobile">
+            <div className="tb-about-mobile-stage">
+              <div className="tb-about-mobile-visual">
+                <AboutScene progressRef={progressRef} />
+              </div>
+              <nav className="tb-about-mobile-rail" aria-label="Chapters">
+                {CHAPTERS.map((chapter, index) => (
+                  <button
+                    key={chapter.num}
+                    type="button"
+                    className={
+                      'tb-about-mobile-pill' + (activeChapter === index ? ' is-current' : '')
+                    }
+                    aria-current={activeChapter === index ? 'step' : undefined}
+                    onClick={() => jumpToChapter(index)}
+                  >
+                    <span className="tb-about-rail-num">{chapter.num}</span>
+                    {activeChapter === index ? (
+                      <span className="tb-about-mobile-pill-label">{chapter.shortLabel}</span>
+                    ) : null}
+                  </button>
                 ))}
+              </nav>
+            </div>
+            <div className="tb-about-mobile-stream">
+              {CHAPTERS.map((chapter, index) => (
+                <article
+                  key={chapter.num}
+                  className={
+                    'tb-about-mobile-chapter' + (activeChapter === index ? ' is-active' : '')
+                  }
+                  ref={(el) => {
+                    stackedChapterRefs.current[index] = el;
+                  }}
+                >
+                  <span className="tb-about-kicker">{chapter.kicker}</span>
+                  <h2 className="tb-about-beat-title">
+                    {chapter.lines.map((line, lineIndex) => (
+                      <span
+                        key={line}
+                        className={
+                          'tb-about-static-line' +
+                          (chapter.accentLastLine && lineIndex === chapter.lines.length - 1
+                            ? ' is-accent'
+                            : '')
+                        }
+                      >
+                        {line}
+                      </span>
+                    ))}
+                  </h2>
+                  <p className="tb-about-beat-copy">{chapter.copy}</p>
+                  {renderChapterExtras(chapter)}
+                </article>
+              ))}
+            </div>
+          </main>
+        ) : (
+          /* Desktop editorial experience: single unified sticky stage across all six chapters */
+          <section className="tb-about-runway" ref={runwayRef} aria-label="The story of Toolbox">
+            <div className="tb-about-stage">
+              <div className="tb-about-stage-grid">
+                <div className="tb-about-copy-col">
+                  <div className="tb-about-beats">
+                    {CHAPTERS.map((chapter, index) => (
+                      <div
+                        key={chapter.num}
+                        className="tb-about-beat"
+                        ref={(el) => {
+                          beatRefs.current[index]!.root = el;
+                        }}
+                      >
+                        <span
+                          className="tb-about-kicker"
+                          ref={(el) => {
+                            beatRefs.current[index]!.kicker = el;
+                          }}
+                        >
+                          {chapter.kicker}
+                        </span>
+                        <h2 className="tb-about-beat-title">
+                          {chapter.lines.map((line, lineIndex) => (
+                            <span key={line + '-' + lineIndex} className="tb-about-line">
+                              <span
+                                className={
+                                  'tb-about-line-inner' +
+                                  (chapter.accentLastLine && lineIndex === chapter.lines.length - 1
+                                    ? ' is-accent'
+                                    : '')
+                                }
+                                ref={(el) => {
+                                  beatRefs.current[index]!.lines[lineIndex] = el;
+                                }}
+                              >
+                                {line}
+                              </span>
+                            </span>
+                          ))}
+                        </h2>
+                        <p
+                          className="tb-about-beat-copy"
+                          ref={(el) => {
+                            beatRefs.current[index]!.copy = el;
+                          }}
+                        >
+                          {chapter.copy}
+                        </p>
+                        {chapter.domains || chapter.principles || chapter.isClosing ? (
+                          <div
+                            className="tb-about-beat-extra"
+                            ref={(el) => {
+                              beatRefs.current[index]!.extra = el;
+                            }}
+                          >
+                            {renderChapterExtras(chapter)}
+                          </div>
+                        ) : null}
+                        {!chapter.isClosing ? (
+                          <span className="tb-about-beat-rule" aria-hidden="true">
+                            <span
+                              className="tb-about-beat-rule-fill"
+                              ref={(el) => {
+                                beatRefs.current[index]!.rule = el;
+                              }}
+                            />
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="tb-about-visual-col">
+                  <AboutScene progressRef={progressRef} />
+                </div>
               </div>
-            ))}
-          </div>
-        </section>
 
-        <section className="tb-about-section tb-about-craft" aria-label="The details">
-          <span className="tb-about-kicker" data-reveal>
-            08 — The details
-          </span>
-          <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-            Excellent to look at, in practice.
-          </h2>
-          <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
-            The standard starts at the setup screen and carries straight through every panel in the app.
-          </p>
-          <div className="tb-about-craft-list">
-            {CRAFT.map((row, index) => (
-              <div
-                key={row.k}
-                className="tb-about-craft-row"
-                data-reveal
-                style={{ '--i': index } as CSSProperties}
-              >
-                <span className="tb-about-craft-key">{row.k}</span>
-                <p className="tb-about-craft-val">{row.v}</p>
+              {/* Quiet clickable chapter index rail */}
+              <nav className="tb-about-rail-nav" aria-label="Chapters">
+                {CHAPTERS.map((chapter, index) => (
+                  <button
+                    key={chapter.num}
+                    type="button"
+                    className={
+                      'tb-about-rail-item' + (activeChapter === index ? ' is-current' : '')
+                    }
+                    aria-current={activeChapter === index ? 'step' : undefined}
+                    onClick={() => jumpToChapter(index)}
+                  >
+                    <span className="tb-about-rail-num">{chapter.num}</span>
+                    <span className="tb-about-rail-label">{chapter.shortLabel}</span>
+                  </button>
+                ))}
+              </nav>
+
+              <div className="tb-about-hint" ref={scrollHintRef} aria-hidden="true">
+                <span>Scroll to read</span>
+                <span className="tb-about-hint-line" />
               </div>
-            ))}
-          </div>
-        </section>
-
-
-        <section className="tb-about-section tb-about-invite" aria-label="The invitation">
-          <span className="tb-about-kicker" data-reveal>
-                09 — The invitation
-          </span>
-          <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-            Make it yours.
-          </h2>
-          <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
-            Install Toolbox on your home screen or dock, or open the Store and see what else is waiting.
-          </p>
-          <div className="tb-about-actions" data-reveal style={{ '--i': 3 } as CSSProperties}>
-            <button type="button" className="tb-about-btn is-primary" onClick={onInstall}>
-              Install Toolbox
-            </button>
-            <button type="button" className="tb-about-btn" onClick={onOpenStore}>
-              Open the Store
-            </button>
-          </div>
-          <footer className="tb-about-footer">
-            <span>Toolbox v2.0.0</span>
-                <span>© 2026</span>
-          </footer>
-        </section>
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

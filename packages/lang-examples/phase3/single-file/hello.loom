@@ -1,0 +1,7 @@
+use std/text as text
+
+pub fn main() -> Result<Void, Error> {
+  let msg = text.capitalize("hello from a single Loom file!")
+  print(msg)
+  return Ok()
+}

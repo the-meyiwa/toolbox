@@ -1,0 +1,23 @@
+use std/text as text
+
+pub record Money {
+  cents: Int,
+  currency: Text,
+}
+
+pub fn of(cents: Int, currency: Text) -> Money {
+  return Money { cents: cents, currency: currency }
+}
+
+pub fn add(a: Money, b: Money) -> Result<Money, Error> {
+  if a.currency != b.currency {
+    return Err(Error.new("money.currency_mismatch", "Cannot add ${a.currency} and ${b.currency}."))
+  }
+  return Ok(Money { cents: a.cents + b.cents, currency: a.currency })
+}
+
+pub fn format(m: Money) -> Text {
+  let whole = m.cents / 100
+  let frac = text.pad_start("${m.cents % 100}", 2, "0")
+  return "${m.currency} ${whole}.${frac}"
+}

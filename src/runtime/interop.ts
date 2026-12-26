@@ -2,6 +2,36 @@ import { extname } from '@kernel/vfs/path';
 import type { AppRegistry } from './app-registry';
 import type { InstalledAppRecord } from './manifest';
 
+const FILE_ASSOC_DEFAULTS_KEY = 'toolbox.v2.file_association_defaults';
+
+function loadDefaultOverrides(): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(FILE_ASSOC_DEFAULTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const clean: Record<string, string> = {};
+    for (const [ext, appId] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof ext === 'string' && ext.startsWith('.') && typeof appId === 'string' && appId.trim()) {
+        clean[ext.toLowerCase()] = appId.trim();
+      }
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveDefaultOverrides(overrides: Record<string, string>): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(FILE_ASSOC_DEFAULTS_KEY, JSON.stringify(overrides));
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
 export type IntentHandlerFn = (payload: unknown) => unknown | Promise<unknown>;
 
 interface RegisteredIntentHandler {
@@ -13,15 +43,63 @@ interface RegisteredIntentHandler {
 
 export class InteropService {
   private readonly handlers: RegisteredIntentHandler[] = [];
+  private defaultOverrides: Record<string, string> = loadDefaultOverrides();
 
   constructor(
     private readonly registry: AppRegistry,
     private readonly onEnsureLaunch?: (appId: string, args?: Record<string, unknown>) => Promise<{ instanceId: string }>,
   ) {}
 
+  getDefaultAppForExtension(ext: string): string | null {
+    const normalized = ext.startsWith('.') ? ext.toLowerCase() : `.${ext.toLowerCase()}`;
+    const appId = this.defaultOverrides[normalized];
+    if (!appId) return null;
+    const rec = this.registry.get(appId);
+    if (!rec || !rec.enabled) return null;
+    return appId;
+  }
+
+  setDefaultAppForExtension(ext: string, appId: string): boolean {
+    const normalized = ext.startsWith('.') ? ext.toLowerCase() : `.${ext.toLowerCase()}`;
+    const rec = this.registry.get(appId);
+    if (!rec || !rec.enabled) return false;
+    const supports = (rec.manifest.fileAssociations || []).some(
+      (assoc) => assoc.extensions.includes(normalized) || assoc.extensions.includes('*'),
+    );
+    if (!supports) return false;
+    this.defaultOverrides = { ...this.defaultOverrides, [normalized]: appId };
+    saveDefaultOverrides(this.defaultOverrides);
+    return true;
+  }
+
+  clearDefaultAppForExtension(ext: string): void {
+    const normalized = ext.startsWith('.') ? ext.toLowerCase() : `.${ext.toLowerCase()}`;
+    if (!(normalized in this.defaultOverrides)) return;
+    const { [normalized]: _removed, ...rest } = this.defaultOverrides;
+    this.defaultOverrides = rest;
+    saveDefaultOverrides(this.defaultOverrides);
+  }
+
+  pruneAppOverrides(appId: string): void {
+    let changed = false;
+    const next: Record<string, string> = {};
+    for (const [ext, target] of Object.entries(this.defaultOverrides)) {
+      if (target === appId) {
+        changed = true;
+      } else {
+        next[ext] = target;
+      }
+    }
+    if (changed) {
+      this.defaultOverrides = next;
+      saveDefaultOverrides(next);
+    }
+  }
+
   getAppsForFile(filePath: string): InstalledAppRecord[] {
-    const ext = extname(filePath);
+    const ext = extname(filePath).toLowerCase();
     const enabled = this.registry.list({ includeDisabled: false });
+    const preferredAppId = ext ? this.getDefaultAppForExtension(ext) : null;
     const matches: Array<{ rec: InstalledAppRecord; priority: number }> = [];
 
     for (const rec of enabled) {
@@ -33,7 +111,8 @@ export class InteropService {
         }
       }
       if (bestPriority > 0) {
-        matches.push({ rec, priority: bestPriority });
+        const boost = preferredAppId === rec.manifest.id ? 10 : 0;
+        matches.push({ rec, priority: bestPriority + boost });
       }
     }
 

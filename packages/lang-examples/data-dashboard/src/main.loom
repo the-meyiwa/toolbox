@@ -1,0 +1,189 @@
+use std/ui as ui
+use std/collections as cols
+use std/math as math
+use std/json as json
+use std/text as text
+use std/validate as validate
+
+record ProductMetric {
+  name: Text,
+  category: Text,
+  revenue: Float,
+  growth_pct: Float,
+  users: Int,
+}
+
+record AnalyticsSummary {
+  total_revenue: Float,
+  mean_revenue: Float,
+  median_revenue: Float,
+  total_users: Int,
+}
+
+worker fn compute_summary(revenues: List<Float>, user_counts: List<Int>) -> AnalyticsSummary {
+  let total_rev = math.round_to(math.sum_float(revenues), 2)
+  let mean_rev = math.round_to(math.mean(revenues) ?? 0.0, 2)
+  let median_rev = math.round_to(math.median(revenues) ?? 0.0, 2)
+  let total_u = math.sum_int(user_counts)
+  return AnalyticsSummary {
+    total_revenue: total_rev,
+    mean_revenue: mean_rev,
+    median_revenue: median_rev,
+    total_users: total_u,
+  }
+}
+
+fn parse_dataset(raw_json: Text) -> Result<List<ProductMetric>, Error> {
+  let root = json.parse(raw_json)?
+  let raw_items = json.get_list(root, "items")?
+  let out = MutList.new()
+  for item in raw_items {
+    let name = json.get_text(item, "name")?
+    let category = json.get_text(item, "category")?
+    let revenue = json.get_float(item, "revenue")?
+    let growth = json.get_float(item, "growth_pct")?
+    let users = json.get_int(item, "users")?
+    let issues = validate.collect([
+      validate.non_empty("name", name),
+      validate.in_range_float("revenue", revenue, 0.0, 100000000.0),
+      validate.in_range_int("users", users, 0, 10000000),
+    ])
+    if issues.len() > 0 {
+      return Err(validate.to_error(issues))
+    }
+    out.push(ProductMetric {
+      name: name,
+      category: category,
+      revenue: revenue,
+      growth_pct: growth,
+      users: users,
+    })
+  }
+  return Ok(out.to_readonly())
+}
+
+fn sample_json() -> Text {
+  return "{\"items\":[{\"name\":\"Core Editor\",\"category\":\"Developer\",\"revenue\":48200.5,\"growth_pct\":18.4,\"users\":1420},{\"name\":\"PDF Studio\",\"category\":\"Documents\",\"revenue\":62900.0,\"growth_pct\":24.1,\"users\":2310},{\"name\":\"Audio Lab\",\"category\":\"Media\",\"revenue\":31450.0,\"growth_pct\":11.2,\"users\":980},{\"name\":\"Net Inspector\",\"category\":\"Developer\",\"revenue\":27800.25,\"growth_pct\":31.5,\"users\":760},{\"name\":\"Sheet Forge\",\"category\":\"Documents\",\"revenue\":54100.75,\"growth_pct\":15.0,\"users\":1890}]}"
+}
+
+async fn main() -> Result<Void, Error> {
+  let records = ui.state([ProductMetric { name: "", category: "", revenue: 0.0, growth_pct: 0.0, users: 0 }])
+  let summary = ui.state(AnalyticsSummary { total_revenue: 0.0, mean_revenue: 0.0, median_revenue: 0.0, total_users: 0 })
+  let loading = ui.state(true)
+  let load_error = ui.state("")
+  let selected_cat = ui.state("All")
+  let sort_by_field = ui.state("revenue")
+  let search_text = ui.state("")
+
+  let refresh_summary = async fn(items: List<ProductMetric>) => {
+    let revs = cols.map(items, fn(m: ProductMetric) => m.revenue)
+    let usrs = cols.map(items, fn(m: ProductMetric) => m.users)
+    let worker_res = await compute_summary(revs, usrs)
+    match worker_res {
+      Ok(s) => {
+        summary.set(s)
+      },
+      Err(err) => {
+        // Fallback to local calculation if worker runtime is unavailable in headless mode
+        let _ = err
+        summary.set(AnalyticsSummary {
+          total_revenue: math.round_to(math.sum_float(revs), 2),
+          mean_revenue: math.round_to(math.mean(revs) ?? 0.0, 2),
+          median_revenue: math.round_to(math.median(revs) ?? 0.0, 2),
+          total_users: math.sum_int(usrs),
+        })
+      },
+    }
+  }
+
+  let parsed = parse_dataset(sample_json())
+  match parsed {
+    Ok(items) => {
+      records.set(items)
+      await refresh_summary(items)
+      loading.set(false)
+    },
+    Err(e) => {
+      records.set([])
+      load_error.set(e.message)
+      loading.set(false)
+    },
+  }
+
+  let _app_sub = ui.mount_app(fn() => {
+    let cat = selected_cat.get()
+    let q = text.to_lower(text.trim(search_text.get()))
+    let filtered = cols.filter(records.get(), fn(m: ProductMetric) => {
+      let cat_ok = cat == "All" || m.category == cat
+      let q_ok = q.len() == 0 || text.contains(text.to_lower(m.name), q)
+      cat_ok && q_ok
+    })
+
+    let sort_key = sort_by_field.get()
+    let sorted = match sort_key {
+      "growth" => cols.sort_by_desc(filtered, fn(m: ProductMetric) => m.growth_pct),
+      "name" => cols.sort_by(filtered, fn(m: ProductMetric) => m.name),
+      _ => cols.sort_by_desc(filtered, fn(m: ProductMetric) => m.revenue),
+    }
+
+    let s = summary.get()
+    let bars = cols.map(sorted, fn(m: ProductMetric) => ui.ChartBar {
+      label: m.name,
+      value: m.revenue,
+      display: "\$${m.revenue} (+${m.growth_pct}%)",
+    })
+    let rows = cols.map(sorted, fn(m: ProductMetric) => [
+      m.name,
+      m.category,
+      "\$${m.revenue}",
+      "+${m.growth_pct}%",
+      "${m.users}",
+    ])
+
+    ui.column([
+      ui.row([
+        ui.heading("Revenue & Product Dashboard"),
+        ui.spacer(),
+        ui.badge("${sorted.len()} products", "neutral"),
+      ]),
+      ui.when(loading.get(), fn() => ui.loading_state("Computing dataset analytics...")),
+      ui.when(load_error.get().len() > 0, fn() => ui.error_banner("Dataset Error", load_error.get())),
+      ui.when(!loading.get() && load_error.get().len() == 0, fn() => ui.column([
+        ui.grid(4, [
+          ui.stat("Total Revenue", "\$${s.total_revenue}", "Across dataset"),
+          ui.stat("Mean Revenue", "\$${s.mean_revenue}", "Per product"),
+          ui.stat("Median Revenue", "\$${s.median_revenue}", "50th percentile"),
+          ui.stat("Active Users", "${s.total_users}", "Combined seats"),
+        ]),
+        ui.row([
+          ui.tabs(cat, [
+            ui.TabItem { id: "All", label: "All" },
+            ui.TabItem { id: "Developer", label: "Developer" },
+            ui.TabItem { id: "Documents", label: "Documents" },
+            ui.TabItem { id: "Media", label: "Media" },
+          ], fn(next_cat: Text) => selected_cat.set(next_cat)),
+          ui.spacer(),
+          ui.select("dash-sort", sort_key, [
+            ui.SelectOption { value: "revenue", label: "Sort: Revenue" },
+            ui.SelectOption { value: "growth", label: "Sort: Growth %" },
+            ui.SelectOption { value: "name", label: "Sort: Name" },
+          ], fn(v: Text) => sort_by_field.set(v)),
+          ui.input("dash-search", search_text.get(), "Search product...", fn(v: Text) => search_text.set(v)),
+        ]),
+        ui.when(sorted.len() == 0, fn() => ui.empty_state("No matching products", "Try clearing your category or search filter.")),
+        ui.when(sorted.len() > 0, fn() => ui.column([
+          ui.card([
+            ui.subheading("Revenue Distribution"),
+            ui.bar_chart(bars),
+          ]),
+          ui.card([
+            ui.subheading("Product Breakdown"),
+            ui.table(["Product", "Category", "Revenue", "Growth", "Users"], rows),
+          ]),
+        ])),
+      ])),
+    ])
+  })
+
+  return Ok()
+}

@@ -2,7 +2,7 @@ import './shell.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Button, Dialog, FileTypeIcon, Input } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import { resolveWallpaperStyle, WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
+import { preloadWallpaperImage, resolveWallpaperStyle, WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
 import { dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { WindowRecord } from '@kernel/window-manager/window-manager';
@@ -40,6 +40,11 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const instances = useStore(runtime.instancesStore);
   const storeState = useStore(runtime.marketplace.store);
   const pendingPermission = useStore(runtime.permissions.pendingRequestStore);
+  const entitlementsState = useStore(kernel.entitlements.store);
+  const hasDevStudioAccess = useMemo(() => {
+    void entitlementsState;
+    return kernel.entitlements.can('dev.studio.local');
+  }, [entitlementsState, kernel.entitlements]);
 
   useEffect(() => {
     installLegacyShellParity();
@@ -48,14 +53,19 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const apps = useMemo<AppManifest[]>(
     () =>
       Object.values(installedApps)
-        .filter((rec) => rec.enabled)
+        .filter((rec) => rec.enabled && (rec.manifest.id !== 'com.toolbox.studio' || hasDevStudioAccess))
         .map((rec) => rec.manifest),
-    [installedApps],
+    [installedApps, hasDevStudioAccess],
   );
 
   const appsById = useMemo(
-    () => new Map(Object.values(installedApps).map((rec) => [rec.manifest.id, rec.manifest])),
-    [installedApps],
+    () =>
+      new Map(
+        Object.values(installedApps)
+          .filter((rec) => rec.manifest.id !== 'com.toolbox.studio' || hasDevStudioAccess)
+          .map((rec) => [rec.manifest.id, rec.manifest]),
+      ),
+    [installedApps, hasDevStudioAccess],
   );
 
   const storeListings = useMemo(
@@ -71,9 +81,48 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
   const wallpaperInputRef = useRef<HTMLInputElement>(null);
 
   const wallpaperStyle = useMemo(
-    () => resolveWallpaperStyle(settings.wallpaper, resolvedTheme, customWallpaperUrl),
-    [settings.wallpaper, resolvedTheme, customWallpaperUrl],
+    () =>
+      resolveWallpaperStyle(
+        settings.wallpaper,
+        resolvedTheme,
+        customWallpaperUrl,
+        settings.wallpaperFit,
+      ),
+    [settings.wallpaper, resolvedTheme, customWallpaperUrl, settings.wallpaperFit],
   );
+
+  // Smooth 450ms crossfade + preloading for wallpaper changes (retains previous if image fails to load)
+  const [displayedBg, setDisplayedBg] = useState(wallpaperStyle.background);
+  const [prevBg, setPrevBg] = useState<string | null>(null);
+  const [wallpaperFadeKey, setWallpaperFadeKey] = useState(0);
+
+  useEffect(() => {
+    const nextBg = wallpaperStyle.background;
+    if (nextBg === displayedBg) return;
+    let cancelled = false;
+    const commit = () => {
+      if (cancelled) return;
+      setPrevBg(displayedBg);
+      setDisplayedBg(nextBg);
+      setWallpaperFadeKey((k) => k + 1);
+    };
+    if (settings.wallpaper === 'custom' && customWallpaperUrl) {
+      void preloadWallpaperImage(customWallpaperUrl).then((ok) => {
+        if (ok) commit();
+      });
+    } else {
+      commit();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [wallpaperStyle.background, displayedBg, settings.wallpaper, customWallpaperUrl]);
+
+  useEffect(() => {
+    if (!prevBg) return;
+    const t = window.setTimeout(() => setPrevBg(null), 480);
+    return () => window.clearTimeout(t);
+  }, [prevBg, wallpaperFadeKey]);
 
   useEffect(() => {
     kernel.windows.setDockLayout({
@@ -222,9 +271,15 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
     [kernel, runtime],
   );
 
-  // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account) & cross-tool events into DesktopShell
+  // Route legacy hash navigation (#pdf-editor, #files, #assistant, #settings, #account, #about) & cross-tool events into DesktopShell
   useEffect(() => {
-    return subscribeLegacyNavigation((req) => {
+    const onOpenAbout = () => launchApp('com.toolbox.about');
+    window.addEventListener('tb:open-about', onOpenAbout);
+    const unsub = subscribeLegacyNavigation((req) => {
+      if (req.kind === 'settings' && req.args?.section === 'about') {
+        launchApp('com.toolbox.about');
+        return;
+      }
       const targetId = req.appId;
       if (!targetId) return;
       void (async () => {
@@ -237,6 +292,10 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         launchApp(targetId, req.args);
       })();
     });
+    return () => {
+      window.removeEventListener('tb:open-about', onOpenAbout);
+      unsub();
+    };
   }, [launchApp, runtime]);
 
   const openFile = useCallback(
@@ -424,6 +483,78 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         return;
       }
 
+      const eventTarget = event.target as HTMLElement | null;
+      const inEditable = Boolean(
+        typeof eventTarget?.closest === 'function' &&
+          eventTarget.closest('input, textarea, select, [contenteditable="true"], .cm-editor, .xterm'),
+      );
+      const mod = event.ctrlKey || event.metaKey;
+
+      if (!inEditable && mod && event.code === 'Space') {
+        event.preventDefault();
+        setLauncherOpen((v) => !v);
+        setSystemMenuOpen(false);
+        setNotifOpen(false);
+        return;
+      }
+
+      if (!inEditable && mod && event.altKey && event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        launchApp('com.toolbox.files');
+        return;
+      }
+
+      if (!inEditable && mod && event.altKey && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        launchApp('com.toolbox.settings');
+        return;
+      }
+
+      if (!inEditable && mod && event.shiftKey && event.key.toLowerCase() === 'n') {
+        event.preventDefault();
+        setNotifOpen((v) => !v);
+        setSystemMenuOpen(false);
+        return;
+      }
+
+      if (!inEditable && mod && event.shiftKey && event.key.toLowerCase() === 'q') {
+        event.preventDefault();
+        setSystemMenuOpen((v) => !v);
+        setNotifOpen(false);
+        return;
+      }
+
+      if (!inEditable && mod && event.altKey && event.key.toLowerCase() === 'd') {
+        event.preventDefault();
+        const wsWins = Object.values(kernel.windows.store.getState().windows).filter(
+          (w) => w.workspaceId === activeWsId,
+        );
+        const anyVisible = wsWins.some((w) => w.state !== 'minimized');
+        for (const w of wsWins) {
+          if (anyVisible) kernel.windows.minimizeWindow(w.id);
+          else kernel.windows.focusWindow(w.id);
+        }
+        return;
+      }
+
+      if (!inEditable && mod && event.altKey && event.key.toLowerCase() === 'm' && focused) {
+        event.preventDefault();
+        if (focused.maximizable) kernel.windows.toggleMaximize(focused.id);
+        return;
+      }
+
+      if (!inEditable && mod && event.shiftKey && (event.key === '?' || event.key === '/')) {
+        event.preventDefault();
+        launchApp('com.toolbox.settings', { section: 'keyboard' });
+        return;
+      }
+
+      if (!inEditable && mod && event.shiftKey && event.key.toLowerCase() === 'e') {
+        event.preventDefault();
+        kernel.settings.setEnvironmentMode('standard');
+        return;
+      }
+
       if (event.altKey && event.key === 'Enter' && focused) {
         event.preventDefault();
         kernel.windows.toggleMaximize(focused.id);
@@ -485,6 +616,12 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         label: 'Randomize Background',
         icon: 'refresh',
         onSelect: () => kernel.settings.randomizeWallpaper(),
+      },
+      {
+        id: 'wp-restore-default',
+        label: 'Restore Default Wallpaper',
+        icon: 'restore',
+        onSelect: () => kernel.settings.restoreDefaultWallpaper(),
       },
       {
         id: 'wp-upload',
@@ -1134,12 +1271,27 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
       return (
         <div className="tb-shell">
           <BirthdayBanner />
+          {prevBg ? (
+            <div
+              className="tb-wallpaper-layer"
+              style={{ background: prevBg }}
+              aria-hidden="true"
+            />
+          ) : null}
           <div
-            className="tb-wallpaper-layer"
-        data-wallpaper={settings.wallpaper}
-        style={{ background: wallpaperStyle.background }}
-        aria-hidden="true"
-      />
+            key={wallpaperFadeKey}
+            className={`tb-wallpaper-layer ${prevBg ? 'tb-wallpaper-layer--next' : ''}`.trim()}
+            data-wallpaper={settings.wallpaper}
+            style={{ background: displayedBg }}
+            aria-hidden="true"
+          />
+          {settings.wallpaperDim ? (
+            <div
+              className="tb-wallpaper-layer"
+              style={{ background: 'rgba(0, 0, 0, 0.24)' }}
+              aria-hidden="true"
+            />
+          ) : null}
       <input
         ref={wallpaperInputRef}
         type="file"
@@ -1240,31 +1392,35 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
 
       {dragActive ? <div className="tb-drag-shield" aria-hidden="true" /> : null}
 
-      {workspaceWindows.map((win) => (
-        <WindowFrame
-          key={win.id}
-          kernel={kernel}
-          runtime={runtime}
-          win={win}
-          focused={winState.focusedWindowId === win.id}
-          onDragStateChange={setDragActive}
-          onWindowContextMenu={openWindowContext}
-        />
-      ))}
+      <div key={wsState.activeWorkspaceId} className="tb-workspace-layer">
+        {workspaceWindows.map((win) => (
+          <WindowFrame
+            key={win.id}
+            kernel={kernel}
+            runtime={runtime}
+            win={win}
+            focused={winState.focusedWindowId === win.id}
+            onDragStateChange={setDragActive}
+            onWindowContextMenu={openWindowContext}
+          />
+        ))}
+      </div>
 
-      <Dock
-        kernel={kernel}
-        appsById={appsById}
-        launcherOpen={launcherOpen}
-        position={settings.dockPosition}
-        size={settings.dockSize}
-        autoHide={settings.dockAutoHide}
-        onToggleLauncher={() => setLauncherOpen((v) => !v)}
-        onLaunchApp={launchApp}
-        onDockContextMenu={openDockContext}
-        onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
-        onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
-      />
+      {settings.dockVisible ? (
+        <Dock
+          kernel={kernel}
+          appsById={appsById}
+          launcherOpen={launcherOpen}
+          position={settings.dockPosition}
+          size={settings.dockSize}
+          autoHide={settings.dockAutoHide}
+          onToggleLauncher={() => setLauncherOpen((v) => !v)}
+          onLaunchApp={launchApp}
+          onDockContextMenu={openDockContext}
+          onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
+          onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
+        />
+      ) : null}
 
           <AppLauncher
             open={launcherOpen}
@@ -1293,6 +1449,23 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         onLaunchApp={launchApp}
         onOpenStore={() => openStore()}
         onCloseAllWindows={() => void runtime.closeAllWindows()}
+        onRestartDesktop={() => {
+          setLauncherOpen(false);
+          setNotifOpen(false);
+          setActivityOpen(false);
+          setMissionMode(null);
+          setCtxMenu((prev) => ({ ...prev, open: false }));
+          void runtime.closeAllWindows().then(() => {
+            kernel.windows.clearFocus();
+            kernel.notifications.push({
+              appId: 'com.toolbox.shell',
+              appName: 'Toolbox Desktop',
+              title: 'Desktop Environment restarted',
+              body: 'Workspace layout reset. Your files and settings were preserved.',
+              bypassRateLimit: true,
+            });
+          });
+        }}
       />
 
           <NotificationCenter

@@ -7,6 +7,7 @@ import {
 } from './manifest';
 
 export const PACKAGE_FORMAT = 'toolbox.app.v1' as const;
+export const MAX_PACKAGE_BYTES = 2 * 1024 * 1024; // 2 MiB safety limit
 
 export interface ToolboxAppPackage {
   format: typeof PACKAGE_FORMAT;
@@ -61,6 +62,15 @@ export async function parseAppPackage(rawText: string): Promise<{
   source: AppSourceBundle;
   integrity: string;
 }> {
+  if (typeof rawText !== 'string' || rawText.trim().length === 0) {
+    throw new ManifestValidationError('Package file is empty.');
+  }
+  const byteLength = new TextEncoder().encode(rawText).byteLength;
+  if (byteLength > MAX_PACKAGE_BYTES) {
+    throw new ManifestValidationError(
+      `Package exceeds maximum allowed size (${Math.round(MAX_PACKAGE_BYTES / (1024 * 1024))} MB).`,
+    );
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);

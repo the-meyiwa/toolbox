@@ -1,0 +1,6 @@
+use std/text as text
+
+pub fn banner(title: Text) -> Text {
+  let clean = text.to_upper(text.trim(title))
+  return "== ${clean} =="
+}

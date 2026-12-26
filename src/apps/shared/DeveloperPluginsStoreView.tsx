@@ -1,6 +1,6 @@
 import './stores.css';
-import { useMemo, useState } from 'react';
-import { Badge, Icon } from '@design/index';
+import { useMemo, useRef, useState } from 'react';
+import { Badge, Button, Dialog, Icon } from '@design/index';
 import {
   PLUGIN_PERMISSION_META,
   type PluginCatalogEntry,
@@ -34,8 +34,10 @@ export function DeveloperPluginsStoreView({
   const pluginState = useOptionalStore(plugins?.store, { records: {}, version: 0 });
   const [category, setCategory] = useState<'all' | PluginCategory>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const busyRef = useRef<Set<string>>(new Set());
+  const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<PluginCatalogEntry | null>(null);
 
   const allCatalog = useMemo(() => {
     void pluginState.version;
@@ -70,40 +72,65 @@ export function DeveloperPluginsStoreView({
   }
 
   const handleInstall = async (entry: PluginCatalogEntry) => {
-    setBusyId(entry.manifest.id);
+    const id = entry.manifest.id;
+    if (busyRef.current.has(id)) return;
+    busyRef.current.add(id);
+    setBusyId(id);
     setFeedback(null);
     try {
-      await plugins.install(entry.manifest.id);
-      setFeedback(`Installed & enabled ${entry.manifest.name}.`);
+      await plugins.install(id);
+      setFeedback({ tone: 'ok', text: `Installed & enabled ${entry.manifest.name}.` });
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to install plugin.');
+      setFeedback({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Failed to install plugin.',
+      });
     } finally {
+      busyRef.current.delete(id);
       setBusyId(null);
     }
   };
 
   const handleToggle = async (entry: PluginCatalogEntry) => {
-    setBusyId(entry.manifest.id);
+    const id = entry.manifest.id;
+    if (busyRef.current.has(id)) return;
+    busyRef.current.add(id);
+    setBusyId(id);
     setFeedback(null);
     try {
-      await plugins.setEnabled(entry.manifest.id, !entry.enabled);
-      setFeedback(`${entry.enabled ? 'Disabled' : 'Enabled'} ${entry.manifest.name}.`);
+      const nextEnabled = !entry.enabled;
+      await plugins.setEnabled(id, nextEnabled);
+      setFeedback({
+        tone: 'ok',
+        text: `${nextEnabled ? 'Enabled' : 'Disabled'} ${entry.manifest.name}.`,
+      });
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to update plugin state.');
+      setFeedback({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Failed to update plugin state.',
+      });
     } finally {
+      busyRef.current.delete(id);
       setBusyId(null);
     }
   };
 
   const handleUninstall = async (entry: PluginCatalogEntry) => {
-    setBusyId(entry.manifest.id);
+    const id = entry.manifest.id;
+    if (busyRef.current.has(id)) return;
+    busyRef.current.add(id);
+    setBusyId(id);
     setFeedback(null);
     try {
-      await plugins.uninstall(entry.manifest.id);
-      setFeedback(`Removed ${entry.manifest.name}.`);
+      await plugins.uninstall(id);
+      setFeedback({ tone: 'ok', text: `Removed ${entry.manifest.name}.` });
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Failed to uninstall plugin.');
+      setFeedback({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Failed to uninstall plugin.',
+      });
     } finally {
+      busyRef.current.delete(id);
       setBusyId(null);
     }
   };
@@ -153,9 +180,21 @@ export function DeveloperPluginsStoreView({
       </div>
 
       {feedback ? (
-        <div role="status" className="tb-plugin-feedback">
-          <Icon name="check" size={13} />
-          <span>{feedback}</span>
+        <div
+          role={feedback.tone === 'error' ? 'alert' : 'status'}
+          className="tb-plugin-feedback"
+          style={
+            feedback.tone === 'error'
+              ? {
+                  borderColor: 'var(--tb-danger-border)',
+                  background: 'var(--tb-danger-bg)',
+                  color: 'var(--tb-danger)',
+                }
+              : undefined
+          }
+        >
+          <Icon name={feedback.tone === 'error' ? 'info' : 'check'} size={13} />
+          <span>{feedback.text}</span>
         </div>
       ) : null}
 
@@ -289,7 +328,7 @@ export function DeveloperPluginsStoreView({
                           type="button"
                           className="tb-store-pill-btn is-ghost"
                           disabled={isBusy}
-                          onClick={() => void handleUninstall(entry)}
+                          onClick={() => setConfirmRemove(entry)}
                         >
                           Remove
                         </button>
@@ -311,6 +350,33 @@ export function DeveloperPluginsStoreView({
           })}
         </div>
       )}
+
+      <Dialog
+        open={Boolean(confirmRemove)}
+        title="Remove Developer Plugin"
+        onClose={() => setConfirmRemove(null)}
+        footer={
+          <>
+            <Button onClick={() => setConfirmRemove(null)}>Cancel</Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (!confirmRemove) return;
+                const target = confirmRemove;
+                setConfirmRemove(null);
+                void handleUninstall(target);
+              }}
+            >
+              Remove Plugin
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.55 }}>
+          Remove <strong>{confirmRemove?.manifest.name}</strong>? Any Assistant capabilities or tools
+          relying on this engine will become unavailable until it is reinstalled.
+        </p>
+      </Dialog>
     </div>
   );
 }

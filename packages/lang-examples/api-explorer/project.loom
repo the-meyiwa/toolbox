@@ -1,0 +1,11 @@
+project {
+  id: "dev.loom.apiexplorer",
+  name: "Loom API Explorer",
+  version: "1.0.0",
+  description: "API-powered package and release search client with timeout handling, JSON decoding, and structured logging.",
+  category: "development",
+  entry: "src/main.loom",
+  author: "Loom Reference Suite",
+  allow_origins: ["https://api.example.org"],
+  window: { width: 780, height: 580, min_width: 480, min_height: 380 },
+}

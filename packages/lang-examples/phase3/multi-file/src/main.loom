@@ -1,0 +1,6 @@
+use ./format as fmt
+
+pub fn main() -> Result<Void, Error> {
+  print(fmt.banner("Loom Toolchain Ready"))
+  return Ok()
+}

@@ -268,10 +268,28 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
     type: 'function',
     function: {
       name: 'list_installed_apps',
-      description: 'List installed Toolbox applications (system, community/Store, and private) with IDs, classes, and enabled state.',
+      description: 'List installed Toolbox applications (system, community/Store, and private) with IDs, states, capabilities, commands, file associations, and enabled state.',
       parameters: {
         type: 'object',
         properties: {},
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'discover_capabilities',
+      description:
+        'Find installed applications that provide a requested capability (e.g., audio processing, math, PDF, code editing) and list matching Store applications that are available to install if not yet installed.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Capability, task, or file type to search for (e.g. "merge audio", "calculator", "pdf").',
+          },
+        },
+        required: ['query'],
       },
     },
   },
@@ -836,16 +854,113 @@ export async function executeAssistantTool(
           .map((r) => ({
             id: r.manifest.id,
             name: r.manifest.name,
+            description: r.manifest.description,
             class: r.manifest.class,
             category: r.manifest.category,
             version: r.manifest.version,
             enabled: r.enabled,
+            state: sdk.system?.getAppState?.(r.manifest.id) ?? (r.enabled ? 'installed' : 'disabled'),
+            capabilities: (r.manifest.capabilities || []).map((c) => ({ id: c.id, name: c.name })),
+            commands: (r.manifest.commands || []).map((c) => ({ id: c.id, label: c.label })),
+            fileAssociations: (r.manifest.fileAssociations || []).flatMap((fa) => fa.extensions),
+            permissions: r.manifest.permissions,
           }))
           .sort((a, b) => a.name.localeCompare(b.name));
         return {
           ok: true,
           data: apps,
           summary: `${apps.length} installed applications`,
+        };
+      }
+
+      case 'discover_capabilities': {
+        const q = String(args.query ?? '').trim().toLowerCase();
+        if (!q) {
+          return { ok: false, error: 'A capability or task query is required.', summary: 'Missing query' };
+        }
+        const reg = sdk.system?.registry?.store.getState() ?? {};
+        const tokens = q.split(/\s+/).filter((t) => t.length >= 2);
+        const matchesText = (haystack: string) => {
+          const lower = haystack.toLowerCase();
+          if (lower.includes(q)) return true;
+          return tokens.length > 0 && tokens.every((tok) => lower.includes(tok));
+        };
+
+        const installedMatches = Object.values(reg)
+          .filter((r) => {
+            if (!r.enabled) return false;
+            const text = [
+              r.manifest.id,
+              r.manifest.name,
+              r.manifest.shortName,
+              r.manifest.description,
+              r.manifest.category,
+              ...(r.manifest.aliases || []),
+              ...(r.manifest.capabilities || []).map((c) => `${c.id} ${c.name} ${c.description}`),
+              ...(r.manifest.commands || []).map((c) => `${c.id} ${c.label} ${c.description || ''}`),
+              ...(r.manifest.fileAssociations || []).flatMap((fa) => fa.extensions),
+            ].join(' ');
+            return matchesText(text);
+          })
+          .map((r) => ({
+            appId: r.manifest.id,
+            name: r.manifest.name,
+            description: r.manifest.description,
+            state: sdk.system?.getAppState?.(r.manifest.id) ?? 'installed',
+            capabilities: (r.manifest.capabilities || []).map((c) => c.name),
+          }));
+
+        const mp = sdk.system?.marketplace;
+        const availableToInstall = mp
+          ? mp
+              .list()
+              .filter((l) => {
+                if (reg[l.appId]) return false;
+                const text = [
+                  l.appId,
+                  l.manifest.name,
+                  l.manifest.description,
+                  l.manifest.category,
+                  ...(l.manifest.aliases || []),
+                  ...(l.manifest.capabilities || []).map((c) => `${c.id} ${c.name} ${c.description}`),
+                ].join(' ');
+                return matchesText(text);
+              })
+              .slice(0, 8)
+              .map((l) => ({
+                appId: l.appId,
+                name: l.manifest.name,
+                description: l.manifest.description,
+                category: l.manifest.category,
+                developer: l.manifest.developer.name,
+                version: l.manifest.version,
+                state: 'available' as const,
+              }))
+          : [];
+
+        return {
+          ok: true,
+          data: {
+            query: q,
+            installed: installedMatches,
+            availableToInstall,
+          },
+          summary: `${installedMatches.length} installed, ${availableToInstall.length} available to install`,
+          card:
+            installedMatches.length === 0 && availableToInstall.length > 0
+              ? {
+                  kind: 'store-results',
+                  query: q,
+                  items: availableToInstall.map((l) => ({
+                    appId: l.appId,
+                    name: l.name,
+                    description: l.description,
+                    category: l.category,
+                    developer: l.developer,
+                    version: l.version,
+                  })),
+                }
+              : undefined,
         };
       }
 
@@ -858,17 +973,23 @@ export async function executeAssistantTool(
             summary: 'Store unavailable',
           };
         }
+        const reg = sdk.system?.registry?.store.getState() ?? {};
         const query = typeof args.query === 'string' ? args.query : '';
         const category = typeof args.category === 'string' ? args.category : 'all';
-        const listings = mp.list({ query, category }).map((l) => ({
-          appId: l.appId,
-          name: l.manifest.name,
-          description: l.manifest.description,
-          category: l.manifest.category,
-          developer: l.manifest.developer.name,
-          version: l.manifest.version,
-          pricing: l.pricing,
-        }));
+        const listings = mp.list({ query, category }).map((l) => {
+          const rec = reg[l.appId];
+          const status = rec ? (rec.enabled ? 'installed' : 'disabled') : 'available';
+          return {
+            appId: l.appId,
+            name: l.manifest.name,
+            description: l.manifest.description,
+            category: l.manifest.category,
+            developer: l.manifest.developer.name,
+            version: l.manifest.version,
+            pricing: l.pricing,
+            status,
+          };
+        });
         return {
           ok: true,
           data: listings,
@@ -905,9 +1026,61 @@ export async function executeAssistantTool(
             (r.manifest.id.toLowerCase() === lower ||
               r.manifest.shortName.toLowerCase() === lower ||
               r.manifest.name.toLowerCase() === lower ||
+              (r.manifest.aliases || []).some((a) => a.toLowerCase() === lower) ||
               r.manifest.name.toLowerCase().includes(lower)),
         );
         if (!match) {
+          const disabledMatch = Object.values(reg).find(
+            (r) =>
+              !r.enabled &&
+              (r.manifest.id.toLowerCase() === lower ||
+                r.manifest.name.toLowerCase() === lower ||
+                r.manifest.name.toLowerCase().includes(lower)),
+          );
+          if (disabledMatch) {
+            return {
+              ok: false,
+              data: { appId: disabledMatch.manifest.id, name: disabledMatch.manifest.name, state: 'disabled' },
+              error: `"${disabledMatch.manifest.name}" is installed but currently disabled. Enable it in Tools Manager to launch it.`,
+              summary: `Disabled: ${disabledMatch.manifest.name}`,
+            };
+          }
+          const storeCandidate = sdk.system?.marketplace
+            ?.list({ query: target })
+            .find(
+              (l) =>
+                l.appId.toLowerCase() === lower ||
+                l.manifest.name.toLowerCase() === lower ||
+                l.manifest.name.toLowerCase().includes(lower),
+            );
+          if (storeCandidate) {
+            return {
+              ok: false,
+              data: {
+                availableToInstall: true,
+                appId: storeCandidate.appId,
+                name: storeCandidate.manifest.name,
+                description: storeCandidate.manifest.description,
+                state: 'available',
+              },
+              error: `"${storeCandidate.manifest.name}" is available in the Tools Store but is not installed yet. Recommend installing it from Tools Manager.`,
+              summary: `Not installed (available in Store): ${storeCandidate.manifest.name}`,
+              card: {
+                kind: 'store-results',
+                query: target,
+                items: [
+                  {
+                    appId: storeCandidate.appId,
+                    name: storeCandidate.manifest.name,
+                    description: storeCandidate.manifest.description,
+                    category: storeCandidate.manifest.category,
+                    developer: storeCandidate.manifest.developer.name,
+                    version: storeCandidate.manifest.version,
+                  },
+                ],
+              },
+            };
+          }
           return {
             ok: false,
             error: `No enabled installed application matched "${target}".`,

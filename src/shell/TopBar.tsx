@@ -191,11 +191,19 @@ export const TopBar = memo(function TopBar({
 
   const unreadCount = notifState.history.filter((n) => !n.read).length;
 
-  const formattedClock = now.toLocaleTimeString([], {
+  const formattedDate = now.toLocaleDateString([], {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
+  const formattedTime = now.toLocaleTimeString([], {
     hour: '2-digit',
     minute: '2-digit',
     hour12: !settings.clock24h,
   });
+  const formattedClock = settings.showMenuBarDate
+    ? `${formattedDate} · ${formattedTime}`
+    : formattedTime;
 
   const switchWs = (wsId: string) => {
     kernel.workspaces.switchWorkspace(wsId);

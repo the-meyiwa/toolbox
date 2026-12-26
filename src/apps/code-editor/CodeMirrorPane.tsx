@@ -6,13 +6,15 @@ import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { python } from '@codemirror/lang-python';
 import { closeSearchPanel, findNext, openSearchPanel, replaceAll, SearchQuery, setSearchQuery } from '@codemirror/search';
-import { Compartment, EditorState } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
 import { basicSetup, EditorView } from 'codemirror';
+import { loomLanguage } from '../../../packages/lang-editor/syntax';
 
 export interface CodeMirrorHandle {
   findNext: (search: string) => void;
   replaceAll: (search: string, replace: string) => void;
+  goToLine: (line: number, col?: number) => void;
   focus: () => void;
   getValue: () => string;
 }
@@ -24,6 +26,8 @@ export interface CodeMirrorPaneProps {
   ariaLabel?: string;
   wordWrap?: boolean;
   tabSize?: number;
+  extraExtensions?: Extension[];
+  revealLocation?: { line: number; col: number; nonce: number } | null;
   onChange: (value: string) => void;
   onCursorChange?: (cursor: { line: number; col: number }) => void;
   onSave?: () => void;
@@ -33,8 +37,9 @@ export interface CodeMirrorPaneProps {
 
 function languageExtensionFor(filePath: string) {
   const lower = filePath.toLowerCase();
+  if (lower.endsWith('.loom')) return loomLanguage();
   if (lower.endsWith('.py')) return python();
-  if (lower.endsWith('.json')) return json();
+  if (lower.endsWith('.json') || lower.endsWith('.lock') || lower.endsWith('.tbapp')) return json();
   if (lower.endsWith('.html') || lower.endsWith('.htm')) return html();
   if (lower.endsWith('.css')) return css();
   if (lower.endsWith('.md') || lower.endsWith('.markdown')) return markdown();
@@ -77,6 +82,22 @@ function buildMonochromeTheme(mode: 'light' | 'dark') {
       '.cm-cursor': {
         borderLeftColor: 'var(--tb-text)',
       },
+      '.cm-tooltip': {
+        backgroundColor: 'var(--tb-surface-alt)',
+        color: 'var(--tb-text)',
+        border: '1px solid var(--tb-border)',
+        borderRadius: 'var(--tb-radius-xs, 4px)',
+      },
+      '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+        backgroundColor: 'var(--tb-surface-active)',
+        color: 'var(--tb-text)',
+      },
+      '.cm-lintRange-error': {
+        textDecoration: 'underline wavy var(--tb-danger, #ef4444)',
+      },
+      '.cm-lintRange-warning': {
+        textDecoration: 'underline wavy var(--tb-warn, #f59e0b)',
+      },
       '&.cm-focused': {
         outline: 'none',
       },
@@ -92,6 +113,8 @@ export function CodeMirrorPane({
   ariaLabel = 'Source code editor',
   wordWrap = false,
   tabSize = 2,
+  extraExtensions,
+  revealLocation,
   onChange,
   onCursorChange,
   onSave,
@@ -104,6 +127,7 @@ export function CodeMirrorPane({
   const langCompRef = useRef(new Compartment());
   const wrapCompRef = useRef(new Compartment());
   const tabCompRef = useRef(new Compartment());
+  const extraCompRef = useRef(new Compartment());
 
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -126,6 +150,7 @@ export function CodeMirrorPane({
         langCompRef.current.of(languageExtensionFor(filePath)),
         wrapCompRef.current.of(wordWrap ? EditorView.lineWrapping : []),
         tabCompRef.current.of(EditorState.tabSize.of(tabSize)),
+        extraCompRef.current.of(extraExtensions ?? []),
         EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
         keymap.of([
           {
@@ -179,6 +204,16 @@ export function CodeMirrorPane({
         });
         replaceAll(view);
       },
+      goToLine(line: number, col = 1) {
+        const clampedLine = Math.max(1, Math.min(line, view.state.doc.lines));
+        const lineInfo = view.state.doc.line(clampedLine);
+        const pos = Math.min(lineInfo.from + Math.max(0, col - 1), lineInfo.to);
+        view.dispatch({
+          selection: { anchor: pos },
+          effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+        });
+        view.focus();
+      },
       focus() {
         view.focus();
       },
@@ -231,6 +266,26 @@ export function CodeMirrorPane({
       effects: tabCompRef.current.reconfigure(EditorState.tabSize.of(tabSize)),
     });
   }, [tabSize]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: extraCompRef.current.reconfigure(extraExtensions ?? []),
+    });
+  }, [extraExtensions]);
+
+  useEffect(() => {
+    if (!revealLocation) return;
+    const view = viewRef.current;
+    if (!view) return;
+    const clampedLine = Math.max(1, Math.min(revealLocation.line, view.state.doc.lines));
+    const lineInfo = view.state.doc.line(clampedLine);
+    const pos = Math.min(lineInfo.from + Math.max(0, revealLocation.col - 1), lineInfo.to);
+    view.dispatch({
+      selection: { anchor: pos },
+      effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+    });
+    view.focus();
+  }, [revealLocation]);
 
   return <div ref={containerRef} className="tb-cm-host" />;
 }

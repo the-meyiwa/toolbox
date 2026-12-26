@@ -27,6 +27,9 @@ import { DeveloperPluginsStoreView } from '../shared/DeveloperPluginsStoreView';
 import { useOptionalStore } from '../shared/useExternalStore';
 import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
 import { EnvironmentPreviewPanel } from './EnvironmentPreviewPanel';
+import { LoomWorkspacePanel } from './LoomWorkspacePanel';
+import type { WorkerFactory } from '../../../packages/lang-language-service';
+import type { RegistryProvider } from '../../../packages/lang-registry/provider';
 
 type EditorTab =
   | 'html'
@@ -91,7 +94,15 @@ interface PreviewState {
   reloadKey: number;
 }
 
-export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
+export default function DeveloperStudioApp({
+  sdk,
+  loomWorkerFactory,
+  loomRegistryProvider,
+}: {
+  sdk: ToolboxSDK;
+  loomWorkerFactory?: WorkerFactory;
+  loomRegistryProvider?: RegistryProvider;
+}) {
   const initialTemplate = SDK_TEMPLATES[0]!;
   const registryState = useOptionalStore(
     sdk.system?.registry?.store,
@@ -104,6 +115,42 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     user: null,
     error: null,
   });
+  const entitlementsState = useOptionalStore(
+    sdk.system?.entitlements?.store,
+    sdk.system?.entitlements?.store.getState() ?? {
+      user: { accountId: null, authenticated: false, cloudSyncEnabled: false, cloudQuotaBytes: 0 },
+      developer: {
+        registered: false,
+        developerId: null,
+        publisherName: null,
+        verified: false,
+        subscriptionStatus: 'none' as const,
+        currentPeriodEnd: null,
+      },
+      syncedAt: null,
+      source: 'local-default' as const,
+    },
+  );
+  const hasDeveloperAccess = useMemo(() => {
+    void entitlementsState;
+    if (!sdk.system?.entitlements) return true;
+    return sdk.system.entitlements.can('dev.studio.local');
+  }, [entitlementsState, sdk.system?.entitlements]);
+
+  const [studioMode, setStudioMode] = useState<'web' | 'loom'>(() =>
+    sdk.app.launchArgs?.mode === 'loom' ? 'loom' : 'web',
+  );
+  const [loadedLoomProject, setLoadedLoomProject] = useState<{
+    slug: string;
+    files: Record<string, string>;
+    nonce: number;
+  } | null>(null);
+  const [loomBundle, setLoomBundle] = useState<{
+    manifest: AppManifest;
+    source: AppSourceBundle;
+    tbappJson?: string;
+    totalBytes: number;
+  } | null>(null);
 
   const [tab, setTab] = useState<EditorTab>('html');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => sdk.theme.get());
@@ -156,6 +203,8 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const [projectSlug, setProjectSlug] = useState('starter-app');
   const [savedProjects, setSavedProjects] = useState<string[]>([]);
   const [loadModalOpen, setLoadModalOpen] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [deleteProjectSlug, setDeleteProjectSlug] = useState<string | null>(null);
   const [changelog, setChangelog] = useState('Initial release');
   const [studioStatus, setStudioStatus] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -240,6 +289,9 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
     };
 
     try {
+      if (candidate.id.startsWith('com.toolbox.')) {
+        throw new Error('Built-in "com.toolbox.*" identifiers are reserved for System Applications.');
+      }
       const manifest = validateAppManifest(candidate, { allowSystem: false });
       const source = validateAppSource({
         html,
@@ -300,6 +352,75 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const draftValidationRef = useRef(draftValidation);
   draftValidationRef.current = draftValidation;
+
+  const launchCustomPreview = useCallback(
+    (manifest: AppManifest, source: AppSourceBundle) => {
+      if (!sdk.system?.createPreviewBridge) {
+        setPreviewError('Preview bridge is unavailable.');
+        return;
+      }
+      setPreviewMeta({ title: manifest.name, badge: 'Loom', attention: false });
+      setPreview((prev) => {
+        prev?.dispose();
+        const created = sdk.system!.createPreviewBridge!(manifest, {
+          source,
+          onWindowMeta: (meta) => setPreviewMeta((cur) => ({ ...cur, ...meta })),
+        });
+        return {
+          manifest,
+          source,
+          bridge: created.bridge,
+          dispose: created.dispose,
+          reloadKey: (prev?.reloadKey || 0) + 1,
+        };
+      });
+      setPreviewError(null);
+    },
+    [sdk.system],
+  );
+
+  const handleInstallLoomBundle = useCallback(async () => {
+    if (!loomBundle) return;
+    try {
+      const existing = Boolean(registryState[loomBundle.manifest.id]);
+      if (existing && sdk.system?.updatePackage) {
+        await sdk.system.updatePackage(
+          loomBundle.manifest.id,
+          loomBundle.manifest,
+          loomBundle.source,
+        );
+      } else if (sdk.system?.installPackage) {
+        await sdk.system.installPackage(loomBundle.manifest, loomBundle.source);
+      }
+      setStudioStatus(
+        `${existing ? 'Updated' : 'Installed'} Loom app ${loomBundle.manifest.name} v${loomBundle.manifest.version} locally.`,
+      );
+      await sdk.notifications.send({
+        title: `${existing ? 'Updated' : 'Installed'} ${loomBundle.manifest.name}`,
+        body: 'Launch it from Application Launcher to run inside its desktop window.',
+      });
+    } catch (err) {
+      setStudioStatus(`Install failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  }, [loomBundle, registryState, sdk.notifications, sdk.system]);
+
+  const handleExportLoomBundle = useCallback(async () => {
+    if (!loomBundle) return;
+    try {
+      const serialized =
+        loomBundle.tbappJson ??
+        (await serializeAppPackage(loomBundle.manifest, loomBundle.source));
+      const filename = `${loomBundle.manifest.id}-${loomBundle.manifest.version}.tbapp`;
+      const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'loom-project';
+      const outPath = `/home/Projects/${slug}/${filename}`;
+      await sdk.fs.mkdir(`/home/Projects/${slug}`, { recursive: true });
+      await sdk.fs.writeFile(outPath, serialized, 'application/json');
+      downloadTextFile(filename, serialized);
+      setStudioStatus(`Exported Loom .tbapp package to ${outPath}`);
+    } catch (err) {
+      setStudioStatus(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  }, [loomBundle, projectSlug, sdk.fs]);
 
   const runPreview = useCallback(() => {
     const validation = draftValidationRef.current;
@@ -390,6 +511,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   }, []);
 
   useEffect(() => {
+    if (!hasDeveloperAccess) return;
     runPreview();
     return () => {
       setPreview((prev) => {
@@ -397,9 +519,9 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
         return null;
       });
     };
-    // Initial preview boot once on mount
+    // Initial preview boot once on mount / authorization
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [hasDeveloperAccess]);
 
   // Optional debounced auto-reload when source changes
   useEffect(() => {
@@ -539,8 +661,40 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
         }
       }
       setStudioStatus(`Saved project to ${baseDir}`);
+      setIsDirty(false);
     } catch (err) {
       setStudioStatus(`Save failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  };
+
+  const handleDuplicateProject = async (slug: string) => {
+    try {
+      const base = `/home/Projects/${slug}`;
+      const copySlug = `${slug}-copy-${Date.now().toString(36).slice(-4)}`;
+      const dest = `/home/Projects/${copySlug}`;
+      await sdk.fs.mkdir(dest, { recursive: true });
+      for (const fname of ['manifest.json', 'index.html', 'styles.css', 'app.js', 'worker.js']) {
+        if (await sdk.fs.exists(`${base}/${fname}`)) {
+          const content = await sdk.fs.readText(`${base}/${fname}`);
+          await sdk.fs.writeFile(`${dest}/${fname}`, content, 'text/plain; charset=utf-8');
+        }
+      }
+      const entries = await sdk.fs.readdir('/home/Projects');
+      setSavedProjects(entries.filter((e) => e.kind === 'directory').map((e) => e.name));
+      setStudioStatus(`Duplicated "${slug}" to "${copySlug}".`);
+    } catch (err) {
+      setStudioStatus(`Duplicate failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  };
+
+  const handleDeleteProject = async (slug: string) => {
+    try {
+      await sdk.fs.delete(`/home/Projects/${slug}`, { recursive: true });
+      setSavedProjects((prev) => prev.filter((s) => s !== slug));
+      setDeleteProjectSlug(null);
+      setStudioStatus(`Deleted project "${slug}".`);
+    } catch (err) {
+      setStudioStatus(`Delete failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
@@ -558,6 +712,32 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleLoadProject = async (slug: string) => {
     try {
       const base = `/home/Projects/${slug}`;
+      const hasLoomManifest = await sdk.fs.exists(`${base}/project.loom`);
+      const hasWebManifest = await sdk.fs.exists(`${base}/manifest.json`);
+      if (hasLoomManifest || !hasWebManifest) {
+        const loomFiles: Record<string, string> = {};
+        const readTree = async (dir: string, prefix: string) => {
+          const entries = await sdk.fs.readdir(dir);
+          for (const e of entries) {
+            const rel = prefix ? `${prefix}/${e.name}` : e.name;
+            if (e.kind === 'directory') {
+              await readTree(e.path, rel);
+            } else {
+              loomFiles[rel] = await sdk.fs.readText(e.path).catch(() => '');
+            }
+          }
+        };
+        await readTree(base, '');
+        if (hasLoomManifest || Object.keys(loomFiles).some((k) => k.endsWith('.loom'))) {
+          setProjectSlug(slug);
+          setStudioMode('loom');
+          setLoadedLoomProject({ slug, files: loomFiles, nonce: Date.now() });
+          setLoadModalOpen(false);
+          setIsDirty(false);
+          setStudioStatus(`Loaded Loom project from ${base}`);
+          return;
+        }
+      }
       const rawManifest = JSON.parse(await sdk.fs.readText(`${base}/manifest.json`)) as AppManifest;
       const loadedHtml = await sdk.fs.readText(`${base}/index.html`).catch(() => '');
       const loadedCss = await sdk.fs.readText(`${base}/styles.css`).catch(() => '');
@@ -590,6 +770,7 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
         slug,
       );
       setLoadModalOpen(false);
+      setIsDirty(false);
       setStudioStatus(`Loaded project from ${base}`);
       setTimeout(() => runPreview(), 40);
     } catch (err) {
@@ -750,6 +931,41 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const extraFileNames = Object.keys(extraFiles).sort();
 
+  if (!hasDeveloperAccess) {
+    return (
+      <div className="tb-app" role="alert" aria-label="Developer access required">
+        <div
+          className="tb-app-empty"
+          style={{
+            maxWidth: 420,
+            margin: 'auto',
+            padding: 32,
+            gap: 12,
+            textAlign: 'center',
+          }}
+        >
+          <Icon name="shield" size={26} />
+          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--tb-text)' }}>
+            Developer Access Required
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)', lineHeight: 1.5 }}>
+            Developer Studio is restricted to authorized Toolbox developer accounts. Sign in with an
+            authorized developer account in Settings to create, test, and package applications.
+          </div>
+          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' })}
+            >
+              Open Account Settings
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="tb-app">
       <input
@@ -765,89 +981,161 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
       />
 
       <div className="tb-app-toolbar">
-        <SelectMenu
-          ariaLabel="Starter template"
-          variant="sm"
-          prefix="Template:"
-          value={selectedTemplateId}
-          options={SDK_TEMPLATES.map((tpl) => ({ value: tpl.id, label: tpl.name }))}
-          onChange={(tplId) => {
-            if (tplId) applyTemplate(tplId);
-          }}
-        />
-
-        <Input
-          aria-label="Project folder slug"
-          value={projectSlug}
-          onChange={(e) => setProjectSlug(e.target.value)}
-          style={{ width: 130, height: 26 }}
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          aria-label="Save Project"
-          title="Save Project (Ctrl+S)"
-          onClick={() => void handleSaveProject()}
-        >
-          <Icon name="save" size={14} />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          aria-label="Open Project"
-          title="Open Project"
-          onClick={() => void openLoadProjectModal()}
-        >
-          <Icon name="folder" size={14} />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          iconOnly
-          aria-label="Import .tbapp"
-          title="Import .tbapp Package"
-          onClick={() => importInputRef.current?.click()}
-        >
-          <Icon name="upload" size={14} />
-        </Button>
-
-        <label
+        <div
+          role="group"
+          aria-label="Developer Studio language mode"
           style={{
-            marginLeft: 'auto',
             display: 'inline-flex',
             alignItems: 'center',
-            gap: 5,
-            fontSize: 11.5,
-            color: 'var(--tb-text-secondary)',
-            cursor: 'pointer',
+            gap: 2,
+            padding: 2,
+            borderRadius: 'var(--tb-radius-sm)',
+            border: '1px solid var(--tb-border)',
+            background: 'var(--tb-surface-alt)',
           }}
         >
-          <input
-            type="checkbox"
-            checked={autoReload}
-            onChange={(e) => setAutoReload(e.target.checked)}
-          />
-          <span>Auto-reload</span>
-        </label>
+          <Button
+            size="sm"
+            variant={studioMode === 'web' ? 'primary' : 'ghost'}
+            aria-pressed={studioMode === 'web'}
+            onClick={() => setStudioMode('web')}
+          >
+            Web
+          </Button>
+          <Button
+            size="sm"
+            variant={studioMode === 'loom' ? 'primary' : 'ghost'}
+            aria-pressed={studioMode === 'loom'}
+            onClick={() => setStudioMode('loom')}
+          >
+            Loom
+          </Button>
+        </div>
 
-        <Button
-          size="sm"
-          variant="primary"
-          iconOnly
-          aria-label="Run Preview"
-          title="Run Live Sandbox Preview"
-          onClick={runPreview}
-        >
-          <Icon name="play" size={13} />
-        </Button>
+        {studioMode === 'web' ? (
+          <>
+            <SelectMenu
+              ariaLabel="Starter template"
+              variant="sm"
+              prefix="Template:"
+              value={selectedTemplateId}
+              options={SDK_TEMPLATES.map((tpl) => ({ value: tpl.id, label: tpl.name }))}
+              onChange={(tplId) => {
+                if (tplId) applyTemplate(tplId);
+              }}
+            />
+
+            <Input
+              aria-label="Project folder slug"
+              value={projectSlug}
+              onChange={(e) => {
+                setProjectSlug(e.target.value);
+                setIsDirty(true);
+              }}
+              style={{ width: 130, height: 26 }}
+            />
+            {isDirty ? <Badge tone="warn">Unsaved</Badge> : null}
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              aria-label="Save Project"
+              title="Save Project (Ctrl+S)"
+              onClick={() => void handleSaveProject()}
+            >
+              <Icon name="save" size={14} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              aria-label="Open Project"
+              title="Open Project"
+              onClick={() => void openLoadProjectModal()}
+            >
+              <Icon name="folder" size={14} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              aria-label="Import .tbapp"
+              title="Import .tbapp Package"
+              onClick={() => importInputRef.current?.click()}
+            >
+              <Icon name="upload" size={14} />
+            </Button>
+
+            <label
+              style={{
+                marginLeft: 'auto',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 11.5,
+                color: 'var(--tb-text-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={autoReload}
+                onChange={(e) => setAutoReload(e.target.checked)}
+              />
+              <span>Auto-reload</span>
+            </label>
+
+            <Button
+              size="sm"
+              variant="primary"
+              iconOnly
+              aria-label="Run Preview"
+              title="Run Live Sandbox Preview"
+              onClick={runPreview}
+            >
+              <Icon name="play" size={13} />
+            </Button>
+          </>
+        ) : (
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+            {loomBundle ? (
+              <>
+                <Button size="sm" variant="primary" onClick={() => void handleInstallLoomBundle()}>
+                  {registryState[loomBundle.manifest.id] ? 'Update Installed App' : 'Install Locally'}
+                </Button>
+                <Button size="sm" onClick={() => void handleExportLoomBundle()}>
+                  Export .tbapp
+                </Button>
+              </>
+            ) : (
+              <span style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                Native Loom Workspace
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="tb-app-split">
-        {/* Left pane: Editor + Tabs */}
+        {/* Left pane: Editor + Tabs (Classic Web or Native Loom) */}
         <div className="tb-app-main" style={{ borderRight: '1px solid var(--tb-border)' }}>
-          <div className="tb-app-tabs" role="tablist" aria-label="Studio workspace tabs">
+          {studioMode === 'loom' ? (
+            <LoomWorkspacePanel
+              sdk={sdk}
+              theme={theme}
+              projectSlug={projectSlug}
+              onProjectSlugChange={setProjectSlug}
+              loadedProject={loadedLoomProject}
+              onLaunchPreview={launchCustomPreview}
+              onCompiledBundle={setLoomBundle}
+              onRequestOpenProject={() => void openLoadProjectModal()}
+              onStatusMessage={setStudioStatus}
+              workerFactory={loomWorkerFactory}
+              registryProvider={loomRegistryProvider}
+            />
+          ) : (
+            <>
+              <div className="tb-app-tabs" role="tablist" aria-label="Studio workspace tabs">
             {(
               [
                 { id: 'html', label: 'HTML' },
@@ -914,7 +1202,10 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               ariaLabel="HTML source editor"
               theme={theme}
               value={html}
-              onChange={setHtml}
+              onChange={(v) => {
+                setHtml(v);
+                setIsDirty(true);
+              }}
               onSave={() => void handleSaveProject()}
             />
           ) : null}
@@ -925,7 +1216,10 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               ariaLabel="CSS source editor"
               theme={theme}
               value={css}
-              onChange={setCss}
+              onChange={(v) => {
+                setCss(v);
+                setIsDirty(true);
+              }}
               onSave={() => void handleSaveProject()}
             />
           ) : null}
@@ -936,7 +1230,10 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               ariaLabel="JavaScript source editor"
               theme={theme}
               value={js}
-              onChange={setJs}
+              onChange={(v) => {
+                setJs(v);
+                setIsDirty(true);
+              }}
               onSave={() => void handleSaveProject()}
             />
           ) : null}
@@ -1552,6 +1849,8 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
             </div>
           ) : null}
+            </>
+          )}
         </div>
 
         {/* Right pane: Live Sandbox Preview + Debugging Console */}
@@ -1663,25 +1962,74 @@ export default function DeveloperStudioApp({ sdk }: { sdk: ToolboxSDK }) {
         </span>
       </div>
 
-      <Dialog open={loadModalOpen} title="Open Project from /home/Projects" onClose={() => setLoadModalOpen(false)}>
+      <Dialog open={loadModalOpen} title="Projects in /home/Projects" onClose={() => setLoadModalOpen(false)}>
         <div className="tb-app-list">
           {savedProjects.length === 0 ? (
             <div style={{ color: 'var(--tb-text-muted)' }}>No saved projects in /home/Projects yet.</div>
           ) : (
             savedProjects.map((slug) => (
-              <button
+              <div
                 key={slug}
-                type="button"
                 className="tb-app-list-item"
-                onClick={() => void handleLoadProject(slug)}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
               >
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <FileTypeIcon name={slug} kind="folder" size={16} />
-                  {slug}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  style={{
+                    flex: 1,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: 'none',
+                    border: 'none',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    padding: 0,
+                  }}
+                  onClick={() => void handleLoadProject(slug)}
+                >
+                  <FileTypeIcon name={slug} path={`/home/Projects/${slug}`} kind="folder" size={18} />
+                  <span>{slug}</span>
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <Button size="sm" variant="ghost" onClick={() => void handleDuplicateProject(slug)}>
+                    Duplicate
+                  </Button>
+                  <Button size="sm" variant="danger" onClick={() => setDeleteProjectSlug(slug)}>
+                    Delete
+                  </Button>
+                </div>
+              </div>
             ))
           )}
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteProjectSlug)}
+        title="Delete Project"
+        onClose={() => setDeleteProjectSlug(null)}
+        footer={
+          <>
+            <Button size="sm" onClick={() => setDeleteProjectSlug(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (deleteProjectSlug) void handleDeleteProject(deleteProjectSlug);
+              }}
+            >
+              Delete Project
+            </Button>
+          </>
+        }
+      >
+        <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+          Permanently remove project <strong>{deleteProjectSlug}</strong> from{' '}
+          <code>/home/Projects</code>? Installed applications will not be affected.
         </div>
       </Dialog>
     </div>

@@ -1,0 +1,68 @@
+app {
+  id: "dev.loom.tasktracker",
+  name: "Loom Task Tracker",
+  short_name: "Tasks",
+  version: "1.0.0",
+  description: "Single-file Loom application demonstrating typed records, collections, Result error handling, and async Toolbox SDK integration.",
+  category: "productivity",
+  developer: "Loom Prototype",
+}
+
+use toolbox/storage
+use toolbox/notifications
+use toolbox/window
+use toolbox/ui
+
+record Task {
+  id: Text,
+  title: Text,
+  done: Bool = false,
+}
+
+fn count_completed(items: List<Task>) -> Int {
+  var total = 0
+  for item in items {
+    if item.done {
+      total = total + 1
+    }
+  }
+  total
+}
+
+fn format_summary(items: List<Task>) -> Text {
+  let done = count_completed(items)
+  let total = items.len()
+  "{done} of {total} completed"
+}
+
+async fn save_tasks(items: List<Task>) -> Result<Text, Text> {
+  await storage.set("tasks", items)?
+  let summary = format_summary(items)
+  await notifications.send("Tasks Saved", summary, "info")?
+  Ok(summary)
+}
+
+async fn main() -> Result<Void, Text> {
+  await window.set_title("Loom Task Tracker")?
+
+  let initial = [
+    Task { id: "1", title: "Design language philosophy", done: true },
+    Task { id: "2", title: "Validate .tbapp runtime compatibility", done: false },
+  ]
+
+  let saved_result = await save_tasks(initial)
+  let status_text = match saved_result {
+    Ok(msg) => "Synced: {msg}",
+    Err(reason) => "Offline fallback: {reason}",
+  }
+
+  ui.mount(ui.column([
+    ui.heading("Loom Task Tracker"),
+    ui.text(status_text),
+    ui.card([
+      ui.text(format_summary(initial)),
+    ]),
+  ]))
+
+  Ok(0)
+}

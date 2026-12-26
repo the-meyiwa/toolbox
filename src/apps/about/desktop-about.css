@@ -1,0 +1,184 @@
+/* ============================================================================
+   TOOLBOX — DESKTOP MODE "ABOUT TOOLBOX" WINDOW
+   Compact, non-resizable macOS "About This Mac" style window with a stationary
+   10-phase morphing geometric object.
+   ============================================================================ */
+
+.tb-desk-about {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 18px 24px 26px;
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font-family: var(--tb-font-sans);
+  text-align: center;
+  user-select: none;
+  overflow: hidden;
+}
+
+.tb-desk-about::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--tb-text) 14%, transparent) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: radial-gradient(ellipse 80% 72% at 50% 42%, #000 20%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 72% at 50% 42%, #000 20%, transparent 100%);
+}
+
+.tb-desk-about-stage {
+  position: relative;
+  z-index: 1;
+  width: 196px;
+  height: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tb-desk-about-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.tb-da-guides {
+  stroke: color-mix(in srgb, var(--tb-text) 24%, transparent);
+  stroke-width: 1;
+  stroke-linecap: round;
+}
+
+.tb-da-ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--tb-accent) 44%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+
+.tb-da-frame {
+  fill: color-mix(in srgb, var(--tb-surface-elevated) 72%, transparent);
+  stroke: var(--tb-text);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.tb-da-core {
+  fill: color-mix(in srgb, var(--tb-accent) 12%, var(--tb-surface-elevated));
+  stroke: var(--tb-text);
+  stroke-width: 1.3;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 260ms ease, fill 260ms ease;
+}
+
+.tb-da-core[data-accent='1'] {
+  stroke: var(--tb-accent);
+  fill: color-mix(in srgb, var(--tb-accent) 16%, var(--tb-surface-elevated));
+}
+
+.tb-da-part {
+  fill: color-mix(in srgb, var(--tb-surface-elevated) 86%, transparent);
+  stroke: var(--tb-text);
+  stroke-width: 1.15;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 260ms ease, fill 260ms ease;
+}
+
+.tb-da-part[data-accent='1'] {
+  stroke: var(--tb-accent);
+  fill: color-mix(in srgb, var(--tb-accent) 14%, var(--tb-surface-elevated));
+}
+
+.tb-da-dot {
+  fill: var(--tb-text);
+  transition: fill 220ms ease;
+}
+
+.tb-da-dot[data-accent='1'] {
+  fill: var(--tb-accent);
+}
+
+/* Subtle 10-phase indicator */
+.tb-desk-about-phases {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tb-desk-about-phase-dot {
+  appearance: none;
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tb-text) 22%, transparent);
+  cursor: pointer;
+  transition:
+    width 220ms var(--tb-ease-spring),
+    background-color 200ms ease;
+}
+
+.tb-desk-about-phase-dot:hover {
+  background: color-mix(in srgb, var(--tb-text) 52%, transparent);
+}
+
+.tb-desk-about-phase-dot.is-active {
+  width: 14px;
+  background: var(--tb-accent);
+}
+
+.tb-desk-about-phase-dot:focus-visible {
+  outline: 2px solid var(--tb-accent);
+  outline-offset: 2px;
+}
+
+/* Version & credit typography */
+.tb-desk-about-meta {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.tb-desk-about-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--tb-text);
+}
+
+.tb-desk-about-line {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  color: var(--tb-text-secondary);
+}
+
+.tb-desk-about-credit {
+  margin: 0;
+  font-size: 12px;
+  color: var(--tb-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-desk-about-phase-dot {
+    transition: none;
+  }
+}

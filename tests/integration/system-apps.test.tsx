@@ -244,6 +244,10 @@ describe('Built-in System Applications Integration', () => {
   });
 
   it('Developer Studio supports Worker scripts, Manifest window/fileAssociation fields, sandbox preview, and .tbapp export', async () => {
+    kernel.entitlements.setAuthenticatedUser('dev-user-1', {
+      email: 'dev@example.com',
+      role: 'developer',
+    });
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.studio');
 

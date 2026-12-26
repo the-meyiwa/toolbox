@@ -61,14 +61,15 @@ export const WindowFrame = memo(function WindowFrame({
       }
     };
 
-    onDragStateChange(true);
-    el?.classList.add('is-interacting');
-
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
       const dy = moveEv.clientY - startY;
       if (!moved && Math.hypot(dx, dy) < 3) return;
-      moved = true;
+      if (!moved) {
+        moved = true;
+        onDragStateChange(true);
+        el?.classList.add('is-interacting');
+      }
 
       if (wasExpanded && !restoredFromDrag) {
         restoredFromDrag = true;
@@ -109,9 +110,9 @@ export const WindowFrame = memo(function WindowFrame({
       if (rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
-      el?.classList.remove('is-interacting');
-      onDragStateChange(false);
       if (moved) {
+        el?.classList.remove('is-interacting');
+        onDragStateChange(false);
         kernel.windows.moveWindow(win.id, currentX, currentY);
       }
     };

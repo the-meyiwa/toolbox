@@ -1,0 +1,8 @@
+project {
+  id: "dev.loom.multifile",
+  name: "Multi-File Script",
+  version: "0.1.0",
+  description: "Minimal multi-file Loom script project.",
+  target: "script",
+  entry: "src/main.loom",
+}
