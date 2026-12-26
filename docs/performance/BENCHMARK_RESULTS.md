@@ -1,9 +1,9 @@
 # Toolbox Performance Benchmark Results (Before vs. After)
 
-**Baseline Snapshot:** [baseline.json](file:///Users/Meyiwa/Documents/GitHub/toolbox/docs/performance/baseline.json) (`2026-12-26T19:30:53Z`, pre-optimization)  
-**Post-Optimization Snapshot:** [after.json](file:///Users/Meyiwa/Documents/GitHub/toolbox/docs/performance/after.json) (`2026-12-26T19:39:16Z`, Batches 1–5 complete)  
+**Baseline Snapshot:** [baseline.json](../../docs/performance/baseline.json) (`2026-12-26T19:30:53Z`, pre-optimization)  
+**Post-Optimization Snapshot:** [after.json](../../docs/performance/after.json) (`2026-12-26T19:39:16Z`, Batches 1–5 complete)  
 **Hardware & Runtime:** Apple M2 Pro (12-core, 16 GB RAM), macOS `darwin/arm64`, Node.js `v26.13.1`  
-**Methodology:** Reproducible harness [perf-benchmark.mjs](file:///Users/Meyiwa/Documents/GitHub/toolbox/scripts/perf-benchmark.mjs) executed with `--samples 15 --live --check-budgets` against fresh `npm run build` outputs.
+**Methodology:** Reproducible harness [perf-benchmark.mjs](../../scripts/perf-benchmark.mjs) executed with `--samples 15 --live --check-budgets` against fresh `npm run build` outputs.
 
 ---
 
@@ -19,8 +19,8 @@
 | CSS Chunks | `68` | `77` | `+9` | `398 KB` legacy CSS deferred | Healthy |
 
 **Primary Drivers:**
-* Lazy-loading mutually exclusive shells (`DesktopShell`, `StandardShell`, `FirstTimeSetup`, `LoomRegistryPage`) in [ToolboxApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/shell/ToolboxApp.tsx).
-* Deferring `./store-tools/legacy-tool-registry` (including `StoreToolSurface` and `legacy-tool-foundation.css`, `398 KB`) behind dynamic `import()` inside [register-system-apps.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/register-system-apps.ts).
+* Lazy-loading mutually exclusive shells (`DesktopShell`, `StandardShell`, `FirstTimeSetup`, `LoomRegistryPage`) in [ToolboxApp.tsx](../../src/shell/ToolboxApp.tsx).
+* Deferring `./store-tools/legacy-tool-registry` (including `StoreToolSurface` and `legacy-tool-foundation.css`, `398 KB`) behind dynamic `import()` inside [register-system-apps.ts](../../src/apps/register-system-apps.ts).
 
 ---
 
@@ -40,7 +40,7 @@
 | `loom:lex+parse (entry)` | `0.102 ms` (`0.346 ms`) | **`0.176 ms`** (`0.278 ms`) | `+0.074 ms` (`p95 -19.7%`, noise at sub-ms scale) | **PASS** |
 
 ### Algorithmic Verification Notes
-* **VFS `listAll()` scan elimination**: In `MemoryVfsDriver` (and real browser IndexedDB), writing 50 files previously executed `100` full-table `listAll()` scans (`O(N²)`). After Batch 2, `writeFile`, `mkdir`, and single-file `delete` execute **`0` full scans** (verified with a `vi.spyOn(driver, 'listAll')` regression test in [performance-governance.test.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/tests/integration/performance-governance.test.ts)). Real browser IndexedDB savings scale super-linearly with file count.
+* **VFS `listAll()` scan elimination**: In `MemoryVfsDriver` (and real browser IndexedDB), writing 50 files previously executed `100` full-table `listAll()` scans (`O(N²)`). After Batch 2, `writeFile`, `mkdir`, and single-file `delete` execute **`0` full scans** (verified with a `vi.spyOn(driver, 'listAll')` regression test in [performance-governance.test.ts](../../tests/integration/performance-governance.test.ts)). Real browser IndexedDB savings scale super-linearly with file count.
 * **Loom incremental AST reuse**: Verified by identity assertion in `performance-governance.test.ts` that unchanged module AST object references remain identical across edits via `SourceHost.getParsed()`.
 * **Memory stability (`50×` kernel create/dispose)**: Baseline recorded `15.36 → 17.58 MB` (`+2.22 MB`); post-optimization recorded `13.25 → 15.71 MB` (`+2.46 MB`). Because Node.js runs without forced GC (`--expose-gc`), short-run heap deltas reflect normal V8 young-generation allocation timing rather than retained references; persisted-store `storage` listener removal on `dispose()` is directly verified via DOM event-listener spy test.
 

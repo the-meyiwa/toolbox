@@ -17,8 +17,8 @@
 
 ## 2. Performance Instrumentation (`PerformanceMonitor`)
 
-**File:** [perf-monitor.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/perf/perf-monitor.ts)  
-**Wiring:** [kernel.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/kernel.ts), [main.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/main.tsx), [SystemMonitorApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/system-monitor/SystemMonitorApp.tsx)
+**File:** [perf-monitor.ts](../../src/kernel/perf/perf-monitor.ts)  
+**Wiring:** [kernel.ts](../../src/kernel/kernel.ts), [main.tsx](../../src/main.tsx), [SystemMonitorApp.tsx](../../src/apps/system-monitor/SystemMonitorApp.tsx)
 
 ### Design
 * **Bounded Ring Buffers**: Stores at most `200` samples per named metric and `50` recent samples in `store`, guaranteeing constant memory usage (`O(1)` heap ceiling) across long sessions.
@@ -30,7 +30,7 @@
 
 ## 3. Startup & Code-Splitting Architecture
 
-**Files:** [ToolboxApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/shell/ToolboxApp.tsx), [register-system-apps.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/register-system-apps.ts), [native-host.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/hosts/native-host.tsx)
+**Files:** [ToolboxApp.tsx](../../src/shell/ToolboxApp.tsx), [register-system-apps.ts](../../src/apps/register-system-apps.ts), [native-host.tsx](../../src/runtime/hosts/native-host.tsx)
 
 * **Route & Shell Splitting**: `ToolboxApp.tsx` lazy-loads `DesktopShell`, `StandardShell`, `FirstTimeSetup`, and `LoomRegistryPage` via `React.lazy()` wrapped in `<Suspense>`, subscribing only to `setupCompleted` and `environmentMode` via `useStoreSelector`.
 * **Deferred Legacy Tool Foundation**: `register-system-apps.ts` defers importing `./store-tools/legacy-tool-registry` (which pulls `StoreToolSurface` and the `398 KB` `legacy-tool-foundation.css` bundle) until a user actually launches a legacy store tool.
@@ -40,12 +40,12 @@
 
 ## 4. State, Rendering & Resource Lifecycle
 
-* **Narrow Store Selectors** ([useStore.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/shell/useStore.ts)): `useStoreSelector(store, selector, isEqual)` skips React state updates whenever the projected slice is equal (`Object.is` by default). Used in:
+* **Narrow Store Selectors** ([useStore.ts](../../src/shell/useStore.ts)): `useStoreSelector(store, selector, isEqual)` skips React state updates whenever the projected slice is equal (`Object.is` by default). Used in:
   * `AppWindowHost.tsx`: subscribes only to `runtime.instancesStore[instanceId]` so launching or closing an unrelated app does not re-render every open window.
   * `Dock.tsx`: subscribes narrowly to pinned apps, window maps, and active workspace ID, computing `windowsByApp`, `runningUnpinned`, and `minimizedWindows` in a single memoized pass.
   * `ToolboxApp.tsx`: subscribes only to `setupCompleted` and `environmentMode`.
-* **Persisted Store Cleanup** ([store.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/store.ts)): `createPersistedStore` returns `dispose()` which removes its `window` `storage` event listener, called by `kernel.dispose()` to prevent listener accumulation across hot reloads, tests, and lifecycle restarts.
-* **Window Prefs Cache** ([window-manager.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/window-manager/window-manager.ts)): Maintains an in-memory `windowPrefsCache` initialized lazily once from `localStorage`, avoiding repeated `JSON.parse` round-trips on window open and resize completion.
+* **Persisted Store Cleanup** ([store.ts](../../src/kernel/store.ts)): `createPersistedStore` returns `dispose()` which removes its `window` `storage` event listener, called by `kernel.dispose()` to prevent listener accumulation across hot reloads, tests, and lifecycle restarts.
+* **Window Prefs Cache** ([window-manager.ts](../../src/kernel/window-manager/window-manager.ts)): Maintains an in-memory `windowPrefsCache` initialized lazily once from `localStorage`, avoiding repeated `JSON.parse` round-trips on window open and resize completion.
 * **Background Timer Gating**:
   * `TopBar.tsx` pauses its 30-second clock interval when `document.hidden` is true via `visibilitychange`, refreshing immediately when visible again.
   * `SystemMonitorApp.tsx` runs its 1-second process polling interval only while the `Processes` tab is active.
@@ -54,7 +54,7 @@
 
 ## 5. Virtual File System (VFS) Storage Architecture
 
-**File:** [vfs-service.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/vfs/vfs-service.ts)
+**File:** [vfs-service.ts](../../src/kernel/vfs/vfs-service.ts)
 
 * **O(1) Incremental Quota & Usage Tracking**: Previously, every `writeFile` executed two full `driver.listAll()` IndexedDB scans (`computeUsage()` before write + `refreshUsage()` after write). `VfsService` now updates `totalBytes`, `fileCount`, and `directoryCount` incrementally via `applyUsageDelta()` in `O(1)` time for `writeFile`, `mkdir`, and single-file `delete`.
 * **Fallback Recompute Boundaries**: Full `refreshUsage()` scans run only on initial `boot()`, recursive `deleteSubtree()`, and cross-tab `BroadcastChannel` synchronization events.
@@ -64,7 +64,7 @@
 
 ## 6. Auth-Isolated Network Caching (`RequestCache`)
 
-**File:** [request-cache.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/net/request-cache.ts)
+**File:** [request-cache.ts](../../src/kernel/net/request-cache.ts)
 
 * **In-Flight Deduplication**: Concurrent requests sharing `(authScope, key)` coalesce onto a single underlying promise.
 * **Auth Isolation**: Cache keys are namespaced by explicit `authScope` (defaulting to `'anon'`), preventing cross-user data leakage across login/logout/account switches. `invalidateScope(authScope)` clears all entries for a user immediately on sign-out.
@@ -74,7 +74,7 @@
 
 ## 7. Loom Compiler Incremental AST Caching
 
-**Files:** [module-graph.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/packages/lang-core/module-graph.ts), [documents.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/packages/lang-language-service/documents.ts)
+**Files:** [module-graph.ts](../../packages/lang-core/module-graph.ts), [documents.ts](../../packages/lang-language-service/documents.ts)
 
 * `SourceHost` exposes an optional `getParsed?(filePath: string): { program: Program; diagnostics: Diagnostic[] } | undefined` hook while preserving zero external dependencies inside `packages/lang-core/`.
 * `buildModuleGraph()` consults `host.getParsed?.(modId)` before calling `parse(src, modId)`.
@@ -84,7 +84,7 @@
 
 ## 8. Backend & Edge Performance Architecture
 
-**Files:** [server.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/packages/lang-registry/server.ts), [loom-registry.js](file:///Users/Meyiwa/Documents/GitHub/toolbox/worker/loom-registry.js), [server.js](file:///Users/Meyiwa/Documents/GitHub/toolbox/server.js)
+**Files:** [server.ts](../../packages/lang-registry/server.ts), [loom-registry.js](../../worker/loom-registry.js), [server.js](../../server.js)
 
 * **Immutable Package Archive Caching (`ETag` + `304 Not Modified`)**:
   * `GET /v1/packages/:name/:version/download` emits `ETag: "<sha256-integrity>"` and `Cache-Control: public, max-age=31536000, immutable`.

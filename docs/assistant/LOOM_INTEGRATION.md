@@ -1,12 +1,12 @@
 # Toolbox Assistant — Loom Integration Guide
 
-**Primary Implementation:** [loom-dev-env.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/loom-dev-env.ts), [development-orchestrator.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/development-orchestrator.ts), [assistant-tools.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/assistant-tools.ts)
+**Primary Implementation:** [loom-dev-env.ts](../../src/runtime/assistant/loom-dev-env.ts), [development-orchestrator.ts](../../src/runtime/assistant/development-orchestrator.ts), [assistant-tools.ts](../../src/runtime/assistant/assistant-tools.ts)
 
 ---
 
 ## 1. Reuse of Canonical Loom Infrastructure
 
-The Assistant does **not** implement a separate parser, type checker, formatter, bundler, or sandbox runtime. Instead, `VfsLoomDevelopmentEnvironment` lazily imports `LoomLanguageService` from [packages/lang-language-service/service.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/packages/lang-language-service/service.ts), which directly orchestrates:
+The Assistant does **not** implement a separate parser, type checker, formatter, bundler, or sandbox runtime. Instead, `VfsLoomDevelopmentEnvironment` lazily imports `LoomLanguageService` from [packages/lang-language-service/service.ts](../../packages/lang-language-service/service.ts), which directly orchestrates:
 
 * `packages/lang-core/` (lexer, parser, `ModuleGraph` with cached AST reuse, static type checker, HIR lowering, tree shaking)
 * `packages/lang-stdlib/` (portable `std/*` signatures and runtime)
@@ -42,7 +42,7 @@ Lazy dynamic loading (`import('../../../packages/lang-language-service/service')
 
 ## 3. Target Selection & Legacy Coexistence
 
-`selectDevelopmentBackend()` ([development-orchestrator.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/development-orchestrator.ts)) enforces:
+`selectDevelopmentBackend()` ([development-orchestrator.ts](../../src/runtime/assistant/development-orchestrator.ts)) enforces:
 
 1. **New Toolbox Apps** → `backend: 'loom'`, `recommendedTarget: 'toolbox'` (`std/ui`, `toolbox/*`, `.tbapp` output).
 2. **New Portable Programs / Libraries** → `backend: 'loom'`, `recommendedTarget: 'script' | 'library'` (portable `std/*` only; no Toolbox DOM assumptions).
@@ -53,4 +53,4 @@ Lazy dynamic loading (`import('../../../packages/lang-language-service/service')
 
 ## 4. Zero-Copy Developer Studio Handoff
 
-Both the Assistant and Developer Studio store projects directly under `/home/Projects/<slug>` in the shared Toolbox VFS. Clicking **Open in Studio** (on a `LoomAppPreviewCard`, `LoomDiagnosticsCard`, or the active-project header pill) or invoking `loom_open_in_studio` launches `com.toolbox.studio` with `{ mode: 'loom', projectSlug: slug }`. [DeveloperStudioApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/developer-studio/DeveloperStudioApp.tsx) automatically invokes `handleLoadProject(projectSlug)` on mount, opening the exact files without copying or duplicating state.
+Both the Assistant and Developer Studio store projects directly under `/home/Projects/<slug>` in the shared Toolbox VFS. Clicking **Open in Studio** (on a `LoomAppPreviewCard`, `LoomDiagnosticsCard`, or the active-project header pill) or invoking `loom_open_in_studio` launches `com.toolbox.studio` with `{ mode: 'loom', projectSlug: slug }`. [DeveloperStudioApp.tsx](../../src/apps/developer-studio/DeveloperStudioApp.tsx) automatically invokes `handleLoadProject(projectSlug)` on mount, opening the exact files without copying or duplicating state.

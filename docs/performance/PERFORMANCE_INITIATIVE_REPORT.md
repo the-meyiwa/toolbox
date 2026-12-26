@@ -46,7 +46,7 @@ This programme executed six sequential engineering batches across Toolbox and Lo
 | Loom LS incremental edit (1/20 files) | `0.549 ms` / `0.902 ms` | **`0.277 ms` / `0.663 ms`** | **`-49.5%` (`1.98×` faster)** |
 | Registry archive pack (median / p95) | `0.116 ms` / `0.803 ms` | **`0.066 ms` / `0.340 ms`** | **`-43.1%`** |
 
-See [BENCHMARK_RESULTS.md](file:///Users/Meyiwa/Documents/GitHub/toolbox/docs/performance/BENCHMARK_RESULTS.md) for the full comparison table.
+See [BENCHMARK_RESULTS.md](../../docs/performance/BENCHMARK_RESULTS.md) for the full comparison table.
 
 ---
 

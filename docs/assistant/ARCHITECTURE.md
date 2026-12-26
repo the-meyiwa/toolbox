@@ -1,7 +1,7 @@
 # Toolbox Assistant Architecture
 
 **Status:** Implemented & Locally Verified  
-**Primary Entry Point:** [AssistantApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/assistant/AssistantApp.tsx)  
+**Primary Entry Point:** [AssistantApp.tsx](../../src/apps/assistant/AssistantApp.tsx)  
 **Runtime Core:** `src/runtime/assistant/`
 
 ---
@@ -57,14 +57,14 @@ Batched Streaming UI + Turn/Round Persistence (sdk.storage + debounced cloud syn
 
 | Module | Responsibility |
 | --- | --- |
-| [AssistantApp.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/assistant/AssistantApp.tsx) | Thread management, memoized `AssistantMessageRow`, progressive long-conversation windowing, composer, attachments, voice toggle, streaming orchestration (`MAX_TOOL_ROUNDS = 14`), confirmation dialog, and persistence. |
-| [AssistantRenderer.tsx](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/apps/assistant/AssistantRenderer.tsx) | Streaming Markdown + KaTeX rendering and inline cards (`LoomAppPreviewCard`, `LoomDiagnosticsCard`, SVG, Chart, HTML preview, Task Plan, Store, Files, Linux exec, Live Browser, Image Gallery, Legacy & Plugin cards). |
-| [assistant-client.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/assistant-client.ts) | Gateway health/warm endpoints, SSE streaming, `<thought>` tag state machine, `X-Request-Id` tracing, client first-token timing, and abort-safe cleanup. |
-| [context-manager.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/context-manager.ts) | Token-budgeted context assembly, compaction of stale tool outputs while preserving `assistant(tool_calls) -> tool` pairing, active project injection, and task classification. |
-| [development-orchestrator.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/development-orchestrator.ts) | Backend selection (`loom` default vs `legacy-web` preservation vs `legacy-inline` snippet) and per-thread `ActiveProjectRegistry`. |
-| [loom-dev-env.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/loom-dev-env.ts) | `VfsLoomDevelopmentEnvironment` implementing `LoomDevelopmentEnvironment` over `/home/Projects/<slug>` and lazy-loaded `LoomLanguageService`. |
-| [assistant-tools.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/assistant-tools.ts) | Unified tool schemas, confirmation policies, system prompt builder, and execution dispatch across Toolbox, Loom, plugins, and legacy bridge. |
-| [voice-client.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/runtime/assistant/voice-client.ts) | Web Audio VAD + MediaRecorder + Web Speech API input and generation-guarded TTS playback (`speakAssistantText`, `stopAssistantSpeech`). |
+| [AssistantApp.tsx](../../src/apps/assistant/AssistantApp.tsx) | Thread management, memoized `AssistantMessageRow`, progressive long-conversation windowing, composer, attachments, voice toggle, streaming orchestration (`MAX_TOOL_ROUNDS = 14`), confirmation dialog, and persistence. |
+| [AssistantRenderer.tsx](../../src/apps/assistant/AssistantRenderer.tsx) | Streaming Markdown + KaTeX rendering and inline cards (`LoomAppPreviewCard`, `LoomDiagnosticsCard`, SVG, Chart, HTML preview, Task Plan, Store, Files, Linux exec, Live Browser, Image Gallery, Legacy & Plugin cards). |
+| [assistant-client.ts](../../src/runtime/assistant/assistant-client.ts) | Gateway health/warm endpoints, SSE streaming, `<thought>` tag state machine, `X-Request-Id` tracing, client first-token timing, and abort-safe cleanup. |
+| [context-manager.ts](../../src/runtime/assistant/context-manager.ts) | Token-budgeted context assembly, compaction of stale tool outputs while preserving `assistant(tool_calls) -> tool` pairing, active project injection, and task classification. |
+| [development-orchestrator.ts](../../src/runtime/assistant/development-orchestrator.ts) | Backend selection (`loom` default vs `legacy-web` preservation vs `legacy-inline` snippet) and per-thread `ActiveProjectRegistry`. |
+| [loom-dev-env.ts](../../src/runtime/assistant/loom-dev-env.ts) | `VfsLoomDevelopmentEnvironment` implementing `LoomDevelopmentEnvironment` over `/home/Projects/<slug>` and lazy-loaded `LoomLanguageService`. |
+| [assistant-tools.ts](../../src/runtime/assistant/assistant-tools.ts) | Unified tool schemas, confirmation policies, system prompt builder, and execution dispatch across Toolbox, Loom, plugins, and legacy bridge. |
+| [voice-client.ts](../../src/runtime/assistant/voice-client.ts) | Web Audio VAD + MediaRecorder + Web Speech API input and generation-guarded TTS playback (`speakAssistantText`, `stopAssistantSpeech`). |
 
 ---
 

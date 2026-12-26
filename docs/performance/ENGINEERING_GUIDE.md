@@ -13,7 +13,7 @@ A practical contributor handbook for keeping Toolbox and Loom fast, predictable,
 | `npm run perf:check` | Runs benchmarks and exits non-zero if any critical CI performance budget is exceeded |
 | `node scripts/perf-benchmark.mjs --samples 15 --live --check-budgets --out docs/performance/after.json` | Full 15-sample benchmark + live production health probe + JSON report export |
 
-CI automatically runs `npm run perf:check` inside the `build` job in [.github/workflows/ci.yml](file:///Users/Meyiwa/Documents/GitHub/toolbox/.github/workflows/ci.yml) on every push and pull request.
+CI automatically runs `npm run perf:check` inside the `build` job in [.github/workflows/ci.yml](../../.github/workflows/ci.yml) on every push and pull request.
 
 ---
 
@@ -36,7 +36,7 @@ CI automatically runs `npm run perf:check` inside the `build` job in [.github/wo
    * Never eagerly import large route views, shells, or feature-specific CSS bundles at top level in `ToolboxApp.tsx` or `register-system-apps.ts`.
    * Use `React.lazy()` for mutually exclusive views and dynamic `import()` inside system-app loaders.
 2. **Subscribe narrowly to stores**:
-   * Prefer `useStoreSelector(store, (s) => s.specificField)` from [useStore.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/shell/useStore.ts) whenever a component reads only a slice of a frequently mutated store (`windowsStore`, `instancesStore`, `settings.store`).
+   * Prefer `useStoreSelector(store, (s) => s.specificField)` from [useStore.ts](../../src/shell/useStore.ts) whenever a component reads only a slice of a frequently mutated store (`windowsStore`, `instancesStore`, `settings.store`).
    * Avoid `useStore(runtime.instancesStore)` inside per-window components — every window would re-render on any sibling window change.
 3. **Always clean up listeners, observers, and timers**:
    * Call `store.dispose?.()` when tearing down persisted stores created outside long-lived singletons.
@@ -72,7 +72,7 @@ CI automatically runs `npm run perf:check` inside the `build` job in [.github/wo
 ## 6. Updating Performance Budgets
 
 Performance budgets live in two aligned places:
-* Runtime budgets: `TOOLBOX_PERFORMANCE_BUDGETS` in [perf-monitor.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/perf/perf-monitor.ts)
-* CI benchmark budgets: `CRITICAL_BUDGETS` in [perf-benchmark.mjs](file:///Users/Meyiwa/Documents/GitHub/toolbox/scripts/perf-benchmark.mjs)
+* Runtime budgets: `TOOLBOX_PERFORMANCE_BUDGETS` in [perf-monitor.ts](../../src/kernel/perf/perf-monitor.ts)
+* CI benchmark budgets: `CRITICAL_BUDGETS` in [perf-benchmark.mjs](../../scripts/perf-benchmark.mjs)
 
 **Never loosen a budget to silence a regression.** Only update a budget when an intentional architectural addition justifies the change, and document both the measurement delta and rationale in the PR description and `docs/performance/`.

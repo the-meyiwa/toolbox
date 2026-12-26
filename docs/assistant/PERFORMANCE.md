@@ -1,6 +1,6 @@
 # Toolbox Assistant — Performance Measurement & Optimisation Report
 
-**Snapshot:** [after-assistant.json](file:///Users/Meyiwa/Documents/GitHub/toolbox/docs/performance/after-assistant.json) (`2026-12-26T20:14:49Z`)  
+**Snapshot:** [after-assistant.json](../../docs/performance/after-assistant.json) (`2026-12-26T20:14:49Z`)  
 **Hardware & Runtime:** Apple M2 Pro (12-core, 16 GB RAM), macOS `darwin/arm64`, Node.js `v26.13.1`  
 **Benchmark Command:** `node scripts/perf-benchmark.mjs --samples 15 --check-budgets --out docs/performance/after-assistant.json`
 
@@ -8,7 +8,7 @@
 
 ## 1. Latency Separation & Runtime Instrumentation
 
-Assistant telemetry recorded directly into `kernel.perf` ([perf-monitor.ts](file:///Users/Meyiwa/Documents/GitHub/toolbox/src/kernel/perf/perf-monitor.ts)) distinguishes client, compiler, network, and storage work cleanly:
+Assistant telemetry recorded directly into `kernel.perf` ([perf-monitor.ts](../../src/kernel/perf/perf-monitor.ts)) distinguishes client, compiler, network, and storage work cleanly:
 
 | Metric Key | Category | What It Measures |
 | --- | --- | --- |
