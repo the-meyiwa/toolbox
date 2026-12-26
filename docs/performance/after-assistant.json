@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-26T22:37:43.645Z",
+  "timestamp": "2026-12-26T23:41:05.964Z",
   "environment": {
     "platform": "darwin",
     "arch": "arm64",
@@ -10,9 +10,9 @@
   },
   "build": {
     "entryJs": {
-      "file": "index-DMUvoFe2.js",
+      "file": "index-DSUvZU0h.js",
       "rawBytes": 845597,
-      "gzipBytes": 261143,
+      "gzipBytes": 261141,
       "rawKb": 825.78,
       "gzipKb": 255.02
     },
@@ -25,111 +25,111 @@
     },
     "jsChunkCount": 550,
     "cssChunkCount": 77,
-    "totalJsKb": 22835.2,
+    "totalJsKb": 22882.8,
     "totalCssKb": 3589.5
   },
   "benchmarks": {
     "kernelBoot": {
       "name": "kernel:boot (in-memory VFS)",
       "samples": 15,
-      "medianMs": 0.065,
-      "p95Ms": 0.127,
-      "minMs": 0.043,
-      "maxMs": 0.127
+      "medianMs": 0.061,
+      "p95Ms": 0.121,
+      "minMs": 0.037,
+      "maxMs": 0.121
     },
     "window20Lifecycle": {
       "name": "windows:20-open-focus-move-close",
       "samples": 15,
-      "medianMs": 0.174,
-      "p95Ms": 0.355,
-      "minMs": 0.144,
-      "maxMs": 0.355
+      "medianMs": 0.154,
+      "p95Ms": 0.435,
+      "minMs": 0.122,
+      "maxMs": 0.435
     },
     "workspaceSwitch": {
       "name": "workspaces:create-5-and-switch-50x",
       "samples": 15,
-      "medianMs": 0.075,
-      "p95Ms": 0.089,
-      "minMs": 0.061,
-      "maxMs": 0.089
+      "medianMs": 0.073,
+      "p95Ms": 0.146,
+      "minMs": 0.063,
+      "maxMs": 0.146
     },
     "vfs50Writes": {
       "name": "vfs:write-50-files",
       "samples": 15,
-      "medianMs": 0.268,
-      "p95Ms": 0.408,
+      "medianMs": 0.255,
+      "p95Ms": 0.374,
       "minMs": 0.176,
-      "maxMs": 0.408
+      "maxMs": 0.374
     },
     "vfs50Reads": {
       "name": "vfs:read-50-files",
       "samples": 10,
-      "medianMs": 0.228,
-      "p95Ms": 0.295,
-      "minMs": 0.208,
-      "maxMs": 0.295
+      "medianMs": 0.217,
+      "p95Ms": 0.393,
+      "minMs": 0.207,
+      "maxMs": 0.393
     },
     "loomLexParseMain": {
       "name": "loom:lex+parse (entry)",
       "samples": 15,
-      "medianMs": 0.12,
-      "p95Ms": 0.254,
-      "minMs": 0.08,
-      "maxMs": 0.254
+      "medianMs": 0.166,
+      "p95Ms": 0.214,
+      "minMs": 0.075,
+      "maxMs": 0.214
     },
     "loom20ModCompile": {
       "name": "loom:20-module-full-compile",
       "samples": 15,
-      "medianMs": 0.834,
-      "p95Ms": 1.462,
-      "minMs": 0.572,
-      "maxMs": 1.462
+      "medianMs": 0.722,
+      "p95Ms": 1.927,
+      "minMs": 0.581,
+      "maxMs": 1.927
     },
     "loomLsIncrementalEdit": {
       "name": "loom-ls:incremental-edit-1-of-20-files",
       "samples": 15,
-      "medianMs": 0.328,
-      "p95Ms": 0.675,
-      "minMs": 0.202,
-      "maxMs": 0.675
+      "medianMs": 0.284,
+      "p95Ms": 0.68,
+      "minMs": 0.216,
+      "maxMs": 0.68
     },
     "registryArchivePack": {
       "name": "registry:deterministic-archive-pack",
       "samples": 15,
-      "medianMs": 0.125,
-      "p95Ms": 0.395,
-      "minMs": 0.075,
-      "maxMs": 0.395
+      "medianMs": 0.095,
+      "p95Ms": 0.43,
+      "minMs": 0.077,
+      "maxMs": 0.43
     },
     "registryHealthRpc": {
       "name": "registry:in-process-health-and-search",
       "samples": 15,
-      "medianMs": 0.11,
-      "p95Ms": 0.284,
-      "minMs": 0.074,
-      "maxMs": 0.284
+      "medianMs": 0.094,
+      "p95Ms": 0.275,
+      "minMs": 0.062,
+      "maxMs": 0.275
     },
     "assistantContextBuild": {
       "name": "assistant:context-build-160-msgs",
       "samples": 15,
-      "medianMs": 0.11,
-      "p95Ms": 0.516,
-      "minMs": 0.08,
-      "maxMs": 0.516
+      "medianMs": 0.111,
+      "p95Ms": 0.459,
+      "minMs": 0.078,
+      "maxMs": 0.459
     },
     "assistantLoomBuildAndTest": {
       "name": "assistant:loom-build-and-test",
       "samples": 15,
-      "medianMs": 0.44,
-      "p95Ms": 2.011,
-      "minMs": 0.339,
-      "maxMs": 2.011
+      "medianMs": 0.417,
+      "p95Ms": 1.883,
+      "minMs": 0.316,
+      "maxMs": 1.883
     }
   },
   "memoryStability": {
     "cycles": 50,
-    "heapBeforeMb": 20.07,
-    "heapAfterMb": 14.64,
-    "deltaMb": -5.42
+    "heapBeforeMb": 20.32,
+    "heapAfterMb": 14.86,
+    "deltaMb": -5.46
   }
 }
