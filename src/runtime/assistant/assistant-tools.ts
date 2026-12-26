@@ -278,8 +278,20 @@ const CONFIRMATION_REQUIRED_TOOLS = new Set([
   'loom_install_app',
 ]);
 
-export function isToolConfirmationRequired(toolName: string, sdk?: ToolboxSDK): boolean {
+export function isToolConfirmationRequired(
+  toolName: string,
+  sdk?: ToolboxSDK,
+  rawArgs?: string,
+): boolean {
   if (CONFIRMATION_REQUIRED_TOOLS.has(toolName)) return true;
+  if (toolName === 'loom_create_project' && rawArgs) {
+    try {
+      const parsed = JSON.parse(rawArgs) as { overwrite?: unknown };
+      if (parsed && parsed.overwrite === true) return true;
+    } catch {
+      /* ignore malformed args; executeAssistantTool will reject */
+    }
+  }
   if (isLegacyConfirmationTool(toolName)) return true;
   return Boolean(sdk?.system?.plugins?.isPluginToolConfirmationRequired(toolName));
 }
@@ -2197,9 +2209,14 @@ export async function executeAssistantTool(
 
       case 'loom_create_project': {
         const env = getLoomDevelopmentEnvironment(sdk);
-        const projectName = String(args.name ?? '').trim();
+        const projectName = typeof args.name === 'string' ? args.name.trim() : '';
         if (!projectName) {
           return { ok: false, error: 'Project name is required.', summary: 'Missing project name' };
+        }
+        const rawSlug = typeof args.slug === 'string' && args.slug.trim() ? args.slug.trim() : undefined;
+        if (rawSlug) {
+          const { projectPath: targetPath } = resolveProjectLocation(rawSlug);
+          activeProjectRegistry.assertWritableBy(threadId, targetPath);
         }
         const backendDecision = selectDevelopmentBackend({ prompt: `${projectName} ${String(args.description ?? '')}` });
         const target =
@@ -2213,15 +2230,22 @@ export async function executeAssistantTool(
           args.template === 'single'
             ? (args.template as LoomStarterTemplate)
             : target;
-        const filesArg =
-          args.files && typeof args.files === 'object' && !Array.isArray(args.files)
-            ? Object.fromEntries(
-                Object.entries(args.files as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]),
-              )
-            : undefined;
+        let filesArg: Record<string, string> | undefined;
+        if (args.files !== undefined) {
+          if (!args.files || typeof args.files !== 'object' || Array.isArray(args.files)) {
+            return { ok: false, error: 'files must be an object mapping relative paths to strings.', summary: 'Invalid files map' };
+          }
+          filesArg = {};
+          for (const [k, v] of Object.entries(args.files as Record<string, unknown>)) {
+            if (typeof v !== 'string') {
+              return { ok: false, error: `File content for "${k}" must be a string.`, summary: 'Invalid file content' };
+            }
+            filesArg[k] = v;
+          }
+        }
         const created = await env.createProject({
           name: projectName,
-          slug: typeof args.slug === 'string' ? args.slug : undefined,
+          slug: rawSlug,
           target,
           template,
           description: typeof args.description === 'string' ? args.description : undefined,
@@ -2249,16 +2273,28 @@ export async function executeAssistantTool(
         const ref = resolveActiveOrArgProject(args.project);
         const inspected = await env.inspectProject(ref);
         const decision = selectDevelopmentBackend({ existingBackend: inspected.backend });
-        activeProjectRegistry.patch(threadId, inspected.projectPath, inspected.slug, {
-          backend: inspected.backend === 'legacy-web' ? 'legacy-web' : 'loom',
-          target: inspected.info?.target,
-          appId: inspected.info?.id,
-          name: inspected.info?.name,
-          files: inspected.files.map((f) => f.path),
-        });
+        const existingOwner = activeProjectRegistry.getOwner(inspected.projectPath);
+        const canClaim = !existingOwner || existingOwner === threadId;
+        activeProjectRegistry.patch(
+          threadId,
+          inspected.projectPath,
+          inspected.slug,
+          {
+            backend: inspected.backend === 'legacy-web' ? 'legacy-web' : 'loom',
+            target: inspected.info?.target,
+            appId: inspected.info?.id,
+            name: inspected.info?.name,
+            files: inspected.files.map((f) => f.path),
+          },
+          { claimOwnership: canClaim },
+        );
         return {
           ok: true,
-          data: { ...inspected, backendDecision: decision },
+          data: {
+            ...inspected,
+            backendDecision: decision,
+            ownedByAnotherConversation: !canClaim,
+          },
           summary: `Inspected ${inspected.slug} (${inspected.backend}, ${inspected.files.length} files)`,
         };
       }
@@ -2266,7 +2302,7 @@ export async function executeAssistantTool(
       case 'loom_read_file': {
         const env = getLoomDevelopmentEnvironment(sdk);
         const ref = resolveActiveOrArgProject(args.project);
-        const filePath = String(args.filePath ?? '').trim();
+        const filePath = typeof args.filePath === 'string' ? args.filePath.trim() : '';
         const read = await env.readFile(ref, filePath);
         return {
           ok: true,
@@ -2279,9 +2315,12 @@ export async function executeAssistantTool(
         const env = getLoomDevelopmentEnvironment(sdk);
         const ref = resolveActiveOrArgProject(args.project);
         const { slug, projectPath } = resolveProjectLocation(ref);
-        const filePath = String(args.filePath ?? '').trim();
-        const content = String(args.content ?? '');
-        const written = await env.writeFile(projectPath, filePath, content);
+        activeProjectRegistry.assertWritableBy(threadId, projectPath);
+        const filePath = typeof args.filePath === 'string' ? args.filePath.trim() : '';
+        if (typeof args.content !== 'string') {
+          return { ok: false, error: 'loom_write_file requires string content.', summary: 'Invalid content' };
+        }
+        const written = await env.writeFile(projectPath, filePath, args.content);
         const allFiles = await env.listFiles(projectPath);
         activeProjectRegistry.patch(threadId, projectPath, slug, {
           backend: 'loom',
@@ -2299,7 +2338,8 @@ export async function executeAssistantTool(
         const env = getLoomDevelopmentEnvironment(sdk);
         const ref = resolveActiveOrArgProject(args.project);
         const { slug, projectPath } = resolveProjectLocation(ref);
-        const filePath = String(args.filePath ?? '').trim();
+        activeProjectRegistry.assertWritableBy(threadId, projectPath);
+        const filePath = typeof args.filePath === 'string' ? args.filePath.trim() : '';
         await env.deleteFile(projectPath, filePath);
         const allFiles = await env.listFiles(projectPath);
         activeProjectRegistry.patch(threadId, projectPath, slug, {
@@ -2317,8 +2357,9 @@ export async function executeAssistantTool(
         const env = getLoomDevelopmentEnvironment(sdk);
         const ref = resolveActiveOrArgProject(args.project);
         const { slug, projectPath } = resolveProjectLocation(ref);
-        const oldPath = String(args.oldPath ?? '').trim();
-        const newPath = String(args.newPath ?? '').trim();
+        activeProjectRegistry.assertWritableBy(threadId, projectPath);
+        const oldPath = typeof args.oldPath === 'string' ? args.oldPath.trim() : '';
+        const newPath = typeof args.newPath === 'string' ? args.newPath.trim() : '';
         await env.renameFile(projectPath, oldPath, newPath);
         const allFiles = await env.listFiles(projectPath);
         activeProjectRegistry.patch(threadId, projectPath, slug, {

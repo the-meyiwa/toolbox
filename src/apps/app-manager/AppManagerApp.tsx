@@ -230,6 +230,15 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       });
   }, [marketplaceState.listings, mpCategory, mpDevFilter, mpSort, query, registryState]);
 
+  const handleLaunchApp = async (appId: string, args?: Record<string, unknown>) => {
+    setActionError(null);
+    try {
+      await sdk.system?.launchApp?.(appId, args);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Unable to open application.');
+    }
+  };
+
   const handleInstallListing = async (listing: MarketplaceListing) => {
     const id = listing.appId;
     if (installingIdsRef.current.has(id) || registryState[id]) return;
@@ -493,7 +502,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     size="sm"
                     variant="primary"
                     disabled={!selectedRecord.enabled}
-                    onClick={() => void sdk.system?.launchApp?.(selectedRecord.manifest.id)}
+                    onClick={() => void handleLaunchApp(selectedRecord.manifest.id)}
                   >
                     Open
                   </Button>
@@ -695,7 +704,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           disabled={!rec.enabled}
                           onClick={(e) => {
                             e.stopPropagation();
-                            void sdk.system?.launchApp?.(rec.manifest.id);
+                            void handleLaunchApp(rec.manifest.id);
                           }}
                         >
                           Open
@@ -815,7 +824,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                           <Button
                             size="sm"
                             variant={hasUpdate ? 'default' : 'primary'}
-                            onClick={() => void sdk.system?.launchApp?.(selectedListing.appId)}
+                            onClick={() => void handleLaunchApp(selectedListing.appId)}
                           >
                             Open
                           </Button>
@@ -1113,7 +1122,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               size="sm"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void sdk.system?.launchApp?.(item.appId);
+                                void handleLaunchApp(item.appId);
                               }}
                             >
                               Open

@@ -113,6 +113,7 @@ interface AssistantThread {
   id: string;
   title: string;
   pinned?: boolean;
+  activeProjectSlug?: string;
   createdAt: number;
   updatedAt: number;
   uiMessages: UiMessage[];
@@ -769,6 +770,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           id: t.id,
           title: t.title || 'New Thread',
           pinned: Boolean(t.pinned),
+          activeProjectSlug: typeof t.activeProjectSlug === 'string' ? t.activeProjectSlug : undefined,
           createdAt: t.createdAt || Date.now(),
           updatedAt: t.updatedAt || Date.now(),
           uiMessages: Array.isArray(t.uiMessages)
@@ -777,8 +779,17 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           apiMessages: Array.isArray(t.apiMessages) ? t.apiMessages : [],
         })),
       };
+      for (const t of cleaned.threads) {
+        if (t.activeProjectSlug && !activeProjectRegistry.get(t.id)) {
+          const pPath = `/home/Projects/${t.activeProjectSlug}`;
+          if (!activeProjectRegistry.getOwner(pPath)) {
+            activeProjectRegistry.patch(t.id, pPath, t.activeProjectSlug, { backend: 'loom' });
+          }
+        }
+      }
       threadsStateRef.current = cleaned;
       setThreadsState(cleaned);
+      setProjectRevision((v) => v + 1);
     })();
 
     return () => {
@@ -1438,7 +1449,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               continue;
             }
 
-            const needsConfirm = isToolConfirmationRequired(toolName, sdk);
+            const needsConfirm = isToolConfirmationRequired(toolName, sdk, tc.function.arguments);
 
             updateThreadTransient(threadId, (t) => ({
               ...t,
@@ -1525,6 +1536,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               performance.now() - toolStartMs,
             );
             if (toolName.startsWith('loom_')) {
+              const latestProj = activeProjectRegistry.get(threadId);
+              if (latestProj) {
+                updateThreadTransient(threadId, (t) => ({
+                  ...t,
+                  activeProjectSlug: latestProj.slug,
+                }));
+              }
               setProjectRevision((v) => v + 1);
             }
 

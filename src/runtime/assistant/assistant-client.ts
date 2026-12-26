@@ -114,7 +114,9 @@ export async function fetchAssistantProviderStatus(
         error:
           data && typeof data.error === 'string'
             ? data.error
-            : `Gateway status check failed (HTTP ${res.status}).`,
+            : res.ok
+              ? 'Assistant AI service is not connected in this environment.'
+              : `Assistant service is currently unavailable (HTTP ${res.status}).`,
       };
     }
     return {

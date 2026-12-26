@@ -1,4 +1,4 @@
-import type { AppManifest, AppSourceBundle } from '@runtime/manifest';
+import { SYSTEM_ONLY_PERMISSIONS, type AppManifest, type AppSourceBundle } from '@runtime/manifest';
 import { serializeAppPackage } from '@runtime/packaging';
 import type { ToolboxSDK } from '@sdk/types';
 import type {
@@ -183,10 +183,12 @@ export function sanitizeProjectSlug(raw: string): string {
   return cleaned || `loom-app-${Date.now().toString(36).slice(-4)}`;
 }
 
+const UNSAFE_UNICODE_OR_CTRL = /[\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069\u200E\u200F]/;
+
 export function resolveProjectLocation(projectRef: string): { slug: string; projectPath: string } {
   const raw = String(projectRef || '').trim().replace(/\\/g, '/');
-  if (!raw) {
-    throw new Error('Project slug or path is required.');
+  if (!raw || UNSAFE_UNICODE_OR_CTRL.test(raw)) {
+    throw new Error('Project slug or path is required and must not contain control characters.');
   }
   let candidate = raw;
   if (candidate.startsWith(`${PROJECTS_ROOT}/`)) {
@@ -195,23 +197,32 @@ export function resolveProjectLocation(projectRef: string): { slug: string; proj
     throw new Error(`Loom development projects must live under ${PROJECTS_ROOT}/<slug>.`);
   }
   const slug = candidate.replace(/^\/+|\/+$/g, '').split('/')[0] || '';
-  if (!slug || slug === '.' || slug === '..' || !/^[a-zA-Z0-9._-]+$/.test(slug)) {
+  if (
+    !slug ||
+    slug === '.' ||
+    slug === '..' ||
+    slug.length > 64 ||
+    !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(slug)
+  ) {
     throw new Error(`Invalid project identifier "${projectRef}".`);
   }
   return { slug, projectPath: `${PROJECTS_ROOT}/${slug}` };
 }
 
 export function normalizeProjectRelativePath(relPath: string): string {
-  const clean = String(relPath || '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/^\.\//, '')
-    .replace(/^\/+/, '');
-  if (!clean) {
-    throw new Error('Relative file path cannot be empty.');
+  const raw = String(relPath || '').trim();
+  if (!raw || UNSAFE_UNICODE_OR_CTRL.test(raw) || raw.includes(':')) {
+    throw new Error(`Unsafe file path "${relPath}" rejected.`);
+  }
+  const clean = raw.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!clean || clean.startsWith('/')) {
+    throw new Error(`Unsafe file path "${relPath}" rejected.`);
   }
   const parts = clean.split('/').filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => p === '.' || p === '..' || p.includes('\0'))) {
+  if (
+    parts.length === 0 ||
+    parts.some((p) => p === '.' || p === '..' || UNSAFE_UNICODE_OR_CTRL.test(p))
+  ) {
     throw new Error(`Unsafe file path "${relPath}" rejected.`);
   }
   return parts.join('/');
@@ -644,12 +655,25 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
     };
   }
 
+  private async assertNotLegacyWebProject(projectPath: string): Promise<void> {
+    if (!(await this.sdk.fs.exists(projectPath))) return;
+    const files = await this.readProjectTree(projectPath);
+    const hasLoom = Boolean(files['project.loom'] || Object.keys(files).some((k) => k.endsWith('.loom')));
+    const hasLegacyManifest = Boolean(files['manifest.json']);
+    if (hasLegacyManifest && !hasLoom) {
+      throw new Error(
+        `Project "${projectPath}" is a Classic Web (manifest.json) project. Preserve its legacy format instead of modifying it with Loom tools.`,
+      );
+    }
+  }
+
   async writeFile(
     projectRef: string,
     filePath: string,
     content: string,
   ): Promise<{ filePath: string; bytes: number }> {
     const { slug, projectPath } = resolveProjectLocation(projectRef);
+    await this.assertNotLegacyWebProject(projectPath);
     const rel = normalizeProjectRelativePath(filePath);
     const bytes = byteLength(content);
     if (bytes > this.budgets.maxFileBytes) {
@@ -680,6 +704,7 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
 
   async deleteFile(projectRef: string, filePath: string): Promise<void> {
     const { slug, projectPath } = resolveProjectLocation(projectRef);
+    await this.assertNotLegacyWebProject(projectPath);
     const rel = normalizeProjectRelativePath(filePath);
     await this.sdk.fs.delete(`${projectPath}/${rel}`);
     this.lastBuilds.delete(projectPath);
@@ -688,6 +713,7 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
 
   async renameFile(projectRef: string, oldPath: string, newPath: string): Promise<void> {
     const { slug, projectPath } = resolveProjectLocation(projectRef);
+    await this.assertNotLegacyWebProject(projectPath);
     const oldRel = normalizeProjectRelativePath(oldPath);
     const newRel = normalizeProjectRelativePath(newPath);
     const content = await this.sdk.fs.readText(`${projectPath}/${oldRel}`);
@@ -871,7 +897,18 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
     const { projectPath } = resolveProjectLocation(projectRef);
     let ok = true;
     for (const [name, spec] of Object.entries(inspected.dependencies)) {
+      if (!/^(@[a-z0-9][a-z0-9-]{0,31}\/)?[a-z0-9][a-z0-9-]{0,63}$/.test(name)) {
+        ok = false;
+        notes.push(`Rejected invalid package identifier "${name}".`);
+        continue;
+      }
       if (spec.startsWith('path:')) {
+        const relTarget = spec.slice('path:'.length).trim();
+        if (!relTarget || relTarget.includes('..') || relTarget.startsWith('/') || UNSAFE_UNICODE_OR_CTRL.test(relTarget)) {
+          ok = false;
+          notes.push(`Rejected unsafe path dependency "${name}": "${spec}".`);
+          continue;
+        }
         notes.push(`${name}: local path dependency (${spec}) checked.`);
       } else {
         notes.push(
@@ -919,6 +956,19 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
         error: firstErr
           ? `Build failed (${firstErr.code} at ${firstErr.file}:${firstErr.startLine}): ${firstErr.message}`
           : 'Toolbox build did not produce an installable application bundle.',
+      };
+    }
+    if (built.manifest.id.startsWith('com.toolbox.')) {
+      return {
+        ok: false,
+        error: `Installation blocked: reserved namespace "${built.manifest.id}" is restricted to built-in System Apps.`,
+      };
+    }
+    const disallowedPerms = built.manifest.permissions.filter((p) => SYSTEM_ONLY_PERMISSIONS.has(p));
+    if (disallowedPerms.length > 0) {
+      return {
+        ok: false,
+        error: `Installation blocked: system-only permissions (${disallowedPerms.join(', ')}) cannot be granted to generated apps.`,
       };
     }
     const existing = Boolean(this.sdk.system?.registry?.store.getState()[built.manifest.id]);

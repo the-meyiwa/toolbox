@@ -99,13 +99,37 @@ export function selectDevelopmentBackend(input: {
  */
 export class ActiveProjectRegistry {
   private readonly byThread = new Map<string, ActiveProjectContext>();
+  private readonly ownersByPath = new Map<string, string>();
 
   get(threadId: string): ActiveProjectContext | null {
     return this.byThread.get(threadId) ?? null;
   }
 
+  getOwner(projectPath: string): string | null {
+    return this.ownersByPath.get(projectPath) ?? null;
+  }
+
+  /**
+   * Enforces conversation isolation: prevents one conversation thread from mutating
+   * a project that is currently actively owned by another conversation thread.
+   */
+  assertWritableBy(threadId: string, projectPath: string): void {
+    const owner = this.ownersByPath.get(projectPath);
+    if (owner && owner !== threadId) {
+      throw new Error(
+        `Project "${projectPath}" is currently active in another conversation. Switch to that conversation to modify it, inspect it read-only, or create a separate project.`,
+      );
+    }
+  }
+
   set(threadId: string, ctx: ActiveProjectContext): void {
+    this.assertWritableBy(threadId, ctx.projectPath);
+    const prev = this.byThread.get(threadId);
+    if (prev && prev.projectPath !== ctx.projectPath && this.ownersByPath.get(prev.projectPath) === threadId) {
+      this.ownersByPath.delete(prev.projectPath);
+    }
     this.byThread.set(threadId, ctx);
+    this.ownersByPath.set(ctx.projectPath, threadId);
   }
 
   patch(
@@ -113,9 +137,18 @@ export class ActiveProjectRegistry {
     projectPath: string,
     slug: string,
     update: Partial<ActiveProjectContext>,
+    opts?: { claimOwnership?: boolean },
   ): ActiveProjectContext {
+    const claim = opts?.claimOwnership !== false;
+    const owner = this.ownersByPath.get(projectPath);
+    if (claim) {
+      this.assertWritableBy(threadId, projectPath);
+    }
     const prev = this.byThread.get(threadId);
     const sameProject = prev && prev.projectPath === projectPath;
+    if (claim && prev && !sameProject && this.ownersByPath.get(prev.projectPath) === threadId) {
+      this.ownersByPath.delete(prev.projectPath);
+    }
     const mergedChanged = update.changedFiles
       ? Array.from(new Set([...(sameProject ? prev.changedFiles : []), ...update.changedFiles])).slice(-30)
       : sameProject
@@ -136,12 +169,26 @@ export class ActiveProjectRegistry {
       lastTestSummary: update.lastTestSummary ?? (sameProject ? prev.lastTestSummary : undefined),
       updatedAt: Date.now(),
     };
-    this.byThread.set(threadId, next);
+    if (claim || !owner || owner === threadId) {
+      this.byThread.set(threadId, next);
+      if (claim) {
+        this.ownersByPath.set(projectPath, threadId);
+      }
+    }
     return next;
   }
 
   clear(threadId: string): void {
+    const prev = this.byThread.get(threadId);
+    if (prev && this.ownersByPath.get(prev.projectPath) === threadId) {
+      this.ownersByPath.delete(prev.projectPath);
+    }
     this.byThread.delete(threadId);
+  }
+
+  clearAll(): void {
+    this.byThread.clear();
+    this.ownersByPath.clear();
   }
 }
 

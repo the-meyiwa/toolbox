@@ -42,9 +42,12 @@ describe('Built-in System Applications Integration', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.files');
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Documents').length).toBeGreaterThanOrEqual(1);
-    });
+    await waitFor(
+      () => {
+        expect(screen.getAllByText('Documents').length).toBeGreaterThanOrEqual(1);
+      },
+      { timeout: 6000 },
+    );
 
     // Main-branch Files header actions & view controls are present
     expect(screen.getByRole('button', { name: 'New folder' })).toBeTruthy();

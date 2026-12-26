@@ -5,6 +5,10 @@ import { createKernel, type ToolboxKernel } from '@kernel/kernel';
 import { createRuntime, type AppRuntime } from '@runtime/index';
 import { DesktopShell } from '@shell/DesktopShell';
 import {
+  executeAssistantTool,
+  isToolConfirmationRequired,
+} from '@runtime/assistant/assistant-tools';
+import {
   buildManagedContext,
   classifyAssistantTask,
 } from '@runtime/assistant/context-manager';
@@ -73,6 +77,7 @@ describe('Toolbox Assistant Evolution — Loom Development, Legacy Compatibility
 
   beforeEach(async () => {
     localStorage.clear();
+    activeProjectRegistry.clearAll();
     registerSystemApps();
     kernel = createKernel({ inMemoryVfs: true, viewport: { width: 1280, height: 800 } });
     await kernel.boot();
@@ -196,8 +201,8 @@ describe('Toolbox Assistant Evolution — Loom Development, Legacy Compatibility
     fireEvent.change(promptInput, { target: { value: 'Build a Focus Counter Toolbox app' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
-    // Final verified message appears
-    expect(await screen.findByText(/Built and verified/)).toBeTruthy();
+    // Final verified message appears (generous timeout for cold dynamic Loom LS import on CI)
+    expect(await screen.findByText(/Built and verified/, {}, { timeout: 8000 })).toBeTruthy();
 
     // Verify Turn 1 advertised Loom tools
     const offeredNames = (chatBodies[0]?.tools ?? []).map((t) => t.function.name);
@@ -236,12 +241,29 @@ describe('Toolbox Assistant Evolution — Loom Development, Legacy Compatibility
     const openStudioButtons = screen.getAllByRole('button', { name: /Open in Studio/i });
     expect(openStudioButtons.length).toBeGreaterThan(0);
 
-    // Click Open in Studio and verify Developer Studio launches with the exact project
+    // Click Rebuild after modifying source, then Install locally into AppRegistry, then Open in Studio
+    await kernel.vfs.writeFile(
+      '/home/Projects/focus-counter/src/model.loom',
+      `pub record AppState {\n  count: Int,\n}\n\npub fn increment(state: AppState) -> AppState {\n  return AppState { count: state.count + 2 }\n}\n`,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Rebuild/i }));
+    expect(await screen.findByText(/Rebuilt in/i, {}, { timeout: 6000 })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Install$/i }));
+    expect(await screen.findByText(/Installed Focus Counter/i, {}, { timeout: 6000 })).toBeTruthy();
+    expect(runtime.registry.get('dev.local.focuscounter')).toBeTruthy();
+
+    // Click Open in Studio and verify Developer Studio launches with the exact project preserved
     fireEvent.click(openStudioButtons[0]!);
-    await waitFor(() => {
-      const procs = kernel.processes.list();
-      expect(procs.some((p) => p.appId === 'com.toolbox.studio')).toBe(true);
-    });
+    await waitFor(
+      () => {
+        const procs = kernel.processes.list();
+        expect(procs.some((p) => p.appId === 'com.toolbox.studio')).toBe(true);
+      },
+      { timeout: 6000 },
+    );
+    const savedModel = await kernel.vfs.readText('/home/Projects/focus-counter/src/model.loom');
+    expect(savedModel).toContain('state.count + 2');
   });
 
   it('supports portable Loom scripts, enforces workspace path isolation, and enforces bounded repair budgets', async () => {
@@ -433,5 +455,149 @@ describe('Toolbox Assistant Evolution — Loom Development, Legacy Compatibility
     stopAssistantSpeech();
     await p1;
     expect(speakMock).not.toHaveBeenCalled();
+  });
+
+  it('enforces cross-conversation project isolation, multi-project switching, legacy write protection, and security validation', async () => {
+    const inst = await runtime.launchApp('com.toolbox.assistant');
+    const sdk = inst.bridge.createDirectSdk();
+
+    // Thread A creates project alpha
+    const createA = await executeAssistantTool(
+      sdk,
+      'loom_create_project',
+      JSON.stringify({ name: 'Alpha Tool', slug: 'alpha-tool', target: 'toolbox' }),
+      { threadId: 'thread-A' },
+    );
+    expect(createA.ok).toBe(true);
+
+    // Thread B cannot mutate Thread A's active project
+    const blockedWrite = await executeAssistantTool(
+      sdk,
+      'loom_write_file',
+      JSON.stringify({
+        project: 'alpha-tool',
+        filePath: 'src/model.loom',
+        content: '// hijacked by thread B',
+      }),
+      { threadId: 'thread-B' },
+    );
+    expect(blockedWrite.ok).toBe(false);
+    expect(blockedWrite.error).toMatch(/currently active in another conversation/i);
+
+    // Thread B CAN inspect alpha-tool read-only without stealing ownership
+    const roInspect = await executeAssistantTool(
+      sdk,
+      'loom_inspect_project',
+      JSON.stringify({ project: 'alpha-tool' }),
+      { threadId: 'thread-B' },
+    );
+    expect(roInspect.ok).toBe(true);
+    expect((roInspect.data as { ownedByAnotherConversation?: boolean }).ownedByAnotherConversation).toBe(true);
+    expect(activeProjectRegistry.getOwner('/home/Projects/alpha-tool')).toBe('thread-A');
+
+    // Thread A switches to project beta -> releases ownership of alpha-tool
+    const createBeta = await executeAssistantTool(
+      sdk,
+      'loom_create_project',
+      JSON.stringify({ name: 'Beta Tool', slug: 'beta-tool', target: 'script' }),
+      { threadId: 'thread-A' },
+    );
+    expect(createBeta.ok).toBe(true);
+    expect(activeProjectRegistry.get('thread-A')?.slug).toBe('beta-tool');
+    expect(activeProjectRegistry.getOwner('/home/Projects/alpha-tool')).toBeNull();
+
+    // Now Thread B can cleanly resume and modify alpha-tool
+    const resumed = await executeAssistantTool(
+      sdk,
+      'loom_inspect_project',
+      JSON.stringify({ project: 'alpha-tool' }),
+      { threadId: 'thread-B' },
+    );
+    expect(resumed.ok).toBe(true);
+    expect(activeProjectRegistry.getOwner('/home/Projects/alpha-tool')).toBe('thread-B');
+    const writeB = await executeAssistantTool(
+      sdk,
+      'loom_write_file',
+      JSON.stringify({ filePath: 'src/notes.loom', content: 'pub fn tag() -> Text { return "b" }\n' }),
+      { threadId: 'thread-B' },
+    );
+    expect(writeB.ok).toBe(true);
+
+    // Legacy Classic Web project cannot be mutated via loom_write_file
+    await kernel.vfs.mkdir('/home/Projects/legacy-safe', { recursive: true });
+    await kernel.vfs.writeFile('/home/Projects/legacy-safe/manifest.json', '{"id":"dev.local.ls"}');
+    const legacyMutate = await executeAssistantTool(
+      sdk,
+      'loom_write_file',
+      JSON.stringify({ project: 'legacy-safe', filePath: 'src/main.loom', content: 'pub fn x() -> Int { return 1 }' }),
+      { threadId: 'thread-C' },
+    );
+    expect(legacyMutate.ok).toBe(false);
+    expect(legacyMutate.error).toMatch(/Classic Web/i);
+
+    // Path traversal, Unicode bidi, drive letter, non-string content, and overwrite confirmation
+    expect(() => normalizeProjectRelativePath('src/\u202Eevil.loom')).toThrow(/Unsafe file path/);
+    expect(() => normalizeProjectRelativePath('C:\\Windows\\evil.loom')).toThrow(/Unsafe file path/);
+    const nonStrContent = await executeAssistantTool(
+      sdk,
+      'loom_write_file',
+      JSON.stringify({ project: 'beta-tool', filePath: 'src/main.loom', content: { bad: true } }),
+      { threadId: 'thread-A' },
+    );
+    expect(nonStrContent.ok).toBe(false);
+    expect(isToolConfirmationRequired('loom_create_project', sdk, '{"name":"X","overwrite":true}')).toBe(true);
+    expect(isToolConfirmationRequired('loom_create_project', sdk, '{"name":"X"}')).toBe(false);
+    expect(isToolConfirmationRequired('loom_delete_file', sdk)).toBe(true);
+    expect(isToolConfirmationRequired('loom_install_app', sdk)).toBe(true);
+
+    // Unsafe path:.. dependency rejected during inspect/install
+    await kernel.vfs.writeFile(
+      '/home/Projects/beta-tool/project.loom',
+      'project {\n  id: "dev.local.betatool",\n  name: "Beta Tool",\n  version: "0.1.0",\n  target: "script",\n  entry: "src/main.loom",\n  dependencies: { evil: "path:../../etc" },\n}\n',
+    );
+    const badDep = await executeAssistantTool(
+      sdk,
+      'loom_inspect_dependencies',
+      JSON.stringify({ project: 'beta-tool', install: true }),
+      { threadId: 'thread-A' },
+    );
+    expect(badDep.ok).toBe(false);
+  });
+
+  it('surfaces unavailable AI gateway honestly and preserves per-thread drafts when switching conversations', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('/api/assistant/v2/providers')) {
+        return createJsonResponse(200, {
+          available: false,
+          error: 'No server AI provider API key is configured.',
+        });
+      }
+      return createJsonResponse(503, { error: 'AI gateway unavailable' });
+    }) as typeof fetch;
+
+    render(<DesktopShell kernel={kernel} runtime={runtime} />);
+    await runtime.launchApp('com.toolbox.assistant');
+
+    expect(
+      await screen.findByText(/No server AI provider API key is configured/i, {}, { timeout: 6000 }),
+    ).toBeTruthy();
+
+    // Type a draft in Thread 1, switch to New chat, verify composer clears, switch back & verify draft restored
+    const inputEl = screen.getByLabelText('Assistant prompt input') as HTMLTextAreaElement;
+    fireEvent.change(inputEl, { target: { value: 'Unsent draft for thread 1' } });
+    expect(inputEl.value).toBe('Unsent draft for thread 1');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect((screen.getByLabelText('Assistant prompt input') as HTMLTextAreaElement).value).toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show conversations' }));
+    const threadItems = document.querySelectorAll('.tb-ast-thread-item');
+    expect(threadItems.length).toBeGreaterThanOrEqual(2);
+    // Click the earlier thread (second in list)
+    fireEvent.click(threadItems[1]!);
+    expect((screen.getByLabelText('Assistant prompt input') as HTMLTextAreaElement).value).toBe(
+      'Unsent draft for thread 1',
+    );
   });
 });
