@@ -27,12 +27,32 @@ import {
   isToolConfirmationRequired,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
-import { buildManagedContext } from '@runtime/assistant/context-manager';
+import {
+  buildManagedContext,
+} from '@runtime/assistant/context-manager';
+import {
+  deleteMessageFromThread,
+  prepareUserMessageEdit,
+  sortAndFilterThreads,
+  switchMessageBranch,
+  validateAttachmentFile,
+  type AssistantThread,
+  type MessageAttachmentSummary,
+  type PersistedThreadsState,
+  type ThreadSortOrder,
+  type ToolTraceItem,
+  type UiMessage,
+} from '@runtime/assistant/conversation-store';
 import { activeProjectRegistry } from '@runtime/assistant/development-orchestrator';
 import {
   buildLegacyMindAndPersonaContext,
+  clearAllAssistantMemoryFacts,
+  forgetAssistantFact,
+  listAssistantMemoryFacts,
+  rememberAssistantFact,
   resetLoadedLegacyToolGroups,
   tryLegacyInstantAnswer,
+  type AssistantMemoryFact,
 } from '@runtime/legacy-bridge/assistant-bridge';
 import {
   fetchAssistantConversationsFromCloud,
@@ -73,56 +93,23 @@ const TOOL_STAGE_LABELS: Record<string, string> = {
   loom_inspect_dependencies: 'Checking dependencies',
   loom_install_app: 'Installing application',
   loom_open_in_studio: 'Opening in Developer Studio',
+  save_artifact: 'Saving artifact',
+  list_artifacts: 'Listing artifacts',
+  read_artifact: 'Reading artifact',
 };
 
 function toolDisplayLabel(toolName: string): string {
   return TOOL_STAGE_LABELS[toolName] || toolName;
 }
 
-interface ToolTraceItem {
-  id: string;
-  name: string;
-  argsPreview: string;
-  status: 'running' | 'awaiting-confirmation' | 'done' | 'error' | 'denied' | 'cancelled';
-  summary: string;
-}
-
 interface PendingAttachment {
   id: string;
   name: string;
   mimeType: string;
+  size?: number;
   kind: 'image' | 'text';
   dataUrl?: string;
   textContent?: string;
-}
-
-interface UiMessage {
-  id: string;
-  role: 'user' | 'assistant' | 'error';
-  text: string;
-  thinking?: string;
-  thinkingSeconds?: number;
-  traces?: ToolTraceItem[];
-  cards?: AssistantInlineCard[];
-  attachments?: Array<{ name: string; kind: 'image' | 'text'; dataUrl?: string }>;
-  meta?: AssistantStreamMeta | null;
-  streaming?: boolean;
-}
-
-interface AssistantThread {
-  id: string;
-  title: string;
-  pinned?: boolean;
-  activeProjectSlug?: string;
-  createdAt: number;
-  updatedAt: number;
-  uiMessages: UiMessage[];
-  apiMessages: AssistantApiMessage[];
-}
-
-interface PersistedThreadsState {
-  activeThreadId: string;
-  threads: AssistantThread[];
 }
 
 interface PendingConfirmation {
@@ -240,11 +227,23 @@ interface AssistantMessageRowProps {
   busy: boolean;
   copiedMsgId: string | null;
   speakingMsgId: string | null;
+  savedArtifactMsgId: string | null;
+  editingMsgId: string | null;
+  editingText: string;
   sdk: ToolboxSDK;
   onCopy: (msg: UiMessage) => void;
-  onEdit: (text: string) => void;
+  onStartEdit: (msg: UiMessage) => void;
+  onChangeEditText: (text: string) => void;
+  onCancelEdit: () => void;
+  onCommitEdit: (msgId: string) => void;
+  onSwitchBranch: (msgId: string, branchIndex: number) => void;
+  onDeleteMessage: (msgId: string) => void;
   onToggleSpeak: (msg: UiMessage) => void;
   onRegenerate: (msgId: string) => void;
+  onContinue: (msgId: string) => void;
+  onRetryError: (msgId: string) => void;
+  onFeedback: (msgId: string, value: 'up' | 'down') => void;
+  onSaveAsArtifact: (msg: UiMessage) => void;
   onUpdatePluginCard: (msgId: string, cardIndex: number, nextPayload: Record<string, unknown>) => void;
 }
 
@@ -253,16 +252,31 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
   busy,
   copiedMsgId,
   speakingMsgId,
+  savedArtifactMsgId,
+  editingMsgId,
+  editingText,
   sdk,
   onCopy,
-  onEdit,
+  onStartEdit,
+  onChangeEditText,
+  onCancelEdit,
+  onCommitEdit,
+  onSwitchBranch,
+  onDeleteMessage,
   onToggleSpeak,
   onRegenerate,
+  onContinue,
+  onRetryError,
+  onFeedback,
+  onSaveAsArtifact,
   onUpdatePluginCard,
 }: AssistantMessageRowProps) {
   const activeTrace = msg.traces?.find(
-    (tr) => tr.status === 'running' || tr.status === 'awaiting-confirmation',
+    (tr) => tr.status === 'running' || tr.status === 'awaiting-confirmation' || tr.status === 'retrying',
   );
+  const isEditing = editingMsgId === msg.id;
+  const branchCount = msg.branches?.length ?? 0;
+  const branchIdx = typeof msg.activeBranchIndex === 'number' ? msg.activeBranchIndex : Math.max(0, branchCount - 1);
 
   return (
     <div
@@ -272,48 +286,123 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
     >
       {msg.role === 'user' ? (
         <>
-          <div className="tb-ast-user-bubble">
-            {msg.attachments && msg.attachments.length > 0 ? (
-              <div className="tb-ast-user-attachments">
-                {msg.attachments.map((att, idx) =>
-                  att.kind === 'image' && att.dataUrl ? (
-                    <img
-                      key={`${att.name}-${idx}`}
-                      src={att.dataUrl}
-                      alt={att.name}
-                      className="tb-ast-user-thumb"
-                    />
-                  ) : (
-                    <span key={`${att.name}-${idx}`} className="tb-ast-user-file-chip">
-                      <Icon name="file" size={11} /> {att.name}
-                    </span>
-                  ),
-                )}
+          {isEditing ? (
+            <div className="tb-ast-inline-edit" role="region" aria-label="Edit message">
+              <textarea
+                className="tb-ast-inline-edit-ta"
+                aria-label="Edit message text"
+                autoFocus
+                value={editingText}
+                onChange={(e) => onChangeEditText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    onCancelEdit();
+                  } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                    e.preventDefault();
+                    onCommitEdit(msg.id);
+                  }
+                }}
+              />
+              <div className="tb-ast-inline-edit-actions">
+                <Button size="sm" onClick={onCancelEdit}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={!editingText.trim() && !(msg.attachments?.length)}
+                  onClick={() => onCommitEdit(msg.id)}
+                >
+                  Save &amp; Send
+                </Button>
               </div>
-            ) : null}
-            <div>{msg.text}</div>
-          </div>
-          <div className="tb-ast-foot">
-            <div className="tb-ast-foot-actions">
-              <button
-                type="button"
-                className="tb-ast-foot-btn"
-                onClick={() => onCopy(msg)}
-                title="Copy message"
-              >
-                <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={12} />
-              </button>
-              <button
-                type="button"
-                className="tb-ast-foot-btn"
-                disabled={busy}
-                onClick={() => onEdit(msg.text)}
-                title="Edit in composer"
-              >
-                <Icon name="edit" size={12} />
-              </button>
             </div>
-          </div>
+          ) : (
+            <div className="tb-ast-user-bubble">
+              {msg.attachments && msg.attachments.length > 0 ? (
+                <div className="tb-ast-user-attachments">
+                  {msg.attachments.map((att, idx) =>
+                    att.kind === 'image' && att.dataUrl ? (
+                      <img
+                        key={`${att.name}-${idx}`}
+                        src={att.dataUrl}
+                        alt={att.name}
+                        className="tb-ast-user-thumb"
+                      />
+                    ) : (
+                      <span key={`${att.name}-${idx}`} className="tb-ast-user-file-chip">
+                        <Icon name="file" size={11} /> {att.name}
+                      </span>
+                    ),
+                  )}
+                </div>
+              ) : null}
+              <div>
+                {msg.text}
+                {msg.editedAt ? <span className="tb-ast-edited-tag">(edited)</span> : null}
+              </div>
+            </div>
+          )}
+          {!isEditing ? (
+            <div className="tb-ast-foot">
+              <div className="tb-ast-foot-actions">
+                {branchCount > 1 ? (
+                  <span className="tb-ast-branch-nav" aria-label="Message revisions">
+                    <button
+                      type="button"
+                      className="tb-ast-branch-btn"
+                      aria-label="Previous revision"
+                      disabled={busy || branchIdx <= 0}
+                      onClick={() => onSwitchBranch(msg.id, branchIdx - 1)}
+                    >
+                      <Icon name="arrowLeft" size={12} />
+                    </button>
+                    <span>
+                      {branchIdx + 1}/{branchCount}
+                    </span>
+                    <button
+                      type="button"
+                      className="tb-ast-branch-btn"
+                      aria-label="Next revision"
+                      disabled={busy || branchIdx >= branchCount - 1}
+                      onClick={() => onSwitchBranch(msg.id, branchIdx + 1)}
+                    >
+                      <Icon name="chevronRight" size={12} />
+                    </button>
+                  </span>
+                ) : null}
+                <button
+                  type="button"
+                  className="tb-ast-foot-btn"
+                  onClick={() => onCopy(msg)}
+                  title="Copy message"
+                  aria-label="Copy message"
+                >
+                  <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="tb-ast-foot-btn"
+                  onClick={() => onStartEdit(msg)}
+                  title="Edit message"
+                  aria-label="Edit message"
+                >
+                  <Icon name="edit" size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="tb-ast-foot-btn"
+                  disabled={busy}
+                  onClick={() => onDeleteMessage(msg.id)}
+                  title="Delete turn"
+                  aria-label="Delete turn"
+                >
+                  <Icon name="trash" size={12} />
+                </button>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : msg.role === 'error' ? (
         <div className="tb-ast-error-box">
@@ -322,7 +411,10 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
             <strong>Assistant Error</strong>
           </div>
           <div>{msg.text}</div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => onRetryError(msg.id)}>
+              Retry
+            </Button>
             <Button
               size="sm"
               onClick={() => {
@@ -330,6 +422,9 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
               }}
             >
               Open Settings
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => onDeleteMessage(msg.id)}>
+              Dismiss
             </Button>
           </div>
         </div>
@@ -373,7 +468,8 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                               ? 'check'
                               : tr.status === 'error' ||
                                   tr.status === 'denied' ||
-                                  tr.status === 'cancelled'
+                                  tr.status === 'cancelled' ||
+                                  tr.status === 'timed-out'
                                 ? 'alert'
                                 : 'terminal'
                           }
@@ -394,7 +490,12 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                             {tr.argsPreview}
                           </span>
                         ) : null}
-                        <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{tr.summary}</span>
+                        <span style={{ marginLeft: 'auto', flexShrink: 0 }}>
+                          {tr.summary}
+                          {typeof tr.durationMs === 'number' && tr.status === 'done'
+                            ? ` · ${tr.durationMs}ms`
+                            : ''}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -460,6 +561,44 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                       <Icon name={speakingMsgId === msg.id ? 'stop' : 'volume'} size={13} />
                       {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
                     </button>
+                    <button
+                      type="button"
+                      className="tb-ast-foot-btn"
+                      onClick={() => onSaveAsArtifact(msg)}
+                      title="Save reply as Markdown file in Artifacts"
+                    >
+                      <Icon name={savedArtifactMsgId === msg.id ? 'check' : 'file'} size={13} />
+                      {savedArtifactMsgId === msg.id ? 'Saved' : 'Save'}
+                    </button>
+                    <button
+                      type="button"
+                      className="tb-ast-foot-btn"
+                      disabled={busy}
+                      onClick={() => onContinue(msg.id)}
+                      title="Continue generating from this reply"
+                    >
+                      Continue
+                    </button>
+                    <button
+                      type="button"
+                      className={`tb-ast-foot-btn${msg.feedback === 'up' ? ' is-active' : ''}`}
+                      aria-label="Helpful response"
+                      aria-pressed={msg.feedback === 'up'}
+                      title="Helpful"
+                      onClick={() => onFeedback(msg.id, 'up')}
+                    >
+                      <Icon name="check" size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`tb-ast-foot-btn${msg.feedback === 'down' ? ' is-active' : ''}`}
+                      aria-label="Needs improvement"
+                      aria-pressed={msg.feedback === 'down'}
+                      title="Needs improvement"
+                      onClick={() => onFeedback(msg.id, 'down')}
+                    >
+                      <Icon name="alert" size={12} />
+                    </button>
                   </>
                 ) : null}
                 <button
@@ -470,6 +609,16 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                   title="Regenerate response"
                 >
                   <Icon name="refresh" size={13} /> Retry
+                </button>
+                <button
+                  type="button"
+                  className="tb-ast-foot-btn"
+                  disabled={busy}
+                  onClick={() => onDeleteMessage(msg.id)}
+                  title="Delete message"
+                  aria-label="Delete message"
+                >
+                  <Icon name="trash" size={12} />
                 </button>
               </div>
               {msg.meta ? (
@@ -497,6 +646,12 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     user: null,
     error: null,
   });
+  const appSettings = useOptionalStore(
+    sdk.system?.settings?.store,
+    sdk.system?.settings?.store.getState() as ReturnType<
+      NonNullable<NonNullable<ToolboxSDK['system']>['settings']>['store']['getState']
+    >,
+  );
 
   const [threadsState, setThreadsState] = useState<PersistedThreadsState>(() => {
     const initial = createThread();
@@ -507,6 +662,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [threadSearch, setThreadSearch] = useState('');
+  const [showArchivedThreads, setShowArchivedThreads] = useState(false);
+  const [threadSort, setThreadSort] = useState<ThreadSortOrder>('recent');
   const [threadMenu, setThreadMenu] = useState<{
     threadId: string;
     x: number;
@@ -516,6 +673,16 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     threadId: string;
     value: string;
   } | null>(null);
+  const [deleteThreadDialog, setDeleteThreadDialog] = useState<{
+    threadId: string;
+    title: string;
+  } | null>(null);
+  const [memoryDialogOpen, setMemoryDialogOpen] = useState(false);
+  const [memoryFacts, setMemoryFacts] = useState<AssistantMemoryFact[]>([]);
+  const [newMemoryDraft, setNewMemoryDraft] = useState('');
+  const [editingMsg, setEditingMsg] = useState<{ id: string; text: string } | null>(null);
+  const [savedArtifactMsgId, setSavedArtifactMsgId] = useState<string | null>(null);
+  const [attachError, setAttachError] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [useBrowser, setUseBrowser] = useState(false);
   const useBrowserRef = useRef(false);
@@ -562,13 +729,30 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [threadsState],
   );
 
-  const filteredThreads = useMemo(() => {
-    const q = threadSearch.trim().toLowerCase();
-    if (!q) return threadsState.threads;
-    return threadsState.threads.filter((t) => t.title.toLowerCase().includes(q));
-  }, [threadSearch, threadsState.threads]);
+  const filteredThreads = useMemo(
+    () =>
+      sortAndFilterThreads(threadsState.threads, {
+        query: threadSearch,
+        showArchived: showArchivedThreads,
+        sortBy: threadSort,
+      }),
+    [threadSearch, showArchivedThreads, threadSort, threadsState.threads],
+  );
 
-  const groupedThreads = useMemo(() => groupThreadsByDate(filteredThreads), [filteredThreads]);
+  const archivedCount = useMemo(
+    () => threadsState.threads.filter((t) => Boolean(t.archived)).length,
+    [threadsState.threads],
+  );
+
+  const groupedThreads = useMemo(
+    () =>
+      threadSort === 'title'
+        ? filteredThreads.length > 0
+          ? [{ label: showArchivedThreads ? 'Archived (A–Z)' : 'All Chats (A–Z)', items: filteredThreads }]
+          : []
+        : groupThreadsByDate(filteredThreads),
+    [filteredThreads, showArchivedThreads, threadSort],
+  );
   const initialLaunchPromptRanRef = useRef(false);
 
   const getFreshToken = useCallback(async (): Promise<string | null> => {
@@ -762,22 +946,33 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       if (!mounted || !saved || !Array.isArray(saved.threads) || saved.threads.length === 0) {
         return;
       }
+      const cleanedThreads = saved.threads.map((t) => ({
+        id: t.id,
+        title: t.title || 'New Thread',
+        pinned: Boolean(t.pinned),
+        archived: Boolean(t.archived),
+        activeProjectSlug: typeof t.activeProjectSlug === 'string' ? t.activeProjectSlug : undefined,
+        createdAt: t.createdAt || Date.now(),
+        updatedAt: t.updatedAt || Date.now(),
+        uiMessages: Array.isArray(t.uiMessages)
+          ? t.uiMessages.map((m) => ({ ...m, streaming: false }))
+          : [],
+        apiMessages: Array.isArray(t.apiMessages) ? t.apiMessages : [],
+      }));
+      const openToNew = sdk.system?.settings?.store.getState().assistantOpenTo === 'new';
+      const activeNonArchived = cleanedThreads.find((t) => t.id === saved.activeThreadId && !t.archived)
+        ?? cleanedThreads.find((t) => !t.archived)
+        ?? cleanedThreads[0]!;
+      let finalThreads: AssistantThread[] = cleanedThreads;
+      let finalActiveId = activeNonArchived.id;
+      if (openToNew && activeNonArchived.uiMessages.length > 0) {
+        const fresh = createThread();
+        finalThreads = [fresh, ...cleanedThreads].slice(0, 60);
+        finalActiveId = fresh.id;
+      }
       const cleaned: PersistedThreadsState = {
-        activeThreadId: saved.threads.some((t) => t.id === saved.activeThreadId)
-          ? saved.activeThreadId
-          : saved.threads[0]!.id,
-        threads: saved.threads.map((t) => ({
-          id: t.id,
-          title: t.title || 'New Thread',
-          pinned: Boolean(t.pinned),
-          activeProjectSlug: typeof t.activeProjectSlug === 'string' ? t.activeProjectSlug : undefined,
-          createdAt: t.createdAt || Date.now(),
-          updatedAt: t.updatedAt || Date.now(),
-          uiMessages: Array.isArray(t.uiMessages)
-            ? t.uiMessages.map((m) => ({ ...m, streaming: false }))
-            : [],
-          apiMessages: Array.isArray(t.apiMessages) ? t.apiMessages : [],
-        })),
+        activeThreadId: finalActiveId,
+        threads: finalThreads,
       };
       for (const t of cleaned.threads) {
         if (t.activeProjectSlug && !activeProjectRegistry.get(t.id)) {
@@ -919,6 +1114,45 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [updateThread],
   );
 
+  const toggleArchiveThread = useCallback(
+    (targetId: string) => {
+      const target = threadsStateRef.current.threads.find((t) => t.id === targetId);
+      if (!target) return;
+      const nextArchived = !target.archived;
+      if (nextArchived && targetId === threadsStateRef.current.activeThreadId && busyRef.current) {
+        stopGeneration();
+      }
+      commitThreads((prev) => {
+        const updated = prev.threads.map((t) =>
+          t.id === targetId ? { ...t, archived: nextArchived, pinned: nextArchived ? false : t.pinned } : t,
+        );
+        if (nextArchived && prev.activeThreadId === targetId) {
+          const fallback = updated.find((t) => !t.archived);
+          if (fallback) {
+            return { activeThreadId: fallback.id, threads: updated };
+          }
+          const fresh = createThread();
+          return { activeThreadId: fresh.id, threads: [fresh, ...updated] };
+        }
+        return { ...prev, threads: updated };
+      });
+    },
+    [commitThreads, stopGeneration],
+  );
+
+  const requestDeleteThread = useCallback(
+    (targetId: string) => {
+      const target = threadsStateRef.current.threads.find((t) => t.id === targetId);
+      if (!target) return;
+      if (target.uiMessages.length === 0) {
+        deleteThread(targetId);
+        return;
+      }
+      setDeleteThreadDialog({ threadId: target.id, title: target.title || 'Chat' });
+    },
+    [deleteThread],
+  );
+
   const duplicateThread = useCallback(
     (targetId: string) => {
       const src = threadsStateRef.current.threads.find((t) => t.id === targetId);
@@ -985,6 +1219,12 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         onSelect: () => togglePinThread(t.id),
       },
       {
+        id: 'archive',
+        label: t.archived ? 'Restore from archive' : 'Archive',
+        icon: 'folder',
+        onSelect: () => toggleArchiveThread(t.id),
+      },
+      {
         id: 'duplicate',
         label: 'Duplicate',
         icon: 'copy',
@@ -1010,16 +1250,17 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         icon: 'trash',
         danger: true,
         dividerBefore: true,
-        onSelect: () => deleteThread(t.id),
+        onSelect: () => requestDeleteThread(t.id),
       },
     ];
   }, [
     menuTargetThread,
     openThreadById,
     togglePinThread,
+    toggleArchiveThread,
     duplicateThread,
     downloadThreadMarkdown,
-    deleteThread,
+    requestDeleteThread,
   ]);
 
   const clearCurrentThread = useCallback(() => {
@@ -1133,27 +1374,49 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   );
 
   const addFilesAsAttachments = useCallback(async (files: FileList | File[]) => {
+    setAttachError(null);
     const list = Array.from(files).slice(0, MAX_ATTACHMENTS);
     const created: PendingAttachment[] = [];
+    const errors: string[] = [];
     for (const file of list) {
+      const check = validateAttachmentFile(file);
+      if (!check.ok) {
+        errors.push(check.error);
+        continue;
+      }
       const id = `att-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-      if (file.type.startsWith('image/')) {
+      if (check.kind === 'image') {
         const dataUrl = await readFileAsDataUrl(file).catch(() => '');
         if (dataUrl) {
-          created.push({ id, name: file.name, mimeType: file.type, kind: 'image', dataUrl });
+          created.push({
+            id,
+            name: file.name,
+            mimeType: file.type || 'image/png',
+            size: file.size,
+            kind: 'image',
+            dataUrl,
+          });
+        } else {
+          errors.push(`Could not read image "${file.name}".`);
         }
       } else {
         const textContent = await readFileAsText(file).catch(() => '');
-        if (textContent) {
+        if (textContent !== '') {
           created.push({
             id,
             name: file.name,
             mimeType: file.type || 'text/plain',
+            size: file.size,
             kind: 'text',
             textContent: textContent.slice(0, MAX_TEXT_ATTACHMENT_CHARS),
           });
+        } else {
+          errors.push(`"${file.name}" is empty or could not be read as UTF-8 text.`);
         }
       }
+    }
+    if (errors.length > 0) {
+      setAttachError(errors[0]!);
     }
     if (created.length > 0) {
       setAttachments((prev) => [...prev, ...created].slice(0, MAX_ATTACHMENTS));
@@ -1163,7 +1426,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const runPrompt = useCallback(
     async (
       rawText: string,
-      opts?: { attachments?: PendingAttachment[]; truncateBeforeMsgId?: string },
+      opts?: {
+        attachments?: PendingAttachment[];
+        truncateBeforeMsgId?: string;
+        editedUserMessage?: UiMessage;
+        customBaseUi?: UiMessage[];
+        customBaseApi?: AssistantApiMessage[];
+      },
     ): Promise<{ ok: boolean; reply?: string; error?: string }> => {
       const prompt = rawText.trim();
       const attList = opts?.attachments ?? [];
@@ -1177,17 +1446,16 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       if (!startThread) return { ok: false, error: 'No active thread.' };
 
       // Snapshot apiMessages so we can cleanly roll back on abort/error without dangling tool_calls
-      let baseApiMessages = [...startThread.apiMessages];
-      let baseUiMessages = [...startThread.uiMessages];
+      let baseApiMessages = opts?.customBaseApi ? [...opts.customBaseApi] : [...startThread.apiMessages];
+      let baseUiMessages = opts?.customBaseUi ? [...opts.customBaseUi] : [...startThread.uiMessages];
 
-      if (opts?.truncateBeforeMsgId) {
+      if (!opts?.customBaseUi && opts?.truncateBeforeMsgId) {
         const idx = baseUiMessages.findIndex((m) => m.id === opts.truncateBeforeMsgId);
         if (idx >= 0) {
           const keptUserCount = baseUiMessages
             .slice(0, idx)
             .filter((m) => m.role === 'user').length;
           baseUiMessages = baseUiMessages.slice(0, idx);
-          // Reconstruct apiMessages up to keptUserCount user turns
           let seenUsers = 0;
           let cutApiIdx = 0;
           for (let i = 0; i < baseApiMessages.length; i++) {
@@ -1202,7 +1470,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       }
 
       const now = Date.now();
-      const userMsgId = `u-${now.toString(36)}`;
+      const userMsgId = opts?.editedUserMessage?.id ?? `u-${now.toString(36)}`;
       const assistantMsgId = `a-${(now + 1).toString(36)}`;
       const controller = new AbortController();
       abortRef.current = controller;
@@ -1216,18 +1484,29 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       const committedApiPrefix = [...baseApiMessages, { role: 'user' as const, content: userApiContent }];
       let workingApiMessages: AssistantApiMessage[] = [...committedApiPrefix];
 
+      const userMessageEntry: UiMessage = opts?.editedUserMessage
+        ? { ...opts.editedUserMessage, text: displayPrompt }
+        : {
+            id: userMsgId,
+            role: 'user',
+            text: displayPrompt,
+            attachments: attList.map((a) => ({
+              name: a.name,
+              kind: a.kind,
+              mimeType: a.mimeType,
+              size: a.size,
+              dataUrl: a.dataUrl,
+              textContent: a.textContent,
+            })),
+          };
+
       updateThread(threadId, (t) => ({
         ...t,
         title: baseUiMessages.length === 0 ? displayPrompt.slice(0, 40) : t.title,
         updatedAt: now,
         uiMessages: [
           ...baseUiMessages,
-          {
-            id: userMsgId,
-            role: 'user',
-            text: displayPrompt,
-            attachments: attList.map((a) => ({ name: a.name, kind: a.kind, dataUrl: a.dataUrl })),
-          },
+          userMessageEntry,
           {
             id: assistantMsgId,
             role: 'assistant',
@@ -1313,7 +1592,11 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         const token = await getFreshToken();
         const turnId = `turn-${now.toString(36)}`;
         const turnStartMs = performance.now();
-        const mindAndPersonaContext = await buildLegacyMindAndPersonaContext(prompt);
+        const liveSettings = sdk.system?.settings?.store.getState();
+        const mindAndPersonaContext = await buildLegacyMindAndPersonaContext(prompt, {
+          personaOverride: liveSettings?.assistantPersona,
+          memoryEnabled: liveSettings?.assistantLearns !== false,
+        });
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           if (controller.signal.aborted) {
@@ -1326,12 +1609,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             .slice(-2)
             .map((m) => (typeof m.content === 'string' ? m.content : prompt));
 
+          const activeProj = activeProjectRegistry.get(threadId);
           const ctxStartMs = performance.now();
           const systemPromptBase = buildSystemPrompt(sdk, { useBrowser: browserMode });
           const managedCtx = buildManagedContext({
             systemPrompt: systemPromptBase,
             history: workingApiMessages,
-            activeProject: activeProjectRegistry.get(threadId),
+            activeProject: activeProj,
             mindAndPersonaContext,
           });
           sdk.system?.perf?.record(
@@ -1344,6 +1628,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             useBrowser: browserMode,
             recentUserTexts,
             hasFile: attList.length > 0,
+            hasActiveProject: Boolean(activeProj),
           });
 
           let roundText = '';
@@ -1426,7 +1711,17 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               'assistant:turn-total',
               performance.now() - turnStartMs,
             );
-            return { ok: true, reply: accumulatedReply || textFromStream };
+            const finalReply = accumulatedReply || textFromStream;
+            if (liveSettings?.assistantAutoSpeak && finalReply.trim()) {
+              setSpeakingMsgId(assistantMsgId);
+              void speakAssistantText(finalReply, {
+                getAccessToken: getFreshToken,
+                voice: liveSettings.assistantVoice,
+                rate: liveSettings.assistantSpeechRate || 1,
+                onEnd: () => setSpeakingMsgId((cur) => (cur === assistantMsgId ? null : cur)),
+              });
+            }
+            return { ok: true, reply: finalReply };
           }
 
           // Execute each requested tool call (with per-round duplicate-call guard)
@@ -1530,11 +1825,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             const outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments, {
               threadId,
             });
-            sdk.system?.perf?.record(
-              'runtime',
-              'assistant:tool-exec',
-              performance.now() - toolStartMs,
-            );
+            const toolDurationMs = Math.round(performance.now() - toolStartMs);
+            sdk.system?.perf?.record('runtime', 'assistant:tool-exec', toolDurationMs);
             if (toolName.startsWith('loom_')) {
               const latestProj = activeProjectRegistry.get(threadId);
               if (latestProj) {
@@ -1556,8 +1848,9 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                         tr.id === tc.id
                           ? {
                               ...tr,
-                              status: outcome.ok ? 'done' : 'error',
+                              status: outcome.ok ? 'done' : outcome.timedOut ? 'timed-out' : 'error',
                               summary: outcome.summary,
+                              durationMs: toolDurationMs,
                             }
                           : tr,
                       ),
@@ -1878,12 +2171,15 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         return;
       }
       setSpeakingMsgId(msg.id);
+      const liveSettings = sdk.system?.settings?.store.getState();
       void speakAssistantText(msg.text, {
         getAccessToken: getFreshToken,
+        voice: liveSettings?.assistantVoice,
+        rate: liveSettings?.assistantSpeechRate || 1,
         onEnd: () => setSpeakingMsgId((cur) => (cur === msg.id ? null : cur)),
       });
     },
-    [getFreshToken, speakingMsgId],
+    [getFreshToken, sdk.system?.settings, speakingMsgId],
   );
 
   const handleCopyMessage = useCallback((msg: UiMessage) => {
@@ -1900,7 +2196,20 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       if (idx <= 0) return;
       for (let i = idx - 1; i >= 0; i--) {
         if (msgs[i]!.role === 'user') {
-          void runPrompt(msgs[i]!.text, { truncateBeforeMsgId: msgs[i]!.id });
+          const userMsg = msgs[i]!;
+          const restoredAtts: PendingAttachment[] = (userMsg.attachments ?? []).map((a, idx2) => ({
+            id: `re-${idx2}`,
+            name: a.name,
+            kind: a.kind,
+            mimeType: a.mimeType || (a.kind === 'image' ? 'image/png' : 'text/plain'),
+            size: a.size,
+            dataUrl: a.dataUrl,
+            textContent: a.textContent,
+          }));
+          void runPrompt(userMsg.text, {
+            attachments: restoredAtts,
+            truncateBeforeMsgId: userMsg.id,
+          });
           return;
         }
       }
@@ -1908,9 +2217,137 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeThread.uiMessages, runPrompt],
   );
 
-  const handleEditInComposer = useCallback((text: string) => {
-    setInput(text);
-    textareaRef.current?.focus();
+  const handleRetryError = useCallback(
+    (errorMsgId: string) => {
+      if (busyRef.current) return;
+      const msgs = activeThread.uiMessages;
+      const idx = msgs.findIndex((m) => m.id === errorMsgId);
+      if (idx <= 0) return;
+      for (let i = idx - 1; i >= 0; i--) {
+        if (msgs[i]!.role === 'user') {
+          const userMsg = msgs[i]!;
+          const restoredAtts: PendingAttachment[] = (userMsg.attachments ?? []).map((a, idx2) => ({
+            id: `err-re-${idx2}`,
+            name: a.name,
+            kind: a.kind,
+            mimeType: a.mimeType || (a.kind === 'image' ? 'image/png' : 'text/plain'),
+            size: a.size,
+            dataUrl: a.dataUrl,
+            textContent: a.textContent,
+          }));
+          void runPrompt(userMsg.text, {
+            attachments: restoredAtts,
+            truncateBeforeMsgId: userMsg.id,
+          });
+          return;
+        }
+      }
+    },
+    [activeThread.uiMessages, runPrompt],
+  );
+
+  const handleStartEdit = useCallback((msg: UiMessage) => {
+    setEditingMsg({ id: msg.id, text: msg.text });
+  }, []);
+
+  const handleCommitEdit = useCallback(
+    (msgId: string) => {
+      if (!editingMsg || editingMsg.id !== msgId) return;
+      if (busyRef.current) stopGeneration();
+      const thread = threadsStateRef.current.threads.find(
+        (t) => t.id === threadsStateRef.current.activeThreadId,
+      );
+      if (!thread) return;
+      const prepared = prepareUserMessageEdit(thread, msgId, editingMsg.text);
+      setEditingMsg(null);
+      if (!prepared.ok) return;
+      const rerunAttachments: PendingAttachment[] = prepared.preservedAttachments.map((a, i) => ({
+        id: `ed-${i}`,
+        name: a.name,
+        kind: a.kind,
+        mimeType: a.mimeType || (a.kind === 'image' ? 'image/png' : 'text/plain'),
+        size: a.size,
+        dataUrl: a.dataUrl,
+        textContent: a.textContent,
+      }));
+      void runPrompt(prepared.editedMessage.text, {
+        attachments: rerunAttachments,
+        editedUserMessage: prepared.editedMessage,
+        customBaseUi: prepared.prefixUi,
+        customBaseApi: prepared.prefixApi,
+      });
+    },
+    [editingMsg, runPrompt, stopGeneration],
+  );
+
+  const handleSwitchBranch = useCallback(
+    (msgId: string, branchIndex: number) => {
+      if (busyRef.current) return;
+      updateThread(activeThread.id, (t) => switchMessageBranch(t, msgId, branchIndex));
+    },
+    [activeThread.id, updateThread],
+  );
+
+  const handleDeleteMessage = useCallback(
+    (msgId: string) => {
+      if (busyRef.current) return;
+      updateThread(activeThread.id, (t) => deleteMessageFromThread(t, msgId));
+    },
+    [activeThread.id, updateThread],
+  );
+
+  const handleContinue = useCallback(
+    (assistantMsgId: string) => {
+      if (busyRef.current) return;
+      const target = activeThread.uiMessages.find((m) => m.id === assistantMsgId);
+      if (!target) return;
+      void runPrompt('Continue directly from where you left off without repeating earlier text.');
+    },
+    [activeThread.uiMessages, runPrompt],
+  );
+
+  const handleFeedback = useCallback(
+    (msgId: string, value: 'up' | 'down') => {
+      updateThread(activeThread.id, (t) => ({
+        ...t,
+        uiMessages: t.uiMessages.map((m) =>
+          m.id === msgId ? { ...m, feedback: m.feedback === value ? null : value } : m,
+        ),
+      }));
+    },
+    [activeThread.id, updateThread],
+  );
+
+  const handleSaveAsArtifact = useCallback(
+    (msg: UiMessage) => {
+      const slug =
+        (activeThread.title || 'assistant-note')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'assistant-note';
+      const filename = `${slug}-${msg.id.slice(-4)}.md`;
+      void sdk.fs
+        .mkdir('/home/Documents/Artifacts', { recursive: true })
+        .then(() =>
+          sdk.fs.writeFile(
+            `/home/Documents/Artifacts/${filename}`,
+            msg.text,
+            'text/markdown; charset=utf-8',
+          ),
+        )
+        .then(() => {
+          setSavedArtifactMsgId(msg.id);
+          setTimeout(() => setSavedArtifactMsgId((cur) => (cur === msg.id ? null : cur)), 1600);
+        })
+        .catch(() => {});
+    },
+    [activeThread.title, sdk.fs],
+  );
+
+  const openMemoryDialog = useCallback(() => {
+    setMemoryDialogOpen(true);
+    void listAssistantMemoryFacts().then(setMemoryFacts);
   }, []);
 
   const handleUpdatePluginCard = useCallback(
@@ -2001,10 +2438,46 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                   onChange={(e) => setThreadSearch(e.target.value)}
                 />
               </label>
+              <div className="tb-ast-sidebar-controls">
+                <div className="tb-ast-seg" role="tablist" aria-label="Conversation filter">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!showArchivedThreads}
+                    className={`tb-ast-seg-btn${!showArchivedThreads ? ' is-active' : ''}`}
+                    tabIndex={sidebarOpen ? 0 : -1}
+                    onClick={() => setShowArchivedThreads(false)}
+                  >
+                    Active
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={showArchivedThreads}
+                    className={`tb-ast-seg-btn${showArchivedThreads ? ' is-active' : ''}`}
+                    tabIndex={sidebarOpen ? 0 : -1}
+                    onClick={() => setShowArchivedThreads(true)}
+                  >
+                    Archived{archivedCount > 0 ? ` (${archivedCount})` : ''}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="tb-ast-seg-btn"
+                  tabIndex={sidebarOpen ? 0 : -1}
+                  aria-label={threadSort === 'recent' ? 'Sort conversations alphabetically' : 'Sort conversations by recent'}
+                  title={threadSort === 'recent' ? 'Sorted: Recent' : 'Sorted: A–Z'}
+                  onClick={() => setThreadSort((s) => (s === 'recent' ? 'title' : 'recent'))}
+                >
+                  {threadSort === 'recent' ? 'Recent' : 'A–Z'}
+                </button>
+              </div>
             </div>
             <nav className="tb-ast-thread-list" aria-label="Conversation history">
               {groupedThreads.length === 0 ? (
-                <div className="tb-ast-convs-empty">No matching chats.</div>
+                <div className="tb-ast-convs-empty">
+                  {showArchivedThreads ? 'No archived chats.' : 'No matching chats.'}
+                </div>
               ) : (
                 groupedThreads.map((group) => (
                   <div key={group.label} className="tb-ast-thread-group">
@@ -2163,11 +2636,25 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 busy={busy}
                 copiedMsgId={copiedMsgId}
                 speakingMsgId={speakingMsgId}
+                savedArtifactMsgId={savedArtifactMsgId}
+                editingMsgId={editingMsg?.id ?? null}
+                editingText={editingMsg?.text ?? ''}
                 sdk={sdk}
                 onCopy={handleCopyMessage}
-                onEdit={handleEditInComposer}
+                onStartEdit={handleStartEdit}
+                onChangeEditText={(text) =>
+                  setEditingMsg((prev) => (prev ? { ...prev, text } : null))
+                }
+                onCancelEdit={() => setEditingMsg(null)}
+                onCommitEdit={handleCommitEdit}
+                onSwitchBranch={handleSwitchBranch}
+                onDeleteMessage={handleDeleteMessage}
                 onToggleSpeak={handleToggleSpeak}
                 onRegenerate={handleRegenerate}
+                onContinue={handleContinue}
+                onRetryError={handleRetryError}
+                onFeedback={handleFeedback}
+                onSaveAsArtifact={handleSaveAsArtifact}
                 onUpdatePluginCard={handleUpdatePluginCard}
               />
             ))}
@@ -2222,11 +2709,29 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 }}
               />
 
+              {attachError ? (
+                <div className="tb-ast-attach-err" role="alert">
+                  <span>{attachError}</span>
+                  <button
+                    type="button"
+                    className="tb-ast-attach-remove"
+                    aria-label="Dismiss attachment error"
+                    onClick={() => setAttachError(null)}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
+              ) : null}
+
               {attachments.length > 0 ? (
                 <div className="tb-ast-attachments">
                   {attachments.map((att) => (
                     <span key={att.id} className="tb-ast-attach-chip">
-                      <Icon name={att.kind === 'image' ? 'image' : 'file'} size={12} />
+                      {att.kind === 'image' && att.dataUrl ? (
+                        <img src={att.dataUrl} alt={att.name} className="tb-ast-attach-thumb" />
+                      ) : (
+                        <Icon name={att.kind === 'image' ? 'image' : 'file'} size={12} />
+                      )}
                       <span>{att.name}</span>
                       <button
                         type="button"
@@ -2284,6 +2789,16 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     }}
                   >
                     <Icon name="globe" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="tb-ast-icon-btn"
+                    aria-label="Assistant Memory"
+                    title="Manage Assistant memory"
+                    disabled={busy}
+                    onClick={openMemoryDialog}
+                  >
+                    <Icon name="clipboard" size={15} />
                   </button>
                   {voiceError ? (
                     <span className="tb-ast-voice-hint" style={{ color: 'var(--tb-danger)' }}>
@@ -2470,6 +2985,115 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             }
           />
         </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(deleteThreadDialog)}
+        title="Delete conversation"
+        onClose={() => setDeleteThreadDialog(null)}
+        footer={
+          <>
+            <Button size="sm" onClick={() => setDeleteThreadDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => {
+                if (deleteThreadDialog) {
+                  deleteThread(deleteThreadDialog.threadId);
+                  setDeleteThreadDialog(null);
+                }
+              }}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--tb-text-secondary)' }}>
+          Delete &ldquo;{deleteThreadDialog?.title}&rdquo;? This permanently removes its messages from this device.
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={memoryDialogOpen}
+        title="Assistant Memory"
+        onClose={() => setMemoryDialogOpen(false)}
+        footer={
+          <>
+            {memoryFacts.length > 0 ? (
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => {
+                  void clearAllAssistantMemoryFacts().then(() => setMemoryFacts([]));
+                }}
+              >
+                Clear All
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={() => setMemoryDialogOpen(false)}>
+              Done
+            </Button>
+          </>
+        }
+      >
+        <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
+          <label className="tb-switch-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <span>Remember personal preferences across conversations</span>
+            <input
+              type="checkbox"
+              checked={appSettings?.assistantLearns !== false}
+              onChange={(e) => sdk.system?.settings?.setAssistantLearns(e.target.checked)}
+            />
+          </label>
+          <form
+            className="tb-ast-mem-add-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newMemoryDraft.trim()) return;
+              const fact = newMemoryDraft.trim();
+              setNewMemoryDraft('');
+              void rememberAssistantFact(fact).then(setMemoryFacts);
+            }}
+          >
+            <input
+              type="text"
+              className="tb-input"
+              aria-label="Add memory fact"
+              placeholder="Add a preference or fact to remember…"
+              value={newMemoryDraft}
+              onChange={(e) => setNewMemoryDraft(e.target.value)}
+            />
+            <Button size="sm" variant="primary" type="submit" disabled={!newMemoryDraft.trim()}>
+              Add
+            </Button>
+          </form>
+          {memoryFacts.length === 0 ? (
+            <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--tb-text-muted)' }}>
+              No remembered facts saved yet.
+            </p>
+          ) : (
+            <div className="tb-ast-mem-list">
+              {memoryFacts.map((fact) => (
+                <div key={fact.id} className="tb-ast-mem-row">
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{fact.text}</span>
+                  <button
+                    type="button"
+                    className="tb-ast-attach-remove"
+                    aria-label={`Forget ${fact.text.slice(0, 32)}`}
+                    onClick={() => {
+                      void forgetAssistantFact(fact.id).then(setMemoryFacts);
+                    }}
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </Dialog>
     </div>
   );

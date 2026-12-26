@@ -1072,6 +1072,9 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
     case 'loom-diagnostics':
       return <LoomDiagnosticsCard card={card} sdk={sdk} />;
 
+    case 'artifact':
+      return <ArtifactCard card={card} sdk={sdk} />;
+
     case 'plugin-card': {
       const Renderer = sdk.system?.plugins?.getInlineCardRenderer(card.pluginId, card.cardType);
       if (!Renderer) {
@@ -1413,6 +1416,127 @@ const LoomDiagnosticsCard = memo(function LoomDiagnosticsCard({
           {[...(card.stdout ?? []), ...(card.stderr ?? [])].join('\n')}
         </pre>
       ) : null}
+    </div>
+  );
+});
+
+const ArtifactCard = memo(function ArtifactCard({
+  card,
+  sdk,
+}: {
+  card: Extract<AssistantInlineCard, { kind: 'artifact' }>;
+  sdk: ToolboxSDK;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(card.content);
+  const [savedContent, setSavedContent] = useState(card.content);
+  const [status, setStatus] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleSave = async () => {
+    try {
+      await sdk.fs.writeFile(card.path, draft, 'text/plain; charset=utf-8');
+      setSavedContent(draft);
+      setEditing(false);
+      setStatus('Saved to Files');
+      setTimeout(() => setStatus(null), 1800);
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Save failed');
+    }
+  };
+
+  const filename = card.path.split('/').pop() || 'artifact.txt';
+
+  return (
+    <div className="tb-ast-card tb-ast-artifact-card" data-artifact-path={card.path}>
+      <div className="tb-ast-card-head">
+        <div className="tb-ast-card-title">
+          <FileTypeIcon name={filename} kind="file" size={14} />
+          <span>{card.title}</span>
+          <Badge>{card.format}</Badge>
+        </div>
+        <div className="tb-ast-card-actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              void navigator.clipboard?.writeText(savedContent);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1200);
+            }}
+            title="Copy artifact"
+          >
+            <Icon name={copied ? 'check' : 'copy'} size={12} /> {copied ? 'Copied' : 'Copy'}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              if (editing) {
+                setDraft(savedContent);
+                setEditing(false);
+              } else {
+                setDraft(savedContent);
+                setEditing(true);
+              }
+            }}
+          >
+            <Icon name="edit" size={12} /> {editing ? 'Cancel' : 'Edit'}
+          </Button>
+          {editing ? (
+            <Button size="sm" variant="primary" onClick={() => void handleSave()}>
+              Save
+            </Button>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              downloadBlob(
+                new Blob([savedContent], { type: 'text/plain;charset=utf-8' }),
+                filename,
+              )
+            }
+            title="Download artifact"
+          >
+            <Icon name="download" size={12} />
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              void sdk.system?.openFile?.(card.path);
+            }}
+            title="Open in Toolbox app"
+          >
+            Open
+          </Button>
+        </div>
+      </div>
+
+      {editing ? (
+        <div className="tb-ast-artifact-editor-wrap">
+          <textarea
+            className="tb-ast-artifact-editor"
+            aria-label={`Edit ${card.title}`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            rows={10}
+          />
+        </div>
+      ) : card.format === 'markdown' ? (
+        <div className="tb-ast-artifact-body">
+          <AssistantMarkdown text={savedContent} streaming={false} />
+        </div>
+      ) : (
+        <pre className="tb-ast-exec-out tb-ast-artifact-pre">{savedContent}</pre>
+      )}
+
+      <div className="tb-ast-card-caption tb-ast-loom-meta-bar">
+        <span>{card.path}</span>
+        <span>{(new TextEncoder().encode(savedContent).byteLength / 1024).toFixed(1)} KB</span>
+        {status ? <strong className="tb-ast-loom-status">{status}</strong> : null}
+      </div>
     </div>
   );
 });

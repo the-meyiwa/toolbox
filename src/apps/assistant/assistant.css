@@ -2013,3 +2013,215 @@
   font-family: var(--tb-font-mono);
   font-size: 11px;
 }
+
+/* Inline User Message Editing & Conversation Branching */
+.tb-ast-inline-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, 100%);
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--tb-border-focus);
+  background: var(--tb-surface);
+}
+
+.tb-ast-inline-edit-ta {
+  width: 100%;
+  min-height: 64px;
+  max-height: 240px;
+  resize: vertical;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--tb-text);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.tb-ast-inline-edit-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.tb-ast-branch-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--tb-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-ast-branch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--tb-text-secondary);
+  cursor: pointer;
+}
+
+.tb-ast-branch-btn:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+  color: var(--tb-text);
+}
+
+.tb-ast-branch-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tb-ast-edited-tag {
+  font-size: 10.5px;
+  color: var(--tb-text-muted);
+  margin-left: 4px;
+}
+
+/* Sidebar Filter & Sort Controls */
+.tb-ast-sidebar-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tb-ast-seg {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--tb-surface-alt);
+  border: 1px solid var(--tb-border-subtle);
+}
+
+.tb-ast-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--tb-text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.tb-ast-seg-btn.is-active {
+  background: var(--tb-surface);
+  color: var(--tb-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Composer Mode Selector, Attachment Thumbnails & Validation Alert */
+.tb-ast-mode-select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tb-border);
+  background: var(--tb-surface-alt);
+  color: var(--tb-text-secondary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tb-ast-mode-select:hover {
+  border-color: var(--tb-border-strong);
+  color: var(--tb-text);
+}
+
+.tb-ast-attach-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.tb-ast-attach-err {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--tb-danger) 10%, var(--tb-surface));
+  border: 1px solid color-mix(in srgb, var(--tb-danger) 35%, var(--tb-border));
+  color: var(--tb-danger);
+  font-size: 12px;
+}
+
+.tb-ast-foot-btn.is-active {
+  color: var(--tb-accent);
+  background: color-mix(in srgb, var(--tb-accent) 12%, transparent);
+}
+
+/* Persistent Artifact Card */
+.tb-ast-artifact-body {
+  padding: 10px 14px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.tb-ast-artifact-pre {
+  max-height: 320px;
+  overflow: auto;
+}
+
+.tb-ast-artifact-editor-wrap {
+  padding: 10px 12px;
+}
+
+.tb-ast-artifact-editor {
+  width: 100%;
+  min-height: 180px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-bg);
+  color: var(--tb-text);
+  font-family: var(--tb-font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* Memory Manager Dialog */
+.tb-ast-mem-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-top: 8px;
+}
+
+.tb-ast-mem-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: var(--tb-surface-alt);
+  border: 1px solid var(--tb-border-subtle);
+  font-size: 12.5px;
+  color: var(--tb-text-secondary);
+}
+
+.tb-ast-mem-add-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}

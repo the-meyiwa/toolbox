@@ -49,6 +49,7 @@ import {
   clearAssistantMemory,
   getAssistantMemory,
 } from '../../../legacy-toolbox/js/lib/ai-provider.js';
+import { forgetAssistantFact } from '@runtime/legacy-bridge/assistant-bridge';
 import { getSupporterState } from '../../../legacy-toolbox/js/lib/supporter.js';
 import { clearToolState } from '../../../legacy-toolbox/js/lib/tool-state.js';
 import { createMailSetupUI } from '../../../legacy-toolbox/js/views/mail-setup.js';
@@ -1384,6 +1385,10 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                       <div
                         key={m.id || idx}
                         style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
                           fontSize: 12,
                           color: 'var(--tb-text-secondary)',
                           padding: '6px 8px',
@@ -1391,7 +1396,19 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                           background: 'var(--tb-bg-subtle)',
                         }}
                       >
-                        {m.text}
+                        <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{m.text}</span>
+                        {m.id ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Forget memory: ${m.text.slice(0, 40)}`}
+                            onClick={() => {
+                              void forgetAssistantFact(m.id!).then((next) => setAssistantMemories(next));
+                            }}
+                          >
+                            <Icon name="close" size={11} />
+                          </Button>
+                        ) : null}
                       </div>
                     ))}
                   </div>
