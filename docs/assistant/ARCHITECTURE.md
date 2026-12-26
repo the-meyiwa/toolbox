@@ -32,7 +32,7 @@ Context Manager (src/runtime/assistant/context-manager.ts)
   • Token-budgeted history + older tool-output compaction
     ↓
 Model Gateway Client (src/runtime/assistant/assistant-client.ts)
-  • POST /api/assistant/v2/chat (Bearer auth + 401 refresh + X-Request-Id)
+  • POST /api/assistant/v2/chat (Bearer auth + 401 refresh + X-Idempotency-Key / X-Turn-Id)
   • SSE parser (<thought> separation, provider meta, incremental tool_calls)
     ↓
 Tool Router (src/runtime/assistant/assistant-tools.ts)
@@ -59,7 +59,7 @@ Batched Streaming UI + Turn/Round Persistence (sdk.storage + debounced cloud syn
 | --- | --- |
 | [AssistantApp.tsx](../../src/apps/assistant/AssistantApp.tsx) | Thread management, memoized `AssistantMessageRow`, progressive long-conversation windowing, composer, attachments, voice toggle, streaming orchestration (`MAX_TOOL_ROUNDS = 14`), confirmation dialog, and persistence. |
 | [AssistantRenderer.tsx](../../src/apps/assistant/AssistantRenderer.tsx) | Streaming Markdown + KaTeX rendering and inline cards (`LoomAppPreviewCard`, `LoomDiagnosticsCard`, SVG, Chart, HTML preview, Task Plan, Store, Files, Linux exec, Live Browser, Image Gallery, Legacy & Plugin cards). |
-| [assistant-client.ts](../../src/runtime/assistant/assistant-client.ts) | Gateway health/warm endpoints, SSE streaming, `<thought>` tag state machine, `X-Request-Id` tracing, client first-token timing, and abort-safe cleanup. |
+| [assistant-client.ts](../../src/runtime/assistant/assistant-client.ts) | Gateway health/warm endpoints, SSE streaming, `<thought>` tag state machine, `X-Idempotency-Key` / `X-Turn-Id` tracing, client first-token timing, and abort-safe cleanup. |
 | [context-manager.ts](../../src/runtime/assistant/context-manager.ts) | Token-budgeted context assembly, compaction of stale tool outputs while preserving `assistant(tool_calls) -> tool` pairing, active project injection, and task classification. |
 | [development-orchestrator.ts](../../src/runtime/assistant/development-orchestrator.ts) | Backend selection (`loom` default vs `legacy-web` preservation vs `legacy-inline` snippet) and per-thread `ActiveProjectRegistry`. |
 | [loom-dev-env.ts](../../src/runtime/assistant/loom-dev-env.ts) | `VfsLoomDevelopmentEnvironment` implementing `LoomDevelopmentEnvironment` over `/home/Projects/<slug>` and lazy-loaded `LoomLanguageService`. |

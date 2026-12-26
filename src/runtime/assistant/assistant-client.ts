@@ -172,7 +172,8 @@ export async function streamAssistantChat(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(requestId ? { 'X-Request-Id': requestId } : {}),
+        ...(requestId ? { 'X-Idempotency-Key': requestId } : {}),
+        ...(turnId ? { 'X-Turn-Id': turnId } : {}),
         ...buildAuthHeaders(token),
       },
       body: JSON.stringify({

@@ -9,7 +9,7 @@
 
 | Feature | Classification | Notes & Verification |
 | --- | --- | --- |
-| Text conversations & SSE streaming | **Fully operational** | Streamed via `/api/assistant/v2/chat` with `<thought>` parsing, provider metadata, `X-Request-Id`, and first-token telemetry. Verified in `assistant-ai.test.tsx` and `assistant-evolution.test.tsx`. |
+| Text conversations & SSE streaming | **Fully operational** | Streamed via `/api/assistant/v2/chat` with `<thought>` parsing, provider metadata, `X-Idempotency-Key` / `X-Turn-Id`, and first-token telemetry. Verified in `assistant-ai.test.tsx` and `assistant-evolution.test.tsx`. |
 | Conversation history, search, pin, rename, duplicate, export Markdown, delete | **Fully operational** | Persisted to `sdk.storage` (`assistant_threads_v3`) with thread draft preservation and progressive windowing for long threads. |
 | Cloud conversation sync (authenticated users) | **Operational (requires Supabase auth)** | Debounced 2.5s sync via `fetchAssistantConversationsFromCloud` / `saveAssistantConversationToCloud`; gracefully no-ops for guest users. |
 | Context & Mind memory integration | **Fully operational** | Upgraded with `buildManagedContext()` (active project injection, stale tool-output compaction, token budget enforcement) + legacy Mind profile & persona injection. |
