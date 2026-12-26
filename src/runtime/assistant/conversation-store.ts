@@ -1,5 +1,6 @@
 import type { AssistantApiMessage, AssistantStreamMeta } from './assistant-client';
 import type { AssistantInlineCard } from './assistant-tools';
+import type { CompletionStatus } from './model-router';
 
 export type ToolLifecycleStatus =
   | 'queued'
@@ -49,6 +50,7 @@ export interface UiMessage {
   attachments?: MessageAttachmentSummary[];
   meta?: AssistantStreamMeta | null;
   streaming?: boolean;
+  completionStatus?: CompletionStatus;
   feedback?: 'up' | 'down' | null;
   editedAt?: number;
   branches?: MessageBranchSnapshot[];

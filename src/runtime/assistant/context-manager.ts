@@ -1,5 +1,12 @@
 import type { AssistantApiMessage } from './assistant-client';
 import type { ActiveProjectContext } from './development-orchestrator';
+import {
+  classifyIntent,
+  type ActiveArtifactRef,
+  type ActiveTaskRef,
+  type IntentClassification,
+  type ResolvedReference,
+} from './intent-engine';
 
 export type AssistantTaskClass = 'development' | 'research' | 'system' | 'conversation';
 
@@ -7,6 +14,10 @@ export interface ContextBuildOptions {
   systemPrompt: string;
   history: AssistantApiMessage[];
   activeProject?: ActiveProjectContext | null;
+  activeArtifacts?: ActiveArtifactRef[];
+  activeTask?: ActiveTaskRef | null;
+  intent?: IntentClassification | null;
+  disambiguationNotes?: string[];
   mindAndPersonaContext?: string;
   maxContextChars?: number;
   recentFullTurnCount?: number;
@@ -15,9 +26,11 @@ export interface ContextBuildOptions {
 export interface ContextBuildResult {
   messages: AssistantApiMessage[];
   taskClass: AssistantTaskClass;
+  intent: IntentClassification;
   compactedToolOutputs: number;
   droppedTurns: number;
   estimatedChars: number;
+  preservedConstraints: string[];
 }
 
 const DEFAULT_MAX_CONTEXT_CHARS = 36_000;
@@ -28,26 +41,26 @@ export function classifyAssistantTask(
   prompt: string,
   hasActiveProject = false,
 ): AssistantTaskClass {
-  const lower = (prompt || '').toLowerCase();
-  if (
-    /\b(loom|build an? app|create an? app|make an? app|develop|compile|diagnostics|tbapp|developer studio|unit test|fix the bug|add a feature|project\.loom)\b/i.test(
-      lower,
-    ) ||
-    (hasActiveProject &&
-      /\b(add|fix|update|refactor|test|build|preview|install|open in studio|rename|delete|edit|change)\b/i.test(
-        lower,
-      ))
-  ) {
-    return 'development';
-  }
-  if (/\b(search web|browse|latest|news|website|url|http|compare prices|look up)\b/i.test(lower)) {
-    return 'research';
-  }
-  if (
-    /\b(open|launch|close|window|workspace|theme|wallpaper|setting|file|folder|linux|terminal|installed apps|store)\b/i.test(
-      lower,
-    )
-  ) {
+  const intent = classifyIntent({
+    prompt,
+    activeProject: hasActiveProject
+      ? {
+          slug: 'active',
+          projectPath: '/home/Projects/active',
+          backend: 'loom',
+          files: [],
+          changedFiles: [],
+          updatedAt: 0,
+        }
+      : null,
+  });
+  return mapIntentToLegacyTaskClass(intent);
+}
+
+function mapIntentToLegacyTaskClass(intent: IntentClassification): AssistantTaskClass {
+  if (intent.primary === 'development' || intent.primary === 'project_modification') return 'development';
+  if (intent.primary === 'research') return 'research';
+  if (intent.primary === 'app_interaction' || intent.primary === 'file_analysis' || intent.primary === 'sensitive_operation') {
     return 'system';
   }
   return 'conversation';
@@ -60,7 +73,7 @@ function estimateMessageChars(msg: AssistantApiMessage): number {
   } else if (Array.isArray(msg.content)) {
     for (const p of msg.content) {
       if (p.type === 'text') chars += p.text.length;
-      else chars += 256; // image metadata weight
+      else chars += 256;
     }
   }
   if (msg.tool_calls) {
@@ -86,9 +99,24 @@ function compactOldToolMessage(msg: AssistantApiMessage): { msg: AssistantApiMes
       tool: msg.name,
     };
     if (parsed.error) summaryObj.error = String(parsed.error).slice(0, 300);
+    if (parsed.failureCategory) summaryObj.failureCategory = parsed.failureCategory;
     if (parsed.data && typeof parsed.data === 'object') {
       const d = parsed.data as Record<string, unknown>;
-      for (const key of ['projectPath', 'slug', 'path', 'filePath', 'target', 'appId', 'errorCount', 'passed', 'failed', 'total', 'url', 'title']) {
+      for (const key of [
+        'projectPath',
+        'slug',
+        'path',
+        'filename',
+        'filePath',
+        'target',
+        'appId',
+        'errorCount',
+        'passed',
+        'failed',
+        'total',
+        'url',
+        'title',
+      ]) {
         if (d[key] !== undefined) summaryObj[key] = d[key];
       }
     }
@@ -173,24 +201,66 @@ export function formatActiveProjectPromptBlock(ctx: ActiveProjectContext | null 
   return lines.join('\n');
 }
 
+export function formatActiveArtifactsPromptBlock(artifacts: ActiveArtifactRef[] | undefined): string {
+  if (!artifacts || artifacts.length === 0) return '';
+  const lines = ['Active saved artifacts in this conversation (modify in place via read_artifact -> save_artifact with the same filename rather than creating duplicates):'];
+  for (const art of artifacts.slice(0, 5)) {
+    lines.push(`- "${art.title}" (${art.filename}, path=${art.path}, format=${art.format}, v${art.version}, ${art.bytes} B)`);
+  }
+  return lines.join('\n');
+}
+
+export function formatActiveTaskPromptBlock(task: ActiveTaskRef | null | undefined): string {
+  if (!task || task.status === 'completed') return '';
+  const lines = [
+    `Active task continuity state (${task.status}):`,
+    `- Goal: ${task.goal}`,
+  ];
+  if (task.completedSteps.length > 0) {
+    lines.push(`- Already completed: ${task.completedSteps.join(' -> ')}`);
+  }
+  if (task.remainingSteps.length > 0) {
+    lines.push(`- Remaining steps: ${task.remainingSteps.join(' -> ')}`);
+  }
+  lines.push('Do not repeat already-completed mutating steps; continue cleanly from remaining work and verify completion.');
+  return lines.join('\n');
+}
+
+function formatResolvedReferencesBlock(refs: ResolvedReference[]): string {
+  if (!refs.length) return '';
+  const lines = ['Resolved conversational references for the current turn:'];
+  for (const r of refs) {
+    lines.push(`- "${r.phrase}" -> ${r.label}`);
+  }
+  return lines.join('\n');
+}
+
+function collectHistoricalUserConstraints(groups: AssistantApiMessage[][]): string[] {
+  const notes: string[] = [];
+  const constraintRe = /\b(?:always\s+(?:use|keep|reply|respond)|never\s+(?:use|include)|don'?t\s+(?:search|use|modify|add)|must\s+(?:use|be|stay)|prefer\s+\w+)\b/i;
+  for (const group of groups.slice(0, -1)) {
+    const userMsg = group.find((m) => m.role === 'user');
+    const text = typeof userMsg?.content === 'string' ? userMsg.content : '';
+    if (text && text.length <= 240 && constraintRe.test(text)) {
+      notes.push(text.trim());
+    }
+  }
+  return notes.slice(-3);
+}
+
 /**
- * Constructs a budgeted, structurally valid message array for the Assistant gateway:
- * 1. System prompt + active project context + Mind/persona context
- * 2. Older turns with bulky tool results compacted
- * 3. Recent turns kept verbatim (always preserving the latest turn & tool-call pairs)
+ * Constructs a prioritized, budgeted, structurally valid message array for the Assistant gateway:
+ * Priority order:
+ * 1. System prompt + active user constraints & resolved references
+ * 2. Active task continuity state
+ * 3. Relevant active project & artifact context
+ * 4. Relevant persistent user preferences / Mind context (omitted on trivial small talk)
+ * 5. Preserved historical constraints when older turns are dropped
+ * 6. Compacted older turns + verbatim recent turns (preserving tool-call/result pairs)
  */
 export function buildManagedContext(options: ContextBuildOptions): ContextBuildResult {
   const maxChars = options.maxContextChars ?? DEFAULT_MAX_CONTEXT_CHARS;
   const recentCount = options.recentFullTurnCount ?? 3;
-
-  const projectBlock = formatActiveProjectPromptBlock(options.activeProject);
-  const systemParts = [options.systemPrompt];
-  if (projectBlock) systemParts.push(projectBlock);
-  if (options.mindAndPersonaContext) systemParts.push(options.mindAndPersonaContext);
-  const systemMsg: AssistantApiMessage = {
-    role: 'system',
-    content: systemParts.join('\n\n'),
-  };
 
   const groups = splitIntoTurnGroups(options.history);
   const lastUserMsg = [...options.history].reverse().find((m) => m.role === 'user');
@@ -203,7 +273,46 @@ export function buildManagedContext(options: ContextBuildOptions): ContextBuildR
             .map((p) => p.text)
             .join(' ')
         : '';
-  const taskClass = classifyAssistantTask(lastPromptText, Boolean(options.activeProject));
+
+  const intent =
+    options.intent ??
+    classifyIntent({
+      prompt: lastPromptText,
+      activeProject: options.activeProject,
+      activeArtifacts: options.activeArtifacts,
+      activeTask: options.activeTask,
+    });
+  const taskClass = mapIntentToLegacyTaskClass(intent);
+
+  const systemParts: string[] = [options.systemPrompt];
+
+  // Priority 1: Explicit constraints + resolved references
+  if (intent.constraints.rawConstraintNotes.length > 0) {
+    systemParts.push(`User constraints for this turn:\n- ${intent.constraints.rawConstraintNotes.join('\n- ')}`);
+  }
+  const refsBlock = formatResolvedReferencesBlock(intent.references);
+  if (refsBlock) systemParts.push(refsBlock);
+  if (options.disambiguationNotes && options.disambiguationNotes.length > 0) {
+    systemParts.push(`Capability selection guidance:\n- ${options.disambiguationNotes.join('\n- ')}`);
+  }
+
+  // Priority 2: Active task continuity state
+  const taskBlock = formatActiveTaskPromptBlock(options.activeTask);
+  if (taskBlock) systemParts.push(taskBlock);
+
+  // Priority 3: Relevant project & artifact context
+  const isTrivialChat = intent.primary === 'conversation' && intent.complexity === 'trivial' && intent.references.length === 0;
+  if (!isTrivialChat) {
+    const projectBlock = formatActiveProjectPromptBlock(options.activeProject);
+    if (projectBlock) systemParts.push(projectBlock);
+    const artifactBlock = formatActiveArtifactsPromptBlock(options.activeArtifacts);
+    if (artifactBlock) systemParts.push(artifactBlock);
+  }
+
+  // Priority 4: Relevant Mind/persona context (skip heavy Mind dump on trivial small talk unless user mentions personal info)
+  if (options.mindAndPersonaContext && !isTrivialChat) {
+    systemParts.push(options.mindAndPersonaContext);
+  }
 
   let compactedToolOutputs = 0;
   const processedGroups = groups.map((group, idx) => {
@@ -223,8 +332,8 @@ export function buildManagedContext(options: ContextBuildOptions): ContextBuildR
   });
 
   // Pack from newest turn backward until budget is reached (always keep the newest turn)
-  const systemChars = estimateMessageChars(systemMsg);
-  let remaining = Math.max(8_000, maxChars - systemChars);
+  const baseSystemChars = systemParts.join('\n\n').length + 24;
+  let remaining = Math.max(8_000, maxChars - baseSystemChars);
   const keptGroups: AssistantApiMessage[][] = [];
   let droppedTurns = 0;
 
@@ -239,14 +348,32 @@ export function buildManagedContext(options: ContextBuildOptions): ContextBuildR
     }
   }
 
+  const preservedConstraints: string[] = [...intent.constraints.rawConstraintNotes];
+  if (droppedTurns > 0) {
+    const earlierConstraints = collectHistoricalUserConstraints(groups.slice(0, droppedTurns));
+    if (earlierConstraints.length > 0) {
+      preservedConstraints.push(...earlierConstraints);
+      systemParts.push(
+        `Earlier user instructions preserved across context compaction:\n- ${earlierConstraints.join('\n- ')}`,
+      );
+    }
+  }
+
+  const systemMsg: AssistantApiMessage = {
+    role: 'system',
+    content: systemParts.join('\n\n'),
+  };
+
   const messages: AssistantApiMessage[] = [systemMsg, ...keptGroups.flat()];
   const estimatedChars = messages.reduce((sum, m) => sum + estimateMessageChars(m), 0);
 
   return {
     messages,
     taskClass,
+    intent,
     compactedToolOutputs,
     droppedTurns,
     estimatedChars,
+    preservedConstraints,
   };
 }

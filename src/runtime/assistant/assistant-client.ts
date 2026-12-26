@@ -67,7 +67,7 @@ export class AssistantGatewayError extends Error {
   }
 }
 
-export type AssistantExecutionMode = 'auto' | 'fast' | 'reasoning';
+export type AssistantExecutionMode = 'light' | 'quick' | 'auto' | 'fast' | 'reasoning';
 
 export interface StreamAssistantChatOptions {
   messages: AssistantApiMessage[];
