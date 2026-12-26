@@ -166,9 +166,12 @@ let sharedServicePromise: Promise<LoomLanguageService> | null = null;
  */
 async function getSharedLoomLanguageService(): Promise<LoomLanguageService> {
   if (!sharedServicePromise) {
-    sharedServicePromise = import('../../../packages/lang-language-service/service').then(
-      ({ LoomLanguageService: ServiceCtor }) => new ServiceCtor(),
-    );
+    sharedServicePromise = import('../../../packages/lang-language-service/service')
+      .then(({ LoomLanguageService: ServiceCtor }) => new ServiceCtor())
+      .catch((err) => {
+        sharedServicePromise = null;
+        throw err;
+      });
   }
   return sharedServicePromise;
 }
@@ -545,6 +548,9 @@ export class VfsLoomDevelopmentEnvironment implements LoomDevelopmentEnvironment
     if (totalBytes > this.budgets.maxProjectBytes) {
       throw new Error(`Project exceeds max size budget (${this.budgets.maxProjectBytes} bytes).`);
     }
+
+    // Fail-fast: ensure the Loom Language Service module loads before creating any VFS directory/files
+    await getSharedLoomLanguageService();
 
     await this.sdk.fs.mkdir(projectPath, { recursive: true });
     for (const [rel, content] of Object.entries(finalFiles)) {
