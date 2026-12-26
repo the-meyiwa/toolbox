@@ -331,49 +331,16 @@
   }
 }
 
-/* ---------- Opener: the statement, on its own screen ---------- */
-.tb-about-opener {
-  position: relative;
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 8vw;
-}
-
-.tb-about-opener-inner {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 1120px;
-  will-change: transform, opacity;
-}
-
-.tb-about-opener-title {
-  margin: 28px 0 0;
-  font-size: clamp(52px, 10.4vw, 132px);
-  line-height: 0.98;
-  letter-spacing: -0.05em;
-  font-weight: 600;
-}
-
-.tb-about-opener-lede {
-  margin: 30px 0 0;
-  max-width: 600px;
-  font-size: clamp(16px, 1.5vw, 20px);
-  line-height: 1.55;
-  letter-spacing: -0.008em;
-  color: var(--tb-text-secondary);
-}
-
-.tb-about-opener-cue {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 56px;
-  font-size: 11.5px;
-  letter-spacing: 0.01em;
-  color: var(--tb-text-muted);
+.tb-about-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* ---------- Story sections ---------- */
@@ -1047,44 +1014,6 @@
   color: var(--tb-text);
 }
 
-/* ---------- The maker ---------- */
-.tb-about-maker-sig {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 40px;
-}
-
-.tb-about-maker-mark {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  background: var(--tb-text);
-  color: var(--tb-bg);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-
-.tb-about-maker-name {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tb-about-maker-name strong {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-}
-
-.tb-about-maker-name span {
-  font-size: 12px;
-  color: var(--tb-text-muted);
-}
-
 @media (max-width: 1100px) {
   .tb-about-areas-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1097,33 +1026,4 @@
   }
 
   .tb-about-craft-row {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-
-  .tb-about-wall-head {
-    padding: 0 6vw;
-  }
-}
-
-.tb-about.is-reduced .tb-about-marquee-row {
-  animation: none;
-  width: auto;
-  flex-wrap: wrap;
-}
-
-.tb-about.is-reduced .tb-about-marquee-set + .tb-about-marquee-set {
-  display: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tb-about-marquee-row {
-    animation: none !important;
-    width: auto;
-    flex-wrap: wrap;
-  }
-
-  .tb-about-marquee-set + .tb-about-marquee-set {
-    display: none;
-  }
-}
+    grid-tem

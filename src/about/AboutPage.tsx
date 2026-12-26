@@ -22,12 +22,6 @@ interface Beat {
   note: string;
 }
 
-const OPENER = {
-  kicker: 'The short version',
-  title: 'So I built my own.',
-  lede: 'It started with one image that needed to become a PDF. Every site I tried had a terrible interface and was buried in ads.',
-};
-
 const BEATS: Beat[] = [
   {
     kicker: '01 — The start',
@@ -55,7 +49,7 @@ interface BeatTiming {
 
 /** One clock for the whole sequence: hero scroll progress, 0..1. */
 const BEAT_TIMINGS: BeatTiming[] = [
-  { inStart: 0.0, inEnd: 0.085, outStart: 0.255, outEnd: 0.315 },
+  { inStart: -0.09, inEnd: -0.01, outStart: 0.255, outEnd: 0.315 },
   { inStart: 0.325, inEnd: 0.405, outStart: 0.565, outEnd: 0.625 },
   { inStart: 0.635, inEnd: 0.72, outStart: 0.94, outEnd: 1.0 },
 ];
@@ -284,8 +278,6 @@ interface BeatRefs {
 
 export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: AboutPageProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const openerRef = useRef<HTMLElement | null>(null);
-  const openerInnerRef = useRef<HTMLDivElement | null>(null);
   const heroRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLElement | null>(null);
@@ -322,7 +314,7 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  // Scroll-driven stage: opener handoff, hero beats, rail travel, progress bar.
+      // Scroll-driven stage: hero beats, rail travel, progress bar.
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!scroller) return;
@@ -395,15 +387,6 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
         progressBarRef.current.style.transform = 'scaleX(' + clamp01(scrollTop / maxScroll).toFixed(4) + ')';
       }
 
-      const opener = openerRef.current;
-      const openerInner = openerInnerRef.current;
-      if (opener && openerInner && !reducedMotion) {
-        const rect = opener.getBoundingClientRect();
-        const p = clamp01((scrollerTop - rect.top) / Math.max(1, rect.height));
-        openerInner.style.transform = 'translate3d(0, ' + (-p * 64).toFixed(2) + 'px, 0)';
-        openerInner.style.opacity = (1 - smoothstep(0.45, 1, p)).toFixed(3);
-      }
-
       const hero = heroRef.current;
       if (hero) {
         const rect = hero.getBoundingClientRect();
@@ -417,7 +400,8 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
 
         if (!reducedMotion) {
           if (!heroPrimed) {
-            heroSmooth = heroTarget;
+            // Start just below zero so beat 01 plays its entrance on open.
+            heroSmooth = -0.1;
             heroPrimed = true;
           }
           if (!raf) {
@@ -529,36 +513,11 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           <Icon name="arrowLeft" size={14} />
           <span>Back to Toolbox</span>
         </button>
-        <span className="tb-about-mark">Toolbox — About</span>
-      </header>
+            <span className="tb-about-mark">Toolbox — About</span>
+          </header>
+          <h1 className="tb-about-sr-only">About Toolbox</h1>
 
       <div className="tb-about-scroll" ref={scrollRef}>
-        <section className="tb-about-opener" ref={openerRef} aria-label="So I built my own">
-          <div className="tb-about-opener-inner" ref={openerInnerRef}>
-            <span className="tb-about-kicker" data-reveal>
-              {OPENER.kicker}
-            </span>
-            <h1 className="tb-about-opener-title">
-              {OPENER.title.split(' ').map((word, index) => (
-                <span
-                  key={word}
-                  className="tb-about-word"
-                  data-reveal
-                  style={{ '--i': index } as CSSProperties}
-                >
-                  <span className="tb-about-word-inner">{word}</span>{' '}
-                </span>
-              ))}
-            </h1>
-            <p className="tb-about-opener-lede" data-reveal style={{ '--i': 4 } as CSSProperties}>
-              {OPENER.lede}
-            </p>
-            <div className="tb-about-opener-cue" aria-hidden="true">
-              <span>Scroll — it starts with one image</span>
-              <span className="tb-about-hint-line" />
-            </div>
-          </div>
-        </section>
 
         <section className="tb-about-hero" ref={heroRef} aria-label="The story">
           <div className="tb-about-stage" ref={stageRef}>
@@ -811,30 +770,10 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           </div>
         </section>
 
-        <section className="tb-about-section tb-about-maker" aria-label="The maker">
-          <span className="tb-about-kicker" data-reveal>
-            09 — The maker
-          </span>
-          <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
-            Designed and built by one person.
-          </h2>
-          <p className="tb-about-lede" data-reveal style={{ '--i': 2 } as CSSProperties}>
-            Toolbox is designed, built and maintained by madselkie. Every tool is chosen and refined against
-            the same rule — quick to open, simple to navigate, excellent to look at — so the whole Store feels
-            like one product, not 135 of them.
-          </p>
-          <div className="tb-about-maker-sig" data-reveal style={{ '--i': 3 } as CSSProperties}>
-            <span className="tb-about-maker-mark">M</span>
-            <span className="tb-about-maker-name">
-              <strong>Meyiwa-Meyigbene Nifemi Edun</strong>
-              <span>madselkie — maker of Toolbox</span>
-            </span>
-          </div>
-        </section>
 
         <section className="tb-about-section tb-about-invite" aria-label="The invitation">
           <span className="tb-about-kicker" data-reveal>
-            10 — The invitation
+                09 — The invitation
           </span>
           <h2 className="tb-about-headline tb-about-headline-sm" data-reveal>
             Make it yours.
@@ -852,7 +791,7 @@ export function AboutPage({ closing = false, onClose, onInstall, onOpenStore }: 
           </div>
           <footer className="tb-about-footer">
             <span>Toolbox v2.0.0</span>
-            <span>© 2026 · built by madselkie</span>
+                <span>© 2026</span>
           </footer>
         </section>
       </div>
