@@ -27,7 +27,11 @@ const ROOT = path.resolve(__dirname, '..');
 function runCmd(bin, args, opts = {}) {
   const isWin = process.platform === 'win32';
   const useShell = isWin && /\.(cmd|bat)$/i.test(bin);
-  return execFileSync(bin, args, {
+  const safeBin = useShell && /\s/.test(bin) ? `"${bin}"` : bin;
+  const safeArgs = useShell
+    ? args.map((a) => (/[\s"&|<>^()]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))
+    : args;
+  return execFileSync(safeBin, safeArgs, {
     encoding: 'utf-8',
     stdio: ['ignore', 'pipe', 'pipe'],
     shell: useShell,
