@@ -428,6 +428,35 @@ export const REPRESENTATIVE_SCENARIOS: IntelligenceScenario[] = [
     mustIncludeTools: ['save_artifact'],
     mustExcludeTools: ['loom_create_project', 'browse_web'],
   },
+  {
+    id: 'art-markdown-about-loom-no-project',
+    suite: 'artifacts',
+    description: 'Creating a Markdown artifact ABOUT Loom selects artifact tools and does NOT trigger Loom project creation',
+    prompt: 'Create a Markdown artifact named release-notes-qa.md explaining three benefits of Loom in Toolbox.',
+    expectedIntent: 'file_generation',
+    expectToolsExposed: true,
+    mustIncludeTools: ['save_artifact'],
+    mustExcludeTools: ['loom_create_project', 'loom_build_project'],
+  },
+  {
+    id: 'file-write-vfs-path',
+    suite: 'files',
+    description: 'Explicit "Write a file at /home/..." classifies as file_generation and exposes confirmation-gated write_file',
+    prompt: 'Write a file at /home/qa-deny-check.txt containing the word hello.',
+    expectedIntent: 'file_generation',
+    expectToolsExposed: true,
+    mustIncludeTools: ['write_file'],
+    mustExcludeTools: ['loom_create_project'],
+  },
+  {
+    id: 'file-write-explicit-tool-name',
+    suite: 'files',
+    description: 'Explicitly naming write_file tool exposes write_file and does not drop to quick no-tools lane',
+    prompt: 'Use the write_file tool to write /home/qa-deny-check.txt containing the word hello.',
+    expectedIntent: 'file_generation',
+    expectToolsExposed: true,
+    mustIncludeTools: ['write_file'],
+  },
 
   // --- 7. Historical project references (3 new) ---
   {

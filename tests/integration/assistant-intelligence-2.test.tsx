@@ -410,4 +410,97 @@ describe('Toolbox Assistant 2.0 — Intelligence Architecture, Orchestration, Re
       fetchSpy.mockRestore();
     }
   });
+
+  it('preserves user prompt, partial output, and interrupted task state on Stop so "Continue where we stopped" resumes cleanly', async () => {
+    const kernel = createKernel({ inMemoryVfs: true, viewport: { width: 1280, height: 800 } });
+    await kernel.boot();
+    const runtime = createRuntime(kernel);
+    await runtime.boot();
+
+    const capturedPayloads: Array<{ messages: Array<{ role: string; content: unknown }> }> = [];
+    let reqCount = 0;
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.includes('/api/assistant/v2/providers')) {
+        return new Response(JSON.stringify({ available: true, canSelect: false, providers: [] }), { status: 200 });
+      }
+      if (url.includes('/api/assistant/v2/warm')) {
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/api/assistant/v2/chat')) {
+        reqCount += 1;
+        const body = JSON.parse(String(init?.body || '{}')) as {
+          messages: Array<{ role: string; content: unknown }>;
+        };
+        capturedPayloads.push(body);
+
+        if (reqCount === 1) {
+          // Stream one chunk then wait until aborted by Stop button
+          const enc = new TextEncoder();
+          const signal = init?.signal;
+          const stream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(
+                enc.encode(
+                  `data: ${JSON.stringify({ choices: [{ delta: { content: 'Section 1: Raft leader election.' } }] })}\n\n`,
+                ),
+              );
+              signal?.addEventListener('abort', () => {
+                controller.error(new DOMException('Aborted', 'AbortError'));
+              });
+            },
+          });
+          return new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream' },
+          });
+        }
+
+        return new Response(
+          makeSseStream([
+            `data: ${JSON.stringify({
+              choices: [{ delta: { content: '- Log replication\n- Safety invariants\n- Membership changes' }, finish_reason: 'stop' }],
+            })}\n\n`,
+            'data: [DONE]\n\n',
+          ]),
+          { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    try {
+      render(<DesktopShell kernel={kernel} runtime={runtime} />);
+      await runtime.launchApp('com.toolbox.assistant');
+      const box = await screen.findByLabelText('Assistant prompt input');
+
+      fireEvent.change(box, { target: { value: 'Explain Raft consensus in detail.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      // Wait for partial text to appear, then click Stop
+      await screen.findByText(/Section 1: Raft leader election\./i);
+      const stopBtn = await screen.findByRole('button', { name: /Stop/i });
+      fireEvent.click(stopBtn);
+
+      await screen.findByText(/\[Stopped\]/i);
+
+      // Now send "Continue where we stopped"
+      fireEvent.change(box, { target: { value: 'Continue where we stopped in 3 bullets.' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      await screen.findByText(/Log replication/i);
+
+      // Verify Turn 2 received the original prompt, partial output, AND interrupted task continuity context!
+      expect(capturedPayloads.length).toBe(2);
+      const turn2Messages = capturedPayloads[1]!.messages;
+      const serializedTurn2 = JSON.stringify(turn2Messages);
+      expect(serializedTurn2).toContain('Explain Raft consensus in detail.');
+      expect(serializedTurn2).toContain('Section 1: Raft leader election.');
+      expect(serializedTurn2).toContain('Resume active task');
+      expect(serializedTurn2).toContain('Active task continuity state (in_progress)');
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
 });
