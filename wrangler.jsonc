@@ -11,13 +11,24 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
   "vars": {
     "REGISTRY_ENVIRONMENT": "production",
+    "REGISTRY_PUBLIC_URL": "https://tlbox.app/api/loom-registry",
+    "REGISTRY_ALLOWED_ORIGINS": "https://tlbox.app,https://toolbox.meyigbenee.workers.dev",
     "BACKEND_URL": "https://toolbox-signaling.onrender.com"
   },
   "observability": { "enabled": true },
+  "d1_databases": [
+    {
+      "binding": "REGISTRY_DB",
+      "database_name": "loom-registry-prod",
+      "database_id": "cb6d534b-74fb-4cba-9ed6-e13bcccacb59",
+      "migrations_dir": "worker/d1-migrations"
+    }
+  ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "toolbox-files" }],
   // Keeps the Render API awake (see scheduled() in worker/index.js).
   "triggers": { "crons": ["*/10 * * * *"] }
