@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-26T21:05:53.930Z",
+  "timestamp": "2026-12-26T22:37:43.645Z",
   "environment": {
     "platform": "darwin",
     "arch": "arm64",
@@ -10,11 +10,11 @@
   },
   "build": {
     "entryJs": {
-      "file": "index-CDaP4xd-.js",
-      "rawBytes": 845552,
-      "gzipBytes": 261134,
-      "rawKb": 825.73,
-      "gzipKb": 255.01
+      "file": "index-DMUvoFe2.js",
+      "rawBytes": 845597,
+      "gzipBytes": 261143,
+      "rawKb": 825.78,
+      "gzipKb": 255.02
     },
     "entryCss": {
       "file": "index-ClsDHFEa.css",
@@ -23,113 +23,113 @@
       "rawKb": 78.33,
       "gzipKb": 18.12
     },
-    "jsChunkCount": 549,
+    "jsChunkCount": 550,
     "cssChunkCount": 77,
-    "totalJsKb": 22810.1,
-    "totalCssKb": 3586.3
+    "totalJsKb": 22835.2,
+    "totalCssKb": 3589.5
   },
   "benchmarks": {
     "kernelBoot": {
       "name": "kernel:boot (in-memory VFS)",
       "samples": 15,
-      "medianMs": 0.061,
-      "p95Ms": 0.135,
-      "minMs": 0.038,
-      "maxMs": 0.135
+      "medianMs": 0.065,
+      "p95Ms": 0.127,
+      "minMs": 0.043,
+      "maxMs": 0.127
     },
     "window20Lifecycle": {
       "name": "windows:20-open-focus-move-close",
       "samples": 15,
-      "medianMs": 0.139,
-      "p95Ms": 0.299,
-      "minMs": 0.118,
-      "maxMs": 0.299
+      "medianMs": 0.174,
+      "p95Ms": 0.355,
+      "minMs": 0.144,
+      "maxMs": 0.355
     },
     "workspaceSwitch": {
       "name": "workspaces:create-5-and-switch-50x",
       "samples": 15,
-      "medianMs": 0.073,
-      "p95Ms": 0.12,
-      "minMs": 0.064,
-      "maxMs": 0.12
+      "medianMs": 0.075,
+      "p95Ms": 0.089,
+      "minMs": 0.061,
+      "maxMs": 0.089
     },
     "vfs50Writes": {
       "name": "vfs:write-50-files",
       "samples": 15,
-      "medianMs": 0.248,
-      "p95Ms": 0.33,
-      "minMs": 0.167,
-      "maxMs": 0.33
+      "medianMs": 0.268,
+      "p95Ms": 0.408,
+      "minMs": 0.176,
+      "maxMs": 0.408
     },
     "vfs50Reads": {
       "name": "vfs:read-50-files",
       "samples": 10,
-      "medianMs": 0.205,
-      "p95Ms": 0.272,
-      "minMs": 0.201,
-      "maxMs": 0.272
+      "medianMs": 0.228,
+      "p95Ms": 0.295,
+      "minMs": 0.208,
+      "maxMs": 0.295
     },
     "loomLexParseMain": {
       "name": "loom:lex+parse (entry)",
       "samples": 15,
-      "medianMs": 0.167,
-      "p95Ms": 0.247,
-      "minMs": 0.074,
-      "maxMs": 0.247
+      "medianMs": 0.12,
+      "p95Ms": 0.254,
+      "minMs": 0.08,
+      "maxMs": 0.254
     },
     "loom20ModCompile": {
       "name": "loom:20-module-full-compile",
       "samples": 15,
-      "medianMs": 0.735,
-      "p95Ms": 1.355,
-      "minMs": 0.578,
-      "maxMs": 1.355
+      "medianMs": 0.834,
+      "p95Ms": 1.462,
+      "minMs": 0.572,
+      "maxMs": 1.462
     },
     "loomLsIncrementalEdit": {
       "name": "loom-ls:incremental-edit-1-of-20-files",
       "samples": 15,
-      "medianMs": 0.283,
-      "p95Ms": 0.64,
-      "minMs": 0.177,
-      "maxMs": 0.64
+      "medianMs": 0.328,
+      "p95Ms": 0.675,
+      "minMs": 0.202,
+      "maxMs": 0.675
     },
     "registryArchivePack": {
       "name": "registry:deterministic-archive-pack",
       "samples": 15,
-      "medianMs": 0.072,
-      "p95Ms": 0.327,
-      "minMs": 0.055,
-      "maxMs": 0.327
+      "medianMs": 0.125,
+      "p95Ms": 0.395,
+      "minMs": 0.075,
+      "maxMs": 0.395
     },
     "registryHealthRpc": {
       "name": "registry:in-process-health-and-search",
       "samples": 15,
-      "medianMs": 0.101,
-      "p95Ms": 0.255,
-      "minMs": 0.09,
-      "maxMs": 0.255
+      "medianMs": 0.11,
+      "p95Ms": 0.284,
+      "minMs": 0.074,
+      "maxMs": 0.284
     },
     "assistantContextBuild": {
       "name": "assistant:context-build-160-msgs",
       "samples": 15,
-      "medianMs": 0.094,
-      "p95Ms": 0.356,
-      "minMs": 0.077,
-      "maxMs": 0.356
+      "medianMs": 0.11,
+      "p95Ms": 0.516,
+      "minMs": 0.08,
+      "maxMs": 0.516
     },
     "assistantLoomBuildAndTest": {
       "name": "assistant:loom-build-and-test",
       "samples": 15,
-      "medianMs": 0.437,
-      "p95Ms": 1.785,
-      "minMs": 0.318,
-      "maxMs": 1.785
+      "medianMs": 0.44,
+      "p95Ms": 2.011,
+      "minMs": 0.339,
+      "maxMs": 2.011
     }
   },
   "memoryStability": {
     "cycles": 50,
     "heapBeforeMb": 20.07,
-    "heapAfterMb": 14.61,
-    "deltaMb": -5.46
+    "heapAfterMb": 14.64,
+    "deltaMb": -5.42
   }
 }
