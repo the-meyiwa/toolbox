@@ -52,22 +52,52 @@ Every interactive control across the Assistant sidebar, header, message list, co
 
 ---
 
-## 6. Verification & Performance Results
+## 6. Verification, CI & Production Release Results
 
-### Automated Verification (Locally Verified)
+### Release Commits (Pushed to `origin/main`)
+
+| Commit | Scope |
+| --- | --- |
+| `389c83f2` | `feat(assistant): cap multi-step Loom payloads under 64 KB, add artifact tools, conversation store, voice & Mind transaction bridge` |
+| `bfef912c` | `feat(assistant): add in-place editing, branching, archive/search/sort, Memory manager, editable ArtifactCard & live Settings wiring` |
+| `f40464a8` | `test(assistant): add platform audit integration tests for branching, artifacts, payload caps & Mind forget` |
+| `98170022` | `docs(assistant): publish comprehensive platform audit, architecture, acceptance & performance reports` |
+
+### GitHub Actions CI (Verified in CI)
+
+- **Workflow Run:** [`52019292137`](https://github.com/the-meyiwa/toolbox/actions/runs/52019292137) on commit `98170022` — **PASSED (7/7 jobs green)**:
+  - `TypeScript & Package Isolation` — success
+  - `Unit, Integration & Registry Security Tests` — success
+  - `Production Build & Performance Budgets` — success
+  - `Standalone Loom CLI (ubuntu-latest, Node 20)` — success
+  - `Standalone Loom CLI (ubuntu-latest, Node 22)` — success
+  - `Standalone Loom CLI (macos-latest, Node 22)` — success
+  - `Standalone Loom CLI (windows-latest, Node 22)` — success
+
+### Automated Local Verification
 
 - **TypeScript (`npx tsc --noEmit`):** 0 errors.
-- **Vitest Suite (`NODE_OPTIONS='--no-experimental-webstorage' npx vitest run`):** **48 passed, 1 skipped (49 test files)**; **244 passed, 9 skipped (253 tests)** (pre-existing skipped suite: `tests/unit/daytona-linux.test.ts` which requires live Daytona credentials; `linux-environment.test.ts` remains excluded by Vitest config).
+- **Vitest Suite (`NODE_OPTIONS='--no-experimental-webstorage' npx vitest run --exclude tests/integration/linux-environment.test.ts`):** **48 passed, 1 skipped (49 test files)**; **244 passed, 9 skipped (253 tests)** (pre-existing skipped suite: `tests/integration/daytona-linux.test.ts` which requires live Daytona credentials; `linux-environment.test.ts` remains excluded on non-Linux hosts).
 - **Production Build (`npm run build`):** Succeeded cleanly.
 - **Standalone Loom CLI (`npm run loom:verify`):** `CLEANROOM_STANDALONE_OK`.
+- **Package Boundary Isolation:** 0 violations across `packages/lang-core`, `lang-stdlib`, `lang-codegen-js`, and `lang-registry`.
 
-### Real-Browser Verification (Local Production Preview `http://127.0.0.1:4173/`)
+### Production Deployment & Live Render AI Gateway Verification (`https://tlbox.app/`)
 
-- Verified zero uncaught console errors across full interactive walkthroughs.
-- Verified sidebar `Active`/`Archived` tabs, `Recent`/`A–Z` sort, and conversation search.
-- Verified true in-place message editing (`Edit message` -> inline textarea -> `Save & Send`), clean error card with direct `Retry` (no raw stack traces), and `‹ 1 / 2 ›` / `‹ 2 / 2 ›` branch switching.
-- Verified Thread **Archive**, **Restore from archive**, and in-app **Delete conversation** confirmation dialog.
-- Caught and fixed the real-browser IndexedDB Mind write-transaction bug in `forgetAssistantFact()`, then re-verified per-fact Forget + page-reload persistence (6/6 checks passed).
+- **Deployed Bundle Confirmed:** `https://tlbox.app/` serves `assets/index-BhtaQDf5.js` and `assets/AssistantApp-C1la80Wx.js` (verified live strings: `Assistant Memory`, `Previous revision`, `Restore from archive`, `Save & Send`, `save_artifact`).
+- **Gateway Health & Auth Boundary:**
+  - `GET https://tlbox.app/api/assistant/v2/providers` → `HTTP 200` (`{"providers":[],"canSelect":false,"available":true}`).
+  - `GET https://tlbox.app/api/loom-registry/v1/health` → `HTTP 200` (`ok: true`, `environment: "production"`).
+  - Unauthenticated multi-step Loom probes to `POST https://tlbox.app/api/assistant/v2/chat` confirmed payload budgets remain strictly under `OPENAI_MAX_BYTES` (`64,000` bytes): Round 1 (`17,235` bytes), Round 2 with tool results (`19,728` bytes), and Round 3 compacted 10-turn Loom session (`32,127` bytes), while properly enforcing `HTTP 401` (`Sign in to Toolbox to use the Assistant.`).
+- **Authenticated Live Production Multi-Step Loom Test (`https://tlbox.app/`, signed in as `madselkie`):**
+  - **Turn 1** (`"Create a small Loom app named prod-counter-test with a counter state and increment button, check it with loom_check, and build it with loom_build_app."`): Completed cleanly across **4 Loom tool calls** (`Creating Loom project` 12 ms → `Reading Loom source` 3 ms → `Checking compilation` 9 ms → `Building application` `16.1 KB` in `0.9 ms`) with live preview rendered and **`0x HTTP 503`** errors.
+  - **Turn 2** (`"Add a Reset button to prod-counter-test and re-run loom_check."`): Completed cleanly across **2 Loom tool calls** (`Reading Loom source` 5 ms → `Checking compilation` 5 ms, `0 errors, 0 warnings`) with **`0x HTTP 503`** errors.
+  - **Conclusion:** The context-size cap (`36,000` chars), tool-output bounding (`6,000` / `900` chars), and dev-turn capability-scoped tool loading resolved the observed live Render AI gateway `HTTP 503` behaviour under realistic multi-step Loom workloads.
+- **Authenticated Live Production UI Verification (`https://tlbox.app/`):**
+  - **Conversation editing & branching:** In-place edit (`25% of 400` → `50% of 400`), `2 / 2` and `1 / 2` revision switching verified cleanly.
+  - **Message actions & artifact persistence:** **Copy** (`Copied`), **Helpful** feedback (`aria-pressed="true"`), and **Save as artifact** (`Saved`) verified cleanly.
+  - **Assistant Memory management:** Added two facts, individually forgot one via `withMindWrite`, reloaded `https://tlbox.app/`, verified remaining fact persisted while forgotten fact stayed deleted, and cleaned up.
+  - **Thread lifecycle:** `Active` / `Archived` tabs, `Recent` / `A–Z` sort toggle, conversation search, Archive → Restore, and in-app **Delete conversation** confirmation modal all verified cleanly with **zero uncaught console errors**.
 
 ### Performance Budgets ([`docs/performance/after-assistant.json`](../performance/after-assistant.json))
 
@@ -75,19 +105,20 @@ Every interactive control across the Assistant sidebar, header, message list, co
 | --- | --- | --- | --- |
 | Entry JS (`rawKb` / `gzipKb`) | `825.78 KB` / `255.02 KB` | `<= 1,100 KB` | PASS |
 | Entry CSS (`rawKb` / `gzipKb`) | `78.33 KB` / `18.12 KB` | `<= 300 KB` | PASS |
-| `assistantContextBuild` (160 msgs, median / p95) | `0.097 ms` / `0.527 ms` | `<= 25 ms` | PASS |
-| `assistantLoomBuildAndTest` (median / p95) | `0.402 ms` / `1.787 ms` | `<= 80 ms` | PASS |
-| `loom20ModCompile` (median / p95) | `0.783 ms` / `1.696 ms` | `<= 150 ms` | PASS |
-| Memory stability (50 cycles heap delta) | `-5.44 MB` | `<= 25 MB` | PASS |
+| `assistantContextBuild` (160 msgs, median / p95) | `0.110 ms` / `0.516 ms` | `<= 25 ms` | PASS |
+| `assistantLoomBuildAndTest` (median / p95) | `0.440 ms` / `2.011 ms` | `<= 80 ms` | PASS |
+| `loom20ModCompile` (median / p95) | `0.834 ms` / `1.462 ms` | `<= 150 ms` | PASS |
+| Memory stability (50 cycles heap delta) | `-5.42 MB` | `<= 25 MB` | PASS |
 
 ---
 
-## 7. Remaining Limitations & External Dependencies
+## 7. Remaining Limitations & Non-Blocking Notes
 
-- **Live production AI gateway (`https://tlbox.app/api/assistant/v2/chat`):** The `< 64 KB` client payload fix is verified locally via automated byte-budget assertions; live multi-step production verification requires deploying this commit to production and healthy upstream AI provider quota on Render.
-- **Voice hardware & remote TTS/STT:** Microphone capture and `/api/assistant/tts` audio synthesis depend on browser media permissions and live backend audio provider availability.
-- **Minor visual polish note:** Opening the sidebar `Chat options` popover menu extends slightly over the left edge of the main pane when an error banner is visible; non-blocking and scheduled for minor CSS alignment refinement if needed.
-- **Pre-existing external test skips:** `tests/unit/daytona-linux.test.ts` (9 tests) requires Daytona API credentials and remains intentionally skipped.
+- **Voice hardware & remote TTS/STT:** Live microphone capture and remote `/api/assistant/tts` audio synthesis remain externally dependent on browser microphone permissions and upstream audio provider availability; playback cancellation and Settings wiring are verified locally.
+- **Pre-existing background RPC 404 (unrelated to Assistant):** Desktop load logs `POST https://ssoruyruzbvgyondxlgj.supabase.co/rest/v1/rpc/tool_visibility -> HTTP 404` when the optional Supabase RPC is not deployed; does not affect Assistant functionality.
+- **Minor visual polish note:** Opening the sidebar `Chat options` popover extends slightly over the left edge of the main pane when an error banner is visible; non-blocking.
+- **Pre-existing external test skips:** `tests/integration/daytona-linux.test.ts` (9 tests) requires Daytona API credentials and remains intentionally skipped; `tests/integration/linux-environment.test.ts` is Linux-host-specific.
+- **Deployment status:** **Released and verified in production** on `https://tlbox.app/` (CI run `52019292137` passed 7/7 jobs).
 
 ---
 
