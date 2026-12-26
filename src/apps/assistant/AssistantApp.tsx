@@ -23,8 +23,8 @@ import {
 import {
   buildSystemPrompt,
   executeAssistantTool,
-  getAssistantToolDefinitionsAsync,
   isToolConfirmationRequired,
+  selectAssistantToolsForTurn,
   type AssistantInlineCard,
 } from '@runtime/assistant/assistant-tools';
 import {
@@ -44,6 +44,19 @@ import {
   type UiMessage,
 } from '@runtime/assistant/conversation-store';
 import { activeProjectRegistry } from '@runtime/assistant/development-orchestrator';
+import {
+  classifyToolFailure,
+  formatToolResultForModel,
+  partitionToolBatch,
+  taskContinuityRegistry,
+  TurnExecutionSupervisor,
+} from '@runtime/assistant/execution-engine';
+import { classifyIntent } from '@runtime/assistant/intent-engine';
+import {
+  recordTurnTelemetry,
+  routeTurnToMode,
+  summarizeTelemetryMeta,
+} from '@runtime/assistant/model-router';
 import {
   buildLegacyMindAndPersonaContext,
   clearAllAssistantMemoryFacts,
@@ -452,7 +465,15 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                         ? `Working (${msg.traces.length} step${msg.traces.length === 1 ? '' : 's'})…`
                         : 'Thinking…'
                     : msg.traces && msg.traces.length > 0
-                      ? `Work details · ${msg.traces.length} tool call${msg.traces.length === 1 ? '' : 's'}${msg.thinkingSeconds ? ` · Thought for ${msg.thinkingSeconds}s` : ''}`
+                      ? `Work details · ${msg.traces.length} tool call${msg.traces.length === 1 ? '' : 's'}${
+                          msg.completionStatus === 'partial'
+                            ? ' · Partial'
+                            : msg.completionStatus === 'blocked_permission'
+                              ? ' · Blocked (approval)'
+                              : msg.completionStatus === 'failed'
+                                ? ' · Failed'
+                                : ''
+                        }${msg.thinkingSeconds ? ` · Thought for ${msg.thinkingSeconds}s` : ''}`
                       : `Thought for ${msg.thinkingSeconds || 1}s`}
                 </span>
               </summary>
@@ -1061,6 +1082,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         stopGeneration();
       }
       activeProjectRegistry.clear(targetId);
+      taskContinuityRegistry.clearThread(targetId);
       delete draftsRef.current[targetId];
       deletedThreadIdsRef.current = [...deletedThreadIdsRef.current, targetId].slice(-100);
       commitThreads((prev) => {
@@ -1593,14 +1615,52 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         const turnId = `turn-${now.toString(36)}`;
         const turnStartMs = performance.now();
         const liveSettings = sdk.system?.settings?.store.getState();
-        const mindAndPersonaContext = await buildLegacyMindAndPersonaContext(prompt, {
-          personaOverride: liveSettings?.assistantPersona,
-          memoryEnabled: liveSettings?.assistantLearns !== false,
+
+        const initialActiveProj = activeProjectRegistry.get(threadId);
+        const initialArtifacts = taskContinuityRegistry.getArtifacts(threadId);
+        const initialTask = taskContinuityRegistry.getActiveTask(threadId);
+        const turnIntent = classifyIntent({
+          prompt,
+          hasAttachments: attList.length > 0,
+          hasImageAttachment: attList.some((a) => a.kind === 'image'),
+          useBrowser: useBrowserRef.current,
+          activeProject: initialActiveProj,
+          activeArtifacts: initialArtifacts,
+          activeTask: initialTask,
+          recentUiMessages: baseUiMessages,
         });
+
+        taskContinuityRegistry.startOrUpdateTask(threadId, turnIntent, {
+          projectSlug: initialActiveProj?.slug,
+          artifactPath: initialArtifacts[0]?.path,
+        });
+
+        const supervisor = new TurnExecutionSupervisor({ maxRounds: MAX_TOOL_ROUNDS });
+        const mindAndPersonaContext =
+          turnIntent.primary === 'conversation' && turnIntent.complexity === 'trivial'
+            ? ''
+            : await buildLegacyMindAndPersonaContext(prompt, {
+                personaOverride: liveSettings?.assistantPersona,
+                memoryEnabled: liveSettings?.assistantLearns !== false,
+              });
+
+        let lastRouteMode: 'light' | 'quick' | 'auto' | 'fast' | 'reasoning' = 'auto';
+        let lastProviderMeta: AssistantStreamMeta | null = null;
+        let lastUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null = null;
+        let firstTokenMs: number | undefined;
+        let lastPayloadBytes = 0;
+        let completedRounds = 0;
+        let budgetStopNotice = '';
 
         for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
           if (controller.signal.aborted) {
             throw new DOMException('Aborted by user', 'AbortError');
+          }
+
+          const budgetCheck = supervisor.isBudgetExhausted();
+          if (budgetCheck.exhausted) {
+            budgetStopNotice = budgetCheck.reason || 'Execution budget reached.';
+            break;
           }
 
           const browserMode = useBrowserRef.current;
@@ -1610,13 +1670,45 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             .map((m) => (typeof m.content === 'string' ? m.content : prompt));
 
           const activeProj = activeProjectRegistry.get(threadId);
+          const activeArtifacts = taskContinuityRegistry.getArtifacts(threadId);
+          const activeTask = taskContinuityRegistry.getActiveTask(threadId);
+
+          const toolSelection = await selectAssistantToolsForTurn(sdk, {
+            useBrowser: browserMode,
+            recentUserTexts,
+            hasFile: attList.length > 0,
+            hasActiveProject: Boolean(activeProj),
+            hasActiveArtifact: activeArtifacts.length > 0,
+            intent: turnIntent,
+          });
+
+          const hasImages = workingApiMessages.some(
+            (m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'),
+          );
+          const routeDecision = routeTurnToMode({
+            intent: turnIntent,
+            toolCount: toolSelection.selectedTools.length,
+            messageCount: workingApiMessages.length,
+            hasImages,
+            round,
+          });
+          lastRouteMode = routeDecision.mode;
+
           const ctxStartMs = performance.now();
-          const systemPromptBase = buildSystemPrompt(sdk, { useBrowser: browserMode });
+          const systemPromptBase = buildSystemPrompt(sdk, {
+            useBrowser: browserMode,
+            intent: turnIntent,
+          });
           const managedCtx = buildManagedContext({
             systemPrompt: systemPromptBase,
             history: workingApiMessages,
             activeProject: activeProj,
+            activeArtifacts,
+            activeTask,
+            intent: turnIntent,
+            disambiguationNotes: toolSelection.disambiguationNotes,
             mindAndPersonaContext,
+            maxContextChars: routeDecision.maxContextChars,
           });
           sdk.system?.perf?.record(
             'runtime',
@@ -1624,27 +1716,26 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             performance.now() - ctxStartMs,
           );
 
-          const toolDefs = await getAssistantToolDefinitionsAsync(sdk, {
-            useBrowser: browserMode,
-            recentUserTexts,
-            hasFile: attList.length > 0,
-            hasActiveProject: Boolean(activeProj),
-          });
+          const activeTools = routeDecision.allowToolSchemas ? toolSelection.selectedTools : undefined;
+          lastPayloadBytes = managedCtx.estimatedChars + (activeTools ? toolSelection.estimatedToolBytes : 0);
 
           let roundText = '';
           const needsSeparator = accumulatedReply.trim().length > 0;
           let insertedSeparator = false;
           const requestId = `${turnId}-r${round}`;
+          completedRounds = round + 1;
 
           const streamRes = await streamAssistantChat({
             messages: managedCtx.messages,
-            tools: toolDefs,
+            tools: activeTools,
+            mode: routeDecision.mode,
             turnId,
             requestId,
             accessToken: token,
             refreshAccessToken: forceRefreshToken,
             signal: controller.signal,
             onMeta: (meta) => {
+              lastProviderMeta = meta;
               updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
@@ -1681,13 +1772,24 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             },
           });
 
+          if (streamRes.providerMeta) lastProviderMeta = streamRes.providerMeta;
+          if (streamRes.usage) lastUsage = streamRes.usage;
           if (typeof streamRes.clientFirstTokenMs === 'number') {
+            if (firstTokenMs === undefined) firstTokenMs = streamRes.clientFirstTokenMs;
             sdk.system?.perf?.record('network', 'assistant:first-token', streamRes.clientFirstTokenMs);
           }
 
           const textFromStream = streamRes.content || roundText;
 
           if (streamRes.toolCalls.length === 0) {
+            const completionStatus = supervisor.computeCompletionStatus();
+            const stats = supervisor.getStats();
+            const latestProj = activeProjectRegistry.get(threadId);
+            const latestArt = taskContinuityRegistry.getArtifacts(threadId)[0];
+            taskContinuityRegistry.finalizeTask(threadId, completionStatus, {
+              projectSlug: latestProj?.slug,
+              artifactPath: latestArt?.path,
+            });
             workingApiMessages = [
               ...workingApiMessages,
               { role: 'assistant', content: textFromStream || null },
@@ -1700,17 +1802,33 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                   ? {
                       ...m,
                       streaming: false,
+                      completionStatus,
                       meta: streamRes.providerMeta ?? m.meta,
                     }
                   : m,
               ),
               apiMessages: workingApiMessages,
             }));
-            sdk.system?.perf?.record(
-              'runtime',
-              'assistant:turn-total',
-              performance.now() - turnStartMs,
-            );
+            const totalMs = Math.round(performance.now() - turnStartMs);
+            sdk.system?.perf?.record('runtime', 'assistant:turn-total', totalMs);
+            recordTurnTelemetry({
+              turnId,
+              timestamp: Date.now(),
+              intent: turnIntent.primary,
+              complexity: turnIntent.complexity,
+              mode: lastRouteMode,
+              ...summarizeTelemetryMeta(lastProviderMeta),
+              firstTokenMs,
+              totalMs,
+              toolRounds: completedRounds,
+              toolCalls: stats.totalCalls,
+              parallelToolCalls: stats.parallelCalls,
+              retries: stats.retries,
+              failureCategories: stats.failureCategories,
+              estimatedPayloadBytes: lastPayloadBytes,
+              usage: lastUsage,
+              completionStatus,
+            });
             const finalReply = accumulatedReply || textFromStream;
             if (liveSettings?.assistantAutoSpeak && finalReply.trim()) {
               setSpeakingMsgId(assistantMsgId);
@@ -1724,10 +1842,29 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             return { ok: true, reply: finalReply };
           }
 
-          // Execute each requested tool call (with per-round duplicate-call guard)
-          const toolResponses: AssistantApiMessage[] = [];
-          const executedInRound = new Map<string, string>();
+          // Deduplicate identical (name, args) calls BEFORE parallel batching so identical calls never race
+          const uniqueCalls: typeof streamRes.toolCalls = [];
+          const duplicateCallMap = new Map<string, string>(); // duplicate tc.id -> primary tc.id
+          const primaryIdByKey = new Map<string, string>();
           for (const tc of streamRes.toolCalls) {
+            const key = `${tc.function.name}::${tc.function.arguments.trim()}`;
+            const existingPrimary = primaryIdByKey.get(key);
+            if (existingPrimary) {
+              duplicateCallMap.set(tc.id, existingPrimary);
+            } else {
+              primaryIdByKey.set(key, tc.id);
+              uniqueCalls.push(tc);
+            }
+          }
+
+          // Partition unique tool calls into parallel-safe read batches and sequential mutation barriers
+          const batches = partitionToolBatch(uniqueCalls, (name, rawArgs) =>
+            isToolConfirmationRequired(name, sdk, rawArgs),
+          );
+          const responseByCallId = new Map<string, AssistantApiMessage>();
+          const executedInRound = new Map<string, string>();
+
+          const runSingleToolCall = async (tc: (typeof streamRes.toolCalls)[number]): Promise<void> => {
             if (controller.signal.aborted) {
               throw new DOMException('Aborted by user', 'AbortError');
             }
@@ -1735,13 +1872,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             const argsPreview = summarizeArgs(tc.function.arguments);
             const dedupeKey = `${toolName}::${tc.function.arguments.trim()}`;
             if (executedInRound.has(dedupeKey)) {
-              toolResponses.push({
+              responseByCallId.set(tc.id, {
                 role: 'tool',
                 tool_call_id: tc.id,
                 name: toolName,
                 content: executedInRound.get(dedupeKey)!,
               });
-              continue;
+              return;
             }
 
             const needsConfirm = isToolConfirmationRequired(toolName, sdk, tc.function.arguments);
@@ -1777,6 +1914,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             }
 
             if (!approved) {
+              const deniedOutcome = {
+                ok: false,
+                error: `User denied permission to run "${toolName}".`,
+                summary: 'Denied by user',
+              };
+              const evalDenied = classifyToolFailure(toolName, deniedOutcome, true);
+              supervisor.recordOutcome(toolName, tc.function.arguments, deniedOutcome, evalDenied);
               updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
@@ -1792,19 +1936,15 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     : m,
                 ),
               }));
-              const deniedPayload = JSON.stringify({
-                ok: false,
-                deniedByUser: true,
-                error: `User denied permission to run "${toolName}".`,
-              });
+              const deniedPayload = formatToolResultForModel(toolName, deniedOutcome, evalDenied);
               executedInRound.set(dedupeKey, deniedPayload);
-              toolResponses.push({
+              responseByCallId.set(tc.id, {
                 role: 'tool',
                 tool_call_id: tc.id,
                 name: toolName,
                 content: deniedPayload,
               });
-              continue;
+              return;
             }
 
             updateThreadTransient(threadId, (t) => ({
@@ -1822,11 +1962,72 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             }));
 
             const toolStartMs = performance.now();
-            const outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments, {
+            let attempt = 0;
+            let outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments, {
               threadId,
             });
+            let evaluation = classifyToolFailure(toolName, outcome, false);
+
+            // Bounded automatic retry ONLY for idempotent read/network transient failures
+            while (!outcome.ok && supervisor.canAutoRetry(toolName, evaluation, attempt)) {
+              attempt += 1;
+              supervisor.recordRetry();
+              updateThreadTransient(threadId, (t) => ({
+                ...t,
+                uiMessages: t.uiMessages.map((m) =>
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        traces: (m.traces ?? []).map((tr) =>
+                          tr.id === tc.id
+                            ? { ...tr, status: 'retrying', summary: `Retrying (${attempt})…` }
+                            : tr,
+                        ),
+                      }
+                    : m,
+                ),
+              }));
+              await new Promise((r) => window.setTimeout(r, 350));
+              if (controller.signal.aborted) {
+                throw new DOMException('Aborted by user', 'AbortError');
+              }
+              outcome = await executeAssistantTool(sdk, toolName, tc.function.arguments, {
+                threadId,
+              });
+              evaluation = classifyToolFailure(toolName, outcome, false);
+            }
+
             const toolDurationMs = Math.round(performance.now() - toolStartMs);
             sdk.system?.perf?.record('runtime', 'assistant:tool-exec', toolDurationMs);
+            supervisor.recordOutcome(toolName, tc.function.arguments, outcome, evaluation);
+
+            if (outcome.ok) {
+              taskContinuityRegistry.recordStepCompletion(
+                threadId,
+                toolDisplayLabel(toolName),
+                dedupeKey,
+              );
+            }
+
+            // Track saved/read artifacts for contextual follow-ups ("make it shorter")
+            if (outcome.ok && (toolName === 'save_artifact' || toolName === 'read_artifact') && outcome.data && typeof outcome.data === 'object') {
+              const d = outcome.data as Record<string, unknown>;
+              if (typeof d.path === 'string' && typeof d.filename === 'string') {
+                taskContinuityRegistry.recordArtifact(threadId, {
+                  path: d.path,
+                  filename: d.filename,
+                  title: typeof d.title === 'string' ? d.title : d.filename,
+                  format:
+                    d.format === 'markdown' || d.format === 'csv' || d.format === 'json' || d.format === 'code'
+                      ? d.format
+                      : 'text',
+                  version: d.updated ? 2 : 1,
+                  bytes: typeof d.bytes === 'number' ? d.bytes : 0,
+                  updatedAt: Date.now(),
+                });
+              }
+            }
+
             if (toolName.startsWith('loom_')) {
               const latestProj = activeProjectRegistry.get(threadId);
               if (latestProj) {
@@ -1860,19 +2061,39 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
             }));
 
-            const resultPayload = JSON.stringify(
-              outcome.ok
-                ? { ok: true, data: outcome.data }
-                : { ok: false, error: outcome.error, ...(outcome.data ? { data: outcome.data } : {}) },
-            );
+            const resultPayload = formatToolResultForModel(toolName, outcome, evaluation);
             executedInRound.set(dedupeKey, resultPayload);
-            toolResponses.push({
+            responseByCallId.set(tc.id, {
               role: 'tool',
               tool_call_id: tc.id,
               name: toolName,
               content: resultPayload,
             });
+          };
+
+          for (const batch of batches) {
+            if (batch.kind === 'parallel' && batch.calls.length > 1) {
+              supervisor.recordParallelBatch(batch.calls.length);
+              await Promise.all(batch.calls.map((tc) => runSingleToolCall(tc)));
+            } else {
+              for (const tc of batch.calls) {
+                await runSingleToolCall(tc);
+              }
+            }
           }
+
+          // Reassemble tool responses in exact deterministic toolCalls order (reusing primary result for duplicates)
+          const toolResponses: AssistantApiMessage[] = streamRes.toolCalls
+            .map((tc) => {
+              const direct = responseByCallId.get(tc.id);
+              if (direct) return direct;
+              const primaryId = duplicateCallMap.get(tc.id);
+              const primaryRes = primaryId ? responseByCallId.get(primaryId) : undefined;
+              return primaryRes
+                ? { ...primaryRes, tool_call_id: tc.id }
+                : undefined;
+            })
+            .filter((r): r is AssistantApiMessage => Boolean(r));
 
           // Commit the complete assistant(tool_calls) + all matching tool responses atomically
           workingApiMessages = [
@@ -1890,6 +2111,27 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           }));
         }
 
+        const finalStatus = supervisor.computeCompletionStatus();
+        const finalStats = supervisor.getStats();
+        taskContinuityRegistry.finalizeTask(threadId, finalStatus === 'completed' ? 'partial' : finalStatus);
+        recordTurnTelemetry({
+          turnId,
+          timestamp: Date.now(),
+          intent: turnIntent.primary,
+          complexity: turnIntent.complexity,
+          mode: lastRouteMode,
+          ...summarizeTelemetryMeta(lastProviderMeta),
+          firstTokenMs,
+          totalMs: Math.round(performance.now() - turnStartMs),
+          toolRounds: completedRounds,
+          toolCalls: finalStats.totalCalls,
+          parallelToolCalls: finalStats.parallelCalls,
+          retries: finalStats.retries,
+          failureCategories: finalStats.failureCategories,
+          estimatedPayloadBytes: lastPayloadBytes,
+          usage: lastUsage,
+          completionStatus: finalStatus === 'completed' ? 'partial' : finalStatus,
+        });
         updateThread(threadId, (t) => ({
           ...t,
           uiMessages: t.uiMessages.map((m) =>
@@ -1897,8 +2139,10 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ? {
                   ...m,
                   streaming: false,
+                  completionStatus: finalStatus === 'completed' ? 'partial' : finalStatus,
                   text:
                     m.text ||
+                    budgetStopNotice ||
                     'Stopped after reaching the maximum number of consecutive tool steps for this turn.',
                 }
               : m,
@@ -1909,6 +2153,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         const aborted =
           (err instanceof DOMException && err.name === 'AbortError') ||
           (err instanceof Error && err.name === 'AbortError');
+        taskContinuityRegistry.finalizeTask(threadId, aborted ? 'cancelled' : 'blocked_infrastructure');
         if (aborted) {
           updateThread(threadId, (t) => ({
             ...t,
@@ -2261,6 +2506,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       const prepared = prepareUserMessageEdit(thread, msgId, editingMsg.text);
       setEditingMsg(null);
       if (!prepared.ok) return;
+      // Clear superseded branch's active task state so Branch 1 cannot contaminate Branch 2
+      taskContinuityRegistry.clearActiveTask(thread.id);
       const rerunAttachments: PendingAttachment[] = prepared.preservedAttachments.map((a, i) => ({
         id: `ed-${i}`,
         name: a.name,
@@ -2283,6 +2530,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const handleSwitchBranch = useCallback(
     (msgId: string, branchIndex: number) => {
       if (busyRef.current) return;
+      taskContinuityRegistry.clearActiveTask(activeThread.id);
       updateThread(activeThread.id, (t) => switchMessageBranch(t, msgId, branchIndex));
     },
     [activeThread.id, updateThread],
@@ -2337,12 +2585,22 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           ),
         )
         .then(() => {
+          const fullPath = `/home/Documents/Artifacts/${filename}`;
+          taskContinuityRegistry.recordArtifact(activeThread.id, {
+            path: fullPath,
+            filename,
+            title: activeThread.title || filename,
+            format: 'markdown',
+            version: 1,
+            bytes: new TextEncoder().encode(msg.text).byteLength,
+            updatedAt: Date.now(),
+          });
           setSavedArtifactMsgId(msg.id);
           setTimeout(() => setSavedArtifactMsgId((cur) => (cur === msg.id ? null : cur)), 1600);
         })
         .catch(() => {});
     },
-    [activeThread.title, sdk.fs],
+    [activeThread.id, activeThread.title, sdk.fs],
   );
 
   const openMemoryDialog = useCallback(() => {
