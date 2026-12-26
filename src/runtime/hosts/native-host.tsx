@@ -1,8 +1,21 @@
-import { Component, Suspense, lazy, useMemo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useMemo, type ComponentType, type ReactNode } from 'react';
 import { Badge, Button, Icon } from '@design/index';
 import type { ToolboxSDK } from '@sdk/types';
 import type { AppInstance, AppRuntime } from '../lifecycle';
 import { getNativeAppLoader } from '../system-manifests';
+
+type NativeAppLoader = () => Promise<{ default: ComponentType<{ sdk: ToolboxSDK }> }>;
+const lazyComponentCache = new WeakMap<NativeAppLoader, ComponentType<{ sdk: ToolboxSDK }>>();
+
+function getCachedLazyApp(loader: NativeAppLoader | undefined): ComponentType<{ sdk: ToolboxSDK }> | null {
+  if (!loader) return null;
+  let comp = lazyComponentCache.get(loader);
+  if (!comp) {
+    comp = lazy(loader);
+    lazyComponentCache.set(loader, comp);
+  }
+  return comp;
+}
 
 interface BoundaryProps {
   onCrash: (error: Error) => void;
@@ -67,12 +80,7 @@ function MissingAppFallback({
 export function NativeHost({ runtime, instance }: { runtime: AppRuntime; instance: AppInstance }) {
   const sdk = useMemo(() => instance.bridge.createDirectSdk(), [instance]);
   const loader = getNativeAppLoader(instance.appId);
-
-  const LazyApp = useMemo(
-    () => (loader ? lazy(loader) : null),
-    // loader identity is registered once per appId at boot
-    [loader],
-  );
+  const LazyApp = getCachedLazyApp(loader);
 
   return (
     <NativeErrorBoundary onCrash={(err) => runtime.crashInstance(instance.instanceId, err)}>

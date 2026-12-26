@@ -504,6 +504,10 @@ export class AppRuntime {
       access.isolatedStorage = this.kernel.isolatedStorage;
     }
 
+    if (perms.has('system:processes')) {
+      access.perf = this.kernel.perf;
+    }
+
     if (perms.has('system:apps')) {
       access.registry = this.registry;
       access.interop = this.interop;

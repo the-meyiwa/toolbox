@@ -1,11 +1,37 @@
-import { Component, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ErrorInfo, type ReactNode } from 'react';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppRuntime } from '@runtime/lifecycle';
-import { DesktopShell } from './DesktopShell';
-import { FirstTimeSetup } from './FirstTimeSetup';
-import { StandardShell } from './StandardShell';
-import { useStore } from './useStore';
-import { LoomRegistryPage } from '../registry/LoomRegistryPage';
+import { useStoreSelector } from './useStore';
+
+const DesktopShell = lazy(() =>
+  import('./DesktopShell').then((m) => ({ default: m.DesktopShell })),
+);
+const StandardShell = lazy(() =>
+  import('./StandardShell').then((m) => ({ default: m.StandardShell })),
+);
+const FirstTimeSetup = lazy(() =>
+  import('./FirstTimeSetup').then((m) => ({ default: m.FirstTimeSetup })),
+);
+const LoomRegistryPage = lazy(() =>
+  import('../registry/LoomRegistryPage').then((m) => ({ default: m.LoomRegistryPage })),
+);
+
+const SHELL_FALLBACK = (
+  <div
+    style={{
+      minHeight: '100vh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: 'var(--tb-bg, transparent)',
+      color: 'var(--tb-text-muted, #666)',
+      fontSize: 13,
+      fontFamily: 'system-ui, sans-serif',
+    }}
+  >
+    Loading…
+  </div>
+);
 
 const MOBILE_VIEWPORT_QUERY = '(max-width: 768px)';
 
@@ -64,7 +90,8 @@ class ToolboxErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
 }
 
 export function ToolboxApp({ kernel, runtime }: ToolboxAppProps) {
-  const settings = useStore(kernel.settings.store);
+  const setupCompleted = useStoreSelector(kernel.settings.store, (s) => s.setupCompleted);
+  const environmentMode = useStoreSelector(kernel.settings.store, (s) => s.environmentMode);
   const [isMobileViewport, setIsMobileViewport] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia(MOBILE_VIEWPORT_QUERY).matches
@@ -99,19 +126,21 @@ export function ToolboxApp({ kernel, runtime }: ToolboxAppProps) {
   if (isRegistryRoute) {
     return (
       <ToolboxErrorBoundary>
-        <LoomRegistryPage
-          onExitToToolbox={() => {
-            window.history.pushState({}, '', '/');
-            setIsRegistryRoute(false);
-          }}
-        />
+        <Suspense fallback={SHELL_FALLBACK}>
+          <LoomRegistryPage
+            onExitToToolbox={() => {
+              window.history.pushState({}, '', '/');
+              setIsRegistryRoute(false);
+            }}
+          />
+        </Suspense>
       </ToolboxErrorBoundary>
     );
   }
 
-  const useStandard = isMobileViewport || settings.environmentMode === 'standard';
+  const useStandard = isMobileViewport || environmentMode === 'standard';
 
-  const shell = !settings.setupCompleted ? (
+  const shell = !setupCompleted ? (
     <FirstTimeSetup kernel={kernel} />
   ) : useStandard ? (
     <StandardShell kernel={kernel} runtime={runtime} />
@@ -119,5 +148,9 @@ export function ToolboxApp({ kernel, runtime }: ToolboxAppProps) {
     <DesktopShell kernel={kernel} runtime={runtime} />
   );
 
-  return <ToolboxErrorBoundary>{shell}</ToolboxErrorBoundary>;
+  return (
+    <ToolboxErrorBoundary>
+      <Suspense fallback={SHELL_FALLBACK}>{shell}</Suspense>
+    </ToolboxErrorBoundary>
+  );
 }

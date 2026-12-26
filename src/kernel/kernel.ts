@@ -6,6 +6,7 @@ import { EventBus, type KernelEvents } from './event-bus';
 import { ExecutionService } from './execution/execution-service';
 import { MenuRegistry } from './menu-registry/menu-registry';
 import { NotificationService } from './notifications/notification-service';
+import { PerformanceMonitor } from './perf/perf-monitor';
 import { ProcessMonitor } from './process-monitor/process-monitor';
 import { SettingsService } from './settings/settings-service';
 import { IsolatedStorageService } from './storage/isolated-storage';
@@ -29,6 +30,7 @@ export interface ToolboxKernel {
   readonly auth: AuthService;
   readonly entitlements: EntitlementService;
   readonly processes: ProcessMonitor;
+  readonly perf: PerformanceMonitor;
   readonly execution: ExecutionService;
   readonly menus: MenuRegistry;
   boot(): Promise<void>;
@@ -42,8 +44,9 @@ export interface CreateKernelOptions {
 
 export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const bus = new EventBus<KernelEvents>();
+  const perf = new PerformanceMonitor();
   const vfsDriver = options.inMemoryVfs ? new MemoryVfsDriver() : new IndexedDbVfsDriver();
-  const vfs = new VfsService(bus, vfsDriver);
+  const vfs = new VfsService(bus, vfsDriver, undefined, perf);
   const isolatedStorage = new IsolatedStorageService();
   const storageHealth = new StorageHealthService(vfs, isolatedStorage);
   const windows = new WindowManager(bus, options.viewport);
@@ -80,13 +83,17 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
     auth,
     entitlements,
     processes,
+    perf,
     execution,
     menus,
     async boot() {
+      const t0 = performance.now();
       settings.boot();
       await vfs.boot();
+      perf.recordBootPhase('kernel', performance.now() - t0);
     },
     dispose() {
+      perf.dispose();
       settings.dispose();
       vfs.dispose();
       bus.clear();

@@ -46,7 +46,14 @@ export class R2ArchiveBlobStore {
   }
 }
 
+let cachedEdgeServer = null;
+let cachedEdgeKey = null;
+
 function createEdgeRegistryServer(env) {
+  const key = `${env.REGISTRY_ENVIRONMENT || 'production'}|${env.REGISTRY_ALLOWED_ORIGINS || ''}|${env.REGISTRY_DB ? 'd1' : env.SUPABASE_URL || ''}`;
+  if (cachedEdgeServer && cachedEdgeKey === key) {
+    return cachedEdgeServer;
+  }
   const metadataStore = env.REGISTRY_DB
     ? new D1RegistryMetadataStore(env.REGISTRY_DB)
     : new SupabaseRegistryMetadataStore({
@@ -59,7 +66,7 @@ function createEdgeRegistryServer(env) {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  return new LoomRegistryServer({
+  cachedEdgeServer = new LoomRegistryServer({
     metadataStore,
     blobStore,
     environment: env.REGISTRY_ENVIRONMENT || 'production',
@@ -68,6 +75,8 @@ function createEdgeRegistryServer(env) {
       console.log(JSON.stringify({ service: 'loom-registry', ...ev }));
     },
   });
+  cachedEdgeKey = key;
+  return cachedEdgeServer;
 }
 
 export async function handleLoomRegistryRequest(request, env) {

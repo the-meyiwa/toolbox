@@ -1,0 +1,127 @@
+{
+  "timestamp": "2026-12-26T19:39:16.711Z",
+  "environment": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "nodeVersion": "26.13.1",
+    "cpuModel": "Apple M2 Pro",
+    "cpuCount": 12,
+    "totalMemGb": 16
+  },
+  "build": {
+    "entryJs": {
+      "file": "index-DrTWvlM2.js",
+      "rawBytes": 845479,
+      "gzipBytes": 261096,
+      "rawKb": 825.66,
+      "gzipKb": 254.98
+    },
+    "entryCss": {
+      "file": "index-ClsDHFEa.css",
+      "rawBytes": 80210,
+      "gzipBytes": 18557,
+      "rawKb": 78.33,
+      "gzipKb": 18.12
+    },
+    "jsChunkCount": 547,
+    "cssChunkCount": 77,
+    "totalJsKb": 22759.7,
+    "totalCssKb": 3584.3
+  },
+  "benchmarks": {
+    "kernelBoot": {
+      "name": "kernel:boot (in-memory VFS)",
+      "samples": 15,
+      "medianMs": 0.059,
+      "p95Ms": 0.118,
+      "minMs": 0.039,
+      "maxMs": 0.118
+    },
+    "window20Lifecycle": {
+      "name": "windows:20-open-focus-move-close",
+      "samples": 15,
+      "medianMs": 0.139,
+      "p95Ms": 0.346,
+      "minMs": 0.117,
+      "maxMs": 0.346
+    },
+    "workspaceSwitch": {
+      "name": "workspaces:create-5-and-switch-50x",
+      "samples": 15,
+      "medianMs": 0.077,
+      "p95Ms": 0.123,
+      "minMs": 0.061,
+      "maxMs": 0.123
+    },
+    "vfs50Writes": {
+      "name": "vfs:write-50-files",
+      "samples": 15,
+      "medianMs": 0.246,
+      "p95Ms": 0.346,
+      "minMs": 0.169,
+      "maxMs": 0.346
+    },
+    "vfs50Reads": {
+      "name": "vfs:read-50-files",
+      "samples": 10,
+      "medianMs": 0.216,
+      "p95Ms": 0.286,
+      "minMs": 0.211,
+      "maxMs": 0.286
+    },
+    "loomLexParseMain": {
+      "name": "loom:lex+parse (entry)",
+      "samples": 15,
+      "medianMs": 0.176,
+      "p95Ms": 0.278,
+      "minMs": 0.076,
+      "maxMs": 0.278
+    },
+    "loom20ModCompile": {
+      "name": "loom:20-module-full-compile",
+      "samples": 15,
+      "medianMs": 0.728,
+      "p95Ms": 1.659,
+      "minMs": 0.546,
+      "maxMs": 1.659
+    },
+    "loomLsIncrementalEdit": {
+      "name": "loom-ls:incremental-edit-1-of-20-files",
+      "samples": 15,
+      "medianMs": 0.277,
+      "p95Ms": 0.663,
+      "minMs": 0.204,
+      "maxMs": 0.663
+    },
+    "registryArchivePack": {
+      "name": "registry:deterministic-archive-pack",
+      "samples": 15,
+      "medianMs": 0.066,
+      "p95Ms": 0.34,
+      "minMs": 0.054,
+      "maxMs": 0.34
+    },
+    "registryHealthRpc": {
+      "name": "registry:in-process-health-and-search",
+      "samples": 15,
+      "medianMs": 0.096,
+      "p95Ms": 0.262,
+      "minMs": 0.086,
+      "maxMs": 0.262
+    }
+  },
+  "memoryStability": {
+    "cycles": 50,
+    "heapBeforeMb": 13.25,
+    "heapAfterMb": 15.71,
+    "deltaMb": 2.46
+  },
+  "liveProbe": {
+    "url": "https://tlbox.app/api/loom-registry/v1/health",
+    "samples": 5,
+    "medianMs": 197.678,
+    "p95Ms": 821.204,
+    "minMs": 184.6,
+    "maxMs": 821.204
+  }
+}

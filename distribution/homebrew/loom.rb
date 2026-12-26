@@ -5,7 +5,7 @@ class Loom < Formula
   desc "Compiler, formatter, test runner, and package manager for the Loom programming language"
   homepage "https://tlbox.app/registry"
   url "https://github.com/the-meyiwa/toolbox/releases/download/loom-v0.7.0/madselkie-loom-0.7.0.tgz"
-  sha256 "REPLACE_WITH_RELEASE_TARBALL_SHA256"
+  sha256 "216d4874d1eadadf6f3cef1be743875ff3e56dfa29e39ebb23ac163272a4afc4"
   license "MIT"
 
   depends_on "node@22"

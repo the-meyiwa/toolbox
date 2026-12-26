@@ -739,7 +739,10 @@ export class LoomRegistryServer {
           if (!pub) return finalize(this.makeError(req, requestId, 404, 'PUBLISHER_NOT_FOUND', `Publisher "${handle}" not found.`));
           const pkgs = await this.store.listPackages();
           const count = pkgs.filter((p) => p.ownerPublisher === handle).length;
-          return finalize(this.makeJson(req, requestId, this.toPublisherProfile(pub, count)));
+          const cacheHdr = req.headers.get('Authorization')
+            ? { 'Cache-Control': 'no-store' }
+            : { 'Cache-Control': 'public, max-age=15, stale-while-revalidate=60' };
+          return finalize(this.makeJson(req, requestId, this.toPublisherProfile(pub, count), 200, cacheHdr));
         }
 
         if (method === 'GET' && sub === 'packages') {
@@ -756,7 +759,10 @@ export class LoomRegistryServer {
               .map((p) => this.toPackageSummary(p, pubMap, advs)),
           );
           summaries.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-          return finalize(this.makeJson(req, requestId, { packages: summaries }));
+          const cacheHdr = req.headers.get('Authorization')
+            ? { 'Cache-Control': 'no-store' }
+            : { 'Cache-Control': 'public, max-age=15, stale-while-revalidate=60' };
+          return finalize(this.makeJson(req, requestId, { packages: summaries }, 200, cacheHdr));
         }
 
         if (method === 'POST' && sub === 'keys') {
@@ -873,7 +879,10 @@ export class LoomRegistryServer {
           limit,
           hasMore: start + items.length < total,
         };
-        return finalize(this.makeJson(req, requestId, res));
+        const cacheHdr = req.headers.get('Authorization')
+          ? { 'Cache-Control': 'no-store' }
+          : { 'Cache-Control': 'public, max-age=15, stale-while-revalidate=60' };
+        return finalize(this.makeJson(req, requestId, res, 200, cacheHdr));
       }
 
       // POST /v1/packages
@@ -967,6 +976,23 @@ export class LoomRegistryServer {
           if (!ver) {
             return finalize(this.makeError(req, requestId, 404, 'VERSION_NOT_FOUND', `Version "${version}" not found.`));
           }
+          const etag = `"${ver.integrity}"`;
+          const ifNoneMatch = req.headers.get('If-None-Match');
+          if (ifNoneMatch && (ifNoneMatch.trim() === etag || ifNoneMatch.trim() === `W/${etag}`)) {
+            return finalize(
+              new Response(null, {
+                status: 304,
+                headers: {
+                  ETag: etag,
+                  'X-Loom-Integrity': ver.integrity,
+                  'X-Loom-Publisher': ver.publisher,
+                  'X-Request-Id': requestId,
+                  'Cache-Control': 'public, max-age=31536000, immutable',
+                  ...this.corsHeadersFor(req),
+                },
+              }),
+            );
+          }
           let blob: Uint8Array | null;
           try {
             blob = await this.blobs.get(`${pkg.name}@${ver.version}`);
@@ -986,6 +1012,7 @@ export class LoomRegistryServer {
               status: 200,
               headers: {
                 'Content-Type': 'application/vnd.loom.archive+json',
+                ETag: etag,
                 'X-Loom-Integrity': ver.integrity,
                 'X-Loom-Publisher': ver.publisher,
                 'X-Request-Id': requestId,

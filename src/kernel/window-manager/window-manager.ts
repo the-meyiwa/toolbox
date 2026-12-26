@@ -67,23 +67,41 @@ export interface DockLayoutMetrics {
   autoHide: boolean;
 }
 
+let windowPrefsCache: Record<string, { width: number; height: number }> | null = null;
+
 function readWindowPrefs(): Record<string, { width: number; height: number }> {
-  if (typeof localStorage === 'undefined') return {};
+  if (windowPrefsCache) return windowPrefsCache;
+  if (typeof localStorage === 'undefined') {
+    windowPrefsCache = {};
+    return windowPrefsCache;
+  }
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return {};
+    if (!raw) {
+      windowPrefsCache = {};
+      return windowPrefsCache;
+    }
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, { width: number; height: number }>) : {};
+    windowPrefsCache =
+      parsed && typeof parsed === 'object'
+        ? (parsed as Record<string, { width: number; height: number }>)
+        : {};
+    return windowPrefsCache;
   } catch {
-    return {};
+    windowPrefsCache = {};
+    return windowPrefsCache;
   }
 }
 
 function saveWindowPref(appId: string, width: number, height: number): void {
+  const w = Math.round(width);
+  const h = Math.round(height);
+  const prefs = readWindowPrefs();
+  const prev = prefs[appId];
+  if (prev && prev.width === w && prev.height === h) return;
+  prefs[appId] = { width: w, height: h };
   if (typeof localStorage === 'undefined') return;
   try {
-    const prefs = readWindowPrefs();
-    prefs[appId] = { width: Math.round(width), height: Math.round(height) };
     localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
   } catch {
     /* ignore storage quota failures */

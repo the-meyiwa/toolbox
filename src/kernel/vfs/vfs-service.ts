@@ -1,4 +1,5 @@
 import type { EventBus, KernelEvents } from '../event-bus';
+import type { PerformanceMonitor } from '../perf/perf-monitor';
 import { createStore, type Store } from '../store';
 import { IndexedDbVfsDriver, type VfsDriver } from './idb-driver';
 import { basename, dirname, guessMimeType, isSubpath, joinPath, normalizePath } from './path';
@@ -43,8 +44,10 @@ export class VfsService {
   private readonly driver: VfsDriver;
   private readonly bus: EventBus<KernelEvents>;
   private readonly quotaBytes: number;
+  private readonly perf?: PerformanceMonitor;
   readonly usageStore: Store<VfsUsage>;
   private booted = false;
+  private usageInitialized = false;
   private writeQueue: Promise<unknown> = Promise.resolve();
   private channel: BroadcastChannel | null = null;
 
@@ -52,10 +55,12 @@ export class VfsService {
     bus: EventBus<KernelEvents>,
     driver: VfsDriver = new IndexedDbVfsDriver(),
     quotaBytes = DEFAULT_QUOTA_BYTES,
+    perf?: PerformanceMonitor,
   ) {
     this.bus = bus;
     this.driver = driver;
     this.quotaBytes = quotaBytes;
+    this.perf = perf;
     this.usageStore = createStore<VfsUsage>({
       totalBytes: 0,
       fileCount: 0,
@@ -172,9 +177,10 @@ export class VfsService {
       }
       const parent = dirname(path);
       const parentNode = await this.driver.get(parent);
+      let createdDirs = 0;
       if (!parentNode) {
         if (opts.recursive) {
-          await this.mkdirInternal(parent);
+          createdDirs = await this.mkdirInternal(parent);
         } else {
           throw new VfsError('NOT_FOUND', `Parent directory missing: ${parent}`);
         }
@@ -194,16 +200,16 @@ export class VfsService {
         revision: 1,
       };
       await this.driver.put(node);
-      await this.refreshUsage();
+      await this.applyUsageDelta(0, 0, createdDirs + 1);
       this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'mkdir', path });
       return toStat(node);
     });
   }
 
-  private async mkdirInternal(path: string): Promise<void> {
-    if (path === '/' || (await this.driver.get(path))) return;
-    await this.mkdirInternal(dirname(path));
+  private async mkdirInternal(path: string): Promise<number> {
+    if (path === '/' || (await this.driver.get(path))) return 0;
+    const parentCount = await this.mkdirInternal(dirname(path));
     const now = Date.now();
     await this.driver.put({
       path,
@@ -216,14 +222,18 @@ export class VfsService {
       updatedAt: now,
       revision: 1,
     });
+    return parentCount + 1;
   }
 
   async readFile(rawPath: string): Promise<Uint8Array> {
+    const t0 = performance.now();
     const path = normalizePath(rawPath);
     const node = await this.driver.get(path);
     if (!node) throw new VfsError('NOT_FOUND', `File not found: ${path}`);
     if (node.kind !== 'file') throw new VfsError('NOT_A_FILE', `Not a file: ${path}`);
-    return new Uint8Array(node.content || new Uint8Array());
+    const out = new Uint8Array(node.content || new Uint8Array());
+    this.perf?.recordStorage('read', performance.now() - t0);
+    return out;
   }
 
   async readText(rawPath: string): Promise<string> {
@@ -236,6 +246,7 @@ export class VfsService {
     mimeType?: string,
   ): Promise<VfsStat> {
     return this.enqueue(async () => {
+      const t0 = performance.now();
       const path = normalizePath(rawPath);
       if (path === '/') throw new VfsError('INVALID_PATH', 'Cannot write to root directory.');
       const bytes = typeof data === 'string' ? encoder.encode(data) : new Uint8Array(data);
@@ -243,7 +254,7 @@ export class VfsService {
       if (existing && existing.kind !== 'file') {
         throw new VfsError('NOT_A_FILE', `Cannot overwrite directory with file: ${path}`);
       }
-      const usage = await this.computeUsage();
+      const usage = this.usageInitialized ? this.usageStore.getState() : await this.refreshUsage();
       const delta = bytes.byteLength - (existing?.size || 0);
       if (usage.totalBytes + delta > this.quotaBytes) {
         throw new VfsError('QUOTA_EXCEEDED', 'Local workspace storage quota exceeded.');
@@ -251,8 +262,9 @@ export class VfsService {
 
       const parent = dirname(path);
       const parentNode = await this.driver.get(parent);
+      let createdDirs = 0;
       if (!parentNode) {
-        await this.mkdirInternal(parent);
+        createdDirs = await this.mkdirInternal(parent);
       } else if (parentNode.kind !== 'directory') {
         throw new VfsError('NOT_A_DIRECTORY', `Parent is not a directory: ${parent}`);
       }
@@ -271,15 +283,17 @@ export class VfsService {
         revision: (existing?.revision || 0) + 1,
       };
       await this.driver.put(node);
-      await this.refreshUsage();
+      await this.applyUsageDelta(delta, existing ? 0 : 1, createdDirs);
       this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'write', path });
+      this.perf?.recordStorage('write', performance.now() - t0);
       return toStat(node);
     });
   }
 
   async delete(rawPath: string, opts: { recursive?: boolean } = {}): Promise<void> {
     return this.enqueue(async () => {
+      const t0 = performance.now();
       const path = normalizePath(rawPath);
       if (SYSTEM_DIRS.includes(path)) {
         throw new VfsError('PERMISSION_DENIED', `Protected system path cannot be deleted: ${path}`);
@@ -292,12 +306,14 @@ export class VfsService {
           throw new VfsError('NOT_EMPTY', `Directory is not empty: ${path}`);
         }
         await this.deleteSubtree(path);
+        await this.refreshUsage();
       } else {
         await this.driver.delete(path);
+        await this.applyUsageDelta(-node.size, -1, 0);
       }
-      await this.refreshUsage();
       this.broadcastChange();
       this.bus.emit('vfs:change', { type: 'delete', path });
+      this.perf?.recordStorage('delete', performance.now() - t0);
     });
   }
 
@@ -439,8 +455,27 @@ export class VfsService {
 
   private async refreshUsage(): Promise<VfsUsage> {
     const usage = await this.computeUsage();
+    this.usageInitialized = true;
     this.usageStore.setState(usage);
     return usage;
+  }
+
+  private async applyUsageDelta(
+    bytesDelta: number,
+    fileDelta: number,
+    dirDelta: number,
+  ): Promise<void> {
+    if (!this.usageInitialized) {
+      await this.refreshUsage();
+      return;
+    }
+    const prev = this.usageStore.getState();
+    this.usageStore.setState({
+      totalBytes: Math.max(0, prev.totalBytes + bytesDelta),
+      fileCount: Math.max(0, prev.fileCount + fileDelta),
+      directoryCount: Math.max(0, prev.directoryCount + dirDelta),
+      quotaBytes: this.quotaBytes,
+    });
   }
 
   /**

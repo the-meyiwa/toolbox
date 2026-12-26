@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Badge, Button, Icon } from '@design/index';
 import type { LinuxCapabilities, LinuxSessionInfo } from '@kernel/execution/execution-service';
+import { TOOLBOX_PERFORMANCE_BUDGETS, type PerfSnapshot } from '@kernel/perf/perf-monitor';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { VfsUsage } from '@kernel/vfs/types';
 import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { formatBytes, formatDurationMs } from '../shared/format';
 
-type TabId = 'processes' | 'storage' | 'linux';
+type TabId = 'processes' | 'storage' | 'performance' | 'linux';
 
 export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [tab, setTab] = useState<TabId>('processes');
@@ -21,6 +22,9 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
   const [linuxSessions, setLinuxSessions] = useState<LinuxSessionInfo[]>([]);
   const [linuxError, setLinuxError] = useState<string | null>(null);
+  const [perfSnap, setPerfSnap] = useState<PerfSnapshot | null>(() =>
+    sdk.system?.perf ? sdk.system.perf.refresh() : null,
+  );
   const [tickNow, setTickNow] = useState(() => Date.now());
 
   const linux = sdk.system?.execution?.linux;
@@ -69,20 +73,32 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
     void refreshStorage();
     void refreshLinux();
 
+    sdk.lifecycle.ready();
+    return () => {
+      unsubProc?.();
+      unsubVfs?.();
+    };
+  }, [refreshLinux, refreshStorage, sdk]);
+
+  // Only tick uptime/log polling while Processes tab is actively viewed
+  useEffect(() => {
+    if (tab !== 'processes') return;
     const timer = window.setInterval(() => {
       setTickNow(Date.now());
       if (selectedInstanceId && sdk.system?.processes) {
         setLogs(sdk.system.processes.logsOf(selectedInstanceId));
       }
     }, 1000);
+    return () => window.clearInterval(timer);
+  }, [tab, selectedInstanceId, sdk]);
 
-    sdk.lifecycle.ready();
-    return () => {
-      unsubProc?.();
-      unsubVfs?.();
-      window.clearInterval(timer);
-    };
-  }, [refreshLinux, refreshStorage, sdk, selectedInstanceId]);
+  useEffect(() => {
+    if (tab !== 'performance' || !sdk.system?.perf) return;
+    setPerfSnap(sdk.system.perf.refresh());
+    return sdk.system.perf.store.subscribe(() => {
+      setPerfSnap(sdk.system!.perf!.store.getState());
+    });
+  }, [tab, sdk]);
 
   useEffect(() => {
     if (!selectedInstanceId || !sdk.system?.processes) {
@@ -122,6 +138,18 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
           }}
         >
           Storage
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'performance'}
+          className={`tb-app-tab ${tab === 'performance' ? 'is-active' : ''}`.trim()}
+          onClick={() => {
+            setTab('performance');
+            if (sdk.system?.perf) setPerfSnap(sdk.system.perf.refresh());
+          }}
+        >
+          Performance
         </button>
         <button
           type="button"
@@ -306,6 +334,141 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
               </table>
             )}
           </div>
+        </div>
+      ) : tab === 'performance' ? (
+        <div className="tb-app-main" style={{ padding: 16, gap: 16, overflow: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>Performance Intelligence</div>
+              <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                Live startup phases, Web Vitals, storage/network counters, memory snapshot, and budgets.
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  if (sdk.system?.perf) setPerfSnap(sdk.system.perf.refresh());
+                }}
+              >
+                <Icon name="refresh" size={12} />
+                <span>Refresh</span>
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  sdk.system?.perf?.reset();
+                  if (sdk.system?.perf) setPerfSnap(sdk.system.perf.refresh());
+                }}
+              >
+                Reset
+              </Button>
+            </div>
+          </div>
+
+          {perfSnap ? (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Boot Total</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.bootPhases.total != null ? `${perfSnap.bootPhases.total}ms` : '—'}
+                  </div>
+                </div>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>FCP / LCP</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.vitals.fcpMs != null ? `${perfSnap.vitals.fcpMs}ms` : '—'} /{' '}
+                    {perfSnap.vitals.lcpMs != null ? `${perfSnap.vitals.lcpMs}ms` : '—'}
+                  </div>
+                </div>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Long Tasks / Max</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.vitals.longTaskCount} ({perfSnap.vitals.maxLongTaskMs}ms)
+                  </div>
+                </div>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>JS Heap</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.memory.supported && perfSnap.memory.usedJSHeapBytes != null
+                      ? formatBytes(perfSnap.memory.usedJSHeapBytes)
+                      : 'Unsupported'}
+                  </div>
+                </div>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>VFS Ops (R/W)</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.storage.reads} / {perfSnap.storage.writes}
+                  </div>
+                </div>
+                <div style={{ padding: 10, border: '1px solid var(--tb-border)', borderRadius: 'var(--tb-radius-sm)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Net Cache Hits</div>
+                  <div className="tb-num" style={{ fontSize: 16, fontWeight: 600 }}>
+                    {perfSnap.network.cacheHits} / {perfSnap.network.requests}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Performance Budgets</div>
+                <table className="tb-app-table">
+                  <thead>
+                    <tr>
+                      <th>Metric</th>
+                      <th>Baseline</th>
+                      <th>Target</th>
+                      <th>Critical</th>
+                      <th>Long-Term</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {TOOLBOX_PERFORMANCE_BUDGETS.map((b) => (
+                      <tr key={b.id}>
+                        <td style={{ fontWeight: 500 }}>{b.label}</td>
+                        <td className="tb-num">{b.baseline} {b.unit}</td>
+                        <td className="tb-num">{b.target} {b.unit}</td>
+                        <td className="tb-num">{b.criticalThreshold} {b.unit}</td>
+                        <td className="tb-num">{b.longTermObjective} {b.unit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {Object.keys(perfSnap.summaryByMetric).length > 0 ? (
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 12, marginBottom: 6 }}>Recorded Session Metrics</div>
+                  <table className="tb-app-table">
+                    <thead>
+                      <tr>
+                        <th>Operation</th>
+                        <th>Count</th>
+                        <th>Median</th>
+                        <th>P95</th>
+                        <th>Max</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Object.entries(perfSnap.summaryByMetric)
+                        .sort(([a], [b]) => a.localeCompare(b))
+                        .map(([name, stat]) => (
+                          <tr key={name}>
+                            <td style={{ fontFamily: 'var(--tb-font-mono)', fontSize: 11.5 }}>{name}</td>
+                            <td className="tb-num">{stat.count}</td>
+                            <td className="tb-num">{stat.medianMs}ms</td>
+                            <td className="tb-num">{stat.p95Ms}ms</td>
+                            <td className="tb-num">{stat.maxMs}ms</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <div className="tb-app-empty">Performance monitor unavailable.</div>
+          )}
         </div>
       ) : (
         <div className="tb-app-main" style={{ padding: 16, gap: 14 }}>

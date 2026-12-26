@@ -1,9 +1,6 @@
 import './apps.css';
 import { registerNativeApp } from '@runtime/system-manifests';
-import {
-  createLegacyToolNativeComponent,
-  LEGACY_TOOL_DEFINITIONS,
-} from './store-tools/legacy-tool-registry';
+import { LEGACY_TOOL_DEFINITIONS } from './store-tools/legacy-tool-catalog';
 
 let registered = false;
 
@@ -26,10 +23,11 @@ export function registerSystemApps(): void {
   registerNativeApp('com.toolbox.settings', () => import('./settings/SettingsApp'));
   registerNativeApp('com.toolbox.about', () => import('./about/DesktopAboutApp'));
 
-  // All 107 legacy Toolbox tools built natively into Rebirth (installable from Store)
+  // All built-in store tools stay lazy-loaded: StoreToolSurface + 398KB legacy CSS only load on first tool launch.
   for (const def of LEGACY_TOOL_DEFINITIONS) {
-    registerNativeApp(def.appId, async () => ({
-      default: createLegacyToolNativeComponent(def),
-    }));
+    registerNativeApp(def.appId, async () => {
+      const { createLegacyToolNativeComponent } = await import('./store-tools/legacy-tool-registry');
+      return { default: createLegacyToolNativeComponent(def) };
+    });
   }
 }

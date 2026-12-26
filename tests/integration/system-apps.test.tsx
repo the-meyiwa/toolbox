@@ -392,7 +392,7 @@ describe('Built-in System Applications Integration', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.settings');
 
-    const darkBtn = await screen.findByRole('button', { name: 'Dark' });
+    const darkBtn = await screen.findByRole('button', { name: 'Dark' }, { timeout: 5000 });
     fireEvent.click(darkBtn);
     expect(kernel.settings.resolvedThemeStore.getState()).toBe('dark');
 

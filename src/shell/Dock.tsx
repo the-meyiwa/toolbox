@@ -1,10 +1,10 @@
-import { memo, useState, type DragEvent, type MouseEvent } from 'react';
+import { memo, useMemo, useState, type DragEvent, type MouseEvent } from 'react';
 import { Icon } from '@design/icons';
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { DockPosition, DockSize } from '@kernel/settings/settings-service';
 import type { AppManifest } from '@runtime/manifest';
 import { AppIconView } from './AppIconView';
-import { useStore } from './useStore';
+import { useStoreSelector } from './useStore';
 
 export interface DockProps {
   kernel: ToolboxKernel;
@@ -33,23 +33,39 @@ export const Dock = memo(function Dock({
   onReorderPinned,
   onOpenTrash,
 }: DockProps) {
-  const settings = useStore(kernel.settings.store);
-  const winState = useStore(kernel.windows.store);
-  const wsState = useStore(kernel.workspaces.store);
+  const pinnedApps = useStoreSelector(kernel.settings.store, (s) => s.pinnedApps);
+  const settingsDockPos = useStoreSelector(kernel.settings.store, (s) => s.dockPosition);
+  const settingsDockSize = useStoreSelector(kernel.settings.store, (s) => s.dockSize);
+  const settingsDockAutoHide = useStoreSelector(kernel.settings.store, (s) => s.dockAutoHide);
+  const dockMagnification = useStoreSelector(kernel.settings.store, (s) => s.dockMagnification);
+  const activeWorkspaceId = useStoreSelector(kernel.workspaces.store, (s) => s.activeWorkspaceId);
+  const focusedWindowId = useStoreSelector(kernel.windows.store, (s) => s.focusedWindowId);
+  const windowsMap = useStoreSelector(kernel.windows.store, (s) => s.windows);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
 
-  const resolvedPos = position ?? settings.dockPosition;
-  const resolvedSize = size ?? settings.dockSize;
-  const resolvedAutoHide = autoHide ?? settings.dockAutoHide;
+  const resolvedPos = position ?? settingsDockPos;
+  const resolvedSize = size ?? settingsDockSize;
+  const resolvedAutoHide = autoHide ?? settingsDockAutoHide;
 
-  const activeWindows = Object.values(winState.windows).filter(
-    (w) => w.workspaceId === wsState.activeWorkspaceId,
-  );
-  const pinnedSet = new Set(settings.pinnedApps);
-  const runningUnpinned = [...new Set(activeWindows.map((w) => w.appId))].filter(
-    (id) => !pinnedSet.has(id),
-  );
+  const { windowsByApp, runningUnpinned, minimizedWindows } = useMemo(() => {
+    const byApp = new Map<string, Array<(typeof windowsMap)[string]>>();
+    const pinnedSet = new Set(pinnedApps);
+    const unpinned: string[] = [];
+    const minimized: Array<(typeof windowsMap)[string]> = [];
+    for (const w of Object.values(windowsMap)) {
+      if (w.workspaceId !== activeWorkspaceId) continue;
+      if (w.state === 'minimized') minimized.push(w);
+      let list = byApp.get(w.appId);
+      if (!list) {
+        list = [];
+        byApp.set(w.appId, list);
+        if (!pinnedSet.has(w.appId)) unpinned.push(w.appId);
+      }
+      list.push(w);
+    }
+    return { windowsByApp: byApp, runningUnpinned: unpinned, minimizedWindows: minimized };
+  }, [windowsMap, activeWorkspaceId, pinnedApps]);
 
   const reorder = (fromId: string, toId: string) => {
     if (onReorderPinned) onReorderPinned(fromId, toId);
@@ -59,8 +75,8 @@ export const Dock = memo(function Dock({
   const renderDockApp = (appId: string, isPinned: boolean) => {
     const app = appsById.get(appId);
     if (!app) return null;
-    const windowsForApp = activeWindows.filter((w) => w.appId === appId);
-    const isFocused = windowsForApp.some((w) => w.id === winState.focusedWindowId);
+    const windowsForApp = windowsByApp.get(appId) ?? [];
+    const isFocused = windowsForApp.some((w) => w.id === focusedWindowId);
     const allMinimized =
       windowsForApp.length > 0 && windowsForApp.every((w) => w.state === 'minimized');
     const iconSize = resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18;
@@ -75,8 +91,8 @@ export const Dock = memo(function Dock({
         if (latest) kernel.windows.focusWindow(latest.id);
         return;
       }
-      if (isFocused && winState.focusedWindowId) {
-        kernel.windows.minimizeWindow(winState.focusedWindowId);
+      if (isFocused && focusedWindowId) {
+        kernel.windows.minimizeWindow(focusedWindowId);
         return;
       }
       const visible = windowsForApp.filter((w) => w.state !== 'minimized');
@@ -144,7 +160,7 @@ export const Dock = memo(function Dock({
     >
       <nav
         className={`tb-dock tb-dock--size-${resolvedSize}`}
-        data-magnify={settings.dockMagnification ? 'true' : 'false'}
+        data-magnify={dockMagnification ? 'true' : 'false'}
         aria-label="Application Dock"
       >
         <button
@@ -160,7 +176,7 @@ export const Dock = memo(function Dock({
 
         <div className="tb-dock-sep" />
 
-        {settings.pinnedApps.map((id) => renderDockApp(id, true))}
+        {pinnedApps.map((id) => renderDockApp(id, true))}
 
         {runningUnpinned.length > 0 ? (
           <>
@@ -169,9 +185,7 @@ export const Dock = memo(function Dock({
           </>
         ) : null}
 
-        {(() => {
-          const minimizedWindows = activeWindows.filter((w) => w.state === 'minimized');
-          if (minimizedWindows.length === 0) return null;
+        {minimizedWindows.length > 0 ? (() => {
           const iconSize = resolvedSize === 'sm' ? 14 : resolvedSize === 'lg' ? 18 : 15;
           return (
             <>
@@ -198,7 +212,7 @@ export const Dock = memo(function Dock({
               })}
             </>
           );
-        })()}
+        })() : null}
 
         <div className="tb-dock-sep" />
 

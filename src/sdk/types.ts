@@ -2,6 +2,7 @@ import type { AuthService } from '@kernel/auth/auth-service';
 import type { EntitlementService } from '@kernel/entitlements/entitlement-service';
 import type { ExecutionService } from '@kernel/execution/execution-service';
 import type { AppMenuItem, AppMenuSection } from '@kernel/menu-registry/menu-registry';
+import type { PerformanceMonitor } from '@kernel/perf/perf-monitor';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { SettingsService } from '@kernel/settings/settings-service';
 import type { IsolatedStorageService, AppStorageUsage } from '@kernel/storage/isolated-storage';
@@ -114,6 +115,7 @@ export interface SystemCapabilityAccess {
   importWorkspaceSnapshot?(rawJson: string): Promise<{ importedFiles: number; importedPackages: number }>;
   resetWindowSession?(): void;
   closeAllWindows?(): Promise<void>;
+  perf?: PerformanceMonitor;
 }
 
 export interface ToolboxSDK {

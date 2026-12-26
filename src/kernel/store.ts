@@ -4,6 +4,7 @@ export interface Store<T> {
   getState(): T;
   setState(updater: T | ((prev: T) => T)): void;
   subscribe(listener: Listener): () => void;
+  dispose?(): void;
 }
 
 export function createStore<T>(initialState: T): Store<T> {
@@ -79,8 +80,9 @@ export function createPersistedStore<T>(
 
   const base = createStore<T>(initial);
 
+  let onStorage: ((ev: StorageEvent) => void) | null = null;
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-    window.addEventListener('storage', (ev) => {
+    onStorage = (ev: StorageEvent) => {
       if (ev.key !== storageKey || ev.newValue === null) return;
       try {
         const parsed: unknown = JSON.parse(ev.newValue);
@@ -93,7 +95,8 @@ export function createPersistedStore<T>(
       } catch {
         /* ignore malformed cross-tab update */
       }
-    });
+    };
+    window.addEventListener('storage', onStorage);
   }
 
   return {
@@ -105,6 +108,12 @@ export function createPersistedStore<T>(
         writeStorage(storageKey, JSON.stringify(base.getState()));
       } catch {
         /* non-serializable safeguard */
+      }
+    },
+    dispose() {
+      if (onStorage && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+        window.removeEventListener('storage', onStorage);
+        onStorage = null;
       }
     },
   };

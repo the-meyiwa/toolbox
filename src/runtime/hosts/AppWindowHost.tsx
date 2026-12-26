@@ -1,5 +1,5 @@
 import { Badge, Button, Icon } from '@design/index';
-import { useStore } from '@shell/useStore';
+import { useStoreSelector } from '@shell/useStore';
 import type { AppRuntime } from '../lifecycle';
 import { isBuiltinRebirthStoreTool } from '../store-catalog';
 import { IframeHost } from './iframe-host';
@@ -12,8 +12,7 @@ export function AppWindowHost({
   runtime: AppRuntime;
   instanceId: string;
 }) {
-  const instances = useStore(runtime.instancesStore);
-  const instance = instances[instanceId];
+  const instance = useStoreSelector(runtime.instancesStore, (map) => map[instanceId]);
 
   if (!instance) {
     return (

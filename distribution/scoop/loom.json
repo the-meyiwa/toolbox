@@ -5,7 +5,7 @@
   "license": "MIT",
   "depends": "nodejs-lts",
   "url": "https://github.com/the-meyiwa/toolbox/releases/download/loom-v0.7.0/loom.mjs",
-  "hash": "REPLACE_WITH_RELEASE_LOOM_MJS_SHA256",
+  "hash": "096a6fc31264f388c62eaf2d781cf28d63199cec0855f9061842bb72f2f229e3",
   "bin": [
     [
       "node",

@@ -17,18 +17,29 @@ const kernel = createKernel();
 const runtime = createRuntime(kernel);
 
 async function bootstrap() {
+  const bootStart = performance.now();
   await kernel.boot();
+  const tLegacy = performance.now();
   installLegacyRuntimeBridges(kernel);
+  kernel.perf.recordBootPhase('legacy-bridges', performance.now() - tLegacy);
+  const tRuntime = performance.now();
   await runtime.boot({ restoreSession: true });
+  kernel.perf.recordBootPhase('runtime', performance.now() - tRuntime);
   const rootEl = document.getElementById('root');
   if (!rootEl) {
     throw new Error('Root mount element #root not found.');
   }
+  const tMount = performance.now();
   createRoot(rootEl).render(
     <StrictMode>
       <ToolboxApp kernel={kernel} runtime={runtime} />
     </StrictMode>,
   );
+  kernel.perf.recordBootPhase('react-mount', performance.now() - tMount);
+  kernel.perf.recordBootPhase('total', performance.now() - bootStart);
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __TOOLBOX_PERF__?: unknown }).__TOOLBOX_PERF__ = kernel.perf;
+  }
 }
 
 void bootstrap().catch((err) => {

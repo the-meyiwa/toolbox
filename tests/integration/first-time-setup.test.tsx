@@ -9,7 +9,7 @@ describe('First-Time Setup & Environment Switching', () => {
   let runtime: AppRuntime;
 
   beforeEach(async () => {
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     localStorage.clear();
     kernel = createKernel({ inMemoryVfs: true, viewport: { width: 1280, height: 800 } });
     await kernel.boot();
@@ -22,10 +22,10 @@ describe('First-Time Setup & Environment Switching', () => {
     cleanup();
   });
 
-  it('shows First-Time Setup on fresh boot without feature chips or duplicate footer hint, and allows Continue without setup', () => {
+  it('shows First-Time Setup on fresh boot without feature chips or duplicate footer hint, and allows Continue without setup', async () => {
     render(<ToolboxApp kernel={kernel} runtime={runtime} />);
 
-    expect(screen.getByRole('region', { name: 'Toolbox First-Time Setup' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Toolbox First-Time Setup' })).toBeTruthy();
     expect(screen.queryByText('120Hz Desktop')).toBeNull();
     expect(screen.queryByText('107 Built-in Tools')).toBeNull();
     expect(screen.queryByText('Switch between Standard and Immersive anytime in Settings')).toBeNull();
@@ -40,10 +40,10 @@ describe('First-Time Setup & Environment Switching', () => {
     expect(screen.queryByRole('region', { name: 'Toolbox First-Time Setup' })).toBeNull();
   });
 
-  it('completes Quick Setup into Immersive mode as guest and switches cleanly to Standard mode', () => {
+  it('completes Quick Setup into Immersive mode as guest and switches cleanly to Standard mode', async () => {
     render(<ToolboxApp kernel={kernel} runtime={runtime} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Quick Setup/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Quick Setup/i }));
     fireEvent.click(screen.getByRole('radio', { name: /Desktop Mode/i }));
     expect(kernel.settings.store.getState().environmentMode).toBe('immersive');
 
@@ -58,22 +58,22 @@ describe('First-Time Setup & Environment Switching', () => {
     });
 
     expect(kernel.settings.store.getState().setupCompleted).toBe(true);
-    expect(screen.getByRole('button', { name: 'Application Launcher' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Application Launcher' })).toBeTruthy();
 
     // Switch dynamically to Standard environment
     act(() => {
       kernel.settings.setEnvironmentMode('standard');
     });
-    expect(screen.getByLabelText('Primary navigation')).toBeTruthy();
+    expect(await screen.findByLabelText('Primary navigation')).toBeTruthy();
   });
 
-  it('enforces Standard shell navigation (Home/Tools/Files only, no Immersive toggle), profile sign-in dropdown, editable Home widgets, and Tools My Tools/Store tabs', () => {
+  it('enforces Standard shell navigation (Home/Tools/Files only, no Immersive toggle), profile sign-in dropdown, editable Home widgets, and Tools My Tools/Store tabs', async () => {
     kernel.settings.completeSetupWithDefaults();
     kernel.settings.setEnvironmentMode('standard');
     render(<ToolboxApp kernel={kernel} runtime={runtime} />);
 
     // Primary nav has ONLY Home, Tools, Files — and NO Immersive toggle button
-    const primaryNav = screen.getByLabelText('Primary navigation');
+    const primaryNav = await screen.findByLabelText('Primary navigation');
     const navButtons = Array.from(primaryNav.querySelectorAll('button')).map((b) =>
       b.textContent?.trim(),
     );

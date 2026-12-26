@@ -102,15 +102,20 @@ const topics = new Map();
  * @param {any} conn
  * @param {object} message
  */
-const send = (conn, message) => {
+const sendRaw = (conn, serialized) => {
   if (conn.readyState !== wsReadyStateConnecting && conn.readyState !== wsReadyStateOpen) {
     conn.close();
+    return;
   }
   try {
-    conn.send(JSON.stringify(message));
-  } catch (e) {
+    conn.send(serialized);
+  } catch {
     conn.close();
   }
+};
+
+const send = (conn, message) => {
+  sendRaw(conn, JSON.stringify(message));
 };
 
 /**
@@ -140,18 +145,24 @@ const onconnection = (conn) => {
     pongReceived = true;
   });
 
-  conn.on('close', () => {
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
     clearInterval(pingInterval);
     subscribedTopics.forEach((topicName) => {
-      const subs = topics.get(topicName) || new Set();
-      subs.delete(conn);
-      if (subs.size === 0) {
-        topics.delete(topicName);
+      const subs = topics.get(topicName);
+      if (subs) {
+        subs.delete(conn);
+        if (subs.size === 0) {
+          topics.delete(topicName);
+        }
       }
     });
     subscribedTopics.clear();
-    closed = true;
-  });
+  };
+
+  conn.on('close', cleanup);
+  conn.on('error', cleanup);
 
   conn.on('message', (message) => {
     if (typeof message === 'string' || message instanceof Buffer) {
@@ -185,9 +196,10 @@ const onconnection = (conn) => {
         case 'publish':
           if (message.topic && subscribedTopics.has(message.topic)) {
             const receivers = topics.get(message.topic);
-            if (receivers) {
+            if (receivers && receivers.size > 0) {
               message.clients = receivers.size;
-              receivers.forEach((receiver) => send(receiver, message));
+              const serialized = JSON.stringify(message);
+              receivers.forEach((receiver) => sendRaw(receiver, serialized));
             }
           }
           break;

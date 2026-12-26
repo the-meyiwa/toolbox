@@ -7,6 +7,8 @@ export interface SourceHost {
   readFile(filePath: string): string | null;
   exists(filePath: string): boolean;
   resolveImport(fromFile: string, specifier: string): string | null;
+  /** Optional AST parse cache hook (used by incremental language services to skip re-parsing unchanged modules). */
+  getParsed?(filePath: string): { program: Program; diagnostics: Diagnostic[] } | null;
 }
 
 function normalizePosix(raw: string): string {
@@ -100,7 +102,7 @@ export function buildModuleGraph(
       return;
     }
 
-    const parsed = parse(src, modId);
+    const parsed = host.getParsed?.(modId) ?? parse(src, modId);
     diagnostics.push(...parsed.diagnostics);
     const imports: ParsedModule['imports'] = [];
     const parsedMod: ParsedModule = {

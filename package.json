@@ -14,7 +14,9 @@
     "billing:reconcile": "node scripts/reconcile-billing.mjs",
     "loom:build": "node scripts/build-loom-cli.mjs",
     "loom:pack": "node scripts/build-loom-cli.mjs --pack",
-    "loom:verify": "node scripts/verify-loom-standalone.mjs"
+    "loom:verify": "node scripts/verify-loom-standalone.mjs",
+    "perf:bench": "node scripts/perf-benchmark.mjs",
+    "perf:check": "node scripts/perf-benchmark.mjs --check-budgets"
   },
   "dependencies": {
     "@codemirror/lang-css": "^6.3.1",
