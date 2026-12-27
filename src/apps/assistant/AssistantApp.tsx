@@ -2531,7 +2531,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           id: 'file',
           label: 'File',
           items: [
-            { id: 'ast:new-window', label: 'New Assistant Window' },
             { id: 'ast:open-chat-window', label: 'Open Current Chat in New Window' },
           ],
         },
