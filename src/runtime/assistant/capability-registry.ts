@@ -107,6 +107,18 @@ export const CAPABILITY_METADATA: Record<string, CapabilityMetadata> = {
     costTier: 'free',
     latencyTier: 'fast',
   },
+  dispatch_app_intent: {
+    id: 'dispatch_app_intent',
+    category: 'apps',
+    sideEffect: 'execute',
+    reversible: false,
+    idempotent: false,
+    parallelSafe: false,
+    requiresConfirmation: false,
+    requiredPermissions: ['intents:send'],
+    costTier: 'free',
+    latencyTier: 'fast',
+  },
   close_app: {
     id: 'close_app',
     category: 'apps',

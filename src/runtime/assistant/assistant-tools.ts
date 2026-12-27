@@ -508,6 +508,23 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
   {
     type: 'function',
     function: {
+      name: 'dispatch_app_intent',
+      description:
+        'Invoke a registered Toolbox inter-application intent (e.g., "inspect-json", "open-file", "calculate", "open-store") through the platform InteropService with permission enforcement.',
+      parameters: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', description: 'Intent action identifier (e.g. "inspect-json").' },
+          payload: { description: 'Optional JSON-serializable payload for the receiving application.' },
+          targetAppId: { type: 'string', description: 'Optional explicit target application ID.' },
+        },
+        required: ['action'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'close_app',
       description: 'Close a running application instance or open window. Requires user confirmation.',
       parameters: {
@@ -1428,6 +1445,9 @@ async function executeAssistantToolInner(
             summary: 'Registry unavailable',
           };
         }
+        const updateMap = new Map(
+          (sdk.system?.getAvailableUpdates?.() ?? []).map((u) => [u.appId, u.availableVersion]),
+        );
         const apps = Object.values(reg)
           .map((r) => ({
             id: r.manifest.id,
@@ -1436,6 +1456,7 @@ async function executeAssistantToolInner(
             class: r.manifest.class,
             category: r.manifest.category,
             version: r.manifest.version,
+            updateAvailable: updateMap.get(r.manifest.id) ?? null,
             enabled: r.enabled,
             state: sdk.system?.getAppState?.(r.manifest.id) ?? (r.enabled ? 'installed' : 'disabled'),
             capabilities: (r.manifest.capabilities || []).map((c) => ({ id: c.id, name: c.name })),
@@ -1449,6 +1470,44 @@ async function executeAssistantToolInner(
           data: apps,
           summary: `${apps.length} installed applications`,
         };
+      }
+
+      case 'dispatch_app_intent': {
+        const action = String(args.action ?? '').trim();
+        if (!action) {
+          return { ok: false, error: 'Intent action is required.', summary: 'Missing intent action' };
+        }
+        const targetAppId =
+          typeof args.targetAppId === 'string' && args.targetAppId.trim()
+            ? args.targetAppId.trim()
+            : undefined;
+        try {
+          const handlers = await sdk.intents.listHandlers(action);
+          if (handlers.length === 0) {
+            return {
+              ok: false,
+              error: `No installed application handles intent "${action}".`,
+              summary: `No handler for ${action}`,
+            };
+          }
+          const result = await sdk.intents.dispatch(action, args.payload, targetAppId);
+          return {
+            ok: true,
+            data: {
+              action,
+              targetAppId: targetAppId ?? handlers[0]?.appId,
+              result,
+            },
+            summary: `Dispatched "${action}"`,
+          };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : `Failed to dispatch intent "${action}".`;
+          return {
+            ok: false,
+            error: msg,
+            summary: `Intent failed: ${action}`,
+          };
+        }
       }
 
       case 'discover_capabilities': {
