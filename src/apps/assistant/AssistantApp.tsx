@@ -2995,14 +2995,57 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeThread.uiMessages, hiddenEarlierCount],
   );
 
-  // Auto-submit prompt if launched with launchArgs.prompt (e.g. from Standard Home command bar)
+  // Auto-submit prompt (and optional consented VFS attachments) if launched with launchArgs.prompt
   useEffect(() => {
     const p = typeof sdk.app.launchArgs?.prompt === 'string' ? sdk.app.launchArgs.prompt.trim() : '';
-    if (p && !initialLaunchPromptRanRef.current && !busyRef.current) {
+    const rawPaths = Array.isArray(sdk.app.launchArgs?.attachmentPaths)
+      ? (sdk.app.launchArgs.attachmentPaths as unknown[]).filter(
+          (x): x is string => typeof x === 'string' && x.trim().length > 0,
+        )
+      : [];
+    if ((p || rawPaths.length > 0) && !initialLaunchPromptRanRef.current && !busyRef.current) {
       initialLaunchPromptRanRef.current = true;
-      void runPrompt(p);
+      void (async () => {
+        const loadedAttachments: PendingAttachment[] = [];
+        if (rawPaths.length > 0 && sdk.system?.vfsRoot) {
+          for (const vfsPath of rawPaths.slice(0, MAX_ATTACHMENTS)) {
+            try {
+              const stat = await sdk.system.vfsRoot.stat(vfsPath);
+              const bytes = await sdk.system.vfsRoot.readFile(vfsPath);
+              const mimeType = stat.mimeType || 'application/octet-stream';
+              const isImage =
+                mimeType.startsWith('image/') ||
+                /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(stat.name);
+              if (isImage) {
+                let bin = '';
+                for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]!);
+                loadedAttachments.push({
+                  id: `vfs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                  name: stat.name,
+                  kind: 'image',
+                  mimeType,
+                  size: bytes.byteLength,
+                  dataUrl: `data:${mimeType};base64,${btoa(bin)}`,
+                });
+              } else {
+                loadedAttachments.push({
+                  id: `vfs-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                  name: stat.name,
+                  kind: 'text',
+                  mimeType,
+                  size: bytes.byteLength,
+                  textContent: new TextDecoder().decode(bytes),
+                });
+              }
+            } catch {
+              /* skip unreadable staged attachment */
+            }
+          }
+        }
+        await runPrompt(p, loadedAttachments.length > 0 ? { attachments: loadedAttachments } : undefined);
+      })();
     }
-  }, [sdk.app.launchArgs?.prompt, runPrompt]);
+  }, [sdk.app.launchArgs?.prompt, sdk.app.launchArgs?.attachmentPaths, sdk.system?.vfsRoot, runPrompt]);
 
   return (
     <div

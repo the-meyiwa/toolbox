@@ -9,6 +9,9 @@ const DesktopShell = lazy(() =>
 const StandardShell = lazy(() =>
   import('./StandardShell').then((m) => ({ default: m.StandardShell })),
 );
+const MobileShell = lazy(() =>
+  import('./mobile/MobileShell').then((m) => ({ default: m.MobileShell })),
+);
 const FirstTimeSetup = lazy(() =>
   import('./FirstTimeSetup').then((m) => ({ default: m.FirstTimeSetup })),
 );
@@ -138,11 +141,11 @@ export function ToolboxApp({ kernel, runtime }: ToolboxAppProps) {
     );
   }
 
-  const useStandard = isMobileViewport || environmentMode === 'standard';
-
   const shell = !setupCompleted ? (
-    <FirstTimeSetup kernel={kernel} />
-  ) : useStandard ? (
+    <FirstTimeSetup kernel={kernel} runtime={runtime} />
+  ) : isMobileViewport ? (
+    <MobileShell kernel={kernel} runtime={runtime} />
+  ) : environmentMode === 'standard' ? (
     <StandardShell kernel={kernel} runtime={runtime} />
   ) : (
     <DesktopShell kernel={kernel} runtime={runtime} />

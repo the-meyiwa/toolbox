@@ -1,6 +1,8 @@
 import './setup.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { AppRuntime } from '@runtime/lifecycle';
+import { resolveOnboardingRecommendations } from '@runtime/onboarding-profiles';
 import type {
   DockPosition,
   EnvironmentMode,
@@ -12,10 +14,12 @@ import type {
   TypographyPreset,
 } from '@kernel/settings/settings-service';
 import { resolveWallpaperStyle, WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
+import { MobileFocusStep, MobileReviewToolsStep } from './mobile/MobileToolSetupSteps';
 import { useStore } from './useStore';
 
 export interface FirstTimeSetupProps {
   kernel: ToolboxKernel;
+  runtime?: AppRuntime;
   onComplete?: () => void;
 }
 
@@ -30,7 +34,7 @@ const DOCK_APP_OPTIONS: Array<{ id: string; label: string }> = [
   { id: 'com.toolbox.studio', label: 'Studio' },
 ];
 
-export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
+export function FirstTimeSetup({ kernel, runtime, onComplete }: FirstTimeSetupProps) {
   const settings = useStore(kernel.settings.store);
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
   const customWallpaperUrl = useStore(kernel.settings.customWallpaperStore);
@@ -45,10 +49,58 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
     typeof window !== 'undefined' ? window.innerWidth <= 768 : false,
   );
 
+  // Mobile personalised tool installation state (uses canonical runtime.marketplace & runtime.installPackage)
+  const [selectedProfiles, setSelectedProfiles] = useState<string[]>(
+    () => settings.onboardingProfiles ?? [],
+  );
+  const [selectedToolIds, setSelectedToolIds] = useState<string[]>([]);
+  const [installProgress, setInstallProgress] = useState<{
+    done: number;
+    total: number;
+    currentName: string;
+    failed: Array<{ appId: string; name: string; error: string }>;
+  } | null>(null);
+
   const [email, setEmail] = useState(auth.user?.email || '');
   const [password, setPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+
+  const useMobilePersonalisedFlow = isMobileViewport && Boolean(runtime);
+  const signedIn = auth.status === 'authenticated';
+
+  const mobileRecommendations = useMemo(() => {
+    if (!runtime) return { grouped: [], uniqueListings: [] };
+    return resolveOnboardingRecommendations(selectedProfiles, runtime.marketplace, {
+      mobile: true,
+      signedIn,
+    });
+  }, [runtime, selectedProfiles, signedIn]);
+
+  const toggleProfile = (profileId: string) => {
+    setSelectedProfiles((prev) => {
+      const next = prev.includes(profileId)
+        ? prev.filter((id) => id !== profileId)
+        : [...prev, profileId];
+      if (runtime) {
+        const rec = resolveOnboardingRecommendations(next, runtime.marketplace, {
+          mobile: true,
+          signedIn,
+        });
+        const nextIds = rec.uniqueListings
+          .map((l) => l.appId)
+          .filter((id) => !runtime.registry.get(id));
+        setSelectedToolIds(nextIds);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectedTool = (appId: string) => {
+    setSelectedToolIds((prev) =>
+      prev.includes(appId) ? prev.filter((id) => id !== appId) : [...prev, appId],
+    );
+  };
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -77,10 +129,76 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
     setStep(clamped);
   };
 
+  const runSelectedToolInstalls = async (toolIds: string[]) => {
+    if (!runtime || toolIds.length === 0) return [];
+    const failed: Array<{ appId: string; name: string; error: string }> = [];
+    for (let i = 0; i < toolIds.length; i++) {
+      const appId = toolIds[i]!;
+      const listing = runtime.marketplace.get(appId);
+      if (!listing || runtime.registry.get(appId)) continue;
+      setInstallProgress({
+        done: i,
+        total: toolIds.length,
+        currentName: listing.manifest.name,
+        failed: [...failed],
+      });
+      try {
+        await runtime.installPackage(listing.manifest, listing.source, {
+          installSource: 'store-builtin',
+        });
+        runtime.marketplace.recordDownload(appId);
+      } catch (err) {
+        failed.push({
+          appId,
+          name: listing.manifest.name,
+          error: err instanceof Error ? err.message : 'Unable to install.',
+        });
+      }
+    }
+    setInstallProgress({
+      done: toolIds.length,
+      total: toolIds.length,
+      currentName: '',
+      failed,
+    });
+    return failed;
+  };
+
+  const completeLaunchTransition = (wasSkipped: boolean) => {
+    setLaunchReady(true);
+    window.setTimeout(() => {
+      setIsExiting(true);
+    }, 360);
+    window.setTimeout(() => {
+      if (wasSkipped) {
+        kernel.settings.completeSetupWithDefaults();
+      } else {
+        kernel.settings.setSetupCompleted(true);
+      }
+      onComplete?.();
+    }, 680);
+  };
+
   const finishAndEnter = (wasSkipped: boolean) => {
     setSkippedDefaults(wasSkipped);
     setLaunchReady(false);
+    setInstallProgress(null);
     goTo(5);
+
+    if (!wasSkipped && useMobilePersonalisedFlow && runtime) {
+      kernel.settings.setOnboardingProfiles(selectedProfiles);
+      const toInstall = selectedToolIds.filter((id) => !runtime.registry.get(id));
+      if (toInstall.length > 0) {
+        void runSelectedToolInstalls(toInstall).then((failed) => {
+          if (failed.length === 0) {
+            completeLaunchTransition(false);
+          } else {
+            setLaunchReady(true);
+          }
+        });
+        return;
+      }
+    }
 
     window.setTimeout(() => {
       setLaunchReady(true);
@@ -472,7 +590,10 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
                 type="button"
                 className="tb-sbtn tb-sbtn-primary"
                 onClick={() => {
-                  if (isMobileViewport) {
+                  if (useMobilePersonalisedFlow) {
+                    kernel.settings.setEnvironmentMode('standard');
+                    goTo(1);
+                  } else if (isMobileViewport) {
                     kernel.settings.setEnvironmentMode('standard');
                     goTo(2);
                   } else {
@@ -502,8 +623,21 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
           </div>
         </section>
 
-        {/* STEP 1: CHOOSE ENVIRONMENT (STANDARD vs IMMERSIVE) */}
-        <section className={panelClass(1)} data-step="1" aria-label="Choose Environment" aria-hidden={step !== 1}>
+        {/* STEP 1: MOBILE FOCUS PICKER OR DESKTOP ENVIRONMENT */}
+        <section className={panelClass(1)} data-step="1" aria-label={useMobilePersonalisedFlow ? 'Choose Focus' : 'Choose Environment'} aria-hidden={step !== 1}>
+          {useMobilePersonalisedFlow ? (
+            <MobileFocusStep
+              selectedProfiles={selectedProfiles}
+              onToggleProfile={toggleProfile}
+              recommendedCount={mobileRecommendations.uniqueListings.length}
+              onBack={() => goTo(0)}
+              onSkipTools={() => {
+                setSelectedToolIds([]);
+                goTo(3);
+              }}
+              onContinue={() => goTo(2)}
+            />
+          ) : (
           <div className="tb-setup-env-shell">
             <div>
               <div className="tb-setup-kicker">Step 1 of 4</div>
@@ -606,10 +740,35 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
               </button>
             </div>
           </div>
+          )}
         </section>
 
-        {/* STEP 2: APPEARANCE (ENVIRONMENT-ADAPTIVE) */}
-        <section className={panelClass(2)} data-step="2" aria-label="Appearance" aria-hidden={step !== 2}>
+        {/* STEP 2: MOBILE REVIEW TOOLS OR DESKTOP APPEARANCE */}
+        <section className={panelClass(2)} data-step="2" aria-label={useMobilePersonalisedFlow ? 'Review Tools' : 'Appearance'} aria-hidden={step !== 2}>
+          {useMobilePersonalisedFlow && runtime ? (
+            <MobileReviewToolsStep
+              selectedProfiles={selectedProfiles}
+              selectedToolIds={selectedToolIds}
+              onToggleTool={toggleSelectedTool}
+              onClearAll={() => setSelectedToolIds([])}
+              onResetRecommended={() =>
+                setSelectedToolIds(
+                  mobileRecommendations.uniqueListings
+                    .map((l) => l.appId)
+                    .filter((id) => !runtime.registry.get(id)),
+                )
+              }
+              marketplace={runtime.marketplace}
+              installedApps={runtime.registry.store.getState()}
+              signedIn={signedIn}
+              onBack={() => goTo(1)}
+              onSkipTools={() => {
+                setSelectedToolIds([]);
+                goTo(3);
+              }}
+              onContinue={() => goTo(3)}
+            />
+          ) : (
           <div className="tb-setup-card">
             <div className="tb-setup-left">
               <div>
@@ -780,10 +939,73 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
 
             {renderLivePreview()}
           </div>
+          )}
         </section>
 
-        {/* STEP 3: WORKSPACE (ENVIRONMENT-ADAPTIVE) */}
-        <section className={panelClass(3)} data-step="3" aria-label="Workspace" aria-hidden={step !== 3}>
+        {/* STEP 3: MOBILE APPEARANCE (NO WIDGETS) OR DESKTOP WORKSPACE */}
+        <section className={panelClass(3)} data-step="3" aria-label={useMobilePersonalisedFlow ? 'Appearance' : 'Workspace'} aria-hidden={step !== 3}>
+          {useMobilePersonalisedFlow ? (
+            <div className="tb-setup-card is-centered" style={{ maxWidth: 520 }}>
+              <div className="tb-setup-left">
+                <div>
+                  <div className="tb-setup-kicker">Step 3 of 4</div>
+                  <h2 className="tb-setup-heading">Appearance</h2>
+                  <p className="tb-setup-desc">
+                    Choose your theme and typography. You can adjust this anytime in You → Settings.
+                  </p>
+                </div>
+
+                <div className="tb-setup-field">
+                  <span className="tb-setup-label">Appearance</span>
+                  <div className="tb-setup-seg" role="radiogroup" aria-label="Theme">
+                    {(['system', 'light', 'dark'] as ThemePreference[]).map((pref) => (
+                      <button
+                        key={pref}
+                        type="button"
+                        className={`tb-setup-seg-btn ${settings.theme === pref ? 'is-active' : ''}`}
+                        onClick={() => kernel.settings.setTheme(pref)}
+                      >
+                        {pref[0]!.toUpperCase() + pref.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="tb-setup-field">
+                  <span className="tb-setup-label">Typography</span>
+                  <div className="tb-setup-seg" role="radiogroup" aria-label="Font family">
+                    {(['geist', 'manrope', 'system'] as TypographyPreset[]).map((font) => (
+                      <button
+                        key={font}
+                        type="button"
+                        className={`tb-setup-seg-btn ${settings.typography === font ? 'is-active' : ''}`}
+                        onClick={() => kernel.settings.setTypography(font)}
+                      >
+                        {font[0]!.toUpperCase() + font.slice(1)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="tb-setup-footer">
+                  <button
+                    type="button"
+                    className="tb-sbtn tb-setup-desktop-back"
+                    onClick={() => goTo(2)}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    className="tb-sbtn tb-sbtn-primary"
+                    onClick={() => goTo(4)}
+                  >
+                    Continue
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
           <div className="tb-setup-card">
             <div className="tb-setup-left">
               <div>
@@ -1024,6 +1246,7 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
 
             {renderLivePreview()}
           </div>
+          )}
         </section>
 
         {/* STEP 4: OPTIONAL ACCOUNT */}
@@ -1164,17 +1387,50 @@ export function FirstTimeSetup({ kernel, onComplete }: FirstTimeSetupProps) {
             </div>
             <div>
               <h2 className="tb-setup-heading" style={{ marginBottom: 6 }}>
-                {launchReady
-                  ? 'Ready'
-                  : skippedDefaults
-                    ? 'Applying default settings…'
-                    : `Preparing ${isStandard ? 'Standard workspace' : 'Desktop Mode'}…`}
+                {installProgress && installProgress.done < installProgress.total
+                  ? `Installing ${installProgress.done + 1} of ${installProgress.total}…`
+                  : launchReady
+                    ? installProgress && installProgress.failed.length > 0
+                      ? 'Setup finished with warnings'
+                      : 'Ready'
+                    : skippedDefaults
+                      ? 'Applying default settings…'
+                      : `Preparing ${isStandard ? 'Standard workspace' : 'Desktop Mode'}…`}
               </h2>
               <p className="tb-setup-desc">
-                {skippedDefaults
-                  ? 'Launching Toolbox with clean guest defaults.'
-                  : 'Applying your preferences and opening Toolbox.'}
+                {installProgress && installProgress.currentName
+                  ? `Installing ${installProgress.currentName}`
+                  : installProgress && installProgress.failed.length > 0
+                    ? `${installProgress.failed.length} tool(s) could not be installed. You can retry or continue into Toolbox.`
+                    : skippedDefaults
+                      ? 'Launching Toolbox with clean guest defaults.'
+                      : 'Applying your preferences and opening Toolbox.'}
               </p>
+              {installProgress && installProgress.failed.length > 0 ? (
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginTop: 14 }}>
+                  <button
+                    type="button"
+                    className="tb-sbtn"
+                    onClick={() => {
+                      const retryIds = installProgress.failed.map((f) => f.appId);
+                      setLaunchReady(false);
+                      void runSelectedToolInstalls(retryIds).then((failed) => {
+                        if (failed.length === 0) completeLaunchTransition(false);
+                        else setLaunchReady(true);
+                      });
+                    }}
+                  >
+                    Retry failed
+                  </button>
+                  <button
+                    type="button"
+                    className="tb-sbtn tb-sbtn-primary"
+                    onClick={() => completeLaunchTransition(false)}
+                  >
+                    Open Toolbox
+                  </button>
+                </div>
+              ) : null}
             </div>
           </div>
         </section>

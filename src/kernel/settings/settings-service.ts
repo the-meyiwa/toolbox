@@ -132,6 +132,8 @@ export interface EnvironmentSettings {
   displayName: string;
   username: string;
   profileAvatar: string;
+  predictivePreloading: boolean;
+  onboardingProfiles: string[];
 }
 
 const STORAGE_KEY = 'toolbox.v2.settings';
@@ -298,6 +300,8 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   displayName: '',
   username: '',
   profileAvatar: 'default',
+  predictivePreloading: true,
+  onboardingProfiles: [],
 };
 
 const VALID_TYPOGRAPHY = new Set<TypographyPreset>(['geist', 'manrope', 'system']);
@@ -560,6 +564,15 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
       typeof obj.profileAvatar === 'string' && obj.profileAvatar.trim()
         ? obj.profileAvatar
         : 'default',
+    predictivePreloading:
+      typeof obj.predictivePreloading === 'boolean'
+        ? obj.predictivePreloading
+        : DEFAULT_SETTINGS.predictivePreloading,
+    onboardingProfiles: Array.isArray(obj.onboardingProfiles)
+      ? obj.onboardingProfiles
+          .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+          .slice(0, 16)
+      : DEFAULT_SETTINGS.onboardingProfiles,
   };
 }
 
@@ -1094,6 +1107,15 @@ export class SettingsService {
       next.splice(toIdx, 0, fromId);
       return { ...prev, pinnedApps: next };
     });
+  }
+
+  setPredictivePreloading(enabled: boolean): void {
+    this.store.setState((s) => ({ ...s, predictivePreloading: Boolean(enabled) }));
+  }
+
+  setOnboardingProfiles(profileIds: string[]): void {
+    const clean = [...new Set(profileIds.map((p) => p.trim()).filter(Boolean))].slice(0, 16);
+    this.store.setState((s) => ({ ...s, onboardingProfiles: clean }));
   }
 
   private applyTypography(): void {
