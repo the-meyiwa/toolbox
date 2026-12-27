@@ -78,7 +78,7 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
       if (url.includes('/api/assistant/v2/chat')) {
         const body = JSON.parse(String(init?.body || '{}')) as { messages: Array<{ role: string; content: string }> };
         const isTitleReq = body.messages.some(
-          (m) => m.role === 'system' && String(m.content || '').includes('concise, descriptive title'),
+          (m) => m.role === 'system' && String(m.content || '').includes('concise, natural-language titles'),
         );
         if (isTitleReq) {
           return createSseResponse([
@@ -157,7 +157,7 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
       if (url.includes('/api/assistant/v2/chat')) {
         const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
         const isTitleReq = (body.messages || []).some(
-          (m) => m.role === 'system' && String(m.content || '').includes('concise, descriptive title'),
+          (m) => m.role === 'system' && String(m.content || '').includes('concise, natural-language titles'),
         );
         if (isTitleReq) {
           return createSseResponse([
