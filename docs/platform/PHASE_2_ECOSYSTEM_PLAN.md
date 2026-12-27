@@ -1,6 +1,6 @@
 # Phase 2: Toolbox Application Ecosystem — Comprehensive Architectural Plan
 
-**Status:** Approved for Implementation (Batch 2A In Progress)  
+**Status:** Batch 2A Verified & Deployed (`f05e4b67`) — Ready for Batch 2B  
 **Owner Approvals Recorded (2026-12-27):**
 - **Unified Publisher Identity:** Approved — reuse the Ed25519 publisher identity from the Loom Package Registry under one publisher identity across both ecosystems, with separate product-specific permissions/entitlements, independent package (`loom-package`) and application (`toolbox-app`) signing scopes, verifiable publisher ownership, propagating key rotation/revocation, and zero client exposure or plaintext storage of private signing keys.
 - **Policy Rules #3 & #4:** Approved — block sideloading over an existing Store installation by default (allow only when publisher IDs match and the user explicitly confirms), and block dependent-breaking updates/rollbacks by default with affected-app disclosure and explicit `{ force: true }` override without cascading removals.
@@ -193,7 +193,7 @@ Each batch has an explicit exit gate (`tsc --noEmit`, Vitest, `npm run build`, `
 
 | Batch | Focus | Key Modules Touched | Exit Gate |
 | --- | --- | --- | --- |
-| **Batch 2A** | **Classification, Provenance & Policy Engine** | `src/runtime/manifest.ts`, `src/runtime/app-policy.ts` (new), `src/runtime/app-registry.ts`, `src/runtime/lifecycle.ts`, `src/runtime/snapshot.ts` | 4 formal categories (`system`, `store`, `developer`, `private`), `AppProvenance` + `trustLevel`, legacy `'community'` migration, Rule #3 (sideload-over-Store protection) & ownership continuity verified E2E. |
+| **Batch 2A** | **Classification, Provenance & Policy Engine** | `src/runtime/manifest.ts`, `src/runtime/app-policy.ts`, `src/runtime/app-registry.ts`, `src/runtime/lifecycle.ts`, `src/runtime/snapshot.ts`, `src/kernel/process-monitor/process-monitor.ts` | **DONE & VERIFIED (`f05e4b67`)** — 8/8 CI & Cloudflare deploy checks passed ([run 52148843679](https://github.com/the-meyiwa/toolbox/actions/runs/52148843679)); live `https://tlbox.app/` bundle `assets/index-DFAt2Wno.js` verified. |
 | **Batch 2B** | **Versioning, Dependent-Safe Updates & Governance Rules** | `src/runtime/app-registry.ts`, `src/runtime/lifecycle.ts`, `src/runtime/marketplace.ts`, `src/sdk/types.ts` | Rule #4 (`DependentCompatibilityError` on update/rollback + `{ force: true }` override), enriched `getAvailableUpdates()` (permission diffs + SDK compat), monotonic publish versioning, deprecation & ownership checks verified E2E. |
 | **Batch 2C** | **Edge Store API & Multi-User Distribution** | `worker/app-store.js` (new), `worker/index.js`, `worker/d1-migrations/`, `supabase/migrations/`, `src/runtime/marketplace.ts`, `src/runtime/packaging.ts` | Live `/api/app-store/v1/*` on Cloudflare Worker + D1/Supabase + R2 (public Store, Private ACL distribution, publisher profiles, Ed25519 signature verification, deprecation, ownership transfer, security reporting) with offline-safe fallback in `MarketplaceService`. |
 | **Batch 2D** | **Tools Manager & Developer Studio UX** | `src/apps/app-manager/AppManagerApp.tsx`, `src/apps/developer-studio/DeveloperStudioApp.tsx`, `src/apps/developer-studio/LoomWorkspacePanel.tsx`, `src/shell/PermissionDialog.tsx` | 4-category filtering & trust badges in Tools Manager, publisher profile view, permission-diff update confirmation, Report dialog, and full Developer Studio `Create → Build → Test → Package → Publish → Update` workflow. |
@@ -206,4 +206,15 @@ Each batch has an explicit exit gate (`tsc --noEmit`, Vitest, `npm run build`, `
 Everything in Batches 2A & 2B is self-contained on the client runtime and already aligned with your approved policies. Before we begin implementation, confirm two architectural choices for Batches 2C & 2E:
 
 1. **Unified Publisher Identity (Recommended):** Should Toolbox Store publishers reuse the exact same Ed25519 publisher identity & key registry already deployed for the Loom Package Registry (`/api/loom-registry/v1/*`), so a developer registers once and can publish both Loom libraries and Toolbox Store apps?
-2. **Batch Execution Order:** Would you like to start with **Batches 2A + 2B** (core classification, provenance, ownership continuity, Rules #3 & #4, and Tools Manager/Studio integration) first and verify them cleanly on `main` before deploying the **Batch 2C** remote Store Worker/D1/R2 endpoints and **Batch 2E** external SDK/CLI?
+---
+
+## 9. Batch 2A Release Checkpoint & Outstanding Risks
+
+- **Commit:** `f05e4b675c10882aff6084b905fe4480ced94d95` (`origin/main`)
+- **GitHub Actions CI ([run 52148843679](https://github.com/the-meyiwa/toolbox/actions/runs/52148843679)):** **7/7 CI jobs PASSED** (TypeScript & Package Isolation `41s`, Unit/Integration/Security Tests `59s`, Production Build & Performance Budgets `1m26s`, Standalone Loom CLI on Ubuntu Node 20 `22s` / Node 22 `34s`, Windows Node 22 `1m2s`, and retried macOS Node 22 `53s`).
+- **Production Deployment (`https://tlbox.app/`):** `Workers Builds: toolbox` build `d6477b16-b4c4-4d71-b659-42e442892540` succeeded (`2026-12-27T18:01:33Z`). Confirmed live bundle `assets/index-DFAt2Wno.js` serves Batch 2A policy symbols (`AppPolicyError`, `PRIVATE_ACCESS_DENIED`, `SIDELOAD_OVER_STORE_BLOCKED`, `UNVERIFIED_PUBLISHER_OWNERSHIP`).
+- **Outstanding Risks / Dependencies Carrying Forward:**
+  1. **Cryptographic Signature Verification (Batch 2C):** `AppProvenance` and `evaluateInstallPolicy()` support `verifiedSignature` (`signingScope: 'toolbox-app'`), but live Ed25519 signature verification against registered publisher keys depends on Batch 2C's remote Store & publisher-key integration.
+  2. **Pre-Mutation Update & Rollback Impact Assessment (Batch 2B):** Updating/rolling back an installed app does not yet compute pre-mutation dependent compatibility, SDK compatibility, and permission diffs before applying changes — this is the primary focus of Batch 2B.
+  3. **GitHub Hosted macOS Runner Queue Latency:** Hosted `macos-latest` runners intermittently time out in queue at `15m` before starting (requiring a rerun of failed jobs; unrelated to code).
+

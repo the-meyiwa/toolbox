@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, Icon, Input, SelectMenu } from '@design/index';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { AppClass, AppPermission, InstalledAppRecord } from '@runtime/manifest';
+import type { UpdateImpactAssessment } from '@runtime/app-registry';
 import { AppPolicyError } from '@runtime/app-policy';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { MAX_PACKAGE_BYTES, parseAppPackage } from '@runtime/packaging';
@@ -94,6 +95,15 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
   const [forceUninstallConfirmed, setForceUninstallConfirmed] = useState(false);
   const [isUninstalling, setIsUninstalling] = useState(false);
+  const [pendingTransition, setPendingTransition] = useState<{
+    kind: 'update' | 'rollback';
+    appId: string;
+    assessment: UpdateImpactAssessment;
+    listing?: MarketplaceListing;
+    rollbackTarget?: string;
+  } | null>(null);
+  const [forceTransitionConfirmed, setForceTransitionConfirmed] = useState(false);
+  const [isApplyingTransition, setIsApplyingTransition] = useState(false);
   const [busyAppId, setBusyAppId] = useState<string | null>(null);
   const installingIdsRef = useRef<Set<string>>(new Set());
   const uninstallingRef = useRef(false);
@@ -422,6 +432,53 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     setForceUninstallConfirmed(false);
   }, [uninstallConfirmId]);
 
+  useEffect(() => {
+    setForceTransitionConfirmed(false);
+  }, [pendingTransition]);
+
+  const applyPendingTransition = async (force = false) => {
+    if (!pendingTransition || isApplyingTransition) return;
+    setIsApplyingTransition(true);
+    setActionError(null);
+    try {
+      if (pendingTransition.kind === 'update' && pendingTransition.listing) {
+        await sdk.system?.updatePackage?.(
+          pendingTransition.appId,
+          pendingTransition.listing.manifest,
+          pendingTransition.listing.source,
+          {
+            installSource: isBuiltinRebirthStoreTool(pendingTransition.listing.manifest)
+              ? 'store-builtin'
+              : 'store-remote',
+            force,
+          },
+        );
+        setMpFeedback(
+          force
+            ? `Force updated to v${pendingTransition.assessment.targetVersion}. Affected dependent apps remain installed.`
+            : `Updated to v${pendingTransition.assessment.targetVersion}.`,
+        );
+      } else if (pendingTransition.kind === 'rollback' && pendingTransition.rollbackTarget) {
+        await sdk.system?.rollbackPackage?.(
+          pendingTransition.appId,
+          pendingTransition.rollbackTarget,
+          force ? { force: true } : undefined,
+        );
+        setMpFeedback(
+          force
+            ? `Force rolled back to v${pendingTransition.assessment.targetVersion}. Affected dependent apps remain installed.`
+            : `Rolled back to v${pendingTransition.assessment.targetVersion}.`,
+        );
+      }
+      setPendingTransition(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Operation failed.');
+      setPendingTransition(null);
+    } finally {
+      setIsApplyingTransition(false);
+    }
+  };
+
   return (
     <div className="tb-app">
       <div className="tb-app-tabs" role="tablist" aria-label="Tools Manager sections">
@@ -574,10 +631,29 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                         size="sm"
                         onClick={async () => {
                           setActionError(null);
+                          const targetKey = h.snapshotId || h.version;
                           try {
+                            const assessment = sdk.system?.assessRollbackImpact?.(
+                              selectedRecord.manifest.id,
+                              targetKey,
+                            );
+                            if (
+                              assessment &&
+                              (!assessment.canApplyWithoutForce ||
+                                assessment.permissionDelta.added.length > 0 ||
+                                assessment.permissionDelta.removed.length > 0)
+                            ) {
+                              setPendingTransition({
+                                kind: 'rollback',
+                                appId: selectedRecord.manifest.id,
+                                assessment,
+                                rollbackTarget: targetKey,
+                              });
+                              return;
+                            }
                             await sdk.system?.rollbackPackage?.(
                               selectedRecord.manifest.id,
-                              h.snapshotId || h.version,
+                              targetKey,
                             );
                           } catch (err) {
                             setActionError(
@@ -804,6 +880,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                             {selectedListing.manifest.name}
                           </h2>
                           <Badge>v{selectedListing.manifest.version}</Badge>
+                          {selectedListing.deprecated ? <Badge tone="warn">Deprecated</Badge> : null}
                           {hasUpdate ? <Badge tone="warn">Update available</Badge> : null}
                           {isInstalled ? <Badge tone="ok">Installed</Badge> : null}
                         </div>
@@ -824,16 +901,36 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                               variant="primary"
                               onClick={async () => {
                                 setActionError(null);
+                                const installSource = isBuiltinRebirthStoreTool(
+                                  selectedListing.manifest,
+                                )
+                                  ? ('store-builtin' as const)
+                                  : ('store-remote' as const);
                                 try {
+                                  const assessment = sdk.system?.assessUpdateImpact?.(
+                                    selectedListing.appId,
+                                    selectedListing.manifest,
+                                    { installSource },
+                                  );
+                                  if (
+                                    assessment &&
+                                    (!assessment.canApplyWithoutForce ||
+                                      assessment.permissionDelta.added.length > 0 ||
+                                      assessment.permissionDelta.removed.length > 0)
+                                  ) {
+                                    setPendingTransition({
+                                      kind: 'update',
+                                      appId: selectedListing.appId,
+                                      assessment,
+                                      listing: selectedListing,
+                                    });
+                                    return;
+                                  }
                                   await sdk.system?.updatePackage?.(
                                     selectedListing.appId,
                                     selectedListing.manifest,
                                     selectedListing.source,
-                                    {
-                                      installSource: isBuiltinRebirthStoreTool(selectedListing.manifest)
-                                        ? 'store-builtin'
-                                        : 'store-remote',
-                                    },
+                                    { installSource },
                                   );
                                   setMpFeedback(`Updated to v${selectedListing.manifest.version}.`);
                                 } catch (err) {
@@ -906,6 +1003,24 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       )}
                     </div>
                   </div>
+                  {selectedListing.deprecated ? (
+                    <div
+                      className="tb-settings-card"
+                      style={{
+                        borderColor: 'var(--tb-warn)',
+                        fontSize: 12,
+                        gap: 4,
+                      }}
+                    >
+                      <div style={{ fontWeight: 600 }}>Deprecated Application</div>
+                      <div style={{ color: 'var(--tb-text-secondary)' }}>
+                        {selectedListing.deprecated.reason}
+                        {selectedListing.deprecated.replacementAppId
+                          ? ` Suggested replacement: ${selectedListing.deprecated.replacementAppId}.`
+                          : ''}
+                      </div>
+                    </div>
+                  ) : null}
                   {actionError ? <Badge tone="danger">{actionError}</Badge> : null}
 
                   <div className="tb-app-tabs" role="tablist" aria-label="Application detail sections" style={{ padding: 0, background: 'transparent' }}>
@@ -1452,6 +1567,160 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           />
         </div>
       ) : null}
+
+      <Dialog
+        open={Boolean(pendingTransition)}
+        title={
+          pendingTransition?.kind === 'rollback'
+            ? 'Review Rollback Impact'
+            : 'Review Update Impact'
+        }
+        onClose={() => {
+          if (!isApplyingTransition) setPendingTransition(null);
+        }}
+        footer={
+          pendingTransition ? (
+            <>
+              <Button disabled={isApplyingTransition} onClick={() => setPendingTransition(null)}>
+                Cancel
+              </Button>
+              {(() => {
+                const a = pendingTransition.assessment;
+                const needsForce = a.brokenDependents.length > 0;
+                const hardBlocked = !a.canApplyWithForce;
+                const disabled =
+                  isApplyingTransition ||
+                  hardBlocked ||
+                  (needsForce && !forceTransitionConfirmed);
+                return (
+                  <Button
+                    variant={needsForce ? 'danger' : 'primary'}
+                    disabled={disabled}
+                    onClick={() => void applyPendingTransition(needsForce)}
+                  >
+                    {isApplyingTransition
+                      ? 'Applying…'
+                      : needsForce
+                        ? pendingTransition.kind === 'rollback'
+                          ? 'Force Rollback'
+                          : 'Force Update'
+                        : pendingTransition.kind === 'rollback'
+                          ? `Roll back to v${a.targetVersion}`
+                          : `Update to v${a.targetVersion}`}
+                  </Button>
+                );
+              })()}
+            </>
+          ) : null
+        }
+      >
+        {pendingTransition ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12.5 }}>
+            <div>
+              <strong>{pendingTransition.assessment.appName}</strong>: v
+              {pendingTransition.assessment.currentVersion} → v
+              {pendingTransition.assessment.targetVersion}
+            </div>
+
+            {!pendingTransition.assessment.sdkCompatible ? (
+              <div style={{ color: 'var(--tb-danger)', fontWeight: 600 }}>
+                Incompatible with this Toolbox runtime: requires SDK v
+                {pendingTransition.assessment.requiredSdkVersion} (current runtime: v
+                {pendingTransition.assessment.currentSdkVersion}).
+              </div>
+            ) : null}
+
+            {!pendingTransition.assessment.outgoingDependencies.satisfied ? (
+              <div style={{ color: 'var(--tb-danger)' }}>
+                Missing or incompatible dependencies:{' '}
+                {pendingTransition.assessment.outgoingDependencies.issues
+                  .map((i) => `${i.appId} (${i.requiredVersion}: ${i.reason})`)
+                  .join(', ')}
+              </div>
+            ) : null}
+
+            {pendingTransition.assessment.policyIssues.length > 0 ? (
+              <div style={{ color: 'var(--tb-danger)' }}>
+                {pendingTransition.assessment.policyIssues.map((p) => (
+                  <div key={p.code}>{p.message}</div>
+                ))}
+              </div>
+            ) : null}
+
+            {pendingTransition.assessment.permissionDelta.added.length > 0 ? (
+              <div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>New Permissions Requested</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {pendingTransition.assessment.permissionDelta.added.map((perm) => (
+                    <Badge key={perm} tone={PERMISSION_META[perm]?.risk === 'high' ? 'danger' : 'warn'}>
+                      + {PERMISSION_META[perm]?.label || perm}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {pendingTransition.assessment.permissionDelta.removed.length > 0 ? (
+              <div>
+                <div style={{ fontWeight: 600, marginBottom: 4 }}>Permissions Removed</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {pendingTransition.assessment.permissionDelta.removed.map((perm) => (
+                    <Badge key={perm} tone="neutral">
+                      - {PERMISSION_META[perm]?.label || perm}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            {pendingTransition.assessment.brokenDependents.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontWeight: 600, color: 'var(--tb-danger)' }}>
+                  Dependent Applications Affected ({pendingTransition.assessment.brokenDependents.length})
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: '8px 10px',
+                    border: '1px solid var(--tb-border)',
+                    borderRadius: 'var(--tb-radius-sm)',
+                    background: 'var(--tb-surface-alt)',
+                    fontSize: 12,
+                  }}
+                >
+                  {pendingTransition.assessment.brokenDependents.map((dep) => (
+                    <div
+                      key={dep.appId}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                    >
+                      <span>
+                        <strong>{dep.appName}</strong> (v{dep.version})
+                        {dep.transitive && dep.viaAppId ? ` · via ${dep.viaAppId}` : ''}
+                      </span>
+                      <Badge tone="warn">
+                        {dep.transitive ? 'Transitive' : `Requires ${dep.requiredVersion}`}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={forceTransitionConfirmed}
+                    onChange={(e) => setForceTransitionConfirmed(e.target.checked)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <span>
+                    I understand the dependent apps above may stop working until updated. They will not be uninstalled automatically.
+                  </span>
+                </label>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Dialog>
 
       <Dialog
         open={Boolean(uninstallConfirmId)}

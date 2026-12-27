@@ -1,21 +1,26 @@
 import { createStore, type Store } from '@kernel/store';
 import {
+  AppPolicyError,
   buildAppProvenance,
   evaluateInstallPolicy,
   evaluateUpdatePolicy,
   getEffectiveCategory,
   sanitizePersistedProvenance,
+  type AppPolicyErrorCode,
   type PolicyEntitlementCheck,
   type TrustResolutionOptions,
 } from './app-policy';
 import {
   compareSemver,
+  isSdkCompatible,
   ManifestValidationError,
+  PLATFORM_SDK_VERSION,
   validateAppManifest,
   validateAppSource,
   type AppEcosystemCategory,
   type AppInstallSource,
   type AppManifest,
+  type AppPermission,
   type AppSourceBundle,
   type InstalledAppRecord,
 } from './manifest';
@@ -27,9 +32,66 @@ export interface AppInstallOptions {
   ownerAccountId?: string | null;
   packageHash?: string;
   allowStoreReplacement?: boolean;
+  force?: boolean;
   verifiedSignature?: TrustResolutionOptions['verifiedSignature'];
   entitlements?: PolicyEntitlementCheck;
   authorizedSuccessorPublisherId?: string;
+}
+
+export interface DependentCompatibilityIssue {
+  appId: string;
+  appName: string;
+  version: string;
+  requiredVersion: string;
+  targetVersion: string;
+  transitive?: boolean;
+  viaAppId?: string;
+}
+
+export interface PermissionDelta {
+  added: AppPermission[];
+  removed: AppPermission[];
+  unchanged: AppPermission[];
+}
+
+export interface UpdateImpactAssessment {
+  appId: string;
+  appName: string;
+  currentVersion: string;
+  targetVersion: string;
+  direction: 'upgrade' | 'downgrade' | 'reinstall';
+  sdkCompatible: boolean;
+  requiredSdkVersion: string;
+  currentSdkVersion: string;
+  outgoingDependencies: DependencyCheckResult;
+  brokenDependents: DependentCompatibilityIssue[];
+  permissionDelta: PermissionDelta;
+  policyIssues: Array<{ code: AppPolicyErrorCode; message: string }>;
+  canApplyWithoutForce: boolean;
+  canApplyWithForce: boolean;
+}
+
+export class DependentCompatibilityError extends Error {
+  readonly appId: string;
+  readonly targetVersion: string;
+  readonly brokenDependents: DependentCompatibilityIssue[];
+
+  constructor(
+    appId: string,
+    targetVersion: string,
+    brokenDependents: DependentCompatibilityIssue[],
+  ) {
+    const list = brokenDependents
+      .map((d) => `${d.appName} (${d.appId} requires ${d.requiredVersion})`)
+      .join(', ');
+    super(
+      `Changing "${appId}" to v${targetVersion} would break ${brokenDependents.length} dependent ${brokenDependents.length === 1 ? 'application' : 'applications'}: ${list}.`,
+    );
+    this.name = 'DependentCompatibilityError';
+    this.appId = appId;
+    this.targetVersion = targetVersion;
+    this.brokenDependents = brokenDependents;
+  }
 }
 
 export interface AppUpdateInfo {
@@ -38,6 +100,12 @@ export interface AppUpdateInfo {
   installedVersion: string;
   availableVersion: string;
   changelogSummary?: string;
+  sdkCompatible: boolean;
+  requiredSdkVersion: string;
+  addedPermissions: AppPermission[];
+  removedPermissions: AppPermission[];
+  brokenDependents: DependentCompatibilityIssue[];
+  impact: UpdateImpactAssessment;
 }
 
 export interface DependencyIssue {
@@ -52,20 +120,115 @@ export interface DependencyCheckResult {
   issues: DependencyIssue[];
 }
 
-function satisfiesVersionConstraint(installedVersion: string, constraint: string): boolean {
-  const c = constraint.trim();
-  if (c === '*' || c === 'latest') return true;
+const SEMVER_PARTS_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
+
+function parseSemverParts(v: string): {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease?: string;
+} | null {
+  const m = SEMVER_PARTS_RE.exec(v.trim());
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4],
+  };
+}
+
+function sameCoreTuple(
+  a: { major: number; minor: number; patch: number },
+  b: { major: number; minor: number; patch: number },
+): boolean {
+  return a.major === b.major && a.minor === b.minor && a.patch === b.patch;
+}
+
+function satisfiesSingleComparator(
+  installedVersion: string,
+  inst: { major: number; minor: number; patch: number; prerelease?: string },
+  rawComp: string,
+): boolean {
+  const c = rawComp.trim();
+  if (!c) return false;
+  if (c === '*' || c === 'latest') {
+    return !inst.prerelease;
+  }
+
+  let op = '=';
+  let verStr = c;
+  if (c.startsWith('>=')) {
+    op = '>=';
+    verStr = c.slice(2).trim();
+  } else if (c.startsWith('<=')) {
+    op = '<=';
+    verStr = c.slice(2).trim();
+  } else if (c.startsWith('>')) {
+    op = '>';
+    verStr = c.slice(1).trim();
+  } else if (c.startsWith('<')) {
+    op = '<';
+    verStr = c.slice(1).trim();
+  } else if (c.startsWith('^')) {
+    op = '^';
+    verStr = c.slice(1).trim();
+  } else if (c.startsWith('~')) {
+    op = '~';
+    verStr = c.slice(1).trim();
+  } else if (c.startsWith('=')) {
+    op = '=';
+    verStr = c.slice(1).trim();
+  }
+
+  const req = parseSemverParts(verStr);
+  if (!req) return false;
+
+  // SemVer prerelease isolation: prerelease candidates only match comparators
+  // that explicitly carry a prerelease tag on the exact same major.minor.patch tuple.
+  if (inst.prerelease && (!req.prerelease || !sameCoreTuple(inst, req))) {
+    return false;
+  }
+
+  const cmp = compareSemver(installedVersion, verStr);
+  switch (op) {
+    case '=':
+      return cmp === 0;
+    case '>=':
+      return cmp >= 0;
+    case '<=':
+      return cmp <= 0;
+    case '>':
+      return cmp > 0;
+    case '<':
+      return cmp < 0;
+    case '~': {
+      if (cmp < 0) return false;
+      return inst.major === req.major && inst.minor === req.minor;
+    }
+    case '^': {
+      if (cmp < 0) return false;
+      if (req.major > 0) return inst.major === req.major;
+      if (req.minor > 0) return inst.major === 0 && inst.minor === req.minor;
+      return inst.major === 0 && inst.minor === 0 && inst.patch === req.patch;
+    }
+    default:
+      return false;
+  }
+}
+
+export function satisfiesVersionConstraint(installedVersion: string, constraint: string): boolean {
+  const trimmed = constraint.trim();
+  if (!trimmed) return false;
+  const inst = parseSemverParts(installedVersion);
+  if (!inst) return false;
+  if (trimmed === '*' || trimmed === 'latest') {
+    return !inst.prerelease;
+  }
+  const comparators = trimmed.split(/\s+/).filter(Boolean);
+  if (comparators.length === 0) return false;
   try {
-    if (c.startsWith('>=')) {
-      return compareSemver(installedVersion, c.slice(2).trim()) >= 0;
-    }
-    if (c.startsWith('^') || c.startsWith('~')) {
-      const minVer = c.slice(1).trim();
-      const instMajor = Number(installedVersion.split('.')[0]);
-      const reqMajor = Number(minVer.split('.')[0]);
-      return instMajor === reqMajor && compareSemver(installedVersion, minVer) >= 0;
-    }
-    return compareSemver(installedVersion, c) >= 0;
+    return comparators.every((comp) => satisfiesSingleComparator(installedVersion, inst, comp));
   } catch {
     return false;
   }
@@ -294,6 +457,186 @@ export class AppRegistry {
     );
   }
 
+  /**
+   * Pure pre-mutation check: determines which installed direct AND transitive dependent
+   * applications would be broken if `appId` transitions to `targetVersion`.
+   */
+  checkDependentCompatibility(
+    appId: string,
+    targetVersion: string,
+  ): DependentCompatibilityIssue[] {
+    const directDependents = this.getDependents(appId);
+    const broken: DependentCompatibilityIssue[] = [];
+    const seen = new Set<string>([appId]);
+    const queue: string[] = [];
+
+    for (const dep of directDependents) {
+      const requiredVersion = dep.manifest.dependencies?.[appId];
+      if (!requiredVersion) continue;
+      if (!satisfiesVersionConstraint(targetVersion, requiredVersion)) {
+        seen.add(dep.manifest.id);
+        queue.push(dep.manifest.id);
+        broken.push({
+          appId: dep.manifest.id,
+          appName: dep.manifest.name,
+          version: dep.manifest.version,
+          requiredVersion,
+          targetVersion,
+          transitive: false,
+        });
+      }
+    }
+
+    // BFS over downstream dependents of broken direct dependents (cycle-safe)
+    while (queue.length > 0) {
+      const brokenParentId = queue.shift()!;
+      const downstream = this.getDependents(brokenParentId);
+      for (const child of downstream) {
+        if (seen.has(child.manifest.id)) continue;
+        seen.add(child.manifest.id);
+        queue.push(child.manifest.id);
+        broken.push({
+          appId: child.manifest.id,
+          appName: child.manifest.name,
+          version: child.manifest.version,
+          requiredVersion: child.manifest.dependencies?.[brokenParentId] || '*',
+          targetVersion,
+          transitive: true,
+          viaAppId: brokenParentId,
+        });
+      }
+    }
+
+    return broken;
+  }
+
+  /**
+   * Pure pre-mutation update impact assessment. Evaluates permissions, SDK compatibility,
+   * outgoing dependencies, incoming dependent compatibility, and policy rules without
+   * mutating registry state, storage, or running instances.
+   */
+  assessUpdateImpact(
+    appId: string,
+    rawManifest: unknown,
+    opts: AppInstallOptions = {},
+  ): UpdateImpactAssessment {
+    const existing = this.store.getState()[appId];
+    if (!existing) {
+      throw new ManifestValidationError(`Application "${appId}" is not installed.`);
+    }
+
+    const builtinStore = isBuiltinStoreAppId(appId);
+    const installSource: AppInstallSource =
+      opts.installSource ??
+      existing.provenance?.installSource ??
+      (builtinStore ? 'store-builtin' : 'package-file');
+    const allowVerified =
+      builtinStore ||
+      installSource === 'store-remote' ||
+      Boolean(opts.verifiedSignature?.publisherVerified);
+
+    const manifest = validateAppManifest(rawManifest, {
+      allowSystem: false,
+      allowVerified,
+      skipSdkCompatibilityCheck: true,
+    });
+    if (manifest.id !== appId) {
+      throw new ManifestValidationError(
+        `Update manifest id "${manifest.id}" must match "${appId}".`,
+      );
+    }
+
+    const cmp = compareSemver(manifest.version, existing.manifest.version);
+    const direction: UpdateImpactAssessment['direction'] =
+      cmp > 0 ? 'upgrade' : cmp < 0 ? 'downgrade' : 'reinstall';
+    const sdkCompatible = isSdkCompatible(manifest.runtime.minSdkVersion, PLATFORM_SDK_VERSION);
+    const outgoingDependencies = this.checkDependencies(manifest);
+    const brokenDependents = this.checkDependentCompatibility(appId, manifest.version);
+
+    const oldPerms = new Set(existing.manifest.permissions);
+    const newPerms = new Set(manifest.permissions);
+    const added = manifest.permissions.filter((p) => !oldPerms.has(p));
+    const removed = existing.manifest.permissions.filter((p) => !newPerms.has(p));
+    const unchanged = manifest.permissions.filter((p) => oldPerms.has(p));
+
+    const policyIssues: Array<{ code: AppPolicyErrorCode; message: string }> = [];
+    try {
+      evaluateUpdatePolicy({
+        existing,
+        incoming: manifest,
+        installSource,
+        entitlements: opts.entitlements,
+        allowStoreReplacement: opts.allowStoreReplacement,
+        verifiedSignature: opts.verifiedSignature,
+        authorizedSuccessorPublisherId: opts.authorizedSuccessorPublisherId,
+      });
+    } catch (err) {
+      if (err instanceof AppPolicyError) {
+        policyIssues.push({ code: err.code, message: err.message });
+      } else {
+        throw err;
+      }
+    }
+
+    const hasHardPolicyBlocker = policyIssues.some(
+      (issue) => issue.code !== 'SIDELOAD_OVER_STORE_BLOCKED',
+    );
+    const canApplyWithoutForce =
+      sdkCompatible &&
+      outgoingDependencies.satisfied &&
+      brokenDependents.length === 0 &&
+      policyIssues.length === 0;
+    const canApplyWithForce =
+      sdkCompatible &&
+      outgoingDependencies.satisfied &&
+      !hasHardPolicyBlocker &&
+      (policyIssues.length === 0 || Boolean(opts.allowStoreReplacement));
+
+    return {
+      appId,
+      appName: manifest.name,
+      currentVersion: existing.manifest.version,
+      targetVersion: manifest.version,
+      direction,
+      sdkCompatible,
+      requiredSdkVersion: manifest.runtime.minSdkVersion,
+      currentSdkVersion: PLATFORM_SDK_VERSION,
+      outgoingDependencies,
+      brokenDependents,
+      permissionDelta: { added, removed, unchanged },
+      policyIssues,
+      canApplyWithoutForce,
+      canApplyWithForce,
+    };
+  }
+
+  /**
+   * Pure pre-mutation rollback impact assessment for a recorded versionHistory snapshot.
+   */
+  assessRollbackImpact(
+    appId: string,
+    versionOrSnapshotId: string,
+    opts: AppInstallOptions = {},
+  ): UpdateImpactAssessment {
+    const existing = this.store.getState()[appId];
+    if (!existing || existing.manifest.class === 'system') {
+      throw new ManifestValidationError(`Cannot roll back "${appId}".`);
+    }
+    const target =
+      existing.versionHistory.find((v) => v.snapshotId === versionOrSnapshotId) ||
+      existing.versionHistory.find((v) => v.version === versionOrSnapshotId);
+    if (!target || !target.source) {
+      throw new ManifestValidationError(
+        `Version "${versionOrSnapshotId}" is not available for rollback.`,
+      );
+    }
+    return this.assessUpdateImpact(appId, target.manifest, {
+      ...opts,
+      installSource: existing.provenance?.installSource,
+      ownerAccountId: existing.provenance?.ownerAccountId,
+    });
+  }
+
   getAvailableUpdates(
     listings: Array<{
       appId: string;
@@ -308,16 +651,25 @@ export class AppRegistry {
       if (!installed || installed.manifest.class === 'system') continue;
       try {
         if (compareSemver(listing.manifest.version, installed.manifest.version) > 0) {
+          const impact = this.assessUpdateImpact(listing.appId, listing.manifest, {
+            installSource: isBuiltinStoreAppId(listing.appId) ? 'store-builtin' : 'store-remote',
+          });
           updates.push({
             appId: listing.appId,
             appName: listing.manifest.name,
             installedVersion: installed.manifest.version,
             availableVersion: listing.manifest.version,
             changelogSummary: listing.changelog?.[0]?.summary,
+            sdkCompatible: impact.sdkCompatible,
+            requiredSdkVersion: impact.requiredSdkVersion,
+            addedPermissions: impact.permissionDelta.added,
+            removedPermissions: impact.permissionDelta.removed,
+            brokenDependents: impact.brokenDependents,
+            impact,
           });
         }
       } catch {
-        /* ignore non-semver catalog entries */
+        /* ignore non-semver or invalid catalog entries */
       }
     }
     return updates.sort((a, b) => a.appName.localeCompare(b.appName));
@@ -444,6 +796,12 @@ export class AppRegistry {
         `Unmet application dependencies for "${manifest.name}": ${summary}.`,
       );
     }
+
+    // Rule #4: Pre-mutation incoming dependent compatibility check (blocks by default, allows force: true)
+    const brokenDependents = this.checkDependentCompatibility(appId, manifest.version);
+    if (brokenDependents.length > 0 && !opts.force) {
+      throw new DependentCompatibilityError(appId, manifest.version, brokenDependents);
+    }
     const now = Date.now();
 
     const history = [
@@ -477,7 +835,11 @@ export class AppRegistry {
     return updated;
   }
 
-  async rollback(appId: string, versionOrSnapshotId: string): Promise<InstalledAppRecord> {
+  async rollback(
+    appId: string,
+    versionOrSnapshotId: string,
+    opts: { force?: boolean; entitlements?: PolicyEntitlementCheck } = {},
+  ): Promise<InstalledAppRecord> {
     const existing = this.store.getState()[appId];
     if (!existing || existing.manifest.class === 'system') {
       throw new ManifestValidationError(`Cannot roll back "${appId}".`);
@@ -491,6 +853,8 @@ export class AppRegistry {
     return this.update(appId, target.manifest, target.source, {
       installSource: existing.provenance?.installSource,
       ownerAccountId: existing.provenance?.ownerAccountId,
+      force: opts.force,
+      entitlements: opts.entitlements,
     });
   }
 

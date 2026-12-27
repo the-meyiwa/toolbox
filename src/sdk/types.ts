@@ -11,7 +11,12 @@ import type { ScopedVfs } from '@kernel/vfs/types';
 import type { VfsService } from '@kernel/vfs/vfs-service';
 import type { WindowBounds, WindowManager } from '@kernel/window-manager/window-manager';
 import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manager';
-import type { AppInstallOptions, AppRegistry, AppUpdateInfo } from '@runtime/app-registry';
+import type {
+  AppInstallOptions,
+  AppRegistry,
+  AppUpdateInfo,
+  UpdateImpactAssessment,
+} from '@runtime/app-registry';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import type { AppLifecycleState } from '@runtime/lifecycle';
 import {
@@ -93,7 +98,16 @@ export interface SystemCapabilityAccess {
   publishStoreListing?(
     manifest: AppManifest,
     source: AppSourceBundle,
-    meta: { changelog: string; pricing: MarketplacePricing },
+    meta: {
+      changelog: string;
+      pricing: MarketplacePricing;
+      allowSameVersionDraft?: boolean;
+      clearDeprecation?: boolean;
+    },
+  ): MarketplaceListing;
+  deprecateStoreListing?(
+    appId: string,
+    opts: { reason: string; replacementAppId?: string },
   ): MarketplaceListing;
   unpublishStoreListing?(appId: string): boolean;
   getInstalledCapabilities?(): Array<{
@@ -133,13 +147,23 @@ export interface SystemCapabilityAccess {
     source: AppSourceBundle,
     opts?: AppInstallOptions,
   ): Promise<InstalledAppRecord>;
+  assessUpdateImpact?(
+    appId: string,
+    manifest: AppManifest,
+    opts?: AppInstallOptions,
+  ): UpdateImpactAssessment;
+  assessRollbackImpact?(appId: string, versionOrSnapshotId: string): UpdateImpactAssessment;
   updatePackage?(
     appId: string,
     manifest: AppManifest,
     source: AppSourceBundle,
     opts?: AppInstallOptions,
   ): Promise<InstalledAppRecord>;
-  rollbackPackage?(appId: string, version: string): Promise<InstalledAppRecord>;
+  rollbackPackage?(
+    appId: string,
+    version: string,
+    opts?: { force?: boolean },
+  ): Promise<InstalledAppRecord>;
   setAppEnabled?(appId: string, enabled: boolean): Promise<void>;
   getUninstallImpact?(appId: string): {
     canUninstallWithoutForce: boolean;

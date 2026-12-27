@@ -1,8 +1,10 @@
 import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { createStore, type Store } from '@kernel/store';
 import { SDK_TEMPLATES } from '@sdk/templates';
+import { AppPolicyError } from './app-policy';
 import { createMadselkieStoreListings } from './store-catalog';
 import {
+  compareSemver,
   ManifestValidationError,
   validateAppManifest,
   validateAppSource,
@@ -47,6 +49,13 @@ export interface MarketplaceChangelogEntry {
   summary: string;
 }
 
+export interface MarketplaceDeprecation {
+  reason: string;
+  replacementAppId?: string;
+  deprecatedAt: number;
+  deprecatedBy: string;
+}
+
 export interface MarketplaceListing {
   appId: string;
   manifest: AppManifest;
@@ -58,6 +67,7 @@ export interface MarketplaceListing {
   downloads: number;
   publishedAt: number;
   updatedAt: number;
+  deprecated?: MarketplaceDeprecation;
 }
 
 interface MarketplaceState {
@@ -170,6 +180,33 @@ function createInitialState(): MarketplaceState {
   };
 }
 
+const APP_ID_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
+const SEMVER_PRERELEASE_RE = /^\d+\.\d+\.\d+-[0-9A-Za-z.-]+(?:\+[0-9A-Za-z.-]+)?$/;
+
+function sanitizeDeprecation(
+  appId: string,
+  raw: unknown,
+): MarketplaceDeprecation | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const reason = typeof obj.reason === 'string' ? obj.reason.trim().slice(0, 240) : '';
+  if (!reason) return undefined;
+  const rawRepl = typeof obj.replacementAppId === 'string' ? obj.replacementAppId.trim() : '';
+  const replacementAppId =
+    rawRepl && rawRepl !== appId && APP_ID_RE.test(rawRepl) && !rawRepl.startsWith('com.toolbox.')
+      ? rawRepl
+      : undefined;
+  return {
+    reason,
+    replacementAppId,
+    deprecatedAt: typeof obj.deprecatedAt === 'number' ? obj.deprecatedAt : Date.now(),
+    deprecatedBy:
+      typeof obj.deprecatedBy === 'string' && obj.deprecatedBy.trim()
+        ? obj.deprecatedBy.trim().slice(0, 64)
+        : 'publisher',
+  };
+}
+
 function sanitizeState(raw: unknown): MarketplaceState | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -185,6 +222,10 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
       const manifest = isSeeded
         ? seeded[id]!.manifest
         : validateAppManifest(item.manifest, { allowSystem: false });
+      // System and Private apps must never enter the public Store catalog via persisted state
+      if (!isSeeded && (manifest.class === 'system' || manifest.class === 'private')) {
+        continue;
+      }
       const source = isSeeded ? seeded[id]!.source : validateAppSource(item.source);
       merged[id] = {
         ...item,
@@ -196,6 +237,7 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
         reviews: Array.isArray(item.reviews) ? item.reviews : [],
         reports: Array.isArray(item.reports) ? item.reports : [],
         downloads: typeof item.downloads === 'number' ? item.downloads : 0,
+        deprecated: sanitizeDeprecation(manifest.id, item.deprecated),
       };
     } catch {
       /* ignore corrupted entries */
@@ -362,10 +404,23 @@ export class MarketplaceService {
   publishListing(
     rawManifest: AppManifest,
     rawSource: AppSourceBundle,
-    meta: { changelog: string; pricing: MarketplacePricing },
+    meta: {
+      changelog: string;
+      pricing: MarketplacePricing;
+      allowSameVersionDraft?: boolean;
+      clearDeprecation?: boolean;
+      authorizedSuccessorPublisherId?: string;
+    },
   ): MarketplaceListing {
+    if (rawManifest.class === 'system' || rawManifest.class === 'private') {
+      throw new AppPolicyError(
+        'INVALID_CATEGORY_TRANSITION',
+        `${rawManifest.class === 'system' ? 'System' : 'Private'} applications cannot be published to the public Toolbox Store.`,
+        { appId: rawManifest.id },
+      );
+    }
     const manifest = validateAppManifest(
-      { ...rawManifest, class: 'community' },
+      { ...rawManifest, class: 'store' },
       { allowSystem: false },
     );
     const source = validateAppSource(rawSource);
@@ -378,6 +433,45 @@ export class MarketplaceService {
 
     const now = Date.now();
     const existing = this.get(manifest.id);
+    if (existing) {
+      const ownerPub = existing.manifest.developer.id;
+      const incomingPub = manifest.developer.id;
+      const ownerMatches =
+        ownerPub === incomingPub ||
+        Boolean(
+          meta.authorizedSuccessorPublisherId &&
+            meta.authorizedSuccessorPublisherId === incomingPub,
+        );
+      if (!ownerMatches) {
+        throw new AppPolicyError(
+          'OWNERSHIP_MISMATCH',
+          `Cannot publish "${manifest.id}": owned by publisher "${ownerPub}", not "${incomingPub}".`,
+          {
+            appId: manifest.id,
+            existingPublisherId: ownerPub,
+            incomingPublisherId: incomingPub,
+          },
+        );
+      }
+
+      const verCmp = compareSemver(manifest.version, existing.manifest.version);
+      if (verCmp < 0) {
+        throw new ManifestValidationError(
+          `Cannot publish v${manifest.version} for "${manifest.id}": version must be greater than currently published v${existing.manifest.version}.`,
+        );
+      }
+      if (verCmp === 0) {
+        const isPrerelease = SEMVER_PRERELEASE_RE.test(manifest.version);
+        if (!meta.allowSameVersionDraft || !isPrerelease) {
+          throw new ManifestValidationError(
+            isPrerelease
+              ? `Prerelease v${manifest.version} of "${manifest.id}" already exists. Pass allowSameVersionDraft or bump the prerelease version.`
+              : `Stable version v${manifest.version} of "${manifest.id}" is already published and immutable. Bump the SemVer version before publishing an update.`,
+          );
+        }
+      }
+    }
+
     const entry: MarketplaceChangelogEntry = {
       version: manifest.version,
       date: new Date(now).toISOString().slice(0, 10),
@@ -395,6 +489,7 @@ export class MarketplaceService {
       downloads: existing?.downloads || 0,
       publishedAt: existing?.publishedAt || now,
       updatedAt: now,
+      deprecated: meta.clearDeprecation ? undefined : existing?.deprecated,
     };
 
     this.store.setState((prev) => ({
@@ -405,6 +500,57 @@ export class MarketplaceService {
     }));
     void this.driver.put(next).catch(() => {});
 
+    return next;
+  }
+
+  deprecateListing(
+    appId: string,
+    opts: { reason: string; replacementAppId?: string; deprecatedBy: string },
+  ): MarketplaceListing {
+    const existing = this.get(appId);
+    if (!existing) {
+      throw new ManifestValidationError(`Store listing "${appId}" not found.`);
+    }
+    const cleanReason = opts.reason.trim().slice(0, 240);
+    if (!cleanReason) {
+      throw new ManifestValidationError('A deprecation reason is required.');
+    }
+    let replacementAppId: string | undefined;
+    if (opts.replacementAppId !== undefined && opts.replacementAppId.trim() !== '') {
+      const candidate = opts.replacementAppId.trim();
+      if (!APP_ID_RE.test(candidate)) {
+        throw new ManifestValidationError(`Invalid replacement app id "${candidate}".`);
+      }
+      if (candidate === appId) {
+        throw new ManifestValidationError(
+          `Replacement app id "${candidate}" cannot reference the deprecated app itself.`,
+        );
+      }
+      if (candidate.startsWith('com.toolbox.')) {
+        throw new ManifestValidationError(
+          `Replacement app id "${candidate}" cannot reference reserved System namespace "com.toolbox.".`,
+        );
+      }
+      replacementAppId = candidate;
+    }
+    const deprecated: MarketplaceDeprecation = {
+      reason: cleanReason,
+      replacementAppId,
+      deprecatedAt: Date.now(),
+      deprecatedBy: opts.deprecatedBy.trim() || existing.manifest.developer.id,
+    };
+    const next: MarketplaceListing = {
+      ...existing,
+      deprecated,
+      updatedAt: Date.now(),
+    };
+    this.store.setState((prev) => ({
+      listings: {
+        ...prev.listings,
+        [appId]: next,
+      },
+    }));
+    void this.driver.put(next).catch(() => {});
     return next;
   }
 

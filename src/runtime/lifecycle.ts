@@ -3,7 +3,16 @@ import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monit
 import { createStore, type Store } from '@kernel/store';
 import type { WindowBounds, WindowDisplayState } from '@kernel/window-manager/window-manager';
 import type { RuntimeLogRecord, SystemCapabilityAccess } from '@sdk/types';
-import { AppRegistry, type AppInstallOptions, type AppUpdateInfo, type DependencyCheckResult } from './app-registry';
+import {
+  AppRegistry,
+  DependentCompatibilityError,
+  type AppInstallOptions,
+  type AppUpdateInfo,
+  type DependencyCheckResult,
+  type DependentCompatibilityIssue,
+  type PermissionDelta,
+  type UpdateImpactAssessment,
+} from './app-registry';
 import {
   AppPolicyError,
   evaluatePrivateAccessPolicy,
@@ -11,7 +20,15 @@ import {
   getEffectiveCategory,
   type PolicyEntitlementCheck,
 } from './app-policy';
-export { AppPolicyError, getCategoryCapabilities, getEffectiveCategory };
+export {
+  AppPolicyError,
+  DependentCompatibilityError,
+  getCategoryCapabilities,
+  getEffectiveCategory,
+  type DependentCompatibilityIssue,
+  type PermissionDelta,
+  type UpdateImpactAssessment,
+};
 import { HostBridge } from './bridge/host-bridge';
 import { InteropService } from './interop';
 import {
@@ -324,12 +341,18 @@ export class AppRuntime {
   publishStoreListing(
     manifest: AppManifest,
     source: AppSourceBundle,
-    meta: { changelog: string; pricing: MarketplacePricing },
+    meta: {
+      changelog: string;
+      pricing: MarketplacePricing;
+      allowSameVersionDraft?: boolean;
+      clearDeprecation?: boolean;
+    },
   ): MarketplaceListing {
-    if (!this.kernel.entitlements.can('dev.publish')) {
+    const entSnap = this.kernel.entitlements.store.getState();
+    if (!this.kernel.entitlements.can('dev.publish') || entSnap.source !== 'server') {
       throw new AppPolicyError(
         'ENTITLEMENT_REQUIRED',
-        'Access denied: publishing to the Toolbox Store requires an authorized developer account.',
+        'Access denied: publishing to the Toolbox Store requires an authorized developer account (server-verified).',
         { appId: manifest.id },
       );
     }
@@ -369,11 +392,65 @@ export class AppRuntime {
     return this.marketplace.publishListing(manifest, source, meta);
   }
 
-  unpublishStoreListing(appId: string): boolean {
-    if (!this.kernel.entitlements.can('dev.publish')) {
+  deprecateStoreListing(
+    appId: string,
+    opts: { reason: string; replacementAppId?: string },
+  ): MarketplaceListing {
+    const entSnap = this.kernel.entitlements.store.getState();
+    if (!this.kernel.entitlements.can('dev.publish') || entSnap.source !== 'server') {
       throw new AppPolicyError(
         'ENTITLEMENT_REQUIRED',
-        'Access denied: managing Store listings requires an authorized developer account.',
+        'Access denied: deprecating Store listings requires an authorized developer account (server-verified).',
+        { appId },
+      );
+    }
+    const policyCtx = this.getPolicyEntitlements();
+    const existingListing = this.marketplace.get(appId);
+    if (
+      existingListing &&
+      !policyCtx.isAdmin &&
+      (!policyCtx.developerId || existingListing.manifest.developer.id !== policyCtx.developerId)
+    ) {
+      throw new AppPolicyError(
+        'OWNERSHIP_MISMATCH',
+        `Cannot deprecate "${appId}": owned by publisher "${existingListing.manifest.developer.id}".`,
+        {
+          appId,
+          existingPublisherId: existingListing.manifest.developer.id,
+          incomingPublisherId: policyCtx.developerId || undefined,
+        },
+      );
+    }
+    return this.marketplace.deprecateListing(appId, {
+      reason: opts.reason,
+      replacementAppId: opts.replacementAppId,
+      deprecatedBy: policyCtx.developerId || 'admin',
+    });
+  }
+
+  assessUpdateImpact(
+    appId: string,
+    manifest: AppManifest,
+    opts: AppInstallOptions = {},
+  ): UpdateImpactAssessment {
+    return this.registry.assessUpdateImpact(appId, manifest, {
+      ...opts,
+      entitlements: opts.entitlements ?? this.getPolicyEntitlements(),
+    });
+  }
+
+  assessRollbackImpact(appId: string, versionOrSnapshotId: string): UpdateImpactAssessment {
+    return this.registry.assessRollbackImpact(appId, versionOrSnapshotId, {
+      entitlements: this.getPolicyEntitlements(),
+    });
+  }
+
+  unpublishStoreListing(appId: string): boolean {
+    const entSnap = this.kernel.entitlements.store.getState();
+    if (!this.kernel.entitlements.can('dev.publish') || entSnap.source !== 'server') {
+      throw new AppPolicyError(
+        'ENTITLEMENT_REQUIRED',
+        'Access denied: managing Store listings requires an authorized developer account (server-verified).',
         { appId },
       );
     }
@@ -762,14 +839,17 @@ export class AppRuntime {
       access.getAppState = (id) => this.getAppState(id);
       access.getAvailableUpdates = () => this.getAvailableUpdates();
       access.publishStoreListing = (m, s, meta) => this.publishStoreListing(m, s, meta);
+      access.deprecateStoreListing = (id, opts) => this.deprecateStoreListing(id, opts);
       access.unpublishStoreListing = (id) => this.unpublishStoreListing(id);
       access.getInstalledCapabilities = () => this.getInstalledCapabilities();
       access.getRegisteredCommands = () => this.getRegisteredCommands();
       access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
       access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
       access.installPackage = (m, s, opts) => this.installPackage(m, s, opts);
+      access.assessUpdateImpact = (id, m, opts) => this.assessUpdateImpact(id, m, opts);
+      access.assessRollbackImpact = (id, v) => this.assessRollbackImpact(id, v);
       access.updatePackage = (id, m, s, opts) => this.updatePackage(id, m, s, opts);
-      access.rollbackPackage = (id, v) => this.rollbackPackage(id, v);
+      access.rollbackPackage = (id, v, opts) => this.rollbackPackage(id, v, opts);
       access.setAppEnabled = (id, en) => (en ? this.enableApp(id) : this.disableApp(id));
       access.getUninstallImpact = (id) => this.getUninstallImpact(id);
       access.uninstallApp = (id, opts) => this.uninstallApp(id, opts);
@@ -1174,11 +1254,26 @@ export class AppRuntime {
     });
   }
 
-  async rollbackPackage(appId: string, version: string): Promise<InstalledAppRecord> {
+  async rollbackPackage(
+    appId: string,
+    version: string,
+    opts: { force?: boolean } = {},
+  ): Promise<InstalledAppRecord> {
     return this.withAppLock(appId, async () => {
       this.transientStates.set(appId, 'updating');
       try {
-        const rolled = await this.registry.rollback(appId, version);
+        const rolled = await this.registry.rollback(appId, version, {
+          force: opts.force,
+          entitlements: this.getPolicyEntitlements(),
+        });
+        // Prune any permission grants no longer declared in the rolled-back manifest
+        const allowedPerms = new Set(rolled.manifest.permissions);
+        const currentGrants = this.permissions.store.getState()[appId] || {};
+        for (const perm of Object.keys(currentGrants) as AppPermission[]) {
+          if (!allowedPerms.has(perm)) {
+            this.permissions.revokePermission(appId, perm);
+          }
+        }
         for (const inst of Object.values(this.instancesStore.getState())) {
           if (inst.appId === appId) {
             await this.closeInstance(inst.instanceId);
