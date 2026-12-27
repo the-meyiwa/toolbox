@@ -42,11 +42,30 @@ export interface AssistantProviderStatus {
   error?: string;
 }
 
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+
+export function normalizeReasoningEffort(raw: unknown): ReasoningEffort | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'high') return 'high';
+  if (lower === 'medium') return 'medium';
+  if (lower === 'low' || lower === 'minimal' || lower === 'none') return 'low';
+  return undefined;
+}
+
+export function formatReasoningEffortLabel(effort?: ReasoningEffort | null): 'Low' | 'Medium' | 'High' | null {
+  if (effort === 'low') return 'Low';
+  if (effort === 'medium') return 'Medium';
+  if (effort === 'high') return 'High';
+  return null;
+}
+
 export interface AssistantStreamMeta {
   provider: string;
   label: string;
   model: string;
   firstTokenMs?: number;
+  reasoningEffort?: ReasoningEffort;
 }
 
 export interface AssistantUsage {
@@ -324,11 +343,15 @@ export async function streamAssistantChat(
     }
 
     if (eventName === 'provider') {
+      const reasoningEffort = normalizeReasoningEffort(
+        parsed.reasoningEffort ?? parsed.reasoning_effort,
+      );
       providerMeta = {
         provider: typeof parsed.provider === 'string' ? parsed.provider : 'ai',
         label: typeof parsed.label === 'string' ? parsed.label : 'Provider',
         model: typeof parsed.model === 'string' ? parsed.model : 'default',
         firstTokenMs: typeof parsed.firstTokenMs === 'number' ? parsed.firstTokenMs : undefined,
+        ...(reasoningEffort ? { reasoningEffort } : {}),
       };
       onMeta?.(providerMeta);
       return;
@@ -361,6 +384,14 @@ export async function streamAssistantChat(
         completion_tokens: typeof u.completion_tokens === 'number' ? u.completion_tokens : undefined,
         total_tokens: typeof u.total_tokens === 'number' ? u.total_tokens : undefined,
       };
+    }
+
+    const chunkEffort = normalizeReasoningEffort(
+      parsed.reasoningEffort ?? parsed.reasoning_effort,
+    );
+    if (chunkEffort && providerMeta && !providerMeta.reasoningEffort) {
+      providerMeta = { ...providerMeta, reasoningEffort: chunkEffort };
+      onMeta?.(providerMeta);
     }
 
     const choices = Array.isArray(parsed.choices)

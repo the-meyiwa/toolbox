@@ -252,16 +252,32 @@ const QUICK_MAX_IMAGES = 4;
 const noneRejected = new Set();       // provider:model that refused reasoning_effort "none"
 const wantsNone = (provider, mode) => provider.id === 'gemini' && (mode === 'fast' || mode === 'quick');
 
-function providerBody(provider, model, { messages, tools, mode }, plain = false, low = false) {
+function normalizeSentReasoningEffort(body) {
+  const raw =
+    typeof body?.reasoning_effort === 'string'
+      ? body.reasoning_effort
+      : typeof body?.reasoning?.effort === 'string'
+        ? body.reasoning.effort
+        : null;
+  if (!raw) return undefined;
+  const lower = raw.trim().toLowerCase();
+  if (lower === 'high') return 'high';
+  if (lower === 'medium') return 'medium';
+  if (lower === 'low' || lower === 'minimal' || lower === 'none') return 'low';
+  return undefined;
+}
+
+function providerBody(provider, model, { messages, tools, mode, policy }, plain = false, low = false) {
   const body = { model, messages, stream: true };
+  const autoEffort = policy?.complex ? 'medium' : 'low';
   // Study renders a declarative document. Enforce valid JSON at the provider,
   // including schema compatibility retries, rather than trusting prompt-only formatting.
   if(isStudyMode(mode))body.response_format={type:'json_object'};
   // Luna's Chat Completions function calling requires explicit no-reasoning mode.
   // Keep this compatibility field even on a schema retry.
-  if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' || mode === 'quick' ? 'none' : mode === 'reasoning' ? 'high' : 'low';
-  if (provider.id === 'openai' && model === 'gpt-6.1-sol') body.reasoning_effort = 'low';
-  if (provider.id === 'gemini' && model === 'gemini-3.8-flash') body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
+  if (provider.id === 'openai' && model === 'gpt-6-luna') body.reasoning_effort = tools?.length || mode === 'light' || mode === 'quick' ? 'none' : mode === 'reasoning' ? 'high' : autoEffort;
+  if (provider.id === 'openai' && model === 'gpt-6.1-sol') body.reasoning_effort = mode === 'reasoning' ? 'high' : autoEffort;
+  if (provider.id === 'gemini' && model === 'gemini-3.8-flash') body.reasoning_effort = mode === 'reasoning' ? 'high' : mode === 'light' || mode === 'quick' || mode === 'fast' ? 'low' : autoEffort;
   if (Array.isArray(tools) && tools.length) {
     body.tools = tools;
     body.tool_choice = 'auto';
@@ -288,13 +304,13 @@ function providerBody(provider, model, { messages, tools, mode }, plain = false,
   if (plain) return body;
   if (provider.id === 'gemini') {
     // Gemini takes either reasoning_effort or a thinking_config, not both.
-    body.reasoning_effort = mode === 'reasoning' ? 'high' : (wantsNone(provider, mode) && !low && model !== 'gemini-3.8-flash' ? 'none' : 'low');
+    body.reasoning_effort = mode === 'reasoning' ? 'high' : (wantsNone(provider, mode) && !low && model !== 'gemini-3.8-flash' ? 'none' : autoEffort);
   } else if (provider.id === 'openai' && /^gpt-5(?:-|$)/.test(model)) {
-    body.reasoning_effort = mode === 'reasoning' ? 'high' : (mode === 'fast' || mode === 'quick') ? 'minimal' : 'low';
+    body.reasoning_effort = mode === 'reasoning' ? 'high' : (mode === 'fast' || mode === 'quick') ? 'minimal' : autoEffort;
   } else if (provider.id === 'groq' && /gpt-oss/.test(model)) {
-    body.reasoning_effort = mode === 'reasoning' ? 'high' : 'low';
+    body.reasoning_effort = mode === 'reasoning' ? 'high' : autoEffort;
   } else if (provider.id === 'openrouter') {
-    body.reasoning = { effort: mode === 'reasoning' ? 'high' : 'low' };
+    body.reasoning = { effort: mode === 'reasoning' ? 'high' : autoEffort };
   }
   // A topic far from everyday experience is where simplification actually fails,
   // so the deep tier buys thinking rather than a bigger reply.
@@ -332,7 +348,9 @@ async function open(provider, model, payload, signal) {
     }); } catch(error) { await credit?.settle(null);throw error; }
     if (res.ok && res.body) {
       if (!variants.has(vkey)) variants.set(vkey, plain ? 'plain' : 'full');
-      return credit ? meteredResponse(res,credit) : res;
+      const finalRes = credit ? meteredResponse(res,credit) : res;
+      finalRes._reasoningEffort = normalizeSentReasoningEffort(body);
+      return finalRes;
     }
     await credit?.settle(null,{rejected:res.status>=400&&res.status<500});
     const text = await res.text().catch(() => '');
@@ -394,6 +412,7 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
   const timer = setTimeout(() => deadline.abort(), timeoutMs);
   const both = AbortSignal.any([signal, deadline.signal]);
   let reader;
+  let reasoningEffort;
   const decoder = new TextDecoder();
   const held = [];
   let text = '';
@@ -401,6 +420,7 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
   try {
     if(payload.policy && cooling(c.provider,c.model,Boolean(payload.tools?.length),Buffer.byteLength(JSON.stringify(payload.messages),'utf8'))) {const err=new Error('Temporarily unavailable');err.policy=true;throw err;}
     const res = await open(c.provider, c.model, payload, both);
+    reasoningEffort = res._reasoningEffort;
     reader = res.body.getReader();
     while (!verdict) {
       const { value, done } = await reader.read();
@@ -416,7 +436,7 @@ export async function startAssistantProviderStream(c, payload, signal, timeoutMs
     // This timeout governs startup only; it must not truncate an accepted reply.
     clearTimeout(timer);
   }
-  if (verdict === 'ok') return { reader, held };
+  if (verdict === 'ok') return { reader, held, reasoningEffort };
   try { await reader?.cancel(); } catch { /* closed */ }
   const err = verdict instanceof Error ? verdict : new Error('returned an empty answer');
   err.provider=c.provider.id;
@@ -830,12 +850,12 @@ export async function handleAssistantGateway(request, response, url) {
   if (!winner) { await refund(); const unavailable = assistantUnavailable(failureCodes); return fail(unavailable.status, unavailable.error, unavailable.code); }
 
   clearInterval(heartbeat);
-  const { c, reader, held } = winner;
+  const { c, reader, held, reasoningEffort } = winner;
   const abortUpstream = () => { winner.abort(); reader.cancel().catch(() => {}); };
   controller.signal.addEventListener('abort', abortUpstream, { once: true });
   const failed = [...skipped.map(s => `${s.provider.label}: temporarily unavailable.`), ...errors].slice(-8);
   if (privileges.owner && failed.length) response.write(`event: attempts\ndata: ${JSON.stringify({ failed })}\n\n`);
-  response.write(`event: provider\ndata: ${JSON.stringify({ provider: c.provider.id, label: c.provider.label, model: c.model, firstTokenMs: Date.now() - received })}\n\n`);
+  response.write(`event: provider\ndata: ${JSON.stringify({ provider: c.provider.id, label: c.provider.label, model: c.model, firstTokenMs: Date.now() - received, ...(reasoningEffort ? { reasoningEffort } : {}) })}\n\n`);
   let completed = false; let streamFailed = false; let pending = '';
   const decoder = new TextDecoder();
   const observe = chunk => {

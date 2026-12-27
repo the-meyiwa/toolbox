@@ -1,6 +1,12 @@
-import type { AssistantApiMessage, AssistantStreamMeta } from './assistant-client';
+import type {
+  AssistantApiMessage,
+  AssistantStreamMeta,
+  ReasoningEffort,
+} from './assistant-client';
 import type { AssistantInlineCard } from './assistant-tools';
 import type { CompletionStatus } from './model-router';
+
+export type ThreadTitleSource = 'default' | 'generated' | 'user';
 
 export type ToolLifecycleStatus =
   | 'queued'
@@ -49,6 +55,7 @@ export interface UiMessage {
   cards?: AssistantInlineCard[];
   attachments?: MessageAttachmentSummary[];
   meta?: AssistantStreamMeta | null;
+  reasoningEffort?: ReasoningEffort;
   streaming?: boolean;
   completionStatus?: CompletionStatus;
   feedback?: 'up' | 'down' | null;
@@ -71,6 +78,10 @@ export interface PersistedTaskState {
 export interface AssistantThread {
   id: string;
   title: string;
+  titleSource?: ThreadTitleSource;
+  titleUpdatedAt?: number;
+  titleMessageCount?: number;
+  titleSubjectSignature?: string;
   pinned?: boolean;
   archived?: boolean;
   folder?: string;
