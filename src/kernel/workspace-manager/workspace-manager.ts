@@ -56,9 +56,17 @@ function sanitizeWorkspaceState(raw: unknown): WorkspaceState | null {
 export class WorkspaceManager {
   readonly store: Store<WorkspaceState>;
   private readonly bus: EventBus<KernelEvents>;
+  private readonly defaultMigrateWindows?: (
+    fromWorkspaceId: string,
+    toWorkspaceId: string,
+  ) => void;
 
-  constructor(bus: EventBus<KernelEvents>) {
+  constructor(
+    bus: EventBus<KernelEvents>,
+    defaultMigrateWindows?: (fromWorkspaceId: string, toWorkspaceId: string) => void,
+  ) {
     this.bus = bus;
+    this.defaultMigrateWindows = defaultMigrateWindows;
     this.store = createPersistedStore<WorkspaceState>(
       STORAGE_KEY,
       structuredClone(DEFAULT_STATE),
@@ -122,7 +130,11 @@ export class WorkspaceManager {
     const remaining = state.workspaces.filter((w) => w.id !== workspaceId);
     if (remaining.length === state.workspaces.length) return false;
     const fallback = remaining[0]!;
-    migrateWindows?.(workspaceId, fallback.id);
+    if (migrateWindows) {
+      migrateWindows(workspaceId, fallback.id);
+    } else {
+      this.defaultMigrateWindows?.(workspaceId, fallback.id);
+    }
     const nextActive =
       state.activeWorkspaceId === workspaceId ? fallback.id : state.activeWorkspaceId;
     this.store.setState({ workspaces: remaining, activeWorkspaceId: nextActive });

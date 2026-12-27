@@ -69,4 +69,5 @@ export interface ScopedVfs {
   writeFile(path: string, data: Uint8Array | string, mimeType?: string): Promise<VfsStat>;
   delete(path: string, opts?: { recursive?: boolean }): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<VfsStat>;
+  copy(fromPath: string, toPath: string): Promise<VfsStat>;
 }

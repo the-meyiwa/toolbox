@@ -245,7 +245,8 @@ ${extraCss}</style>
         return callRpc('fs.writeFile', { path: path, data: payloadData, mimeType: mimeType });
       },
       delete: function (path, opts) { return callRpc('fs.delete', Object.assign({ path: path }, opts || {})); },
-      rename: function (fromPath, toPath) { return callRpc('fs.rename', { fromPath: fromPath, toPath: toPath }); }
+      rename: function (fromPath, toPath) { return callRpc('fs.rename', { fromPath: fromPath, toPath: toPath }); },
+      copy: function (fromPath, toPath) { return callRpc('fs.copy', { fromPath: fromPath, toPath: toPath }); }
     }),
     clipboard: Object.freeze({
       readText: function () { return callRpc('clipboard.readText'); },

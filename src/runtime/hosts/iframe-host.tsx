@@ -113,7 +113,16 @@ export function SandboxFrame({
       }
 
       if (msg.kind === 'tb:app-intent-res') {
-        onIntentResponseRef.current?.(msg as unknown as RpcAppIntentResponse);
+        if (typeof msg.id !== 'number' || !Number.isFinite(msg.id) || typeof msg.ok !== 'boolean') {
+          return;
+        }
+        onIntentResponseRef.current?.({
+          kind: 'tb:app-intent-res',
+          id: msg.id,
+          ok: msg.ok,
+          result: msg.result,
+          error: typeof msg.error === 'string' ? msg.error.slice(0, 240) : undefined,
+        });
         return;
       }
 
@@ -123,7 +132,32 @@ export function SandboxFrame({
       }
 
       if (msg.kind === 'tb:rpc-req') {
-        const req = msg as unknown as RpcRequest;
+        if (typeof msg.id !== 'number' || !Number.isFinite(msg.id)) {
+          return;
+        }
+        if (typeof msg.method !== 'string' || !msg.method.trim() || msg.method.length > 80) {
+          const invalidReply: RpcResponse = {
+            kind: 'tb:rpc-res',
+            id: msg.id,
+            ok: false,
+            error: {
+              code: 'INVALID_PARAMS',
+              message: 'Malformed RPC frame: method must be a non-empty string (<= 80 chars).',
+            },
+          };
+          try {
+            channel.port1.postMessage(invalidReply);
+          } catch {
+            /* channel already closed */
+          }
+          return;
+        }
+        const req: RpcRequest = {
+          kind: 'tb:rpc-req',
+          id: msg.id,
+          method: msg.method,
+          params: msg.params,
+        };
         let reply: RpcResponse;
         try {
           const result = await activeBridge.dispatchRpc(req.method, req.params);

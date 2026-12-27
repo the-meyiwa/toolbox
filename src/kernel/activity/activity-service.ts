@@ -1,6 +1,6 @@
 import { createStore, type Store } from '../store';
 
-export type ActivityStatus = 'running' | 'completed' | 'failed';
+export type ActivityStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 export interface ActivityTask {
   id: string;
@@ -10,6 +10,7 @@ export interface ActivityTask {
   status: ActivityStatus;
   progress?: number;
   detail?: string;
+  cancellable?: boolean;
   startedAt: number;
   completedAt?: number;
 }
@@ -18,6 +19,7 @@ const MAX_TASKS = 60;
 
 export class ActivityService {
   readonly store: Store<ActivityTask[]>;
+  private readonly cancelHandlers = new Map<string, () => void>();
   private seq = 1;
 
   constructor() {
@@ -30,8 +32,13 @@ export class ActivityService {
     appId?: string;
     detail?: string;
     progress?: number;
+    cancellable?: boolean;
+    onCancel?: () => void;
   }): string {
     const id = `task-${Date.now().toString(36)}-${this.seq++}`;
+    if (input.onCancel) {
+      this.cancelHandlers.set(id, input.onCancel);
+    }
     const task: ActivityTask = {
       id,
       title: input.title,
@@ -40,6 +47,7 @@ export class ActivityService {
       status: 'running',
       progress: input.progress,
       detail: input.detail,
+      cancellable: Boolean(input.cancellable || input.onCancel),
       startedAt: Date.now(),
     };
     this.store.setState((prev) => [task, ...prev].slice(0, MAX_TASKS));
@@ -56,6 +64,7 @@ export class ActivityService {
   }
 
   completeTask(id: string, detail?: string): void {
+    this.cancelHandlers.delete(id);
     this.store.setState((prev) =>
       prev.map((t) =>
         t.id === id
@@ -72,6 +81,7 @@ export class ActivityService {
   }
 
   failTask(id: string, detail?: string): void {
+    this.cancelHandlers.delete(id);
     this.store.setState((prev) =>
       prev.map((t) =>
         t.id === id
@@ -84,6 +94,33 @@ export class ActivityService {
           : t,
       ),
     );
+  }
+
+  cancelTask(id: string, detail = 'Cancelled by user'): boolean {
+    const existing = this.store.getState().find((t) => t.id === id);
+    if (!existing || existing.status !== 'running') return false;
+    const cancelFn = this.cancelHandlers.get(id);
+    this.cancelHandlers.delete(id);
+    if (cancelFn) {
+      try {
+        cancelFn();
+      } catch {
+        /* ignore cancel handler failure */
+      }
+    }
+    this.store.setState((prev) =>
+      prev.map((t) =>
+        t.id === id
+          ? {
+              ...t,
+              status: 'cancelled',
+              detail,
+              completedAt: Date.now(),
+            }
+          : t,
+      ),
+    );
+    return true;
   }
 
   clearCompleted(): void {

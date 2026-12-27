@@ -2,9 +2,10 @@ import type { ToolboxKernel } from '@kernel/kernel';
 import type { AppMenuSection } from '@kernel/menu-registry/menu-registry';
 import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monitor';
 import { createStore, type Store } from '@kernel/store';
+import { normalizePath } from '@kernel/vfs/path';
 import { SDK_VERSION, type RuntimeLogRecord, type SystemCapabilityAccess, type ToolboxSDK } from '@sdk/types';
 import type { InteropService } from '../interop';
-import type { AppManifest, AppPermission } from '../manifest';
+import { isRestrictedNetworkHost, type AppManifest, type AppPermission } from '../manifest';
 import type { PermissionService } from '../permissions';
 import { AppWorkerRunner } from '../hosts/worker-host';
 import { BridgeRpcError, type RpcErrorCode } from './protocol';
@@ -12,9 +13,11 @@ import { BridgeRpcError, type RpcErrorCode } from './protocol';
 const MAX_LOGS = 200;
 const MAX_RPC_PER_SECOND = 60;
 const MAX_NET_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_INTENT_PAYLOAD_BYTES = 256 * 1024;
 const NET_FETCH_TIMEOUT_MS = 25_000;
 const MAX_MENU_SECTIONS = 8;
 const MAX_MENU_ITEMS_PER_SECTION = 24;
+const DANGEROUS_URL_PROTOCOL_RE = /^\s*(?:javascript:|vbscript:|data\s*:\s*text\/html\b)/i;
 
 export interface HostBridgeOptions {
   kernel: ToolboxKernel;
@@ -155,8 +158,12 @@ export class HostBridge {
   private isAppDataPath(rawPath: string): boolean {
     const safeId = this.opts.manifest.id.replace(/[^a-zA-Z0-9._-]/g, '_');
     const appDataRoot = `/apps/${safeId}/data`;
-    const normalized = String(rawPath || '').replace(/\/+$/, '');
-    return normalized === appDataRoot || normalized.startsWith(`${appDataRoot}/`);
+    try {
+      const normalized = normalizePath(String(rawPath || ''));
+      return normalized === appDataRoot || normalized.startsWith(`${appDataRoot}/`);
+    } catch {
+      return false;
+    }
   }
 
   private async requireFsPermission(
@@ -343,6 +350,14 @@ export class HostBridge {
         await this.requireFsPermission(String(p.fromPath ?? ''), 'write', String(p.toPath ?? ''));
         return this.scopedVfs().rename(String(p.fromPath ?? ''), String(p.toPath ?? ''));
 
+      case 'fs.copy': {
+        const fromPath = String(p.fromPath ?? '');
+        const toPath = String(p.toPath ?? '');
+        await this.requireFsPermission(fromPath, 'read');
+        await this.requireFsPermission(toPath, 'write');
+        return this.scopedVfs().copy(fromPath, toPath);
+      }
+
       case 'clipboard.readText':
         await this.requirePermission('clipboard:read');
         return this.opts.kernel.clipboard.readText();
@@ -352,8 +367,24 @@ export class HostBridge {
         await this.opts.kernel.clipboard.writeText(String(p.text ?? ''));
         return true;
 
-      case 'notifications.send':
+      case 'notifications.send': {
         await this.requirePermission('notifications');
+        const rawAction =
+          p.action && typeof p.action === 'object' ? (p.action as Record<string, unknown>) : null;
+        const action =
+          rawAction && typeof rawAction.appId === 'string' && rawAction.appId.trim()
+            ? {
+                appId: rawAction.appId.trim().slice(0, 64),
+                label:
+                  typeof rawAction.label === 'string' && rawAction.label.trim()
+                    ? rawAction.label.trim().slice(0, 40)
+                    : undefined,
+                launchArgs:
+                  rawAction.launchArgs && typeof rawAction.launchArgs === 'object'
+                    ? (rawAction.launchArgs as Record<string, unknown>)
+                    : undefined,
+              }
+            : undefined;
         return Boolean(
           this.opts.kernel.notifications.push({
             appId: this.opts.manifest.id,
@@ -361,17 +392,52 @@ export class HostBridge {
             title: String(p.title ?? ''),
             body: typeof p.body === 'string' ? p.body : undefined,
             level: p.level === 'warn' || p.level === 'error' ? p.level : 'info',
+            priority:
+              p.priority === 'low' || p.priority === 'high' ? p.priority : 'normal',
+            groupKey: typeof p.groupKey === 'string' ? p.groupKey.slice(0, 64) : undefined,
+            action,
             bypassRateLimit: this.opts.manifest.class === 'system',
           }),
         );
+      }
 
-      case 'intents.dispatch':
+      case 'intents.dispatch': {
         await this.requirePermission('intents:send');
+        const action = String(p.action ?? '').trim();
+        if (!action || action.length > 80) {
+          throw new BridgeRpcError('INVALID_PARAMS', 'Intent action must be 1-80 characters.');
+        }
+        if (p.payload !== undefined) {
+          let serializedLen = 0;
+          try {
+            serializedLen = new TextEncoder().encode(JSON.stringify(p.payload)).byteLength;
+          } catch {
+            throw new BridgeRpcError('INVALID_PARAMS', 'Intent payload must be JSON-serializable.');
+          }
+          if (serializedLen > MAX_INTENT_PAYLOAD_BYTES) {
+            throw new BridgeRpcError(
+              'INVALID_PARAMS',
+              `Intent payload exceeds ${MAX_INTENT_PAYLOAD_BYTES} byte limit.`,
+            );
+          }
+        }
+        if (action === 'open-url') {
+          const rawUrl =
+            typeof p.payload === 'string'
+              ? p.payload
+              : p.payload && typeof p.payload === 'object' && typeof (p.payload as { url?: unknown }).url === 'string'
+                ? String((p.payload as { url: string }).url)
+                : '';
+          if (!rawUrl || DANGEROUS_URL_PROTOCOL_RE.test(rawUrl)) {
+            throw new BridgeRpcError('PERMISSION_DENIED', 'Blocked unsafe URL protocol in open-url intent.');
+          }
+        }
         return this.opts.onDispatchIntent(
-          String(p.action ?? ''),
+          action,
           p.payload,
           typeof p.targetAppId === 'string' ? p.targetAppId : undefined,
         );
+      }
 
       case 'intents.listHandlers':
         await this.requirePermission('intents:send');
@@ -467,6 +533,22 @@ export class HostBridge {
         }
         if (parsedUrl.protocol !== 'https:') {
           throw new BridgeRpcError('PERMISSION_DENIED', 'Only HTTPS requests are permitted.');
+        }
+        if (isRestrictedNetworkHost(parsedUrl.hostname)) {
+          throw new BridgeRpcError(
+            'PERMISSION_DENIED',
+            `Host "${parsedUrl.hostname}" is restricted (loopback, private, or link-local).`,
+          );
+        }
+        if (
+          this.opts.manifest.class !== 'system' &&
+          typeof globalThis.location?.origin === 'string' &&
+          parsedUrl.origin === globalThis.location.origin
+        ) {
+          throw new BridgeRpcError(
+            'PERMISSION_DENIED',
+            'Third-party applications cannot make network requests to the Toolbox host origin.',
+          );
         }
         const allowlist = this.opts.manifest.networkAllowlist || [];
         if (!allowlist.includes(parsedUrl.origin)) {
@@ -645,6 +727,8 @@ export class HostBridge {
         },
         rename: (fromPath, toPath) =>
           this.dispatchRpc('fs.rename', { fromPath, toPath }) as ReturnType<ToolboxSDK['fs']['rename']>,
+        copy: (fromPath, toPath) =>
+          this.dispatchRpc('fs.copy', { fromPath, toPath }) as ReturnType<ToolboxSDK['fs']['copy']>,
       },
       storage: {
         get: async <T,>(key: string) => (await this.dispatchRpc('storage.get', { key })) as T | null,

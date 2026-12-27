@@ -527,6 +527,7 @@ export class VfsService {
         return this.delete(checked, opts);
       },
       rename: async (fromP, toP) => this.rename(assertWritable(fromP), assertWritable(toP)),
+      copy: async (fromP, toP) => this.copy(assertReadable(fromP), assertWritable(toP)),
     };
   }
 

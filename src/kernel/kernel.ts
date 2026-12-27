@@ -50,7 +50,9 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   const isolatedStorage = new IsolatedStorageService();
   const storageHealth = new StorageHealthService(vfs, isolatedStorage);
   const windows = new WindowManager(bus, options.viewport);
-  const workspaces = new WorkspaceManager(bus);
+  const workspaces = new WorkspaceManager(bus, (fromId, toId) =>
+    windows.migrateWorkspaceWindows(fromId, toId),
+  );
   const notifications = new NotificationService(bus);
   const activity = new ActivityService();
   const clipboard = new ClipboardService();

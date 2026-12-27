@@ -1,6 +1,14 @@
 import type { EventBus, KernelEvents } from '../event-bus';
 import { createPersistedStore, createStore, type Store } from '../store';
 
+export type NotificationPriority = 'low' | 'normal' | 'high';
+
+export interface NotificationAction {
+  label?: string;
+  appId: string;
+  launchArgs?: Record<string, unknown>;
+}
+
 export interface NotificationItem {
   id: string;
   appId: string;
@@ -8,6 +16,9 @@ export interface NotificationItem {
   title: string;
   body?: string;
   level: 'info' | 'warn' | 'error';
+  priority: NotificationPriority;
+  groupKey?: string;
+  action?: NotificationAction;
   createdAt: number;
   read: boolean;
 }
@@ -24,6 +35,9 @@ export interface PushNotificationInput {
   title: string;
   body?: string;
   level?: 'info' | 'warn' | 'error';
+  priority?: NotificationPriority;
+  groupKey?: string;
+  action?: NotificationAction;
   bypassRateLimit?: boolean;
 }
 
@@ -47,6 +61,24 @@ function sanitizePersisted(raw: unknown): PersistedNotifications | null {
       if (typeof rec.id !== 'string' || typeof rec.appId !== 'string' || typeof rec.title !== 'string') {
         continue;
       }
+      const rawAction =
+        rec.action && typeof rec.action === 'object'
+          ? (rec.action as Record<string, unknown>)
+          : null;
+      const action: NotificationAction | undefined =
+        rawAction && typeof rawAction.appId === 'string' && rawAction.appId.trim()
+          ? {
+              appId: rawAction.appId.trim().slice(0, 64),
+              label:
+                typeof rawAction.label === 'string' && rawAction.label.trim()
+                  ? rawAction.label.trim().slice(0, 40)
+                  : undefined,
+              launchArgs:
+                rawAction.launchArgs && typeof rawAction.launchArgs === 'object'
+                  ? (rawAction.launchArgs as Record<string, unknown>)
+                  : undefined,
+            }
+          : undefined;
       history.push({
         id: rec.id,
         appId: rec.appId,
@@ -54,6 +86,10 @@ function sanitizePersisted(raw: unknown): PersistedNotifications | null {
         title: rec.title,
         body: typeof rec.body === 'string' ? rec.body : undefined,
         level: rec.level === 'warn' || rec.level === 'error' ? rec.level : 'info',
+        priority:
+          rec.priority === 'low' || rec.priority === 'high' ? rec.priority : 'normal',
+        groupKey: typeof rec.groupKey === 'string' ? rec.groupKey.slice(0, 64) : undefined,
+        action,
         createdAt: typeof rec.createdAt === 'number' ? rec.createdAt : Date.now(),
         read: Boolean(rec.read),
       });
@@ -119,6 +155,15 @@ export class NotificationService {
       this.lastAppPush.set(input.appId, now);
     }
 
+    const cleanAction: NotificationAction | undefined =
+      input.action && typeof input.action.appId === 'string' && input.action.appId.trim()
+        ? {
+            appId: input.action.appId.trim().slice(0, 64),
+            label: input.action.label ? String(input.action.label).trim().slice(0, 40) : undefined,
+            launchArgs: input.action.launchArgs,
+          }
+        : undefined;
+
     const item: NotificationItem = {
       id: `notif-${now.toString(36)}-${this.nextId++}`,
       appId: input.appId,
@@ -126,6 +171,9 @@ export class NotificationService {
       title: String(input.title || '').slice(0, 120),
       body: input.body ? String(input.body).slice(0, 320) : undefined,
       level: input.level || 'info',
+      priority: input.priority === 'low' || input.priority === 'high' ? input.priority : 'normal',
+      groupKey: input.groupKey ? String(input.groupKey).trim().slice(0, 64) : undefined,
+      action: cleanAction,
       createdAt: now,
       read: false,
     };
@@ -133,7 +181,10 @@ export class NotificationService {
     this.store.setState((prev) => ({
       ...prev,
       history: [item, ...prev.history].slice(0, MAX_HISTORY),
-      toasts: prev.doNotDisturb ? prev.toasts : [item, ...prev.toasts].slice(0, 4),
+      toasts:
+        prev.doNotDisturb && item.priority !== 'high'
+          ? prev.toasts
+          : [item, ...prev.toasts].slice(0, 4),
     }));
     this.syncPersisted();
 
@@ -150,6 +201,30 @@ export class NotificationService {
       ...prev,
       toasts: prev.toasts.filter((t) => t.id !== id),
     }));
+  }
+
+  markRead(id: string): void {
+    let changed = false;
+    this.store.setState((prev) => ({
+      ...prev,
+      history: prev.history.map((n) => {
+        if (n.id === id && !n.read) {
+          changed = true;
+          return { ...n, read: true };
+        }
+        return n;
+      }),
+    }));
+    if (changed) this.syncPersisted();
+  }
+
+  dismissNotification(id: string): void {
+    this.store.setState((prev) => ({
+      ...prev,
+      history: prev.history.filter((n) => n.id !== id),
+      toasts: prev.toasts.filter((t) => t.id !== id),
+    }));
+    this.syncPersisted();
   }
 
   markAllRead(): void {
