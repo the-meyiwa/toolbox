@@ -16,10 +16,49 @@ import {
 import {
   AppPolicyError,
   evaluatePrivateAccessPolicy,
+  evaluatePrivateLaunchLeaseAsync,
   getCategoryCapabilities,
   getEffectiveCategory,
   type PolicyEntitlementCheck,
 } from './app-policy';
+import {
+  sha256Integrity,
+  verifyPrivateAuthLease,
+  verifyToolboxAppSignature,
+  type PinnedPublicKey,
+  type SignedPrivateAuthLease,
+} from './app-signing';
+import { compareSemver } from './manifest';
+import { parseAppPackage } from './packaging';
+import { getDefaultPinnedPlatformLeaseKeys } from './platform-keys';
+import { RemoteStoreError, type RemoteStoreConfig } from './marketplace';
+
+export type RemoteInstallErrorCode =
+  | 'SIGNATURE_INVALID'
+  | 'SIGNING_KEY_REVOKED'
+  | 'UNKNOWN_SIGNING_KEY'
+  | 'PUBLISHER_SUSPENDED'
+  | 'PACKAGE_TAMPERED'
+  | 'APP_MISMATCH'
+  | 'VERSION_MISMATCH'
+  | 'VERSION_DOWNGRADE'
+  | 'SECURITY_TAKEDOWN'
+  | 'PRIVATE_LEASE_INVALID'
+  | 'DOWNLOAD_ABORTED'
+  | 'DOWNLOAD_INTERRUPTED'
+  | 'REMOTE_STORE_ERROR';
+
+export class RemoteInstallError extends Error {
+  readonly code: RemoteInstallErrorCode;
+  readonly appId: string;
+
+  constructor(code: RemoteInstallErrorCode, message: string, appId: string) {
+    super(message);
+    this.name = 'RemoteInstallError';
+    this.code = code;
+    this.appId = appId;
+  }
+}
 export {
   AppPolicyError,
   DependentCompatibilityError,
@@ -194,6 +233,39 @@ export class AppRuntime {
   private readonly beforeCloseAckWaiters = new Map<string, () => void>();
   private readonly transientStates = new Map<string, 'launching' | 'updating' | 'uninstalling'>();
   private readonly appLocks = new Map<string, Promise<void>>();
+  private platformLeasePublicKeys: PinnedPublicKey[] = getDefaultPinnedPlatformLeaseKeys();
+  private clockNow: () => number = () => Date.now();
+  private lastTrackedAccountId: string | null = null;
+
+  setPlatformLeasePublicKeys(keys: PinnedPublicKey[]): void {
+    this.platformLeasePublicKeys = [...keys];
+  }
+
+  getPlatformLeasePublicKeys(): PinnedPublicKey[] {
+    return [...this.platformLeasePublicKeys];
+  }
+
+  setClock(nowFn: () => number): void {
+    this.clockNow = nowFn;
+  }
+
+  /**
+   * Configures the remote Store API client using AuthService as the sole session authority.
+   */
+  configureRemoteStore(
+    config: Pick<RemoteStoreConfig, 'baseUrl' | 'fetcher'> | null,
+  ): void {
+    if (!config) {
+      this.marketplace.configureRemoteStore(null);
+      return;
+    }
+    this.marketplace.configureRemoteStore({
+      baseUrl: config.baseUrl,
+      fetcher: config.fetcher,
+      getAccessToken: () => this.kernel.auth.getAccessToken(),
+      ensureAccessToken: (force) => this.kernel.auth.ensureValidAccessToken(force),
+    });
+  }
 
   constructor(readonly kernel: ToolboxKernel) {
     this.interop = new InteropService(this.registry, async (appId, args) => {
@@ -219,9 +291,16 @@ export class AppRuntime {
         void this.closeInstance(orphan.instanceId);
       }
     });
-    // Revoke active Developer Studio and foreign-owned Private app instances immediately if entitlements/account change
+    // Revoke active Developer Studio, foreign-owned Private app instances, and cached private Store listings
+    // immediately if entitlements or authenticated account change (driven by AuthService -> EntitlementService).
+    this.lastTrackedAccountId = this.getPolicyEntitlements().accountId ?? null;
     this.kernel.entitlements.store.subscribe(() => {
       const policyCtx = this.getPolicyEntitlements();
+      const nextAccountId = policyCtx.accountId ?? null;
+      if (nextAccountId !== this.lastTrackedAccountId || nextAccountId === null) {
+        this.lastTrackedAccountId = nextAccountId;
+        this.marketplace.purgePrivateCache();
+      }
       for (const inst of Object.values(this.instancesStore.getState())) {
         if (inst.appId === 'com.toolbox.studio' && !policyCtx.canStudioLocal) {
           void this.closeInstance(inst.instanceId);
@@ -963,7 +1042,10 @@ export class AppRuntime {
     if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
       throw new Error('Access denied: Developer Studio requires an authorized developer account.');
     }
-    evaluatePrivateAccessPolicy(rec, this.getPolicyEntitlements());
+    await evaluatePrivateLaunchLeaseAsync(rec, this.getPolicyEntitlements(), {
+      pinnedPlatformKeys: this.platformLeasePublicKeys,
+      now: this.clockNow(),
+    });
 
     const activeWsId =
       windowOverrides?.workspaceId || this.kernel.workspaces.store.getState().activeWorkspaceId;
@@ -1252,6 +1334,441 @@ export class AppRuntime {
         this.transientStates.delete(appId);
       }
     });
+  }
+
+  /**
+   * 5-Stage Atomic Remote Store Installation:
+   * 1. Fetch version metadata & publisher public keys (reject takedowns & suspended publishers).
+   * 2. Download `.tbapp` bytes into bounded in-memory buffer with cancellable ActivityService task.
+   * 3. Independently verify package SHA-256, internal `.tbapp` integrity, `(appId, version)`, and manifest SHA-256.
+   * 4. Independently verify Ed25519 `toolbox.app.sig.v1` signature & decoupled trust level.
+   * 5. Verify signed 24h lease (for private apps) and atomically commit to AppRegistry (zero partial state on failure).
+   */
+  async installFromRemoteStore(
+    appId: string,
+    version?: string,
+    opts: { force?: boolean; allowStoreReplacement?: boolean; signal?: AbortSignal } = {},
+  ): Promise<InstalledAppRecord> {
+    return this.executeRemoteInstallOrUpdate('install', appId, version, opts);
+  }
+
+  async updateFromRemoteStore(
+    appId: string,
+    version?: string,
+    opts: { force?: boolean; signal?: AbortSignal } = {},
+  ): Promise<InstalledAppRecord> {
+    return this.executeRemoteInstallOrUpdate('update', appId, version, opts);
+  }
+
+  private async executeRemoteInstallOrUpdate(
+    mode: 'install' | 'update',
+    appId: string,
+    requestedVersion?: string,
+    opts: { force?: boolean; allowStoreReplacement?: boolean; signal?: AbortSignal } = {},
+  ): Promise<InstalledAppRecord> {
+    return this.withAppLock(appId, async () => {
+      const existing = this.registry.get(appId);
+      if (mode === 'update' && !existing) {
+        throw new RemoteInstallError(
+          'REMOTE_STORE_ERROR',
+          `Cannot update "${appId}": application is not installed.`,
+          appId,
+        );
+      }
+      const resolvedVersion =
+        requestedVersion?.trim() || this.marketplace.get(appId)?.manifest.version;
+      if (!resolvedVersion) {
+        throw new RemoteInstallError(
+          'REMOTE_STORE_ERROR',
+          `No remote version specified or cached for "${appId}".`,
+          appId,
+        );
+      }
+
+      const abortController = new AbortController();
+      const onExternalAbort = () => abortController.abort();
+      if (opts.signal) {
+        if (opts.signal.aborted) abortController.abort();
+        else opts.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+
+      const taskId = this.kernel.activity.startTask({
+        appId: 'com.toolbox.apps',
+        appName: 'Tools Manager',
+        title: `${mode === 'update' ? 'Updating' : 'Installing'} ${appId} v${resolvedVersion}`,
+        progress: 5,
+        cancellable: true,
+        onCancel: () => abortController.abort(),
+      });
+      this.transientStates.set(appId, 'updating');
+
+      let stagedBytes: Uint8Array | null = null;
+      try {
+        // Stage 1: Fetch version metadata & publisher keys
+        const meta = await this.marketplace.fetchRemoteVersionMeta(appId, resolvedVersion);
+        if (meta.securityTakedown || meta.appStatus === 'takedown') {
+          throw new RemoteInstallError(
+            'SECURITY_TAKEDOWN',
+            meta.yankedReason || 'This application version was removed due to a security takedown.',
+            appId,
+          );
+        }
+        if (!meta.publisher || meta.publisher.status === 'suspended') {
+          throw new RemoteInstallError(
+            'PUBLISHER_SUSPENDED',
+            `Publisher "${meta.ownerPublisher}" is suspended and cannot be installed.`,
+            appId,
+          );
+        }
+        if (existing) {
+          const cmp = compareSemver(meta.version, existing.manifest.version);
+          if (mode === 'update' && cmp <= 0) {
+            throw new RemoteInstallError(
+              'VERSION_DOWNGRADE',
+              `Remote version v${meta.version} is not newer than installed v${existing.manifest.version}.`,
+              appId,
+            );
+          }
+          if (
+            mode === 'install' &&
+            cmp < 0 &&
+            (existing.provenance?.installSource === 'store-remote' ||
+              existing.provenance?.installSource === 'private-distribution')
+          ) {
+            throw new RemoteInstallError(
+              'VERSION_DOWNGRADE',
+              `Cannot downgrade installed remote application "${appId}" from v${existing.manifest.version} to v${meta.version}.`,
+              appId,
+            );
+          }
+        }
+        this.kernel.activity.updateTask(taskId, {
+          progress: 20,
+          detail: 'Downloading verified package...',
+        });
+
+        // Stage 2: Bounded in-memory download
+        const dl = await this.marketplace.downloadRemotePackage(appId, resolvedVersion, {
+          signal: abortController.signal,
+          onProgress: (received, total) => {
+            if (total && total > 0) {
+              const pct = Math.min(65, 20 + Math.round((received / total) * 45));
+              this.kernel.activity.updateTask(taskId, { progress: pct });
+            }
+          },
+        });
+        stagedBytes = dl.bytes;
+        this.kernel.activity.updateTask(taskId, {
+          progress: 70,
+          detail: 'Verifying SHA-256 & Ed25519 signature...',
+        });
+
+        // Stage 3: Independent client-side integrity & identity verification
+        const actualPackageSha256 = await sha256Integrity(stagedBytes);
+        if (actualPackageSha256 !== meta.packageSha256) {
+          throw new RemoteInstallError(
+            'PACKAGE_TAMPERED',
+            'Downloaded package SHA-256 digest does not match signed Store metadata.',
+            appId,
+          );
+        }
+        if (dl.headerSha256 && dl.headerSha256 !== actualPackageSha256) {
+          throw new RemoteInstallError(
+            'PACKAGE_TAMPERED',
+            'Downloaded package SHA-256 header mismatch.',
+            appId,
+          );
+        }
+
+        const rawText = new TextDecoder().decode(stagedBytes);
+        const parsed = await parseAppPackage(rawText);
+        if (parsed.manifest.id !== appId) {
+          throw new RemoteInstallError(
+            'APP_MISMATCH',
+            `Downloaded package declares app id "${parsed.manifest.id}", expected "${appId}".`,
+            appId,
+          );
+        }
+        if (parsed.manifest.version !== resolvedVersion) {
+          throw new RemoteInstallError(
+            'VERSION_MISMATCH',
+            `Downloaded package declares version "${parsed.manifest.version}", expected "${resolvedVersion}".`,
+            appId,
+          );
+        }
+
+        const actualManifestSha256 = await sha256Integrity(JSON.stringify(parsed.manifest));
+        if (actualManifestSha256 !== meta.manifestSha256) {
+          throw new RemoteInstallError(
+            'PACKAGE_TAMPERED',
+            'Downloaded manifest SHA-256 does not match signed Store metadata.',
+            appId,
+          );
+        }
+
+        // Stage 4: Independent client-side Ed25519 signature & decoupled trust verification
+        if (
+          parsed.manifest.developer.id !== meta.signature.publisher ||
+          meta.signature.publisher !== meta.publisher.handle
+        ) {
+          throw new RemoteInstallError(
+            'SIGNATURE_INVALID',
+            'Package publisher identity does not match signature publisher.',
+            appId,
+          );
+        }
+        const sigCheck = await verifyToolboxAppSignature({
+          appId,
+          version: resolvedVersion,
+          publisher: meta.publisher.handle,
+          packageSha256: actualPackageSha256,
+          manifestSha256: actualManifestSha256,
+          minSdkVersion: parsed.manifest.runtime.minSdkVersion,
+          visibility: meta.visibility,
+          signature: meta.signature,
+          publisherKeys: meta.publisher.keys,
+          rejectRotatedKeys: false,
+        });
+        if (!sigCheck.ok) {
+          const code: RemoteInstallErrorCode =
+            sigCheck.status === 'revoked-key'
+              ? 'SIGNING_KEY_REVOKED'
+              : sigCheck.status === 'unknown-key'
+                ? 'UNKNOWN_SIGNING_KEY'
+                : 'SIGNATURE_INVALID';
+          throw new RemoteInstallError(
+            code,
+            sigCheck.error || 'Ed25519 signature verification failed.',
+            appId,
+          );
+        }
+
+        // Stage 5: Private lease verification + atomic AppRegistry commit
+        const policyCtx = this.getPolicyEntitlements();
+        let verifiedLease: SignedPrivateAuthLease | undefined;
+        if (meta.visibility === 'private') {
+          let candidateLease = meta.privateAuthLease;
+          if (!candidateLease) {
+            const check = await this.marketplace.checkPrivateAccess(appId);
+            if (!check.ok) {
+              throw new RemoteInstallError(
+                'PRIVATE_LEASE_INVALID',
+                check.error || 'Private application access denied.',
+                appId,
+              );
+            }
+            candidateLease = check.lease;
+          }
+          if (!policyCtx.accountId) {
+            throw new RemoteInstallError(
+              'PRIVATE_LEASE_INVALID',
+              'Sign in to install a private application.',
+              appId,
+            );
+          }
+          const leaseRes = await verifyPrivateAuthLease({
+            lease: candidateLease,
+            expectedAccountId: policyCtx.accountId,
+            expectedAppId: appId,
+            pinnedPlatformKeys: this.platformLeasePublicKeys,
+            now: this.clockNow(),
+          });
+          if (!leaseRes.ok) {
+            throw new RemoteInstallError(
+              'PRIVATE_LEASE_INVALID',
+              leaseRes.error || 'Server-issued private authorization lease failed verification.',
+              appId,
+            );
+          }
+          verifiedLease = candidateLease;
+        }
+
+        const authoritativeManifest: AppManifest = {
+          ...parsed.manifest,
+          class: meta.visibility === 'private' ? 'private' : 'store',
+          developer: {
+            ...parsed.manifest.developer,
+            id: meta.publisher.handle,
+            name: parsed.manifest.developer.name || meta.publisher.displayName,
+            verified: Boolean(meta.publisher.verified),
+          },
+        };
+
+        const installSource =
+          meta.visibility === 'private' ? 'private-distribution' : 'store-remote';
+        const verifiedSignature = {
+          keyId: sigCheck.keyFingerprint!,
+          publisherId: meta.publisher.handle,
+          publisherVerified: Boolean(meta.publisher.verified),
+        };
+        const authorizedSuccessorPublisherId =
+          meta.authorizedSuccessors.includes(meta.publisher.handle)
+            ? meta.publisher.handle
+            : undefined;
+
+        this.kernel.activity.updateTask(taskId, { progress: 90, detail: 'Committing package...' });
+        let committed: InstalledAppRecord;
+        if (mode === 'update') {
+          committed = await this.registry.update(appId, authoritativeManifest, parsed.source, {
+            installSource,
+            ownerAccountId: policyCtx.accountId,
+            packageHash: actualPackageSha256,
+            verifiedSignature,
+            authorizedSuccessorPublisherId,
+            privateAuthLease: verifiedLease,
+            force: opts.force,
+            entitlements: policyCtx,
+          });
+          // Prune removed permissions and close running instances on update
+          const allowedPerms = new Set(committed.manifest.permissions);
+          const currentGrants = this.permissions.store.getState()[appId] || {};
+          for (const perm of Object.keys(currentGrants) as AppPermission[]) {
+            if (!allowedPerms.has(perm)) {
+              this.permissions.revokePermission(appId, perm);
+            }
+          }
+          for (const inst of Object.values(this.instancesStore.getState())) {
+            if (inst.appId === appId) {
+              await this.closeInstance(inst.instanceId);
+            }
+          }
+        } else {
+          committed = await this.registry.install(authoritativeManifest, parsed.source, {
+            installSource,
+            ownerAccountId: policyCtx.accountId,
+            packageHash: actualPackageSha256,
+            verifiedSignature,
+            authorizedSuccessorPublisherId,
+            privateAuthLease: verifiedLease,
+            allowStoreReplacement: opts.allowStoreReplacement,
+            force: opts.force,
+            entitlements: policyCtx,
+          });
+          this.recordActivity(committed.manifest.id, committed.manifest.name, 'installed');
+        }
+
+        this.kernel.activity.completeTask(
+          taskId,
+          `${mode === 'update' ? 'Updated to' : 'Installed'} v${committed.manifest.version}`,
+        );
+        return committed;
+      } catch (err) {
+        stagedBytes = null;
+        if (
+          abortController.signal.aborted ||
+          (err instanceof RemoteStoreError && err.code === 'DOWNLOAD_ABORTED')
+        ) {
+          this.kernel.activity.cancelTask(taskId, 'Download cancelled');
+          throw new RemoteInstallError('DOWNLOAD_ABORTED', 'Package download was cancelled.', appId);
+        }
+        if (err instanceof RemoteStoreError) {
+          const mappedCode: RemoteInstallErrorCode =
+            err.code === 'SECURITY_TAKEDOWN'
+              ? 'SECURITY_TAKEDOWN'
+              : err.code === 'DOWNLOAD_INTERRUPTED'
+                ? 'DOWNLOAD_INTERRUPTED'
+                : 'REMOTE_STORE_ERROR';
+          this.kernel.activity.failTask(taskId, err.message);
+          throw new RemoteInstallError(mappedCode, err.message, appId);
+        }
+        this.kernel.activity.failTask(
+          taskId,
+          err instanceof Error ? err.message : 'Remote installation failed',
+        );
+        throw err;
+      } finally {
+        stagedBytes = null;
+        if (opts.signal) opts.signal.removeEventListener('abort', onExternalAbort);
+        this.transientStates.delete(appId);
+      }
+    });
+  }
+
+  /**
+   * Online private-app authorization check & 24h signed lease refresh.
+   * - On 200 OK: verifies server Ed25519 signature before storing updated lease.
+   * - On 404/PRIVATE_ACCESS_REVOKED: immediately tombstones lease and closes running instances
+   *   while preserving all user files under `/home/*`.
+   * - On network error (offline): leaves existing signed lease untouched until its 24h ceiling.
+   */
+  async refreshPrivateAppAccess(appId: string): Promise<{
+    authorized: boolean;
+    revoked: boolean;
+    offline: boolean;
+    error?: string;
+  }> {
+    const rec = this.registry.get(appId);
+    if (!rec || getEffectiveCategory(rec) !== 'private') {
+      return { authorized: false, revoked: false, offline: false, error: 'Not a private application.' };
+    }
+    const policyCtx = this.getPolicyEntitlements();
+    if (!policyCtx.accountId) {
+      return { authorized: false, revoked: true, offline: false, error: 'Not signed in.' };
+    }
+
+    const res = await this.marketplace.checkPrivateAccess(appId, {
+      hasLease: Boolean(rec.provenance?.privateAuthLease),
+    });
+    if (res.ok) {
+      const verified = await verifyPrivateAuthLease({
+        lease: res.lease,
+        expectedAccountId: policyCtx.accountId,
+        expectedAppId: appId,
+        pinnedPlatformKeys: this.platformLeasePublicKeys,
+        now: this.clockNow(),
+      });
+      if (!verified.ok) {
+        return {
+          authorized: false,
+          revoked: false,
+          offline: false,
+          error: verified.error || 'Refreshed lease failed signature verification.',
+        };
+      }
+      await this.registry.setPrivateAuthLease(appId, res.lease);
+      return { authorized: true, revoked: false, offline: false };
+    }
+
+    if (res.revoked) {
+      await this.registry.markPrivateAuthLeaseRevoked(appId);
+      for (const inst of Object.values(this.instancesStore.getState())) {
+        if (inst.appId === appId) {
+          await this.closeInstance(inst.instanceId);
+        }
+      }
+      return { authorized: false, revoked: true, offline: false, error: res.error };
+    }
+
+    return { authorized: false, revoked: false, offline: res.offline, error: res.error };
+  }
+
+  /**
+   * Checks whether an installed remote app's signing key has been retroactively revoked
+   * due to compromise or its publisher suspended.
+   */
+  async verifyInstalledAppKeyStatus(appId: string): Promise<{
+    status: 'valid' | 'compromised' | 'suspended' | 'unknown';
+    reason?: string;
+  }> {
+    const rec = this.registry.get(appId);
+    const pubId = rec?.provenance?.publisherId;
+    const keyId = rec?.provenance?.signatureKeyId;
+    if (!rec || !pubId || !keyId) return { status: 'unknown' };
+
+    const publisher = await this.marketplace.fetchRemotePublisher(pubId);
+    if (!publisher) return { status: 'unknown' };
+    if (publisher.status === 'suspended') {
+      return { status: 'suspended', reason: `Publisher "${pubId}" is suspended.` };
+    }
+    const keyRec = publisher.keys.find((k) => k.fingerprint === keyId);
+    if (!keyRec) return { status: 'unknown' };
+    if (keyRec.revokedAt && (keyRec.revocationType ?? 'compromise') === 'compromise') {
+      return {
+        status: 'compromised',
+        reason: keyRec.revocationReason || 'Signing key was revoked due to compromise.',
+      };
+    }
+    return { status: 'valid' };
   }
 
   async rollbackPackage(

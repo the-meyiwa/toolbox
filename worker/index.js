@@ -7,9 +7,12 @@
 import { handleStorage } from './storage.js';
 import { publicCacheKey } from './public-cache.js';
 import { handleLoomRegistryRequest } from './loom-registry.js';
+import { handleAppStoreRequest } from './app-store.js';
 
 export default {
   async fetch(request, env, ctx) {
+    const storeRes = await handleAppStoreRequest(request, env);
+    if (storeRes) return storeRes;
     const registryRes = await handleLoomRegistryRequest(request, env);
     if (registryRes) return registryRes;
     const stored = await handleStorage(request, env);

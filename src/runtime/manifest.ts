@@ -1,4 +1,5 @@
 import type { IconName } from '@design/icons';
+import type { SignedPrivateAuthLease } from './app-signing';
 
 export type AppClass = 'system' | 'store' | 'developer' | 'private' | 'community';
 export type AppEcosystemCategory = 'system' | 'store' | 'developer' | 'private';
@@ -28,6 +29,8 @@ export interface AppProvenance {
   signatureKeyId?: string;
   signingScope?: AppSigningScope;
   installedVersion: string;
+  /** Server-signed tamper-evident 24h offline authorization lease (for private-distribution apps). */
+  privateAuthLease?: SignedPrivateAuthLease;
 }
 
 export type AppRuntimeMode = 'native' | 'sandbox-iframe';

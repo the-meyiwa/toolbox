@@ -95,7 +95,16 @@ export async function exportWorkspaceSnapshot(
 
   const packages = runtime.registry
     .list({ includeDisabled: true })
-    .filter((rec) => rec.manifest.class !== 'system');
+    .filter((rec) => rec.manifest.class !== 'system')
+    .map((rec) => {
+      // Never serialize bearer private authorization leases into portable snapshot backups
+      if (!rec.provenance?.privateAuthLease) return rec;
+      const { privateAuthLease: _strippedLease, ...safeProvenance } = rec.provenance;
+      return {
+        ...rec,
+        provenance: safeProvenance,
+      };
+    });
 
   const kv = await kernel.isolatedStorage.exportAll();
 
@@ -161,8 +170,17 @@ export async function importWorkspaceSnapshot(
           rawProv && typeof rawProv.ownerAccountId === 'string' && rawProv.ownerAccountId.trim()
             ? rawProv.ownerAccountId.trim()
             : undefined;
+        const wasDistributedPrivate =
+          rawProv?.installSource === 'private-distribution' || manifest.class === 'private';
+        // Never allow snapshot import to downgrade private-distribution apps to 'snapshot'
+        // (which would bypass signed 24h lease verification). Restored private apps carry
+        // no lease and must reauthorize online via /access/check before launching.
         await runtime.registry.install(manifest, source, {
-          installSource: builtinStore ? 'store-builtin' : 'snapshot',
+          installSource: builtinStore
+            ? 'store-builtin'
+            : wasDistributedPrivate
+              ? 'private-distribution'
+              : 'snapshot',
           ownerAccountId,
           allowStoreReplacement: false,
         });

@@ -52,6 +52,9 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   void _permissionsState;
   const marketplaceState = useOptionalStore(sdk.system?.marketplace?.store, {
     listings: {} as Record<string, MarketplaceListing>,
+    offline: false,
+    lastSyncedAt: null,
+    etag: null,
   });
   const settingsState = useOptionalStore<EnvironmentSettings>(
     sdk.system?.settings?.store,

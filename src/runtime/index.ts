@@ -14,6 +14,7 @@ export {
   parseAppPackage,
   type ToolboxAppPackage,
 } from './packaging';
+export * from './app-signing';
 export * from './app-registry';
 export * from './marketplace';
 export { createMadselkieStoreListings } from './store-catalog';

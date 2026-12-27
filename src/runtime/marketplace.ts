@@ -6,11 +6,86 @@ import { createMadselkieStoreListings } from './store-catalog';
 import {
   compareSemver,
   ManifestValidationError,
+  PLATFORM_SDK_VERSION,
   validateAppManifest,
   validateAppSource,
   type AppManifest,
   type AppSourceBundle,
 } from './manifest';
+import type {
+  PinnedPublicKey,
+  SignedPrivateAuthLease,
+  ToolboxAppSignatureRecord,
+} from './app-signing';
+import { MAX_PACKAGE_BYTES } from './packaging';
+
+export class RemoteStoreError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, message: string, status = 0) {
+    super(message);
+    this.name = 'RemoteStoreError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface RemoteStoreConfig {
+  baseUrl: string;
+  fetcher?: typeof fetch;
+  getAccessToken?: () => string | null;
+  ensureAccessToken?: (force?: boolean) => Promise<string | null>;
+}
+
+export interface RemotePublisherProfile {
+  handle: string;
+  displayName: string;
+  verified: boolean;
+  status: 'active' | 'suspended';
+  keys: PinnedPublicKey[];
+}
+
+export interface RemoteStoreVersionMeta {
+  appId: string;
+  version: string;
+  visibility: 'public' | 'private';
+  appStatus: 'active' | 'unpublished' | 'takedown';
+  ownerPublisher: string;
+  authorizedSuccessors: string[];
+  manifest: AppManifest;
+  minSdkVersion: string;
+  packageSha256: string;
+  manifestSha256: string;
+  packageBytes: number;
+  signature: ToolboxAppSignatureRecord;
+  signingKey: PinnedPublicKey | null;
+  publisher: RemotePublisherProfile | null;
+  changelog: string;
+  publishedAt: string;
+  securityTakedown: boolean;
+  yankedReason?: string | null;
+  downloadUrl: string;
+  privateAuthLease?: SignedPrivateAuthLease;
+}
+
+export type RemoteAccessCheckResult =
+  | {
+      ok: true;
+      authorized: true;
+      accountId: string;
+      aclVersion: number;
+      leaseExpiresAt: number;
+      lease: SignedPrivateAuthLease;
+    }
+  | {
+      ok: false;
+      revoked: boolean;
+      offline: boolean;
+      status: number;
+      code: string;
+      error: string;
+    };
 
 export type MarketplacePricing =
   | { model: 'free' }
@@ -68,10 +143,22 @@ export interface MarketplaceListing {
   publishedAt: number;
   updatedAt: number;
   deprecated?: MarketplaceDeprecation;
+  /** True when synced from the Remote App Store API (metadata cached; package downloaded on install). */
+  remote?: boolean;
+  visibility?: 'public' | 'private';
+  signatureKeyFingerprint?: string;
+  packageSha256?: string;
+  securityTakedown?: boolean;
+  authorizedSuccessors?: string[];
+  ownerPublisher?: string;
+  publisherStatus?: 'active' | 'suspended';
 }
 
 interface MarketplaceState {
   listings: Record<string, MarketplaceListing>;
+  offline: boolean;
+  lastSyncedAt: number | null;
+  etag: string | null;
 }
 
 const STORAGE_KEY = 'toolbox.v2.marketplace';
@@ -177,6 +264,9 @@ function createInitialState(): MarketplaceState {
   }
   return {
     listings: seeded,
+    offline: false,
+    lastSyncedAt: null,
+    etag: null,
   };
 }
 
@@ -243,7 +333,12 @@ function sanitizeState(raw: unknown): MarketplaceState | null {
       /* ignore corrupted entries */
     }
   }
-  return { listings: merged };
+  return {
+    listings: merged,
+    offline: false,
+    lastSyncedAt: null,
+    etag: null,
+  };
 }
 
 const DB_NAME = 'toolbox_marketplace_v2';
@@ -335,9 +430,499 @@ export class MarketplaceService {
   readonly store: Store<MarketplaceState>;
   private readonly driver = new MarketplaceIdbDriver();
   private booted = false;
+  private remoteConfig: RemoteStoreConfig | null = null;
 
   constructor() {
     this.store = createStore<MarketplaceState>(createInitialState());
+  }
+
+  configureRemoteStore(config: RemoteStoreConfig | null): void {
+    this.remoteConfig = config
+      ? {
+          ...config,
+          baseUrl: config.baseUrl.replace(/\/+$/, ''),
+        }
+      : null;
+  }
+
+  isRemoteConfigured(): boolean {
+    return this.remoteConfig !== null;
+  }
+
+  getSyncStatus(): { offline: boolean; lastSyncedAt: number | null; etag: string | null } {
+    const s = this.store.getState();
+    return {
+      offline: s.offline,
+      lastSyncedAt: s.lastSyncedAt,
+      etag: s.etag,
+    };
+  }
+
+  /**
+   * Immediately removes all cached private Store listings from memory and IndexedDB.
+   * Called on sign-out and account switching so private listings never leak across sessions.
+   */
+  purgePrivateCache(): void {
+    const cur = this.store.getState();
+    const removedIds: string[] = [];
+    const nextListings: Record<string, MarketplaceListing> = {};
+    for (const [id, listing] of Object.entries(cur.listings)) {
+      if (listing.visibility === 'private' || listing.manifest.class === 'private') {
+        removedIds.push(id);
+        continue;
+      }
+      nextListings[id] = listing;
+    }
+    if (removedIds.length > 0) {
+      this.store.setState((prev) => ({ ...prev, listings: nextListings }));
+      for (const id of removedIds) {
+        void this.driver.delete(id).catch(() => {});
+      }
+    }
+  }
+
+  private async resolveAuthHeader(): Promise<Record<string, string>> {
+    if (!this.remoteConfig) return {};
+    let token: string | null = null;
+    if (this.remoteConfig.ensureAccessToken) {
+      try {
+        token = await this.remoteConfig.ensureAccessToken(false);
+      } catch {
+        token = this.remoteConfig.getAccessToken?.() ?? null;
+      }
+    } else if (this.remoteConfig.getAccessToken) {
+      token = this.remoteConfig.getAccessToken();
+    }
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  private getFetcher(): typeof fetch {
+    return this.remoteConfig?.fetcher ?? globalThis.fetch.bind(globalThis);
+  }
+
+  private requireRemoteConfig(): RemoteStoreConfig {
+    if (!this.remoteConfig) {
+      throw new RemoteStoreError(
+        'REMOTE_STORE_NOT_CONFIGURED',
+        'Remote Store endpoint is not configured.',
+        0,
+      );
+    }
+    return this.remoteConfig;
+  }
+
+  async syncRemoteCatalog(opts: {
+    visibility?: 'public' | 'private' | 'all';
+    query?: string;
+    category?: string;
+    limit?: number;
+  } = {}): Promise<{ ok: boolean; offline: boolean; count: number; syncedAt: number | null }> {
+    const cfg = this.remoteConfig;
+    if (!cfg) {
+      return {
+        ok: false,
+        offline: this.store.getState().offline,
+        count: Object.keys(this.store.getState().listings).length,
+        syncedAt: this.store.getState().lastSyncedAt,
+      };
+    }
+
+    const visibility = opts.visibility ?? 'public';
+    const params = new URLSearchParams();
+    params.set('visibility', visibility);
+    if (opts.query?.trim()) params.set('q', opts.query.trim());
+    if (opts.category?.trim() && opts.category !== 'all') params.set('category', opts.category.trim());
+    if (opts.limit) params.set('limit', String(opts.limit));
+
+    const url = `${cfg.baseUrl}/v1/apps?${params.toString()}`;
+    const authHeaders = await this.resolveAuthHeader();
+    const headers: Record<string, string> = {
+      'X-Toolbox-Sdk-Version': PLATFORM_SDK_VERSION,
+      ...authHeaders,
+    };
+    const currentEtag = this.store.getState().etag;
+    if (visibility === 'public' && !opts.query && !opts.category && currentEtag) {
+      headers['If-None-Match'] = currentEtag;
+    }
+
+    try {
+      const res = await this.getFetcher()(url, { method: 'GET', headers });
+      if (res.status === 304) {
+        const now = Date.now();
+        this.store.setState((prev) => ({ ...prev, offline: false, lastSyncedAt: now }));
+        return {
+          ok: true,
+          offline: false,
+          count: Object.keys(this.store.getState().listings).length,
+          syncedAt: now,
+        };
+      }
+      if (!res.ok) {
+        // 401 on visibility=private simply means not signed in; preserve public catalog
+        if (res.status >= 500) {
+          this.store.setState((prev) => ({ ...prev, offline: true }));
+        }
+        return {
+          ok: false,
+          offline: res.status >= 500,
+          count: Object.keys(this.store.getState().listings).length,
+          syncedAt: this.store.getState().lastSyncedAt,
+        };
+      }
+
+      const data = (await res.json()) as {
+        ok: boolean;
+        items?: Array<{
+          appId: string;
+          visibility: 'public' | 'private';
+          status: string;
+          version: string;
+          manifest: AppManifest;
+          packageSha256: string;
+          signature: ToolboxAppSignatureRecord;
+          changelog: string;
+          publishedAt: string;
+          updatedAt: string;
+          downloads: number;
+          publisher: { handle: string; displayName: string; verified: boolean; status: 'active' | 'suspended' };
+          pricing?: MarketplacePricing;
+          authorizedSuccessors?: string[];
+          deprecation?: { reason: string; replacementAppId?: string; deprecatedAt?: string };
+        }>;
+      };
+
+      const now = Date.now();
+      const nextEtag = res.headers.get('ETag') ?? this.store.getState().etag;
+      const incoming = Array.isArray(data.items) ? data.items : [];
+      const toPersistPublic: MarketplaceListing[] = [];
+
+      this.store.setState((prev) => {
+        const nextListings = { ...prev.listings };
+        for (const item of incoming) {
+          try {
+            const validatedManifest = validateAppManifest(
+              {
+                ...item.manifest,
+                class: item.visibility === 'private' ? 'private' : 'store',
+                developer: {
+                  ...item.manifest.developer,
+                  id: item.publisher.handle,
+                  verified: Boolean(item.publisher.verified),
+                },
+              },
+              { allowSystem: false, allowVerified: Boolean(item.publisher.verified) },
+            );
+            const existing = nextListings[item.appId];
+            const listing: MarketplaceListing = {
+              appId: item.appId,
+              manifest: validatedManifest,
+              source: existing?.source ?? { html: '', css: '', js: '' },
+              pricing: item.pricing ?? { model: 'free' },
+              changelog: item.changelog
+                ? [{ version: item.version, date: item.publishedAt.slice(0, 10), summary: item.changelog }]
+                : existing?.changelog ?? [],
+              reviews: existing?.reviews ?? [],
+              reports: existing?.reports ?? [],
+              downloads: typeof item.downloads === 'number' ? item.downloads : 0,
+              publishedAt: Date.parse(item.publishedAt) || now,
+              updatedAt: Date.parse(item.updatedAt) || now,
+              deprecated: item.deprecation
+                ? {
+                    reason: item.deprecation.reason,
+                    replacementAppId: item.deprecation.replacementAppId,
+                    deprecatedAt: item.deprecation.deprecatedAt
+                      ? Date.parse(item.deprecation.deprecatedAt) || now
+                      : now,
+                    deprecatedBy: item.publisher.handle,
+                  }
+                : undefined,
+              remote: true,
+              visibility: item.visibility,
+              signatureKeyFingerprint: item.signature?.keyFingerprint,
+              packageSha256: item.packageSha256,
+              securityTakedown: item.status === 'takedown',
+              authorizedSuccessors: item.authorizedSuccessors ?? [],
+              ownerPublisher: item.publisher.handle,
+              publisherStatus: item.publisher.status,
+            };
+            nextListings[item.appId] = listing;
+            // Only cache public listings to IndexedDB; private listings remain session-memory only
+            if (item.visibility === 'public') {
+              toPersistPublic.push(listing);
+            }
+          } catch {
+            /* skip malformed remote item */
+          }
+        }
+        return {
+          ...prev,
+          listings: nextListings,
+          offline: false,
+          lastSyncedAt: now,
+          etag: visibility === 'public' ? nextEtag : prev.etag,
+        };
+      });
+
+      for (const pubListing of toPersistPublic) {
+        void this.driver.put(pubListing).catch(() => {});
+      }
+
+      return {
+        ok: true,
+        offline: false,
+        count: incoming.length,
+        syncedAt: now,
+      };
+    } catch {
+      // Network unreachable: degrade gracefully to cached public + built-in catalog
+      this.store.setState((prev) => ({ ...prev, offline: true }));
+      return {
+        ok: false,
+        offline: true,
+        count: Object.keys(this.store.getState().listings).length,
+        syncedAt: this.store.getState().lastSyncedAt,
+      };
+    }
+  }
+
+  async fetchRemoteVersionMeta(appId: string, version: string): Promise<RemoteStoreVersionMeta> {
+    const cfg = this.requireRemoteConfig();
+    const authHeaders = await this.resolveAuthHeader();
+    const url = `${cfg.baseUrl}/v1/apps/${encodeURIComponent(appId)}/versions/${encodeURIComponent(version)}`;
+    let res: Response;
+    try {
+      res = await this.getFetcher()(url, {
+        method: 'GET',
+        headers: {
+          'X-Toolbox-Sdk-Version': PLATFORM_SDK_VERSION,
+          ...authHeaders,
+        },
+      });
+    } catch (err) {
+      this.store.setState((prev) => ({ ...prev, offline: true }));
+      throw new RemoteStoreError(
+        'NETWORK_ERROR',
+        err instanceof Error ? err.message : 'Unable to reach remote Store.',
+        0,
+      );
+    }
+
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!res.ok || body.ok !== true) {
+      throw new RemoteStoreError(
+        typeof body.code === 'string' ? body.code : 'REMOTE_STORE_ERROR',
+        typeof body.error === 'string'
+          ? body.error
+          : `Failed to fetch version metadata for "${appId}@${version}".`,
+        res.status,
+      );
+    }
+    return body as unknown as RemoteStoreVersionMeta;
+  }
+
+  async fetchRemotePublisher(handle: string): Promise<RemotePublisherProfile | null> {
+    const cfg = this.requireRemoteConfig();
+    const url = `${cfg.baseUrl}/v1/publishers/${encodeURIComponent(handle)}`;
+    try {
+      const res = await this.getFetcher()(url, {
+        method: 'GET',
+        headers: { 'X-Toolbox-Sdk-Version': PLATFORM_SDK_VERSION },
+      });
+      if (!res.ok) return null;
+      const body = (await res.json()) as { ok?: boolean; publisher?: RemotePublisherProfile };
+      return body.ok && body.publisher ? body.publisher : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async downloadRemotePackage(
+    appId: string,
+    version: string,
+    opts: {
+      signal?: AbortSignal;
+      onProgress?: (receivedBytes: number, totalBytes?: number) => void;
+    } = {},
+  ): Promise<{
+    bytes: Uint8Array;
+    headerSha256: string | null;
+    headerSignatureKey: string | null;
+    headerVisibility: string | null;
+  }> {
+    const cfg = this.requireRemoteConfig();
+    const authHeaders = await this.resolveAuthHeader();
+    const url = `${cfg.baseUrl}/v1/apps/${encodeURIComponent(appId)}/versions/${encodeURIComponent(version)}/package`;
+
+    let res: Response;
+    try {
+      res = await this.getFetcher()(url, {
+        method: 'GET',
+        headers: {
+          'X-Toolbox-Sdk-Version': PLATFORM_SDK_VERSION,
+          ...authHeaders,
+        },
+        signal: opts.signal,
+      });
+    } catch (err) {
+      if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+        throw new RemoteStoreError('DOWNLOAD_ABORTED', 'Package download was cancelled.', 0);
+      }
+      this.store.setState((prev) => ({ ...prev, offline: true }));
+      throw new RemoteStoreError(
+        'NETWORK_ERROR',
+        err instanceof Error ? err.message : 'Package download failed.',
+        0,
+      );
+    }
+
+    if (!res.ok) {
+      const errBody = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const fallbackCode = res.status === 410 ? 'SECURITY_TAKEDOWN' : 'DOWNLOAD_FAILED';
+      throw new RemoteStoreError(
+        typeof errBody.code === 'string' ? errBody.code : fallbackCode,
+        typeof errBody.error === 'string'
+          ? errBody.error
+          : `Package download failed (HTTP ${res.status}).`,
+        res.status,
+      );
+    }
+
+    const declaredLength = Number(res.headers.get('Content-Length') || 0);
+    if (declaredLength > MAX_PACKAGE_BYTES) {
+      throw new RemoteStoreError(
+        'PACKAGE_TOO_LARGE',
+        `Remote package exceeds maximum allowed size (${MAX_PACKAGE_BYTES} bytes).`,
+        413,
+      );
+    }
+
+    let bytes: Uint8Array;
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          if (opts.signal?.aborted) {
+            await reader.cancel().catch(() => {});
+            throw new RemoteStoreError('DOWNLOAD_ABORTED', 'Package download was cancelled.', 0);
+          }
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            total += value.byteLength;
+            if (total > MAX_PACKAGE_BYTES) {
+              await reader.cancel().catch(() => {});
+              throw new RemoteStoreError(
+                'PACKAGE_TOO_LARGE',
+                `Remote package exceeds maximum allowed size (${MAX_PACKAGE_BYTES} bytes).`,
+                413,
+              );
+            }
+            chunks.push(value);
+            opts.onProgress?.(total, declaredLength || undefined);
+          }
+        }
+      } catch (err) {
+        if (err instanceof RemoteStoreError) throw err;
+        if (opts.signal?.aborted || (err instanceof Error && err.name === 'AbortError')) {
+          throw new RemoteStoreError('DOWNLOAD_ABORTED', 'Package download was cancelled.', 0);
+        }
+        throw new RemoteStoreError(
+          'DOWNLOAD_INTERRUPTED',
+          err instanceof Error ? err.message : 'Package download was interrupted.',
+          0,
+        );
+      }
+      bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        bytes.set(c, offset);
+        offset += c.byteLength;
+      }
+    } else {
+      const buf = new Uint8Array(await res.arrayBuffer());
+      if (buf.byteLength > MAX_PACKAGE_BYTES) {
+        throw new RemoteStoreError(
+          'PACKAGE_TOO_LARGE',
+          `Remote package exceeds maximum allowed size (${MAX_PACKAGE_BYTES} bytes).`,
+          413,
+        );
+      }
+      bytes = buf;
+      opts.onProgress?.(bytes.byteLength, declaredLength || bytes.byteLength);
+    }
+
+    return {
+      bytes,
+      headerSha256: res.headers.get('X-Package-SHA256'),
+      headerSignatureKey: res.headers.get('X-Signature-Key'),
+      headerVisibility: res.headers.get('X-App-Visibility'),
+    };
+  }
+
+  async checkPrivateAccess(
+    appId: string,
+    opts: { hasLease?: boolean } = {},
+  ): Promise<RemoteAccessCheckResult> {
+    if (!this.remoteConfig) {
+      return {
+        ok: false,
+        revoked: false,
+        offline: true,
+        status: 0,
+        code: 'REMOTE_STORE_NOT_CONFIGURED',
+        error: 'Remote Store is not configured.',
+      };
+    }
+    const authHeaders = await this.resolveAuthHeader();
+    const qs = opts.hasLease ? '?hasLease=1' : '';
+    const url = `${this.remoteConfig.baseUrl}/v1/apps/${encodeURIComponent(appId)}/access/check${qs}`;
+    try {
+      const res = await this.getFetcher()(url, {
+        method: 'GET',
+        headers: {
+          'X-Toolbox-Sdk-Version': PLATFORM_SDK_VERSION,
+          ...(opts.hasLease ? { 'X-Has-Lease': '1' } : {}),
+          ...authHeaders,
+        },
+      });
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.ok && body.ok === true && body.authorized === true && body.lease) {
+        this.store.setState((prev) => ({ ...prev, offline: false }));
+        return {
+          ok: true,
+          authorized: true,
+          accountId: String(body.accountId ?? ''),
+          aclVersion: Number(body.aclVersion ?? 1),
+          leaseExpiresAt: Number(body.leaseExpiresAt ?? 0),
+          lease: body.lease as SignedPrivateAuthLease,
+        };
+      }
+      const code = typeof body.code === 'string' ? body.code : 'PRIVATE_ACCESS_REVOKED';
+      const revoked = res.status === 404 || res.status === 403 || code === 'PRIVATE_ACCESS_REVOKED';
+      return {
+        ok: false,
+        revoked,
+        offline: res.status >= 500,
+        status: res.status,
+        code,
+        error:
+          typeof body.error === 'string'
+            ? body.error
+            : 'Private application authorization was rejected.',
+      };
+    } catch (err) {
+      this.store.setState((prev) => ({ ...prev, offline: true }));
+      return {
+        ok: false,
+        revoked: false,
+        offline: true,
+        status: 0,
+        code: 'NETWORK_ERROR',
+        error: err instanceof Error ? err.message : 'Unable to reach Store server.',
+      };
+    }
   }
 
   async boot(): Promise<void> {
@@ -493,6 +1078,7 @@ export class MarketplaceService {
     };
 
     this.store.setState((prev) => ({
+      ...prev,
       listings: {
         ...prev.listings,
         [manifest.id]: next,
@@ -545,6 +1131,7 @@ export class MarketplaceService {
       updatedAt: Date.now(),
     };
     this.store.setState((prev) => ({
+      ...prev,
       listings: {
         ...prev.listings,
         [appId]: next,
@@ -562,7 +1149,7 @@ export class MarketplaceService {
     }
     this.store.setState((prev) => {
       const { [appId]: _removed, ...rest } = prev.listings;
-      return { listings: rest };
+      return { ...prev, listings: rest };
     });
     void this.driver.delete(appId).catch(() => {});
     return true;
@@ -579,6 +1166,7 @@ export class MarketplaceService {
       const cur = prev.listings[appId];
       if (!cur) return prev;
       return {
+        ...prev,
         listings: {
           ...prev.listings,
           [appId]: { ...cur, downloads: (cur.downloads || 0) + 1 },
@@ -614,6 +1202,7 @@ export class MarketplaceService {
       const cur = prev.listings[appId];
       if (!cur) return prev;
       return {
+        ...prev,
         listings: {
           ...prev.listings,
           [appId]: {
@@ -653,6 +1242,7 @@ export class MarketplaceService {
       const cur = prev.listings[appId];
       if (!cur) return prev;
       return {
+        ...prev,
         listings: {
           ...prev.listings,
           [appId]: {

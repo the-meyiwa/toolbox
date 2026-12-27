@@ -27,6 +27,8 @@ import {
 import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { isBuiltinStoreAppId } from './store-catalog';
 
+import type { PinnedPublicKey, SignedPrivateAuthLease } from './app-signing';
+
 export interface AppInstallOptions {
   installSource?: AppInstallSource;
   ownerAccountId?: string | null;
@@ -36,6 +38,7 @@ export interface AppInstallOptions {
   verifiedSignature?: TrustResolutionOptions['verifiedSignature'];
   entitlements?: PolicyEntitlementCheck;
   authorizedSuccessorPublisherId?: string;
+  privateAuthLease?: SignedPrivateAuthLease;
 }
 
 export interface DependentCompatibilityIssue {
@@ -740,6 +743,7 @@ export class AppRegistry {
         ownerAccountId: opts.ownerAccountId ?? opts.entitlements?.accountId,
         packageHash: opts.packageHash,
         verifiedSignature: opts.verifiedSignature,
+        privateAuthLease: opts.privateAuthLease,
       }),
     };
     await this.driver.put(record);
@@ -828,6 +832,7 @@ export class AppRegistry {
           opts.ownerAccountId ?? existing.provenance?.ownerAccountId ?? opts.entitlements?.accountId,
         packageHash: opts.packageHash,
         verifiedSignature: opts.verifiedSignature,
+        privateAuthLease: opts.privateAuthLease ?? existing.provenance?.privateAuthLease,
       }),
     };
     await this.driver.put(updated);
@@ -870,6 +875,53 @@ export class AppRegistry {
     }
     this.store.setState((prev) => ({ ...prev, [appId]: updated }));
     return updated;
+  }
+
+  async setPrivateAuthLease(
+    appId: string,
+    lease: SignedPrivateAuthLease,
+  ): Promise<InstalledAppRecord | null> {
+    const existing = this.store.getState()[appId];
+    if (!existing || getEffectiveCategory(existing) !== 'private') return null;
+    const baseProv =
+      existing.provenance ??
+      buildAppProvenance(existing.manifest, 'private-distribution', {
+        ownerAccountId: lease.payload.accountId,
+      });
+    const updated: InstalledAppRecord = {
+      ...existing,
+      provenance: {
+        ...baseProv,
+        privateAuthLease: lease,
+      },
+    };
+    await this.driver.put(updated);
+    this.store.setState((prev) => ({ ...prev, [appId]: updated }));
+    return updated;
+  }
+
+  async markPrivateAuthLeaseRevoked(appId: string): Promise<InstalledAppRecord | null> {
+    const existing = this.store.getState()[appId];
+    if (!existing || getEffectiveCategory(existing) !== 'private') return null;
+    const existingLease = existing.provenance?.privateAuthLease;
+    const nextLease: SignedPrivateAuthLease = existingLease
+      ? { ...existingLease, revoked: true }
+      : {
+          payload: {
+            schema: 'toolbox.private-lease.v1',
+            scope: 'toolbox-private-lease',
+            leaseId: 'revoked',
+            accountId: existing.provenance?.ownerAccountId || '',
+            appId,
+            authorizedAt: 0,
+            expiresAt: 0,
+            aclVersion: 0,
+          },
+          keyFingerprint: '',
+          signatureBase64: '',
+          revoked: true,
+        };
+    return this.setPrivateAuthLease(appId, nextLease);
   }
 
   async uninstall(appId: string): Promise<void> {

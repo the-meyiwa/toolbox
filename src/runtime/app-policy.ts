@@ -6,6 +6,11 @@ import type {
   AppTrustLevel,
   InstalledAppRecord,
 } from './manifest';
+import {
+  verifyPrivateAuthLease,
+  type PinnedPublicKey,
+  type SignedPrivateAuthLease,
+} from './app-signing';
 
 export type AppPolicyErrorCode =
   | 'SYSTEM_PROTECTED'
@@ -15,6 +20,8 @@ export type AppPolicyErrorCode =
   | 'SIDELOAD_OVER_STORE_BLOCKED'
   | 'ENTITLEMENT_REQUIRED'
   | 'PRIVATE_ACCESS_DENIED'
+  | 'PRIVATE_LEASE_EXPIRED'
+  | 'PRIVATE_LEASE_INVALID'
   | 'INVALID_CATEGORY_TRANSITION';
 
 export interface AppPolicyErrorDetails {
@@ -165,6 +172,7 @@ export function resolveTrustLevel(
 export interface BuildProvenanceOptions extends TrustResolutionOptions {
   ownerAccountId?: string | null;
   packageHash?: string;
+  privateAuthLease?: SignedPrivateAuthLease;
 }
 
 export function buildAppProvenance(
@@ -190,6 +198,9 @@ export function buildAppProvenance(
   if (opts.verifiedSignature) {
     provenance.signatureKeyId = opts.verifiedSignature.keyId;
     provenance.signingScope = 'toolbox-app';
+  }
+  if (opts.privateAuthLease && category === 'private') {
+    provenance.privateAuthLease = opts.privateAuthLease;
   }
   return provenance;
 }
@@ -247,11 +258,19 @@ export function sanitizePersistedProvenance(
       ? obj.packageHash.trim()
       : manifest.distribution?.packageHash;
 
+  const privateAuthLease =
+    obj && obj.privateAuthLease && typeof obj.privateAuthLease === 'object'
+      ? (obj.privateAuthLease as SignedPrivateAuthLease)
+      : undefined;
+
   // Never trust unverified serialized `trustLevel` or `signatureKeyId` from snapshots/storage
   // without re-verification; derive honest trust from actual installSource + validated manifest.
+  // `privateAuthLease` is preserved only as an untrusted candidate that MUST pass cryptographic
+  // Ed25519 verification against pinned platform keys before every launch.
   return buildAppProvenance(manifest, installSource, {
     ownerAccountId,
     packageHash,
+    privateAuthLease,
   });
 }
 
@@ -298,6 +317,13 @@ export function evaluatePrivateAccessPolicy(
   entitlements?: PolicyEntitlementCheck,
 ): void {
   if (getEffectiveCategory(record) !== 'private') return;
+  if (record.provenance?.privateAuthLease?.revoked) {
+    throw new AppPolicyError(
+      'PRIVATE_ACCESS_DENIED',
+      `Access to private application "${record.manifest.name}" has been revoked.`,
+      { appId: record.manifest.id, existingCategory: 'private' },
+    );
+  }
   const ownerAccountId = record.provenance?.ownerAccountId;
   if (!ownerAccountId) return;
   if (entitlements?.isAdmin) return;
@@ -309,6 +335,76 @@ export function evaluatePrivateAccessPolicy(
         appId: record.manifest.id,
         existingCategory: 'private',
       },
+    );
+  }
+}
+
+/**
+ * Cryptographic private-app launch enforcement:
+ * - For `private-distribution` apps carrying a signed server lease (or when pinned platform keys
+ *   are configured), cryptographically verifies the Ed25519 `toolbox.private-lease.v1` signature,
+ *   account binding, app binding, revocation flag, and 24-hour TTL ceiling.
+ * - Locally edited IndexedDB fields (`expiresAt`, `accountId`, `aclVersion`) fail signature checks.
+ */
+export async function evaluatePrivateLaunchLeaseAsync(
+  record: InstalledAppRecord,
+  entitlements: PolicyEntitlementCheck,
+  opts: {
+    pinnedPlatformKeys: PinnedPublicKey[];
+    now?: number;
+  },
+): Promise<void> {
+  evaluatePrivateAccessPolicy(record, entitlements);
+  if (getEffectiveCategory(record) !== 'private') return;
+
+  const isDistributedPrivate = record.provenance?.installSource === 'private-distribution';
+  const lease = record.provenance?.privateAuthLease;
+  if (!isDistributedPrivate && !lease) return;
+
+  // Fail closed: private-distribution apps ALWAYS require a verified signed lease
+  // against pinned platform public keys (even if a local attacker deletes the lease
+  // from IndexedDB or platform keys are unconfigured).
+  if (!entitlements.accountId) {
+    throw new AppPolicyError(
+      'PRIVATE_ACCESS_DENIED',
+      `Sign in to launch private application "${record.manifest.name}".`,
+      { appId: record.manifest.id, existingCategory: 'private' },
+    );
+  }
+  if (!lease) {
+    throw new AppPolicyError(
+      'PRIVATE_LEASE_INVALID',
+      `Private application "${record.manifest.name}" requires an active signed authorization lease. Reconnect online to authorize.`,
+      { appId: record.manifest.id, existingCategory: 'private' },
+    );
+  }
+  if (opts.pinnedPlatformKeys.length === 0) {
+    throw new AppPolicyError(
+      'PRIVATE_LEASE_INVALID',
+      `Private application "${record.manifest.name}" cannot verify its offline authorization lease because no trusted platform verification keys are pinned.`,
+      { appId: record.manifest.id, existingCategory: 'private' },
+    );
+  }
+
+  const verification = await verifyPrivateAuthLease({
+    lease,
+    expectedAccountId: entitlements.accountId,
+    expectedAppId: record.manifest.id,
+    pinnedPlatformKeys: opts.pinnedPlatformKeys,
+    now: opts.now,
+  });
+
+  if (!verification.ok) {
+    const code: AppPolicyErrorCode =
+      verification.status === 'expired'
+        ? 'PRIVATE_LEASE_EXPIRED'
+        : verification.status === 'revoked' || verification.status === 'scope-mismatch'
+          ? 'PRIVATE_ACCESS_DENIED'
+          : 'PRIVATE_LEASE_INVALID';
+    throw new AppPolicyError(
+      code,
+      verification.error || `Private authorization lease verification failed for "${record.manifest.name}".`,
+      { appId: record.manifest.id, existingCategory: 'private' },
     );
   }
 }

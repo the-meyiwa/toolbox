@@ -10,6 +10,7 @@ import {
   sanitizePersistedProvenance,
 } from '@runtime/app-policy';
 import { AppRuntime } from '@runtime/lifecycle';
+import { generateEd25519KeyPair, signPrivateAuthLease } from '@runtime/app-signing';
 import {
   validateAppManifest,
   type AppManifest,
@@ -334,15 +335,33 @@ describe('Phase 2 — Batch 2A: Classification, Provenance & Application Policie
     expect((errCaught as AppPolicyError).code).toBe('OWNERSHIP_MISMATCH');
     expect(runtime.registry.get('dev.acme.owned')?.manifest.version).toBe('1.0.0');
 
-    // 5. Runtime Private app access enforcement: launch, immediate revocation on account switch/logout, and rejection for foreign accounts
+    // 5. Runtime Private app access enforcement: launch with verified signed lease,
+    // immediate revocation on account switch/logout, and rejection for foreign accounts
     grantDeveloperEntitlement(kernel, 'acct-owner-A');
+    const platformKey = await generateEd25519KeyPair('test-platform-2a');
+    runtime.setPlatformLeasePublicKeys([
+      {
+        fingerprint: platformKey.fingerprint,
+        publicKeySpkiBase64: platformKey.publicKeySpkiBase64,
+      },
+    ]);
     const privApp = makeManifest({
       id: 'priv.acme.vault',
       name: 'Acme Vault',
       class: 'private',
     });
+    const privLease = await signPrivateAuthLease(
+      {
+        leaseId: 'lease-2a-owner-a',
+        accountId: 'acct-owner-A',
+        appId: privApp.id,
+        aclVersion: 1,
+      },
+      platformKey,
+    );
     await runtime.installPackage(privApp, makeSource('vault'), {
       installSource: 'private-distribution',
+      privateAuthLease: privLease,
     });
     const privInst = await runtime.launchApp(privApp.id);
     expect(Object.keys(runtime.instancesStore.getState())).toContain(privInst.instanceId);

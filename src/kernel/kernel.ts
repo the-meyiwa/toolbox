@@ -66,10 +66,30 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
   });
   const menus = new MenuRegistry();
 
-  const authUser = auth.store.getState().user;
-  if (authUser) {
+  let lastSyncedUserId: string | null = null;
+  const syncAuthToEntitlements = () => {
+    const authUser = auth.store.getState().user;
+    const nextUserId = authUser?.userId ?? null;
+    if (nextUserId === lastSyncedUserId) return;
+    lastSyncedUserId = nextUserId;
+    if (!authUser) {
+      entitlements.setAuthenticatedUser(null);
+      return;
+    }
+    const entUser = entitlements.store.getState().user;
+    // Preserve server-synced developer entitlements if already hydrated for this exact user
+    if (entUser.accountId === authUser.userId && entUser.authenticated) {
+      return;
+    }
+    // Account switched: reset prior account entitlements before binding new user
+    if (entUser.accountId && entUser.accountId !== authUser.userId) {
+      entitlements.setAuthenticatedUser(null);
+    }
     entitlements.setAuthenticatedUser(authUser.userId, { email: authUser.email });
-  }
+  };
+
+  syncAuthToEntitlements();
+  const unsubAuthSync = auth.store.subscribe(syncAuthToEntitlements);
 
   return {
     bus,
@@ -95,6 +115,7 @@ export function createKernel(options: CreateKernelOptions = {}): ToolboxKernel {
       perf.recordBootPhase('kernel', performance.now() - t0);
     },
     dispose() {
+      unsubAuthSync();
       perf.dispose();
       settings.dispose();
       vfs.dispose();

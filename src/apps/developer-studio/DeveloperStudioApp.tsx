@@ -108,7 +108,12 @@ export default function DeveloperStudioApp({
     sdk.system?.registry?.store,
     {} as Record<string, InstalledAppRecord>,
   );
-  const marketplaceState = useOptionalStore(sdk.system?.marketplace?.store, { listings: {} });
+  const marketplaceState = useOptionalStore(sdk.system?.marketplace?.store, {
+    listings: {},
+    offline: false,
+    lastSyncedAt: null,
+    etag: null,
+  });
   const authState = useOptionalStore(sdk.system?.auth?.store, {
     status: 'guest' as const,
     configured: false,
