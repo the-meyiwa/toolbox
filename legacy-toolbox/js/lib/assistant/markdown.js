@@ -49,34 +49,75 @@ const KATEX_VERSION = '0.16.22';
 const KATEX_BASE = `https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist`;
 let katexPromise = null;
 let katexFailed = false;
+let katexCssLoaded = false;
 
-/** Loads KaTeX once. Resolves to window.katex or null. */
+/** Loads KaTeX JS and CSS once. Resolves to window.katex or null. */
 export function ensureKatex() {
   if (typeof window === 'undefined') return Promise.resolve(null);
-  if (window.katex) return Promise.resolve(window.katex);
+  if (window.katex && katexCssLoaded) return Promise.resolve(window.katex);
   if (katexFailed) return Promise.resolve(null);
   if (katexPromise) return katexPromise;
   katexPromise = new Promise((resolve) => {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `${KATEX_BASE}/katex.min.css`;
-    link.crossOrigin = 'anonymous';
-    document.head.appendChild(link);
-    const script = document.createElement('script');
-    script.src = `${KATEX_BASE}/katex.min.js`;
-    script.crossOrigin = 'anonymous';
-    script.async = true;
-    const fail = () => { katexFailed = true; resolve(null); };
-    const timer = setTimeout(fail, 12000);
-    script.onload = () => {
+    let jsDone = Boolean(window.katex);
+    let cssDone = katexCssLoaded || Boolean(document.querySelector('link[href*="katex"]'));
+    let settled = false;
+
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
-      if (window.katex) {
+      if (ok && window.katex) {
+        katexCssLoaded = cssDone;
         resolve(window.katex);
         window.dispatchEvent(new CustomEvent('toolbox:katex-ready'));
-      } else fail();
+      } else {
+        katexFailed = true;
+        resolve(null);
+      }
     };
-    script.onerror = () => { clearTimeout(timer); fail(); };
-    document.head.appendChild(script);
+
+    const maybeFinish = () => {
+      if (jsDone && cssDone) finish(true);
+    };
+
+    const timer = setTimeout(() => {
+      if (jsDone && window.katex) finish(true);
+      else finish(false);
+    }, 12000);
+
+    if (!cssDone) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = `${KATEX_BASE}/katex.min.css`;
+      link.crossOrigin = 'anonymous';
+      link.onload = () => {
+        cssDone = true;
+        katexCssLoaded = true;
+        maybeFinish();
+      };
+      link.onerror = () => {
+        cssDone = true;
+        katexCssLoaded = false;
+        maybeFinish();
+      };
+      document.head.appendChild(link);
+    }
+
+    if (!jsDone) {
+      const script = document.createElement('script');
+      script.src = `${KATEX_BASE}/katex.min.js`;
+      script.crossOrigin = 'anonymous';
+      script.async = true;
+      script.onload = () => {
+        jsDone = Boolean(window.katex);
+        if (!jsDone) finish(false);
+        else maybeFinish();
+      };
+      script.onerror = () => finish(false);
+      document.head.appendChild(script);
+    } else {
+      maybeFinish();
+    }
   });
   return katexPromise;
 }
@@ -94,13 +135,26 @@ function renderTex(tex, display) {
   if (!src) return '';
   if (katexReady()) {
     try {
-      const html = window.katex.renderToString(src, { displayMode: display, throwOnError: false, strict: 'ignore', output: 'htmlAndMathml', trust: false });
+      // Use 'html' when CSS is still unavailable so MathML is NEVER visually duplicated beside HTML.
+      // Even with 'htmlAndMathml', assistant.css enforces visually-hidden .katex-mathml as defense-in-depth.
+      const outputMode = katexCssLoaded ? 'htmlAndMathml' : 'html';
+      const html = window.katex.renderToString(src, {
+        displayMode: display,
+        throwOnError: false,
+        strict: 'ignore',
+        output: outputMode,
+        trust: false,
+      });
       return display ? `<div class="md-math md-math-display">${html}</div>` : `<span class="md-math">${html}</span>`;
     } catch { /* fall through */ }
   }
   try {
     const html = renderMath(src, { displayMode: display });
-    if (html) return display ? `<div class="md-math md-math-display md-math-fallback">${html}</div>` : `<span class="md-math md-math-fallback">${html.replace(/^<div/, '<span').replace(/<\/div>$/, '</span>')}</span>`;
+    if (html) {
+      return display
+        ? `<div class="md-math md-math-display md-math-fallback">${html}</div>`
+        : `<span class="md-math md-math-fallback">${html.replace(/^<div/, '<span').replace(/<\/div>$/, '</span>')}</span>`;
+    }
   } catch { /* fall through */ }
   return `<code class="md-math-raw">${escapeHtml(src)}</code>`;
 }
@@ -138,13 +192,19 @@ function extractMath(text) {
   return { text: out, stash, hasMath: stash.length > 0 };
 }
 
-/** While streaming, hide an unfinished $$ block or trailing half table row so it doesn't flash as raw text. */
+/** While streaming, hide an unfinished $$, \[, or \( block so it doesn't flash as raw text. */
 function trimForStreaming(text) {
   let t = text;
   const { text: masked } = maskCode(t);
   const dd = (masked.match(/\$\$/g) || []).length;
   if (dd % 2 === 1) {
     const at = t.lastIndexOf('$$');
+    if (at >= 0) t = `${t.slice(0, at)}`;
+  }
+  const openDisp = (masked.match(/\\\[/g) || []).length;
+  const closeDisp = (masked.match(/\\\]/g) || []).length;
+  if (openDisp > closeDisp) {
+    const at = t.lastIndexOf('\\[');
     if (at >= 0) t = `${t.slice(0, at)}`;
   }
   // Unclosed fence: close it so the partial code still renders as code.

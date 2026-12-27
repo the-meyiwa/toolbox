@@ -39,6 +39,8 @@ const MATH_SYMBOLS = {
   sum: '∑', prod: '∏', coprod: '∐',
   int: '∫', iint: '∬', iiint: '∭', oint: '∮',
   dots: '…', cdots: '⋯', ldots: '…', vdots: '⋮', ddots: '⋱',
+  mid: '∣', bmod: 'mod', mod: 'mod',
+  lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
   quad: ' ', qquad: '  '
 };
 
@@ -294,7 +296,8 @@ export function latexToMathML(latex) {
         else if (envName === 'bmatrix') { leftFence = '['; rightFence = ']'; }
         else if (envName === 'vmatrix') { leftFence = '|'; rightFence = '|'; }
         else if (envName === 'Vmatrix') { leftFence = '‖'; rightFence = '‖'; }
-        else if (envName === 'cases') { leftFence = '{'; rightFence = ''; }
+        else if (envName === 'cases' || envName === 'dcases') { leftFence = '{'; rightFence = ''; }
+        else if (envName === 'aligned' || envName === 'align' || envName === 'align*') { leftFence = ''; rightFence = ''; }
 
         let matXml = `<mtable rowspacing="4px" columnspacing="1em">${tableRows}</mtable>`;
         if (leftFence || rightFence) {
@@ -457,19 +460,33 @@ export function latexToMathML(latex) {
 }
 
 /**
- * Convert LaTeX formula into clean human-readable text for accessibility aria-label
+ * Convert LaTeX formula into clean human-readable text for accessibility aria-label.
+ * Never invokes renderMathInText (which would recurse or emit HTML tags into aria-label).
  */
 export function latexToAriaLabel(latex) {
   if (!latex) return '';
-  return renderMathInText(latex)
+  return String(latex)
+    .replace(/^\$\$|\$\$$/g, '')
+    .replace(/^\\\[|\\\]$/g, '')
+    .replace(/^\\\(|\\\)$/g, '')
     .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1) / ($2)')
     .replace(/\\sqrt\[([^\]]+)\]\{([^}]+)\}/g, '$1th root of $2')
     .replace(/\\sqrt\{([^}]+)\}/g, 'square root of $1')
-    .replace(/\\begin\{[a-zA-Z]+\}/g, '')
-    .replace(/\\end\{[a-zA-Z]+\}/g, '')
+    .replace(/\\text\{([^}]+)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]+)\}/g, '$1')
+    .replace(/\\mathbf\{([^}]+)\}/g, '$1')
+    .replace(/\\pmod\{([^}]+)\}/g, '(mod $1)')
+    .replace(/\\begin\{[a-zA-Z*]+\}/g, '')
+    .replace(/\\end\{[a-zA-Z*]+\}/g, '')
     .replace(/\\\\/g, '; ')
     .replace(/&/g, ', ')
-    .replace(/\\[a-zA-Z]+/g, '')
+    .replace(/\\equiv/g, 'is congruent to')
+    .replace(/\\to|\\rightarrow/g, 'to')
+    .replace(/\\leq?/g, '<=')
+    .replace(/\\geq?/g, '>=')
+    .replace(/\\neq?/g, '!=')
+    .replace(/\\cdot|\\times/g, 'times')
+    .replace(/\\[a-zA-Z]+/g, ' ')
     .replace(/[{}]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
