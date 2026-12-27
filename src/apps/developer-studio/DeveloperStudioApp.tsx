@@ -857,7 +857,11 @@ export default function DeveloperStudioApp({
     if (!draftValidation.ok || !sdk.system?.marketplace) return;
     try {
       const existing = sdk.system.marketplace.get(draftValidation.manifest.id);
-      sdk.system.marketplace.publishListing(draftValidation.manifest, draftValidation.source, {
+      const publish = sdk.system.publishStoreListing
+        ? sdk.system.publishStoreListing
+        : (m: AppManifest, s: AppSourceBundle, meta: { changelog: string; pricing: { model: 'free' } }) =>
+            sdk.system!.marketplace!.publishListing(m, s, meta);
+      publish(draftValidation.manifest, draftValidation.source, {
         changelog: changelog.trim() || `Release ${draftValidation.manifest.version}`,
         pricing: { model: 'free' },
       });
@@ -874,7 +878,9 @@ export default function DeveloperStudioApp({
   const handleUnpublishFromStore = () => {
     if (!draftValidation.ok || !sdk.system?.marketplace) return;
     try {
-      const removed = sdk.system.marketplace.unpublishListing(draftValidation.manifest.id);
+      const removed = sdk.system.unpublishStoreListing
+        ? sdk.system.unpublishStoreListing(draftValidation.manifest.id)
+        : sdk.system.marketplace.unpublishListing(draftValidation.manifest.id);
       setStudioStatus(
         removed
           ? `Unpublished ${draftValidation.manifest.id} from Toolbox Store.`

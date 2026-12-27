@@ -3,17 +3,18 @@ import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monit
 import { createStore, type Store } from '@kernel/store';
 import type { WindowBounds, WindowDisplayState } from '@kernel/window-manager/window-manager';
 import type { RuntimeLogRecord, SystemCapabilityAccess } from '@sdk/types';
-import { AppRegistry } from './app-registry';
+import { AppRegistry, type AppUpdateInfo, type DependencyCheckResult } from './app-registry';
 import { HostBridge } from './bridge/host-bridge';
 import { InteropService } from './interop';
 import {
+  isSdkCompatible,
   validateAppManifest,
   type AppManifest,
   type AppPermission,
   type AppSourceBundle,
   type InstalledAppRecord,
 } from './manifest';
-import { MarketplaceService } from './marketplace';
+import { MarketplaceService, type MarketplaceListing, type MarketplacePricing } from './marketplace';
 import { PermissionService, type PermissionDecision } from './permissions';
 import { DEFAULT_DEVELOPER_PLUGINS, PluginRegistryService } from './plugins';
 import { exportWorkspaceSnapshot, importWorkspaceSnapshot } from './snapshot';
@@ -24,7 +25,17 @@ const SESSION_STORAGE_KEY = 'toolbox.v2.window_session';
 const ACTIVITY_LOG_KEY = 'toolbox.v2.app_activity_log';
 const MAX_ACTIVITY_ENTRIES = 100;
 
-export type AppLifecycleState = 'available' | 'installed' | 'running' | 'disabled' | 'unavailable';
+export type AppLifecycleState =
+  | 'available'
+  | 'installed'
+  | 'launching'
+  | 'running'
+  | 'suspended'
+  | 'crashed'
+  | 'updating'
+  | 'uninstalling'
+  | 'disabled'
+  | 'unavailable';
 
 export interface AppActivityEntry {
   id: string;
@@ -126,6 +137,8 @@ export class AppRuntime {
     Set<(event: 'suspend' | 'resume' | 'before-close') => void>
   >();
   private readonly beforeCloseAckWaiters = new Map<string, () => void>();
+  private readonly transientStates = new Map<string, 'launching' | 'updating' | 'uninstalling'>();
+  private readonly appLocks = new Map<string, Promise<void>>();
 
   constructor(readonly kernel: ToolboxKernel) {
     this.interop = new InteropService(this.registry, async (appId, args) => {
@@ -138,6 +151,15 @@ export class AppRuntime {
       const rec = this.registry.get(appId);
       return Boolean(rec && rec.enabled);
     });
+    // Ensure closing a window directly via WindowManager tears down its AppInstance cleanly
+    this.kernel.bus.on('window:closed', ({ windowId }) => {
+      const orphan = Object.values(this.instancesStore.getState()).find(
+        (inst) => inst.windowId === windowId && inst.status !== 'closing',
+      );
+      if (orphan) {
+        void this.closeInstance(orphan.instanceId);
+      }
+    });
     // Revoke active Developer Studio instances immediately if developer access is lost
     this.kernel.entitlements.store.subscribe(() => {
       if (!this.kernel.entitlements.can('dev.studio.local')) {
@@ -148,6 +170,25 @@ export class AppRuntime {
         }
       }
     });
+  }
+
+  private async withAppLock<T>(appId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.appLocks.get(appId) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chained = prev.then(() => next);
+    this.appLocks.set(appId, chained);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.appLocks.get(appId) === chained) {
+        this.appLocks.delete(appId);
+      }
+    }
   }
 
   private recordActivity(
@@ -171,19 +212,60 @@ export class AppRuntime {
     if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
       return 'unavailable';
     }
-    const running = Object.values(this.instancesStore.getState()).some(
+    const transient = this.transientStates.get(appId);
+    if (transient) return transient;
+
+    const activeInstances = Object.values(this.instancesStore.getState()).filter(
       (inst) => inst.appId === appId && inst.status !== 'closing',
     );
-    if (running) return 'running';
+    if (activeInstances.some((inst) => inst.status === 'running')) return 'running';
+    if (activeInstances.some((inst) => inst.status === 'suspended')) return 'suspended';
+    if (activeInstances.some((inst) => inst.status === 'crashed')) return 'crashed';
+
     const rec = this.registry.get(appId);
     if (rec) {
       if (!rec.enabled) return 'disabled';
+      if (!isSdkCompatible(rec.manifest.runtime.minSdkVersion)) return 'unavailable';
       return 'installed';
     }
     if (this.marketplace.get(appId)) {
       return 'available';
     }
     return 'unavailable';
+  }
+
+  getAvailableUpdates(): AppUpdateInfo[] {
+    return this.registry.getAvailableUpdates(this.marketplace.list());
+  }
+
+  checkAppDependencies(manifest: AppManifest): DependencyCheckResult {
+    return this.registry.checkDependencies(manifest);
+  }
+
+  getAppDependents(appId: string): InstalledAppRecord[] {
+    return this.registry.getDependents(appId);
+  }
+
+  publishStoreListing(
+    manifest: AppManifest,
+    source: AppSourceBundle,
+    meta: { changelog: string; pricing: MarketplacePricing },
+  ): MarketplaceListing {
+    if (!this.kernel.entitlements.can('dev.publish')) {
+      throw new Error(
+        'Access denied: publishing to the Toolbox Store requires an authorized developer account.',
+      );
+    }
+    return this.marketplace.publishListing(manifest, source, meta);
+  }
+
+  unpublishStoreListing(appId: string): boolean {
+    if (!this.kernel.entitlements.can('dev.publish')) {
+      throw new Error(
+        'Access denied: managing Store listings requires an authorized developer account.',
+      );
+    }
+    return this.marketplace.unpublishListing(appId);
   }
 
   getInstalledCapabilities(): RegisteredCapabilityRecord[] {
@@ -259,28 +341,40 @@ export class AppRuntime {
               if (!entry || typeof entry !== 'object') continue;
               const rec = entry as Partial<PersistedWindowEntry>;
               if (typeof rec.appId !== 'string') continue;
+              if (
+                rec.appId === 'com.toolbox.studio' &&
+                !this.kernel.entitlements.can('dev.studio.local')
+              ) {
+                continue;
+              }
               const app = this.registry.get(rec.appId);
-              if (!app || !app.enabled) continue;
+              if (!app || !app.enabled || !isSdkCompatible(app.manifest.runtime.minSdkVersion)) {
+                continue;
+              }
               const workspaceId =
                 typeof rec.workspaceId === 'string' && workspaces.some((w) => w.id === rec.workspaceId)
                   ? rec.workspaceId
                   : fallbackWs;
-              await this.launchApp(
-                rec.appId,
-                rec.launchArgs && typeof rec.launchArgs === 'object' ? rec.launchArgs : undefined,
-                {
-                  workspaceId,
-                  bounds: rec.bounds,
-                  restoreBounds: rec.restoreBounds,
-                  state:
-                    rec.state === 'minimized' ||
-                    rec.state === 'maximized' ||
-                    rec.state === 'fullscreen'
-                      ? rec.state
-                      : 'normal',
-                  alwaysOnTop: Boolean(rec.alwaysOnTop),
-                },
-              );
+              try {
+                await this.launchApp(
+                  rec.appId,
+                  rec.launchArgs && typeof rec.launchArgs === 'object' ? rec.launchArgs : undefined,
+                  {
+                    workspaceId,
+                    bounds: rec.bounds,
+                    restoreBounds: rec.restoreBounds,
+                    state:
+                      rec.state === 'minimized' ||
+                      rec.state === 'maximized' ||
+                      rec.state === 'fullscreen'
+                        ? rec.state
+                        : 'normal',
+                    alwaysOnTop: Boolean(rec.alwaysOnTop),
+                  },
+                );
+              } catch {
+                /* skip individual unrecoverable session window without aborting others */
+              }
             }
           }
         }
@@ -517,6 +611,9 @@ export class AppRuntime {
       access.plugins = this.plugins;
       access.settings = this.kernel.settings;
       access.getAppState = (id) => this.getAppState(id);
+      access.getAvailableUpdates = () => this.getAvailableUpdates();
+      access.publishStoreListing = (m, s, meta) => this.publishStoreListing(m, s, meta);
+      access.unpublishStoreListing = (id) => this.unpublishStoreListing(id);
       access.getInstalledCapabilities = () => this.getInstalledCapabilities();
       access.getRegisteredCommands = () => this.getRegisteredCommands();
       access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
@@ -726,19 +823,24 @@ export class AppRuntime {
   }
 
   async openFile(filePath: string, preferredAppId?: string): Promise<AppInstance> {
+    let statMimeType: string | undefined;
     try {
       const stat = await this.kernel.vfs.stat(filePath);
       if (stat.kind === 'directory') {
         return this.launchApp('com.toolbox.files', { path: filePath });
       }
+      statMimeType = stat.mimeType;
     } catch {
       /* proceed to extension routing */
     }
 
     if (preferredAppId) {
-      return this.launchApp(preferredAppId, { filePath });
+      const preferred = this.registry.get(preferredAppId);
+      if (preferred && preferred.enabled) {
+        return this.launchApp(preferredAppId, { filePath });
+      }
     }
-    const candidates = this.interop.getAppsForFile(filePath);
+    const candidates = this.interop.getAppsForFile(filePath, statMimeType);
     const chosen = candidates[0]?.manifest.id || 'com.toolbox.text';
     return this.launchApp(chosen, { filePath });
   }
@@ -830,23 +932,29 @@ export class AppRuntime {
     manifest: AppManifest,
     source: AppSourceBundle,
   ): Promise<InstalledAppRecord> {
-    const taskId = this.kernel.activity.startTask({
-      appId: 'com.toolbox.apps',
-      appName: 'Tools Manager',
-      title: `Installing ${manifest.name}`,
+    const appId = manifest?.id || 'unknown';
+    return this.withAppLock(appId, async () => {
+      const taskId = this.kernel.activity.startTask({
+        appId: 'com.toolbox.apps',
+        appName: 'Tools Manager',
+        title: `Installing ${manifest.name}`,
+      });
+      this.transientStates.set(appId, 'updating');
+      try {
+        const rec = await this.registry.install(manifest, source);
+        this.recordActivity(rec.manifest.id, rec.manifest.name, 'installed');
+        this.kernel.activity.completeTask(taskId, `v${rec.manifest.version} installed`);
+        return rec;
+      } catch (err) {
+        this.kernel.activity.failTask(
+          taskId,
+          err instanceof Error ? err.message : 'Installation failed',
+        );
+        throw err;
+      } finally {
+        this.transientStates.delete(appId);
+      }
     });
-    try {
-      const rec = await this.registry.install(manifest, source);
-      this.recordActivity(rec.manifest.id, rec.manifest.name, 'installed');
-      this.kernel.activity.completeTask(taskId, `v${manifest.version} installed`);
-      return rec;
-    } catch (err) {
-      this.kernel.activity.failTask(
-        taskId,
-        err instanceof Error ? err.message : 'Installation failed',
-      );
-      throw err;
-    }
   }
 
   async updatePackage(
@@ -854,42 +962,54 @@ export class AppRuntime {
     manifest: AppManifest,
     source: AppSourceBundle,
   ): Promise<InstalledAppRecord> {
-    const taskId = this.kernel.activity.startTask({
-      appId: 'com.toolbox.apps',
-      appName: 'Tools Manager',
-      title: `Updating ${manifest.name}`,
+    return this.withAppLock(appId, async () => {
+      const taskId = this.kernel.activity.startTask({
+        appId: 'com.toolbox.apps',
+        appName: 'Tools Manager',
+        title: `Updating ${manifest.name}`,
+      });
+      this.transientStates.set(appId, 'updating');
+      try {
+        const updated = await this.registry.update(appId, manifest, source);
+        // Prune stale permission grants that were removed in the updated manifest
+        const allowedPerms = new Set(updated.manifest.permissions);
+        const currentGrants = this.permissions.store.getState()[appId] || {};
+        for (const perm of Object.keys(currentGrants) as AppPermission[]) {
+          if (!allowedPerms.has(perm)) {
+            this.permissions.revokePermission(appId, perm);
+          }
+        }
+        for (const inst of Object.values(this.instancesStore.getState())) {
+          if (inst.appId === appId) {
+            await this.closeInstance(inst.instanceId);
+          }
+        }
+        this.kernel.activity.completeTask(taskId, `Updated to v${updated.manifest.version}`);
+        return updated;
+      } catch (err) {
+        this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Update failed');
+        throw err;
+      } finally {
+        this.transientStates.delete(appId);
+      }
     });
-    try {
-      const updated = await this.registry.update(appId, manifest, source);
-      // Prune stale permission grants that were removed in the updated manifest
-      const allowedPerms = new Set(updated.manifest.permissions);
-      const currentGrants = this.permissions.store.getState()[appId] || {};
-      for (const perm of Object.keys(currentGrants) as AppPermission[]) {
-        if (!allowedPerms.has(perm)) {
-          this.permissions.revokePermission(appId, perm);
-        }
-      }
-      for (const inst of Object.values(this.instancesStore.getState())) {
-        if (inst.appId === appId) {
-          await this.closeInstance(inst.instanceId);
-        }
-      }
-      this.kernel.activity.completeTask(taskId, `Updated to v${manifest.version}`);
-      return updated;
-    } catch (err) {
-      this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Update failed');
-      throw err;
-    }
   }
 
   async rollbackPackage(appId: string, version: string): Promise<InstalledAppRecord> {
-    const rolled = await this.registry.rollback(appId, version);
-    for (const inst of Object.values(this.instancesStore.getState())) {
-      if (inst.appId === appId) {
-        await this.closeInstance(inst.instanceId);
+    return this.withAppLock(appId, async () => {
+      this.transientStates.set(appId, 'updating');
+      try {
+        const rolled = await this.registry.rollback(appId, version);
+        for (const inst of Object.values(this.instancesStore.getState())) {
+          if (inst.appId === appId) {
+            await this.closeInstance(inst.instanceId);
+          }
+        }
+        return rolled;
+      } finally {
+        this.transientStates.delete(appId);
       }
-    }
-    return rolled;
+    });
   }
 
   async disableApp(appId: string): Promise<void> {
@@ -909,32 +1029,40 @@ export class AppRuntime {
   }
 
   async uninstallApp(appId: string): Promise<void> {
-    const existingName = this.registry.get(appId)?.manifest.name || appId;
-    const taskId = this.kernel.activity.startTask({
-      appId: 'com.toolbox.apps',
-      appName: 'Tools Manager',
-      title: `Uninstalling ${existingName}`,
-    });
-    try {
-      for (const inst of Object.values(this.instancesStore.getState())) {
-        if (inst.appId === appId) {
-          await this.closeInstance(inst.instanceId);
+    return this.withAppLock(appId, async () => {
+      const existingName = this.registry.get(appId)?.manifest.name || appId;
+      const taskId = this.kernel.activity.startTask({
+        appId: 'com.toolbox.apps',
+        appName: 'Tools Manager',
+        title: `Uninstalling ${existingName}`,
+      });
+      this.transientStates.set(appId, 'uninstalling');
+      try {
+        for (const inst of Object.values(this.instancesStore.getState())) {
+          if (inst.appId === appId) {
+            await this.closeInstance(inst.instanceId);
+          }
         }
+        this.permissions.revokeAll(appId);
+        this.interop.pruneAppOverrides(appId);
+        await this.kernel.isolatedStorage.clear(appId);
+        const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+        if (await this.kernel.vfs.exists(appDir)) {
+          await this.kernel.vfs.delete(appDir, { recursive: true });
+        }
+        await this.registry.uninstall(appId);
+        this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
+        this.recordActivity(appId, existingName, 'uninstalled');
+        this.kernel.activity.completeTask(taskId, 'Removed cleanly');
+      } catch (err) {
+        this.kernel.activity.failTask(
+          taskId,
+          err instanceof Error ? err.message : 'Uninstall failed',
+        );
+        throw err;
+      } finally {
+        this.transientStates.delete(appId);
       }
-      this.permissions.revokeAll(appId);
-      this.interop.pruneAppOverrides(appId);
-      await this.kernel.isolatedStorage.clear(appId);
-      const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-      if (await this.kernel.vfs.exists(appDir)) {
-        await this.kernel.vfs.delete(appDir, { recursive: true });
-      }
-      await this.registry.uninstall(appId);
-      this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
-      this.recordActivity(appId, existingName, 'uninstalled');
-      this.kernel.activity.completeTask(taskId, 'Removed cleanly');
-    } catch (err) {
-      this.kernel.activity.failTask(taskId, err instanceof Error ? err.message : 'Uninstall failed');
-      throw err;
-    }
+    });
   }
 }

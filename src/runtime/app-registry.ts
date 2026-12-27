@@ -1,5 +1,6 @@
 import { createStore, type Store } from '@kernel/store';
 import {
+  compareSemver,
   ManifestValidationError,
   validateAppManifest,
   validateAppSource,
@@ -9,6 +10,45 @@ import {
 } from './manifest';
 import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { isBuiltinStoreAppId } from './store-catalog';
+
+export interface AppUpdateInfo {
+  appId: string;
+  appName: string;
+  installedVersion: string;
+  availableVersion: string;
+  changelogSummary?: string;
+}
+
+export interface DependencyIssue {
+  appId: string;
+  requiredVersion: string;
+  installedVersion?: string;
+  reason: 'missing' | 'disabled' | 'incompatible';
+}
+
+export interface DependencyCheckResult {
+  satisfied: boolean;
+  issues: DependencyIssue[];
+}
+
+function satisfiesVersionConstraint(installedVersion: string, constraint: string): boolean {
+  const c = constraint.trim();
+  if (c === '*' || c === 'latest') return true;
+  try {
+    if (c.startsWith('>=')) {
+      return compareSemver(installedVersion, c.slice(2).trim()) >= 0;
+    }
+    if (c.startsWith('^') || c.startsWith('~')) {
+      const minVer = c.slice(1).trim();
+      const instMajor = Number(installedVersion.split('.')[0]);
+      const reqMajor = Number(minVer.split('.')[0]);
+      return instMajor === reqMajor && compareSemver(installedVersion, minVer) >= 0;
+    }
+    return compareSemver(installedVersion, c) >= 0;
+  } catch {
+    return false;
+  }
+}
 
 const DB_NAME = 'toolbox_apps_v2';
 const STORE_NAME = 'installed_apps';
@@ -171,6 +211,72 @@ export class AppRegistry {
     return this.store.getState()[appId];
   }
 
+  checkDependencies(manifest: AppManifest): DependencyCheckResult {
+    const deps = manifest.dependencies;
+    if (!deps || Object.keys(deps).length === 0) {
+      return { satisfied: true, issues: [] };
+    }
+    const issues: DependencyIssue[] = [];
+    const state = this.store.getState();
+    for (const [depId, requiredVersion] of Object.entries(deps)) {
+      if (depId === manifest.id) continue;
+      const depRec = state[depId];
+      if (!depRec) {
+        issues.push({ appId: depId, requiredVersion, reason: 'missing' });
+      } else if (!depRec.enabled) {
+        issues.push({
+          appId: depId,
+          requiredVersion,
+          installedVersion: depRec.manifest.version,
+          reason: 'disabled',
+        });
+      } else if (!satisfiesVersionConstraint(depRec.manifest.version, requiredVersion)) {
+        issues.push({
+          appId: depId,
+          requiredVersion,
+          installedVersion: depRec.manifest.version,
+          reason: 'incompatible',
+        });
+      }
+    }
+    return { satisfied: issues.length === 0, issues };
+  }
+
+  getDependents(appId: string): InstalledAppRecord[] {
+    return Object.values(this.store.getState()).filter(
+      (rec) => rec.manifest.id !== appId && Boolean(rec.manifest.dependencies?.[appId]),
+    );
+  }
+
+  getAvailableUpdates(
+    listings: Array<{
+      appId: string;
+      manifest: AppManifest;
+      changelog?: Array<{ version: string; summary: string }>;
+    }>,
+  ): AppUpdateInfo[] {
+    const state = this.store.getState();
+    const updates: AppUpdateInfo[] = [];
+    for (const listing of listings) {
+      const installed = state[listing.appId];
+      if (!installed || installed.manifest.class === 'system') continue;
+      try {
+        if (compareSemver(listing.manifest.version, installed.manifest.version) > 0) {
+          updates.push({
+            appId: listing.appId,
+            appName: listing.manifest.name,
+            installedVersion: installed.manifest.version,
+            availableVersion: listing.manifest.version,
+            changelogSummary: listing.changelog?.[0]?.summary,
+          });
+        }
+      } catch {
+        /* ignore non-semver catalog entries */
+      }
+    }
+    return updates.sort((a, b) => a.appName.localeCompare(b.appName));
+  }
+
   async install(rawManifest: unknown, rawSource: unknown): Promise<InstalledAppRecord> {
     const rawId =
       rawManifest && typeof rawManifest === 'object'
@@ -181,6 +287,15 @@ export class AppRegistry {
       allowVerified: isBuiltinStoreAppId(rawId),
     });
     const source = validateAppSource(rawSource);
+    const depCheck = this.checkDependencies(manifest);
+    if (!depCheck.satisfied) {
+      const summary = depCheck.issues
+        .map((i) => `${i.appId} (${i.requiredVersion}: ${i.reason})`)
+        .join(', ');
+      throw new ManifestValidationError(
+        `Unmet application dependencies for "${manifest.name}": ${summary}.`,
+      );
+    }
 
     const existing = this.store.getState()[manifest.id];
     if (existing?.manifest.class === 'system') {
@@ -228,6 +343,15 @@ export class AppRegistry {
       throw new ManifestValidationError(`Update manifest id "${manifest.id}" must match "${appId}".`);
     }
     const source = validateAppSource(rawSource);
+    const depCheck = this.checkDependencies(manifest);
+    if (!depCheck.satisfied) {
+      const summary = depCheck.issues
+        .map((i) => `${i.appId} (${i.requiredVersion}: ${i.reason})`)
+        .join(', ');
+      throw new ManifestValidationError(
+        `Unmet application dependencies for "${manifest.name}": ${summary}.`,
+      );
+    }
     const now = Date.now();
 
     const history = [

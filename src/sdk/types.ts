@@ -11,21 +11,37 @@ import type { ScopedVfs } from '@kernel/vfs/types';
 import type { VfsService } from '@kernel/vfs/vfs-service';
 import type { WindowBounds, WindowManager } from '@kernel/window-manager/window-manager';
 import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manager';
-import type { AppRegistry } from '@runtime/app-registry';
+import type { AppRegistry, AppUpdateInfo } from '@runtime/app-registry';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
-import type { AppIcon, AppManifest, AppSourceBundle, InstalledAppRecord } from '@runtime/manifest';
+import type { AppLifecycleState } from '@runtime/lifecycle';
+import {
+  PLATFORM_SDK_VERSION,
+  type AppIcon,
+  type AppManifest,
+  type AppSourceBundle,
+  type InstalledAppRecord,
+} from '@runtime/manifest';
 import type { InteropService } from '@runtime/interop';
-import type { MarketplaceService } from '@runtime/marketplace';
+import type { MarketplaceListing, MarketplacePricing, MarketplaceService } from '@runtime/marketplace';
 import type { PermissionDecision, PermissionService } from '@runtime/permissions';
 import type { PluginRegistryService } from '@runtime/plugins';
 
 export type { AppMenuItem, AppMenuSection };
-export const SDK_VERSION = '1.0.0';
+export const SDK_VERSION = PLATFORM_SDK_VERSION;
+
+export interface NotificationActionTarget {
+  label?: string;
+  appId: string;
+  launchArgs?: Record<string, unknown>;
+}
 
 export interface NotificationInput {
   title: string;
   body?: string;
   level?: 'info' | 'warn' | 'error';
+  priority?: 'low' | 'normal' | 'high';
+  groupKey?: string;
+  action?: NotificationActionTarget;
 }
 
 export interface NetFetchInit {
@@ -72,7 +88,14 @@ export interface SystemCapabilityAccess {
   registry?: AppRegistry;
   interop?: InteropService;
   permissions?: PermissionService;
-  getAppState?(appId: string): 'available' | 'installed' | 'running' | 'disabled' | 'unavailable';
+  getAppState?(appId: string): AppLifecycleState;
+  getAvailableUpdates?(): AppUpdateInfo[];
+  publishStoreListing?(
+    manifest: AppManifest,
+    source: AppSourceBundle,
+    meta: { changelog: string; pricing: MarketplacePricing },
+  ): MarketplaceListing;
+  unpublishStoreListing?(appId: string): boolean;
   getInstalledCapabilities?(): Array<{
     id: string;
     name: string;

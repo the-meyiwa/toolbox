@@ -161,10 +161,98 @@ export interface InstalledAppRecord {
   versionHistory: AppVersionSnapshot[];
 }
 
+export const PLATFORM_SDK_VERSION = '1.0.0';
 export const MAX_SOURCE_BYTES = 1024 * 1024; // 1 MiB per sandbox source package
 const APP_ID_RE = /^[a-z0-9][a-z0-9._-]{2,63}$/;
-const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/;
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
+
+export function compareSemver(a: string, b: string): number {
+  const ma = SEMVER_RE.exec(a.trim());
+  const mb = SEMVER_RE.exec(b.trim());
+  if (!ma || !mb) {
+    throw new ManifestValidationError(`Cannot compare invalid SemVer values "${a}" and "${b}".`);
+  }
+  for (let i = 1; i <= 3; i++) {
+    const diff = Number(ma[i]) - Number(mb[i]);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  const preA = ma[4];
+  const preB = mb[4];
+  if (!preA && !preB) return 0;
+  if (!preA) return 1; // release > prerelease
+  if (!preB) return -1;
+  const partsA = preA.split('.');
+  const partsB = preB.split('.');
+  const len = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < len; i++) {
+    const pa = partsA[i];
+    const pb = partsB[i];
+    if (pa === undefined) return -1;
+    if (pb === undefined) return 1;
+    const numA = /^\d+$/.test(pa);
+    const numB = /^\d+$/.test(pb);
+    if (numA && numB) {
+      const diff = Number(pa) - Number(pb);
+      if (diff !== 0) return diff > 0 ? 1 : -1;
+    } else if (numA !== numB) {
+      return numA ? -1 : 1;
+    } else if (pa !== pb) {
+      return pa < pb ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function isSdkCompatible(
+  minSdkVersion: string,
+  currentSdkVersion: string = PLATFORM_SDK_VERSION,
+): boolean {
+  if (!SEMVER_RE.test(minSdkVersion.trim()) || !SEMVER_RE.test(currentSdkVersion.trim())) {
+    return false;
+  }
+  return compareSemver(currentSdkVersion, minSdkVersion) >= 0;
+}
+
+export function isRestrictedNetworkHost(rawHostname: string): boolean {
+  const host = rawHostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    return true;
+  }
+  // IPv4 literal check
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (ipv4) {
+    const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local / metadata
+    if (a === 172 && b >= 16 && b <= 31) return true; // RFC1918
+    if (a === 192 && b === 168) return true; // RFC1918
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    return false;
+  }
+  // IPv6 loopback, unspecified, link-local, unique-local, IPv4-mapped
+  if (host.includes(':')) {
+    if (
+      host === '::1' ||
+      host === '::' ||
+      host === '0:0:0:0:0:0:0:1' ||
+      host === '0:0:0:0:0:0:0:0' ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd') ||
+      host.startsWith('::ffff:')
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
 
 const CATEGORIES = new Set<AppCategory>([
   'system',
@@ -223,12 +311,17 @@ export function normalizeHttpsOrigin(origin: string): string {
       `networkAllowlist entries must be exact HTTPS origins (got "${origin}").`,
     );
   }
+  if (isRestrictedNetworkHost(url.hostname)) {
+    throw new ManifestValidationError(
+      `networkAllowlist cannot target loopback, private, or link-local hosts (got "${origin}").`,
+    );
+  }
   return url.origin;
 }
 
 export function validateAppManifest(
   raw: unknown,
-  opts: { allowSystem?: boolean; allowVerified?: boolean } = {},
+  opts: { allowSystem?: boolean; allowVerified?: boolean; skipSdkCompatibilityCheck?: boolean } = {},
 ): AppManifest {
   if (!raw || typeof raw !== 'object') {
     throw new ManifestValidationError('Manifest must be an object.');
@@ -326,10 +419,20 @@ export function validateAppManifest(
     );
   }
   const entry = typeof rtObj.entry === 'string' && rtObj.entry.trim() ? rtObj.entry.trim() : 'index.html';
-  const minSdkVersion =
-    typeof rtObj.minSdkVersion === 'string' && SEMVER_RE.test(rtObj.minSdkVersion)
-      ? rtObj.minSdkVersion
-      : '1.0.0';
+  let minSdkVersion = PLATFORM_SDK_VERSION;
+  if (rtObj.minSdkVersion !== undefined) {
+    if (typeof rtObj.minSdkVersion !== 'string' || !SEMVER_RE.test(rtObj.minSdkVersion.trim())) {
+      throw new ManifestValidationError(
+        `Invalid runtime.minSdkVersion "${String(rtObj.minSdkVersion)}".`,
+      );
+    }
+    minSdkVersion = rtObj.minSdkVersion.trim();
+    if (!opts.skipSdkCompatibilityCheck && !isSdkCompatible(minSdkVersion)) {
+      throw new ManifestValidationError(
+        `Application requires SDK v${minSdkVersion}, which is incompatible with Toolbox runtime SDK v${PLATFORM_SDK_VERSION}.`,
+      );
+    }
+  }
 
   const winObj = (obj.window && typeof obj.window === 'object' ? obj.window : {}) as Record<
     string,
@@ -469,6 +572,26 @@ export function validateAppManifest(
         .slice(0, 16)
     : undefined;
 
+  let dependencies: Record<string, string> | undefined;
+  if (obj.dependencies !== undefined) {
+    if (!obj.dependencies || typeof obj.dependencies !== 'object' || Array.isArray(obj.dependencies)) {
+      throw new ManifestValidationError('Manifest dependencies must be an object mapping app IDs to version constraints.');
+    }
+    const cleanDeps: Record<string, string> = {};
+    for (const [depId, constraint] of Object.entries(obj.dependencies as Record<string, unknown>)) {
+      if (!APP_ID_RE.test(depId)) {
+        throw new ManifestValidationError(`Invalid dependency app id "${depId}".`);
+      }
+      if (typeof constraint !== 'string' || !constraint.trim()) {
+        throw new ManifestValidationError(`Invalid dependency version constraint for "${depId}".`);
+      }
+      cleanDeps[depId] = constraint.trim();
+    }
+    if (Object.keys(cleanDeps).length > 0) {
+      dependencies = cleanDeps;
+    }
+  }
+
   return {
     schemaVersion: 1,
     id,
@@ -508,10 +631,7 @@ export function validateAppManifest(
     ...(capabilities && capabilities.length > 0 ? { capabilities } : {}),
     ...(commands && commands.length > 0 ? { commands } : {}),
     networkAllowlist,
-    dependencies:
-      obj.dependencies && typeof obj.dependencies === 'object'
-        ? (obj.dependencies as Record<string, string>)
-        : undefined,
+    dependencies,
     fileAssociations,
     intents: handles ? { handles } : undefined,
     lifecycle:
