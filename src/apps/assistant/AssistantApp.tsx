@@ -1624,6 +1624,9 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       const startThread = threadsStateRef.current.threads.find((t) => t.id === threadId);
       if (!startThread) return { ok: false, error: 'No active thread.' };
 
+      // Cancel any pending/in-flight title generation for this thread so it never races with the new turn
+      titleCoordinatorRef.current.cancel(threadId);
+
       // Snapshot apiMessages so we can cleanly roll back on abort/error without dangling tool_calls
       let baseApiMessages = opts?.customBaseApi ? [...opts.customBaseApi] : [...startThread.apiMessages];
       let baseUiMessages = opts?.customBaseUi ? [...opts.customBaseUi] : [...startThread.uiMessages];

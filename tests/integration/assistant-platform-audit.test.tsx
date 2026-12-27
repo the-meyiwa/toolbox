@@ -76,8 +76,17 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
         return new Response(null, { status: 204 });
       }
       if (url.includes('/api/assistant/v2/chat')) {
-        callCount += 1;
         const body = JSON.parse(String(init?.body || '{}')) as { messages: Array<{ role: string; content: string }> };
+        const isTitleReq = body.messages.some(
+          (m) => m.role === 'system' && String(m.content || '').includes('concise, descriptive title'),
+        );
+        if (isTitleReq) {
+          return createSseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { content: 'Comparing European and Asian Capitals' }, finish_reason: 'stop' }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ]);
+        }
+        callCount += 1;
         const lastUser = [...body.messages].reverse().find((m) => m.role === 'user')?.content || '';
         const reply = lastUser.includes('Paris')
           ? 'Answer: Paris is the capital of France.'
@@ -137,7 +146,7 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
 
   it('supports conversation archiving, restoring, sorting, confirmed deletion, and error retry without retyping', async () => {
     let failFirst = true;
-    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.includes('/api/assistant/v2/providers')) {
         return createJsonResponse(200, { available: true });
@@ -146,6 +155,16 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
         return new Response(null, { status: 204 });
       }
       if (url.includes('/api/assistant/v2/chat')) {
+        const body = JSON.parse(String(init?.body || '{}')) as { messages?: Array<{ role: string; content: string }> };
+        const isTitleReq = (body.messages || []).some(
+          (m) => m.role === 'system' && String(m.content || '').includes('concise, descriptive title'),
+        );
+        if (isTitleReq) {
+          return createSseResponse([
+            `data: ${JSON.stringify({ choices: [{ delta: { content: 'Reviewing Q4 Roadmap Summary' }, finish_reason: 'stop' }] })}\n\n`,
+            'data: [DONE]\n\n',
+          ]);
+        }
         if (failFirst) {
           failFirst = false;
           return createJsonResponse(503, { error: 'Temporary provider outage.' });
