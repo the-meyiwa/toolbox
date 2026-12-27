@@ -11,7 +11,7 @@ import type { ScopedVfs } from '@kernel/vfs/types';
 import type { VfsService } from '@kernel/vfs/vfs-service';
 import type { WindowBounds, WindowManager } from '@kernel/window-manager/window-manager';
 import type { WorkspaceManager } from '@kernel/workspace-manager/workspace-manager';
-import type { AppRegistry, AppUpdateInfo } from '@runtime/app-registry';
+import type { AppInstallOptions, AppRegistry, AppUpdateInfo } from '@runtime/app-registry';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import type { AppLifecycleState } from '@runtime/lifecycle';
 import {
@@ -128,8 +128,17 @@ export interface SystemCapabilityAccess {
   launchApp?(appId: string, launchArgs?: Record<string, unknown>): Promise<{ instanceId: string; windowId: string }>;
   openFile?(filePath: string, preferredAppId?: string): Promise<{ instanceId: string; windowId: string }>;
   getAppsForFile?(filePath: string): Array<{ id: string; name: string; icon: AppIcon }>;
-  installPackage?(manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
-  updatePackage?(appId: string, manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
+  installPackage?(
+    manifest: AppManifest,
+    source: AppSourceBundle,
+    opts?: AppInstallOptions,
+  ): Promise<InstalledAppRecord>;
+  updatePackage?(
+    appId: string,
+    manifest: AppManifest,
+    source: AppSourceBundle,
+    opts?: AppInstallOptions,
+  ): Promise<InstalledAppRecord>;
   rollbackPackage?(appId: string, version: string): Promise<InstalledAppRecord>;
   setAppEnabled?(appId: string, enabled: boolean): Promise<void>;
   getUninstallImpact?(appId: string): {

@@ -1,6 +1,35 @@
 import type { IconName } from '@design/icons';
 
-export type AppClass = 'system' | 'community' | 'private';
+export type AppClass = 'system' | 'store' | 'developer' | 'private' | 'community';
+export type AppEcosystemCategory = 'system' | 'store' | 'developer' | 'private';
+export type AppInstallSource =
+  | 'system-builtin'
+  | 'store-builtin'
+  | 'store-remote'
+  | 'developer-studio'
+  | 'package-file'
+  | 'private-distribution'
+  | 'snapshot';
+export type AppTrustLevel =
+  | 'platform'
+  | 'verified-publisher'
+  | 'signed-publisher'
+  | 'local-developer'
+  | 'self-declared';
+export type AppSigningScope = 'toolbox-app';
+
+export interface AppProvenance {
+  category: AppEcosystemCategory;
+  installSource: AppInstallSource;
+  trustLevel: AppTrustLevel;
+  publisherId: string;
+  ownerAccountId?: string;
+  packageHash?: string;
+  signatureKeyId?: string;
+  signingScope?: AppSigningScope;
+  installedVersion: string;
+}
+
 export type AppRuntimeMode = 'native' | 'sandbox-iframe';
 export type AppCategory =
   | 'system'
@@ -159,6 +188,7 @@ export interface InstalledAppRecord {
   updatedAt: number;
   enabled: boolean;
   versionHistory: AppVersionSnapshot[];
+  provenance?: AppProvenance;
 }
 
 export const PLATFORM_SDK_VERSION = '1.0.0';
@@ -340,6 +370,11 @@ export function validateAppManifest(
       `Invalid app id "${id}": use 3-64 lowercase alphanumeric, dot, dash, or underscore characters.`,
     );
   }
+  if (id.startsWith('com.toolbox.') && !allowSystem) {
+    throw new ManifestValidationError(
+      `App id prefix "com.toolbox." is reserved for built-in System applications ("${id}").`,
+    );
+  }
 
   const name = typeof obj.name === 'string' ? obj.name.trim() : '';
   if (name.length < 2 || name.length > 48 || EMOJI_RE.test(name)) {
@@ -367,12 +402,12 @@ export function validateAppManifest(
   }
 
   const appClass = (typeof obj.class === 'string' ? obj.class : 'private') as AppClass;
-  if (!['system', 'community', 'private'].includes(appClass)) {
+  if (!['system', 'store', 'developer', 'private', 'community'].includes(appClass)) {
     throw new ManifestValidationError(`Invalid application class "${String(obj.class)}".`);
   }
   if (appClass === 'system' && !allowSystem) {
     throw new ManifestValidationError(
-      'Community and Private packages cannot declare class "system".',
+      'Non-system packages cannot declare class "system".',
     );
   }
 

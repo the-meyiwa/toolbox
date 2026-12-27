@@ -7,7 +7,7 @@ export interface ProcessRecord {
   instanceId: string;
   appId: string;
   appName: string;
-  appClass: 'system' | 'community' | 'private';
+  appClass: 'system' | 'store' | 'developer' | 'private' | 'community';
   runtimeMode: 'native' | 'sandbox-iframe';
   windowId: string;
   status: ProcessRuntimeStatus;

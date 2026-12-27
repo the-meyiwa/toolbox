@@ -14,6 +14,7 @@ import {
   type AppPermission,
   type InstalledAppRecord,
 } from './manifest';
+import { isBuiltinStoreAppId } from './store-catalog';
 import type { PermissionDecision } from './permissions';
 
 export const SNAPSHOT_FORMAT = 'toolbox.snapshot.v1' as const;
@@ -148,9 +149,23 @@ export async function importWorkspaceSnapshot(
       const sourceRaw = rec.source;
       if (!sourceRaw) continue;
       try {
-        const manifest = validateAppManifest(manifestRaw, { allowSystem: false });
+        const rawId = typeof manifestRaw.id === 'string' ? manifestRaw.id : '';
+        const builtinStore = isBuiltinStoreAppId(rawId);
+        const manifest = validateAppManifest(manifestRaw, {
+          allowSystem: false,
+          allowVerified: builtinStore,
+        });
         const source = validateAppSource(sourceRaw);
-        await runtime.registry.install(manifest, source);
+        const rawProv = rec.provenance as Record<string, unknown> | undefined;
+        const ownerAccountId =
+          rawProv && typeof rawProv.ownerAccountId === 'string' && rawProv.ownerAccountId.trim()
+            ? rawProv.ownerAccountId.trim()
+            : undefined;
+        await runtime.registry.install(manifest, source, {
+          installSource: builtinStore ? 'store-builtin' : 'snapshot',
+          ownerAccountId,
+          allowStoreReplacement: false,
+        });
         if (rec.enabled === false) {
           await runtime.registry.setEnabled(manifest.id, false);
         } else {

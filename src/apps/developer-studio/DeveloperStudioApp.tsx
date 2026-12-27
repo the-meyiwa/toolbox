@@ -388,9 +388,12 @@ export default function DeveloperStudioApp({
           loomBundle.manifest.id,
           loomBundle.manifest,
           loomBundle.source,
+          { installSource: 'developer-studio' },
         );
       } else if (sdk.system?.installPackage) {
-        await sdk.system.installPackage(loomBundle.manifest, loomBundle.source);
+        await sdk.system.installPackage(loomBundle.manifest, loomBundle.source, {
+          installSource: 'developer-studio',
+        });
       }
       setStudioStatus(
         `${existing ? 'Updated' : 'Installed'} Loom app ${loomBundle.manifest.name} v${loomBundle.manifest.version} locally.`,
@@ -818,9 +821,12 @@ export default function DeveloperStudioApp({
           draftValidation.manifest.id,
           draftValidation.manifest,
           draftValidation.source,
+          { installSource: 'developer-studio' },
         );
       } else if (sdk.system?.installPackage) {
-        await sdk.system.installPackage(draftValidation.manifest, draftValidation.source);
+        await sdk.system.installPackage(draftValidation.manifest, draftValidation.source, {
+          installSource: 'developer-studio',
+        });
       }
       setStudioStatus(
         `${existing ? 'Updated' : 'Installed'} ${draftValidation.manifest.name} v${draftValidation.manifest.version} locally.`,

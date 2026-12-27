@@ -3,7 +3,15 @@ import type { ProcessRuntimeStatus } from '@kernel/process-monitor/process-monit
 import { createStore, type Store } from '@kernel/store';
 import type { WindowBounds, WindowDisplayState } from '@kernel/window-manager/window-manager';
 import type { RuntimeLogRecord, SystemCapabilityAccess } from '@sdk/types';
-import { AppRegistry, type AppUpdateInfo, type DependencyCheckResult } from './app-registry';
+import { AppRegistry, type AppInstallOptions, type AppUpdateInfo, type DependencyCheckResult } from './app-registry';
+import {
+  AppPolicyError,
+  evaluatePrivateAccessPolicy,
+  getCategoryCapabilities,
+  getEffectiveCategory,
+  type PolicyEntitlementCheck,
+} from './app-policy';
+export { AppPolicyError, getCategoryCapabilities, getEffectiveCategory };
 import { HostBridge } from './bridge/host-bridge';
 import { InteropService } from './interop';
 import {
@@ -194,16 +202,36 @@ export class AppRuntime {
         void this.closeInstance(orphan.instanceId);
       }
     });
-    // Revoke active Developer Studio instances immediately if developer access is lost
+    // Revoke active Developer Studio and foreign-owned Private app instances immediately if entitlements/account change
     this.kernel.entitlements.store.subscribe(() => {
-      if (!this.kernel.entitlements.can('dev.studio.local')) {
-        for (const inst of Object.values(this.instancesStore.getState())) {
-          if (inst.appId === 'com.toolbox.studio') {
+      const policyCtx = this.getPolicyEntitlements();
+      for (const inst of Object.values(this.instancesStore.getState())) {
+        if (inst.appId === 'com.toolbox.studio' && !policyCtx.canStudioLocal) {
+          void this.closeInstance(inst.instanceId);
+          continue;
+        }
+        const rec = this.registry.get(inst.appId);
+        if (rec) {
+          try {
+            evaluatePrivateAccessPolicy(rec, policyCtx);
+          } catch {
             void this.closeInstance(inst.instanceId);
           }
         }
       }
     });
+  }
+
+  private getPolicyEntitlements(): PolicyEntitlementCheck {
+    const snap = this.kernel.entitlements.store.getState();
+    return {
+      canStudioLocal: this.kernel.entitlements.can('dev.studio.local'),
+      canPublish: this.kernel.entitlements.can('dev.publish'),
+      isAdmin: this.kernel.entitlements.getAccountRole() === 'admin',
+      accountId: snap.user.accountId,
+      developerId: snap.developer.registered ? snap.developer.developerId : null,
+      developerVerified: snap.developer.registered && snap.developer.verified,
+    };
   }
 
   private async withAppLock<T>(appId: string, fn: () => Promise<T>): Promise<T> {
@@ -299,17 +327,71 @@ export class AppRuntime {
     meta: { changelog: string; pricing: MarketplacePricing },
   ): MarketplaceListing {
     if (!this.kernel.entitlements.can('dev.publish')) {
-      throw new Error(
+      throw new AppPolicyError(
+        'ENTITLEMENT_REQUIRED',
         'Access denied: publishing to the Toolbox Store requires an authorized developer account.',
+        { appId: manifest.id },
       );
+    }
+    if (manifest.class === 'system' || manifest.class === 'private') {
+      throw new AppPolicyError(
+        'INVALID_CATEGORY_TRANSITION',
+        `${manifest.class === 'system' ? 'System' : 'Private'} applications cannot be published to the public Toolbox Store.`,
+        { appId: manifest.id },
+      );
+    }
+    const policyCtx = this.getPolicyEntitlements();
+    const existingListing = this.marketplace.get(manifest.id);
+    if (!policyCtx.isAdmin) {
+      if (!policyCtx.developerId || manifest.developer.id !== policyCtx.developerId) {
+        throw new AppPolicyError(
+          'UNVERIFIED_PUBLISHER_OWNERSHIP',
+          `Manifest publisher "${manifest.developer.id}" does not match authenticated developer identity "${policyCtx.developerId || 'none'}".`,
+          {
+            appId: manifest.id,
+            existingPublisherId: policyCtx.developerId || undefined,
+            incomingPublisherId: manifest.developer.id,
+          },
+        );
+      }
+      if (existingListing && existingListing.manifest.developer.id !== policyCtx.developerId) {
+        throw new AppPolicyError(
+          'OWNERSHIP_MISMATCH',
+          `Store listing "${manifest.id}" is owned by publisher "${existingListing.manifest.developer.id}".`,
+          {
+            appId: manifest.id,
+            existingPublisherId: existingListing.manifest.developer.id,
+            incomingPublisherId: policyCtx.developerId,
+          },
+        );
+      }
     }
     return this.marketplace.publishListing(manifest, source, meta);
   }
 
   unpublishStoreListing(appId: string): boolean {
     if (!this.kernel.entitlements.can('dev.publish')) {
-      throw new Error(
+      throw new AppPolicyError(
+        'ENTITLEMENT_REQUIRED',
         'Access denied: managing Store listings requires an authorized developer account.',
+        { appId },
+      );
+    }
+    const policyCtx = this.getPolicyEntitlements();
+    const existingListing = this.marketplace.get(appId);
+    if (
+      existingListing &&
+      !policyCtx.isAdmin &&
+      (!policyCtx.developerId || existingListing.manifest.developer.id !== policyCtx.developerId)
+    ) {
+      throw new AppPolicyError(
+        'OWNERSHIP_MISMATCH',
+        `Cannot unpublish "${appId}": owned by publisher "${existingListing.manifest.developer.id}".`,
+        {
+          appId,
+          existingPublisherId: existingListing.manifest.developer.id,
+          incomingPublisherId: policyCtx.developerId || undefined,
+        },
       );
     }
     return this.marketplace.unpublishListing(appId);
@@ -685,8 +767,8 @@ export class AppRuntime {
       access.getRegisteredCommands = () => this.getRegisteredCommands();
       access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
       access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
-      access.installPackage = (m, s) => this.installPackage(m, s);
-      access.updatePackage = (id, m, s) => this.updatePackage(id, m, s);
+      access.installPackage = (m, s, opts) => this.installPackage(m, s, opts);
+      access.updatePackage = (id, m, s, opts) => this.updatePackage(id, m, s, opts);
       access.rollbackPackage = (id, v) => this.rollbackPackage(id, v);
       access.setAppEnabled = (id, en) => (en ? this.enableApp(id) : this.disableApp(id));
       access.getUninstallImpact = (id) => this.getUninstallImpact(id);
@@ -801,6 +883,7 @@ export class AppRuntime {
     if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
       throw new Error('Access denied: Developer Studio requires an authorized developer account.');
     }
+    evaluatePrivateAccessPolicy(rec, this.getPolicyEntitlements());
 
     const activeWsId =
       windowOverrides?.workspaceId || this.kernel.workspaces.store.getState().activeWorkspaceId;
@@ -856,7 +939,7 @@ export class AppRuntime {
       instanceId,
       appId: rec.manifest.id,
       appName: rec.manifest.name,
-      appClass: rec.manifest.class,
+      appClass: getEffectiveCategory(rec),
       runtimeMode: rec.manifest.runtime.mode,
       windowId: win.id,
       status: 'running',
@@ -1016,6 +1099,7 @@ export class AppRuntime {
   async installPackage(
     manifest: AppManifest,
     source: AppSourceBundle,
+    opts: AppInstallOptions = {},
   ): Promise<InstalledAppRecord> {
     const appId = manifest?.id || 'unknown';
     return this.withAppLock(appId, async () => {
@@ -1026,7 +1110,12 @@ export class AppRuntime {
       });
       this.transientStates.set(appId, 'updating');
       try {
-        const rec = await this.registry.install(manifest, source);
+        const policyCtx = this.getPolicyEntitlements();
+        const rec = await this.registry.install(manifest, source, {
+          ...opts,
+          entitlements: opts.entitlements ?? policyCtx,
+          ownerAccountId: opts.ownerAccountId ?? policyCtx.accountId,
+        });
         this.recordActivity(rec.manifest.id, rec.manifest.name, 'installed');
         this.kernel.activity.completeTask(taskId, `v${rec.manifest.version} installed`);
         return rec;
@@ -1046,6 +1135,7 @@ export class AppRuntime {
     appId: string,
     manifest: AppManifest,
     source: AppSourceBundle,
+    opts: AppInstallOptions = {},
   ): Promise<InstalledAppRecord> {
     return this.withAppLock(appId, async () => {
       const taskId = this.kernel.activity.startTask({
@@ -1055,7 +1145,11 @@ export class AppRuntime {
       });
       this.transientStates.set(appId, 'updating');
       try {
-        const updated = await this.registry.update(appId, manifest, source);
+        const policyCtx = this.getPolicyEntitlements();
+        const updated = await this.registry.update(appId, manifest, source, {
+          ...opts,
+          entitlements: opts.entitlements ?? policyCtx,
+        });
         // Prune stale permission grants that were removed in the updated manifest
         const allowedPerms = new Set(updated.manifest.permissions);
         const currentGrants = this.permissions.store.getState()[appId] || {};

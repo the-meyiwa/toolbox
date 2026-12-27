@@ -1,15 +1,36 @@
 import { createStore, type Store } from '@kernel/store';
 import {
+  buildAppProvenance,
+  evaluateInstallPolicy,
+  evaluateUpdatePolicy,
+  getEffectiveCategory,
+  sanitizePersistedProvenance,
+  type PolicyEntitlementCheck,
+  type TrustResolutionOptions,
+} from './app-policy';
+import {
   compareSemver,
   ManifestValidationError,
   validateAppManifest,
   validateAppSource,
+  type AppEcosystemCategory,
+  type AppInstallSource,
   type AppManifest,
   type AppSourceBundle,
   type InstalledAppRecord,
 } from './manifest';
 import { REMOVED_HARDCODED_GAME_APP_IDS } from '@apps/store-tools/legacy-tool-catalog';
 import { isBuiltinStoreAppId } from './store-catalog';
+
+export interface AppInstallOptions {
+  installSource?: AppInstallSource;
+  ownerAccountId?: string | null;
+  packageHash?: string;
+  allowStoreReplacement?: boolean;
+  verifiedSignature?: TrustResolutionOptions['verifiedSignature'];
+  entitlements?: PolicyEntitlementCheck;
+  authorizedSuccessorPublisherId?: string;
+}
 
 export interface AppUpdateInfo {
   appId: string;
@@ -162,6 +183,7 @@ export class AppRegistry {
         updatedAt: 1,
         enabled: true,
         versionHistory: [],
+        provenance: buildAppProvenance(manifest, 'system-builtin'),
       };
     }
 
@@ -176,9 +198,10 @@ export class AppRegistry {
           await this.driver.delete(rawId).catch(() => {});
           continue;
         }
+        const builtinStore = isBuiltinStoreAppId(rawId);
         const validated = validateAppManifest(rec.manifest, {
           allowSystem: false,
-          allowVerified: isBuiltinStoreAppId(rawId),
+          allowVerified: builtinStore,
         });
         if (validated.id in map && map[validated.id]!.manifest.class === 'system') continue;
         map[validated.id] = {
@@ -188,6 +211,10 @@ export class AppRegistry {
           updatedAt: rec.updatedAt || now,
           enabled: rec.enabled !== false,
           versionHistory: Array.isArray(rec.versionHistory) ? rec.versionHistory : [],
+          provenance: sanitizePersistedProvenance(validated, rec.provenance, {
+            isBuiltinStore: builtinStore,
+            defaultSource: validated.class === 'store' ? 'store-remote' : 'package-file',
+          }),
         };
       } catch {
         /* ignore corrupted persisted package entry */
@@ -197,9 +224,13 @@ export class AppRegistry {
     this.store.setState(map);
   }
 
-  list(opts: { includeDisabled?: boolean } = {}): InstalledAppRecord[] {
+  list(opts: { includeDisabled?: boolean; category?: AppEcosystemCategory } = {}): InstalledAppRecord[] {
     const all = Object.values(this.store.getState());
-    const filtered = opts.includeDisabled ? all : all.filter((r) => r.enabled);
+    const filtered = all.filter((r) => {
+      if (!opts.includeDisabled && !r.enabled) return false;
+      if (opts.category && getEffectiveCategory(r) !== opts.category) return false;
+      return true;
+    });
     return filtered.sort((a, b) => {
       if (a.manifest.class === 'system' && b.manifest.class !== 'system') return -1;
       if (a.manifest.class !== 'system' && b.manifest.class === 'system') return 1;
@@ -292,16 +323,44 @@ export class AppRegistry {
     return updates.sort((a, b) => a.appName.localeCompare(b.appName));
   }
 
-  async install(rawManifest: unknown, rawSource: unknown): Promise<InstalledAppRecord> {
+  async install(
+    rawManifest: unknown,
+    rawSource: unknown,
+    opts: AppInstallOptions = {},
+  ): Promise<InstalledAppRecord> {
     const rawId =
       rawManifest && typeof rawManifest === 'object'
         ? String((rawManifest as { id?: unknown }).id || '')
         : '';
+    const builtinStore = isBuiltinStoreAppId(rawId);
+    const allowVerified =
+      builtinStore ||
+      opts.installSource === 'store-remote' ||
+      Boolean(opts.verifiedSignature?.publisherVerified);
     const manifest = validateAppManifest(rawManifest, {
       allowSystem: false,
-      allowVerified: isBuiltinStoreAppId(rawId),
+      allowVerified,
     });
     const source = validateAppSource(rawSource);
+    const installSource: AppInstallSource =
+      opts.installSource ??
+      (builtinStore
+        ? 'store-builtin'
+        : manifest.class === 'store'
+          ? 'store-remote'
+          : 'package-file');
+
+    const existing = this.store.getState()[manifest.id];
+    evaluateInstallPolicy({
+      incoming: manifest,
+      existing,
+      installSource,
+      entitlements: opts.entitlements,
+      allowStoreReplacement: opts.allowStoreReplacement,
+      verifiedSignature: opts.verifiedSignature,
+      authorizedSuccessorPublisherId: opts.authorizedSuccessorPublisherId,
+    });
+
     const depCheck = this.checkDependencies(manifest);
     if (!depCheck.satisfied) {
       const summary = depCheck.issues
@@ -312,15 +371,8 @@ export class AppRegistry {
       );
     }
 
-    const existing = this.store.getState()[manifest.id];
-    if (existing?.manifest.class === 'system') {
-      throw new ManifestValidationError(
-        `App id "${manifest.id}" conflicts with a built-in System Application.`,
-      );
-    }
-
     if (existing) {
-      return this.update(manifest.id, manifest, source);
+      return this.update(manifest.id, manifest, source, { ...opts, installSource });
     }
 
     const now = Date.now();
@@ -331,6 +383,12 @@ export class AppRegistry {
       updatedAt: now,
       enabled: true,
       versionHistory: [],
+      provenance: buildAppProvenance(manifest, installSource, {
+        isBuiltinStore: builtinStore,
+        ownerAccountId: opts.ownerAccountId ?? opts.entitlements?.accountId,
+        packageHash: opts.packageHash,
+        verifiedSignature: opts.verifiedSignature,
+      }),
     };
     await this.driver.put(record);
     this.store.setState((prev) => ({ ...prev, [manifest.id]: record }));
@@ -341,22 +399,41 @@ export class AppRegistry {
     appId: string,
     rawManifest: unknown,
     rawSource: unknown,
+    opts: AppInstallOptions = {},
   ): Promise<InstalledAppRecord> {
     const existing = this.store.getState()[appId];
     if (!existing) {
       throw new ManifestValidationError(`Application "${appId}" is not installed.`);
     }
-    if (existing.manifest.class === 'system') {
-      throw new ManifestValidationError('Built-in System Applications cannot be modified here.');
-    }
+
+    const builtinStore = isBuiltinStoreAppId(appId);
+    const installSource: AppInstallSource =
+      opts.installSource ??
+      existing.provenance?.installSource ??
+      (builtinStore ? 'store-builtin' : 'package-file');
+    const allowVerified =
+      builtinStore ||
+      installSource === 'store-remote' ||
+      Boolean(opts.verifiedSignature?.publisherVerified);
 
     const manifest = validateAppManifest(rawManifest, {
       allowSystem: false,
-      allowVerified: isBuiltinStoreAppId(appId),
+      allowVerified,
     });
     if (manifest.id !== appId) {
       throw new ManifestValidationError(`Update manifest id "${manifest.id}" must match "${appId}".`);
     }
+
+    evaluateUpdatePolicy({
+      existing,
+      incoming: manifest,
+      installSource,
+      entitlements: opts.entitlements,
+      allowStoreReplacement: opts.allowStoreReplacement,
+      verifiedSignature: opts.verifiedSignature,
+      authorizedSuccessorPublisherId: opts.authorizedSuccessorPublisherId,
+    });
+
     const source = validateAppSource(rawSource);
     const depCheck = this.checkDependencies(manifest);
     if (!depCheck.satisfied) {
@@ -387,6 +464,13 @@ export class AppRegistry {
       updatedAt: now,
       enabled: existing.enabled,
       versionHistory: history,
+      provenance: buildAppProvenance(manifest, installSource, {
+        isBuiltinStore: builtinStore && installSource === 'store-builtin',
+        ownerAccountId:
+          opts.ownerAccountId ?? existing.provenance?.ownerAccountId ?? opts.entitlements?.accountId,
+        packageHash: opts.packageHash,
+        verifiedSignature: opts.verifiedSignature,
+      }),
     };
     await this.driver.put(updated);
     this.store.setState((prev) => ({ ...prev, [appId]: updated }));
@@ -404,7 +488,10 @@ export class AppRegistry {
     if (!target || !target.source) {
       throw new ManifestValidationError(`Version "${versionOrSnapshotId}" is not available for rollback.`);
     }
-    return this.update(appId, target.manifest, target.source);
+    return this.update(appId, target.manifest, target.source, {
+      installSource: existing.provenance?.installSource,
+      ownerAccountId: existing.provenance?.ownerAccountId,
+    });
   }
 
   async setEnabled(appId: string, enabled: boolean): Promise<InstalledAppRecord> {

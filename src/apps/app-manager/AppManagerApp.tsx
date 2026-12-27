@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, Icon, Input, SelectMenu } from '@design/index';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
 import type { AppClass, AppPermission, InstalledAppRecord } from '@runtime/manifest';
+import { AppPolicyError } from '@runtime/app-policy';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { MAX_PACKAGE_BYTES, parseAppPackage } from '@runtime/packaging';
 import { PERMISSION_META } from '@runtime/permissions';
@@ -121,6 +122,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [pkgDragOver, setPkgDragOver] = useState(false);
   const [pkgError, setPkgError] = useState<string | null>(null);
   const [pkgStatus, setPkgStatus] = useState<string | null>(null);
+  const [pkgStoreReplacePrompt, setPkgStoreReplacePrompt] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -249,7 +251,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     setMpFeedback(null);
     try {
       await Promise.all([
-        sdk.system?.installPackage?.(listing.manifest, listing.source),
+        sdk.system?.installPackage?.(listing.manifest, listing.source, {
+          installSource: isBuiltinRebirthStoreTool(listing.manifest)
+            ? 'store-builtin'
+            : 'store-remote',
+        }),
         preloadLegacyTool(id),
       ]);
       setMpFeedback(`Installed ${listing.manifest.name}.`);
@@ -297,6 +303,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     setPkgValidating(true);
     setPkgError(null);
     setPkgStatus(null);
+    setPkgStoreReplacePrompt(null);
     try {
       const parsed = await parseAppPackage(rawText);
       setPkgPreview(parsed);
@@ -822,6 +829,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                                     selectedListing.appId,
                                     selectedListing.manifest,
                                     selectedListing.source,
+                                    {
+                                      installSource: isBuiltinRebirthStoreTool(selectedListing.manifest)
+                                        ? 'store-builtin'
+                                        : 'store-remote',
+                                    },
                                   );
                                   setMpFeedback(`Updated to v${selectedListing.manifest.version}.`);
                                 } catch (err) {
@@ -1248,6 +1260,62 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             {pkgValidating ? <Badge tone="neutral">Inspecting &amp; verifying SHA-256 integrity…</Badge> : null}
             {pkgError ? <Badge tone="danger">{pkgError}</Badge> : null}
             {pkgStatus ? <Badge tone="ok">{pkgStatus}</Badge> : null}
+            {pkgStoreReplacePrompt && pkgPreview ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  padding: '10px 12px',
+                  border: '1px solid var(--tb-border)',
+                  borderRadius: 'var(--tb-radius-sm)',
+                  background: 'var(--tb-surface-alt)',
+                  fontSize: 12,
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>Replace Store Application with Local Package?</div>
+                <div style={{ color: 'var(--tb-text-secondary)' }}>{pkgStoreReplacePrompt}</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={pkgInstalling}
+                    onClick={async () => {
+                      if (pkgBusyRef.current) return;
+                      pkgBusyRef.current = true;
+                      setPkgInstalling(true);
+                      setPkgError(null);
+                      try {
+                        await sdk.system?.updatePackage?.(
+                          pkgPreview.manifest.id,
+                          pkgPreview.manifest,
+                          pkgPreview.source,
+                          {
+                            installSource: 'package-file',
+                            packageHash: pkgPreview.integrity,
+                            allowStoreReplacement: true,
+                          },
+                        );
+                        setPkgStoreReplacePrompt(null);
+                        setPkgStatus(
+                          `Replaced Store installation of ${pkgPreview.manifest.name} with local package v${pkgPreview.manifest.version}.`,
+                        );
+                      } catch (err) {
+                        setPkgError(err instanceof Error ? err.message : 'Replacement failed.');
+                      } finally {
+                        pkgBusyRef.current = false;
+                        setPkgInstalling(false);
+                      }
+                    }}
+                  >
+                    Confirm Replace Store App
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setPkgStoreReplacePrompt(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : null}
           </div>
 
           {pkgPreview ? (
@@ -1271,21 +1339,35 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     setPkgError(null);
                     try {
                       const exists = Boolean(registryState[pkgPreview.manifest.id]);
+                      const installOpts = {
+                        installSource: 'package-file' as const,
+                        packageHash: pkgPreview.integrity,
+                      };
                       if (exists && sdk.system?.updatePackage) {
                         await sdk.system.updatePackage(
                           pkgPreview.manifest.id,
                           pkgPreview.manifest,
                           pkgPreview.source,
+                          installOpts,
                         );
                       } else if (sdk.system?.installPackage) {
-                        await sdk.system.installPackage(pkgPreview.manifest, pkgPreview.source);
+                        await sdk.system.installPackage(
+                          pkgPreview.manifest,
+                          pkgPreview.source,
+                          installOpts,
+                        );
                       }
+                      setPkgStoreReplacePrompt(null);
                       setPkgStatus(
                         `${exists ? 'Updated' : 'Installed'} ${pkgPreview.manifest.name} v${pkgPreview.manifest.version} (${pkgPreview.manifest.id}).`,
                       );
                       setSelectedAppId(pkgPreview.manifest.id);
                     } catch (err) {
-                      setPkgError(err instanceof Error ? err.message : 'Package installation failed.');
+                      if (err instanceof AppPolicyError && err.code === 'SIDELOAD_OVER_STORE_BLOCKED') {
+                        setPkgStoreReplacePrompt(err.message);
+                      } else {
+                        setPkgError(err instanceof Error ? err.message : 'Package installation failed.');
+                      }
                     } finally {
                       pkgBusyRef.current = false;
                       setPkgInstalling(false);
