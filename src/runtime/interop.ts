@@ -95,6 +95,7 @@ interface RegisteredIntentHandler {
 
 export class InteropService {
   private readonly handlers: RegisteredIntentHandler[] = [];
+  private readonly pendingByInstance = new Map<string, Set<(err: Error) => void>>();
   private defaultOverrides: Record<string, string> = loadKeyedOverrides(FILE_ASSOC_DEFAULTS_KEY, true);
   private defaultIntentOverrides: Record<string, string> = loadKeyedOverrides(INTENT_DEFAULTS_KEY, false);
 
@@ -250,6 +251,18 @@ export class InteropService {
         this.handlers.splice(i, 1);
       }
     }
+    const inFlight = this.pendingByInstance.get(instanceId);
+    if (inFlight) {
+      this.pendingByInstance.delete(instanceId);
+      const err = new Error('Target application closed before completing the request.');
+      for (const rejectPending of inFlight) {
+        try {
+          rejectPending(err);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
   }
 
   listHandlers(action: string): Array<{ appId: string; appName: string; active: boolean }> {
@@ -349,11 +362,33 @@ export class InteropService {
         ? Math.max(50, Math.min(60_000, opts.timeoutMs))
         : DEFAULT_INTENT_TIMEOUT_MS;
 
+    const targetInstanceId = target.instanceId;
     return new Promise<unknown>((resolve, reject) => {
       let settled = false;
+      let cancelSet = this.pendingByInstance.get(targetInstanceId);
+      if (!cancelSet) {
+        cancelSet = new Set();
+        this.pendingByInstance.set(targetInstanceId, cancelSet);
+      }
+      const cleanup = () => {
+        globalThis.clearTimeout(timer);
+        cancelSet?.delete(onAbort);
+        if (cancelSet && cancelSet.size === 0) {
+          this.pendingByInstance.delete(targetInstanceId);
+        }
+      };
+      const onAbort = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      };
+      cancelSet.add(onAbort);
+
       const timer = globalThis.setTimeout(() => {
         if (settled) return;
         settled = true;
+        cleanup();
         reject(new Error(`Intent "${action}" timed out after ${timeoutMs}ms.`));
       }, timeoutMs);
 
@@ -363,13 +398,13 @@ export class InteropService {
           (res) => {
             if (settled) return;
             settled = true;
-            globalThis.clearTimeout(timer);
+            cleanup();
             resolve(res);
           },
           (err) => {
             if (settled) return;
             settled = true;
-            globalThis.clearTimeout(timer);
+            cleanup();
             reject(err);
           },
         );

@@ -4,6 +4,7 @@ import type { LinuxCapabilities, LinuxSessionInfo } from '@kernel/execution/exec
 import { TOOLBOX_PERFORMANCE_BUDGETS, type PerfSnapshot } from '@kernel/perf/perf-monitor';
 import type { ProcessRecord } from '@kernel/process-monitor/process-monitor';
 import type { AppStorageUsage } from '@kernel/storage/isolated-storage';
+import type { StorageHealthStatus } from '@kernel/storage/storage-manager';
 import type { VfsUsage } from '@kernel/vfs/types';
 import type { RuntimeLogRecord, ToolboxSDK } from '@sdk/types';
 import { formatBytes, formatDurationMs } from '../shared/format';
@@ -18,6 +19,7 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const [selectedInstanceId, setSelectedInstanceId] = useState<string | null>(null);
   const [logs, setLogs] = useState<RuntimeLogRecord[]>([]);
   const [vfsUsage, setVfsUsage] = useState<VfsUsage | null>(null);
+  const [storageHealth, setStorageHealth] = useState<StorageHealthStatus | null>(null);
   const [appUsages, setAppUsages] = useState<AppStorageUsage[]>([]);
   const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
   const [linuxSessions, setLinuxSessions] = useState<LinuxSessionInfo[]>([]);
@@ -30,6 +32,13 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
   const linux = sdk.system?.execution?.linux;
 
   const refreshStorage = useCallback(async () => {
+    if (sdk.system?.storageHealth) {
+      try {
+        setStorageHealth(await sdk.system.storageHealth.getStatus());
+      } catch {
+        /* ignore */
+      }
+    }
     if (sdk.system?.vfsRoot) {
       try {
         setVfsUsage(await sdk.system.vfsRoot.getUsage());
@@ -70,6 +79,9 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
     const unsubVfs = sdk.system?.onVfsChange?.(() => {
       void refreshStorage();
     });
+    const unsubReg = sdk.system?.registry?.store.subscribe(() => {
+      void refreshStorage();
+    });
     void refreshStorage();
     void refreshLinux();
 
@@ -77,6 +89,7 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
     return () => {
       unsubProc?.();
       unsubVfs?.();
+      unsubReg?.();
     };
   }, [refreshLinux, refreshStorage, sdk]);
 
@@ -280,7 +293,39 @@ export default function SystemMonitorApp({ sdk }: { sdk: ToolboxSDK }) {
           ) : null}
         </div>
       ) : tab === 'storage' ? (
-        <div className="tb-app-main" style={{ padding: 16, gap: 14 }}>
+        <div className="tb-app-main" style={{ padding: 16, gap: 14, overflow: 'auto' }}>
+          {storageHealth ? (
+            <div className="tb-settings-card">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <strong>Accounted Workspace Storage</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Badge tone={storageHealth.durable ? 'ok' : 'warn'}>
+                    {storageHealth.durable ? 'Durable' : 'Session Only'}
+                  </Badge>
+                  <span className="tb-num">{formatBytes(storageHealth.usageBytes)}</span>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8, fontSize: 12 }}>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Files</div>
+                  <div className="tb-num" style={{ fontWeight: 600 }}>{formatBytes(storageHealth.vfsBytes)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>App Data</div>
+                  <div className="tb-num" style={{ fontWeight: 600 }}>{formatBytes(storageHealth.kvBytes)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Installed Apps</div>
+                  <div className="tb-num" style={{ fontWeight: 600 }}>{formatBytes(storageHealth.packageBytes)}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 11, color: 'var(--tb-text-muted)' }}>Available Space</div>
+                  <div className="tb-num" style={{ fontWeight: 600 }}>{formatBytes(storageHealth.quotaBytes)}</div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {vfsUsage ? (
             <div className="tb-settings-card">
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>

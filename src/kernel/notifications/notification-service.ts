@@ -240,6 +240,38 @@ export class NotificationService {
     this.syncPersisted();
   }
 
+  /**
+   * Policy on app uninstall:
+   * - Clear active toasts belonging to or targeting the uninstalled app immediately.
+   * - Preserve historical entries (title, body, appName, timestamp), while removing
+   *   any action tied to the uninstalled app so clicking history cannot launch it.
+   */
+  handleAppUninstalled(appId: string): void {
+    this.lastAppPush.delete(appId);
+    let historyChanged = false;
+    this.store.setState((prev) => {
+      const nextToasts = prev.toasts.filter(
+        (t) => t.appId !== appId && t.action?.appId !== appId,
+      );
+      const nextHistory = prev.history.map((item) => {
+        if ((item.appId === appId || item.action?.appId === appId) && item.action) {
+          historyChanged = true;
+          const { action: _removed, ...rest } = item;
+          return rest;
+        }
+        return item;
+      });
+      return {
+        ...prev,
+        toasts: nextToasts,
+        history: nextHistory,
+      };
+    });
+    if (historyChanged) {
+      this.syncPersisted();
+    }
+  }
+
   setDoNotDisturb(enabled: boolean): void {
     this.store.setState((prev) => ({
       ...prev,

@@ -59,7 +59,7 @@ export class ActivityService {
     patch: Partial<Pick<ActivityTask, 'title' | 'detail' | 'progress'>>,
   ): void {
     this.store.setState((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, ...patch } : t)),
+      prev.map((t) => (t.id === id && t.status === 'running' ? { ...t, ...patch } : t)),
     );
   }
 
@@ -67,7 +67,7 @@ export class ActivityService {
     this.cancelHandlers.delete(id);
     this.store.setState((prev) =>
       prev.map((t) =>
-        t.id === id
+        t.id === id && t.status === 'running'
           ? {
               ...t,
               status: 'completed',
@@ -84,7 +84,7 @@ export class ActivityService {
     this.cancelHandlers.delete(id);
     this.store.setState((prev) =>
       prev.map((t) =>
-        t.id === id
+        t.id === id && t.status === 'running'
           ? {
               ...t,
               status: 'failed',
@@ -110,7 +110,7 @@ export class ActivityService {
     }
     this.store.setState((prev) =>
       prev.map((t) =>
-        t.id === id
+        t.id === id && t.status === 'running'
           ? {
               ...t,
               status: 'cancelled',
@@ -121,6 +121,17 @@ export class ActivityService {
       ),
     );
     return true;
+  }
+
+  cancelTasksForApp(appId: string, detail = 'Cancelled because application was removed'): number {
+    const runningForApp = this.store
+      .getState()
+      .filter((t) => t.appId === appId && t.status === 'running');
+    let count = 0;
+    for (const task of runningForApp) {
+      if (this.cancelTask(task.id, detail)) count++;
+    }
+    return count;
   }
 
   clearCompleted(): void {

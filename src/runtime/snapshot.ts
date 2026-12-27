@@ -1,7 +1,9 @@
 import type { ToolboxKernel } from '@kernel/kernel';
 import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
 import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
+import { basename, dirname, normalizePath } from '@kernel/vfs/path';
 import type { VfsNode } from '@kernel/vfs/types';
+import { resetWindowPrefsCache } from '@kernel/window-manager/window-manager';
 import type { DesktopPosition, Workspace, WorkspaceState } from '@kernel/workspace-manager/workspace-manager';
 import type { AppRuntime } from './lifecycle';
 import {
@@ -130,6 +132,11 @@ export async function importWorkspaceSnapshot(
     throw new Error('Unsupported snapshot format version.');
   }
 
+  // Close active windows and clear persisted window session before mutating runtime state
+  await runtime.closeAllWindows();
+  runtime.resetWindowSession();
+  resetWindowPrefsCache();
+
   // 1. Validate & import third-party packages (never allow system privilege escalation)
   let importedPackages = 0;
   if (Array.isArray(obj.packages)) {
@@ -156,26 +163,34 @@ export async function importWorkspaceSnapshot(
     }
   }
 
-  // 2. Import VFS nodes
+  // 2. Import VFS nodes (strictly normalizing every path to reject traversal segments)
   let importedFiles = 0;
   if (Array.isArray(obj.vfs)) {
     const nodes: VfsNode[] = [];
     for (const item of obj.vfs) {
       if (!item || typeof item !== 'object') continue;
       const n = item as Record<string, unknown>;
-      if (typeof n.path !== 'string' || typeof n.name !== 'string' || typeof n.parent !== 'string') {
+      if (typeof n.path !== 'string') {
         continue;
       }
       if (n.kind !== 'file' && n.kind !== 'directory') continue;
+      let normalized: string;
+      try {
+        normalized = normalizePath(n.path);
+      } catch {
+        continue;
+      }
+      const parent = normalized === '/' ? '/' : dirname(normalized);
+      const name = normalized === '/' ? '' : basename(normalized);
       const content =
         n.kind === 'file'
           ? base64ToBytes(typeof n.contentBase64 === 'string' ? n.contentBase64 : '')
           : undefined;
       if (n.kind === 'file') importedFiles++;
       nodes.push({
-        path: n.path,
-        name: n.name,
-        parent: n.parent,
+        path: normalized,
+        name,
+        parent,
         kind: n.kind,
         mimeType: typeof n.mimeType === 'string' ? n.mimeType : 'application/octet-stream',
         size: content ? content.byteLength : 0,
@@ -205,16 +220,19 @@ export async function importWorkspaceSnapshot(
     await kernel.isolatedStorage.importEntries(validKv);
   }
 
-  // 4. Import non-system permission grants
+  // 4. Import non-system permission grants (only for installed applications declaring that permission)
   if (obj.permissions && typeof obj.permissions === 'object') {
     const permObj = obj.permissions as Record<string, unknown>;
     for (const [appId, appPerms] of Object.entries(permObj)) {
       if (!appPerms || typeof appPerms !== 'object') continue;
+      const installed = runtime.registry.get(appId);
+      if (!installed) continue;
       for (const [perm, decision] of Object.entries(appPerms as Record<string, unknown>)) {
         if (
           (decision === 'granted' || decision === 'denied') &&
           ALL_PERMISSIONS.has(perm as AppPermission) &&
-          !SYSTEM_ONLY_PERMISSIONS.has(perm as AppPermission)
+          !SYSTEM_ONLY_PERMISSIONS.has(perm as AppPermission) &&
+          installed.manifest.permissions.includes(perm as AppPermission)
         ) {
           runtime.permissions.setGrant(appId, perm as AppPermission, decision);
         }

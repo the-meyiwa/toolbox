@@ -211,6 +211,21 @@ export class AppRegistry {
     return this.store.getState()[appId];
   }
 
+  getInstalledPackagesByteSize(): number {
+    const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+    let total = 0;
+    for (const rec of Object.values(this.store.getState())) {
+      if (rec.manifest.class === 'system') continue;
+      try {
+        const serialized = JSON.stringify(rec);
+        total += encoder ? encoder.encode(serialized).byteLength : serialized.length;
+      } catch {
+        /* ignore unserializable entries */
+      }
+    }
+    return total;
+  }
+
   checkDependencies(manifest: AppManifest): DependencyCheckResult {
     const deps = manifest.dependencies;
     if (!deps || Object.keys(deps).length === 0) {

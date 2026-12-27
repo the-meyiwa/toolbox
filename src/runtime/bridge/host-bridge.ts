@@ -89,12 +89,23 @@ export class HostBridge {
     }
   }
 
-  async runBeforeClose(): Promise<void> {
+  async runBeforeClose(timeoutMs = 1200): Promise<void> {
+    const boundMs = Math.max(50, timeoutMs);
     for (const cb of [...this.beforeCloseListeners]) {
+      let timer: ReturnType<typeof setTimeout> | null = null;
       try {
-        await cb();
+        await Promise.race([
+          Promise.resolve().then(() => cb()),
+          new Promise<void>((_, reject) => {
+            timer = globalThis.setTimeout(() => {
+              reject(new Error(`beforeClose hook timed out after ${boundMs}ms`));
+            }, boundMs);
+          }),
+        ]);
       } catch (err) {
-        this.addLog('error', 'Lifecycle hook "beforeClose" threw an error', err);
+        this.addLog('error', 'Lifecycle hook "beforeClose" failed or timed out', err);
+      } finally {
+        if (timer !== null) globalThis.clearTimeout(timer);
       }
     }
   }

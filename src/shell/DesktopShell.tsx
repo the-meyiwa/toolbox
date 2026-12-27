@@ -1472,6 +1472,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
             open={notifOpen}
             closing={notifPresence.closing}
         kernel={kernel}
+        runtime={runtime}
         onClose={() => setNotifOpen(false)}
       />
 

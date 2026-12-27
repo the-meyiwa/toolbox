@@ -57,6 +57,35 @@ export interface RegisteredCapabilityRecord {
   requiredPermissions?: AppPermission[];
 }
 
+export interface DependentAppSummary {
+  appId: string;
+  appName: string;
+  version: string;
+  requiredVersion: string;
+}
+
+export interface UninstallImpact {
+  canUninstallWithoutForce: boolean;
+  dependents: DependentAppSummary[];
+}
+
+export class DependentAppsError extends Error {
+  readonly appId: string;
+  readonly dependents: DependentAppSummary[];
+
+  constructor(appId: string, appName: string, dependents: DependentAppSummary[]) {
+    const list = dependents
+      .map((d) => `${d.appName} (${d.appId}, requires ${d.requiredVersion})`)
+      .join(', ');
+    super(
+      `Cannot uninstall "${appName}" because other installed applications depend on it: ${list}. Force removal explicitly to proceed (dependent applications will become unusable).`,
+    );
+    this.name = 'DependentAppsError';
+    this.appId = appId;
+    this.dependents = dependents;
+  }
+}
+
 export interface RegisteredCommandRecord {
   id: string;
   label: string;
@@ -132,6 +161,7 @@ export class AppRuntime {
   private sessionTrackingEnabled = false;
   private sessionUnsub: (() => void) | null = null;
   private sessionTimer: ReturnType<typeof setTimeout> | null = null;
+  private sessionUnloadCleanup: (() => void) | null = null;
   private readonly hostEventListeners = new Map<
     string,
     Set<(event: 'suspend' | 'resume' | 'before-close') => void>
@@ -145,9 +175,13 @@ export class AppRuntime {
       const launched = await this.launchApp(appId, args);
       return { instanceId: launched.instanceId };
     });
+    // Wire authoritative installed-package storage accounting into kernel StorageHealthService
+    this.kernel.storageHealth.setPackageBytesProvider(() =>
+      this.registry.getInstalledPackagesByteSize(),
+    );
     // Ensure uninstalled or disabled applications cannot push new notifications
     this.kernel.notifications.setAppValidator((appId) => {
-      if (appId.startsWith('com.toolbox.') || appId === 'system') return true;
+      if (appId === 'system' || appId === 'com.toolbox.shell') return true;
       const rec = this.registry.get(appId);
       return Boolean(rec && rec.enabled);
     });
@@ -244,6 +278,19 @@ export class AppRuntime {
 
   getAppDependents(appId: string): InstalledAppRecord[] {
     return this.registry.getDependents(appId);
+  }
+
+  getUninstallImpact(appId: string): UninstallImpact {
+    const dependents: DependentAppSummary[] = this.registry.getDependents(appId).map((rec) => ({
+      appId: rec.manifest.id,
+      appName: rec.manifest.name,
+      version: rec.manifest.version,
+      requiredVersion: rec.manifest.dependencies?.[appId] || '*',
+    }));
+    return {
+      canUninstallWithoutForce: dependents.length === 0,
+      dependents,
+    };
   }
 
   publishStoreListing(
@@ -389,6 +436,25 @@ export class AppRuntime {
         this.scheduleSessionPersist();
       });
     }
+    if (!this.sessionUnloadCleanup && typeof window !== 'undefined') {
+      const flushOnUnload = () => {
+        this.flushWindowSession();
+      };
+      window.addEventListener('pagehide', flushOnUnload);
+      window.addEventListener('beforeunload', flushOnUnload);
+      this.sessionUnloadCleanup = () => {
+        window.removeEventListener('pagehide', flushOnUnload);
+        window.removeEventListener('beforeunload', flushOnUnload);
+      };
+    }
+  }
+
+  flushWindowSession(): void {
+    if (this.sessionTimer) {
+      clearTimeout(this.sessionTimer);
+      this.sessionTimer = null;
+    }
+    this.persistSessionNow();
   }
 
   private scheduleSessionPersist(): void {
@@ -600,6 +666,7 @@ export class AppRuntime {
 
     if (perms.has('system:processes')) {
       access.perf = this.kernel.perf;
+      access.storageHealth = this.kernel.storageHealth;
     }
 
     if (perms.has('system:apps')) {
@@ -622,7 +689,8 @@ export class AppRuntime {
       access.updatePackage = (id, m, s) => this.updatePackage(id, m, s);
       access.rollbackPackage = (id, v) => this.rollbackPackage(id, v);
       access.setAppEnabled = (id, en) => (en ? this.enableApp(id) : this.disableApp(id));
-      access.uninstallApp = (id) => this.uninstallApp(id);
+      access.getUninstallImpact = (id) => this.getUninstallImpact(id);
+      access.uninstallApp = (id, opts) => this.uninstallApp(id, opts);
       access.launchApp = (id, args) =>
         this.launchApp(id, args).then((i) => ({ instanceId: i.instanceId, windowId: i.windowId }));
       access.openFile = (path, pref) =>
@@ -712,12 +780,23 @@ export class AppRuntime {
     launchArgs?: Record<string, unknown>,
     windowOverrides?: WindowLaunchOverrides,
   ): Promise<AppInstance> {
+    const transient = this.transientStates.get(appId);
+    if (transient === 'updating' || transient === 'uninstalling') {
+      throw new Error(
+        `Application "${appId}" is currently ${transient}. Please wait until the operation finishes.`,
+      );
+    }
     const rec = this.registry.get(appId);
     if (!rec) {
       throw new Error(`Application "${appId}" is not installed.`);
     }
     if (!rec.enabled) {
       throw new Error(`Application "${rec.manifest.name}" is disabled.`);
+    }
+    if (!isSdkCompatible(rec.manifest.runtime.minSdkVersion)) {
+      throw new Error(
+        `Application "${rec.manifest.name}" requires Toolbox SDK v${rec.manifest.runtime.minSdkVersion}, which is incompatible with this runtime.`,
+      );
     }
     if (appId === 'com.toolbox.studio' && !this.kernel.entitlements.can('dev.studio.local')) {
       throw new Error('Access denied: Developer Studio requires an authorized developer account.');
@@ -924,6 +1003,12 @@ export class AppRuntime {
       const { [instanceId]: _removed, ...rest } = prev;
       return rest;
     });
+    const stillActiveForApp = Object.values(this.instancesStore.getState()).some(
+      (other) => other.appId === inst.appId && other.status !== 'closing',
+    );
+    if (!stillActiveForApp) {
+      this.permissions.cancelPendingForApp(inst.appId);
+    }
     this.recordActivity(inst.appId, inst.manifest.name, 'closed');
     this.kernel.windows.closeWindow(inst.windowId);
   }
@@ -1013,24 +1098,40 @@ export class AppRuntime {
   }
 
   async disableApp(appId: string): Promise<void> {
-    const rec = await this.registry.setEnabled(appId, false);
-    for (const inst of Object.values(this.instancesStore.getState())) {
-      if (inst.appId === appId) {
-        await this.closeInstance(inst.instanceId);
+    return this.withAppLock(appId, async () => {
+      const rec = await this.registry.setEnabled(appId, false);
+      this.permissions.cancelPendingForApp(appId);
+      for (const inst of Object.values(this.instancesStore.getState())) {
+        if (inst.appId === appId) {
+          await this.closeInstance(inst.instanceId);
+        }
       }
-    }
-    this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
-    this.recordActivity(appId, rec.manifest.name, 'disabled');
+      this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
+      this.recordActivity(appId, rec.manifest.name, 'disabled');
+    });
   }
 
   async enableApp(appId: string): Promise<void> {
-    const rec = await this.registry.setEnabled(appId, true);
-    this.recordActivity(appId, rec.manifest.name, 'enabled');
+    return this.withAppLock(appId, async () => {
+      const rec = await this.registry.setEnabled(appId, true);
+      this.recordActivity(appId, rec.manifest.name, 'enabled');
+    });
   }
 
-  async uninstallApp(appId: string): Promise<void> {
+  async uninstallApp(appId: string, opts: { force?: boolean } = {}): Promise<void> {
     return this.withAppLock(appId, async () => {
-      const existingName = this.registry.get(appId)?.manifest.name || appId;
+      const existing = this.registry.get(appId);
+      if (!existing) return;
+      if (existing.manifest.class === 'system') {
+        throw new Error('Built-in System Applications cannot be uninstalled.');
+      }
+
+      const existingName = existing.manifest.name;
+      const impact = this.getUninstallImpact(appId);
+      if (!impact.canUninstallWithoutForce && !opts.force) {
+        throw new DependentAppsError(appId, existingName, impact.dependents);
+      }
+
       const taskId = this.kernel.activity.startTask({
         appId: 'com.toolbox.apps',
         appName: 'Tools Manager',
@@ -1038,22 +1139,43 @@ export class AppRuntime {
       });
       this.transientStates.set(appId, 'uninstalling');
       try {
+        // 1. Close all active instances cleanly before removing registry authority
         for (const inst of Object.values(this.instancesStore.getState())) {
           if (inst.appId === appId) {
             await this.closeInstance(inst.instanceId);
           }
         }
-        this.permissions.revokeAll(appId);
-        this.interop.pruneAppOverrides(appId);
-        await this.kernel.isolatedStorage.clear(appId);
-        const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-        if (await this.kernel.vfs.exists(appDir)) {
-          await this.kernel.vfs.delete(appDir, { recursive: true });
-        }
+        // 2. Remove authoritative registry entry first so failed deletion never leaves a wiped zombie app
         await this.registry.uninstall(appId);
+        // 3. Clean up pending prompts, permissions, running tasks, notifications, overrides, storage, and VFS
+        this.permissions.cancelPendingForApp(appId);
+        this.permissions.revokeAll(appId);
+        this.kernel.activity.cancelTasksForApp(
+          appId,
+          'Cancelled because application was uninstalled',
+        );
+        this.kernel.notifications.handleAppUninstalled(appId);
+        this.interop.pruneAppOverrides(appId);
+        try {
+          await this.kernel.isolatedStorage.clear(appId);
+        } catch {
+          /* best-effort cleanup after registry removal */
+        }
+        try {
+          const appDir = `/apps/${appId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+          if (await this.kernel.vfs.exists(appDir)) {
+            await this.kernel.vfs.delete(appDir, { recursive: true });
+          }
+        } catch {
+          /* best-effort cleanup after registry removal */
+        }
         this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
         this.recordActivity(appId, existingName, 'uninstalled');
-        this.kernel.activity.completeTask(taskId, 'Removed cleanly');
+        const detail =
+          impact.dependents.length > 0
+            ? `Force-removed (${impact.dependents.map((d) => d.appName).join(', ')} may be unusable)`
+            : 'Removed cleanly';
+        this.kernel.activity.completeTask(taskId, detail);
       } catch (err) {
         this.kernel.activity.failTask(
           taskId,

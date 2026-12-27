@@ -91,6 +91,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [selectedListingId, setSelectedListingId] = useState<string>(initialStoreAppId);
   const [appStorage, setAppStorage] = useState<AppStorageUsage | null>(null);
   const [uninstallConfirmId, setUninstallConfirmId] = useState<string | null>(null);
+  const [forceUninstallConfirmed, setForceUninstallConfirmed] = useState(false);
   const [isUninstalling, setIsUninstalling] = useState(false);
   const [busyAppId, setBusyAppId] = useState<string | null>(null);
   const installingIdsRef = useRef<Set<string>>(new Set());
@@ -401,6 +402,18 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
       </div>
     );
   };
+
+  const uninstallImpact = useMemo(() => {
+    if (!uninstallConfirmId) return null;
+    return sdk.system?.getUninstallImpact?.(uninstallConfirmId) ?? {
+      canUninstallWithoutForce: true,
+      dependents: [],
+    };
+  }, [uninstallConfirmId, registryState, sdk.system]);
+
+  useEffect(() => {
+    setForceUninstallConfirmed(false);
+  }, [uninstallConfirmId]);
 
   return (
     <div className="tb-app">
@@ -1360,7 +1373,11 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
 
       <Dialog
         open={Boolean(uninstallConfirmId)}
-        title="Uninstall Tool"
+        title={
+          uninstallImpact && !uninstallImpact.canUninstallWithoutForce
+            ? 'Uninstall Blocked by Dependent Apps'
+            : 'Uninstall Tool'
+        }
         onClose={() => {
           if (!uninstallingRef.current) setUninstallConfirmId(null);
         }}
@@ -1371,19 +1388,31 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             </Button>
             <Button
               variant="danger"
-              disabled={isUninstalling}
+              disabled={
+                isUninstalling ||
+                Boolean(
+                  uninstallImpact &&
+                    !uninstallImpact.canUninstallWithoutForce &&
+                    !forceUninstallConfirmed,
+                )
+              }
               onClick={async () => {
                 if (!uninstallConfirmId || uninstallingRef.current) return;
                 uninstallingRef.current = true;
                 setIsUninstalling(true);
                 const targetId = uninstallConfirmId;
                 const removedName = registryState[targetId]?.manifest.name || targetId;
+                const force = Boolean(uninstallImpact && !uninstallImpact.canUninstallWithoutForce);
                 setActionError(null);
                 try {
-                  await sdk.system?.uninstallApp?.(targetId);
+                  await sdk.system?.uninstallApp?.(targetId, force ? { force: true } : undefined);
                   if (installedDetailId === targetId) setInstalledDetailId(null);
                   setUninstallConfirmId(null);
-                  setMpFeedback(`Uninstalled ${removedName}.`);
+                  setMpFeedback(
+                    force
+                      ? `Uninstalled ${removedName}. Dependent apps remain installed and may not work until it is reinstalled.`
+                      : `Uninstalled ${removedName}.`,
+                  );
                 } catch (err) {
                   setActionError(err instanceof Error ? err.message : 'Uninstall failed.');
                   setUninstallConfirmId(null);
@@ -1393,14 +1422,66 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                 }
               }}
             >
-              {isUninstalling ? 'Uninstalling…' : 'Uninstall'}
+              {isUninstalling
+                ? 'Uninstalling…'
+                : uninstallImpact && !uninstallImpact.canUninstallWithoutForce
+                  ? 'Force Uninstall'
+                  : 'Uninstall'}
             </Button>
           </>
         }
       >
-        <p style={{ margin: 0, lineHeight: 1.55 }}>
-          Remove <strong>{uninstallConfirmId ? registryState[uninstallConfirmId]?.manifest.name || uninstallConfirmId : ''}</strong> from your installed tools collection? Its isolated app storage and permissions will be cleared; your files in Toolbox Files will not be affected.
-        </p>
+        {uninstallImpact && !uninstallImpact.canUninstallWithoutForce ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <p style={{ margin: 0, lineHeight: 1.55 }}>
+              <strong>
+                {uninstallConfirmId ? registryState[uninstallConfirmId]?.manifest.name || uninstallConfirmId : ''}
+              </strong>{' '}
+              is required by {uninstallImpact.dependents.length}{' '}
+              {uninstallImpact.dependents.length === 1 ? 'installed app' : 'installed apps'}. Removing it will leave{' '}
+              {uninstallImpact.dependents.length === 1 ? 'that app' : 'those apps'} unusable until this dependency is reinstalled. They will not be uninstalled automatically.
+            </p>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 6,
+                padding: '8px 10px',
+                border: '1px solid var(--tb-border)',
+                borderRadius: 'var(--tb-radius-sm)',
+                background: 'var(--tb-surface-alt)',
+                fontSize: 12,
+              }}
+            >
+              {uninstallImpact.dependents.map((dep) => (
+                <div
+                  key={dep.appId}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
+                >
+                  <span>
+                    <strong>{dep.appName}</strong> (v{dep.version})
+                  </span>
+                  <Badge tone="warn">Requires {dep.requiredVersion}</Badge>
+                </div>
+              ))}
+            </div>
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 12, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={forceUninstallConfirmed}
+                onChange={(e) => setForceUninstallConfirmed(e.target.checked)}
+                style={{ marginTop: 2 }}
+              />
+              <span>
+                I understand the dependent {uninstallImpact.dependents.length === 1 ? 'app' : 'apps'} above will become unusable and want to force uninstall anyway.
+              </span>
+            </label>
+          </div>
+        ) : (
+          <p style={{ margin: 0, lineHeight: 1.55 }}>
+            Remove <strong>{uninstallConfirmId ? registryState[uninstallConfirmId]?.manifest.name || uninstallConfirmId : ''}</strong> from your installed tools collection? Its app data and permissions will be cleared; your files in Toolbox Files will not be affected.
+          </p>
+        )}
       </Dialog>
     </div>
   );

@@ -132,7 +132,16 @@ export interface SystemCapabilityAccess {
   updatePackage?(appId: string, manifest: AppManifest, source: AppSourceBundle): Promise<InstalledAppRecord>;
   rollbackPackage?(appId: string, version: string): Promise<InstalledAppRecord>;
   setAppEnabled?(appId: string, enabled: boolean): Promise<void>;
-  uninstallApp?(appId: string): Promise<void>;
+  getUninstallImpact?(appId: string): {
+    canUninstallWithoutForce: boolean;
+    dependents: Array<{
+      appId: string;
+      appName: string;
+      version: string;
+      requiredVersion: string;
+    }>;
+  };
+  uninstallApp?(appId: string, opts?: { force?: boolean }): Promise<void>;
   setPermissionGrant?(appId: string, permission: AppManifest['permissions'][number], decision: PermissionDecision): void;
   exportWorkspaceSnapshot?(): Promise<string>;
   importWorkspaceSnapshot?(rawJson: string): Promise<{ importedFiles: number; importedPackages: number }>;

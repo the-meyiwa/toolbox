@@ -1,18 +1,45 @@
 import { useEffect, useRef } from 'react';
 import { Button, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
+import type { NotificationAction } from '@kernel/notifications/notification-service';
+import { createStore } from '@kernel/store';
+import type { AppRuntime } from '@runtime/lifecycle';
+import type { InstalledAppRecord } from '@runtime/manifest';
 import { useStore } from './useStore';
+
+const EMPTY_REGISTRY_STORE = createStore<Record<string, InstalledAppRecord>>({});
 
 export interface NotificationCenterProps {
   open: boolean;
   closing?: boolean;
   kernel: ToolboxKernel;
+  runtime?: AppRuntime;
   onClose: () => void;
 }
 
-export function NotificationCenter({ open, closing = false, kernel, onClose }: NotificationCenterProps) {
+export function NotificationCenter({
+  open,
+  closing = false,
+  kernel,
+  runtime,
+  onClose,
+}: NotificationCenterProps) {
   const ref = useRef<HTMLDivElement>(null);
   const state = useStore(kernel.notifications.store);
+  const registryState = useStore(runtime ? runtime.registry.store : EMPTY_REGISTRY_STORE);
+  void registryState;
+
+  const canRunAction = (action?: NotificationAction): boolean => {
+    if (!action || !runtime) return false;
+    const appState = runtime.getAppState(action.appId);
+    return appState === 'installed' || appState === 'running' || appState === 'suspended';
+  };
+
+  const handleAction = (action: NotificationAction) => {
+    if (!runtime || !canRunAction(action)) return;
+    void runtime.launchApp(action.appId, action.launchArgs).catch(() => {});
+    onClose();
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -137,6 +164,17 @@ export function NotificationCenter({ open, closing = false, kernel, onClose }: N
                   {item.body ? (
                     <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)', marginTop: 2 }}>
                       {item.body}
+                    </div>
+                  ) : null}
+                  {item.action && canRunAction(item.action) ? (
+                    <div style={{ marginTop: 6 }}>
+                      <Button
+                        size="sm"
+                        variant="default"
+                        onClick={() => handleAction(item.action!)}
+                      >
+                        {item.action.label || 'Open'}
+                      </Button>
                     </div>
                   ) : null}
                 </div>

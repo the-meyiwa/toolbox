@@ -232,6 +232,31 @@ export class PermissionService {
     this.pumpQueue();
   };
 
+  cancelPendingForApp(appId: string): number {
+    let cancelled = 0;
+    const remaining: typeof this.promptQueue = [];
+    for (const item of this.promptQueue) {
+      if (item.prompt.appId === appId) {
+        cancelled++;
+        try {
+          item.resolve(false);
+        } catch {
+          /* ignore */
+        }
+      } else {
+        remaining.push(item);
+      }
+    }
+    this.promptQueue = remaining;
+
+    const active = this.pendingRequestStore.getState();
+    if (active && active.appId === appId) {
+      cancelled++;
+      this.resolvePending(false, false);
+    }
+    return cancelled;
+  }
+
   private enqueuePrompt(prompt: PendingPermissionPrompt): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       this.promptQueue.push({ prompt, resolve });

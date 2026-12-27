@@ -68,15 +68,24 @@ export interface DockLayoutMetrics {
 }
 
 let windowPrefsCache: Record<string, { width: number; height: number }> | null = null;
+let windowPrefsCacheRaw: string | null | undefined = undefined;
+
+export function resetWindowPrefsCache(): void {
+  windowPrefsCache = null;
+  windowPrefsCacheRaw = undefined;
+}
 
 function readWindowPrefs(): Record<string, { width: number; height: number }> {
-  if (windowPrefsCache) return windowPrefsCache;
   if (typeof localStorage === 'undefined') {
-    windowPrefsCache = {};
+    if (!windowPrefsCache) windowPrefsCache = {};
     return windowPrefsCache;
   }
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (windowPrefsCache && raw === windowPrefsCacheRaw) {
+      return windowPrefsCache;
+    }
+    windowPrefsCacheRaw = raw;
     if (!raw) {
       windowPrefsCache = {};
       return windowPrefsCache;
@@ -89,6 +98,7 @@ function readWindowPrefs(): Record<string, { width: number; height: number }> {
     return windowPrefsCache;
   } catch {
     windowPrefsCache = {};
+    windowPrefsCacheRaw = null;
     return windowPrefsCache;
   }
 }
@@ -102,7 +112,9 @@ function saveWindowPref(appId: string, width: number, height: number): void {
   prefs[appId] = { width: w, height: h };
   if (typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    const serialized = JSON.stringify(prefs);
+    localStorage.setItem(PREFS_STORAGE_KEY, serialized);
+    windowPrefsCacheRaw = serialized;
   } catch {
     /* ignore storage quota failures */
   }
@@ -257,7 +269,10 @@ export class WindowManager {
         } else {
           const w = Math.min(Math.max(win.bounds.width, win.minWidth), area.maxWidth);
           const h = Math.min(Math.max(win.bounds.height, win.minHeight), area.maxHeight);
-          const x = Math.min(Math.max(win.bounds.x, area.minX), Math.max(area.minX, area.maxWidth - w));
+          const x = Math.min(
+            Math.max(win.bounds.x, area.minX),
+            Math.max(area.minX, area.minX + area.maxWidth - w),
+          );
           const y = Math.min(Math.max(win.bounds.y, area.minY), Math.max(area.minY, area.minY + area.maxHeight - h));
           windows[id] = { ...win, bounds: { x, y, width: w, height: h } };
         }

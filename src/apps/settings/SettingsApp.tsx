@@ -461,9 +461,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
 
   useEffect(() => {
     void refreshStorage();
-    const unsub = sdk.system?.onVfsChange?.(() => void refreshStorage());
+    const unsubVfs = sdk.system?.onVfsChange?.(() => void refreshStorage());
+    const unsubReg = sdk.system?.registry?.store.subscribe(() => void refreshStorage());
     sdk.lifecycle.ready();
-    return () => unsub?.();
+    return () => {
+      unsubVfs?.();
+      unsubReg?.();
+    };
   }, [refreshStorage, sdk]);
 
   useEffect(() => {
@@ -2649,7 +2653,8 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
                     Files: {formatBytes(storageHealth.vfsBytes)} · App Data:{' '}
-                    {formatBytes(storageHealth.kvBytes)} · Available Space:{' '}
+                    {formatBytes(storageHealth.kvBytes)} · Installed Apps:{' '}
+                    {formatBytes(storageHealth.packageBytes)} · Available Space:{' '}
                     {formatBytes(storageHealth.quotaBytes)}
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
