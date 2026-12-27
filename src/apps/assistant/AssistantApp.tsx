@@ -32,12 +32,15 @@ import {
 } from '@runtime/assistant/context-manager';
 import {
   deleteMessageFromThread,
+  findThreadSearchSnippet,
+  generateSmartThreadTitle,
   prepareUserMessageEdit,
   sortAndFilterThreads,
   switchMessageBranch,
   validateAttachmentFile,
   type AssistantThread,
   type MessageAttachmentSummary,
+  type PersistedTaskState,
   type PersistedThreadsState,
   type ThreadSortOrder,
   type ToolTraceItem,
@@ -46,12 +49,15 @@ import {
 import { activeProjectRegistry } from '@runtime/assistant/development-orchestrator';
 import {
   classifyToolFailure,
+  evaluateSoftwareCompletion,
   formatToolResultForModel,
+  getExecutionBudgetForIntent,
   partitionToolBatch,
   taskContinuityRegistry,
   TurnExecutionSupervisor,
 } from '@runtime/assistant/execution-engine';
 import { classifyIntent } from '@runtime/assistant/intent-engine';
+import { selectPresentationPolicy } from '@runtime/assistant/presentation-engine';
 import {
   recordTurnTelemetry,
   routeTurnToMode,
@@ -257,6 +263,7 @@ interface AssistantMessageRowProps {
   onRetryError: (msgId: string) => void;
   onFeedback: (msgId: string, value: 'up' | 'down') => void;
   onSaveAsArtifact: (msg: UiMessage) => void;
+  onRefinePresentation: (msg: UiMessage, kind: 'simpler' | 'deeper' | 'interactive') => void;
   onUpdatePluginCard: (msgId: string, cardIndex: number, nextPayload: Record<string, unknown>) => void;
 }
 
@@ -282,6 +289,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
   onRetryError,
   onFeedback,
   onSaveAsArtifact,
+  onRefinePresentation,
   onUpdatePluginCard,
 }: AssistantMessageRowProps) {
   const activeTrace = msg.traces?.find(
@@ -602,6 +610,24 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                     </button>
                     <button
                       type="button"
+                      className="tb-ast-foot-btn"
+                      disabled={busy}
+                      onClick={() => onRefinePresentation(msg, 'simpler')}
+                      title="Ask for a simpler explanation"
+                    >
+                      Simpler
+                    </button>
+                    <button
+                      type="button"
+                      className="tb-ast-foot-btn"
+                      disabled={busy}
+                      onClick={() => onRefinePresentation(msg, 'interactive')}
+                      title="Request an interactive or visual version"
+                    >
+                      Interactive
+                    </button>
+                    <button
+                      type="button"
                       className={`tb-ast-foot-btn${msg.feedback === 'up' ? ' is-active' : ''}`}
                       aria-label="Helpful response"
                       aria-pressed={msg.feedback === 'up'}
@@ -685,6 +711,15 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const [threadSearch, setThreadSearch] = useState('');
   const [showArchivedThreads, setShowArchivedThreads] = useState(false);
   const [threadSort, setThreadSort] = useState<ThreadSortOrder>('recent');
+  const [folderFilter, setFolderFilter] = useState<string>('all');
+  const [bulkMode, setBulkMode] = useState(false);
+  const [selectedThreadIds, setSelectedThreadIds] = useState<string[]>([]);
+  const [folderDialog, setFolderDialog] = useState<{ threadId: string; value: string } | null>(null);
+  const [inConvSearchOpen, setInConvSearchOpen] = useState(false);
+  const [inConvSearchQuery, setInConvSearchQuery] = useState('');
+  const [responseWidth, setResponseWidth] = useState<'compact' | 'standard' | 'wide'>('standard');
+  const [readingDensity, setReadingDensity] = useState<'compact' | 'comfortable' | 'spacious'>('comfortable');
+  const [distractionFree, setDistractionFree] = useState(false);
   const [threadMenu, setThreadMenu] = useState<{
     threadId: string;
     x: number;
@@ -756,9 +791,18 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         query: threadSearch,
         showArchived: showArchivedThreads,
         sortBy: threadSort,
+        folder: folderFilter,
       }),
-    [threadSearch, showArchivedThreads, threadSort, threadsState.threads],
+    [threadSearch, showArchivedThreads, threadSort, folderFilter, threadsState.threads],
   );
+
+  const availableFolders = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of threadsState.threads) {
+      if (t.folder?.trim()) set.add(t.folder.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [threadsState.threads]);
 
   const archivedCount = useMemo(
     () => threadsState.threads.filter((t) => Boolean(t.archived)).length,
@@ -972,7 +1016,10 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         title: t.title || 'New Thread',
         pinned: Boolean(t.pinned),
         archived: Boolean(t.archived),
+        folder: typeof t.folder === 'string' && t.folder.trim() ? t.folder.trim() : undefined,
+        workspaceId: typeof t.workspaceId === 'string' ? t.workspaceId : undefined,
         activeProjectSlug: typeof t.activeProjectSlug === 'string' ? t.activeProjectSlug : undefined,
+        taskState: t.taskState && typeof t.taskState === 'object' ? t.taskState : null,
         createdAt: t.createdAt || Date.now(),
         updatedAt: t.updatedAt || Date.now(),
         uiMessages: Array.isArray(t.uiMessages)
@@ -980,13 +1027,22 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           : [],
         apiMessages: Array.isArray(t.apiMessages) ? t.apiMessages : [],
       }));
-      const openToNew = sdk.system?.settings?.store.getState().assistantOpenTo === 'new';
-      const activeNonArchived = cleanedThreads.find((t) => t.id === saved.activeThreadId && !t.archived)
-        ?? cleanedThreads.find((t) => !t.archived)
-        ?? cleanedThreads[0]!;
+      const requestedThreadId =
+        typeof sdk.app.launchArgs?.threadId === 'string' ? sdk.app.launchArgs.threadId : '';
+      const forceNewWindowThread = Boolean(sdk.app.launchArgs?.newWindow);
+      const openToNew =
+        forceNewWindowThread || sdk.system?.settings?.store.getState().assistantOpenTo === 'new';
+      const requestedThread = requestedThreadId
+        ? cleanedThreads.find((t) => t.id === requestedThreadId)
+        : undefined;
+      const activeNonArchived =
+        requestedThread ??
+        cleanedThreads.find((t) => t.id === saved.activeThreadId && !t.archived) ??
+        cleanedThreads.find((t) => !t.archived) ??
+        cleanedThreads[0]!;
       let finalThreads: AssistantThread[] = cleanedThreads;
       let finalActiveId = activeNonArchived.id;
-      if (openToNew && activeNonArchived.uiMessages.length > 0) {
+      if (!requestedThread && openToNew && activeNonArchived.uiMessages.length > 0) {
         const fresh = createThread();
         finalThreads = [fresh, ...cleanedThreads].slice(0, 60);
         finalActiveId = fresh.id;
@@ -1233,6 +1289,20 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         label: 'Rename',
         icon: 'edit',
         onSelect: () => setRenameDialog({ threadId: t.id, value: t.title }),
+      },
+      {
+        id: 'folder',
+        label: t.folder ? `Folder: ${t.folder}` : 'Set Folder',
+        icon: 'folder',
+        onSelect: () => setFolderDialog({ threadId: t.id, value: t.folder || '' }),
+      },
+      {
+        id: 'open-new-window',
+        label: 'Open in New Window',
+        icon: 'externalLink',
+        onSelect: () => {
+          void sdk.system?.launchApp?.('com.toolbox.assistant', { threadId: t.id });
+        },
       },
       {
         id: 'pin',
@@ -1524,7 +1594,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
       updateThread(threadId, (t) => ({
         ...t,
-        title: baseUiMessages.length === 0 ? displayPrompt.slice(0, 40) : t.title,
+        title: baseUiMessages.length === 0 ? generateSmartThreadTitle(displayPrompt) : t.title,
+        taskState: null,
         updatedAt: now,
         uiMessages: [
           ...baseUiMessages,
@@ -1635,7 +1706,38 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           artifactPath: initialArtifacts[0]?.path,
         });
 
-        const supervisor = new TurnExecutionSupervisor({ maxRounds: MAX_TOOL_ROUNDS });
+        const presentationPolicy = selectPresentationPolicy({
+          prompt,
+          intent: turnIntent,
+          prefs: {
+            presentationMode: liveSettings?.assistantPresentationMode ?? 'adaptive',
+            responseDetail: liveSettings?.assistantResponseDetail ?? 'balanced',
+            learningStyle: liveSettings?.assistantLearningStyle ?? 'off',
+            autonomyLevel: liveSettings?.assistantAutonomyLevel ?? 'balanced',
+          },
+        });
+
+        const autoSuggestedWidget = presentationPolicy.suggestedWidget;
+        let autoWidgetAttached = false;
+        const attachSuggestedWidgetIfMissing = (cards: AssistantInlineCard[] | undefined): AssistantInlineCard[] | undefined => {
+          if (!autoSuggestedWidget || autoWidgetAttached) return cards;
+          const existing = cards ?? [];
+          if (
+            existing.some(
+              (c) =>
+                c.kind === 'interactive-widget' &&
+                c.spec.widgetType === autoSuggestedWidget.widgetType,
+            )
+          ) {
+            autoWidgetAttached = true;
+            return existing;
+          }
+          autoWidgetAttached = true;
+          return [...existing, { kind: 'interactive-widget', spec: autoSuggestedWidget }];
+        };
+
+        const executionBudget = getExecutionBudgetForIntent(turnIntent);
+        const supervisor = new TurnExecutionSupervisor(executionBudget);
         const mindAndPersonaContext =
           turnIntent.primary === 'conversation' && turnIntent.complexity === 'trivial'
             ? ''
@@ -1652,7 +1754,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         let completedRounds = 0;
         let budgetStopNotice = '';
 
-        for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        for (let round = 0; round < executionBudget.maxRounds; round++) {
           if (controller.signal.aborted) {
             throw new DOMException('Aborted by user', 'AbortError');
           }
@@ -1698,6 +1800,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           const systemPromptBase = buildSystemPrompt(sdk, {
             useBrowser: browserMode,
             intent: turnIntent,
+            presentationGuidance: presentationPolicy.promptGuidance,
           });
           const managedCtx = buildManagedContext({
             systemPrompt: systemPromptBase,
@@ -1782,10 +1885,34 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           const textFromStream = streamRes.content || roundText;
 
           if (streamRes.toolCalls.length === 0) {
-            const completionStatus = supervisor.computeCompletionStatus();
+            let completionStatus = supervisor.computeCompletionStatus();
             const stats = supervisor.getStats();
             const latestProj = activeProjectRegistry.get(threadId);
             const latestArt = taskContinuityRegistry.getArtifacts(threadId)[0];
+            let nextTaskState: PersistedTaskState | null = null;
+
+            if (
+              completionStatus === 'completed' &&
+              turnIntent.primary === 'development' &&
+              latestProj?.backend === 'loom' &&
+              stats.totalCalls > 0
+            ) {
+              const swCheck = evaluateSoftwareCompletion(latestProj);
+              if (!swCheck.complete) {
+                completionStatus = 'partial';
+                nextTaskState = {
+                  goal: displayPrompt,
+                  status: 'partial',
+                  completedSteps: swCheck.verified,
+                  remainingSteps: swCheck.missing,
+                  projectSlug: latestProj.slug,
+                  artifactPath: latestArt?.path,
+                  canContinue: true,
+                  updatedAt: Date.now(),
+                };
+              }
+            }
+
             taskContinuityRegistry.finalizeTask(threadId, completionStatus, {
               projectSlug: latestProj?.slug,
               artifactPath: latestArt?.path,
@@ -1797,12 +1924,14 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             updateThread(threadId, (t) => ({
               ...t,
               updatedAt: Date.now(),
+              taskState: nextTaskState,
               uiMessages: t.uiMessages.map((m) =>
                 m.id === assistantMsgId
                   ? {
                       ...m,
                       streaming: false,
                       completionStatus,
+                      cards: attachSuggestedWidgetIfMissing(m.cards),
                       meta: streamRes.providerMeta ?? m.meta,
                     }
                   : m,
@@ -2113,7 +2242,90 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
         const finalStatus = supervisor.computeCompletionStatus();
         const finalStats = supervisor.getStats();
-        taskContinuityRegistry.finalizeTask(threadId, finalStatus === 'completed' ? 'partial' : finalStatus);
+        const latestProjAfterLimit = activeProjectRegistry.get(threadId);
+        const latestTaskAfterLimit = taskContinuityRegistry.getActiveTask(threadId);
+        const swCheckAfterLimit =
+          turnIntent.primary === 'development' && latestProjAfterLimit?.backend === 'loom'
+            ? evaluateSoftwareCompletion(latestProjAfterLimit)
+            : null;
+        const resolvedPartialStatus =
+          swCheckAfterLimit?.complete && finalStatus === 'completed'
+            ? 'completed'
+            : finalStatus === 'completed'
+              ? 'partial'
+              : finalStatus;
+
+        // If we hit the tool-step budget without a concluding answer, perform one clean
+        // no-tools synthesis pass so the user gets an accurate progress report instead of a dead end.
+        if (!accumulatedReply.trim() && !controller.signal.aborted) {
+          try {
+            const synthCtx = buildManagedContext({
+              systemPrompt: buildSystemPrompt(sdk, {
+                useBrowser: false,
+                intent: turnIntent,
+                presentationGuidance:
+                  'Summarize concisely what was completed and verified so far, list any exact remaining steps, and tell the user they can click "Continue task" to finish from this exact checkpoint without repeating completed work.',
+              }),
+              history: [
+                ...workingApiMessages,
+                {
+                  role: 'user',
+                  content:
+                    'Summarize verified progress so far and list the exact remaining steps clearly.',
+                },
+              ],
+              activeProject: latestProjAfterLimit,
+              activeTask: latestTaskAfterLimit,
+              intent: turnIntent,
+              maxContextChars: 24_000,
+            });
+            const synth = await streamAssistantChat({
+              messages: synthCtx.messages,
+              tools: undefined,
+              mode: 'quick',
+              turnId,
+              requestId: `${turnId}-synth`,
+              accessToken: token,
+              refreshAccessToken: forceRefreshToken,
+              signal: controller.signal,
+              onDelta: (delta) => {
+                accumulatedReply += delta;
+                updateThreadTransient(threadId, (t) => ({
+                  ...t,
+                  uiMessages: t.uiMessages.map((m) =>
+                    m.id === assistantMsgId ? { ...m, text: `${m.text}${delta}` } : m,
+                  ),
+                }));
+              },
+            });
+            if (synth.content && !accumulatedReply.trim()) {
+              accumulatedReply = synth.content;
+            }
+          } catch {
+            /* fall back to structured local status summary below */
+          }
+        }
+
+        const persistedTaskState: PersistedTaskState = {
+          goal: displayPrompt,
+          status: resolvedPartialStatus,
+          completedSteps:
+            swCheckAfterLimit?.verified.length
+              ? swCheckAfterLimit.verified
+              : latestTaskAfterLimit?.completedSteps ?? [],
+          remainingSteps:
+            swCheckAfterLimit?.missing.length
+              ? swCheckAfterLimit.missing
+              : latestTaskAfterLimit?.remainingSteps ?? ['Complete remaining workflow steps'],
+          projectSlug: latestProjAfterLimit?.slug,
+          artifactPath: taskContinuityRegistry.getArtifacts(threadId)[0]?.path,
+          canContinue: resolvedPartialStatus !== 'completed',
+          updatedAt: Date.now(),
+        };
+
+        taskContinuityRegistry.finalizeTask(threadId, resolvedPartialStatus, {
+          projectSlug: latestProjAfterLimit?.slug,
+        });
         recordTurnTelemetry({
           turnId,
           timestamp: Date.now(),
@@ -2130,25 +2342,30 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           failureCategories: finalStats.failureCategories,
           estimatedPayloadBytes: lastPayloadBytes,
           usage: lastUsage,
-          completionStatus: finalStatus === 'completed' ? 'partial' : finalStatus,
+          completionStatus: resolvedPartialStatus,
         });
+        const fallbackSummary =
+          accumulatedReply.trim() ||
+          budgetStopNotice ||
+          `Paused after ${completedRounds} tool steps to keep execution bounded. Completed: ${
+            persistedTaskState.completedSteps.join(', ') || 'initial steps'
+          }. Click "Continue task" below to resume from this checkpoint without repeating finished steps.`;
         updateThread(threadId, (t) => ({
           ...t,
+          taskState: persistedTaskState.canContinue ? persistedTaskState : null,
           uiMessages: t.uiMessages.map((m) =>
             m.id === assistantMsgId
               ? {
                   ...m,
                   streaming: false,
-                  completionStatus: finalStatus === 'completed' ? 'partial' : finalStatus,
-                  text:
-                    m.text ||
-                    budgetStopNotice ||
-                    'Stopped after reaching the maximum number of consecutive tool steps for this turn.',
+                  completionStatus: resolvedPartialStatus,
+                  cards: attachSuggestedWidgetIfMissing(m.cards),
+                  text: m.text || fallbackSummary,
                 }
               : m,
           ),
         }));
-        return { ok: true, reply: accumulatedReply };
+        return { ok: true, reply: accumulatedReply || fallbackSummary };
       } catch (err) {
         const aborted =
           (err instanceof DOMException && err.name === 'AbortError') ||
@@ -2274,31 +2491,78 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
   menuActionRef.current = (actionId: string) => {
-    if (actionId === 'ast:new-thread') {
+    if (actionId === 'ast:new-window') {
+      void sdk.system?.launchApp?.('com.toolbox.assistant', { newWindow: true });
+    } else if (actionId === 'ast:open-chat-window') {
+      void sdk.system?.launchApp?.('com.toolbox.assistant', { threadId: activeThread.id });
+    } else if (actionId === 'ast:new-thread') {
       createNewThread();
+    } else if (actionId === 'ast:search-in-chat') {
+      setInConvSearchOpen((v) => !v);
     } else if (actionId === 'ast:clear-thread') {
       clearCurrentThread();
     } else if (actionId === 'ast:toggle-sidebar') {
       setSidebarOpen((v) => !v);
+    } else if (actionId === 'ast:distraction-free') {
+      setDistractionFree((v) => {
+        if (!v) setSidebarOpen(false);
+        return !v;
+      });
+    } else if (actionId === 'ast:width-compact') {
+      setResponseWidth('compact');
+    } else if (actionId === 'ast:width-standard') {
+      setResponseWidth('standard');
+    } else if (actionId === 'ast:width-wide') {
+      setResponseWidth('wide');
+    } else if (actionId === 'ast:density-compact') {
+      setReadingDensity('compact');
+    } else if (actionId === 'ast:density-comfortable') {
+      setReadingDensity('comfortable');
+    } else if (actionId === 'ast:density-spacious') {
+      setReadingDensity('spacious');
     }
   };
 
-  // Register TopBar menus & intent once (no mode menu, no re-registration on thread switch)
+  // Sync TopBar File, Thread, and View menus cleanly using existing MenuRegistry
   useEffect(() => {
     void sdk.menus
       .setMenus([
+        {
+          id: 'file',
+          label: 'File',
+          items: [
+            { id: 'ast:new-window', label: 'New Assistant Window' },
+            { id: 'ast:open-chat-window', label: 'Open Current Chat in New Window' },
+          ],
+        },
         {
           id: 'thread',
           label: 'Thread',
           items: [
             { id: 'ast:new-thread', label: 'New Thread' },
+            { id: 'ast:search-in-chat', label: 'Search in Conversation' },
             { id: 'ast:toggle-sidebar', label: 'Toggle History Sidebar' },
             { id: 'ast:clear-thread', label: 'Clear Current Thread', separator: true },
           ],
         },
+        {
+          id: 'view',
+          label: 'View',
+          items: [
+            { id: 'ast:distraction-free', label: 'Distraction-Free Reading', checked: distractionFree },
+            { id: 'ast:width-compact', label: 'Response Width: Compact', checked: responseWidth === 'compact', separator: true },
+            { id: 'ast:width-standard', label: 'Response Width: Standard', checked: responseWidth === 'standard' },
+            { id: 'ast:width-wide', label: 'Response Width: Wide', checked: responseWidth === 'wide' },
+            { id: 'ast:density-compact', label: 'Density: Compact', checked: readingDensity === 'compact', separator: true },
+            { id: 'ast:density-comfortable', label: 'Density: Comfortable', checked: readingDensity === 'comfortable' },
+            { id: 'ast:density-spacious', label: 'Density: Spacious', checked: readingDensity === 'spacious' },
+          ],
+        },
       ])
       .catch(() => {});
+  }, [sdk.menus, distractionFree, responseWidth, readingDensity]);
 
+  useEffect(() => {
     const offMenu = sdk.menus.onAction((actionId) => {
       menuActionRef.current(actionId);
     });
@@ -2567,6 +2831,66 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeThread.uiMessages, runPrompt],
   );
 
+  const handleRefinePresentation = useCallback(
+    (_msg: UiMessage, kind: 'simpler' | 'deeper' | 'interactive') => {
+      if (busyRef.current) return;
+      if (kind === 'simpler') {
+        void runPrompt('Explain that more simply and concisely.');
+      } else if (kind === 'deeper') {
+        void runPrompt('Give me the deeper technical details and edge cases for that.');
+      } else {
+        void runPrompt('Show an interactive version of that so I can explore it step by step.');
+      }
+    },
+    [runPrompt],
+  );
+
+  const handleContinuePersistedTask = useCallback(() => {
+    if (busyRef.current || !activeThread.taskState) return;
+    const remaining = activeThread.taskState.remainingSteps.join(', ');
+    const slugHint = activeThread.taskState.projectSlug
+      ? ` in project "${activeThread.taskState.projectSlug}"`
+      : '';
+    void runPrompt(
+      `Continue the unfinished task${slugHint} from the last checkpoint without repeating already-completed steps. Remaining steps: ${remaining || 'finish and verify all deliverables'}.`,
+    );
+  }, [activeThread.taskState, runPrompt]);
+
+  const handleBulkArchiveSelected = useCallback(() => {
+    if (selectedThreadIds.length === 0) return;
+    const picked = new Set(selectedThreadIds);
+    commitThreads((prev) => {
+      const next = prev.threads.map((t) =>
+        picked.has(t.id) ? { ...t, archived: !showArchivedThreads, pinned: false } : t,
+      );
+      const active = next.find((t) => t.id === prev.activeThreadId && !t.archived) ?? next.find((t) => !t.archived) ?? createThread();
+      return {
+        activeThreadId: active.id,
+        threads: next.some((t) => t.id === active.id) ? next : [active, ...next],
+      };
+    });
+    setSelectedThreadIds([]);
+    setBulkMode(false);
+  }, [commitThreads, selectedThreadIds, showArchivedThreads]);
+
+  const handleBulkDeleteSelected = useCallback(() => {
+    if (selectedThreadIds.length === 0) return;
+    const picked = new Set(selectedThreadIds);
+    commitThreads((prev) => {
+      const remaining = prev.threads.filter((t) => !picked.has(t.id));
+      if (remaining.length === 0) {
+        const fresh = createThread();
+        return { activeThreadId: fresh.id, threads: [fresh] };
+      }
+      const nextActive = remaining.some((t) => t.id === prev.activeThreadId)
+        ? prev.activeThreadId
+        : remaining[0]!.id;
+      return { activeThreadId: nextActive, threads: remaining };
+    });
+    setSelectedThreadIds([]);
+    setBulkMode(false);
+  }, [commitThreads, selectedThreadIds]);
+
   const handleFeedback = useCallback(
     (msgId: string, value: 'up' | 'down') => {
       updateThread(activeThread.id, (t) => ({
@@ -2664,7 +2988,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [sdk.app.launchArgs?.prompt, runPrompt]);
 
   return (
-    <div className="tb-ast-shell" data-side={sidebarOpen ? 'open' : 'closed'}>
+    <div
+      className="tb-ast-shell"
+      data-side={sidebarOpen ? 'open' : 'closed'}
+      data-response-width={responseWidth}
+      data-reading-density={readingDensity}
+      data-distraction-free={distractionFree ? '1' : '0'}
+    >
       <div className="tb-ast-body">
         <aside
           className="tb-ast-sidebar"
@@ -2742,7 +3072,55 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 >
                   {threadSort === 'recent' ? 'Recent' : 'A–Z'}
                 </button>
+                <button
+                  type="button"
+                  className={`tb-ast-seg-btn${bulkMode ? ' is-active' : ''}`}
+                  tabIndex={sidebarOpen ? 0 : -1}
+                  aria-label="Bulk select conversations"
+                  onClick={() => {
+                    setBulkMode((v) => !v);
+                    setSelectedThreadIds([]);
+                  }}
+                >
+                  {bulkMode ? 'Done' : 'Select'}
+                </button>
               </div>
+              {availableFolders.length > 0 ? (
+                <div className="tb-ast-widget-presets" style={{ marginTop: 6 }} role="group" aria-label="Folder filter">
+                  <button
+                    type="button"
+                    className={`tb-ast-widget-chip${folderFilter === 'all' ? ' is-active' : ''}`}
+                    tabIndex={sidebarOpen ? 0 : -1}
+                    onClick={() => setFolderFilter('all')}
+                  >
+                    All
+                  </button>
+                  {availableFolders.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      className={`tb-ast-widget-chip${folderFilter === f ? ' is-active' : ''}`}
+                      tabIndex={sidebarOpen ? 0 : -1}
+                      onClick={() => setFolderFilter(f)}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {bulkMode && selectedThreadIds.length > 0 ? (
+                <div className="tb-ast-bulk-bar">
+                  <span>{selectedThreadIds.length} selected</span>
+                  <div style={{ display: 'flex', gap: 4 }}>
+                    <Button size="sm" variant="ghost" onClick={handleBulkArchiveSelected}>
+                      {showArchivedThreads ? 'Restore' : 'Archive'}
+                    </Button>
+                    <Button size="sm" variant="danger" onClick={handleBulkDeleteSelected}>
+                      Delete
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
             </div>
             <nav className="tb-ast-thread-list" aria-label="Conversation history">
               {groupedThreads.length === 0 ? (
@@ -2755,11 +3133,25 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                     <div className="tb-ast-convs-h">{group.label}</div>
                     {group.items.map((t) => {
                       const isMenuOpen = threadMenu?.threadId === t.id;
+                      const snippet = threadSearch.trim()
+                        ? findThreadSearchSnippet(t, threadSearch)
+                        : null;
+                      const isSelected = selectedThreadIds.includes(t.id);
                       return (
                         <div
                           key={t.id}
                           className={`tb-ast-thread-item${t.id === activeThread.id ? ' is-active' : ''}${isMenuOpen ? ' is-menu-open' : ''}`}
-                          onClick={() => openThreadById(t.id)}
+                          onClick={() => {
+                            if (bulkMode) {
+                              setSelectedThreadIds((prev) =>
+                                prev.includes(t.id)
+                                  ? prev.filter((id) => id !== t.id)
+                                  : [...prev, t.id],
+                              );
+                            } else {
+                              openThreadById(t.id);
+                            }
+                          }}
                           onContextMenu={(e) => {
                             e.preventDefault();
                             e.stopPropagation();
@@ -2770,7 +3162,24 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                             });
                           }}
                         >
-                          <span className="tb-ast-thread-title">{t.title}</span>
+                          {bulkMode ? (
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              aria-label={`Select ${t.title}`}
+                              onChange={() => {}}
+                              style={{ marginRight: 6 }}
+                            />
+                          ) : null}
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <span className="tb-ast-thread-title">{t.title}</span>
+                            {t.folder ? (
+                              <span className="tb-ast-thread-folder-tag">{t.folder}</span>
+                            ) : null}
+                            {snippet ? (
+                              <span className="tb-ast-thread-snippet">{snippet}</span>
+                            ) : null}
+                          </div>
                           <button
                             type="button"
                             className="tb-ast-thread-more"
@@ -2852,6 +3261,40 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             </button>
           </header>
 
+          {inConvSearchOpen ? (
+            <div className="tb-ast-search-bar" role="search" aria-label="Search within conversation">
+              <Icon name="search" size={13} />
+              <input
+                type="search"
+                aria-label="Find in current conversation"
+                placeholder="Find in this conversation…"
+                autoFocus
+                value={inConvSearchQuery}
+                onChange={(e) => setInConvSearchQuery(e.target.value)}
+              />
+              {inConvSearchQuery.trim() ? (
+                <span className="tb-ast-widget-muted">
+                  {
+                    activeThread.uiMessages.filter((m) =>
+                      m.text.toLowerCase().includes(inConvSearchQuery.trim().toLowerCase()),
+                    ).length
+                  }{' '}
+                  match(es)
+                </span>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setInConvSearchOpen(false);
+                  setInConvSearchQuery('');
+                }}
+              >
+                Close
+              </Button>
+            </div>
+          ) : null}
+
           {gatewayStatus && !gatewayStatus.available ? (
             <div className="tb-assistant-banner" role="status">
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--tb-text-secondary)' }}>
@@ -2926,6 +3369,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 onRetryError={handleRetryError}
                 onFeedback={handleFeedback}
                 onSaveAsArtifact={handleSaveAsArtifact}
+                onRefinePresentation={handleRefinePresentation}
                 onUpdatePluginCard={handleUpdatePluginCard}
               />
             ))}
@@ -2953,6 +3397,30 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           ) : null}
 
           <div className="tb-ast-dock">
+            {activeThread.taskState?.canContinue && !busy ? (
+              <div className="tb-ast-task-continue-bar" role="status">
+                <div style={{ minWidth: 0 }}>
+                  <strong>Task paused ({activeThread.taskState.status})</strong>
+                  {activeThread.taskState.remainingSteps.length > 0 ? (
+                    <span className="tb-ast-widget-muted" style={{ marginLeft: 8 }}>
+                      Remaining: {activeThread.taskState.remainingSteps.join(', ')}
+                    </span>
+                  ) : null}
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <Button size="sm" variant="primary" onClick={handleContinuePersistedTask}>
+                    Continue task
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => updateThread(activeThread.id, (t) => ({ ...t, taskState: null }))}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {showJump ? (
               <button type="button" className="tb-ast-jump-btn" onClick={jumpToBottom} aria-label="Scroll to latest">
                 <Icon name="chevronDown" size={14} />
@@ -3253,6 +3721,55 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             value={renameDialog?.value ?? ''}
             onChange={(e) =>
               setRenameDialog((prev) => (prev ? { ...prev, value: e.target.value } : null))
+            }
+          />
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(folderDialog)}
+        title="Assign Conversation Folder"
+        onClose={() => setFolderDialog(null)}
+        footer={
+          <>
+            <Button size="sm" onClick={() => setFolderDialog(null)}>
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => {
+                if (folderDialog) {
+                  const clean = folderDialog.value.trim().slice(0, 32) || undefined;
+                  updateThread(folderDialog.threadId, (t) => ({ ...t, folder: clean }));
+                  setFolderDialog(null);
+                }
+              }}
+            >
+              Save
+            </Button>
+          </>
+        }
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (folderDialog) {
+              const clean = folderDialog.value.trim().slice(0, 32) || undefined;
+              updateThread(folderDialog.threadId, (t) => ({ ...t, folder: clean }));
+              setFolderDialog(null);
+            }
+          }}
+        >
+          <input
+            type="text"
+            className="tb-input"
+            aria-label="Folder name"
+            placeholder="e.g. Engineering, Research (leave blank to clear)"
+            autoFocus
+            value={folderDialog?.value ?? ''}
+            onChange={(e) =>
+              setFolderDialog((prev) => (prev ? { ...prev, value: e.target.value } : null))
             }
           />
         </form>

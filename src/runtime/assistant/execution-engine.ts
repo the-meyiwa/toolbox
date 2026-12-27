@@ -373,6 +373,78 @@ export const DEFAULT_EXECUTION_BUDGET: ExecutionBudgetConfig = {
 };
 
 /**
+ * Selects proportional execution budgets based on task intent so software creation
+ * and multi-step build/test/repair loops complete reliably without hitting premature caps.
+ */
+export function getExecutionBudgetForIntent(
+  intent?: IntentClassification | null,
+): ExecutionBudgetConfig {
+  if (
+    intent?.primary === 'development' ||
+    intent?.primary === 'project_modification' ||
+    intent?.primary === 'multi_step_workflow'
+  ) {
+    return {
+      maxRounds: 24,
+      maxRetriesPerCall: 1,
+      maxConsecutiveIdenticalFailures: 3,
+      maxTotalFailures: 9,
+      maxTurnDurationMs: 240_000,
+    };
+  }
+  return { ...DEFAULT_EXECUTION_BUDGET };
+}
+
+export interface SoftwareCompletionCheck {
+  complete: boolean;
+  status: CompletionStatus;
+  missing: string[];
+  verified: string[];
+}
+
+/**
+ * Evaluates objective completion criteria for software-creation tasks so the Assistant
+ * never declares a partially built or untested project complete.
+ */
+export function evaluateSoftwareCompletion(project?: {
+  slug?: string;
+  files?: string[];
+  lastCheckOk?: boolean;
+  lastBuildOk?: boolean;
+  lastTestSummary?: string;
+} | null): SoftwareCompletionCheck {
+  if (!project || !project.slug) {
+    return {
+      complete: false,
+      status: 'failed',
+      missing: ['project creation'],
+      verified: [],
+    };
+  }
+  const verified: string[] = [`project "${project.slug}" created`];
+  const missing: string[] = [];
+
+  if (project.lastCheckOk === true) verified.push('compilation clean');
+  else missing.push('clean compilation check');
+
+  if (project.lastTestSummary && !/0 passed|failed/i.test(project.lastTestSummary)) {
+    verified.push(`tests (${project.lastTestSummary})`);
+  } else {
+    missing.push('passing tests');
+  }
+
+  if (project.lastBuildOk === true) verified.push('application build & preview ready');
+  else missing.push('runnable application build');
+
+  return {
+    complete: missing.length === 0,
+    status: missing.length === 0 ? 'completed' : 'partial',
+    missing,
+    verified,
+  };
+}
+
+/**
  * Application-enforced execution supervisor: tracks tool successes, failures, retries,
  * stall loops, and computes truthful completion status that the model cannot spoof.
  */

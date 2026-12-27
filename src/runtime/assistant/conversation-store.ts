@@ -57,12 +57,26 @@ export interface UiMessage {
   activeBranchIndex?: number;
 }
 
+export interface PersistedTaskState {
+  goal: string;
+  status: CompletionStatus;
+  completedSteps: string[];
+  remainingSteps: string[];
+  projectSlug?: string;
+  artifactPath?: string;
+  canContinue: boolean;
+  updatedAt: number;
+}
+
 export interface AssistantThread {
   id: string;
   title: string;
   pinned?: boolean;
   archived?: boolean;
+  folder?: string;
+  workspaceId?: string;
   activeProjectSlug?: string;
+  taskState?: PersistedTaskState | null;
   createdAt: number;
   updatedAt: number;
   uiMessages: UiMessage[];
@@ -379,15 +393,52 @@ export function deleteMessageFromThread(thread: AssistantThread, msgId: string):
   };
 }
 
+export function generateSmartThreadTitle(prompt: string, fallback = 'New Thread'): string {
+  const cleaned = String(prompt || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[`*_#>\[\]()]/g, ' ')
+    .replace(/^(?:(?:please|can you|could you|hey|hi|hello|assistant|help me|show me|tell me|explain)\s+)+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return fallback;
+  const titled = cleaned[0]!.toUpperCase() + cleaned.slice(1);
+  if (titled.length <= 46) return titled;
+  const cut = titled.slice(0, 46);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 20 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
+
+export function findThreadSearchSnippet(thread: AssistantThread, query: string): string | null {
+  const q = query.trim().toLowerCase();
+  if (!q) return null;
+  for (const m of thread.uiMessages) {
+    const idx = m.text.toLowerCase().indexOf(q);
+    if (idx >= 0) {
+      const start = Math.max(0, idx - 24);
+      const end = Math.min(m.text.length, idx + q.length + 48);
+      const snippet = m.text.slice(start, end).replace(/\s+/g, ' ').trim();
+      return `${start > 0 ? '…' : ''}${snippet}${end < m.text.length ? '…' : ''}`;
+    }
+  }
+  return null;
+}
+
 export function sortAndFilterThreads(
   threads: AssistantThread[],
-  opts: { query: string; showArchived: boolean; sortBy: ThreadSortOrder },
+  opts: { query: string; showArchived: boolean; sortBy: ThreadSortOrder; folder?: string },
 ): AssistantThread[] {
   const q = opts.query.trim().toLowerCase();
+  const folder = opts.folder?.trim() || '';
   const filtered = threads.filter((t) => {
     if (Boolean(t.archived) !== opts.showArchived) return false;
+    if (folder && folder !== 'all') {
+      if (folder === '__projects__' && !t.activeProjectSlug) return false;
+      if (folder !== '__projects__' && (t.folder || '') !== folder) return false;
+    }
     if (!q) return true;
     if (t.title.toLowerCase().includes(q)) return true;
+    if (t.folder && t.folder.toLowerCase().includes(q)) return true;
+    if (t.activeProjectSlug && t.activeProjectSlug.toLowerCase().includes(q)) return true;
     return t.uiMessages.some((m) => m.text.toLowerCase().includes(q));
   });
 
