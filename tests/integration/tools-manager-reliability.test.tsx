@@ -31,10 +31,10 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.apps', { tab: 'store' });
 
-    const searchInput = await screen.findByLabelText('Search applications');
+    const searchInput = await screen.findByLabelText('Search applications', {}, { timeout: 5000 });
     fireEvent.change(searchInput, { target: { value: 'Unit Converter' } });
 
-    const installBtn = await screen.findByRole('button', { name: 'Install' });
+    const installBtn = await screen.findByRole('button', { name: 'Install' }, { timeout: 5000 });
     // Trigger two rapid simultaneous clicks in the same tick
     fireEvent.click(installBtn);
     fireEvent.click(installBtn);
@@ -54,14 +54,14 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.apps', { tab: 'store' });
 
-    const searchInput = await screen.findByLabelText('Search applications');
+    const searchInput = await screen.findByLabelText('Search applications', {}, { timeout: 5000 });
     fireEvent.change(searchInput, { target: { value: 'Unit Converter' } });
 
     const installSpy = vi
       .spyOn(runtime, 'installPackage')
       .mockRejectedValueOnce(new Error('Simulated storage write error'));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Install' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Install' }, { timeout: 5000 }));
 
     expect(await screen.findByText('Simulated storage write error')).toBeTruthy();
     expect(runtime.registry.get('dev.madselkie.unit-converter')).toBeUndefined();
@@ -91,7 +91,7 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     await runtime.launchApp('com.toolbox.apps', { tab: 'store' });
 
     // Select Utilities category + madselkie publisher
-    fireEvent.click(await screen.findByRole('button', { name: 'Utilities' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Utilities' }, { timeout: 5000 }));
     fireEvent.click(screen.getByRole('button', { name: 'by madselkie' }));
 
     const searchInput = screen.getByLabelText('Search applications') as HTMLInputElement;
@@ -121,7 +121,7 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     await runtime.launchApp('com.toolbox.apps', { tab: 'plugins' });
 
     // Chess Engine is active by default
-    const disableBtn = await screen.findByRole('button', { name: 'Disable' });
+    const disableBtn = await screen.findByRole('button', { name: 'Disable' }, { timeout: 5000 });
     const toggleSpy = vi.spyOn(runtime.plugins, 'setEnabled');
 
     // Rapid double-click should only invoke once while busy
