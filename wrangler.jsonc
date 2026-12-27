@@ -31,5 +31,23 @@
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "toolbox-files" }],
   // Keeps the Render API awake (see scheduled() in worker/index.js).
-  "triggers": { "crons": ["*/10 * * * *"] }
+  "triggers": { "crons": ["*/10 * * * *"] },
+  // Explicit Preview configuration required by Wrangler >= 4.177.0.
+  // Isolated to staging resources so branch/PR previews never touch production D1 or R2.
+  "previews": {
+    "vars": {
+      "REGISTRY_ENVIRONMENT": "preview",
+      "REGISTRY_PUBLIC_URL": "https://toolbox-staging.meyigbenee.workers.dev/api/loom-registry",
+      "REGISTRY_ALLOWED_ORIGINS": "https://toolbox-staging.meyigbenee.workers.dev,https://toolbox.meyigbenee.workers.dev",
+      "BACKEND_URL": "https://toolbox-signaling-staging.onrender.com"
+    },
+    "d1_databases": [
+      {
+        "binding": "REGISTRY_DB",
+        "database_name": "loom-registry-staging",
+        "database_id": "d10c1574-83b3-43a0-9eba-e1b36ea1e00f"
+      }
+    ],
+    "r2_buckets": [{ "binding": "FILES", "bucket_name": "toolbox-files-staging" }]
+  }
 }
