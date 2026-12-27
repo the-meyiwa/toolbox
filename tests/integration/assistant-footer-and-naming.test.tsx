@@ -151,6 +151,7 @@ describe('Toolbox Assistant — Minimal Response Footer & Intelligent Thread Nam
     expect(screen.queryByRole('button', { name: /^Simpler$/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Interactive$/i })).toBeNull();
     expect(footers1[0]!.querySelector('[aria-label="Delete message"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete turn' })).toBeNull();
 
     // Copy preserves full Markdown + math + widget summary
     fireEvent.click(buttons1[0]!);

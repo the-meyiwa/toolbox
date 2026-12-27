@@ -407,16 +407,6 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
                 >
                   <Icon name="edit" size={12} />
                 </button>
-                <button
-                  type="button"
-                  className="tb-ast-foot-btn"
-                  disabled={busy}
-                  onClick={() => onDeleteMessage(msg.id)}
-                  title="Delete turn"
-                  aria-label="Delete turn"
-                >
-                  <Icon name="trash" size={12} />
-                </button>
               </div>
             </div>
           ) : null}
