@@ -4,6 +4,16 @@ import './components.css';
 
 export { Icon, getFileIconName, type IconName, type IconProps } from './icons';
 export {
+  SYSTEM_ICON_REGISTRY,
+  APPLICATION_ICON_REGISTRY,
+  resolveCustomIcon,
+  type CustomIconFamily,
+  type SystemIconId,
+  type ApplicationIconId,
+  type CustomIconId,
+  type CustomIconDescriptor,
+} from './app-icons';
+export {
   FileTypeIcon,
   detectFileCategory,
   getFileTypeColor,

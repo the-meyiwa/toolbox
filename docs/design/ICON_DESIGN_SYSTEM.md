@@ -1,0 +1,197 @@
+# Toolbox Custom Icon Design System
+
+> **Phase:** Phase 2 & Phase 4 (Initial 12-Icon Integration)
+> **Status:** Approved & integrated for the initial 12 reference icons (`public/app-icons/` + `src/design-system/app-icons.ts` + `AppIconView.tsx`).
+> **Design Principle:** *Consistency comes from geometry, lighting, and material quality — not from making every icon look alike.*
+
+---
+
+## 1. Visual Architecture: Two Related Families
+
+Toolbox icons are divided into two deliberate, visually distinct families that share an identical physical chassis, lighting model, and rendering standard:
+
+| Dimension | Family A — System Icons | Family B — Application Icons |
+|---|---|---|
+| **Role** | Operating environment, system utilities, shell controls, and OS chrome | Individual user-facing applications, tools, and language ecosystems |
+| **Visual Identity** | Unified, restrained, machined operating-environment hardware | Expressive, unmistakable individual identities with distinct symbolism |
+| **Colour Palette** | Anodised graphite, bead-blasted silver, smoked glass, restrained Toolbox slate-blue (`#466B9B` → `#6B98D1`) | Richer, curated jewel-tone & tactile palettes unique to each application domain |
+| **Materials** | Brushed aluminum/silver, anodised graphite, smoked glass wells, glazed blue ceramic accents | Ceramic enamel, OLED glass, satin-silk weave, dyed leather & parchment, brushed steel, faceted crystal |
+| **Shared DNA** | Identical `128×128` master canvas, `104×104` continuous squircle, `335°` overhead-left lighting, dual light/dark edge rims, and two-layer contact shadow | Identical `128×128` master canvas, `104×104` continuous squircle, `335°` overhead-left lighting, dual light/dark edge rims, and two-layer contact shadow |
+
+**Boundary with UI chrome glyphs:** Small monochrome action icons (`14–18px` buttons, chevrons, close `×`, search, copy, checkboxes) remain lightweight single-stroke glyphs in `src/design-system/icons.tsx` (`lucide-react`). The skeuomorphic icon system governs **System Icons** and **Application Icons** (`18px–128px+`).
+
+---
+
+## 2. Master Geometry & Grid Specification
+
+### 2.1 Canvas & Safe Zones
+- **Master authoring grid:** `128 × 128` (`viewBox="0 0 128 128"`).
+- **Chassis footprint:** `104 × 104` centered (`x: 12..116`, `y: 12..116`), occupying `81.25%` of the canvas width.
+- **Outer shadow bleed margin:** `12px` on all four sides (`x: 0..12`, `116..128`, `y: 0..12`, `116..128`) so elevation shadows never clip inside `<img />` or container bounds.
+- **Central symbol safe zone:** `72 × 72` (`x: 28..100`, `y: 28..100`), optically centered at `(64, 64)`. Primary objects must sit comfortably inside this box (or `Ø74px` circular mass bound for round objects like gears, compasses, and acoustic dishes).
+- **Inner optical padding:** Minimum `10px` breathing room between the squircle inner rim and recessed wells/glyphs, except intentional full-bleed recessed display frames (e.g., `Terminal` bezel).
+
+### 2.2 Continuous Squircle Path (Exact Reference Geometry)
+Never use a standard circular `<rect rx="22" />` for the chassis. Use Toolbox's continuous cubic-Bézier squircle path for smooth curvature transitions:
+
+```svg
+<!-- Outer chassis silhouette (104×104, optical corner radius ≈ 24px) -->
+M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88
+C 116 105.5 105.5 116 88 116 L 40 116
+C 22.5 116 12 105.5 12 88 L 12 40
+C 12 22.5 22.5 12 40 12 Z
+
+<!-- Inner specular chamfer bevel (inset 1.4px) -->
+M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2
+C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6
+C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8
+C 13.4 24 24 13.4 40.8 13.4 Z
+```
+
+### 2.3 Perspective & Object Positioning
+- **Projection:** Orthographic front-facing `0°` chassis plate with controlled `10°` top-down depth cues (vertical drop shadows, top lip highlights, recessed cavity bottom bounce edges).
+- **No chaotic 3D tilt:** Objects sit squarely inside the tile rather than jutting aggressively outside the squircle silhouette, preserving crisp grid alignment in Dock, Launcher, Explore, and Mobile lists.
+
+---
+
+## 3. Lighting, Reflections, Elevation & Dual-Theme Compatibility
+
+### 3.1 Directional Lighting Model
+- **Key light:** Overhead top-left (`≈ 335°` / 11 o'clock).
+- **Ambient surface sheen:** Diagonal top-left-to-bottom-right sheen overlay (`#FFFFFF` at `14–26%` fading to `#000000` at `6%`).
+- **Top specular bevel:** Inner `1.6px` stroke fading from `#FFFFFF` (`45–85%` opacity depending on material reflectivity) at top to `#000000` (`24–55%`) at bottom.
+- **Recessed wells:** Inverted lighting — `1.5–2px` dark shadow rim along the top interior lip and a subtle `1.2–1.5px` light bounce arc along the bottom lip (`rgba(255,255,255,0.14–0.55)`).
+
+### 3.2 Shadow & Elevation Stack
+- **Chassis elevation (2-layer grounded drop shadow):**
+  - Ambient lift: `dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"`
+  - Tight contact shadow: `dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"`
+- **Primary floating object shadow (inside chassis):**
+  - `dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"`
+- **Secondary/tactile detail shadow (keycaps, compass needle, bookmark):**
+  - `dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"`
+
+### 3.3 Light & Dark Theme Compatibility Rules
+Toolbox runs on Light (`--tb-desktop-bg: #E9E9E7`, `--tb-surface: #FFFFFF`) and Deep Obsidian Dark (`--tb-desktop-bg: #0A0A0C`, `--tb-surface: #141418`). Every icon must remain crisp on both without needing separate Light/Dark asset files:
+- **Dual micro-rim:** Every squircle finishes with:
+  1. A `1.0px` outer dark hairline (`rgba(20,24,33,0.22)` on silver tiles; `rgba(0,0,0,0.45–0.52)` on dark/rich tiles) so pale silver tiles never bleed into `#FFFFFF` cards.
+  2. A `0.75px` inner luminous rim (`rgba(255,255,255,0.24–0.65)` or tinted specular highlight) so deep graphite, obsidian, indigo, and burgundy tiles never melt into `#0A0A0C` dark docks.
+
+---
+
+## 4. Colour Palettes & Material Definitions
+
+### 4.1 System Family Palette (Restrained OS Hardware)
+
+| Material Token | Top Stop | Mid Stop | Bottom Stop | Intended Use |
+|---|---|---|---|---|
+| **Brushed Silver** | `#F2F4F7` | `#E0E4EB` | `#C6CDD8` | Light hardware chassis (`Files`, `App Launcher`, `Notifications`) |
+| **Machined Steel** | `#F7F9FC` | `#D4DAE3` | `#8B94A3` | CNC gears, bell bodies, bezels, showcase handles |
+| **Anodised Graphite** | `#353B47` | `#252A33` | `#14171E` | Dark hardware chassis (`Settings`, `Workspaces`) |
+| **Smoked Glass Well** | `#2D333F` | `#1E222B` | `#0D1016` | Recessed trays, acoustic chambers, matrix wells |
+| **Toolbox Slate-Blue** | `#6B98D1` | `#466B9B` | `#29456C` | Brand-aligned restrained OS accent (`Store`, `Files` folder, active workspace, focus indicator) |
+
+### 4.2 Application Family Palette (Reference Set & Expansion Guidance)
+
+| Application | Chassis Gradient | Primary Material | Signature Accent |
+|---|---|---|---|
+| **Terminal** | `#58606E → #191C22` bezel / `#12171E → #0A0D12` OLED | Gunmetal aluminum + recessed OLED glass | Phosphor Emerald `#34D399` |
+| **Browser** | `#38A0F5 → #124596` | Cerulean ceramic enamel + machined silver bezel | Coral Red `#EF4444` + Ivory |
+| **Assistant** | `#352572 → #100D2B` | Nocturnal indigo glass + internal aurora glow | Faceted Crystal `#BAE6FD` / `#C084FC` |
+| **Learn** | `#228B72 → #0D453A` | Botanical emerald binding + ivory parchment | Warm Gold Ribbon `#F59E0B` |
+| **Developer Studio** | `#254888 → #0F1F42` | Architectural blueprint navy + brushed steel | Modular Build Amber `#F59E0B → #EA580C` |
+| **Loom** | `#9A2D4A → #3F0D1D` | Deep mulberry/burgundy ceramic + recessed medallion | Woven Ivory Silk & Champagne Gold `#F2B86B` |
+
+**Expansion rules for Phase 4 (179 Store Apps):**
+- Reserve the Graphite/Silver/Slate-Blue triad for System icons so users immediately distinguish OS utilities from applications.
+- Assign Store application families cohesive domain colour anchors (e.g., emerald/teal for learning & finance, warm amber/ochre for productivity & builders, cobalt/cyan for networking & web, plum/burgundy for languages & creative suites, terracotta/crimson for PDF/media) while varying central physical silhouettes.
+
+---
+
+## 5. Small-Size Legibility Rules
+
+Icons render across Toolbox at `64px` (detail headers), `44px` (Dock lg), `38px` (Dock md / Standard card), `36px` (Mobile list row), `24px` (App Launcher), and `18px` (compact window headers / menus):
+
+1. **Single unmistakable silhouette:** Every icon must be recognisable from its primary shape and colour contrast alone at `24px` and `18px`.
+2. **Minimum stroke & gap floors (on `128×128` master grid):**
+   - Structural strokes (prompts, brackets, handles): `>= 5.5px` (renders `>= 0.85px` at `20px`).
+   - Fine accents (specular rims, dial ticks, book lines): `1.2–2.2px` — purely additive polish that degrades gracefully to texture at `18px` without breaking recognition.
+   - Minimum separation between adjacent shapes (e.g., keycap gutters, weave crossings): `>= 4px`.
+3. **No unreadable micro-text:** Never rely on tiny text labels inside an app icon for identity (reserve extension tabs strictly for `FileTypeIcon` document glyphs at `>= 28px`).
+
+---
+
+## 6. Resolved Product Identities
+
+Per Phase 2 owner decisions:
+- **Learn** (`dev.madselkie.study`): Adopts the **Learn** product identity (replacing the former `Study` visual identity). Does **not** create a duplicate application or merge `Code Tutor`.
+- **Code Tutor** (`dev.madselkie.code-tutor`): Remains a separate application with its own future Phase 4 icon.
+- **Loom** (`loom.language`): Receives a dedicated visual identity (`app-loom.svg`, mulberry/burgundy + interwoven silk & gold threads) designed to scale seamlessly across the Developer Studio Loom workspace, the Loom Package Registry, and `.loom` file contexts.
+- **Workspaces** (`shell.workspaces`): Classified as a **System icon** alongside Mission Control, rendered in the System Graphite/Silver/Slate-Blue hardware family.
+
+---
+
+## 7. Reference Collection Inventory (12 Icons)
+
+All 12 standalone `128×128` master reference SVGs are stored independently under `docs/design/icon-reference/`:
+
+### System Icons (`docs/design/icon-reference/system/`)
+1. **Files** — [`sys-files.svg`](./icon-reference/system/sys-files.svg) (`com.toolbox.files`): Satin brushed-silver chassis housing a sculpted restrained-blue anodised aluminum folder with crisp layered white sheets.
+2. **Settings** — [`sys-settings.svg`](./icon-reference/system/sys-settings.svg) (`com.toolbox.settings`): Anodised brushed-graphite chassis with recessed circular well and 8-tooth CNC-machined silver gear + slate-blue centre hub.
+3. **App Launcher** — [`sys-launcher.svg`](./icon-reference/system/sys-launcher.svg) (`shell.launcher`): Satin silver chassis with recessed smoked-graphite matrix well and 3×3 bevelled tactile keycaps (resolving the old `LayoutGrid` collision with Store).
+4. **Store** — [`sys-store.svg`](./icon-reference/system/sys-store.svg) (`com.toolbox.apps`): Restrained Toolbox slate-blue tile featuring a sculpted satin-silver modular carrier bag with arched metal handle, rivet grommets, and embossed 3D cube seal.
+5. **Notifications** — [`sys-notifications.svg`](./icon-reference/system/sys-notifications.svg) (`shell.notifications`): Satin silver chassis with recessed graphite acoustic chamber, turned-metal silver bell, and glazed slate-blue notification bead.
+6. **Workspaces** — [`sys-workspaces.svg`](./icon-reference/system/sys-workspaces.svg) (`shell.workspaces`): Deep graphite chassis with offset smoked-glass Mission Control thumbnails and an elevated active restrained-blue desktop plane.
+
+### Application Icons (`docs/design/icon-reference/apps/`)
+7. **Terminal** — [`app-terminal.svg`](./icon-reference/apps/app-terminal.svg) (`com.toolbox.terminal`): Chamfered gunmetal bezel framing a recessed obsidian OLED screen with curved glass reflection and phosphor-emerald `>_` prompt.
+8. **Browser** — [`app-browser.svg`](./icon-reference/apps/app-browser.svg) (`dev.madselkie.browser`): Vivid cerulean-cobalt enamel with machined silver compass bezel, luminous dial ticks, and faceted coral-red/ivory 3D needle.
+9. **Assistant** — [`app-assistant.svg`](./icon-reference/apps/app-assistant.svg) (`com.toolbox.assistant`): Deep nocturnal indigo-violet glass with internal cyan/violet aurora glow and sculpted 4-facet crystal star prism.
+10. **Learn** — [`app-learn.svg`](./icon-reference/apps/app-learn.svg) (`dev.madselkie.study`): Rich botanical emerald binding with fanned ivory parchment pages, spine crease, and sculpted satin-gold bookmark ribbon.
+11. **Developer Studio** — [`app-developer-studio.svg`](./icon-reference/apps/app-developer-studio.svg) (`com.toolbox.studio`): Architectural blueprint navy with subtle etched drafting grid, brushed-steel `< >` brackets, and sculpted warm-amber isometric application block.
+12. **Loom** — [`app-loom.svg`](./icon-reference/apps/app-loom.svg) (`loom.language`): Rich burgundy-mulberry chassis with recessed medallion and diagonal alternating over-under interwoven ivory-silk & champagne-gold warp/weft ribbons.
+
+---
+
+## 8. Asset Organisation & Export Conventions (For Phase 4 Integration)
+
+When the visual language is approved and Phase 4 begins:
+
+### 8.1 Directory & Naming Convention
+```text
+public/app-icons/
+├── system/
+│   ├── files.svg
+│   ├── settings.svg
+│   ├── launcher.svg
+│   ├── store.svg
+│   ├── notifications.svg
+│   └── workspaces.svg
+└── apps/
+    ├── terminal.svg
+    ├── browser.svg
+    ├── assistant.svg
+    ├── learn.svg
+    ├── developer-studio.svg
+    ├── loom.svg
+    └── <kebab-app-slug>.svg
+```
+- **Deterministic ID scoping:** Every SVG prefixes internal `<defs>` IDs with its slug (e.g., `id="sys-files-bg"`, `id="app-loom-gold"`) so assets are safe whether rendered via `<img src>` or inline.
+- **Master format:** Optimised standalone SVG (`viewBox="0 0 128 128"`, target `<= 3–5 kB` raw / `<= 1.5 kB` gzip per icon).
+- **Optional raster exports:** When needed for OS PWA manifests (`192×192`, `512×512`) or marketing, rasterize deterministically from the `128×128` SVG master at `1x / 2x / 4x`.
+
+### 8.2 Non-Disruptive Integration Path (Zero Breaking Changes)
+1. **Asset URL rendering in `AppIconView.tsx`:** Resolve registered custom icons via a static lookup table (`appId` / `systemIconId` → `/app-icons/...svg`) and render using `<img src={url} width={size} height={size} decoding="async" draggable={false} />`.
+   - Zero SVG `<defs>` ID collisions across Dock, Launcher, Store, and Mobile lists.
+   - Zero impact on `entryJs` bundle size (icons load on demand and cache cleanly in the browser).
+   - 100% backwards-compatible with `{ kind: 'builtin' }` and third-party `{ kind: 'svg' }` `.tbapp` packages.
+2. **Full-bleed tile presentation:** Add a `data-icon-style="tile"` indicator on `AppIconView` so shell containers (`.tb-dock-item`, `.tb-std-tool-icon`, `.tb-mob-tool-icon`, `.tb-desktop-item-icon`) automatically drop their legacy grey border/background padding when rendering a full-bleed skeuomorphic icon, preventing double-boxing while preserving the legacy grey tile frame for unmigrated apps during progressive rollout.
+
+---
+
+## 9. Initial 12-Icon Integration Verification Status
+
+- **Verified live across Desktop, Standard & Mobile (Light & Dark):** Dock, Desktop shortcuts, App Launcher, Mission Control (`Workspaces`), Notification Center (`Notifications`), Tools Manager & Store (`Browser`, `Store`, `Files`, `Settings`, `Terminal`, `Assistant`, `Developer Studio`), Standard Home/Tools, Mobile Home search (both `TOOLS` and `TASK` Assistant rows), Mobile Explore, Mobile My Tools, Mobile You, Mobile Onboarding, and Loom Registry (`/registry` header `Loom` icon). All 12 `/app-icons/*` SVG assets verified HTTP `200`.
+- **Outstanding visual verification item (by design — access controls preserved):**
+  - **Developer Studio internal `Loom` mode toggle (`DeveloperStudioApp.tsx`):** Verified in unit/typecheck/build checks; live interactive browser screenshot remains pending an authorised developer session because unauthenticated Guest mode enforces the developer-account entitlement boundary. Do not bypass access controls to capture it.
+  - **`Learn` (`dev.madselkie.study`) in live Store listing:** Verified in unit tests and HTTP `200` asset loading; hidden in unauthenticated guest Store listings by design (fail-closed `admin: true` policy).

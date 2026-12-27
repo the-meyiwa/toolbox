@@ -556,7 +556,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               >
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                   <div className="tb-store-hero-icon">
-                    <AppIconView icon={selectedRecord.manifest.icon} size={28} />
+                    <AppIconView appId={selectedRecord.manifest.id} icon={selectedRecord.manifest.icon} size={28} />
                   </div>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -781,7 +781,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     >
                       <div className="tb-store-card-head">
                         <div className="tb-store-card-icon">
-                          <AppIconView icon={rec.manifest.icon} size={22} />
+                          <AppIconView appId={rec.manifest.id} icon={rec.manifest.icon} size={22} />
                         </div>
                         <div style={{ minWidth: 0, flex: 1 }}>
                           <div className="tb-store-card-title" title={rec.manifest.name}>
@@ -875,7 +875,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                   <div className="tb-store-hero">
                     <div style={{ display: 'flex', gap: 14, alignItems: 'center', minWidth: 0, flex: 1 }}>
                       <div className="tb-store-hero-icon">
-                        <AppIconView icon={selectedListing.manifest.icon} size={30} />
+                        <AppIconView appId={selectedListing.appId} icon={selectedListing.manifest.icon} size={30} />
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -1244,7 +1244,7 @@ export default function AppManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                       >
                         <div className="tb-store-card-head">
                           <div className="tb-store-card-icon">
-                            <AppIconView icon={item.manifest.icon} size={22} />
+                            <AppIconView appId={item.appId} icon={item.manifest.icon} size={22} />
                           </div>
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div className="tb-store-card-title" title={item.manifest.name}>

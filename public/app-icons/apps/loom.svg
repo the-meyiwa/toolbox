@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="app-loom-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="app-loom-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="app-loom-obj-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="app-loom-soft-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="app-loom-top-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="app-loom-bevel-stroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="75%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.44"/>
+    </linearGradient>
+    
+        <linearGradient id="app-loom-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#9A2D4A"/>
+          <stop offset="50%" stop-color="#6E1B33"/>
+          <stop offset="100%" stop-color="#3F0D1D"/>
+        </linearGradient>
+        <linearGradient id="app-loom-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FEF3C7"/>
+          <stop offset="45%" stop-color="#F2B86B"/>
+          <stop offset="100%" stop-color="#B9732A"/>
+        </linearGradient>
+        <linearGradient id="app-loom-ivory" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#FFFFFF"/>
+          <stop offset="60%" stop-color="#F3E6DA"/>
+          <stop offset="100%" stop-color="#CDB7A3"/>
+        </linearGradient>
+        <radialGradient id="app-loom-warm" cx="35%" cy="28%" r="60%">
+          <stop offset="0%" stop-color="#FB7185" stop-opacity="0.24"/>
+          <stop offset="100%" stop-color="#FB7185" stop-opacity="0"/>
+        </radialGradient>
+      
+  </defs>
+
+  <!-- Chassis with grounded elevation shadow -->
+  <g filter="url(#app-loom-drop)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-loom-bg)"/>
+  </g>
+
+  <!-- Clipped interior materials & central physical object -->
+  <g clip-path="url(#app-loom-clip)">
+    <!-- Directional ambient sheen (top-left overhead key light) -->
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-loom-top-sheen)"/>
+    
+        <rect x="12" y="12" width="104" height="104" fill="url(#app-loom-warm)"/>
+
+        <!-- Subtle recessed weave medallion well -->
+        <circle cx="64" cy="64" r="39" fill="#2A0813" fill-opacity="0.36" stroke="#F5D0A9" stroke-opacity="0.18" stroke-width="1.2"/>
+
+        <!-- Diagonal interlocking textile weave & shuttle mark (distinct from # hashtag; unmistakably woven silk & gold) -->
+        <g filter="url(#app-loom-obj-sh)" transform="rotate(-14 64 64)">
+          <!-- Vertical WARP threads (ivory silk) -->
+          <rect x="42" y="27" width="13" height="74" rx="6.5" fill="url(#app-loom-ivory)"/>
+          <rect x="73" y="27" width="13" height="74" rx="6.5" fill="url(#app-loom-ivory)"/>
+
+          <!-- Horizontal WEFT threads (champagne gold) -->
+          <rect x="27" y="42" width="74" height="13" rx="6.5" fill="url(#app-loom-gold)"/>
+          <rect x="27" y="73" width="74" height="13" rx="6.5" fill="url(#app-loom-gold)"/>
+
+          <!-- Alternating TRUE over-under weave crossings with realistic woven shadows:
+               Top-Left: Gold OVER Ivory  | Top-Right: Ivory OVER Gold
+               Bot-Left: Ivory OVER Gold  | Bot-Right: Gold OVER Ivory -->
+
+          <!-- Top-Right crossing: Ivory warp OVER Gold weft -->
+          <rect x="73" y="38" width="13" height="21" fill="url(#app-loom-ivory)"/>
+          <line x1="72.5" y1="42" x2="72.5" y2="55" stroke="#3A0A19" stroke-opacity="0.5" stroke-width="2.2"/>
+          <line x1="86.5" y1="42" x2="86.5" y2="55" stroke="#3A0A19" stroke-opacity="0.45" stroke-width="2.2"/>
+
+          <!-- Bottom-Left crossing: Ivory warp OVER Gold weft -->
+          <rect x="42" y="69" width="13" height="21" fill="url(#app-loom-ivory)"/>
+          <line x1="41.5" y1="73" x2="41.5" y2="86" stroke="#3A0A19" stroke-opacity="0.5" stroke-width="2.2"/>
+          <line x1="55.5" y1="73" x2="55.5" y2="86" stroke="#3A0A19" stroke-opacity="0.45" stroke-width="2.2"/>
+
+          <!-- Cast shadows under Gold weft at Top-Left & Bottom-Right crossings -->
+          <line x1="42" y1="56" x2="55" y2="56" stroke="#3A0A19" stroke-opacity="0.45" stroke-width="2"/>
+          <line x1="73" y1="87" x2="86" y2="87" stroke="#3A0A19" stroke-opacity="0.45" stroke-width="2"/>
+
+          <!-- Satin sheen filaments along silk & gold ribbons -->
+          <path d="M 46 31 L 46 97" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M 77 31 L 77 97" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M 31 46 L 68 46" stroke="#FEF9E7" stroke-opacity="0.52" stroke-width="1.6" stroke-linecap="round"/>
+          <path d="M 60 77 L 97 77" stroke="#FEF9E7" stroke-opacity="0.52" stroke-width="1.6" stroke-linecap="round"/>
+        </g>
+      
+    <!-- Precision inner chamfer bevel -->
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#app-loom-bevel-stroke)" stroke-width="1.6"/>
+  </g>
+
+  <!-- Dual micro-rim for contrast on both Light (#E9E9E7) and Dark (#0A0A0C) surfaces -->
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(38,6,18,0.52)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(253,186,116,0.34)" stroke-width="0.75"/>
+</svg>

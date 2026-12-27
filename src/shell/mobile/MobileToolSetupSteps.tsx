@@ -193,7 +193,7 @@ export function MobileReviewToolsStep({
               flexShrink: 0,
             }}
           >
-            <AppIconView icon={listing.manifest.icon} size={17} />
+            <AppIconView appId={listing.appId} icon={listing.manifest.icon} size={17} />
           </span>
           <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span style={{ fontSize: 13.5, fontWeight: 500, color: 'var(--tb-text)' }}>

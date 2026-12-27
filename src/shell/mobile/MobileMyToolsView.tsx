@@ -130,7 +130,7 @@ export function MobileMyToolsView({
                   onClick={() => onOpenTool(rec.manifest.id)}
                 >
                   <span className="tb-mob-tool-icon">
-                    <AppIconView icon={rec.manifest.icon} size={20} />
+                    <AppIconView appId={rec.manifest.id} icon={rec.manifest.icon} size={20} />
                   </span>
                   <span>{rec.manifest.shortName || rec.manifest.name}</span>
                 </button>
@@ -160,7 +160,7 @@ export function MobileMyToolsView({
                     onClick={() => onOpenTool(rec.manifest.id)}
                   >
                     <span className="tb-mob-tool-icon">
-                      <AppIconView icon={rec.manifest.icon} size={20} />
+                      <AppIconView appId={rec.manifest.id} icon={rec.manifest.icon} size={20} />
                     </span>
                     <span className="tb-mob-row-text">
                       <span className="tb-mob-row-title">{rec.manifest.name}</span>

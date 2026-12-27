@@ -1649,7 +1649,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                         >
                           <span className="tb-std-cmd-item-left">
                             <span className="tb-std-cmd-item-icon">
-                              <AppIconView icon={app.icon} size={18} />
+                              <AppIconView appId={app.id} icon={app.icon} size={18} />
                             </span>
                             <span className="tb-std-cmd-item-text">
                               <span className="tb-std-cmd-item-name">{app.name}</span>
@@ -2038,7 +2038,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                       onClick={() => void openEmbeddedApp(app.id, 'app', undefined, 'tools')}
                     >
                       <span className="tb-std-tool-icon">
-                        <AppIconView icon={app.icon} size={24} />
+                        <AppIconView appId={app.id} icon={app.icon} size={24} />
                       </span>
                       <div className="tb-std-tool-copy">
                         <div className="tb-std-tool-name">{app.name}</div>
@@ -2136,7 +2136,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                               <article key={`feat-${listing.appId}`} className="tb-store-featured-card">
                                 <div className="tb-store-featured-top">
                                   <span className="tb-store-featured-icon">
-                                    <AppIconView icon={listing.manifest.icon} size={26} />
+                                    <AppIconView appId={listing.appId} icon={listing.manifest.icon} size={26} />
                                   </span>
                                   <div className="tb-store-item-meta">
                                     <span className="tb-store-featured-eyebrow">
@@ -2245,7 +2245,7 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
                             <article key={listing.appId} className="tb-store-item-card">
                               <div className="tb-store-item-head">
                                 <span className="tb-store-icon-tile">
-                                  <AppIconView icon={listing.manifest.icon} size={23} />
+                                  <AppIconView appId={listing.appId} icon={listing.manifest.icon} size={23} />
                                   {installed ? (
                                     <span
                                       className="tb-store-installed-dot"

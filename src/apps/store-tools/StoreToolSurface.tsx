@@ -440,7 +440,7 @@ export function StoreToolSurface({
           <header className="tb-rebirth-tool-header">
             {toolIcon ? (
               <span className="tb-rebirth-tool-header-icon" aria-hidden="true">
-                <AppIconView icon={toolIcon} size={22} />
+                <AppIconView appId={sdk.app.id} icon={toolIcon} size={22} />
               </span>
             ) : null}
             <div className="tb-rebirth-tool-header-copy">
@@ -490,7 +490,7 @@ export function StoreToolSurface({
                       );
                     }}
                   >
-                    <AppIconView icon={{ kind: 'svg', svg: rel.svgIcon }} size={14} />
+                    <AppIconView appId={rel.appId} icon={{ kind: 'svg', svg: rel.svgIcon }} size={16} />
                     <span>{rel.name}</span>
                   </button>
                 ))}

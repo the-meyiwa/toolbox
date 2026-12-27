@@ -178,7 +178,7 @@ export function MobileExploreView({
                     onClick={() => setDetailListing(listing)}
                   >
                     <span className="tb-mob-tool-icon">
-                      <AppIconView icon={listing.manifest.icon} size={20} />
+                      <AppIconView appId={listing.appId} icon={listing.manifest.icon} size={20} />
                     </span>
                     <span className="tb-mob-row-text">
                       <span className="tb-mob-row-title">{listing.manifest.name}</span>
@@ -231,7 +231,7 @@ export function MobileExploreView({
             <div className="tb-mob-sheet-handle" />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               <span className="tb-mob-tool-icon" style={{ width: 44, height: 44 }}>
-                <AppIconView icon={detailListing.manifest.icon} size={24} />
+                <AppIconView appId={detailListing.appId} icon={detailListing.manifest.icon} size={24} />
               </span>
               <div>
                 <h3 className="tb-mob-sheet-title">{detailListing.manifest.name}</h3>

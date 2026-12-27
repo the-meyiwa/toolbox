@@ -446,7 +446,7 @@ export function AppLauncher({
                       onClose();
                     }}
                   >
-                    <AppIconView icon={app.icon} size={13} />
+                    <AppIconView appId={app.id} icon={app.icon} size={16} />
                     <span>{app.shortName}</span>
                   </Button>
                 ))}
@@ -568,7 +568,7 @@ export function AppLauncher({
                     >
                       <div className="tb-launcher-row-main">
                         <span className="tb-launcher-row-icon">
-                          <AppIconView icon={app.icon} size={17} />
+                          <AppIconView appId={app.id} icon={app.icon} size={17} />
                         </span>
                         <div style={{ minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -621,7 +621,7 @@ export function AppLauncher({
                   >
                     <div className="tb-launcher-row-main">
                       <span className="tb-launcher-row-icon">
-                        <AppIconView icon={listing.manifest.icon} size={17} />
+                        <AppIconView appId={listing.appId} icon={listing.manifest.icon} size={17} />
                       </span>
                       <div style={{ minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

@@ -5,6 +5,7 @@ import type { NotificationAction } from '@kernel/notifications/notification-serv
 import { createStore } from '@kernel/store';
 import type { AppRuntime } from '@runtime/lifecycle';
 import type { InstalledAppRecord } from '@runtime/manifest';
+import { AppIconView } from './AppIconView';
 import { useStore } from './useStore';
 
 const EMPTY_REGISTRY_STORE = createStore<Record<string, InstalledAppRecord>>({});
@@ -113,7 +114,10 @@ export function NotificationCenter({
             className="tb-popover-section"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
           >
-            <span style={{ fontWeight: 600, fontSize: 12.5 }}>Notifications</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 600, fontSize: 12.5 }}>
+              <AppIconView customId="notifications" size={20} />
+              <span>Notifications</span>
+            </span>
             <div style={{ display: 'flex', gap: 6 }}>
               <Button
                 size="sm"

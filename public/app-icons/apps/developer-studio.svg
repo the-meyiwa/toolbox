@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="app-developer-studio-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="app-developer-studio-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="app-developer-studio-obj-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="app-developer-studio-soft-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="app-developer-studio-top-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="app-developer-studio-bevel-stroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.54"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="75%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.44"/>
+    </linearGradient>
+    
+        <linearGradient id="app-developer-studio-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#254888"/>
+          <stop offset="52%" stop-color="#1A3365"/>
+          <stop offset="100%" stop-color="#0F1F42"/>
+        </linearGradient>
+        <linearGradient id="app-developer-studio-top" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFFBEB"/>
+          <stop offset="55%" stop-color="#FDE68A"/>
+          <stop offset="100%" stop-color="#F59E0B"/>
+        </linearGradient>
+        <linearGradient id="app-developer-studio-left" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#FBBF24"/>
+          <stop offset="100%" stop-color="#D97706"/>
+        </linearGradient>
+        <linearGradient id="app-developer-studio-right" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#C2410C"/>
+          <stop offset="100%" stop-color="#7C2D12"/>
+        </linearGradient>
+        <linearGradient id="app-developer-studio-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#F8FAFC"/>
+          <stop offset="55%" stop-color="#CBD5E1"/>
+          <stop offset="100%" stop-color="#8A99AE"/>
+        </linearGradient>
+      
+  </defs>
+
+  <!-- Chassis with grounded elevation shadow -->
+  <g filter="url(#app-developer-studio-drop)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-developer-studio-bg)"/>
+  </g>
+
+  <!-- Clipped interior materials & central physical object -->
+  <g clip-path="url(#app-developer-studio-clip)">
+    <!-- Directional ambient sheen (top-left overhead key light) -->
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-developer-studio-top-sheen)"/>
+    
+        <!-- Subtle etched architectural blueprint drafting grid -->
+        <g stroke="#93C5FD" stroke-opacity="0.14" stroke-width="0.9">
+          <line x1="36" y1="12" x2="36" y2="116"/><line x1="64" y1="12" x2="64" y2="116"/><line x1="92" y1="12" x2="92" y2="116"/>
+          <line x1="12" y1="36" x2="116" y2="36"/><line x1="12" y1="64" x2="116" y2="64"/><line x1="12" y1="92" x2="116" y2="92"/>
+          <circle cx="64" cy="64" r="38" fill="none" stroke-dasharray="3 3"/>
+        </g>
+
+        <!-- Brushed-steel code brackets flanking a high-contrast sculpted amber modular build cube -->
+        <g filter="url(#app-developer-studio-obj-sh)">
+          <!-- Left steel bracket < -->
+          <path d="M 38 41 L 21.5 64 L 38 87" fill="none" stroke="url(#app-developer-studio-steel)" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Right steel bracket > -->
+          <path d="M 90 41 L 106.5 64 L 90 87" fill="none" stroke="url(#app-developer-studio-steel)" stroke-width="7.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+          <!-- High-contrast precision isometric application module (crisp top/left/right luminance split + recessed blueprint core) -->
+          <g transform="translate(64, 64)">
+            <polygon points="0,-28 25.5,-13.5 0,1 -25.5,-13.5" fill="url(#app-developer-studio-top)"/>
+            <polygon points="-25.5,-13.5 0,1 0,29 -25.5,14.5" fill="url(#app-developer-studio-left)"/>
+            <polygon points="25.5,-13.5 0,1 0,29 25.5,14.5" fill="url(#app-developer-studio-right)"/>
+            <!-- Distinctive inset dark-navy blueprint core cutout on top face so silhouette reads crisply at 18px -->
+            <polygon points="0,-20 12.5,-13.5 0,-7 -12.5,-13.5" fill="#173060"/>
+            <!-- Crisp Y-seam bevels separating the 3 cube planes -->
+            <path d="M 0 -28 L 25.5 -13.5 L 0 1 L -25.5 -13.5 Z" fill="none" stroke="#FFFBEB" stroke-opacity="0.72" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M 0 1 L 0 29" stroke="#1E1004" stroke-opacity="0.45" stroke-width="2"/>
+            <path d="M -0.9 1 L -0.9 28.5" stroke="#FEF3C7" stroke-opacity="0.55" stroke-width="1.1"/>
+          </g>
+        </g>
+      
+    <!-- Precision inner chamfer bevel -->
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#app-developer-studio-bevel-stroke)" stroke-width="1.6"/>
+  </g>
+
+  <!-- Dual micro-rim for contrast on both Light (#E9E9E7) and Dark (#0A0A0C) surfaces -->
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(8,18,40,0.48)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(147,197,253,0.34)" stroke-width="0.75"/>
+</svg>

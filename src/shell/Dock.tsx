@@ -148,7 +148,7 @@ export const Dock = memo(function Dock({
           onDockContextMenu(e, appId);
         }}
       >
-        <AppIconView icon={app.icon} size={iconSize} />
+        <AppIconView appId={app.id} icon={app.icon} size={iconSize} />
         {windowsForApp.length > 0 ? <span className="tb-dock-indicator" aria-hidden="true" /> : null}
       </button>
     );
@@ -171,7 +171,7 @@ export const Dock = memo(function Dock({
           data-tooltip="Applications"
           onClick={onToggleLauncher}
         >
-          <Icon name="grid" size={resolvedSize === 'sm' ? 16 : resolvedSize === 'lg' ? 21 : 18} />
+          <AppIconView customId="launcher" size={resolvedSize === 'sm' ? 32 : resolvedSize === 'lg' ? 44 : 38} />
         </button>
 
         <div className="tb-dock-sep" />
@@ -202,7 +202,7 @@ export const Dock = memo(function Dock({
                     onClick={() => kernel.windows.focusWindow(win.id)}
                   >
                     {app ? (
-                      <AppIconView icon={app.icon} size={iconSize} />
+                      <AppIconView appId={app.id} icon={app.icon} size={iconSize} />
                     ) : (
                       <Icon name="restore" size={iconSize} />
                     )}

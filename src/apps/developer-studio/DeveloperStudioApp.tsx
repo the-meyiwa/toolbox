@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, Dialog, FileTypeIcon, Icon, Input, SelectMenu } from '@design/index';
+import { AppIconView } from '@shell/AppIconView';
 import type { HostBridge } from '@runtime/bridge/host-bridge';
 import { SandboxFrame } from '@runtime/hosts/iframe-host';
 import { AppWorkerRunner } from '@runtime/hosts/worker-host';
@@ -1035,7 +1036,8 @@ export default function DeveloperStudioApp({
             aria-pressed={studioMode === 'loom'}
             onClick={() => setStudioMode('loom')}
           >
-            Loom
+            <AppIconView customId="loom" size={16} />
+            <span>Loom</span>
           </Button>
         </div>
 

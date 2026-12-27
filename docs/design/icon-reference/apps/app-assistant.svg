@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="app-assistant-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="app-assistant-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="app-assistant-obj-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="app-assistant-soft-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="app-assistant-top-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="app-assistant-bevel-stroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="75%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.45"/>
+    </linearGradient>
+    
+        <linearGradient id="app-assistant-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#352572"/>
+          <stop offset="48%" stop-color="#1E174A"/>
+          <stop offset="100%" stop-color="#100D2B"/>
+        </linearGradient>
+        <radialGradient id="app-assistant-aurora1" cx="35%" cy="32%" r="55%">
+          <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
+          <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="app-assistant-aurora2" cx="72%" cy="72%" r="55%">
+          <stop offset="0%" stop-color="#C084FC" stop-opacity="0.42"/>
+          <stop offset="100%" stop-color="#C084FC" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="app-assistant-facet-tl" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFFFFF"/>
+          <stop offset="100%" stop-color="#BAE6FD"/>
+        </linearGradient>
+        <linearGradient id="app-assistant-facet-tr" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#E0F2FE"/>
+          <stop offset="100%" stop-color="#818CF8"/>
+        </linearGradient>
+        <linearGradient id="app-assistant-facet-bl" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#DDD6FE"/>
+          <stop offset="100%" stop-color="#7C3AED"/>
+        </linearGradient>
+        <linearGradient id="app-assistant-facet-br" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#A78BFA"/>
+          <stop offset="100%" stop-color="#4F46E5"/>
+        </linearGradient>
+      
+  </defs>
+
+  <!-- Chassis with grounded elevation shadow -->
+  <g filter="url(#app-assistant-drop)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-assistant-bg)"/>
+  </g>
+
+  <!-- Clipped interior materials & central physical object -->
+  <g clip-path="url(#app-assistant-clip)">
+    <!-- Directional ambient sheen (top-left overhead key light) -->
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#app-assistant-top-sheen)"/>
+    
+        <!-- Internal luminous aurora pools -->
+        <rect x="12" y="12" width="104" height="104" fill="url(#app-assistant-aurora1)"/>
+        <rect x="12" y="12" width="104" height="104" fill="url(#app-assistant-aurora2)"/>
+
+        <!-- Subtle precision orbital glass ring -->
+        <circle cx="64" cy="64" r="36" fill="none" stroke="#C4B5FD" stroke-opacity="0.22" stroke-width="1.2"/>
+
+        <!-- Sculpted 4-facet crystal star prism -->
+        <g filter="url(#app-assistant-obj-sh)">
+          <!-- Top-left bright facet -->
+          <path d="M 64 26 Q 64 56 30 64 L 64 64 Z" fill="url(#app-assistant-facet-tl)"/>
+          <!-- Top-right cool cyan-indigo facet -->
+          <path d="M 64 26 Q 64 56 98 64 L 64 64 Z" fill="url(#app-assistant-facet-tr)"/>
+          <!-- Bottom-left violet facet -->
+          <path d="M 30 64 Q 64 72 64 102 L 64 64 Z" fill="url(#app-assistant-facet-bl)"/>
+          <!-- Bottom-right deep sapphire-violet shadow facet -->
+          <path d="M 98 64 Q 64 72 64 102 L 64 64 Z" fill="url(#app-assistant-facet-br)"/>
+          <!-- Crisp jewel specular ridges -->
+          <path d="M 64 26 L 64 102 M 30 64 L 98 64" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1"/>
+          <!-- Central diamond core -->
+          <polygon points="64,56 72,64 64,72 56,64" fill="#FFFFFF" fill-opacity="0.82"/>
+        </g>
+
+        <!-- Secondary miniature crystal satellite star -->
+        <g filter="url(#app-assistant-soft-sh)">
+          <path d="M 91 31 Q 91 39 99 39 Q 91 39 91 47 Q 91 39 83 39 Q 91 39 91 31 Z" fill="#F0F9FF"/>
+        </g>
+      
+    <!-- Precision inner chamfer bevel -->
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#app-assistant-bevel-stroke)" stroke-width="1.6"/>
+  </g>
+
+  <!-- Dual micro-rim for contrast on both Light (#E9E9E7) and Dark (#0A0A0C) surfaces -->
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(15,10,40,0.52)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(196,181,253,0.38)" stroke-width="0.75"/>
+</svg>

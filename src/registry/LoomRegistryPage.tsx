@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge, Button, Icon, Input } from '@design/index';
+import { AppIconView } from '@shell/AppIconView';
 import { generatePublisherKeyPair } from '../../packages/lang-registry/crypto';
 import {
   HttpRegistryProvider,
@@ -390,7 +391,7 @@ export function LoomRegistryPage({ provider: externalProvider, onExitToToolbox }
               gap: 6,
             }}
           >
-            <Icon name="archive" size={16} />
+            <AppIconView customId="loom" size={24} />
             <span>Loom Registry</span>
           </button>
 

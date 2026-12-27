@@ -838,3 +838,76 @@ input[type='checkbox']:not(.tb-toggle-input):not(.tb-raw-check):checked::after {
   border-color: var(--tb-accent);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--tb-accent) 26%, transparent);
 }
+
+/* ============================================================================
+   Toolbox Custom Skeuomorphic App & System Icon Tiles
+   Full-bleed presentation without double-boxing legacy icon containers.
+   ============================================================================ */
+
+.tb-app-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
+  user-select: none;
+  pointer-events: none;
+}
+
+.tb-app-icon-tile-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Legacy monochrome containers drop their grey box/border automatically when hosting a full-bleed skeuomorphic tile */
+.tb-std-tool-icon:has(> .tb-app-icon-tile),
+.tb-std-cmd-item-icon:has(> .tb-app-icon-tile),
+.tb-store-featured-icon:has(> .tb-app-icon-tile),
+.tb-store-icon-tile:has(> .tb-app-icon-tile),
+.tb-store-hero-icon:has(> .tb-app-icon-tile),
+.tb-store-card-icon:has(> .tb-app-icon-tile),
+.tb-launcher-row-icon:has(> .tb-app-icon-tile),
+.tb-desktop-item-icon:has(> .tb-app-icon-tile),
+.tb-switcher-icon:has(> .tb-app-icon-tile),
+.tb-mob-tool-icon:has(> .tb-app-icon-tile),
+.tb-rebirth-tool-header-icon:has(> .tb-app-icon-tile) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+}
+
+/* Scale the 128x128 tile (104x104 squircle + 12px shadow bleed) to fill its slot optically */
+.tb-std-tool-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-std-cmd-item-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-store-featured-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-store-icon-tile:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-store-hero-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-store-card-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-launcher-row-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-desktop-item-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-switcher-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-mob-tool-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile,
+.tb-rebirth-tool-header-icon:has(> .tb-app-icon-tile) > .tb-app-icon-tile {
+  width: 112% !important;
+  height: 112% !important;
+}
+
+.tb-dock-item:has(> .tb-app-icon-tile) {
+  overflow: visible;
+}
+
+.tb-dock-item:has(> .tb-app-icon-tile) > .tb-app-icon-tile {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.tb-dock-item:has(> .tb-app-icon-tile):hover {
+  background: transparent;
+  border-color: transparent;
+}

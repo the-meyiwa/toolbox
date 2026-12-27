@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
 import { formatFileSize } from '@runtime/task-router';
+import { AppIconView } from '../AppIconView';
 import { useStore } from '../useStore';
 
 export interface MobileYouViewProps {
@@ -125,7 +126,7 @@ export function MobileYouView({
             >
               <span className="tb-mob-row-left">
                 <span className="tb-mob-tool-icon">
-                  <Icon name="folder" size={18} />
+                  <AppIconView appId="com.toolbox.files" icon={{ kind: 'builtin', name: 'folder' }} size={20} />
                 </span>
                 <span className="tb-mob-row-text">
                   <span className="tb-mob-row-title">Files</span>
@@ -146,7 +147,7 @@ export function MobileYouView({
             >
               <span className="tb-mob-row-left">
                 <span className="tb-mob-tool-icon">
-                  <Icon name="bell" size={18} />
+                  <AppIconView customId="notifications" size={20} />
                 </span>
                 <span className="tb-mob-row-text">
                   <span className="tb-mob-row-title">Notifications</span>
@@ -167,7 +168,7 @@ export function MobileYouView({
             >
               <span className="tb-mob-row-left">
                 <span className="tb-mob-tool-icon">
-                  <Icon name="settings" size={18} />
+                  <AppIconView appId="com.toolbox.settings" icon={{ kind: 'builtin', name: 'settings' }} size={20} />
                 </span>
                 <span className="tb-mob-row-text">
                   <span className="tb-mob-row-title">Settings</span>
@@ -209,7 +210,7 @@ export function MobileYouView({
             <button type="button" className="tb-mob-row" onClick={onReopenSetup}>
               <span className="tb-mob-row-left">
                 <span className="tb-mob-tool-icon">
-                  <Icon name="apps" size={18} />
+                  <AppIconView appId="com.toolbox.apps" icon={{ kind: 'builtin', name: 'apps' }} size={20} />
                 </span>
                 <span className="tb-mob-row-text">
                   <span className="tb-mob-row-title">Personalise tools</span>

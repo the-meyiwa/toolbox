@@ -347,7 +347,7 @@ export const DesktopSurface = memo(function DesktopSurface({
               >
                 <span className="tb-desktop-item-icon">
                   {item.appIcon ? (
-                    <AppIconView icon={item.appIcon} size={20} />
+                    <AppIconView appId={item.appId} icon={item.appIcon} size={20} />
                   ) : (
                     <FileTypeIcon
                       name={item.label}

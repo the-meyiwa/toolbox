@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="sys-workspaces-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="sys-workspaces-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="sys-workspaces-obj-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="sys-workspaces-soft-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="sys-workspaces-top-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.031"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="sys-workspaces-bevel-stroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="75%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.55"/>
+    </linearGradient>
+    
+        <linearGradient id="sys-workspaces-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#313744"/>
+          <stop offset="50%" stop-color="#212630"/>
+          <stop offset="100%" stop-color="#14171E"/>
+        </linearGradient>
+        <linearGradient id="sys-workspaces-back" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#4A5363"/>
+          <stop offset="100%" stop-color="#2D333F"/>
+        </linearGradient>
+        <linearGradient id="sys-workspaces-mid" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#76859B"/>
+          <stop offset="100%" stop-color="#485366"/>
+        </linearGradient>
+        <linearGradient id="sys-workspaces-front" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#73A1DC"/>
+          <stop offset="42%" stop-color="#4D78B0"/>
+          <stop offset="100%" stop-color="#325484"/>
+        </linearGradient>
+      
+  </defs>
+
+  <!-- Chassis with grounded elevation shadow -->
+  <g filter="url(#sys-workspaces-drop)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#sys-workspaces-bg)"/>
+  </g>
+
+  <!-- Clipped interior materials & central physical object -->
+  <g clip-path="url(#sys-workspaces-clip)">
+    <!-- Directional ambient sheen (top-left overhead key light) -->
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#sys-workspaces-top-sheen)"/>
+    
+        <!-- Subtle top-left blue ambient wash inside graphite frame -->
+        <ellipse cx="48" cy="40" rx="46" ry="30" fill="#6B98D1" fill-opacity="0.16"/>
+
+        <!-- Mission Control spatial grid: 3 distinct offset desktop workspace cards -->
+        <!-- Top-left workspace tile (frosted smoked silver glass) -->
+        <g filter="url(#sys-workspaces-soft-sh)">
+          <rect x="23" y="27" width="44" height="31" rx="7" fill="url(#sys-workspaces-mid)"/>
+          <rect x="23" y="27" width="44" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+          <rect x="23.8" y="27.8" width="42.4" height="29.4" rx="6.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.34" stroke-width="1"/>
+        </g>
+
+        <!-- Top-right workspace tile (recessed graphite glass) -->
+        <g filter="url(#sys-workspaces-soft-sh)">
+          <rect x="72" y="27" width="33" height="31" rx="7" fill="url(#sys-workspaces-back)"/>
+          <rect x="72" y="27" width="33" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.14"/>
+          <rect x="72.8" y="27.8" width="31.4" height="29.4" rx="6.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+        </g>
+
+        <!-- Bottom-left miniature workspace preview tile -->
+        <g filter="url(#sys-workspaces-soft-sh)">
+          <rect x="23" y="64" width="33" height="37" rx="7" fill="url(#sys-workspaces-back)"/>
+          <rect x="23.8" y="64.8" width="31.4" height="35.4" rx="6.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+        </g>
+
+        <!-- Active foreground Workspace plane (elevated restrained slate-blue glass, bottom-right hero) -->
+        <g filter="url(#sys-workspaces-obj-sh)">
+          <rect x="48" y="54" width="58" height="47" rx="9.5" fill="url(#sys-workspaces-front)"/>
+          <!-- Frosted top window bar -->
+          <path d="M 57.5 54 L 96.5 54 C 101.8 54 106 58.2 106 63.5 L 106 66 L 48 66 L 48 63.5 C 48 58.2 52.2 54 57.5 54 Z" fill="#FFFFFF" fill-opacity="0.26"/>
+          <circle cx="56" cy="60.2" r="2" fill="#FFFFFF" fill-opacity="0.82"/>
+          <circle cx="62.5" cy="60.2" r="2" fill="#FFFFFF" fill-opacity="0.48"/>
+          <!-- Active workspace inner window panes -->
+          <rect x="54" y="72" width="26" height="22" rx="4" fill="#FFFFFF" fill-opacity="0.22"/>
+          <rect x="84" y="72" width="16" height="22" rx="4" fill="#0F1C30" fill-opacity="0.28"/>
+          <rect x="48.8" y="54.8" width="56.4" height="45.4" rx="8.7" fill="none" stroke="#D2E5FE" stroke-opacity="0.62" stroke-width="1.2"/>
+        </g>
+      
+    <!-- Precision inner chamfer bevel -->
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#sys-workspaces-bevel-stroke)" stroke-width="1.6"/>
+  </g>
+
+  <!-- Dual micro-rim for contrast on both Light (#E9E9E7) and Dark (#0A0A0C) surfaces -->
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.45)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(255,255,255,0.24)" stroke-width="0.75"/>
+</svg>

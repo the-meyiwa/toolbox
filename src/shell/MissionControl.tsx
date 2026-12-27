@@ -85,8 +85,9 @@ export function MissionControl({
       }}
     >
       <div className="tb-mission-header">
-        <div className="tb-mission-title">
-          {isExpose ? `${exposeApp?.name || 'Application'} Windows` : 'Mission Control'}
+        <div className="tb-mission-title" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {!isExpose ? <AppIconView customId="workspaces" size={24} /> : null}
+          <span>{isExpose ? `${exposeApp?.name || 'Application'} Windows` : 'Mission Control'}</span>
         </div>
         <Button size="sm" onClick={onClose}>
           Close (Esc)
@@ -172,7 +173,7 @@ export function MissionControl({
               >
                 <div className="tb-mission-card-head">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                    <AppIconView icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={14} />
+                    <AppIconView appId={app?.id} icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={16} />
                     <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {win.title}
                     </span>
@@ -190,7 +191,7 @@ export function MissionControl({
                   </Button>
                 </div>
                 <div className="tb-mission-card-body">
-                  <AppIconView icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={28} />
+                  <AppIconView appId={app?.id} icon={app?.icon || { kind: 'builtin', name: 'apps' }} size={36} />
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
                     {isExpose ? (
                       <Badge>{wsNameById.get(win.workspaceId) || 'Workspace'}</Badge>

@@ -39,7 +39,7 @@ export function WindowSwitcher({
                 onClick={() => onSelect(win.id)}
               >
                 <span className="tb-switcher-icon">
-                  {app ? <AppIconView icon={app.icon} size={20} /> : null}
+                  {app ? <AppIconView appId={app.id} icon={app.icon} size={20} /> : null}
                 </span>
                 <span className="tb-switcher-title">{win.title}</span>
                 {win.state === 'minimized' ? (

@@ -2550,7 +2550,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                         void handleOpenEntry(singleSelected, app.id);
                       }}
                     >
-                      <AppIconView icon={app.icon} size={17} />
+                      <AppIconView appId={app.id} icon={app.icon} size={17} />
                       <span>{app.name}</span>
                     </button>
                   ))}

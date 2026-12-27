@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="sys-notifications-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="sys-notifications-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="sys-notifications-obj-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="sys-notifications-soft-sh" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="2" stdDeviation="1.8" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="sys-notifications-top-sheen" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.25"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.055"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="sys-notifications-bevel-stroke" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="75%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.24"/>
+    </linearGradient>
+    
+        <linearGradient id="sys-notifications-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#F1F3F6"/>
+          <stop offset="55%" stop-color="#E0E4EB"/>
+          <stop offset="100%" stop-color="#C6CDD8"/>
+        </linearGradient>
+        <radialGradient id="sys-notifications-dish" cx="50%" cy="46%" r="52%">
+          <stop offset="0%" stop-color="#2D333F"/>
+          <stop offset="70%" stop-color="#1E222B"/>
+          <stop offset="100%" stop-color="#13161C"/>
+        </radialGradient>
+        <linearGradient id="sys-notifications-bell" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#9CA4B3"/>
+          <stop offset="28%" stop-color="#F6F8FB"/>
+          <stop offset="52%" stop-color="#D4DBE6"/>
+          <stop offset="80%" stop-color="#9AA3B2"/>
+          <stop offset="100%" stop-color="#C5CCD8"/>
+        </linearGradient>
+        <radialGradient id="sys-notifications-dot" cx="35%" cy="30%" r="65%">
+          <stop offset="0%" stop-color="#89B9F5"/>
+          <stop offset="55%" stop-color="#4673B0"/>
+          <stop offset="100%" stop-color="#2A4A78"/>
+        </radialGradient>
+      
+  </defs>
+
+  <!-- Chassis with grounded elevation shadow -->
+  <g filter="url(#sys-notifications-drop)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#sys-notifications-bg)"/>
+  </g>
+
+  <!-- Clipped interior materials & central physical object -->
+  <g clip-path="url(#sys-notifications-clip)">
+    <!-- Directional ambient sheen (top-left overhead key light) -->
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#sys-notifications-top-sheen)"/>
+    
+        <!-- Recessed circular graphite sound chamber -->
+        <circle cx="64" cy="64" r="38" fill="url(#sys-notifications-dish)"/>
+        <circle cx="64" cy="64" r="38" fill="none" stroke="#0C0E13" stroke-width="1.6"/>
+        <path d="M 37 91 A 38 38 0 0 0 91 91" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5"/>
+
+        <!-- Sculpted turned-metal silver bell (balanced cushion inside acoustic dish) -->
+        <g filter="url(#sys-notifications-obj-sh)" transform="translate(64 64) scale(0.89) translate(-64 -64)">
+          <!-- Top finial ring -->
+          <circle cx="64" cy="36" r="4.8" fill="url(#sys-notifications-bell)"/>
+          <!-- Bell dome & flared skirt -->
+          <path d="M 64 37.5 C 49.5 37.5 42 48 42 62 L 42 71 C 42 74.8 38.5 77.8 36.5 79.8 C 35.4 80.9 36.2 82.8 37.8 82.8 L 90.2 82.8 C 91.8 82.8 92.6 80.9 91.5 79.8 C 89.5 77.8 86 74.8 86 71 L 86 62 C 86 48 78.5 37.5 64 37.5 Z" fill="url(#sys-notifications-bell)"/>
+          <!-- Rim shadow & clapper -->
+          <rect x="37" y="80" width="54" height="3" rx="1.5" fill="#7D8696" fill-opacity="0.55"/>
+          <path d="M 56.5 84.5 A 7.5 7.5 0 0 0 71.5 84.5 Z" fill="#B6BFCE"/>
+          <!-- Specular vertical turned-metal gleam -->
+          <path d="M 55 44 C 51.5 49 50.5 58 50.5 72" stroke="#FFFFFF" stroke-opacity="0.68" stroke-width="2.6" stroke-linecap="round"/>
+        </g>
+
+        <!-- Glazed restrained-blue status bead -->
+        <g filter="url(#sys-notifications-soft-sh)">
+          <circle cx="89" cy="39" r="11" fill="#E8ECF2"/>
+          <circle cx="89" cy="39" r="8.6" fill="url(#sys-notifications-dot)"/>
+          <ellipse cx="86.3" cy="35.8" rx="3" ry="1.8" fill="#FFFFFF" fill-opacity="0.55" transform="rotate(-25 86.3 35.8)"/>
+        </g>
+      
+    <!-- Precision inner chamfer bevel -->
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#sys-notifications-bevel-stroke)" stroke-width="1.6"/>
+  </g>
+
+  <!-- Dual micro-rim for contrast on both Light (#E9E9E7) and Dark (#0A0A0C) surfaces -->
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(20,24,33,0.22)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="0.75"/>
+</svg>

@@ -317,7 +317,7 @@ export function MobileSearchActionBar({
                 >
                   <span className="tb-mob-row-left">
                     <span className="tb-mob-tool-icon">
-                      <AppIconView icon={m.manifest.icon} size={20} />
+                      <AppIconView appId={m.appId} icon={m.manifest.icon} size={20} />
                     </span>
                     <span className="tb-mob-row-text">
                       <span className="tb-mob-row-title">{m.manifest.name}</span>
@@ -341,7 +341,7 @@ export function MobileSearchActionBar({
           >
             <span className="tb-mob-row-left">
               <span className="tb-mob-tool-icon">
-                <Icon name="assistant" size={19} />
+                <AppIconView appId="com.toolbox.assistant" icon={{ kind: 'builtin', name: 'assistant' }} size={20} />
               </span>
               <span className="tb-mob-row-text">
                 <span className="tb-mob-row-title">{trimmed}</span>
