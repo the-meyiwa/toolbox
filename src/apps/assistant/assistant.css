@@ -1179,7 +1179,7 @@
   color: var(--tb-text-secondary);
 }
 
-/* Message Footer Actions */
+/* Message Footer Actions — minimal, unobtrusive, zero visual clutter */
 .tb-ast-foot {
   display: flex;
   align-items: center;
@@ -1187,6 +1187,11 @@
   gap: 8px;
   font-size: 11px;
   color: var(--tb-text-muted);
+}
+
+.tb-ast-foot-minimal {
+  margin-top: 6px;
+  min-height: 24px;
 }
 
 .tb-ast-foot-actions {
@@ -1211,6 +1216,48 @@
 .tb-ast-foot-btn:hover {
   background: var(--tb-surface-hover);
   color: var(--tb-text);
+}
+
+.tb-ast-foot-icon-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--tb-text-muted);
+  border-radius: var(--tb-radius-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tb-ast-foot-icon-btn:hover:not(:disabled) {
+  background: var(--tb-surface-hover);
+  color: var(--tb-text);
+}
+
+.tb-ast-foot-icon-btn:focus-visible {
+  outline: 1.5px solid var(--tb-border-focus, var(--tb-accent));
+  outline-offset: 1px;
+}
+
+.tb-ast-foot-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.tb-ast-foot-icon-btn.is-active,
+.tb-ast-foot-icon-btn.is-confirmed {
+  color: var(--tb-text);
+}
+
+.tb-ast-effort {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--tb-text-muted);
+  letter-spacing: 0.01em;
+  user-select: none;
 }
 
 /* ==========================================================================

@@ -74,7 +74,7 @@ describe('Toolbox Assistant Real AI Streaming & Tool Calling', () => {
         if (chatTurn === 1) {
           return createSseResponse([
             ': open\n\n',
-            'event: provider\ndata: {"provider":"gemini","label":"Gemini","model":"gemini-3.8-flash","firstTokenMs":42}\n\n',
+            'event: provider\ndata: {"provider":"gemini","label":"Gemini","model":"gemini-3.8-flash","firstTokenMs":42,"reasoningEffort":"low"}\n\n',
             `data: ${JSON.stringify({
               choices: [
                 {
@@ -155,7 +155,8 @@ describe('Toolbox Assistant Real AI Streaming & Tool Calling', () => {
 
     const procs = kernel.processes.list();
     expect(procs.some((p) => p.appId === 'com.toolbox.code')).toBe(true);
-    expect(screen.getByText(/Gemini · gemini-3\.8-flash/)).toBeTruthy();
+    expect(screen.getByLabelText('Reasoning effort: Low')).toBeTruthy();
+    expect(screen.queryByText(/Gemini · gemini-3\.8-flash/)).toBeNull();
   });
 
   it('enforces denied fs:read permission when tool executes and feeds honest error back to model', async () => {

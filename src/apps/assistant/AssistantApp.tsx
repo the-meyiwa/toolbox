@@ -13,12 +13,15 @@ import { Button, ContextMenu, Dialog, Icon, type ContextMenuItem } from '@design
 import {
   AssistantGatewayError,
   fetchAssistantProviderStatus,
+  formatReasoningEffortLabel,
+  normalizeReasoningEffort,
   streamAssistantChat,
   warmAssistantGateway,
   type AssistantApiMessage,
   type AssistantMessageContentPart,
   type AssistantProviderStatus,
   type AssistantStreamMeta,
+  type ReasoningEffort,
 } from '@runtime/assistant/assistant-client';
 import {
   buildSystemPrompt,
@@ -33,7 +36,6 @@ import {
 import {
   deleteMessageFromThread,
   findThreadSearchSnippet,
-  generateSmartThreadTitle,
   prepareUserMessageEdit,
   sortAndFilterThreads,
   switchMessageBranch,
@@ -43,9 +45,14 @@ import {
   type PersistedTaskState,
   type PersistedThreadsState,
   type ThreadSortOrder,
+  type ThreadTitleSource,
   type ToolTraceItem,
   type UiMessage,
 } from '@runtime/assistant/conversation-store';
+import {
+  formatMessageForCopy,
+  ThreadTitleCoordinator,
+} from '@runtime/assistant/thread-naming';
 import { activeProjectRegistry } from '@runtime/assistant/development-orchestrator';
 import {
   classifyToolFailure,
@@ -189,7 +196,8 @@ function createThread(): AssistantThread {
   const now = Date.now();
   return {
     id: `thr-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    title: 'New Thread',
+    title: 'New chat',
+    titleSource: 'default',
     createdAt: now,
     updatedAt: now,
     uiMessages: [],
@@ -246,7 +254,6 @@ interface AssistantMessageRowProps {
   busy: boolean;
   copiedMsgId: string | null;
   speakingMsgId: string | null;
-  savedArtifactMsgId: string | null;
   editingMsgId: string | null;
   editingText: string;
   sdk: ToolboxSDK;
@@ -258,12 +265,7 @@ interface AssistantMessageRowProps {
   onSwitchBranch: (msgId: string, branchIndex: number) => void;
   onDeleteMessage: (msgId: string) => void;
   onToggleSpeak: (msg: UiMessage) => void;
-  onRegenerate: (msgId: string) => void;
-  onContinue: (msgId: string) => void;
   onRetryError: (msgId: string) => void;
-  onFeedback: (msgId: string, value: 'up' | 'down') => void;
-  onSaveAsArtifact: (msg: UiMessage) => void;
-  onRefinePresentation: (msg: UiMessage, kind: 'simpler' | 'deeper' | 'interactive') => void;
   onUpdatePluginCard: (msgId: string, cardIndex: number, nextPayload: Record<string, unknown>) => void;
 }
 
@@ -272,7 +274,6 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
   busy,
   copiedMsgId,
   speakingMsgId,
-  savedArtifactMsgId,
   editingMsgId,
   editingText,
   sdk,
@@ -284,12 +285,7 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
   onSwitchBranch,
   onDeleteMessage,
   onToggleSpeak,
-  onRegenerate,
-  onContinue,
   onRetryError,
-  onFeedback,
-  onSaveAsArtifact,
-  onRefinePresentation,
   onUpdatePluginCard,
 }: AssistantMessageRowProps) {
   const activeTrace = msg.traces?.find(
@@ -567,119 +563,47 @@ const AssistantMessageRow = memo(function AssistantMessageRow({
             </div>
           ) : null}
 
-          {!msg.streaming ? (
-            <div className="tb-ast-foot">
-              <div className="tb-ast-foot-actions">
-                {msg.text ? (
-                  <>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      onClick={() => onCopy(msg)}
-                      title="Copy reply"
-                    >
-                      <Icon name={copiedMsgId === msg.id ? 'check' : 'copy'} size={13} />
-                      {copiedMsgId === msg.id ? 'Copied' : 'Copy'}
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      onClick={() => onToggleSpeak(msg)}
-                      title={speakingMsgId === msg.id ? 'Stop reading' : 'Read aloud'}
-                    >
-                      <Icon name={speakingMsgId === msg.id ? 'stop' : 'volume'} size={13} />
-                      {speakingMsgId === msg.id ? 'Stop' : 'Speak'}
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      onClick={() => onSaveAsArtifact(msg)}
-                      title="Save reply as Markdown file in Artifacts"
-                    >
-                      <Icon name={savedArtifactMsgId === msg.id ? 'check' : 'file'} size={13} />
-                      {savedArtifactMsgId === msg.id ? 'Saved' : 'Save'}
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      disabled={busy}
-                      onClick={() => onContinue(msg.id)}
-                      title="Continue generating from this reply"
-                    >
-                      Continue
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      disabled={busy}
-                      onClick={() => onRefinePresentation(msg, 'simpler')}
-                      title="Ask for a simpler explanation"
-                    >
-                      Simpler
-                    </button>
-                    <button
-                      type="button"
-                      className="tb-ast-foot-btn"
-                      disabled={busy}
-                      onClick={() => onRefinePresentation(msg, 'interactive')}
-                      title="Request an interactive or visual version"
-                    >
-                      Interactive
-                    </button>
-                    <button
-                      type="button"
-                      className={`tb-ast-foot-btn${msg.feedback === 'up' ? ' is-active' : ''}`}
-                      aria-label="Helpful response"
-                      aria-pressed={msg.feedback === 'up'}
-                      title="Helpful"
-                      onClick={() => onFeedback(msg.id, 'up')}
-                    >
-                      <Icon name="check" size={12} />
-                    </button>
-                    <button
-                      type="button"
-                      className={`tb-ast-foot-btn${msg.feedback === 'down' ? ' is-active' : ''}`}
-                      aria-label="Needs improvement"
-                      aria-pressed={msg.feedback === 'down'}
-                      title="Needs improvement"
-                      onClick={() => onFeedback(msg.id, 'down')}
-                    >
-                      <Icon name="alert" size={12} />
-                    </button>
-                  </>
-                ) : null}
-                <button
-                  type="button"
-                  className="tb-ast-foot-btn"
-                  disabled={busy}
-                  onClick={() => onRegenerate(msg.id)}
-                  title="Regenerate response"
-                >
-                  <Icon name="refresh" size={13} /> Retry
-                </button>
-                <button
-                  type="button"
-                  className="tb-ast-foot-btn"
-                  disabled={busy}
-                  onClick={() => onDeleteMessage(msg.id)}
-                  title="Delete message"
-                  aria-label="Delete message"
-                >
-                  <Icon name="trash" size={12} />
-                </button>
-              </div>
-              {msg.meta ? (
-                <div className="tb-assistant-meta">
-                  <span>
-                    {msg.meta.label} · {msg.meta.model}
-                    {typeof msg.meta.firstTokenMs === 'number'
-                      ? ` · ${msg.meta.firstTokenMs}ms`
-                      : ''}
-                  </span>
+          {!msg.streaming && (msg.text || (msg.cards && msg.cards.length > 0)) ? (() => {
+            const effortLabel = formatReasoningEffortLabel(
+              msg.reasoningEffort ?? msg.meta?.reasoningEffort,
+            );
+            const isCopied = copiedMsgId === msg.id;
+            const isSpeaking = speakingMsgId === msg.id;
+            return (
+              <div className="tb-ast-foot tb-ast-foot-minimal">
+                <div className="tb-ast-foot-actions">
+                  <button
+                    type="button"
+                    className={`tb-ast-foot-icon-btn${isCopied ? ' is-confirmed' : ''}`}
+                    onClick={() => onCopy(msg)}
+                    aria-label={isCopied ? 'Copied response' : 'Copy response'}
+                    title={isCopied ? 'Copied' : 'Copy'}
+                  >
+                    <Icon name={isCopied ? 'check' : 'copy'} size={14} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`tb-ast-foot-icon-btn${isSpeaking ? ' is-active' : ''}`}
+                    onClick={() => onToggleSpeak(msg)}
+                    aria-label={isSpeaking ? 'Stop reading' : 'Read aloud'}
+                    aria-pressed={isSpeaking}
+                    title={isSpeaking ? 'Stop reading' : 'Read aloud'}
+                    disabled={!msg.text.trim()}
+                  >
+                    <Icon name={isSpeaking ? 'stop' : 'volume'} size={14} />
+                  </button>
                 </div>
-              ) : null}
-            </div>
-          ) : null}
+                {effortLabel ? (
+                  <span
+                    className="tb-ast-effort"
+                    aria-label={`Reasoning effort: ${effortLabel}`}
+                  >
+                    {effortLabel}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })() : null}
         </div>
       )}
     </div>
@@ -737,7 +661,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   const [memoryFacts, setMemoryFacts] = useState<AssistantMemoryFact[]>([]);
   const [newMemoryDraft, setNewMemoryDraft] = useState('');
   const [editingMsg, setEditingMsg] = useState<{ id: string; text: string } | null>(null);
-  const [savedArtifactMsgId, setSavedArtifactMsgId] = useState<string | null>(null);
   const [attachError, setAttachError] = useState<string | null>(null);
   const [input, setInput] = useState('');
   const [useBrowser, setUseBrowser] = useState(false);
@@ -840,6 +763,9 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const cloudSyncTimerRef = useRef<number | null>(null);
   const deletedThreadIdsRef = useRef<string[]>([]);
+  const titleCoordinatorRef = useRef<ThreadTitleCoordinator>(new ThreadTitleCoordinator());
+  const windowSyncIdRef = useRef<string>(`win-${sdk.app.instanceId || Math.random().toString(36).slice(2, 8)}`);
+  const broadcastRef = useRef<BroadcastChannel | null>(null);
 
   const scheduleCloudThreadSync = useCallback(
     (state: PersistedThreadsState) => {
@@ -853,6 +779,10 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
           .map((t) => ({
             id: t.id,
             title: t.title,
+            titleSource: t.titleSource ?? 'default',
+            titleUpdatedAt: t.titleUpdatedAt,
+            titleMessageCount: t.titleMessageCount,
+            titleSubjectSignature: t.titleSubjectSignature,
             pinned: Boolean(t.pinned),
             createdAt: t.createdAt,
             updatedAt: t.updatedAt,
@@ -862,6 +792,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 id: m.id,
                 role: m.role,
                 content: m.text,
+                ...(m.reasoningEffort ? { reasoningEffort: m.reasoningEffort } : {}),
                 timestamp: t.updatedAt,
                 attachments: (m.attachments ?? []).map((a) => ({ name: a.name })),
               })),
@@ -878,13 +809,23 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   );
 
   const commitThreads = useCallback(
-    (updater: (prev: PersistedThreadsState) => PersistedThreadsState) => {
+    (updater: (prev: PersistedThreadsState) => PersistedThreadsState, opts?: { broadcast?: boolean }) => {
       const t0 = performance.now();
       const next = updater(threadsStateRef.current);
       threadsStateRef.current = next;
       setThreadsState(next);
       void sdk.storage.set(STORAGE_KEY, next).catch(() => {});
       scheduleCloudThreadSync(next);
+      if (opts?.broadcast !== false) {
+        try {
+          broadcastRef.current?.postMessage({
+            sender: windowSyncIdRef.current,
+            threads: next.threads,
+          });
+        } catch {
+          /* ignore broadcast errors */
+        }
+      }
       sdk.system?.perf?.record('storage', 'assistant:persist', performance.now() - t0);
       return next;
     },
@@ -961,18 +902,38 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               const role = m.role === 'user' ? 'user' : m.role === 'assistant' || m.role === 'model' ? 'assistant' : null;
               if (!role) continue;
               const text = String(m.content ?? m.displayText ?? '');
+              const reasoningEffort = normalizeReasoningEffort(m.reasoningEffort);
               uiMessages.push({
                 id: typeof m.id === 'string' ? m.id : `cm-${id}-${i}`,
                 role,
                 text,
+                ...(reasoningEffort ? { reasoningEffort } : {}),
                 streaming: false,
               });
               apiMessages.push({ role, content: text });
             }
             if (uiMessages.length > 0) {
+              const rawSource = c.titleSource;
+              const titleSource: ThreadTitleSource =
+                rawSource === 'user' || rawSource === 'generated' || rawSource === 'default'
+                  ? rawSource
+                  : local?.titleSource === 'user'
+                    ? 'user'
+                    : 'generated';
               byId.set(id, {
                 id,
-                title: typeof c.title === 'string' && c.title ? c.title : 'Chat',
+                title:
+                  local?.titleSource === 'user' && rawSource !== 'user'
+                    ? local.title
+                    : typeof c.title === 'string' && c.title
+                      ? c.title
+                      : 'New chat',
+                titleSource,
+                titleUpdatedAt: typeof c.titleUpdatedAt === 'number' ? c.titleUpdatedAt : undefined,
+                titleMessageCount:
+                  typeof c.titleMessageCount === 'number' ? c.titleMessageCount : undefined,
+                titleSubjectSignature:
+                  typeof c.titleSubjectSignature === 'string' ? c.titleSubjectSignature : undefined,
                 pinned: Boolean(c.pinned),
                 createdAt: Number(c.createdAt ?? remoteUpdated) || Date.now(),
                 updatedAt: remoteUpdated || Date.now(),
@@ -1013,7 +974,16 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       }
       const cleanedThreads = saved.threads.map((t) => ({
         id: t.id,
-        title: t.title || 'New Thread',
+        title: t.title || 'New chat',
+        titleSource: (t.titleSource === 'user' || t.titleSource === 'generated' || t.titleSource === 'default'
+          ? t.titleSource
+          : !t.title || t.title === 'New Thread' || t.title === 'New chat'
+            ? 'default'
+            : 'generated') as ThreadTitleSource,
+        titleUpdatedAt: typeof t.titleUpdatedAt === 'number' ? t.titleUpdatedAt : undefined,
+        titleMessageCount: typeof t.titleMessageCount === 'number' ? t.titleMessageCount : undefined,
+        titleSubjectSignature:
+          typeof t.titleSubjectSignature === 'string' ? t.titleSubjectSignature : undefined,
         pinned: Boolean(t.pinned),
         archived: Boolean(t.archived),
         folder: typeof t.folder === 'string' && t.folder.trim() ? t.folder.trim() : undefined,
@@ -1023,7 +993,14 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         createdAt: t.createdAt || Date.now(),
         updatedAt: t.updatedAt || Date.now(),
         uiMessages: Array.isArray(t.uiMessages)
-          ? t.uiMessages.map((m) => ({ ...m, streaming: false }))
+          ? t.uiMessages.map((m) => {
+              const effort = normalizeReasoningEffort(m.reasoningEffort ?? m.meta?.reasoningEffort);
+              return {
+                ...m,
+                ...(effort ? { reasoningEffort: effort } : {}),
+                streaming: false,
+              };
+            })
           : [],
         apiMessages: Array.isArray(t.apiMessages) ? t.apiMessages : [],
       }));
@@ -1064,9 +1041,69 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       setProjectRevision((v) => v + 1);
     })();
 
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel('toolbox_assistant_threads_v3');
+        broadcastRef.current = ch;
+        ch.onmessage = (ev: MessageEvent<{ sender?: string; threads?: AssistantThread[] }>) => {
+          const data = ev.data;
+          if (!data || data.sender === windowSyncIdRef.current || !Array.isArray(data.threads)) {
+            return;
+          }
+          const incoming = data.threads;
+          setThreadsState((prev) => {
+            const byId = new Map<string, AssistantThread>();
+            for (const t of prev.threads) byId.set(t.id, t);
+            for (const inc of incoming) {
+              const local = byId.get(inc.id);
+              // Do not clobber a thread currently streaming in this window; merge metadata cleanly
+              if (local && local.id === prev.activeThreadId && busyRef.current) {
+                if (inc.titleSource === 'user' || (inc.titleUpdatedAt ?? 0) > (local.titleUpdatedAt ?? 0)) {
+                  byId.set(inc.id, {
+                    ...local,
+                    title: inc.title,
+                    titleSource: inc.titleSource,
+                    titleUpdatedAt: inc.titleUpdatedAt,
+                    titleMessageCount: inc.titleMessageCount,
+                    titleSubjectSignature: inc.titleSubjectSignature,
+                    pinned: inc.pinned,
+                    archived: inc.archived,
+                    folder: inc.folder,
+                  });
+                }
+                continue;
+              }
+              if (!local || (inc.updatedAt ?? 0) >= (local.updatedAt ?? 0)) {
+                byId.set(inc.id, {
+                  ...inc,
+                  uiMessages: inc.uiMessages.map((m) => ({ ...m, streaming: false })),
+                });
+              }
+            }
+            const merged = Array.from(byId.values()).slice(0, 60);
+            const activeId = merged.some((t) => t.id === prev.activeThreadId)
+              ? prev.activeThreadId
+              : merged[0]?.id ?? prev.activeThreadId;
+            const nextState = { activeThreadId: activeId, threads: merged };
+            threadsStateRef.current = nextState;
+            return nextState;
+          });
+        };
+      } catch {
+        broadcastRef.current = null;
+      }
+    }
+
     return () => {
       mounted = false;
       if (cloudSyncTimerRef.current) window.clearTimeout(cloudSyncTimerRef.current);
+      titleCoordinatorRef.current.dispose();
+      try {
+        broadcastRef.current?.close();
+      } catch {
+        /* ignore */
+      }
+      broadcastRef.current = null;
       abortRef.current?.abort();
       confirmRef.current?.resolve(false);
       voiceSessionRef.current?.cancel();
@@ -1180,9 +1217,42 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     (targetId: string, nextTitle: string) => {
       const clean = nextTitle.trim();
       if (!clean) return;
-      updateThread(targetId, (t) => ({ ...t, title: clean }));
+      titleCoordinatorRef.current.cancel(targetId);
+      updateThread(targetId, (t) => ({
+        ...t,
+        title: clean,
+        titleSource: 'user',
+        titleUpdatedAt: Date.now(),
+        updatedAt: Date.now(),
+      }));
     },
     [updateThread],
+  );
+
+  const scheduleIntelligentTitle = useCallback(
+    (targetThreadId: string, opts?: { force?: boolean }) => {
+      titleCoordinatorRef.current.schedule({
+        threadId: targetThreadId,
+        force: opts?.force,
+        getThread: () => threadsStateRef.current.threads.find((t) => t.id === targetThreadId),
+        getAccessToken: getFreshToken,
+        refreshAccessToken: forceRefreshToken,
+        applyTitle: (id, patch) => {
+          updateThread(id, (t) => {
+            if (!opts?.force && t.titleSource === 'user') return t;
+            return {
+              ...t,
+              ...(patch.title ? { title: patch.title } : {}),
+              titleSource: patch.titleSource,
+              titleUpdatedAt: patch.titleUpdatedAt,
+              titleMessageCount: patch.titleMessageCount,
+              titleSubjectSignature: patch.titleSubjectSignature,
+            };
+          });
+        },
+      });
+    },
+    [forceRefreshToken, getFreshToken, updateThread],
   );
 
   const togglePinThread = useCallback(
@@ -1290,6 +1360,16 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         icon: 'edit',
         onSelect: () => setRenameDialog({ threadId: t.id, value: t.title }),
       },
+      ...(t.uiMessages.length >= 2
+        ? [
+            {
+              id: 'regenerate-title',
+              label: 'Regenerate title',
+              icon: 'refresh' as const,
+              onSelect: () => scheduleIntelligentTitle(t.id, { force: true }),
+            },
+          ]
+        : []),
       {
         id: 'folder',
         label: t.folder ? `Folder: ${t.folder}` : 'Set Folder',
@@ -1348,6 +1428,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   }, [
     menuTargetThread,
     openThreadById,
+    scheduleIntelligentTitle,
     togglePinThread,
     toggleArchiveThread,
     duplicateThread,
@@ -1357,9 +1438,15 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
   const clearCurrentThread = useCallback(() => {
     if (busyRef.current) stopGeneration();
+    titleCoordinatorRef.current.cancel(activeThread.id);
     updateThread(activeThread.id, (t) => ({
       ...t,
-      title: 'New Thread',
+      title: 'New chat',
+      titleSource: 'default',
+      titleUpdatedAt: undefined,
+      titleMessageCount: undefined,
+      titleSubjectSignature: undefined,
+      taskState: null,
       updatedAt: Date.now(),
       uiMessages: [],
       apiMessages: [],
@@ -1594,7 +1681,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
       updateThread(threadId, (t) => ({
         ...t,
-        title: baseUiMessages.length === 0 ? generateSmartThreadTitle(displayPrompt) : t.title,
         taskState: null,
         updatedAt: now,
         uiMessages: [
@@ -1640,6 +1726,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
               apiMessages: workingApiMessages,
             }));
+            scheduleIntelligentTitle(threadId);
             return { ok: true, reply: instant.text };
           }
         }
@@ -1678,6 +1765,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
               apiMessages: workingApiMessages,
             }));
+            scheduleIntelligentTitle(threadId);
             return { ok: true, reply: direct.text };
           }
         }
@@ -1748,6 +1836,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
 
         let lastRouteMode: 'light' | 'quick' | 'auto' | 'fast' | 'reasoning' = 'auto';
         let lastProviderMeta: AssistantStreamMeta | null = null;
+        let resolvedReasoningEffort: ReasoningEffort | undefined;
         let lastUsage: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null = null;
         let firstTokenMs: number | undefined;
         let lastPayloadBytes = 0;
@@ -1839,10 +1928,19 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             signal: controller.signal,
             onMeta: (meta) => {
               lastProviderMeta = meta;
+              if (meta.reasoningEffort) {
+                resolvedReasoningEffort = meta.reasoningEffort;
+              }
               updateThreadTransient(threadId, (t) => ({
                 ...t,
                 uiMessages: t.uiMessages.map((m) =>
-                  m.id === assistantMsgId ? { ...m, meta } : m,
+                  m.id === assistantMsgId
+                    ? {
+                        ...m,
+                        meta,
+                        ...(meta.reasoningEffort ? { reasoningEffort: meta.reasoningEffort } : {}),
+                      }
+                    : m,
                 ),
               }));
             },
@@ -1875,7 +1973,12 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
             },
           });
 
-          if (streamRes.providerMeta) lastProviderMeta = streamRes.providerMeta;
+          if (streamRes.providerMeta) {
+            lastProviderMeta = streamRes.providerMeta;
+            if (streamRes.providerMeta.reasoningEffort) {
+              resolvedReasoningEffort = streamRes.providerMeta.reasoningEffort;
+            }
+          }
           if (streamRes.usage) lastUsage = streamRes.usage;
           if (typeof streamRes.clientFirstTokenMs === 'number') {
             if (firstTokenMs === undefined) firstTokenMs = streamRes.clientFirstTokenMs;
@@ -1921,6 +2024,8 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ...workingApiMessages,
               { role: 'assistant', content: textFromStream || null },
             ];
+            const finalEffort =
+              streamRes.providerMeta?.reasoningEffort ?? resolvedReasoningEffort;
             updateThread(threadId, (t) => ({
               ...t,
               updatedAt: Date.now(),
@@ -1933,11 +2038,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                       completionStatus,
                       cards: attachSuggestedWidgetIfMissing(m.cards),
                       meta: streamRes.providerMeta ?? m.meta,
+                      ...(finalEffort ? { reasoningEffort: finalEffort } : {}),
                     }
                   : m,
               ),
               apiMessages: workingApiMessages,
             }));
+            scheduleIntelligentTitle(threadId);
             const totalMs = Math.round(performance.now() - turnStartMs);
             sdk.system?.perf?.record('runtime', 'assistant:turn-total', totalMs);
             recordTurnTelemetry({
@@ -2360,11 +2467,13 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                   streaming: false,
                   completionStatus: resolvedPartialStatus,
                   cards: attachSuggestedWidgetIfMissing(m.cards),
+                  ...(resolvedReasoningEffort ? { reasoningEffort: resolvedReasoningEffort } : {}),
                   text: m.text || fallbackSummary,
                 }
               : m,
           ),
         }));
+        scheduleIntelligentTitle(threadId);
         return { ok: true, reply: accumulatedReply || fallbackSummary };
       } catch (err) {
         const aborted =
@@ -2441,6 +2550,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
               ),
               apiMessages: workingApiMessages,
             }));
+            scheduleIntelligentTitle(threadId);
             return { ok: true, reply: direct.text };
           }
         }
@@ -2480,6 +2590,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
       gatewayStatus,
       getFreshToken,
       requestUserConfirmation,
+      scheduleIntelligentTitle,
       sdk,
       updateThread,
       updateThreadTransient,
@@ -2691,6 +2802,12 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
         setSpeakingMsgId(null);
         return;
       }
+      // Always stop any prior playback session first to prevent duplicate playback
+      stopAssistantSpeech();
+      if (!msg.text.trim()) {
+        setSpeakingMsgId(null);
+        return;
+      }
       setSpeakingMsgId(msg.id);
       const liveSettings = sdk.system?.settings?.store.getState();
       void speakAssistantText(msg.text, {
@@ -2704,39 +2821,20 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
   );
 
   const handleCopyMessage = useCallback((msg: UiMessage) => {
-    void navigator.clipboard?.writeText(msg.text);
-    setCopiedMsgId(msg.id);
-    setTimeout(() => setCopiedMsgId((cur) => (cur === msg.id ? null : cur)), 1400);
+    const payload = formatMessageForCopy(msg);
+    if (!payload) return;
+    const confirm = () => {
+      setCopiedMsgId(msg.id);
+      setTimeout(() => setCopiedMsgId((cur) => (cur === msg.id ? null : cur)), 1400);
+    };
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(payload).then(confirm).catch(() => {
+        confirm();
+      });
+    } else {
+      confirm();
+    }
   }, []);
-
-  const handleRegenerate = useCallback(
-    (assistantMsgId: string) => {
-      if (busyRef.current) return;
-      const msgs = activeThread.uiMessages;
-      const idx = msgs.findIndex((m) => m.id === assistantMsgId);
-      if (idx <= 0) return;
-      for (let i = idx - 1; i >= 0; i--) {
-        if (msgs[i]!.role === 'user') {
-          const userMsg = msgs[i]!;
-          const restoredAtts: PendingAttachment[] = (userMsg.attachments ?? []).map((a, idx2) => ({
-            id: `re-${idx2}`,
-            name: a.name,
-            kind: a.kind,
-            mimeType: a.mimeType || (a.kind === 'image' ? 'image/png' : 'text/plain'),
-            size: a.size,
-            dataUrl: a.dataUrl,
-            textContent: a.textContent,
-          }));
-          void runPrompt(userMsg.text, {
-            attachments: restoredAtts,
-            truncateBeforeMsgId: userMsg.id,
-          });
-          return;
-        }
-      }
-    },
-    [activeThread.uiMessages, runPrompt],
-  );
 
   const handleRetryError = useCallback(
     (errorMsgId: string) => {
@@ -2820,30 +2918,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     [activeThread.id, updateThread],
   );
 
-  const handleContinue = useCallback(
-    (assistantMsgId: string) => {
-      if (busyRef.current) return;
-      const target = activeThread.uiMessages.find((m) => m.id === assistantMsgId);
-      if (!target) return;
-      void runPrompt('Continue directly from where you left off without repeating earlier text.');
-    },
-    [activeThread.uiMessages, runPrompt],
-  );
-
-  const handleRefinePresentation = useCallback(
-    (_msg: UiMessage, kind: 'simpler' | 'deeper' | 'interactive') => {
-      if (busyRef.current) return;
-      if (kind === 'simpler') {
-        void runPrompt('Explain that more simply and concisely.');
-      } else if (kind === 'deeper') {
-        void runPrompt('Give me the deeper technical details and edge cases for that.');
-      } else {
-        void runPrompt('Show an interactive version of that so I can explore it step by step.');
-      }
-    },
-    [runPrompt],
-  );
-
   const handleContinuePersistedTask = useCallback(() => {
     if (busyRef.current || !activeThread.taskState) return;
     const remaining = activeThread.taskState.remainingSteps.join(', ');
@@ -2889,55 +2963,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
     setSelectedThreadIds([]);
     setBulkMode(false);
   }, [commitThreads, selectedThreadIds]);
-
-  const handleFeedback = useCallback(
-    (msgId: string, value: 'up' | 'down') => {
-      updateThread(activeThread.id, (t) => ({
-        ...t,
-        uiMessages: t.uiMessages.map((m) =>
-          m.id === msgId ? { ...m, feedback: m.feedback === value ? null : value } : m,
-        ),
-      }));
-    },
-    [activeThread.id, updateThread],
-  );
-
-  const handleSaveAsArtifact = useCallback(
-    (msg: UiMessage) => {
-      const slug =
-        (activeThread.title || 'assistant-note')
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/^-+|-+$/g, '')
-          .slice(0, 40) || 'assistant-note';
-      const filename = `${slug}-${msg.id.slice(-4)}.md`;
-      void sdk.fs
-        .mkdir('/home/Documents/Artifacts', { recursive: true })
-        .then(() =>
-          sdk.fs.writeFile(
-            `/home/Documents/Artifacts/${filename}`,
-            msg.text,
-            'text/markdown; charset=utf-8',
-          ),
-        )
-        .then(() => {
-          const fullPath = `/home/Documents/Artifacts/${filename}`;
-          taskContinuityRegistry.recordArtifact(activeThread.id, {
-            path: fullPath,
-            filename,
-            title: activeThread.title || filename,
-            format: 'markdown',
-            version: 1,
-            bytes: new TextEncoder().encode(msg.text).byteLength,
-            updatedAt: Date.now(),
-          });
-          setSavedArtifactMsgId(msg.id);
-          setTimeout(() => setSavedArtifactMsgId((cur) => (cur === msg.id ? null : cur)), 1600);
-        })
-        .catch(() => {});
-    },
-    [activeThread.id, activeThread.title, sdk.fs],
-  );
 
   const openMemoryDialog = useCallback(() => {
     setMemoryDialogOpen(true);
@@ -3349,7 +3374,6 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 busy={busy}
                 copiedMsgId={copiedMsgId}
                 speakingMsgId={speakingMsgId}
-                savedArtifactMsgId={savedArtifactMsgId}
                 editingMsgId={editingMsg?.id ?? null}
                 editingText={editingMsg?.text ?? ''}
                 sdk={sdk}
@@ -3363,12 +3387,7 @@ export default function AssistantApp({ sdk }: { sdk: ToolboxSDK }) {
                 onSwitchBranch={handleSwitchBranch}
                 onDeleteMessage={handleDeleteMessage}
                 onToggleSpeak={handleToggleSpeak}
-                onRegenerate={handleRegenerate}
-                onContinue={handleContinue}
                 onRetryError={handleRetryError}
-                onFeedback={handleFeedback}
-                onSaveAsArtifact={handleSaveAsArtifact}
-                onRefinePresentation={handleRefinePresentation}
                 onUpdatePluginCard={handleUpdatePluginCard}
               />
             ))}

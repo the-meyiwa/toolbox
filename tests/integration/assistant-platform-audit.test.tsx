@@ -151,6 +151,7 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
           return createJsonResponse(503, { error: 'Temporary provider outage.' });
         }
         return createSseResponse([
+          `event: provider\ndata: ${JSON.stringify({ provider: 'openai', label: 'OpenAI', model: 'gpt-6-luna', reasoningEffort: 'medium' })}\n\n`,
           `data: ${JSON.stringify({ choices: [{ delta: { content: 'Recovered reply after retry.' }, finish_reason: 'stop' }] })}\n\n`,
           'data: [DONE]\n\n',
         ]);
@@ -172,35 +173,30 @@ describe('Toolbox Assistant Comprehensive Platform Audit — Editing, Branching,
     fireEvent.click(retryBtn);
     expect(await screen.findByText(/Recovered reply after retry\./)).toBeTruthy();
 
-    // Feedback toggle & Save reply as Artifact
-    const helpfulBtn = screen.getByRole('button', { name: 'Helpful response' });
-    fireEvent.click(helpfulBtn);
-    expect(helpfulBtn.getAttribute('aria-pressed')).toBe('true');
+    // Minimal response footer shows Copy, Read aloud, and Reasoning effort (no feedback/save/model buttons)
+    expect(screen.getByRole('button', { name: 'Copy response' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Read aloud' })).toBeTruthy();
+    expect(screen.getByLabelText('Reasoning effort: Medium')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Helpful response' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save/i })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Save/i }));
-    await waitFor(async () => {
-      const entries = await kernel.vfs.readdir('/home/Documents/Artifacts').catch(() => []);
-      expect(entries.length).toBeGreaterThanOrEqual(1);
-    });
-
-    // Archive and restore conversation via sidebar
+    // Archive and restore conversation via sidebar (conversation-level options remain intact)
     fireEvent.click(screen.getByRole('button', { name: 'Show conversations' }));
-    const moreBtn = screen.getByRole('button', { name: /Chat options for Summarize Q4 roadmap/i });
+    const moreBtn = await screen.findByRole('button', { name: /Chat options for/i });
     fireEvent.click(moreBtn);
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Archive' }));
 
     // Archived tab now shows count (1)
     const archivedTab = await screen.findByRole('tab', { name: /Archived \(1\)/i });
     fireEvent.click(archivedTab);
-    expect(screen.getByText('Summarize Q4 roadmap')).toBeTruthy();
 
     // Delete requires confirmation dialog for non-empty thread
-    fireEvent.click(screen.getByRole('button', { name: /Chat options for Summarize Q4 roadmap/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Chat options for/i }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     expect(await screen.findByRole('dialog', { name: 'Delete conversation' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Delete$/i }));
     await waitFor(() => {
-      expect(screen.queryByText('Summarize Q4 roadmap')).toBeNull();
+      expect(screen.queryByRole('tab', { name: /Archived \(1\)/i })).toBeNull();
     });
   });
 
