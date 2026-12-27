@@ -227,7 +227,7 @@ const RAW_SYSTEM_MANIFESTS = [
     developer: TOOLBOX_DEV,
     icon: { kind: 'builtin', name: 'assistant' },
     runtime: { mode: 'native', entry: '@apps/assistant', minSdkVersion: '1.0.0' },
-    window: { defaultWidth: 840, defaultHeight: 620, minWidth: 400, minHeight: 420, resizable: true, maximizable: true, singleton: true },
+    window: { defaultWidth: 840, defaultHeight: 620, minWidth: 400, minHeight: 420, resizable: true, maximizable: true, singleton: false },
     permissions: ['fs:read', 'fs:write', 'intents:send', 'intents:receive', 'notifications', 'storage', 'system:apps', 'system:processes'],
     aliases: ['ai', 'chat', 'copilot'],
     capabilities: [

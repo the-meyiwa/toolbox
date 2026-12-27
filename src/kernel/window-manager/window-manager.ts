@@ -780,6 +780,106 @@ export class WindowManager {
   }
 
   /**
+   * Snaps a single window cleanly to a half or quadrant region of the desktop work area.
+   */
+  snapWindowToRegion(
+    windowId: string,
+    region: 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right',
+  ): void {
+    const win = this.store.getState().windows[windowId];
+    if (!win || !win.resizable) return;
+    const area = this.workArea();
+    const GAP = 8;
+    const usableW = Math.max(320, area.maxWidth - GAP * 2);
+    const usableH = Math.max(240, area.maxHeight - GAP * 2);
+    const originX = area.minX + GAP;
+    const originY = area.minY + GAP;
+    const halfW = Math.floor((usableW - GAP) / 2);
+    const halfH = Math.floor((usableH - GAP) / 2);
+
+    const boundsMap: Record<typeof region, WindowBounds> = {
+      left: { x: originX, y: originY, width: halfW, height: usableH },
+      right: { x: originX + halfW + GAP, y: originY, width: usableW - halfW - GAP, height: usableH },
+      'top-left': { x: originX, y: originY, width: halfW, height: halfH },
+      'top-right': { x: originX + halfW + GAP, y: originY, width: usableW - halfW - GAP, height: halfH },
+      'bottom-left': { x: originX, y: originY + halfH + GAP, width: halfW, height: usableH - halfH - GAP },
+      'bottom-right': {
+        x: originX + halfW + GAP,
+        y: originY + halfH + GAP,
+        width: usableW - halfW - GAP,
+        height: usableH - halfH - GAP,
+      },
+    };
+
+    const clamped = this.clampBounds(boundsMap[region], win.minWidth, win.minHeight);
+    this.store.setState((prev) => {
+      const current = prev.windows[windowId];
+      if (!current) return prev;
+      const restoreBounds = current.state === 'normal' ? current.bounds : current.restoreBounds;
+      return {
+        ...prev,
+        windows: {
+          ...prev.windows,
+          [windowId]: { ...current, state: 'normal', bounds: clamped, restoreBounds },
+        },
+      };
+    });
+  }
+
+  /**
+   * Tiles up to 4 visible windows in a workspace into an even 2x2 quadrant grid.
+   */
+  tileWorkspaceQuadrants(workspaceId: string): void {
+    const state = this.store.getState();
+    const visible = Object.values(state.windows)
+      .filter(
+        (w) =>
+          w.workspaceId === workspaceId &&
+          w.state !== 'minimized' &&
+          w.state !== 'fullscreen',
+      )
+      .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+
+    if (visible.length <= 2) {
+      this.applyManualTiling(workspaceId);
+      return;
+    }
+
+    const area = this.workArea();
+    const GAP = 8;
+    const usableW = Math.max(320, area.maxWidth - GAP * 2);
+    const usableH = Math.max(240, area.maxHeight - GAP * 2);
+    const originX = area.minX + GAP;
+    const originY = area.minY + GAP;
+    const halfW = Math.floor((usableW - GAP) / 2);
+    const halfH = Math.floor((usableH - GAP) / 2);
+    const slots: WindowBounds[] = [
+      { x: originX, y: originY, width: halfW, height: halfH },
+      { x: originX + halfW + GAP, y: originY, width: usableW - halfW - GAP, height: halfH },
+      { x: originX, y: originY + halfH + GAP, width: halfW, height: usableH - halfH - GAP },
+      {
+        x: originX + halfW + GAP,
+        y: originY + halfH + GAP,
+        width: usableW - halfW - GAP,
+        height: usableH - halfH - GAP,
+      },
+    ];
+
+    this.store.setState((prev) => {
+      const windows = { ...prev.windows };
+      visible.forEach((win, i) => {
+        const current = windows[win.id];
+        const rawTarget = slots[i % 4]!;
+        if (!current) return;
+        const clamped = this.clampBounds(rawTarget, current.minWidth, current.minHeight);
+        const restoreBounds = current.state === 'normal' ? current.bounds : current.restoreBounds;
+        windows[win.id] = { ...current, state: 'normal', bounds: clamped, restoreBounds };
+      });
+      return { ...prev, windows };
+    });
+  }
+
+  /**
    * Swaps the tiled slot between the given window and its previous/next sibling
    * inside the same workspace.
    */

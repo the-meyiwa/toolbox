@@ -522,6 +522,62 @@ export const TopBar = memo(function TopBar({
                     >
                       <span>Tile Workspace Now</span>
                     </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      disabled={!focusedWindow.resizable}
+                      onClick={() => {
+                        kernel.windows.snapWindowToRegion(focusedWindow.id, 'left');
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Tile Left Half</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      disabled={!focusedWindow.resizable}
+                      onClick={() => {
+                        kernel.windows.snapWindowToRegion(focusedWindow.id, 'right');
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Tile Right Half</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tb-menu-item"
+                      onClick={() => {
+                        kernel.windows.tileWorkspaceQuadrants(wsState.activeWorkspaceId);
+                        setOpenMenu(null);
+                      }}
+                    >
+                      <span>Quadrant Tile Workspace</span>
+                    </button>
+                    {wsState.workspaces.length > 1 ? (
+                      <>
+                        <div className="tb-menu-sep" />
+                        {wsState.workspaces
+                          .filter((ws) => ws.id !== focusedWindow.workspaceId)
+                          .map((ws) => (
+                            <button
+                              key={ws.id}
+                              type="button"
+                              role="menuitem"
+                              className="tb-menu-item"
+                              onClick={() => {
+                                kernel.windows.moveWindowToWorkspace(focusedWindow.id, ws.id);
+                                setOpenMenu(null);
+                              }}
+                            >
+                              <span>Move to {ws.name}</span>
+                            </button>
+                          ))}
+                      </>
+                    ) : null}
                     <div className="tb-menu-sep" />
                     <button
                       type="button"

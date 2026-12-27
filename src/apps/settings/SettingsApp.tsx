@@ -1240,6 +1240,105 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
               </div>
 
               <div className="tb-settings-card">
+                <strong>Presentation &amp; Response Style</strong>
+                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
+                  Independent of personality: choose how responses balance prose, diagrams, and interactive explorers.
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Presentation mode</span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {(
+                      [
+                        { id: 'adaptive', label: 'Adaptive' },
+                        { id: 'text-first', label: 'Text-first' },
+                        { id: 'visual-first', label: 'Visual-first' },
+                        { id: 'interactive-first', label: 'Interactive-first' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={settings.assistantPresentationMode === opt.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantPresentationMode(opt.id)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Response detail</span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {(
+                      [
+                        { id: 'concise', label: 'Concise' },
+                        { id: 'balanced', label: 'Balanced' },
+                        { id: 'detailed', label: 'Detailed' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={settings.assistantResponseDetail === opt.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantResponseDetail(opt.id)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
+                <strong>Learning &amp; Execution Behaviour</strong>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Learning behaviour</span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {(
+                      [
+                        { id: 'off', label: 'Standard' },
+                        { id: 'examples', label: 'Examples First' },
+                        { id: 'guided', label: 'Guided Practice' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={settings.assistantLearningStyle === opt.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantLearningStyle(opt.id)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12.5 }}>Execution autonomy</span>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {(
+                      [
+                        { id: 'ask-first', label: 'Ask First' },
+                        { id: 'balanced', label: 'Balanced' },
+                        { id: 'autonomous-reversible', label: 'Auto Routine' },
+                      ] as const
+                    ).map((opt) => (
+                      <Button
+                        key={opt.id}
+                        size="sm"
+                        variant={settings.assistantAutonomyLevel === opt.id ? 'primary' : 'default'}
+                        onClick={() => sdk.system?.settings?.setAssistantAutonomyLevel(opt.id)}
+                      >
+                        {opt.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
+                  Autonomy preferences never bypass Toolbox application permissions or destructive action confirmations.
+                </div>
+              </div>
+
+              <div className="tb-settings-card">
                 <strong>Voice &amp; Speech</strong>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

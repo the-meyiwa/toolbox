@@ -64,6 +64,14 @@ export type AssistantPersona =
   | 'guardrail';
 export type AssistantVoiceId = 'gb-female' | 'gb-male' | 'us-female' | 'us-male';
 export type AssistantOpenTo = 'new' | 'last';
+export type AssistantPresentationModeSetting =
+  | 'adaptive'
+  | 'text-first'
+  | 'visual-first'
+  | 'interactive-first';
+export type AssistantResponseDetailSetting = 'concise' | 'balanced' | 'detailed';
+export type AssistantLearningStyleSetting = 'off' | 'examples' | 'guided';
+export type AssistantAutonomyLevelSetting = 'ask-first' | 'balanced' | 'autonomous-reversible';
 
 export interface EnvironmentSettings {
   setupCompleted: boolean;
@@ -110,6 +118,10 @@ export interface EnvironmentSettings {
   notificationSound: boolean;
   notificationSoundName: NotificationSoundName;
   assistantPersona: AssistantPersona;
+  assistantPresentationMode: AssistantPresentationModeSetting;
+  assistantResponseDetail: AssistantResponseDetailSetting;
+  assistantLearningStyle: AssistantLearningStyleSetting;
+  assistantAutonomyLevel: AssistantAutonomyLevelSetting;
   assistantVoice: AssistantVoiceId;
   assistantAutoSpeak: boolean;
   assistantSpeechRate: number;
@@ -179,6 +191,23 @@ const VALID_PERSONAS = new Set<AssistantPersona>([
 ]);
 const VALID_VOICES = new Set<AssistantVoiceId>(['gb-female', 'gb-male', 'us-female', 'us-male']);
 const VALID_OPEN_TO = new Set<AssistantOpenTo>(['new', 'last']);
+const VALID_PRESENTATION_MODES = new Set<AssistantPresentationModeSetting>([
+  'adaptive',
+  'text-first',
+  'visual-first',
+  'interactive-first',
+]);
+const VALID_RESPONSE_DETAILS = new Set<AssistantResponseDetailSetting>([
+  'concise',
+  'balanced',
+  'detailed',
+]);
+const VALID_LEARNING_STYLES = new Set<AssistantLearningStyleSetting>(['off', 'examples', 'guided']);
+const VALID_AUTONOMY_LEVELS = new Set<AssistantAutonomyLevelSetting>([
+  'ask-first',
+  'balanced',
+  'autonomous-reversible',
+]);
 
 function widgetNameToId(name: string): StandardWidgetId | null {
   const lower = name.trim().toLowerCase();
@@ -255,6 +284,10 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   notificationSound: false,
   notificationSoundName: 'chime',
   assistantPersona: 'balanced',
+  assistantPresentationMode: 'adaptive',
+  assistantResponseDetail: 'balanced',
+  assistantLearningStyle: 'off',
+  assistantAutonomyLevel: 'balanced',
   assistantVoice: 'gb-female',
   assistantAutoSpeak: false,
   assistantSpeechRate: 1,
@@ -394,6 +427,26 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const assistantOpenTo = VALID_OPEN_TO.has(obj.assistantOpenTo as AssistantOpenTo)
     ? (obj.assistantOpenTo as AssistantOpenTo)
     : DEFAULT_SETTINGS.assistantOpenTo;
+  const assistantPresentationMode = VALID_PRESENTATION_MODES.has(
+    obj.assistantPresentationMode as AssistantPresentationModeSetting,
+  )
+    ? (obj.assistantPresentationMode as AssistantPresentationModeSetting)
+    : DEFAULT_SETTINGS.assistantPresentationMode;
+  const assistantResponseDetail = VALID_RESPONSE_DETAILS.has(
+    obj.assistantResponseDetail as AssistantResponseDetailSetting,
+  )
+    ? (obj.assistantResponseDetail as AssistantResponseDetailSetting)
+    : DEFAULT_SETTINGS.assistantResponseDetail;
+  const assistantLearningStyle = VALID_LEARNING_STYLES.has(
+    obj.assistantLearningStyle as AssistantLearningStyleSetting,
+  )
+    ? (obj.assistantLearningStyle as AssistantLearningStyleSetting)
+    : DEFAULT_SETTINGS.assistantLearningStyle;
+  const assistantAutonomyLevel = VALID_AUTONOMY_LEVELS.has(
+    obj.assistantAutonomyLevel as AssistantAutonomyLevelSetting,
+  )
+    ? (obj.assistantAutonomyLevel as AssistantAutonomyLevelSetting)
+    : DEFAULT_SETTINGS.assistantAutonomyLevel;
   return {
     setupCompleted:
       typeof obj.setupCompleted === 'boolean'
@@ -474,6 +527,10 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
         : DEFAULT_SETTINGS.notificationSound,
     notificationSoundName,
     assistantPersona,
+    assistantPresentationMode,
+    assistantResponseDetail,
+    assistantLearningStyle,
+    assistantAutonomyLevel,
     assistantVoice,
     assistantAutoSpeak:
       typeof obj.assistantAutoSpeak === 'boolean'
@@ -912,6 +969,26 @@ export class SettingsService {
   setAssistantPersona(assistantPersona: AssistantPersona): void {
     const valid = VALID_PERSONAS.has(assistantPersona) ? assistantPersona : 'balanced';
     this.store.setState((prev) => ({ ...prev, assistantPersona: valid }));
+  }
+
+  setAssistantPresentationMode(mode: AssistantPresentationModeSetting): void {
+    const valid = VALID_PRESENTATION_MODES.has(mode) ? mode : 'adaptive';
+    this.store.setState((prev) => ({ ...prev, assistantPresentationMode: valid }));
+  }
+
+  setAssistantResponseDetail(detail: AssistantResponseDetailSetting): void {
+    const valid = VALID_RESPONSE_DETAILS.has(detail) ? detail : 'balanced';
+    this.store.setState((prev) => ({ ...prev, assistantResponseDetail: valid }));
+  }
+
+  setAssistantLearningStyle(style: AssistantLearningStyleSetting): void {
+    const valid = VALID_LEARNING_STYLES.has(style) ? style : 'off';
+    this.store.setState((prev) => ({ ...prev, assistantLearningStyle: valid }));
+  }
+
+  setAssistantAutonomyLevel(level: AssistantAutonomyLevelSetting): void {
+    const valid = VALID_AUTONOMY_LEVELS.has(level) ? level : 'balanced';
+    this.store.setState((prev) => ({ ...prev, assistantAutonomyLevel: valid }));
   }
 
   setAssistantVoice(assistantVoice: AssistantVoiceId): void {
