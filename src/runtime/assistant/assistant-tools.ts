@@ -24,6 +24,10 @@ import {
 import { activeProjectRegistry, selectDevelopmentBackend } from './development-orchestrator';
 import { classifyIntent, type IntentClassification } from './intent-engine';
 import {
+  validateInteractiveWidgetSpec,
+  type InteractiveWidgetSpec,
+} from './presentation-engine';
+import {
   getLoomDevelopmentEnvironment,
   resolveProjectLocation,
   type LoomProjectTarget,
@@ -282,6 +286,10 @@ export type AssistantInlineCard =
       content: string;
       bytes: number;
       version: number;
+    }
+  | {
+      kind: 'interactive-widget';
+      spec: InteractiveWidgetSpec;
     }
   | PluginInlineCardData;
 
@@ -693,6 +701,48 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
           caption: { type: 'string', description: 'Optional short caption or legend below the drawing.' },
         },
         required: ['title', 'svg'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'render_interactive_widget',
+      description:
+        'Render a validated, accessible, native interactive component inline (sequence-explorer for Collatz/Fibonacci, algorithm-visualizer for Binary Search/sorting, calculator for VAT/compound interest/loans, comparison-table, interactive-diagram, or quiz). Use when interactive exploration genuinely clarifies the topic.',
+      parameters: {
+        type: 'object',
+        properties: {
+          widgetType: {
+            type: 'string',
+            enum: [
+              'sequence-explorer',
+              'algorithm-visualizer',
+              'calculator',
+              'comparison-table',
+              'interactive-diagram',
+              'quiz',
+            ],
+          },
+          title: { type: 'string', description: 'Short descriptive title.' },
+          caption: { type: 'string', description: 'Optional takeaway note.' },
+          preset: { type: 'string', enum: ['collatz', 'fibonacci', 'powers-of-two', 'triangular'] },
+          initialValue: { type: 'number' },
+          presets: { type: 'array', items: { type: 'number' } },
+          showChallenge: { type: 'boolean' },
+          algorithm: { type: 'string', enum: ['binary-search', 'linear-search', 'bubble-sort', 'insertion-sort'] },
+          items: { type: 'array', items: { type: 'number' } },
+          target: { type: 'number' },
+          formula: { type: 'string', enum: ['vat', 'compound-interest', 'loan-payment', 'percentage'] },
+          fields: { type: 'array', items: { type: 'object' } },
+          currency: { type: 'string' },
+          columns: { type: 'array', items: { type: 'string' } },
+          rows: { type: 'array', items: { type: 'object' } },
+          nodes: { type: 'array', items: { type: 'object' } },
+          edges: { type: 'array', items: { type: 'object' } },
+          questions: { type: 'array', items: { type: 'object' } },
+        },
+        required: ['widgetType', 'title'],
       },
     },
   },
@@ -1193,7 +1243,11 @@ export const ASSISTANT_TOOL_DEFINITIONS: AssistantToolDefinition[] = [
 
 export function buildSystemPrompt(
   sdk: ToolboxSDK,
-  options?: { useBrowser?: boolean; intent?: IntentClassification | null },
+  options?: {
+    useBrowser?: boolean;
+    intent?: IntentClassification | null;
+    presentationGuidance?: string;
+  },
 ): string {
   const intent = options?.intent;
   const isCompactNonToolTurn =
@@ -1209,6 +1263,7 @@ export function buildSystemPrompt(
       'You are the Toolbox Assistant inside Toolbox: Rebirth.',
       'Give clear, accurate, direct answers in clean Markdown (headings, tables, lists, code fences, LaTeX math with $...$ / $$...$$).',
       'Distinguish verified facts from assumptions, never fabricate tool executions, and avoid unnecessary repetition or filler.',
+      ...(options?.presentationGuidance ? [options.presentationGuidance] : []),
     ].join('\n');
   }
 
@@ -1232,8 +1287,11 @@ export function buildSystemPrompt(
 
   if (!isDevTurn) {
     lines.push(
-      'When a visual, diagram, chart, or interactive widget will make your answer dramatically clearer—or when the user asks you to draw, plot, or build a quick inline HTML snippet—call draw_illustration, render_chart, render_html_preview, or create_task_plan.',
+      'When an interactive explorer, step-by-step algorithm demo, calculator, diagram, chart, or quiz will genuinely improve understanding, call render_interactive_widget, render_chart, draw_illustration, or create_task_plan.',
     );
+  }
+  if (options?.presentationGuidance) {
+    lines.push(options.presentationGuidance);
   }
 
   if (isDevTurn || !intent || intent.primary === 'multi_step_workflow') {
@@ -2131,6 +2189,26 @@ async function executeAssistantToolInner(
             title,
             caption,
             svg: safeSvg,
+          },
+        };
+      }
+
+      case 'render_interactive_widget': {
+        const validated = validateInteractiveWidgetSpec(args);
+        if (!validated.ok) {
+          return {
+            ok: false,
+            error: validated.error,
+            summary: 'Invalid interactive widget',
+          };
+        }
+        return {
+          ok: true,
+          data: { widgetType: validated.spec.widgetType, title: validated.spec.title },
+          summary: `Interactive widget: ${validated.spec.title}`,
+          card: {
+            kind: 'interactive-widget',
+            spec: validated.spec,
           },
         };
       }

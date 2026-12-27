@@ -282,6 +282,18 @@ export const CAPABILITY_METADATA: Record<string, CapabilityMetadata> = {
     costTier: 'free',
     latencyTier: 'instant',
   },
+  render_interactive_widget: {
+    id: 'render_interactive_widget',
+    category: 'visuals',
+    sideEffect: 'none',
+    reversible: true,
+    idempotent: true,
+    parallelSafe: true,
+    requiresConfirmation: false,
+    requiredPermissions: [],
+    costTier: 'free',
+    latencyTier: 'instant',
+  },
   render_chart: {
     id: 'render_chart',
     category: 'visuals',

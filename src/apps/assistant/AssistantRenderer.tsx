@@ -1,5 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, FileTypeIcon, Icon } from '@design/index';
+
+const LazyInteractiveWidgetCard = lazy(() => import('./InteractiveWidgets'));
 import { resolveEnvironmentsApiBase } from '@kernel/execution/environments-client';
 import {
   closeAssistantBrowserSession,
@@ -813,6 +815,19 @@ export const AssistantInlineCardView = memo(function AssistantInlineCardView({
   const [copiedCmd, setCopiedCmd] = useState(false);
 
   switch (card.kind) {
+    case 'interactive-widget':
+      return (
+        <Suspense
+          fallback={
+            <div className="tb-ast-card tb-ast-widget-loading" role="status">
+              Loading {card.spec.title}…
+            </div>
+          }
+        >
+          <LazyInteractiveWidgetCard spec={card.spec} />
+        </Suspense>
+      );
+
     case 'svg-illustration':
       return <SvgIllustrationCard title={card.title} caption={card.caption} svg={card.svg} />;
 
