@@ -1,8 +1,8 @@
 /* ============================================================
    Toolbox Mail API — /api/mail/*
 
-   Gmail (Gmail API) and Microsoft 365 / Outlook (Microsoft Graph)
-   mailboxes, linked to the signed-in Toolbox (Supabase) user.
+   Gmail (Gmail API) mailboxes, linked to the signed-in Toolbox
+   (Supabase) user.
 
    Tokens are encrypted with AES-256-GCM and kept in the Supabase
    table `mail_accounts` (see supabase/mail_accounts.sql), written
@@ -32,10 +32,7 @@ import { isLocalDevelopmentRequest, isAllowedRequestOrigin, sessionCacheKey } fr
 import { isTestAccountEmail, TEST_ACCOUNT_MESSAGE } from './server-lib/account-policy.js';
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
-const GRAPH = 'https://graph.microsoft.com/v1.0/me';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
-const MS_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
-const MS_SCOPE = 'openid profile email offline_access User.Read Mail.ReadWrite Mail.Send';
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email';
 const MAX_BODY_BYTES = 40 * 1024 * 1024;
 const INLINE_IMAGE_BUDGET = 4 * 1024 * 1024;
@@ -223,7 +220,7 @@ export function buildMime({ from, to = [], cc = [], bcc = [], subject = '', html
 /* ---------------- token encryption ---------------- */
 
 function tokenKey() {
-  const secret = env('MAIL_TOKEN_SECRET') || env('GOOGLE_CLIENT_SECRET') || env('MICROSOFT_CLIENT_SECRET');
+  const secret = env('MAIL_TOKEN_SECRET') || env('GOOGLE_CLIENT_SECRET');
   if (!secret) throw new MailError('Mail token encryption is not configured (set MAIL_TOKEN_SECRET).', 503);
   const label = env('MAIL_TOKEN_SECRET') ? 'toolbox-mail-token-v1' : 'toolbox-mail-token-derived-v1';
   return crypto.createHash('sha256').update(`${label}:${secret}`).digest();
@@ -273,8 +270,8 @@ function legacyAccounts(userId) {
   const record = readJsonFile(LEGACY_FILE())[userId];
   if (!record) return [];
   const list = Array.isArray(record.accounts) ? record.accounts : (record.access_token ? [{ ...record, provider: 'google' }] : []);
-  return list.filter(a => a?.email && a.access_token).map(a => ({
-    provider: a.provider === 'microsoft' ? 'microsoft' : 'google', email: a.email,
+  return list.filter(a => a?.email && a.access_token && (!a.provider || a.provider === 'google')).map(a => ({
+    provider: 'google', email: a.email,
     tokens: { access_token: a.access_token, refresh_token: a.refresh_token || '', expires_at: a.expires_at || 0 },
   }));
 }
@@ -420,10 +417,8 @@ async function authenticate(request) {
 
 /* ---------------- provider tokens ---------------- */
 
-function providerCreds(provider) {
-  return provider === 'microsoft'
-    ? { id: env('MICROSOFT_CLIENT_ID'), secret: env('MICROSOFT_CLIENT_SECRET'), tokenUrl: MS_TOKEN_URL }
-    : { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), tokenUrl: GOOGLE_TOKEN_URL };
+function providerCreds() {
+  return { id: env('GOOGLE_CLIENT_ID'), secret: env('GOOGLE_CLIENT_SECRET'), tokenUrl: GOOGLE_TOKEN_URL };
 }
 
 const refreshing = new Map();
@@ -433,13 +428,12 @@ async function refreshAccount(userId, account) {
   if (refreshing.has(key)) return refreshing.get(key);
   const job = (async () => {
     if (!account.tokens.refresh_token) throw new MailError(`Access to ${account.email} expired. Reconnect the account.`, 401, 'reauth');
-    const creds = providerCreds(account.provider);
+    const creds = providerCreds();
     const res = await fetch(creds.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         client_id: creds.id, client_secret: creds.secret, refresh_token: account.tokens.refresh_token, grant_type: 'refresh_token',
-        ...(account.provider === 'microsoft' ? { scope: MS_SCOPE } : {}),
       }),
       signal: AbortSignal.timeout(15000),
     });
@@ -464,7 +458,7 @@ async function refreshAccount(userId, account) {
 function client(userId, account) {
   const call = async (url, opts = {}, retried = false) => {
     const target = new URL(url);
-    const expected = new URL(account.provider === 'microsoft' ? GRAPH : GMAIL);
+    const expected = new URL(GMAIL);
     if (target.origin !== expected.origin || target.username || target.password || !target.pathname.startsWith(expected.pathname + '/')) {
       throw new MailError('The mail provider returned an invalid resource address.', 400);
     }
@@ -490,7 +484,7 @@ function client(userId, account) {
     if (res.status === 204 || res.status === 202) return {};
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data.error?.message || data.error_description || (typeof data.error === 'string' ? data.error : '') || `${account.provider === 'microsoft' ? 'Microsoft' : 'Gmail'} request failed (${res.status}).`;
+      const msg = data.error?.message || data.error_description || (typeof data.error === 'string' ? data.error : '') || `Gmail request failed (${res.status}).`;
       throw new MailError(msg, res.status === 404 ? 404 : res.status === 401 ? 401 : res.status === 429 ? 429 : 502, res.status === 401 ? 'reauth' : '');
     }
     return data;
@@ -742,193 +736,17 @@ const gmail = {
   },
 };
 
-/* =================================================================
-   Microsoft Graph
-   ================================================================= */
-
-const MS_WELL_KNOWN = [
-  { id: 'inbox', role: 'inbox', name: 'Inbox' },
-  { id: 'flagged', role: 'starred', name: 'Flagged', virtual: true },
-  { id: 'sentitems', role: 'sent', name: 'Sent' },
-  { id: 'drafts', role: 'drafts', name: 'Drafts' },
-  { id: 'archive', role: 'archive', name: 'Archive' },
-  { id: 'junkemail', role: 'spam', name: 'Junk' },
-  { id: 'deleteditems', role: 'trash', name: 'Deleted' },
-];
-const MS_SELECT = 'id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,bodyPreview,isRead,isDraft,flag,hasAttachments,importance,parentFolderId';
-const msAddr = (r) => ({ name: r?.emailAddress?.name || '', email: r?.emailAddress?.address || '' });
-
-function msSummary(m) {
-  return {
-    id: m.id,
-    threadId: m.conversationId || m.id,
-    from: msAddr(m.from || m.sender),
-    to: (m.toRecipients || []).map(msAddr),
-    subject: m.subject || '',
-    snippet: m.bodyPreview || '',
-    date: m.receivedDateTime || m.sentDateTime || new Date().toISOString(),
-    unread: m.isRead === false,
-    starred: m.flag?.flagStatus === 'flagged',
-    important: m.importance === 'high',
-    draft: !!m.isDraft,
-    hasAttachments: !!m.hasAttachments,
-    labels: [],
-    folderIds: m.parentFolderId ? [m.parentFolderId] : [],
-  };
-}
-
-const encodeLink = (link) => Buffer.from(link).toString('base64url');
-function decodeLink(token) {
-  const link = Buffer.from(String(token), 'base64url').toString('utf8');
-  if (!link.startsWith(`${GRAPH}/`)) throw new MailError('Invalid page token.', 400);
-  return link;
-}
-const msFolderPath = (folder) => folder === 'flagged' || !folder ? `${GRAPH}/messages` : `${GRAPH}/mailFolders/${encodeURIComponent(folder)}/messages`;
-
-const microsoft = {
-  async folders(c) {
-    const [list, ...known] = await Promise.all([
-      c.json(`${GRAPH}/mailFolders?$top=100&$select=id,displayName,unreadItemCount,totalItemCount`),
-      ...MS_WELL_KNOWN.filter(w => !w.virtual).map(w => c.json(`${GRAPH}/mailFolders/${w.id}?$select=id,unreadItemCount,totalItemCount`).catch(() => null)),
-    ]);
-    const knownIds = new Map();
-    MS_WELL_KNOWN.filter(w => !w.virtual).forEach((w, i) => { if (known[i]) knownIds.set(known[i].id, { ...w, data: known[i] }); });
-    const system = MS_WELL_KNOWN.map(w => {
-      if (w.virtual) return { id: w.id, name: w.name, role: w.role, unread: 0, total: null, system: true };
-      const entry = [...knownIds.values()].find(k => k.id === w.id);
-      if (!entry) return null;
-      const counts = entry.data;
-      return { id: w.id, name: w.name, role: w.role, unread: ['sent', 'drafts', 'trash'].includes(w.role) ? 0 : counts.unreadItemCount || 0, total: counts.totalItemCount ?? null, system: true, nativeId: counts.id };
-    }).filter(Boolean);
-    const skip = new Set(['Outbox', 'Conversation History', 'Sync Issues', 'RSS Feeds', 'RSS Subscriptions']);
-    const custom = (list.value || []).filter(f => !knownIds.has(f.id) && !skip.has(f.displayName)).map(f => ({
-      id: f.id, name: f.displayName, role: 'label', unread: f.unreadItemCount || 0, total: f.totalItemCount ?? null, system: false,
-    })).sort((a, b) => a.name.localeCompare(b.name));
-    return [...system, ...custom];
-  },
-
-  async list(c, { folder, q, pageToken, limit }) {
-    let url;
-    if (pageToken) url = decodeLink(pageToken);
-    else {
-      const params = new URLSearchParams({ $top: String(limit), $select: MS_SELECT });
-      if (q) params.set('$search', `"${q.replace(/"/g, '')}"`);
-      else params.set('$orderby', 'receivedDateTime desc');
-      if (folder === 'flagged') params.set('$filter', "flag/flagStatus eq 'flagged'");
-      if (folder === 'flagged' && !q) params.delete('$orderby');
-      url = `${msFolderPath(folder)}?${params}`;
-    }
-    const data = await c.json(url, { headers: { Prefer: 'outlook.body-content-type="html"' } });
-    const messages = (data.value || []).map(msSummary);
-    if (folder === 'flagged') messages.sort((a, b) => b.date.localeCompare(a.date));
-    return { messages, nextPageToken: data['@odata.nextLink'] ? encodeLink(data['@odata.nextLink']) : null, resultSizeEstimate: null };
-  },
-
-  async full(c, m, budget) {
-    let html = m.body?.contentType === 'html' ? m.body.content || '' : '';
-    const text = m.body?.contentType === 'text' ? m.body.content || '' : '';
-    let attachments = [];
-    if (m.hasAttachments || /cid:/i.test(html)) {
-      const data = await c.json(`${GRAPH}/messages/${encodeURIComponent(m.id)}/attachments`).catch(() => ({ value: [] }));
-      attachments = (data.value || []).map(a => {
-        const item = { id: a.id, filename: a.name || 'attachment', mimeType: a.contentType || 'application/octet-stream', size: a.size || 0, contentId: a.contentId || null, inline: !!a.isInline };
-        if (html && a.contentId && a.contentBytes && html.includes(`cid:${a.contentId}`) && budget.left >= a.size) {
-          budget.left -= a.size;
-          html = html.split(`cid:${a.contentId}`).join(`data:${item.mimeType};base64,${a.contentBytes}`);
-          item.embedded = true; item.inline = true;
-        }
-        return item;
-      });
-    }
-    return {
-      ...msSummary(m),
-      cc: (m.ccRecipients || []).map(msAddr),
-      bcc: (m.bccRecipients || []).map(msAddr),
-      replyTo: (m.replyTo || []).map(msAddr),
-      messageId: m.internetMessageId || '',
-      references: '',
-      inReplyTo: '',
-      listUnsubscribe: '',
-      html, text,
-      attachments,
-      hasAttachments: attachments.some(a => !a.embedded),
-    };
-  },
-
-  async message(c, id) {
-    const m = await c.json(`${GRAPH}/messages/${encodeURIComponent(id)}?$select=${MS_SELECT},bccRecipients,replyTo,body,internetMessageId`);
-    return microsoft.full(c, m, { left: INLINE_IMAGE_BUDGET });
-  },
-
-  async thread(c, id) {
-    const filter = `conversationId eq '${String(id).replace(/'/g, "''")}'`;
-    const data = await c.json(`${GRAPH}/messages?$filter=${encodeURIComponent(filter)}&$top=50&$select=${MS_SELECT},bccRecipients,replyTo,body,internetMessageId`);
-    const sorted = (data.value || []).sort((a, b) => String(a.receivedDateTime).localeCompare(String(b.receivedDateTime)));
-    const budget = { left: INLINE_IMAGE_BUDGET };
-    const messages = [];
-    for (const m of sorted) messages.push(await microsoft.full(c, m, budget));
-    return { id, subject: messages[0]?.subject || '', messages };
-  },
-
-  async attachment(c, messageId, id) {
-    const res = await c.call(`${GRAPH}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(id)}/$value`, { timeout: 60000 });
-    if (!res.ok) throw new MailError('Attachment not found.', res.status === 404 ? 404 : 502);
-    return Buffer.from(await res.arrayBuffer());
-  },
-
-  async send(c, msg) {
-    const rec = (list) => list.map(a => ({ emailAddress: { address: a.email, ...(a.name ? { name: a.name } : {}) } }));
-    const files = msg.attachments.filter(a => a.data);
-    if (files.some(a => a.data.length > 3 * 1024 * 1024)) throw new MailError('Microsoft accounts accept attachments up to 3 MB each from Toolbox.', 413);
-    const fileAttachments = files.map(a => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: a.filename || 'attachment', contentType: a.mimeType || 'application/octet-stream', contentBytes: a.data.toString('base64') }));
-    const body = { contentType: 'HTML', content: msg.html || `<div>${String(msg.text || '').replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch])).replace(/\n/g, '<br>')}</div>` };
-    if (msg.replyToId && ['reply', 'replyAll', 'forward'].includes(msg.mode)) {
-      const verb = msg.mode === 'replyAll' ? 'createReplyAll' : msg.mode === 'forward' ? 'createForward' : 'createReply';
-      const draft = await c.json(`${GRAPH}/messages/${encodeURIComponent(msg.replyToId)}/${verb}`, { method: 'POST', json: {} });
-      await c.json(`${GRAPH}/messages/${encodeURIComponent(draft.id)}`, { method: 'PATCH', json: { subject: msg.subject, body, toRecipients: rec(msg.to), ccRecipients: rec(msg.cc), bccRecipients: rec(msg.bcc) } });
-      for (const a of fileAttachments) await c.json(`${GRAPH}/messages/${encodeURIComponent(draft.id)}/attachments`, { method: 'POST', json: a });
-      await c.json(`${GRAPH}/messages/${encodeURIComponent(draft.id)}/send`, { method: 'POST', json: {} });
-      return { id: draft.id, threadId: draft.conversationId || null };
-    }
-    await c.json(`${GRAPH}/sendMail`, {
-      method: 'POST', timeout: 60000,
-      json: { message: { subject: msg.subject, body, toRecipients: rec(msg.to), ccRecipients: rec(msg.cc), bccRecipients: rec(msg.bcc), ...(fileAttachments.length ? { attachments: fileAttachments } : {}) }, saveToSentItems: true },
-    });
-    return { id: null, threadId: null };
-  },
-
-  async action(c, { action, ids, folder, value }) {
-    const patch = (json) => mapLimit(ids, 5, id => c.json(`${GRAPH}/messages/${encodeURIComponent(id)}`, { method: 'PATCH', json }).then(() => ({ id })));
-    const move = (destinationId) => mapLimit(ids, 5, id => c.json(`${GRAPH}/messages/${encodeURIComponent(id)}/move`, { method: 'POST', json: { destinationId } }).then(r => ({ id, newId: r.id || id })));
-    switch (action) {
-      case 'read': return patch({ isRead: true });
-      case 'unread': return patch({ isRead: false });
-      case 'star': return patch({ flag: { flagStatus: 'flagged' } });
-      case 'unstar': return patch({ flag: { flagStatus: 'notFlagged' } });
-      case 'archive': return move('archive');
-      case 'trash': return move('deleteditems');
-      case 'spam': return move('junkemail');
-      case 'notspam': case 'untrash': return move('inbox');
-      case 'move': case 'restore': {
-        const dest = folder === 'TRASH' || folder === 'trash' ? 'deleteditems' : (!folder || folder === 'flagged' ? 'inbox' : folder);
-        return move(dest);
-      }
-      case 'label': throw new MailError('Labels are not supported for Microsoft accounts. Move the message to a folder instead.', 400);
-      default: throw new MailError(`Unknown action "${action}".`, 400);
-    }
-  },
-};
-
-const PROVIDERS = { google: gmail, microsoft };
+const PROVIDERS = { google: gmail };
 
 /* =================================================================
    Request routing
    ================================================================= */
 
-function pickAccount(accounts, accountId) {
-  if (!accounts.length) throw new MailError('No mailbox is connected. Connect Gmail or Microsoft first.', 404, 'noaccount');
-  if (!accountId) return accounts[0];
-  const hit = accounts.find(a => a.id === accountId);
+function pickAccount(accounts, accountId, { allowUnsupported = false } = {}) {
+  const eligible = allowUnsupported ? accounts : accounts.filter(a => a.provider === 'google');
+  if (!eligible.length) throw new MailError('No mailbox is connected. Connect Gmail first.', 404, 'noaccount');
+  if (!accountId) return eligible[0];
+  const hit = eligible.find(a => a.id === accountId);
   if (!hit) throw new MailError('That mailbox is not connected to your Toolbox account.', 404, 'noaccount');
   return hit;
 }
@@ -956,8 +774,7 @@ function decodeAttachments(list = []) {
 async function oauthCallback(request, response, url) {
   const code = url.searchParams.get('code');
   const rawState = url.searchParams.get('state') || '';
-  const unsignedProvider = (() => { try { return JSON.parse(Buffer.from(rawState.split('.')[0] || '', 'base64url').toString('utf8')).provider; } catch { return null; } })();
-  const stateSecret = env('MAIL_OAUTH_STATE_SECRET') || (unsignedProvider === 'microsoft' ? env('MICROSOFT_CLIENT_SECRET') : env('GOOGLE_CLIENT_SECRET'));
+  const stateSecret = env('MAIL_OAUTH_STATE_SECRET') || env('GOOGLE_CLIENT_SECRET');
   let state;
   try { state = stateSecret ? decodeMailState(rawState, stateSecret) : null; } catch { state = null; }
   const page = (status, title, message, script = '') => {
@@ -968,23 +785,24 @@ async function oauthCallback(request, response, url) {
   const oauthError = url.searchParams.get('error');
   if (oauthError) { page(400, 'Mailbox not connected', url.searchParams.get('error_description') || 'Authorization was cancelled.'); return; }
   if (!code || !state?.userId) { page(400, 'Link expired', 'Invalid or expired mailbox authorization state. Close this window and try again.'); return; }
+  if (state.provider && state.provider !== 'google') { page(400, 'Provider not supported', 'Only Google accounts are supported for Mail.'); return; }
   const cookie = String(request.headers.cookie || '').split(';').map(part => part.trim()).find(part => part.startsWith('toolbox_mail_nonce='))?.slice('toolbox_mail_nonce='.length);
   if (!cookie || cookie !== state.nonce) { page(400, 'Link expired', 'Mailbox authorization must finish in the browser where it started.'); return; }
   response.setHeader('Set-Cookie', 'toolbox_mail_nonce=; HttpOnly; SameSite=Lax; Path=/api/mail/oauth/callback; Max-Age=0');
-  const provider = state.provider === 'microsoft' ? 'microsoft' : 'google';
+  const provider = 'google';
   try {
-    const creds = providerCreds(provider);
-    const redirect = mailCallbackUrl(request, provider === 'microsoft' ? env('MICROSOFT_REDIRECT_URI') : env('GOOGLE_REDIRECT_URI'));
+    const creds = providerCreds();
+    const redirect = mailCallbackUrl(request, env('GOOGLE_REDIRECT_URI'));
     const tokenRes = await fetch(creds.tokenUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ code, client_id: creds.id, client_secret: creds.secret, redirect_uri: redirect, ...(provider === 'microsoft' ? { scope: MS_SCOPE } : {}), grant_type: 'authorization_code' }),
+      body: new URLSearchParams({ code, client_id: creds.id, client_secret: creds.secret, redirect_uri: redirect, grant_type: 'authorization_code' }),
       signal: AbortSignal.timeout(15000),
     });
     const tokenData = await tokenRes.json();
     if (tokenData.error || !tokenData.access_token) throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed.');
-    const userRes = await fetch(provider === 'microsoft' ? `${GRAPH}` : 'https://www.googleapis.com/oauth2/v2/userinfo', { headers: { Authorization: `Bearer ${tokenData.access_token}` }, signal: AbortSignal.timeout(15000) });
+    const userRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { Authorization: `Bearer ${tokenData.access_token}` }, signal: AbortSignal.timeout(15000) });
     const userData = await userRes.json();
-    const email = userData.mail || userData.userPrincipalName || userData.email;
+    const email = userData.email;
     if (!email) throw new Error('The mail provider did not return an account email.');
     const previous = (await listAccounts(state.userId, { fresh: true }).catch(() => [])).find(a => a.provider === provider && a.email.toLowerCase() === email.toLowerCase());
     await saveAccount(state.userId, {
@@ -999,28 +817,25 @@ async function oauthCallback(request, response, url) {
 }
 
 function oauthInit(request, response, url, user) {
-  const provider = url.searchParams.get('provider') === 'microsoft' ? 'microsoft' : 'google';
-  const creds = providerCreds(provider);
+  const requested = url.searchParams.get('provider') || 'google';
+  if (requested !== 'google') {
+    return sendJson(response, 400, { success: false, error: 'Only Google accounts are supported for Mail.' });
+  }
+  const provider = 'google';
+  const creds = providerCreds();
   const stateSecret = env('MAIL_OAUTH_STATE_SECRET') || creds.secret;
-  const label = provider === 'microsoft' ? 'Microsoft' : 'Google';
   if (!creds.id || !creds.secret || !stateSecret) {
-    return sendJson(response, 400, { success: false, error: provider === 'microsoft' ? 'Microsoft Mail is not configured on this deployment.' : 'Server is missing GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.' });
+    return sendJson(response, 400, { success: false, error: 'Server is missing GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables.' });
   }
   const claimed = url.searchParams.get('origin') || '';
-    const requestedOrigin = claimed || request.headers.origin || new URL(mailCallbackUrl(request, provider === 'microsoft' ? env('MICROSOFT_REDIRECT_URI') : env('GOOGLE_REDIRECT_URI'))).origin;
-    if (!isAllowedRequestOrigin(requestedOrigin, request)) throw new MailError('Mailbox linking must start from an allowed Toolbox origin.', 403);
+  const requestedOrigin = claimed || request.headers.origin || new URL(mailCallbackUrl(request, env('GOOGLE_REDIRECT_URI'))).origin;
+  if (!isAllowedRequestOrigin(requestedOrigin, request)) throw new MailError('Mailbox linking must start from an allowed Toolbox origin.', 403);
   const nonce = crypto.randomUUID();
   response.setHeader('Set-Cookie', `toolbox_mail_nonce=${nonce}; HttpOnly; SameSite=Lax; Path=/api/mail/oauth/callback; Max-Age=600${requestedOrigin.startsWith('https:') ? '; Secure' : ''}`);
   const state = encodeMailState({ userId: user.id, provider, nonce, expiresAt: Date.now() + 10 * 60 * 1000, appOrigin: requestedOrigin }, stateSecret);
   const loginHint = url.searchParams.get('hint') ? `&login_hint=${encodeURIComponent(url.searchParams.get('hint'))}` : '';
-  if (provider === 'microsoft') {
-    const redirect = mailCallbackUrl(request, env('MICROSOFT_REDIRECT_URI'));
-    const authUrl = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=${creds.id}&redirect_uri=${encodeURIComponent(redirect)}&response_type=code&response_mode=query&scope=${encodeURIComponent(MS_SCOPE)}&state=${encodeURIComponent(state)}&prompt=select_account${loginHint}`;
-    return sendJson(response, 200, { success: true, url: authUrl, provider });
-  }
   const redirect = mailCallbackUrl(request, env('GOOGLE_REDIRECT_URI'));
   const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${creds.id}&redirect_uri=${encodeURIComponent(redirect)}&response_type=code&scope=${encodeURIComponent(GOOGLE_SCOPE)}&access_type=offline&include_granted_scopes=true&prompt=consent&state=${encodeURIComponent(state)}${loginHint}`;
-  void label;
   return sendJson(response, 200, { success: true, url: authUrl, provider });
 }
 
@@ -1045,14 +860,14 @@ export async function handleMail(request, response, url) {
     const q = url.searchParams;
 
     if (route === 'status' && method === 'GET') {
-      const accounts = await listAccounts(user.id, { fresh: true });
+      const accounts = (await listAccounts(user.id, { fresh: true })).filter(a => a.provider === 'google');
       sendJson(response, 200, {
         success: true,
         configured: accounts.length > 0,
         email: accounts[0]?.email || null,
         activeAccountId: accounts[0]?.id || null,
         accounts: accounts.map(({ id, email, provider, updated_at }) => ({ id, email, provider, updatedAt: updated_at || null })),
-        providersReady: { google: !!(env('GOOGLE_CLIENT_ID') && env('GOOGLE_CLIENT_SECRET')), microsoft: !!(env('MICROSOFT_CLIENT_ID') && env('MICROSOFT_CLIENT_SECRET')) },
+        providersReady: { google: !!(env('GOOGLE_CLIENT_ID') && env('GOOGLE_CLIENT_SECRET')) },
         storage: storageMode(),
       });
       return true;
@@ -1068,7 +883,7 @@ export async function handleMail(request, response, url) {
 
     if (route === 'messages' && method === 'GET') {
       const { c, api, account } = await forAccount(user, q.get('accountId'));
-      const defaultFolder = account.provider === 'microsoft' ? 'inbox' : 'INBOX';
+      const defaultFolder = 'INBOX';
       const result = await api.list(c, {
         folder: q.get('folder') || (q.get('q') ? '' : defaultFolder),
         q: (q.get('q') || '').slice(0, 500),
@@ -1162,7 +977,7 @@ export async function handleMail(request, response, url) {
     if (route === 'disconnect' && method === 'POST') {
       const body = await readJsonBody(request);
       const accounts = await listAccounts(user.id, { fresh: true });
-      const account = pickAccount(accounts, body.accountId);
+      const account = pickAccount(accounts, body.accountId, { allowUnsupported: true });
       if (account.provider === 'google' && (account.tokens.refresh_token || account.tokens.access_token)) {
         fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(account.tokens.refresh_token || account.tokens.access_token)}`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(8000) }).catch(() => {});
       }
@@ -1182,4 +997,4 @@ export async function handleMail(request, response, url) {
   }
 }
 
-export const __test = { buildMime, parseAddressList, normalizeRecipients, encryptTokens, decryptTokens, gmailSummary, msSummary, decodeEntities, htmlToText, accountCache, authCache };
+export const __test = { buildMime, parseAddressList, normalizeRecipients, encryptTokens, decryptTokens, gmailSummary, decodeEntities, htmlToText, accountCache, authCache };

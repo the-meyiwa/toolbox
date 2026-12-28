@@ -550,7 +550,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       label: 'Mail',
       icon: 'send',
       group: 'Apps',
-      keywords: 'email gmail microsoft outlook imap sync mail accounts',
+      keywords: 'email gmail google imap sync mail accounts',
     },
     {
       id: 'music',
@@ -650,7 +650,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     { id: 's-general', label: 'Units, Editor & Backup', desc: 'Metric/Imperial, auto-save, code font size, export/import', section: 'general', category: 'General', keywords: 'general units editor backup export import reset' },
     { id: 's-tools', label: 'Per-Tool Preferences', desc: 'Configure individual Toolbox utilities', section: 'tools', category: 'Apps', keywords: 'tools preferences apps' },
     { id: 's-assistant', label: 'Assistant Persona & Voice', desc: 'Response style, voice, speech rate, and memory', section: 'assistant', category: 'Apps', keywords: 'assistant ai voice memory persona' },
-    { id: 's-mail', label: 'Mail Accounts', desc: 'Connect and manage email providers', section: 'mail', category: 'Apps', keywords: 'mail email gmail outlook imap' },
+    { id: 's-mail', label: 'Mail Accounts', desc: 'Connect and manage Gmail accounts', section: 'mail', category: 'Apps', keywords: 'mail email gmail google imap' },
     { id: 's-music', label: 'Music Services', desc: 'Connect audio streaming accounts', section: 'music', category: 'Apps', keywords: 'music spotify youtube audio' },
     { id: 's-account', label: 'Account & Developer Profile', desc: 'Display name, username, sign-in, and developer tier', section: 'account', category: 'Account', keywords: 'account profile sign in developer' },
     { id: 's-passkeys', label: 'Passkeys & Security', desc: 'Manage biometric passkey sign-in methods', section: 'passkeys', category: 'Account', keywords: 'passkeys security biometric webauthn' },

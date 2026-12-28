@@ -10,31 +10,31 @@ import { getCurrentUser } from '../lib/supabase.js';
 import { openAccountModal } from './account-modal.js';
 import { mailApi } from '../lib/mail-provider.js';
 
-export function detectMailProvider(email = '') {
-  const domain = String(email).toLowerCase().split('@')[1] || '';
-  if (/(outlook|hotmail|live|msn|microsoft|office365)/.test(domain)) return 'microsoft';
+export function detectMailProvider() {
   return 'google';
 }
 
-const providerName = provider => provider === 'microsoft' ? 'Microsoft' : 'Google';
+const providerName = () => 'Google';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const ICON_MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>';
 const ICON_GOOGLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 11.1H12v2.9h5.35c-.25 1.45-1.7 4.25-5.35 4.25-3.2 0-5.8-2.65-5.8-5.9s2.6-5.9 5.8-5.9c1.85 0 3.05.8 3.75 1.45l2.55-2.45C16.7 3.95 14.55 3 12 3 6.95 3 3 7.05 3 12s3.95 9 9 9c5.2 0 8.65-3.65 8.65-8.8 0-.6-.1-1.05-.3-1.1z"/></svg>';
-const ICON_MS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h8.5v8.5H3zM12.5 3H21v8.5h-8.5zM3 12.5h8.5V21H3zM12.5 12.5H21V21h-8.5z" opacity=".9"/></svg>';
 const ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
 /**
- * Start the OAuth popup for a provider. Resolves with the new account id,
+ * Start the OAuth popup for Google Mail. Resolves with the new account id,
  * or rejects with a readable error. Shared with the Mail tool's "Add account".
  */
-export function connectMailbox(provider, { hint = '' } = {}) {
+export function connectMailbox(provider = 'google', { hint = '' } = {}) {
+  if (provider !== 'google') {
+    return Promise.reject(new Error('Only Google accounts are supported for Mail.'));
+  }
   return new Promise((resolve, reject) => {
-    const popup = window.open('about:blank', `toolbox-mail-${provider}`, 'width=520,height=680');
+    const popup = window.open('about:blank', 'toolbox-mail-google', 'width=520,height=680');
     if (!popup) { reject(new Error('Allow pop-ups for Toolbox to connect your mailbox.')); return; }
     try {
-      popup.document.title = `Connecting ${providerName(provider)}…`;
+      popup.document.title = 'Connecting Google…';
       popup.document.body.innerHTML = '<p style="font:15px -apple-system,system-ui,sans-serif;padding:24px;color:#525252">Preparing secure sign-in…</p>';
     } catch { /* cross-origin already */ }
     let done = false;
@@ -74,12 +74,10 @@ export function createMailSetupUI({ onboarding = false, onComplete = null, varia
     return container;
   }
 
-  const suggested = detectMailProvider(user.email);
-  const order = suggested === 'microsoft' ? ['microsoft', 'google'] : ['google', 'microsoft'];
   const title = variant === 'hero' ? 'Bring your inbox to Toolbox' : onboarding ? 'A cleaner way to send and receive email' : 'Mail accounts';
   const text = variant === 'hero'
-    ? 'Connect Gmail or Outlook to read, search and send mail here. You sign in with your provider; Toolbox never sees your password.'
-    : onboarding ? 'Connect your mailbox now, or skip this step and add one later from Preferences.' : 'Connect Gmail and Microsoft accounts. Toolbox never stores your mailbox password.';
+    ? 'Connect Gmail to read, search and send mail here. You sign in with Google directly; Toolbox never sees your password.'
+    : onboarding ? 'Connect your Gmail mailbox now, or skip this step and add one later from Preferences.' : 'Connect Google accounts. Toolbox never stores your mailbox password.';
 
   container.innerHTML = `
     <div class="mls-card">
@@ -88,14 +86,12 @@ export function createMailSetupUI({ onboarding = false, onComplete = null, varia
       <p class="mls-text">${text}</p>
       <div class="mls-accounts" data-role="accounts" ${variant === 'hero' ? 'hidden' : ''}><span class="mls-muted">Checking connected accounts…</span></div>
       <div class="mls-providers">
-        ${order.map(p => `
-          <button type="button" class="mls-provider" data-provider="${p}">
-            <span class="mls-provider-logo">${p === 'google' ? ICON_GOOGLE : ICON_MS}</span>
-            <span class="mls-provider-text"><strong>Continue with ${providerName(p)}</strong><small>${p === 'google' ? 'Gmail and Google Workspace' : 'Outlook, Hotmail and Microsoft 365'}</small></span>
-            ${p === suggested ? '<span class="mls-badge">Suggested</span>' : ''}
-          </button>`).join('')}
+        <button type="button" class="mls-provider" data-provider="google">
+          <span class="mls-provider-logo">${ICON_GOOGLE}</span>
+          <span class="mls-provider-text"><strong>Continue with Google</strong><small>Gmail and Google Workspace</small></span>
+        </button>
       </div>
-      <p class="mls-note">${ICON_LOCK}<span>Sign-in happens with ${providerName(order[0])} or ${providerName(order[1])} directly. Tokens are encrypted and you can disconnect at any time.</span></p>
+      <p class="mls-note">${ICON_LOCK}<span>Sign-in happens with Google directly. Tokens are encrypted and you can disconnect at any time.</span></p>
       ${onboarding ? '<button type="button" class="mls-skip" data-act="skip">Not now</button>' : ''}
       <div class="mls-error" role="status" data-role="error"></div>
     </div>`;

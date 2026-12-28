@@ -1,7 +1,7 @@
 /* ============================================================
    TOOLBOX — Mail
 
-   A mail client for Gmail and Microsoft 365 / Outlook mailboxes
+   A mail client for Gmail and Google Workspace mailboxes
    connected through /api/mail/* (server-mail.js).
 
    Layout follows the space it gets:
@@ -495,9 +495,7 @@ export default {
       if (!S.folders.some(f => f.id === S.folderId)) S.folderId = (this.folderByRole('inbox') || S.folders[0])?.id || '';
     } catch (err) {
       if (this.S !== S) return;
-      if (!S.folders.length) S.folders = this.provider === 'microsoft'
-        ? [{ id: 'inbox', name: 'Inbox', role: 'inbox', unread: 0 }]
-        : [{ id: 'INBOX', name: 'Inbox', role: 'inbox', unread: 0 }];
+      if (!S.folders.length) S.folders = [{ id: 'INBOX', name: 'Inbox', role: 'inbox', unread: 0 }];
       if (!S.folderId) S.folderId = S.folders[0].id;
       if (err.code === 'reauth') S.listError = err;
     }
@@ -521,14 +519,14 @@ export default {
       <div class="ml-rail-head">
         <button type="button" class="ml-account" data-act="account-menu" aria-haspopup="menu">
           ${avatar({ email: acc?.email, name: acc?.email }, 'is-sm')}
-          <span class="ml-account-text"><strong>${esc(acc?.email || '')}</strong><small>${acc?.provider === 'microsoft' ? 'Microsoft' : 'Google'}${S.accounts.length > 1 ? ` · ${S.accounts.length} accounts` : ''}</small></span>
+          <span class="ml-account-text"><strong>${esc(acc?.email || '')}</strong><small>Google${S.accounts.length > 1 ? ` · ${S.accounts.length} accounts` : ''}</small></span>
           ${icon('chevron', 'ml-account-chev')}
         </button>
       </div>
       <div class="ml-rail-compose"><button type="button" class="btn btn-primary ml-compose-btn" data-act="compose">${icon('compose')}Compose</button></div>
       <nav class="ml-folders" aria-label="Folders">
         ${S.foldersLoading && !S.folders.length ? skeleton : system.map(item).join('')}
-        ${labels.length ? `<div class="ml-rail-label">${this.provider === 'microsoft' ? 'Folders' : 'Labels'}</div>${labels.map(item).join('')}` : ''}
+        ${labels.length ? `<div class="ml-rail-label">Labels</div>${labels.map(item).join('')}` : ''}
       </nav>
       <div class="ml-rail-foot">
         <button type="button" class="ml-rail-link" data-act="manage">${icon('settings')}<span>Accounts &amp; preferences</span></button>
@@ -609,7 +607,7 @@ export default {
     if (!append && !silent) { S.listLoading = true; S.listError = null; S.rows = []; S.nextPageToken = null; S.selected.clear(); S.cursor = -1; this.renderHead(); this.renderRows(); }
     if (append) { S.loadingMore = true; this.renderMore(); }
     try {
-      const folder = S.searching ? (this.provider === 'microsoft' ? '' : 'ALL') : S.folderId;
+      const folder = S.searching ? 'ALL' : S.folderId;
       const data = await mailApi.messages({ accountId: S.accountId, folder, q: S.q, pageToken: append ? S.nextPageToken : '', limit: PAGE_SIZE, threads, signal: listAbort.signal });
       if (this.S !== S || token !== this.listToken) return;
       S.threadList = threads;
@@ -1023,8 +1021,6 @@ export default {
         try { await request; } catch { return; }
         restore();
         const ids = keys.map((k, i) => results?.[i]?.newId || k);
-        // Microsoft moves give messages new ids; keep the restored rows addressable.
-        if (this.provider === 'microsoft') snapshot.forEach(({ row }, i) => { if (results?.[i]?.newId) row.id = results[i].newId; });
         try {
           await mailApi.action(S.accountId, 'restore', ids, { scope, folder: f?.id, value: action });
           this.renderRows();
@@ -1338,10 +1334,9 @@ export default {
     const S = this.S;
     const items = [
       { heading: 'Mailboxes' },
-      ...S.accounts.map(a => ({ label: a.email, hint: a.provider === 'microsoft' ? 'Microsoft' : 'Google', avatar: avatar({ email: a.email }, 'is-xs'), checked: a.id === S.accountId, id: a.id })),
+      ...S.accounts.map(a => ({ label: a.email, hint: 'Google', avatar: avatar({ email: a.email }, 'is-xs'), checked: a.id === S.accountId, id: a.id })),
       { sep: true },
       { label: 'Add Google account', icon: 'plus', add: 'google' },
-      { label: 'Add Microsoft account', icon: 'plus', add: 'microsoft' },
       { sep: true },
       { label: 'Manage accounts', icon: 'settings', manage: true },
     ];
@@ -1611,11 +1606,11 @@ export default {
   addFiles(files) {
     const c = this.S?.compose;
     if (!c) return;
-    const limit = this.provider === 'microsoft' ? 3 * 1024 * 1024 : MAX_ATTACH_BYTES;
+    const limit = MAX_ATTACH_BYTES;
     let total = c.attachments.reduce((n, a) => n + (a.size || 0), 0);
     for (const file of files) {
-      if (this.provider === 'microsoft' ? file.size > limit : total + file.size > limit) {
-        this.toast(this.provider === 'microsoft' ? `${file.name} is over 3 MB, the limit for Microsoft accounts here.` : `${file.name} would take the message over 24 MB.`, { tone: 'error' });
+      if (total + file.size > limit) {
+        this.toast(`${file.name} would take the message over 24 MB.`, { tone: 'error' });
         continue;
       }
       total += file.size;

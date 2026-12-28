@@ -88,7 +88,7 @@ const PAGES = [
   { id: 'notifications', title: 'Notifications', hint: 'Alerts, sounds and badges', group: 'Personalise' },
   { id: 'tools', title: 'Tools', hint: 'Chess, Device Comparisons, Notes and more', group: 'Apps' },
   { id: 'assistant', title: 'Assistant', hint: 'Usage, sync and what it remembers', group: 'Apps' },
-  { id: 'mail', title: 'Mail', hint: 'Connected Gmail and Microsoft accounts', group: 'Apps' },
+  { id: 'mail', title: 'Mail', hint: 'Connected Gmail accounts', group: 'Apps' },
   { id: 'music', title: 'Music', hint: 'YouTube Music and Spotify', group: 'Apps' },
   { id: 'support', title: 'Upgrade your toolbox', hint: 'Plans, contributions and supporter perks', group: 'Toolbox' },
 ];

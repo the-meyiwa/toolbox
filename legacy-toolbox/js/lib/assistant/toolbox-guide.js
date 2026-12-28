@@ -64,7 +64,7 @@ export const GUIDE = [
     id: 'settings',
     title: 'Settings',
     keys: 'settings preferences profile avatar name username appearance theme dark light units metric imperial editor font haptics notifications backup export import tools mail support',
-    text: `Open Settings from the account button in the header. Pages: Profile (name, @username, avatar from the gallery), Appearance (light, dark or match the device), General (units, editing and code font, haptics, Home shortcuts, and Backup to export or import your settings), Notifications (alerts, sounds, badges), Tools (per-tool preferences), Assistant (personality, pop-up, what it opens to, usage and sync, what it remembers), Mail (connected Gmail and Microsoft accounts) and Upgrade your toolbox. Settings has a search box that finds any individual setting. Changes save immediately.`,
+    text: `Open Settings from the account button in the header. Pages: Profile (name, @username, avatar from the gallery), Appearance (light, dark or match the device), General (units, editing and code font, haptics, Home shortcuts, and Backup to export or import your settings), Notifications (alerts, sounds, badges), Tools (per-tool preferences), Assistant (personality, pop-up, what it opens to, usage and sync, what it remembers), Mail (connected Gmail accounts) and Upgrade your toolbox. Settings has a search box that finds any individual setting. Changes save immediately.`,
   },
   {
     id: 'account',
@@ -82,7 +82,7 @@ export const GUIDE = [
     id: 'apps',
     title: 'Notes, Calendar, Mind, Mail, Messages and Spaces',
     keys: 'notes calendar mind map graph mail email messages messaging chat spaces collaborate share automations reminders code playground',
-    text: `Notes holds notes with folders, tags and checklists. Calendar schedules events and reminders. Mind is a map of what you know: people, places, projects and how they connect; the Assistant can use it as context. Mail connects Gmail or Microsoft accounts to read and send email. Messages is direct messaging between Toolbox accounts; Spaces are shared rooms for working together live. Automations run Toolbox jobs on a schedule. The Code Playground is a full in-browser editor where you (or the Assistant) can build and preview small apps. All of them are opened like any tool, from Home, the Tools page or search.`,
+    text: `Notes holds notes with folders, tags and checklists. Calendar schedules events and reminders. Mind is a map of what you know: people, places, projects and how they connect; the Assistant can use it as context. Mail connects Gmail accounts to read and send email. Messages is direct messaging between Toolbox accounts; Spaces are shared rooms for working together live. Automations run Toolbox jobs on a schedule. The Code Playground is a full in-browser editor where you (or the Assistant) can build and preview small apps. All of them are opened like any tool, from Home, the Tools page or search.`,
   },
   {
     id: 'mobile',

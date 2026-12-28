@@ -2,9 +2,9 @@
    TOOLBOX — Assistant tools for Mail
 
    The Assistant reads and works the person's connected mailbox
-   (Gmail or Outlook, through /api/mail — keys never reach the
+   (Gmail, through /api/mail — keys never reach the
    browser):
-     mail_search   find messages (Gmail/Outlook search syntax, folder, unread)
+     mail_search   find messages (Gmail search syntax, folder, unread)
      mail_read     read one message or its whole thread as text
      mail_send     send a new email          (asks the person first)
      mail_reply    reply / reply-all / forward (asks the person first)
@@ -66,7 +66,7 @@ function notConnected(err) {
   const msg = String(err?.message || err || '');
   if (err?.status === 401 && /sign in/i.test(msg)) return { status: 'error', success: false, message: 'Sign in to Toolbox to use Mail.' };
   if (err?.code === 'noaccount' || /No mailbox is connected/i.test(msg)) {
-    return { status: 'error', success: false, code: 'mail_not_connected', link: '#mail', message: 'No mailbox is connected. Open Mail to connect Gmail or Outlook, then ask again.' };
+    return { status: 'error', success: false, code: 'mail_not_connected', link: '#mail', message: 'No mailbox is connected. Open Mail to connect Gmail, then ask again.' };
   }
   return null;
 }
@@ -76,7 +76,7 @@ const htmlOf = (text) => String(text || '').split(/\n{2,}/).map(p => `<p>${p.rep
 export const MAIL_DECLARATIONS = [
   {
     name: 'mail_search',
-    description: 'Searches the person\'s connected mailbox (Gmail or Outlook). Returns sender, subject, date and a snippet per message, newest first. Use for "any emails from…", "what did X send", "unread mail", "find the invoice email".',
+    description: 'Searches the person\'s connected Gmail mailbox. Returns sender, subject, date and a snippet per message, newest first. Use for "any emails from…", "what did X send", "unread mail", "find the invoice email".',
     parameters: {
       type: 'object',
       properties: {
@@ -252,7 +252,7 @@ registerToolPack({
   execute,
   groups: {
     mail: {
-      label: 'Mail: search, read, reply to and send email from the connected Gmail or Outlook, archive, star, trash',
+      label: 'Mail: search, read, reply to and send email from the connected Gmail account, archive, star, trash',
       tools: MAIL_DECLARATIONS.map(d => d.name),
       match: /\b(e-?mails?|inbox|mailbox|gmail|outlook|unread (mail|messages)|reply to|forward (it|this|the)|send (an? )?(email|mail)|mail (from|to)|newsletter|cc|bcc|archive (it|them|these))\b/i,
     },
