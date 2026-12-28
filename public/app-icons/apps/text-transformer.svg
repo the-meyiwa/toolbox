@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b1-xform-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b1-xform-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b1-xform-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b1-xform-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b1-xform-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6A429A"/>
+      <stop offset="52%" stop-color="#4A2B70"/>
+      <stop offset="100%" stop-color="#291542"/>
+    </linearGradient>
+    <linearGradient id="b1-xform-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b1-xform-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="b1-xform-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#E2DACB"/>
+    </linearGradient>
+    <linearGradient id="b1-xform-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#7B8798"/>
+    </linearGradient>
+    <linearGradient id="b1-xform-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#9A5B08"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b1-xform-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-xform-bg)"/></g>
+  <g clip-path="url(#b1-xform-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-xform-sheen)"/>
+    
+        <g filter="url(#b1-xform-sh)">
+          <!-- Outer machined brass cipher ring -->
+          <circle cx="64" cy="64" r="40" fill="url(#b1-xform-brass)"/>
+          <circle cx="64" cy="64" r="32" fill="#2E1065"/>
+          <!-- Inner rotating silver ring -->
+          <circle cx="64" cy="64" r="22" fill="url(#b1-xform-steel)"/>
+          <circle cx="64" cy="64" r="12" fill="#4C1D95"/>
+          <!-- Embossed cipher letters & notch -->
+          <text x="64" y="42" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#FEF3C7">A</text>
+          <text x="64" y="94" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#FEF3C7">N</text>
+          <text x="39" y="68" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#FEF3C7">X</text>
+          <text x="89" y="68" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="800" fill="#FEF3C7">Z</text>
+          <circle cx="64" cy="64" r="4.5" fill="#FDE68A"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b1-xform-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(233,213,255,0.38)" stroke-width="0.75"/>
+</svg>

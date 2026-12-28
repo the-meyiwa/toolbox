@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b1-extr-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b1-extr-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b1-extr-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b1-extr-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b1-extr-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#246D9E"/>
+      <stop offset="52%" stop-color="#184E74"/>
+      <stop offset="100%" stop-color="#0E2E47"/>
+    </linearGradient>
+    <linearGradient id="b1-extr-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b1-extr-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="b1-extr-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#E2DACB"/>
+    </linearGradient>
+    <linearGradient id="b1-extr-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#7B8798"/>
+    </linearGradient>
+    <linearGradient id="b1-extr-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#9A5B08"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b1-extr-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-extr-bg)"/></g>
+  <g clip-path="url(#b1-extr-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-extr-sheen)"/>
+    
+        <g filter="url(#b1-extr-sh)">
+          <!-- Sculpted crimson & silver horseshoe magnet -->
+          <path d="M 38 74 L 38 50 C 38 32 90 32 90 50 L 90 74" fill="none" stroke="#DC2626" stroke-width="15" stroke-linecap="butt"/>
+          <!-- Machined brushed-steel magnetic pole tips -->
+          <rect x="30.5" y="64" width="15" height="14" rx="2" fill="url(#b1-extr-steel)"/>
+          <rect x="82.5" y="64" width="15" height="14" rx="2" fill="url(#b1-extr-steel)"/>
+          <!-- Luminous extracted data pills (@, #, link) drawn upward -->
+          <rect x="30" y="87" width="24" height="12" rx="6" fill="#FDE68A"/>
+          <rect x="58" y="89" width="18" height="10" rx="5" fill="#7DD3FC"/>
+          <rect x="80" y="86" width="20" height="12" rx="6" fill="#A7F3D0"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b1-extr-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(186,230,253,0.40)" stroke-width="0.75"/>
+</svg>

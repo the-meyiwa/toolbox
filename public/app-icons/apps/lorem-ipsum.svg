@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b1-lorem-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b1-lorem-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b1-lorem-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b1-lorem-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b1-lorem-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#967A59"/>
+      <stop offset="52%" stop-color="#6E573E"/>
+      <stop offset="100%" stop-color="#433322"/>
+    </linearGradient>
+    <linearGradient id="b1-lorem-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b1-lorem-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="b1-lorem-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#E2DACB"/>
+    </linearGradient>
+    <linearGradient id="b1-lorem-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#7B8798"/>
+    </linearGradient>
+    <linearGradient id="b1-lorem-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#9A5B08"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b1-lorem-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-lorem-bg)"/></g>
+  <g clip-path="url(#b1-lorem-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-lorem-sheen)"/>
+    
+        <g filter="url(#b1-lorem-sh)">
+          <!-- Classical parchment card at bottom -->
+          <rect x="24" y="68" width="80" height="34" rx="6" fill="url(#b1-lorem-paper)"/>
+          <line x1="34" y1="80" x2="94" y2="80" stroke="#78716C" stroke-width="2.6" stroke-linecap="round"/>
+          <line x1="34" y1="90" x2="80" y2="90" stroke="#A8A29E" stroke-width="2.6" stroke-linecap="round"/>
+          <!-- Sculpted turned-wood rubber stamp hovering above -->
+          <circle cx="64" cy="31" r="11" fill="url(#b1-lorem-brass)"/>
+          <path d="M 57 38 L 71 38 L 75 56 L 53 56 Z" fill="#92400E"/>
+          <rect x="33" y="54" width="62" height="12" rx="4.5" fill="#B45309"/>
+          <rect x="36" y="65" width="56" height="5" rx="2" fill="#451A03"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b1-lorem-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(254,243,199,0.36)" stroke-width="0.75"/>
+</svg>

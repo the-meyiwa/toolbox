@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b1-text-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b1-text-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b1-text-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b1-text-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b1-text-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A5568"/>
+      <stop offset="52%" stop-color="#2D3748"/>
+      <stop offset="100%" stop-color="#1A202C"/>
+    </linearGradient>
+    <linearGradient id="b1-text-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b1-text-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="b1-text-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#E2DACB"/>
+    </linearGradient>
+    <linearGradient id="b1-text-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#7B8798"/>
+    </linearGradient>
+    <linearGradient id="b1-text-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#9A5B08"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b1-text-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-text-bg)"/></g>
+  <g clip-path="url(#b1-text-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-text-sheen)"/>
+    
+        <g filter="url(#b1-text-sh)">
+          <path d="M 35 24 L 78 24 L 92 38 L 92 97 Q 92 104 85 104 L 35 104 Q 28 104 28 97 L 28 31 Q 28 24 35 24 Z" fill="url(#b1-text-paper)"/><path d="M 78 24 L 78 35 Q 78 38 81 38 L 92 38 Z" fill="#D6CEBE"/>
+          <!-- Subtle ruled notebook lines + red margin rule -->
+          <line x1="40" y1="24" x2="40" y2="104" stroke="#E57373" stroke-opacity="0.45" stroke-width="1.3"/>
+          <g stroke="#94A3B8" stroke-width="2" stroke-linecap="round" opacity="0.62">
+            <line x1="46" y1="44" x2="82" y2="44"/>
+            <line x1="46" y1="54" x2="82" y2="54"/>
+            <line x1="46" y1="64" x2="78" y2="64"/>
+            <line x1="46" y1="74" x2="72" y2="74"/>
+            <line x1="46" y1="84" x2="64" y2="84"/>
+          </g>
+        </g>
+        <!-- Machined silver & slate drafting pencil diagonally angled -->
+        <g filter="url(#b1-text-sh)" transform="rotate(-38 82 72)">
+          <rect x="75" y="34" width="13" height="58" rx="3" fill="url(#b1-text-steel)"/>
+          <rect x="75" y="34" width="13" height="10" rx="2.5" fill="#466B9B"/>
+          <polygon points="75,92 88,92 81.5,107" fill="#F3E5D0"/>
+          <polygon points="79.2,101.5 83.8,101.5 81.5,107" fill="#1E293B"/>
+          <line x1="79" y1="45" x2="79" y2="90" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1.5"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b1-text-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(226,232,240,0.34)" stroke-width="0.75"/>
+</svg>

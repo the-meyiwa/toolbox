@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b1-notes-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b1-notes-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b1-notes-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b1-notes-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b1-notes-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E5A93B"/>
+      <stop offset="52%" stop-color="#C4831D"/>
+      <stop offset="100%" stop-color="#865109"/>
+    </linearGradient>
+    <linearGradient id="b1-notes-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b1-notes-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.4"/>
+    </linearGradient>
+    <linearGradient id="b1-notes-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F4EC"/>
+      <stop offset="100%" stop-color="#E2DACB"/>
+    </linearGradient>
+    <linearGradient id="b1-notes-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="45%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#7B8798"/>
+    </linearGradient>
+    <linearGradient id="b1-notes-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#EAB308"/>
+      <stop offset="100%" stop-color="#9A5B08"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b1-notes-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-notes-bg)"/></g>
+  <g clip-path="url(#b1-notes-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b1-notes-sheen)"/>
+    
+        <g filter="url(#b1-notes-sh)">
+          <!-- Spiral bound notepad body -->
+          <rect x="26" y="30" width="76" height="74" rx="10" fill="url(#b1-notes-paper)"/>
+          <!-- Warm amber top header strip -->
+          <path d="M 36 30 L 92 30 C 97.5 30 102 34.5 102 40 L 102 46 L 26 46 L 26 40 C 26 34.5 30.5 30 36 30 Z" fill="#B45309"/>
+          <!-- Machined silver wire binding rings across top -->
+          
+            <rect x="35" y="21" width="6" height="16" rx="3" fill="url(#b1-notes-steel)" stroke="#451A03" stroke-opacity="0.35" stroke-width="0.9"/>
+          
+            <rect x="48" y="21" width="6" height="16" rx="3" fill="url(#b1-notes-steel)" stroke="#451A03" stroke-opacity="0.35" stroke-width="0.9"/>
+          
+            <rect x="61" y="21" width="6" height="16" rx="3" fill="url(#b1-notes-steel)" stroke="#451A03" stroke-opacity="0.35" stroke-width="0.9"/>
+          
+            <rect x="74" y="21" width="6" height="16" rx="3" fill="url(#b1-notes-steel)" stroke="#451A03" stroke-opacity="0.35" stroke-width="0.9"/>
+          
+            <rect x="87" y="21" width="6" height="16" rx="3" fill="url(#b1-notes-steel)" stroke="#451A03" stroke-opacity="0.35" stroke-width="0.9"/>
+          
+          <!-- Checklist checkboxes & neat ruled lines -->
+          <g stroke="#B45309" stroke-opacity="0.28" stroke-width="1.4">
+            <line x1="34" y1="62" x2="94" y2="62"/><line x1="34" y1="76" x2="94" y2="76"/><line x1="34" y1="90" x2="94" y2="90"/>
+          </g>
+          <rect x="35" y="51" width="9" height="9" rx="2.2" fill="#D97706"/>
+          <path d="M 37.2 55.6 L 39.2 57.6 L 42.4 53.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="49" y1="55.5" x2="88" y2="55.5" stroke="#6B5A45" stroke-width="2.6" stroke-linecap="round"/>
+          <rect x="35" y="65" width="9" height="9" rx="2.2" fill="#D97706"/>
+          <path d="M 37.2 69.6 L 39.2 71.6 L 42.4 67.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <line x1="49" y1="69.5" x2="82" y2="69.5" stroke="#6B5A45" stroke-width="2.6" stroke-linecap="round"/>
+          <rect x="35" y="79" width="9" height="9" rx="2.2" fill="none" stroke="#B45309" stroke-width="1.8"/>
+          <line x1="49" y1="83.5" x2="74" y2="83.5" stroke="#8C7B66" stroke-width="2.6" stroke-linecap="round"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b1-notes-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(254,243,199,0.48)" stroke-width="0.75"/>
+</svg>

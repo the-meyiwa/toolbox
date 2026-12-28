@@ -195,3 +195,22 @@ public/app-icons/
 - **Outstanding visual verification item (by design — access controls preserved):**
   - **Developer Studio internal `Loom` mode toggle (`DeveloperStudioApp.tsx`):** Verified in unit/typecheck/build checks; live interactive browser screenshot remains pending an authorised developer session because unauthenticated Guest mode enforces the developer-account entitlement boundary. Do not bypass access controls to capture it.
   - **`Learn` (`dev.madselkie.study`) in live Store listing:** Verified in unit tests and HTTP `200` asset loading; hidden in unauthenticated guest Store listings by design (fail-closed `admin: true` policy).
+
+---
+
+## 10. Phase 5 Batch 1 — Files, PDF & Document Tools (37 Application Icons)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 6 to **43 application icons** (**49 custom skeuomorphic icons total** alongside the unchanged 6 System icons in `SYSTEM_ICON_REGISTRY`):
+
+- **1A Core Documents & Knowledge (5):** `Text Editor` (`com.toolbox.text`), `Scribe` (`dev.madselkie.scribe`), `Notes` (`dev.madselkie.notes`), `Books Library` (`dev.madselkie.books-library`), `Markdown Preview` (`dev.madselkie.markdown-preview`).
+- **1B Files, Archives & Transfer (4):** `File Compressor`, `File Decompressor`, `Local File Drop`, `Lossless Archiver`.
+- **1C PDF Precision Instruments (16):** `PDF Editor`, `PDF Merge`, `PDF Split`, `Image to PDF`, `PDF to Image`, `OCR PDF`, `Compare PDFs`, `N-up & Booklet`, `PDF Page Tools`, `PDF Colour Filters`, `Crop PDF`, `PDF Attachments`, `PDF Tables to Excel`, `PDF Password & Permissions`, `Repair & Optimise PDF`, `PDF Workflow`.
+- **1D Text & Typography Instruments (12):** `Word & Text Studio` (`dev.madselkie.word-studio`), `Case Converter`, `Find & Replace`, `Slug Generator`, `Lorem Ipsum`, `Text Diff`, `Clean Text`, `List Tools`, `Text Transformer`, `Text Extractor`, `Hidden Characters & Unicode`, `Morse Code`.
+
+**18px Legibility & Confusion-Pair Gate refinements (applied prior to integration without altering approved metaphors):**
+1. **`Image to PDF` vs `PDF to Image`:** Separated chassis hue & foreground hero — ruby-crimson chassis with dominant sealed PDF document (`image-to-pdf.svg`) vs twilight-violet chassis with dominant glossy landscape photo print (`pdf-to-image.svg`).
+2. **`PDF Page Tools` vs `PDF Editor`:** Widened fanned-page angle (`±12°`) and thickened circular reorder loop (`6.5px`) on `pdf-page-tools.svg` so the reorder silhouette reads immediately against `pdf-editor.svg`'s angled drafting pen.
+3. **`PDF Split` vs `PDF Merge`:** Widened central split channel and brightened crimson handle on `pdf-split.svg` for instant two-half separation at `18px`.
+4. **`N-up & Booklet` (`pdf-nup.svg`) & `Find & Replace` (`find-replace.svg`):** Strengthened 4-up page-header contrast/staples and darkened magnifying ring + amber highlight contrast for clean `18px` readability.
+
+Pure image-editing utilities (`image-compressor`, `image-converter`, `image-resizer`, `image-cropper`, `image-watermark`, `exif-viewer`) remain deferred to **Batch 5 (Images, Design & Video)** by design.
