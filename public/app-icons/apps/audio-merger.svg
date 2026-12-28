@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b4-amerge-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b4-amerge-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b4-amerge-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b4-amerge-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b4-amerge-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6B5245"/>
+      <stop offset="52%" stop-color="#433229"/>
+      <stop offset="100%" stop-color="#1E1511"/>
+    </linearGradient>
+    <linearGradient id="b4-amerge-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b4-amerge-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b4-amerge-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b4-amerge-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b4-amerge-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b4-amerge-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-amerge-bg)"/></g>
+  <g clip-path="url(#b4-amerge-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-amerge-sheen)"/>
+    
+        <!-- Recessed studio splice channel -->
+        <rect x="20" y="32" width="88" height="64" rx="12" fill="#130E0C" stroke="#D6B8A6" stroke-opacity="0.22" stroke-width="1.3"/>
+        <!-- Left cyan audio clip region -->
+        <rect x="24" y="38" width="47" height="52" rx="7" fill="#0284C7" fill-opacity="0.72"/>
+        <!-- Right warm-amber audio clip region overlapping in centre -->
+        <rect x="57" y="38" width="47" height="52" rx="7" fill="#EA580C" fill-opacity="0.72"/>
+        <!-- Glowing white crossfade X splice zone in center overlap -->
+        <rect x="57" y="38" width="14" height="52" fill="#FFFFFF" fill-opacity="0.16"/>
+        <line x1="56" y1="40" x2="72" y2="88" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
+        <line x1="72" y1="40" x2="56" y2="88" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round"/>
+        <!-- Clean outer clip waveforms -->
+        <g fill="#E0F2FE" opacity="0.9">
+          <rect x="31" y="55" width="4.5" height="18" rx="2.2"/>
+          <rect x="39" y="48" width="4.5" height="32" rx="2.2"/>
+          <rect x="47" y="54" width="4.5" height="20" rx="2.2"/>
+        </g>
+        <g fill="#FFEDD5" opacity="0.9">
+          <rect x="77" y="54" width="4.5" height="20" rx="2.2"/>
+          <rect x="85" y="48" width="4.5" height="32" rx="2.2"/>
+          <rect x="93" y="56" width="4.5" height="16" rx="2.2"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b4-amerge-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(253,230,204,0.36)" stroke-width="0.75"/>
+</svg>

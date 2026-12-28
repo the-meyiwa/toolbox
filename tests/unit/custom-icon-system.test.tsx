@@ -141,12 +141,36 @@ const PHASE5_BATCH3_APP_IDS: readonly string[] = [
   'dev.madselkie.cert-decoder',
 ];
 
-describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batch 2 + Batch 3)', () => {
+const PHASE5_BATCH4_APP_IDS: readonly string[] = [
+  // Playback, Studio Production & Instruments (5)
+  'dev.madselkie.music',
+  'dev.madselkie.composition-studio',
+  'dev.madselkie.instruments',
+  'dev.madselkie.beat-maker',
+  'dev.madselkie.sound-effects',
+  // Precision Timing, Pitch & Tuning Instruments (3)
+  'dev.madselkie.metronome',
+  'dev.madselkie.tuner',
+  'dev.madselkie.tempo-delay',
+  // Music Theory, Chords & Ear Training (3)
+  'dev.madselkie.music-theory-library',
+  'dev.madselkie.chord-finder',
+  'dev.madselkie.ear-training',
+  // Audio Engineering, Editing & Acoustic Utilities (6)
+  'dev.madselkie.audio-analysis',
+  'dev.madselkie.audio-editor',
+  'dev.madselkie.audio-converter',
+  'dev.madselkie.audio-merger',
+  'dev.madselkie.audio-tag-editor',
+  'dev.madselkie.speaker-cleaner',
+];
+
+describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('keeps System and Application registries logically separate (6 System + 110 Application = 116 total)', () => {
+  it('keeps System and Application registries logically separate (6 System + 127 Application = 133 total)', () => {
     const sysIds = Object.keys(SYSTEM_ICON_REGISTRY).sort();
     const appIds = Object.keys(APPLICATION_ICON_REGISTRY).sort();
 
@@ -158,7 +182,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batc
       'store',
       'workspaces',
     ]);
-    expect(appIds).toHaveLength(110);
+    expect(appIds).toHaveLength(127);
 
     // Original 6 reference application icons remain present and untouched
     for (const refId of ['assistant', 'browser', 'developer-studio', 'learn', 'loom', 'terminal']) {
@@ -175,12 +199,12 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batc
     }
   });
 
-  it('ships valid, self-contained 128x128 SVG files on disk for all 116 registered icons with no orphan assets', () => {
+  it('ships valid, self-contained 128x128 SVG files on disk for all 133 registered icons with no orphan assets', () => {
     const all = [
       ...Object.values(SYSTEM_ICON_REGISTRY),
       ...Object.values(APPLICATION_ICON_REGISTRY),
     ];
-    expect(all).toHaveLength(116);
+    expect(all).toHaveLength(133);
 
     const registeredSrcs = new Set<string>();
     for (const entry of all) {
@@ -202,7 +226,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batc
       .readdirSync(path.resolve(process.cwd(), 'public/app-icons/apps'))
       .filter((f) => f.endsWith('.svg'));
     expect(diskSystem).toHaveLength(6);
-    expect(diskApps).toHaveLength(110);
+    expect(diskApps).toHaveLength(127);
   });
 
   it('maps every registered appId to an authoritative Toolbox system or Store catalog manifest without collisions', () => {
@@ -265,8 +289,19 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batc
       expect(resolved?.family).toBe('application');
     }
 
-    // Out-of-scope apps (Mail, 5 Law tools, Music, Image/Design, Science, Everyday utilities) remain untouched
+    // Phase 5 Batch 4 (17 icons)
+    expect(PHASE5_BATCH4_APP_IDS).toHaveLength(17);
+    for (const appId of PHASE5_BATCH4_APP_IDS) {
+      const resolved = resolveCustomIcon({ appId });
+      expect(resolved, `Expected Batch 4 icon for ${appId}`).toBeDefined();
+      expect(resolved?.family).toBe('application');
+    }
+
+    // Out-of-scope apps (Video, Images/Design, Mail, 5 Law tools, Science, Everyday utilities) remain untouched
     for (const deferredAppId of [
+      'dev.madselkie.video-editor',
+      'dev.madselkie.video-player',
+      'dev.madselkie.add-audio-to-video',
       'dev.madselkie.mail',
       'dev.madselkie.case-digest',
       'dev.madselkie.case-comparator',
@@ -300,15 +335,15 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batc
       'podium',
       'data-bot',
       'code-editor',
-      'code-playground',
       'environments',
       'system-monitor',
-      'logic-lab',
-      'json-tools',
-      'net-mac-lookup',
-      'jwt-decoder',
-      'hash-encoder',
-      'password-generator',
+      'music',
+      'instruments',
+      'beat-maker',
+      'metronome',
+      'tuner',
+      'audio-analysis',
+      'speaker-cleaner',
     ];
     for (const id of ids) {
       const { container, unmount } = render(<AppIconView customId={id} size={44} />);

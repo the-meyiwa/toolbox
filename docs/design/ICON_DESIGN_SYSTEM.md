@@ -246,3 +246,16 @@ Expanded `APPLICATION_ICON_REGISTRY` from 68 to **110 application icons** (**116
 *(Source-registry reconciliation: `3` built-in platform manifests + `2` `private` admin tools + `23` `developer` tools — of which `hash-encoder` & `jwt-decoder` group functionally under 3F Security and `cron-parser` under 3B System Infrastructure — + `10` `networking` + `4` `security` = `42` verified `appId`s.)*
 
 **Preserved untouched:** `Loom` (woven mulberry/silk identity), `Terminal`, `Developer Studio`, `Browser`, all `6` System icons, `37` Batch 1 icons, and `25` Batch 2 icons.
+
+---
+
+## 13. Phase 5 Batch 4 — Music & Audio Tools (17 Application Icons)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 110 to **127 application icons** (**133 custom skeuomorphic icons total** alongside the unchanged 6 OS-chrome System icons in `SYSTEM_ICON_REGISTRY`):
+
+- **4A Playback, Studio Production & Instruments (5):** `Music`, `Composition Studio`, `Piano & Instruments`, `Beat Maker`, `Sound Effects` — burgundy Hi-Fi lacquer & vinyl LP, anodised charcoal DAW console, acoustic mahogany grand piano keys, backlit 3×3 MPC silicone drum pads & brushed-silver condenser studio mic.
+- **4B Precision Timing, Pitch & Tuning Instruments (3):** `Metronome`, `Instrument Tuner`, `Tempo & Delay Times` — hand-rubbed cherrywood & antique brass pyramid metronome, warm-ivory analog VU cents meter & midnight-violet tape-echo delay rack.
+- **4C Music Theory, Chords & Ear Training (3):** `Music Theory Library`, `Chord & Scale Finder`, `Ear Training` — conservatory parchment staff folio, rosewood guitar fretboard & turned satin-silver tuning fork.
+- **4D Audio Engineering, Editing & Acoustic Utilities (6):** `Audio Analysis`, `Audio Trimmer & Editor`, `Audio Converter`, `Audio Merger`, `Audio Tag & MP3 Editor`, `Speaker Cleaner` — 7-band OLED FFT spectrum analyzer, amber waveform trim brackets, analog/digital transcode deck, crossfade splice bay, ID3 hang-tag & acoustic woofer with water-ejection droplets.
+
+*(Source-registry reconciliation: `13` `music` + `3` pure audio tools in `media` + `1` acoustic utility `speaker-cleaner` in `everyday` = `17` verified `appId`s. All video tools remain deferred to Batch 5.)*

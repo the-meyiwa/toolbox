@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b4-comp-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b4-comp-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b4-comp-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b4-comp-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b4-comp-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#454B59"/>
+      <stop offset="52%" stop-color="#282C36"/>
+      <stop offset="100%" stop-color="#111318"/>
+    </linearGradient>
+    <linearGradient id="b4-comp-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b4-comp-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b4-comp-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b4-comp-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b4-comp-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b4-comp-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-comp-bg)"/></g>
+  <g clip-path="url(#b4-comp-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-comp-sheen)"/>
+    
+        <!-- Recessed dark studio DAW timeline bay -->
+        <rect x="21" y="25" width="86" height="78" rx="13" fill="#0B0E14" stroke="#94A3B8" stroke-opacity="0.22" stroke-width="1.3"/>
+        <!-- Subtle vertical beat barlines -->
+        <g stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1.2">
+          <line x1="42" y1="27" x2="42" y2="101"/>
+          <line x1="64" y1="27" x2="64" y2="101"/>
+          <line x1="86" y1="27" x2="86" y2="101"/>
+        </g>
+        <!-- Track 1: Emerald lead MIDI clip with internal note blocks -->
+        <rect x="27" y="34" width="52" height="16" rx="4.5" fill="#059669" stroke="#6EE7B7" stroke-opacity="0.5" stroke-width="1.2"/>
+        <rect x="32" y="39" width="12" height="3.2" rx="1.6" fill="#D1FAE5"/>
+        <rect x="47" y="43" width="16" height="3.2" rx="1.6" fill="#D1FAE5"/>
+        <rect x="66" y="38" width="9" height="3.2" rx="1.6" fill="#D1FAE5"/>
+        <!-- Track 2: Sapphire harmony clip -->
+        <rect x="42" y="56" width="58" height="16" rx="4.5" fill="#2563EB" stroke="#93C5FD" stroke-opacity="0.5" stroke-width="1.2"/>
+        <rect x="48" y="61" width="18" height="3.2" rx="1.6" fill="#DBEAFE"/>
+        <rect x="70" y="64" width="22" height="3.2" rx="1.6" fill="#DBEAFE"/>
+        <!-- Track 3: Warm amber percussion/bass clip -->
+        <rect x="27" y="78" width="68" height="16" rx="4.5" fill="#D97706" stroke="#FDE68A" stroke-opacity="0.5" stroke-width="1.2"/>
+        <rect x="33" y="84" width="10" height="3.6" rx="1.8" fill="#FEF3C7"/>
+        <rect x="47" y="84" width="10" height="3.6" rx="1.8" fill="#FEF3C7"/>
+        <rect x="61" y="84" width="10" height="3.6" rx="1.8" fill="#FEF3C7"/>
+        <rect x="75" y="84" width="14" height="3.6" rx="1.8" fill="#FEF3C7"/>
+        <!-- Razor-sharp illuminated white vertical DAW playhead + top triangle cap -->
+        <g filter="url(#b4-comp-soft)">
+          <polygon points="64,24 58,32 70,32" fill="#FFFFFF"/>
+          <rect x="62.4" y="30" width="3.2" height="72" rx="1.6" fill="#FFFFFF"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b4-comp-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(226,232,240,0.38)" stroke-width="0.75"/>
+</svg>

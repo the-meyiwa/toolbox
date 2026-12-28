@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b4-music-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b4-music-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b4-music-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b4-music-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b4-music-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#A12543"/>
+      <stop offset="52%" stop-color="#6E162C"/>
+      <stop offset="100%" stop-color="#300813"/>
+    </linearGradient>
+    <linearGradient id="b4-music-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b4-music-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b4-music-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b4-music-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b4-music-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+        <radialGradient id="b4-lp-disc" cx="42%" cy="35%" r="65%">
+          <stop offset="0%" stop-color="#3A3E4A"/>
+          <stop offset="48%" stop-color="#17191F"/>
+          <stop offset="100%" stop-color="#090A0D"/>
+        </radialGradient>
+        <linearGradient id="b4-lp-label" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#FFE4E6"/>
+          <stop offset="55%" stop-color="#FB7185"/>
+          <stop offset="100%" stop-color="#BE123C"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b4-music-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-music-bg)"/></g>
+  <g clip-path="url(#b4-music-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b4-music-sheen)"/>
+    
+        <!-- Glossy black vinyl LP disc -->
+        <g filter="url(#b4-music-sh)">
+          <circle cx="58" cy="66" r="39" fill="url(#b4-lp-disc)"/>
+          <!-- Concentric micro-grooves + diagonal vinyl light sheen -->
+          <circle cx="58" cy="66" r="33" fill="none" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.2"/>
+          <circle cx="58" cy="66" r="26" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1.1"/>
+          <circle cx="58" cy="66" r="20" fill="none" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="1"/>
+          <path d="M 33 41 A 36 36 0 0 1 65 30 L 61 48 A 18 18 0 0 0 45 53 Z" fill="#FFFFFF" opacity="0.10"/>
+          <!-- Warm rose-champagne center record label & spindle -->
+          <circle cx="58" cy="66" r="15" fill="url(#b4-lp-label)"/>
+          <circle cx="58" cy="66" r="11.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1"/>
+          <circle cx="58" cy="66" r="4" fill="#18181B"/>
+        </g>
+        <!-- Brushed-silver turntable tonearm pivot & stylus resting on right edge -->
+        <g filter="url(#b4-music-sh)">
+          <circle cx="96" cy="34" r="9" fill="url(#b4-music-steel)"/>
+          <circle cx="96" cy="34" r="4" fill="#334155"/>
+          <path d="M 96 34 L 94 74 L 83 84" fill="none" stroke="url(#b4-music-steel)" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="75" y="79" width="12" height="7" rx="2.5" transform="rotate(-40 81 82.5)" fill="#F8FAFC"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b4-music-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(254,205,211,0.40)" stroke-width="0.75"/>
+</svg>

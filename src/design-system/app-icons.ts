@@ -135,7 +135,28 @@ export type ApplicationIconId =
   | 'hash-encoder'
   | 'bcrypt-tool'
   | 'jwt-decoder'
-  | 'cert-decoder';
+  | 'cert-decoder'
+  // Phase 5 Batch 4 — Playback, Studio Production & Instruments (5)
+  | 'music'
+  | 'composition-studio'
+  | 'instruments'
+  | 'beat-maker'
+  | 'sound-effects'
+  // Phase 5 Batch 4 — Precision Timing, Pitch & Tuning Instruments (3)
+  | 'metronome'
+  | 'tuner'
+  | 'tempo-delay'
+  // Phase 5 Batch 4 — Music Theory, Chords & Ear Training (3)
+  | 'music-theory-library'
+  | 'chord-finder'
+  | 'ear-training'
+  // Phase 5 Batch 4 — Audio Engineering, Editing & Acoustic Utilities (6)
+  | 'audio-analysis'
+  | 'audio-editor'
+  | 'audio-converter'
+  | 'audio-merger'
+  | 'audio-tag-editor'
+  | 'speaker-cleaner';
 
 export type CustomIconId = SystemIconId | ApplicationIconId;
 
@@ -988,6 +1009,129 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       label: 'Certificate Decoder',
       src: '/app-icons/apps/cert-decoder.svg',
       appIds: ['dev.madselkie.cert-decoder'],
+    }),
+    // Phase 5 Batch 4 — Playback, Studio Production & Instruments (5)
+    music: Object.freeze({
+      id: 'music',
+      family: 'application',
+      label: 'Music',
+      src: '/app-icons/apps/music.svg',
+      appIds: ['dev.madselkie.music'],
+    }),
+    'composition-studio': Object.freeze({
+      id: 'composition-studio',
+      family: 'application',
+      label: 'Composition Studio',
+      src: '/app-icons/apps/composition-studio.svg',
+      appIds: ['dev.madselkie.composition-studio'],
+    }),
+    instruments: Object.freeze({
+      id: 'instruments',
+      family: 'application',
+      label: 'Piano & Instruments',
+      src: '/app-icons/apps/instruments.svg',
+      appIds: ['dev.madselkie.instruments'],
+    }),
+    'beat-maker': Object.freeze({
+      id: 'beat-maker',
+      family: 'application',
+      label: 'Beat Maker',
+      src: '/app-icons/apps/beat-maker.svg',
+      appIds: ['dev.madselkie.beat-maker'],
+    }),
+    'sound-effects': Object.freeze({
+      id: 'sound-effects',
+      family: 'application',
+      label: 'Sound Effects',
+      src: '/app-icons/apps/sound-effects.svg',
+      appIds: ['dev.madselkie.sound-effects'],
+    }),
+    // Phase 5 Batch 4 — Precision Timing, Pitch & Tuning Instruments (3)
+    metronome: Object.freeze({
+      id: 'metronome',
+      family: 'application',
+      label: 'Metronome',
+      src: '/app-icons/apps/metronome.svg',
+      appIds: ['dev.madselkie.metronome'],
+    }),
+    tuner: Object.freeze({
+      id: 'tuner',
+      family: 'application',
+      label: 'Instrument Tuner',
+      src: '/app-icons/apps/tuner.svg',
+      appIds: ['dev.madselkie.tuner'],
+    }),
+    'tempo-delay': Object.freeze({
+      id: 'tempo-delay',
+      family: 'application',
+      label: 'Tempo & Delay Times',
+      src: '/app-icons/apps/tempo-delay.svg',
+      appIds: ['dev.madselkie.tempo-delay'],
+    }),
+    // Phase 5 Batch 4 — Music Theory, Chords & Ear Training (3)
+    'music-theory-library': Object.freeze({
+      id: 'music-theory-library',
+      family: 'application',
+      label: 'Music Theory Library',
+      src: '/app-icons/apps/music-theory-library.svg',
+      appIds: ['dev.madselkie.music-theory-library'],
+    }),
+    'chord-finder': Object.freeze({
+      id: 'chord-finder',
+      family: 'application',
+      label: 'Chord & Scale Finder',
+      src: '/app-icons/apps/chord-finder.svg',
+      appIds: ['dev.madselkie.chord-finder'],
+    }),
+    'ear-training': Object.freeze({
+      id: 'ear-training',
+      family: 'application',
+      label: 'Ear Training',
+      src: '/app-icons/apps/ear-training.svg',
+      appIds: ['dev.madselkie.ear-training'],
+    }),
+    // Phase 5 Batch 4 — Audio Engineering, Editing & Acoustic Utilities (6)
+    'audio-analysis': Object.freeze({
+      id: 'audio-analysis',
+      family: 'application',
+      label: 'Audio Analysis',
+      src: '/app-icons/apps/audio-analysis.svg',
+      appIds: ['dev.madselkie.audio-analysis'],
+    }),
+    'audio-editor': Object.freeze({
+      id: 'audio-editor',
+      family: 'application',
+      label: 'Audio Trimmer & Editor',
+      src: '/app-icons/apps/audio-editor.svg',
+      appIds: ['dev.madselkie.audio-editor'],
+    }),
+    'audio-converter': Object.freeze({
+      id: 'audio-converter',
+      family: 'application',
+      label: 'Audio Converter',
+      src: '/app-icons/apps/audio-converter.svg',
+      appIds: ['dev.madselkie.audio-converter'],
+    }),
+    'audio-merger': Object.freeze({
+      id: 'audio-merger',
+      family: 'application',
+      label: 'Audio Merger',
+      src: '/app-icons/apps/audio-merger.svg',
+      appIds: ['dev.madselkie.audio-merger'],
+    }),
+    'audio-tag-editor': Object.freeze({
+      id: 'audio-tag-editor',
+      family: 'application',
+      label: 'Audio Tag & MP3 Editor',
+      src: '/app-icons/apps/audio-tag-editor.svg',
+      appIds: ['dev.madselkie.audio-tag-editor'],
+    }),
+    'speaker-cleaner': Object.freeze({
+      id: 'speaker-cleaner',
+      family: 'application',
+      label: 'Speaker Cleaner',
+      src: '/app-icons/apps/speaker-cleaner.svg',
+      appIds: ['dev.madselkie.speaker-cleaner'],
     }),
   });
 
