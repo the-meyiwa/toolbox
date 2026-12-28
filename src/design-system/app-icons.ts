@@ -155,7 +155,34 @@ export type ApplicationIconId =
   | 'audio-converter'
   | 'audio-merger'
   | 'audio-tag-editor'
-  | 'speaker-cleaner';
+  | 'speaker-cleaner'
+  // Phase 5 Batch 5 — Colour, Optics & Visual Design (6)
+  | 'color-workbench'
+  | 'color-palette-generator'
+  | 'contrast-checker'
+  | 'color-blindness-simulator'
+  | 'aspect-ratio'
+  | 'qr-generator'
+  // Phase 5 Batch 5 — Photography & Image Processing (6)
+  | 'image-compressor'
+  | 'image-converter'
+  | 'image-resizer'
+  | 'image-cropper'
+  | 'image-metadata'
+  | 'watermark-remover'
+  // Phase 5 Batch 5 — Cinema, Video Editing & Conversion (8)
+  | 'video-editor'
+  | 'video-player'
+  | 'video-compressor'
+  | 'video-trimmer'
+  | 'video-merger'
+  | 'video-speed'
+  | 'video-to-gif'
+  | 'add-audio-to-video'
+  // Phase 5 Batch 5 — 3D & Spatial Design (3)
+  | '3d-lab'
+  | 'architecture-editor'
+  | 'container-builder';
 
 export type CustomIconId = SystemIconId | ApplicationIconId;
 
@@ -1124,6 +1151,171 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       label: 'Speaker Cleaner',
       src: '/app-icons/apps/speaker-cleaner.svg',
       appIds: ['dev.madselkie.speaker-cleaner'],
+    }),
+    // Phase 5 Batch 5 — Colour, Optics & Visual Design (6)
+    'color-workbench': Object.freeze({
+      id: 'color-workbench',
+      family: 'application',
+      label: 'Color Workbench',
+      src: '/app-icons/apps/color-workbench.svg',
+      appIds: ['dev.madselkie.color-workbench'],
+    }),
+    'color-palette-generator': Object.freeze({
+      id: 'color-palette-generator',
+      family: 'application',
+      label: 'Color Palette',
+      src: '/app-icons/apps/color-palette-generator.svg',
+      appIds: ['dev.madselkie.color-palette-generator'],
+    }),
+    'contrast-checker': Object.freeze({
+      id: 'contrast-checker',
+      family: 'application',
+      label: 'Contrast Checker',
+      src: '/app-icons/apps/contrast-checker.svg',
+      appIds: ['dev.madselkie.contrast-checker'],
+    }),
+    'color-blindness-simulator': Object.freeze({
+      id: 'color-blindness-simulator',
+      family: 'application',
+      label: 'Colour Blindness Simulator',
+      src: '/app-icons/apps/color-blindness-simulator.svg',
+      appIds: ['dev.madselkie.color-blindness-simulator'],
+    }),
+    'aspect-ratio': Object.freeze({
+      id: 'aspect-ratio',
+      family: 'application',
+      label: 'Aspect Ratio',
+      src: '/app-icons/apps/aspect-ratio.svg',
+      appIds: ['dev.madselkie.aspect-ratio'],
+    }),
+    'qr-generator': Object.freeze({
+      id: 'qr-generator',
+      family: 'application',
+      label: 'QR Generator',
+      src: '/app-icons/apps/qr-generator.svg',
+      appIds: ['dev.madselkie.qr-generator'],
+    }),
+    // Phase 5 Batch 5 — Photography & Image Processing (6)
+    'image-compressor': Object.freeze({
+      id: 'image-compressor',
+      family: 'application',
+      label: 'Image Compressor',
+      src: '/app-icons/apps/image-compressor.svg',
+      appIds: ['dev.madselkie.image-compressor'],
+    }),
+    'image-converter': Object.freeze({
+      id: 'image-converter',
+      family: 'application',
+      label: 'Image Converter',
+      src: '/app-icons/apps/image-converter.svg',
+      appIds: ['dev.madselkie.image-converter'],
+    }),
+    'image-resizer': Object.freeze({
+      id: 'image-resizer',
+      family: 'application',
+      label: 'Image Resizer',
+      src: '/app-icons/apps/image-resizer.svg',
+      appIds: ['dev.madselkie.image-resizer'],
+    }),
+    'image-cropper': Object.freeze({
+      id: 'image-cropper',
+      family: 'application',
+      label: 'Image Cropper',
+      src: '/app-icons/apps/image-cropper.svg',
+      appIds: ['dev.madselkie.image-cropper'],
+    }),
+    'image-metadata': Object.freeze({
+      id: 'image-metadata',
+      family: 'application',
+      label: 'Image Metadata',
+      src: '/app-icons/apps/image-metadata.svg',
+      appIds: ['dev.madselkie.image-metadata'],
+    }),
+    'watermark-remover': Object.freeze({
+      id: 'watermark-remover',
+      family: 'application',
+      label: 'AI Watermark Remover',
+      src: '/app-icons/apps/watermark-remover.svg',
+      appIds: ['dev.madselkie.watermark-remover'],
+    }),
+    // Phase 5 Batch 5 — Cinema, Video Editing & Conversion (8)
+    'video-editor': Object.freeze({
+      id: 'video-editor',
+      family: 'application',
+      label: 'Video Editor',
+      src: '/app-icons/apps/video-editor.svg',
+      appIds: ['dev.madselkie.video-editor'],
+    }),
+    'video-player': Object.freeze({
+      id: 'video-player',
+      family: 'application',
+      label: 'Video Player',
+      src: '/app-icons/apps/video-player.svg',
+      appIds: ['dev.madselkie.video-player'],
+    }),
+    'video-compressor': Object.freeze({
+      id: 'video-compressor',
+      family: 'application',
+      label: 'Video Compressor',
+      src: '/app-icons/apps/video-compressor.svg',
+      appIds: ['dev.madselkie.video-compressor'],
+    }),
+    'video-trimmer': Object.freeze({
+      id: 'video-trimmer',
+      family: 'application',
+      label: 'Video Trimmer',
+      src: '/app-icons/apps/video-trimmer.svg',
+      appIds: ['dev.madselkie.video-trimmer'],
+    }),
+    'video-merger': Object.freeze({
+      id: 'video-merger',
+      family: 'application',
+      label: 'Video Merger',
+      src: '/app-icons/apps/video-merger.svg',
+      appIds: ['dev.madselkie.video-merger'],
+    }),
+    'video-speed': Object.freeze({
+      id: 'video-speed',
+      family: 'application',
+      label: 'Video Speed & Reverse',
+      src: '/app-icons/apps/video-speed.svg',
+      appIds: ['dev.madselkie.video-speed'],
+    }),
+    'video-to-gif': Object.freeze({
+      id: 'video-to-gif',
+      family: 'application',
+      label: 'Video to GIF',
+      src: '/app-icons/apps/video-to-gif.svg',
+      appIds: ['dev.madselkie.video-to-gif'],
+    }),
+    'add-audio-to-video': Object.freeze({
+      id: 'add-audio-to-video',
+      family: 'application',
+      label: 'Add Audio to Video',
+      src: '/app-icons/apps/add-audio-to-video.svg',
+      appIds: ['dev.madselkie.add-audio-to-video'],
+    }),
+    // Phase 5 Batch 5 — 3D & Spatial Design (3)
+    '3d-lab': Object.freeze({
+      id: '3d-lab',
+      family: 'application',
+      label: '3D Lab',
+      src: '/app-icons/apps/3d-lab.svg',
+      appIds: ['dev.madselkie.3d-lab'],
+    }),
+    'architecture-editor': Object.freeze({
+      id: 'architecture-editor',
+      family: 'application',
+      label: 'Architecture Editor',
+      src: '/app-icons/apps/architecture-editor.svg',
+      appIds: ['dev.madselkie.architecture-editor'],
+    }),
+    'container-builder': Object.freeze({
+      id: 'container-builder',
+      family: 'application',
+      label: 'Container Builder',
+      src: '/app-icons/apps/container-builder.svg',
+      appIds: ['dev.madselkie.container-builder'],
     }),
   });
 

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b5-cw-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b5-cw-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b5-cw-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b5-cw-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b5-cw-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FAF7F2"/>
+      <stop offset="52%" stop-color="#EAE3D8"/>
+      <stop offset="100%" stop-color="#CDC4B5"/>
+    </linearGradient>
+    <linearGradient id="b5-cw-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b5-cw-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.85"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="b5-cw-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b5-cw-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b5-cw-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+        <linearGradient id="b5-cw-pip" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#334155"/>
+          <stop offset="55%" stop-color="#1E293B"/>
+          <stop offset="100%" stop-color="#0F172A"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b5-cw-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b5-cw-bg)"/></g>
+  <g clip-path="url(#b5-cw-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b5-cw-sheen)"/>
+    
+        <!-- Recessed chromatic pigment ring -->
+        <g filter="url(#b5-cw-sh)">
+          <circle cx="58" cy="68" r="34" fill="#FFFFFF"/>
+          <!-- 6 rich spectral pigment wedges -->
+          <path d="M 58 38 A 30 30 0 0 1 84 53 L 71 60.5 A 15 15 0 0 0 58 53 Z" fill="#F43F5E"/>
+          <path d="M 84 53 A 30 30 0 0 1 84 83 L 71 75.5 A 15 15 0 0 0 71 60.5 Z" fill="#F59E0B"/>
+          <path d="M 84 83 A 30 30 0 0 1 58 98 L 58 83 A 15 15 0 0 0 71 75.5 Z" fill="#10B981"/>
+          <path d="M 58 98 A 30 30 0 0 1 32 83 L 45 75.5 A 15 15 0 0 0 58 83 Z" fill="#0EA5E9"/>
+          <path d="M 32 83 A 30 30 0 0 1 32 53 L 45 60.5 A 15 15 0 0 0 45 75.5 Z" fill="#6366F1"/>
+          <path d="M 32 53 A 30 30 0 0 1 58 38 L 58 53 A 15 15 0 0 0 45 60.5 Z" fill="#D946EF"/>
+          <!-- Center glossy white hub with sampled drop -->
+          <circle cx="58" cy="68" r="14" fill="#FAF8F5" stroke="#CBD5E1" stroke-width="1.2"/>
+          <circle cx="58" cy="68" r="7.5" fill="#0EA5E9"/>
+          <circle cx="55.5" cy="65.5" r="2.2" fill="#FFFFFF" opacity="0.7"/>
+        </g>
+        <!-- Angled brushed-chrome & obsidian eyedropper pipette -->
+        <g filter="url(#b5-cw-sh)" transform="translate(80 46) rotate(45)">
+          <rect x="-6.5" y="-26" width="13" height="22" rx="6.5" fill="url(#b5-cw-pip)"/>
+          <rect x="-10" y="-7" width="20" height="5" rx="2.5" fill="url(#b5-cw-steel)"/>
+          <path d="M -5.5 -2 L 5.5 -2 L 4 21 L 0 28 L -4 21 Z" fill="#FFFFFF" fill-opacity="0.92" stroke="#64748B" stroke-width="1.4"/>
+          <path d="M -3.5 9 L 3.5 9 L 2.5 20 L 0 25 L -2.5 20 Z" fill="#0EA5E9"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b5-cw-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(30,25,20,0.34)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(255,255,255,0.75)" stroke-width="0.75"/>
+</svg>

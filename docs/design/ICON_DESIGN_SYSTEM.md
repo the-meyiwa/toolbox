@@ -261,3 +261,16 @@ Expanded `APPLICATION_ICON_REGISTRY` from 110 to **127 application icons** (**13
 *(Source-registry reconciliation: `13` `music` + `3` pure audio tools in `media` + `1` acoustic utility `speaker-cleaner` in `everyday` = `17` verified `appId`s. All video tools remain deferred to Batch 5.)*
 
 *(Post-Batch 4 note: `dev.madselkie.code-playground` was consolidated directly into the built-in System `Code Editor` (`com.toolbox.code`), retiring the duplicate `code-playground.svg` icon for `6` System + `126` Application = **132** active custom skeuomorphic icons.)*
+
+---
+
+## 14. Phase 5 Batch 5 — Images, Design, 3D & Video Tools (23 Application Icons)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 126 to **149 application icons** (**155 custom skeuomorphic icons total** alongside the unchanged 6 OS-chrome System icons in `SYSTEM_ICON_REGISTRY`):
+
+- **5A Colour, Optics & Visual Design (6):** `Color Workbench`, `Color Palette`, `Contrast Checker`, `Colour Blindness Simulator`, `Aspect Ratio`, `QR Generator` — warm porcelain pigment wheel & chrome pipette, fanned 5-leaf Pantone deck, optical split luminance bezel with WCAG pass jewel, twin overlapping optometry filter slides, nested 16:9/4:3 viewfinder brackets & porcelain QR tile with cobalt scan beam.
+- **5B Photography & Image Processing (6):** `Image Compressor`, `Image Converter`, `Image Resizer`, `Image Cropper`, `Image Metadata`, `AI Watermark Remover` — darkroom cobalt compression jaws, bronze overlapping photo prints, pine-teal diagonal scale handles, mahogany interlocking L-blades, gunmetal EXIF inspection tag & amethyst retouching wand.
+- **5C Cinema, Video Editing & Conversion (8):** `Video Editor`, `Video Player`, `Video Compressor`, `Video Trimmer`, `Video Merger`, `Video Speed & Reverse`, `Video to GIF`, `Add Audio to Video` — obsidian NLE multitrack console, crimson 35mm cinema bezel, vertical filmstrip clamp jaws, amber clip with chrome shears, petrol two-clip brass splice bridge, cobalt shuttle tachometer, coral looping GIF flip-stack & midnight-plum video+waveform merge badge.
+- **5D 3D & Spatial Design (3):** `3D Lab`, `Architecture Editor`, `Container Builder` — indigo studio viewport cube/sphere with RGB gizmo, Prussian architectural blueprint floor-plan with door swing & brass set-square, and two-storey stacked charcoal/terracotta modular shipping containers.
+
+*(Source-registry reconciliation: `6` `design` + `6` `images-files` + `7` `media` + `1` `everyday` (`video-player`) + `1` `modeling` (`architecture-editor`) + `2` `private` (`3d-lab`, `container-builder`) = `23` verified `appId`s. `Anatomy Explorer` and `Vehicle Guide` remain deferred to Science & Reference.)*

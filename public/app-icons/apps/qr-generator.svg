@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b5-qr-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b5-qr-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b5-qr-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b5-qr-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b5-qr-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="52%" stop-color="#E5EAF2"/>
+      <stop offset="100%" stop-color="#C8D1DF"/>
+    </linearGradient>
+    <linearGradient id="b5-qr-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b5-qr-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="b5-qr-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b5-qr-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b5-qr-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+        <linearGradient id="b5-qr-beam" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#2563EB" stop-opacity="0"/>
+          <stop offset="20%" stop-color="#38BDF8"/>
+          <stop offset="50%" stop-color="#2563EB"/>
+          <stop offset="80%" stop-color="#38BDF8"/>
+          <stop offset="100%" stop-color="#2563EB" stop-opacity="0"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b5-qr-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b5-qr-bg)"/></g>
+  <g clip-path="url(#b5-qr-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b5-qr-sheen)"/>
+    
+        <g filter="url(#b5-qr-soft)">
+          <!-- Top-left finder -->
+          <rect x="26" y="26" width="28" height="28" rx="5" fill="#0F172A"/>
+          <rect x="32" y="32" width="16" height="16" rx="2.5" fill="#F8FAFC"/>
+          <rect x="36" y="36" width="8" height="8" rx="1.5" fill="#1D4ED8"/>
+          <!-- Top-right finder -->
+          <rect x="74" y="26" width="28" height="28" rx="5" fill="#0F172A"/>
+          <rect x="80" y="32" width="16" height="16" rx="2.5" fill="#F8FAFC"/>
+          <rect x="84" y="36" width="8" height="8" rx="1.5" fill="#1D4ED8"/>
+          <!-- Bottom-left finder -->
+          <rect x="26" y="74" width="28" height="28" rx="5" fill="#0F172A"/>
+          <rect x="32" y="80" width="16" height="16" rx="2.5" fill="#F8FAFC"/>
+          <rect x="36" y="84" width="8" height="8" rx="1.5" fill="#1D4ED8"/>
+          <!-- Crisp geometric data blocks -->
+          <rect x="60" y="28" width="8" height="8" rx="2" fill="#0F172A"/>
+          <rect x="60" y="42" width="8" height="10" rx="2" fill="#0F172A"/>
+          <rect x="28" y="60" width="10" height="8" rx="2" fill="#0F172A"/>
+          <rect x="44" y="60" width="10" height="8" rx="2" fill="#0F172A"/>
+          <rect x="60" y="60" width="10" height="10" rx="2.5" fill="#1D4ED8"/>
+          <rect x="76" y="60" width="10" height="8" rx="2" fill="#0F172A"/>
+          <rect x="92" y="60" width="10" height="12" rx="2" fill="#0F172A"/>
+          <rect x="60" y="76" width="8" height="10" rx="2" fill="#0F172A"/>
+          <rect x="74" y="76" width="12" height="10" rx="2" fill="#0F172A"/>
+          <rect x="60" y="92" width="14" height="10" rx="2" fill="#0F172A"/>
+          <rect x="80" y="92" width="22" height="10" rx="2" fill="#0F172A"/>
+        </g>
+        <!-- Luminous cobalt laser scan beam (using rect fill, never gradient stroke!) -->
+        <rect x="18" y="62.5" width="92" height="4" rx="2" fill="url(#b5-qr-beam)"/>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b5-qr-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(15,23,42,0.34)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(255,255,255,0.78)" stroke-width="0.75"/>
+</svg>

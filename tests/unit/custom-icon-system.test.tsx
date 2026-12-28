@@ -164,12 +164,42 @@ const PHASE5_BATCH4_APP_IDS: readonly string[] = [
   'dev.madselkie.speaker-cleaner',
 ];
 
-describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)', () => {
+const PHASE5_BATCH5_APP_IDS: readonly string[] = [
+  // Colour, Optics & Visual Design (6)
+  'dev.madselkie.color-workbench',
+  'dev.madselkie.color-palette-generator',
+  'dev.madselkie.contrast-checker',
+  'dev.madselkie.color-blindness-simulator',
+  'dev.madselkie.aspect-ratio',
+  'dev.madselkie.qr-generator',
+  // Photography & Image Processing (6)
+  'dev.madselkie.image-compressor',
+  'dev.madselkie.image-converter',
+  'dev.madselkie.image-resizer',
+  'dev.madselkie.image-cropper',
+  'dev.madselkie.image-metadata',
+  'dev.madselkie.watermark-remover',
+  // Cinema, Video Editing & Conversion (8)
+  'dev.madselkie.video-editor',
+  'dev.madselkie.video-player',
+  'dev.madselkie.video-compressor',
+  'dev.madselkie.video-trimmer',
+  'dev.madselkie.video-merger',
+  'dev.madselkie.video-speed',
+  'dev.madselkie.video-to-gif',
+  'dev.madselkie.add-audio-to-video',
+  // 3D & Spatial Design (3)
+  'dev.madselkie.3d-lab',
+  'dev.madselkie.architecture-editor',
+  'dev.madselkie.container-builder',
+];
+
+describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('keeps System and Application registries logically separate (6 System + 126 Application = 132 total)', () => {
+  it('keeps System and Application registries logically separate (6 System + 149 Application = 155 total)', () => {
     const sysIds = Object.keys(SYSTEM_ICON_REGISTRY).sort();
     const appIds = Object.keys(APPLICATION_ICON_REGISTRY).sort();
 
@@ -181,7 +211,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       'store',
       'workspaces',
     ]);
-    expect(appIds).toHaveLength(126);
+    expect(appIds).toHaveLength(149);
 
     // Original 6 reference application icons remain present and untouched
     for (const refId of ['assistant', 'browser', 'developer-studio', 'learn', 'loom', 'terminal']) {
@@ -198,12 +228,12 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
     }
   });
 
-  it('ships valid, self-contained 128x128 SVG files on disk for all 132 registered icons with no orphan assets', () => {
+  it('ships valid, self-contained 128x128 SVG files on disk for all 155 registered icons with no orphan assets', () => {
     const all = [
       ...Object.values(SYSTEM_ICON_REGISTRY),
       ...Object.values(APPLICATION_ICON_REGISTRY),
     ];
-    expect(all).toHaveLength(132);
+    expect(all).toHaveLength(155);
 
     const registeredSrcs = new Set<string>();
     for (const entry of all) {
@@ -225,7 +255,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       .readdirSync(path.resolve(process.cwd(), 'public/app-icons/apps'))
       .filter((f) => f.endsWith('.svg'));
     expect(diskSystem).toHaveLength(6);
-    expect(diskApps).toHaveLength(126);
+    expect(diskApps).toHaveLength(149);
   });
 
   it('maps every registered appId to an authoritative Toolbox system or Store catalog manifest without collisions', () => {
@@ -296,21 +326,24 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       expect(resolved?.family).toBe('application');
     }
 
-    // Out-of-scope apps (Video, Images/Design, Mail, 5 Law tools, Science, Everyday utilities) remain untouched
+    // Phase 5 Batch 5 (23 icons)
+    expect(PHASE5_BATCH5_APP_IDS).toHaveLength(23);
+    for (const appId of PHASE5_BATCH5_APP_IDS) {
+      const resolved = resolveCustomIcon({ appId });
+      expect(resolved, `Expected Batch 5 icon for ${appId}`).toBeDefined();
+      expect(resolved?.family).toBe('application');
+    }
+
+    // Out-of-scope apps (Anatomy, Vehicle Guide, Mail, 5 Law tools, Science, Numbers, Everyday utilities) remain untouched
     for (const deferredAppId of [
-      'dev.madselkie.video-editor',
-      'dev.madselkie.video-player',
-      'dev.madselkie.add-audio-to-video',
+      'dev.madselkie.anatomy-explorer',
+      'dev.madselkie.automobile-guide',
       'dev.madselkie.mail',
       'dev.madselkie.case-digest',
       'dev.madselkie.case-comparator',
       'dev.madselkie.legal-document-analyzer',
       'dev.madselkie.legal-research',
       'dev.madselkie.legal-pdf',
-      'dev.madselkie.image-compressor',
-      'dev.madselkie.image-converter',
-      'dev.madselkie.image-resizer',
-      'dev.madselkie.color-workbench',
       'dev.madselkie.periodic-table',
       'com.toolbox.calculator',
       'com.toolbox.about',
@@ -343,6 +376,14 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       'tuner',
       'audio-analysis',
       'speaker-cleaner',
+      'color-workbench',
+      'color-palette-generator',
+      'image-cropper',
+      'video-editor',
+      'video-player',
+      '3d-lab',
+      'architecture-editor',
+      'container-builder',
     ];
     for (const id of ids) {
       const { container, unmount } = render(<AppIconView customId={id} size={44} />);
