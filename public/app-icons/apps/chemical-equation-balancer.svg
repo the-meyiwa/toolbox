@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b6-chemB-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b6-chemB-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b6-chemB-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b6-chemB-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b6-chemB-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E6B7B"/>
+      <stop offset="52%" stop-color="#134957"/>
+      <stop offset="100%" stop-color="#09242C"/>
+    </linearGradient>
+    <linearGradient id="b6-chemB-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b6-chemB-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b6-chemB-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b6-chemB-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b6-chemB-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b6-chemB-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b6-chemB-bg)"/></g>
+  <g clip-path="url(#b6-chemB-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b6-chemB-sheen)"/>
+    
+        <g filter="url(#b6-chemB-sh)">
+          <!-- Steel fulcrum & balanced beam -->
+          <polygon points="64,66 53,96 75,96" fill="url(#b6-chemB-steel)"/>
+          <rect x="23" y="64" width="82" height="6" rx="3" fill="url(#b6-chemB-steel)"/>
+          <circle cx="64" cy="67" r="4.5" fill="#FBBF24"/>
+          <!-- Left emerald reactant flask -->
+          <path d="M 34 30 L 42 30 L 42 42 L 50 58 C 51 60 49.5 63 47 63 L 29 63 C 26.5 63 25 60 26 58 L 34 42 Z" fill="#FFFFFF" fill-opacity="0.92"/>
+          <path d="M 31 52 L 45 52 L 49 60 C 49.5 61 48.8 62 47.5 62 L 28.5 62 C 27.2 62 26.5 61 27 60 Z" fill="#10B981"/>
+          <!-- Right sapphire product flask -->
+          <path d="M 86 30 L 94 30 L 94 42 L 102 58 C 103 60 101.5 63 99 63 L 81 63 C 78.5 63 77 60 78 58 L 86 42 Z" fill="#FFFFFF" fill-opacity="0.92"/>
+          <path d="M 83 52 L 97 52 L 101 60 C 101.5 61 100.8 62 99.5 62 L 80.5 62 C 79.2 62 78.5 61 79 60 Z" fill="#3B82F6"/>
+          <!-- Equals badge centered above beam -->
+          <rect x="57" y="42" width="14" height="3.5" rx="1.7" fill="#FEF08A"/>
+          <rect x="57" y="49" width="14" height="3.5" rx="1.7" fill="#FEF08A"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b6-chemB-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(165,243,252,0.40)" stroke-width="0.75"/>
+</svg>

@@ -274,3 +274,18 @@ Expanded `APPLICATION_ICON_REGISTRY` from 126 to **149 application icons** (**15
 - **5D 3D & Spatial Design (3):** `3D Lab`, `Architecture Editor`, `Container Builder` — indigo studio viewport cube/sphere with RGB gizmo, Prussian architectural blueprint floor-plan with door swing & brass set-square, and two-storey stacked charcoal/terracotta modular shipping containers.
 
 *(Source-registry reconciliation: `6` `design` + `6` `images-files` + `7` `media` + `1` `everyday` (`video-player`) + `1` `modeling` (`architecture-editor`) + `2` `private` (`3d-lab`, `container-builder`) = `23` verified `appId`s. `Anatomy Explorer` and `Vehicle Guide` remain deferred to Science & Reference.)*
+
+---
+
+## 15. Phase 5 Batch 6 — Final Expansion (39 Application Icons · 100% First-Party Coverage)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 149 to **188 application icons** (**194 custom skeuomorphic icons total** alongside the strictly unchanged 6 OS-chrome System icons in `SYSTEM_ICON_REGISTRY`), completing **100% custom skeuomorphic coverage across every built-in System and first-party Store application** while keeping third-party manifest icons untouched:
+
+- **6A Communication, Personal Productivity & Platform (7):** `Mail`, `Messaging`, `Calendar`, `Timer & Stopwatch`, `Automations`, `Mind`, `About Toolbox` — cobalt lacquer airmail, emerald glass chat bubbles, tear-off desk calendar, titanium chronograph stopwatch, indigo relay bolt, plum memory constellation & silver sapphire `i` medallion.
+- **6B Everyday World, Maps & Interactive Guides (4):** `Weather Forecast`, `Maps`, `Device Comparisons`, `Vehicle Guide` — daylight sky dome & sun/cloud, folded street map with crimson pin, gunmetal laptop/phone bench & racing-slate sculpted coupe.
+- **6C Dedicated Law & Legal Practice Family (5):** `Case Digest`, `Case Comparator`, `Legal Document Analyzer`, `Legal Research Planner`, `Legal PDF Bundle & Stamping` — chambers oxblood leather, walnut Scales of Justice, navy contract loupe, forest-baize gold-spined law reports & court docket with raised gold CTC wax seal.
+- **6D Reference, Knowledge & Sacred Texts (4):** `Wiki`, `Dictionary`, `Bible`, `Quran` — warm limestone meridian `W`, crimson cloth Oxford `Aa`, espresso-leather gilt-edge Bible & emerald-gold Moroccan Rub el Hizb Quran.
+- **6E Science, Chemistry & Medicine (7):** `Periodic Table of Elements`, `Chemical Equation Balancer`, `Stoichiometry & Reaction Yields`, `Chemical Compound Database`, `Cosmetics Database`, `Diseases & Pathology Database`, `Anatomy Explorer` — gold `Au 79` periodic tile, steel flask balance beam, graduated Erlenmeyer flask, hexagonal benzene lattice, rose-glass apothecary serum/jar, clinical cross & stethoscope, and 3D obsidian radiology ribcage & heart.
+- **6F Mathematics, Calculators & Engineering (12):** `Calculator` (`com.toolbox.calculator`), `Calculator Pro Suite` (`dev.madselkie.calculator`), `Math Utility`, `Percentage Calculator`, `Unit Converter`, `Random Number`, `Ohm’s Law & Power`, `Resistor Colour Code`, `Voltage Drop & Cable Size`, `Beam Calculator`, `Number to Words`, `Date Calculator` — distinct Braun-inspired desktop vs titanium OLED graphing calculators, blackboard integral `∫ dx`, coral `%`, walnut/brass dual rulers, ivory/ruby dice, copper `Ω`, PCB 4-band axial resistor, cutaway copper cable, structural steel I-beam, sage cheque slip & ocean-teal span tiles.
+
+*(Source-registry reconciliation: `2` `SYSTEM_APP_MANIFESTS` + `1` `business` (`mail`) + `9` `everyday` + `5` `law` + `1` `modeling` (`anatomy-explorer`) + `11` `numbers` + `1` `private` (`automobile-guide`) + `4` `reference` + `5` `science` = `39` verified `appId`s.)*

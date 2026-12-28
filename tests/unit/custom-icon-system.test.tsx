@@ -194,12 +194,60 @@ const PHASE5_BATCH5_APP_IDS: readonly string[] = [
   'dev.madselkie.container-builder',
 ];
 
-describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)', () => {
+const PHASE5_BATCH6_APP_IDS: readonly string[] = [
+  // Communication, Personal Productivity & Platform (7)
+  'dev.madselkie.mail',
+  'dev.madselkie.messaging',
+  'dev.madselkie.calendar',
+  'dev.madselkie.focus-timer',
+  'dev.madselkie.automations',
+  'dev.madselkie.mind',
+  'com.toolbox.about',
+  // Everyday World, Maps & Interactive Guides (4)
+  'dev.madselkie.weather-forecast',
+  'dev.madselkie.interactive-map',
+  'dev.madselkie.device-comparisons',
+  'dev.madselkie.automobile-guide',
+  // Dedicated Law & Legal Practice Family (5)
+  'dev.madselkie.case-digest',
+  'dev.madselkie.case-comparator',
+  'dev.madselkie.legal-document-analyzer',
+  'dev.madselkie.legal-research',
+  'dev.madselkie.legal-pdf',
+  // Reference, Knowledge & Sacred Texts (4)
+  'dev.madselkie.wiki',
+  'dev.madselkie.dictionary',
+  'dev.madselkie.bible',
+  'dev.madselkie.quran',
+  // Science, Chemistry & Medicine (7)
+  'dev.madselkie.periodic-table',
+  'dev.madselkie.chemical-equation-balancer',
+  'dev.madselkie.stoichiometry-calculator',
+  'dev.madselkie.compound-database',
+  'dev.madselkie.cosmetics-database',
+  'dev.madselkie.diseases-database',
+  'dev.madselkie.anatomy-explorer',
+  // Mathematics, Calculators & Engineering (12)
+  'com.toolbox.calculator',
+  'dev.madselkie.calculator',
+  'dev.madselkie.math-utility',
+  'dev.madselkie.percentage-calculator',
+  'dev.madselkie.unit-converter',
+  'dev.madselkie.random-number',
+  'dev.madselkie.ohms-law',
+  'dev.madselkie.resistor-code',
+  'dev.madselkie.voltage-drop',
+  'dev.madselkie.beam-calculator',
+  'dev.madselkie.number-to-words',
+  'dev.madselkie.date-calculator',
+];
+
+describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–6 — 100% First-Party Coverage)', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('keeps System and Application registries logically separate (6 System + 149 Application = 155 total)', () => {
+  it('keeps System and Application registries logically separate (6 System + 188 Application = 194 total)', () => {
     const sysIds = Object.keys(SYSTEM_ICON_REGISTRY).sort();
     const appIds = Object.keys(APPLICATION_ICON_REGISTRY).sort();
 
@@ -211,7 +259,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
       'store',
       'workspaces',
     ]);
-    expect(appIds).toHaveLength(149);
+    expect(appIds).toHaveLength(188);
 
     // Original 6 reference application icons remain present and untouched
     for (const refId of ['assistant', 'browser', 'developer-studio', 'learn', 'loom', 'terminal']) {
@@ -228,12 +276,12 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
     }
   });
 
-  it('ships valid, self-contained 128x128 SVG files on disk for all 155 registered icons with no orphan assets', () => {
+  it('ships valid, self-contained 128x128 SVG files on disk for all 194 registered icons with no orphan assets', () => {
     const all = [
       ...Object.values(SYSTEM_ICON_REGISTRY),
       ...Object.values(APPLICATION_ICON_REGISTRY),
     ];
-    expect(all).toHaveLength(155);
+    expect(all).toHaveLength(194);
 
     const registeredSrcs = new Set<string>();
     for (const entry of all) {
@@ -255,7 +303,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
       .readdirSync(path.resolve(process.cwd(), 'public/app-icons/apps'))
       .filter((f) => f.endsWith('.svg'));
     expect(diskSystem).toHaveLength(6);
-    expect(diskApps).toHaveLength(149);
+    expect(diskApps).toHaveLength(188);
   });
 
   it('maps every registered appId to an authoritative Toolbox system or Store catalog manifest without collisions', () => {
@@ -334,21 +382,35 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
       expect(resolved?.family).toBe('application');
     }
 
-    // Out-of-scope apps (Anatomy, Vehicle Guide, Mail, 5 Law tools, Science, Numbers, Everyday utilities) remain untouched
-    for (const deferredAppId of [
-      'dev.madselkie.anatomy-explorer',
-      'dev.madselkie.automobile-guide',
-      'dev.madselkie.mail',
-      'dev.madselkie.case-digest',
-      'dev.madselkie.case-comparator',
-      'dev.madselkie.legal-document-analyzer',
-      'dev.madselkie.legal-research',
-      'dev.madselkie.legal-pdf',
-      'dev.madselkie.periodic-table',
-      'com.toolbox.calculator',
-      'com.toolbox.about',
+    // Phase 5 Batch 6 (39 icons -> 100% first-party catalogue coverage)
+    expect(PHASE5_BATCH6_APP_IDS).toHaveLength(39);
+    for (const appId of PHASE5_BATCH6_APP_IDS) {
+      const resolved = resolveCustomIcon({ appId });
+      expect(resolved, `Expected Batch 6 icon for ${appId}`).toBeDefined();
+      expect(resolved?.family).toBe('application');
+    }
+
+    // Verify 100% coverage across every built-in System manifest and every built-in Store tool
+    for (const manifest of SYSTEM_APP_MANIFESTS) {
+      expect(
+        resolveCustomIcon({ appId: manifest.id }),
+        `Missing custom icon for System app: ${manifest.id}`,
+      ).toBeDefined();
+    }
+    for (const def of LEGACY_TOOL_DEFINITIONS) {
+      expect(
+        resolveCustomIcon({ appId: def.appId }),
+        `Missing custom icon for first-party Store app: ${def.appId}`,
+      ).toBeDefined();
+    }
+
+    // Third-party & community app IDs must NEVER receive a first-party custom override
+    for (const thirdPartyId of [
+      'com.example.third-party',
+      'dev.community.json-formatter',
+      'org.acme.custom-tool',
     ]) {
-      expect(resolveCustomIcon({ appId: deferredAppId })).toBeUndefined();
+      expect(resolveCustomIcon({ appId: thirdPartyId })).toBeUndefined();
     }
   });
 
@@ -384,6 +446,16 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
       '3d-lab',
       'architecture-editor',
       'container-builder',
+      'mail',
+      'calendar',
+      'case-comparator',
+      'legal-pdf',
+      'bible',
+      'quran',
+      'periodic-table',
+      'calculator',
+      'calculator-pro',
+      'resistor-code',
     ];
     for (const id of ids) {
       const { container, unmount } = render(<AppIconView customId={id} size={44} />);
@@ -407,10 +479,10 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–5)
     expect(thirdPartyBuiltin.container.querySelector('svg')).not.toBeNull();
     thirdPartyBuiltin.unmount();
 
-    // 2. Third-party / unmigrated Store app using inline SVG manifest icon
+    // 2. Third-party Store / community app using inline SVG manifest icon
     const thirdPartySvg = render(
       <AppIconView
-        appId="dev.madselkie.periodic-table"
+        appId="dev.community.custom-svg-tool"
         icon={{
           kind: 'svg',
           svg: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg>',

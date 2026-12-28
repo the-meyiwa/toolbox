@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b6-law4-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b6-law4-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b6-law4-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b6-law4-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b6-law4-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1E4D3B"/>
+      <stop offset="52%" stop-color="#133428"/>
+      <stop offset="100%" stop-color="#081B14"/>
+    </linearGradient>
+    <linearGradient id="b6-law4-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b6-law4-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b6-law4-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b6-law4-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF3C7"/>
+      <stop offset="48%" stop-color="#D4A44B"/>
+      <stop offset="100%" stop-color="#875C1A"/>
+    </linearGradient>
+    <linearGradient id="b6-law4-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b6-law4-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b6-law4-bg)"/></g>
+  <g clip-path="url(#b6-law4-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b6-law4-sheen)"/>
+    
+        <!-- Three standing leather-bound statute volumes with gold spine bands -->
+        <g filter="url(#b6-law4-sh)">
+          <!-- Left oxblood volume -->
+          <rect x="22" y="28" width="24" height="74" rx="4" fill="#7F1D1D" stroke="#450A0A" stroke-width="1"/>
+          <rect x="24" y="38" width="20" height="3" fill="url(#b6-law4-brass)"/>
+          <rect x="24" y="86" width="20" height="3" fill="url(#b6-law4-brass)"/>
+          <!-- Center navy volume -->
+          <rect x="48" y="23" width="26" height="79" rx="4" fill="#1E3A5F" stroke="#0F172A" stroke-width="1"/>
+          <rect x="50" y="34" width="22" height="3.5" fill="url(#b6-law4-brass)"/>
+          <rect x="50" y="42" width="22" height="10" rx="1.5" fill="#991B1B"/>
+          <rect x="50" y="88" width="22" height="3.5" fill="url(#b6-law4-brass)"/>
+          <!-- Right walnut volume tilted slightly -->
+          <g transform="rotate(-7 88 66)">
+            <rect x="76" y="31" width="24" height="70" rx="4" fill="#78350F" stroke="#451A03" stroke-width="1"/>
+            <rect x="78" y="42" width="20" height="3" fill="url(#b6-law4-brass)"/>
+            <rect x="78" y="86" width="20" height="3" fill="url(#b6-law4-brass)"/>
+          </g>
+        </g>
+        <!-- Brass research compass badge lower-right -->
+        <g filter="url(#b6-law4-sh)">
+          <circle cx="88" cy="84" r="16" fill="#0F172A" stroke="url(#b6-law4-brass)" stroke-width="3"/>
+          <polygon points="88,72 92,84 88,96 84,84" fill="#FDE68A"/>
+          <polygon points="88,72 91,84 88,84" fill="#EF4444"/>
+          <circle cx="88" cy="84" r="2.5" fill="#FFFFFF"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b6-law4-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(253,230,138,0.38)" stroke-width="0.75"/>
+</svg>

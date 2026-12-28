@@ -182,7 +182,52 @@ export type ApplicationIconId =
   // Phase 5 Batch 5 — 3D & Spatial Design (3)
   | '3d-lab'
   | 'architecture-editor'
-  | 'container-builder';
+  | 'container-builder'
+  // Phase 5 Batch 6 — Communication, Personal Productivity & Platform (7)
+  | 'mail'
+  | 'messaging'
+  | 'calendar'
+  | 'focus-timer'
+  | 'automations'
+  | 'mind'
+  | 'about'
+  // Phase 5 Batch 6 — Everyday World, Maps & Interactive Guides (4)
+  | 'weather-forecast'
+  | 'interactive-map'
+  | 'device-comparisons'
+  | 'automobile-guide'
+  // Phase 5 Batch 6 — Dedicated Law & Legal Practice Family (5)
+  | 'case-digest'
+  | 'case-comparator'
+  | 'legal-document-analyzer'
+  | 'legal-research'
+  | 'legal-pdf'
+  // Phase 5 Batch 6 — Reference, Knowledge & Sacred Texts (4)
+  | 'wiki'
+  | 'dictionary'
+  | 'bible'
+  | 'quran'
+  // Phase 5 Batch 6 — Science, Chemistry & Medicine (7)
+  | 'periodic-table'
+  | 'chemical-equation-balancer'
+  | 'stoichiometry-calculator'
+  | 'compound-database'
+  | 'cosmetics-database'
+  | 'diseases-database'
+  | 'anatomy-explorer'
+  // Phase 5 Batch 6 — Mathematics, Calculators & Engineering (12)
+  | 'calculator'
+  | 'calculator-pro'
+  | 'math-utility'
+  | 'percentage-calculator'
+  | 'unit-converter'
+  | 'random-number'
+  | 'ohms-law'
+  | 'resistor-code'
+  | 'voltage-drop'
+  | 'beam-calculator'
+  | 'number-to-words'
+  | 'date-calculator';
 
 export type CustomIconId = SystemIconId | ApplicationIconId;
 
@@ -1316,6 +1361,285 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       label: 'Container Builder',
       src: '/app-icons/apps/container-builder.svg',
       appIds: ['dev.madselkie.container-builder'],
+    }),
+    // Phase 5 Batch 6 — Communication, Personal Productivity & Platform (7)
+    mail: Object.freeze({
+      id: 'mail',
+      family: 'application',
+      label: 'Mail',
+      src: '/app-icons/apps/mail.svg',
+      appIds: ['dev.madselkie.mail'],
+    }),
+    messaging: Object.freeze({
+      id: 'messaging',
+      family: 'application',
+      label: 'Messaging',
+      src: '/app-icons/apps/messaging.svg',
+      appIds: ['dev.madselkie.messaging'],
+    }),
+    calendar: Object.freeze({
+      id: 'calendar',
+      family: 'application',
+      label: 'Calendar',
+      src: '/app-icons/apps/calendar.svg',
+      appIds: ['dev.madselkie.calendar'],
+    }),
+    'focus-timer': Object.freeze({
+      id: 'focus-timer',
+      family: 'application',
+      label: 'Timer & Stopwatch',
+      src: '/app-icons/apps/focus-timer.svg',
+      appIds: ['dev.madselkie.focus-timer'],
+    }),
+    automations: Object.freeze({
+      id: 'automations',
+      family: 'application',
+      label: 'Automations',
+      src: '/app-icons/apps/automations.svg',
+      appIds: ['dev.madselkie.automations'],
+    }),
+    mind: Object.freeze({
+      id: 'mind',
+      family: 'application',
+      label: 'Mind',
+      src: '/app-icons/apps/mind.svg',
+      appIds: ['dev.madselkie.mind'],
+    }),
+    about: Object.freeze({
+      id: 'about',
+      family: 'application',
+      label: 'About Toolbox',
+      src: '/app-icons/apps/about.svg',
+      appIds: ['com.toolbox.about'],
+    }),
+    // Phase 5 Batch 6 — Everyday World, Maps & Interactive Guides (4)
+    'weather-forecast': Object.freeze({
+      id: 'weather-forecast',
+      family: 'application',
+      label: 'Weather Forecast',
+      src: '/app-icons/apps/weather-forecast.svg',
+      appIds: ['dev.madselkie.weather-forecast'],
+    }),
+    'interactive-map': Object.freeze({
+      id: 'interactive-map',
+      family: 'application',
+      label: 'Maps',
+      src: '/app-icons/apps/interactive-map.svg',
+      appIds: ['dev.madselkie.interactive-map'],
+    }),
+    'device-comparisons': Object.freeze({
+      id: 'device-comparisons',
+      family: 'application',
+      label: 'Device Comparisons',
+      src: '/app-icons/apps/device-comparisons.svg',
+      appIds: ['dev.madselkie.device-comparisons'],
+    }),
+    'automobile-guide': Object.freeze({
+      id: 'automobile-guide',
+      family: 'application',
+      label: 'Vehicle Guide',
+      src: '/app-icons/apps/automobile-guide.svg',
+      appIds: ['dev.madselkie.automobile-guide'],
+    }),
+    // Phase 5 Batch 6 — Dedicated Law & Legal Practice Family (5)
+    'case-digest': Object.freeze({
+      id: 'case-digest',
+      family: 'application',
+      label: 'Case Digest',
+      src: '/app-icons/apps/case-digest.svg',
+      appIds: ['dev.madselkie.case-digest'],
+    }),
+    'case-comparator': Object.freeze({
+      id: 'case-comparator',
+      family: 'application',
+      label: 'Case Comparator',
+      src: '/app-icons/apps/case-comparator.svg',
+      appIds: ['dev.madselkie.case-comparator'],
+    }),
+    'legal-document-analyzer': Object.freeze({
+      id: 'legal-document-analyzer',
+      family: 'application',
+      label: 'Legal Document Analyzer',
+      src: '/app-icons/apps/legal-document-analyzer.svg',
+      appIds: ['dev.madselkie.legal-document-analyzer'],
+    }),
+    'legal-research': Object.freeze({
+      id: 'legal-research',
+      family: 'application',
+      label: 'Legal Research Planner',
+      src: '/app-icons/apps/legal-research.svg',
+      appIds: ['dev.madselkie.legal-research'],
+    }),
+    'legal-pdf': Object.freeze({
+      id: 'legal-pdf',
+      family: 'application',
+      label: 'Legal PDF Bundle & Stamping',
+      src: '/app-icons/apps/legal-pdf.svg',
+      appIds: ['dev.madselkie.legal-pdf'],
+    }),
+    // Phase 5 Batch 6 — Reference, Knowledge & Sacred Texts (4)
+    wiki: Object.freeze({
+      id: 'wiki',
+      family: 'application',
+      label: 'Wiki',
+      src: '/app-icons/apps/wiki.svg',
+      appIds: ['dev.madselkie.wiki'],
+    }),
+    dictionary: Object.freeze({
+      id: 'dictionary',
+      family: 'application',
+      label: 'Dictionary',
+      src: '/app-icons/apps/dictionary.svg',
+      appIds: ['dev.madselkie.dictionary'],
+    }),
+    bible: Object.freeze({
+      id: 'bible',
+      family: 'application',
+      label: 'Bible',
+      src: '/app-icons/apps/bible.svg',
+      appIds: ['dev.madselkie.bible'],
+    }),
+    quran: Object.freeze({
+      id: 'quran',
+      family: 'application',
+      label: 'Quran',
+      src: '/app-icons/apps/quran.svg',
+      appIds: ['dev.madselkie.quran'],
+    }),
+    // Phase 5 Batch 6 — Science, Chemistry & Medicine (7)
+    'periodic-table': Object.freeze({
+      id: 'periodic-table',
+      family: 'application',
+      label: 'Periodic Table of Elements',
+      src: '/app-icons/apps/periodic-table.svg',
+      appIds: ['dev.madselkie.periodic-table'],
+    }),
+    'chemical-equation-balancer': Object.freeze({
+      id: 'chemical-equation-balancer',
+      family: 'application',
+      label: 'Chemical Equation Balancer',
+      src: '/app-icons/apps/chemical-equation-balancer.svg',
+      appIds: ['dev.madselkie.chemical-equation-balancer'],
+    }),
+    'stoichiometry-calculator': Object.freeze({
+      id: 'stoichiometry-calculator',
+      family: 'application',
+      label: 'Stoichiometry & Reaction Yields',
+      src: '/app-icons/apps/stoichiometry-calculator.svg',
+      appIds: ['dev.madselkie.stoichiometry-calculator'],
+    }),
+    'compound-database': Object.freeze({
+      id: 'compound-database',
+      family: 'application',
+      label: 'Chemical Compound Database',
+      src: '/app-icons/apps/compound-database.svg',
+      appIds: ['dev.madselkie.compound-database'],
+    }),
+    'cosmetics-database': Object.freeze({
+      id: 'cosmetics-database',
+      family: 'application',
+      label: 'Cosmetics Database',
+      src: '/app-icons/apps/cosmetics-database.svg',
+      appIds: ['dev.madselkie.cosmetics-database'],
+    }),
+    'diseases-database': Object.freeze({
+      id: 'diseases-database',
+      family: 'application',
+      label: 'Diseases & Pathology Database',
+      src: '/app-icons/apps/diseases-database.svg',
+      appIds: ['dev.madselkie.diseases-database'],
+    }),
+    'anatomy-explorer': Object.freeze({
+      id: 'anatomy-explorer',
+      family: 'application',
+      label: 'Anatomy Explorer',
+      src: '/app-icons/apps/anatomy-explorer.svg',
+      appIds: ['dev.madselkie.anatomy-explorer'],
+    }),
+    // Phase 5 Batch 6 — Mathematics, Calculators & Engineering (12)
+    calculator: Object.freeze({
+      id: 'calculator',
+      family: 'application',
+      label: 'Calculator',
+      src: '/app-icons/apps/calculator.svg',
+      appIds: ['com.toolbox.calculator'],
+    }),
+    'calculator-pro': Object.freeze({
+      id: 'calculator-pro',
+      family: 'application',
+      label: 'Calculator Pro Suite',
+      src: '/app-icons/apps/calculator-pro.svg',
+      appIds: ['dev.madselkie.calculator'],
+    }),
+    'math-utility': Object.freeze({
+      id: 'math-utility',
+      family: 'application',
+      label: 'Math Utility',
+      src: '/app-icons/apps/math-utility.svg',
+      appIds: ['dev.madselkie.math-utility'],
+    }),
+    'percentage-calculator': Object.freeze({
+      id: 'percentage-calculator',
+      family: 'application',
+      label: 'Percentage Calculator',
+      src: '/app-icons/apps/percentage-calculator.svg',
+      appIds: ['dev.madselkie.percentage-calculator'],
+    }),
+    'unit-converter': Object.freeze({
+      id: 'unit-converter',
+      family: 'application',
+      label: 'Unit Converter',
+      src: '/app-icons/apps/unit-converter.svg',
+      appIds: ['dev.madselkie.unit-converter'],
+    }),
+    'random-number': Object.freeze({
+      id: 'random-number',
+      family: 'application',
+      label: 'Random Number',
+      src: '/app-icons/apps/random-number.svg',
+      appIds: ['dev.madselkie.random-number'],
+    }),
+    'ohms-law': Object.freeze({
+      id: 'ohms-law',
+      family: 'application',
+      label: 'Ohm’s Law & Power',
+      src: '/app-icons/apps/ohms-law.svg',
+      appIds: ['dev.madselkie.ohms-law'],
+    }),
+    'resistor-code': Object.freeze({
+      id: 'resistor-code',
+      family: 'application',
+      label: 'Resistor Colour Code',
+      src: '/app-icons/apps/resistor-code.svg',
+      appIds: ['dev.madselkie.resistor-code'],
+    }),
+    'voltage-drop': Object.freeze({
+      id: 'voltage-drop',
+      family: 'application',
+      label: 'Voltage Drop & Cable Size',
+      src: '/app-icons/apps/voltage-drop.svg',
+      appIds: ['dev.madselkie.voltage-drop'],
+    }),
+    'beam-calculator': Object.freeze({
+      id: 'beam-calculator',
+      family: 'application',
+      label: 'Beam Calculator',
+      src: '/app-icons/apps/beam-calculator.svg',
+      appIds: ['dev.madselkie.beam-calculator'],
+    }),
+    'number-to-words': Object.freeze({
+      id: 'number-to-words',
+      family: 'application',
+      label: 'Number to Words',
+      src: '/app-icons/apps/number-to-words.svg',
+      appIds: ['dev.madselkie.number-to-words'],
+    }),
+    'date-calculator': Object.freeze({
+      id: 'date-calculator',
+      family: 'application',
+      label: 'Date Calculator',
+      src: '/app-icons/apps/date-calculator.svg',
+      appIds: ['dev.madselkie.date-calculator'],
     }),
   });
 
