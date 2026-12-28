@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-be-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-be-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-be-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-be-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-be-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2E3648"/>
+      <stop offset="52%" stop-color="#1C222E"/>
+      <stop offset="100%" stop-color="#0B0E14"/>
+    </linearGradient>
+    <linearGradient id="b2-be-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-be-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-be-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-be-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-be-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-be-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <filter id="b2-be-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="3.2" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      
+  </defs>
+  <g filter="url(#b2-be-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-be-bg)"/></g>
+  <g clip-path="url(#b2-be-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-be-sheen)"/>
+    
+        <!-- Recessed smoked-glass reticle plate -->
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="#070A10" fill-opacity="0.80"/>
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="none" stroke="#CBD5E1" stroke-opacity="0.16" stroke-width="1.2"/>
+        <!-- Subtle shaded profit wedge (right of intersection) & loss wedge (left) -->
+        <polygon points="64,63 97,32 97,50" fill="#34D399" fill-opacity="0.22"/>
+        <polygon points="31,94 64,63 31,76" fill="#FB7185" fill-opacity="0.18"/>
+        <!-- Cost line (gentle slope, warm coral) -->
+        <line x1="31" y1="76" x2="97" y2="50" stroke="#FB7185" stroke-width="5.2" stroke-linecap="round"/>
+        <!-- Revenue line (steep slope, luminous emerald) -->
+        <line x1="31" y1="94" x2="97" y2="32" stroke="#34D399" stroke-width="5.5" stroke-linecap="round"/>
+        <!-- Glowing machined optical break-even crosshair at intersection (64, 63) -->
+        <circle cx="64" cy="63" r="10.5" fill="#0B0E14" stroke="#FFFFFF" stroke-width="2.6" filter="url(#b2-be-glow)"/>
+        <circle cx="64" cy="63" r="4.2" fill="#FFFFFF"/>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-be-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(203,213,225,0.36)" stroke-width="0.75"/>
+</svg>

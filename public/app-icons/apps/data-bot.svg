@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-databot-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-databot-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-databot-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-databot-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-databot-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1D526B"/>
+      <stop offset="52%" stop-color="#103142"/>
+      <stop offset="100%" stop-color="#071720"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-databot-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-db-b1" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#38BDF8"/>
+          <stop offset="100%" stop-color="#0284C7"/>
+        </linearGradient>
+        <linearGradient id="b2-db-b2" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#818CF8"/>
+          <stop offset="100%" stop-color="#4F46E5"/>
+        </linearGradient>
+        <linearGradient id="b2-db-b3" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#34D399"/>
+          <stop offset="100%" stop-color="#059669"/>
+        </linearGradient>
+        <filter id="b2-db-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="2.4" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      
+  </defs>
+  <g filter="url(#b2-databot-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-databot-bg)"/></g>
+  <g clip-path="url(#b2-databot-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-databot-sheen)"/>
+    
+        <!-- Back offset translucent glass layer -->
+        <rect x="30" y="22" width="72" height="72" rx="13" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.2"/>
+        <!-- Front layered frosted glass analytics plate -->
+        <g filter="url(#b2-databot-sh)">
+          <rect x="23" y="30" width="76" height="74" rx="13" fill="#091E2B" fill-opacity="0.88" stroke="#7DD3FC" stroke-opacity="0.34" stroke-width="1.5"/>
+          <rect x="23" y="30" width="76" height="74" rx="13" fill="url(#b2-databot-glass)"/>
+          <!-- Subtle engraved horizontal analytical gridlines -->
+          <g stroke="#7DD3FC" stroke-opacity="0.14" stroke-width="1">
+            <line x1="30" y1="50" x2="92" y2="50"/>
+            <line x1="30" y1="68" x2="92" y2="68"/>
+            <line x1="30" y1="86" x2="92" y2="86"/>
+          </g>
+          <!-- Crisp 3-bar ascending analytics histogram -->
+          <rect x="34" y="74" width="13" height="20" rx="3.2" fill="url(#b2-db-b1)"/>
+          <rect x="54.5" y="61" width="13" height="33" rx="3.2" fill="url(#b2-db-b2)"/>
+          <rect x="75" y="51" width="13" height="43" rx="3.2" fill="url(#b2-db-b3)"/>
+          <line x1="31" y1="94" x2="91" y2="94" stroke="#BAE6FD" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>
+          <!-- Precision connected data-series trendline & circular analytical nodes (zero generic AI sparkle) -->
+          <polyline points="40.5,60 61,48 81.5,39" fill="none" stroke="#E0F2FE" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" filter="url(#b2-db-glow)"/>
+          <circle cx="40.5" cy="60" r="4.6" fill="#091E2B" stroke="#38BDF8" stroke-width="2.6"/>
+          <circle cx="61" cy="48" r="4.6" fill="#091E2B" stroke="#A5B4FC" stroke-width="2.6"/>
+          <circle cx="81.5" cy="39" r="5" fill="#FFFFFF" stroke="#34D399" stroke-width="2.6"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-databot-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(165,243,252,0.40)" stroke-width="0.75"/>
+</svg>

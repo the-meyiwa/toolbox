@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-boq-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-boq-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-boq-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-boq-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-boq-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#646B73"/>
+      <stop offset="52%" stop-color="#41464D"/>
+      <stop offset="100%" stop-color="#212429"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-boq-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-boq-top" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#E5E7EB"/>
+          <stop offset="100%" stop-color="#CBD5E1"/>
+        </linearGradient>
+        <linearGradient id="b2-boq-left" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#94A3B8"/>
+          <stop offset="100%" stop-color="#64748B"/>
+        </linearGradient>
+        <linearGradient id="b2-boq-right" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#64748B"/>
+          <stop offset="100%" stop-color="#334155"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-boq-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-boq-bg)"/></g>
+  <g clip-path="url(#b2-boq-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-boq-sheen)"/>
+    
+        <!-- Subtle architectural drafting grid -->
+        <g stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1">
+          <line x1="36" y1="14" x2="36" y2="114"/>
+          <line x1="64" y1="14" x2="64" y2="114"/>
+          <line x1="92" y1="14" x2="92" y2="114"/>
+          <line x1="14" y1="36" x2="114" y2="36"/>
+          <line x1="14" y1="64" x2="114" y2="64"/>
+          <line x1="14" y1="92" x2="114" y2="92"/>
+        </g>
+        <!-- Embossed Bill-of-Quantities sheet tucked upper-left -->
+        <g filter="url(#b2-boq-sh)">
+          <rect x="24" y="24" width="58" height="72" rx="7" fill="url(#b2-boq-paper)"/>
+          <rect x="32" y="34" width="30" height="4.5" rx="2.2" fill="#334155"/>
+          <rect x="32" y="45" width="40" height="3.2" rx="1.6" fill="#94A3B8"/>
+          <rect x="32" y="54" width="32" height="3.2" rx="1.6" fill="#94A3B8"/>
+          <rect x="32" y="63" width="24" height="3.2" rx="1.6" fill="#94A3B8"/>
+          <!-- Terracotta-brick material accent strip -->
+          <rect x="32" y="77" width="20" height="8" rx="2.5" fill="#C2593F"/>
+        </g>
+        <!-- Sculpted isometric concrete construction block at lower-right -->
+        <g filter="url(#b2-boq-sh)">
+          <!-- Top face -->
+          <polygon points="79,53 102,65 79,77 56,65" fill="url(#b2-boq-top)"/>
+          <!-- Left face -->
+          <polygon points="56,65 79,77 79,102 56,90" fill="url(#b2-boq-left)"/>
+          <!-- Right face -->
+          <polygon points="102,65 79,77 79,102 102,90" fill="url(#b2-boq-right)"/>
+          <!-- Architectural dimension highlight edge -->
+          <polyline points="56,65 79,77 102,65" fill="none" stroke="#FFFFFF" stroke-opacity="0.7" stroke-width="1.4"/>
+          <line x1="79" y1="77" x2="79" y2="102" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="1.3"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-boq-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(229,231,235,0.36)" stroke-width="0.75"/>
+</svg>

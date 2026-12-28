@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-comp-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-comp-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-comp-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-comp-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-comp-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1D423A"/>
+      <stop offset="52%" stop-color="#102621"/>
+      <stop offset="100%" stop-color="#06110E"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-comp-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-comp-fill" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#34D399" stop-opacity="0.46"/>
+          <stop offset="100%" stop-color="#10B981" stop-opacity="0.02"/>
+        </linearGradient>
+        <filter id="b2-comp-glow" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="3" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      
+  </defs>
+  <g filter="url(#b2-comp-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-comp-bg)"/></g>
+  <g clip-path="url(#b2-comp-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-comp-sheen)"/>
+    
+        <!-- Recessed optical smoked-glass display bay -->
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="#040D0B" fill-opacity="0.72"/>
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="none" stroke="#6EE7B7" stroke-opacity="0.18" stroke-width="1.2"/>
+        <!-- Fine engraved vernier grid -->
+        <g stroke="#6EE7B7" stroke-opacity="0.14" stroke-width="1.1">
+          <line x1="44" y1="26" x2="44" y2="102"/>
+          <line x1="65" y1="26" x2="65" y2="102"/>
+          <line x1="86" y1="26" x2="86" y2="102"/>
+          <line x1="26" y1="48" x2="102" y2="48"/>
+          <line x1="26" y1="72" x2="102" y2="72"/>
+          <line x1="26" y1="92" x2="102" y2="92"/>
+        </g>
+        <!-- Exponential area fill -->
+        <path d="M 30 92 C 56 90 74 74 95 34 L 95 92 Z" fill="url(#b2-comp-fill)"/>
+        <!-- Luminous emerald exponential curve -->
+        <path d="M 30 92 C 56 90 74 74 95 34" fill="none" stroke="#34D399" stroke-width="6" stroke-linecap="round" filter="url(#b2-comp-glow)"/>
+        <path d="M 30 92 C 56 90 74 74 95 34" fill="none" stroke="#D1FAE5" stroke-width="2.2" stroke-linecap="round"/>
+        <!-- Glowing apex bead -->
+        <circle cx="95" cy="34" r="5.5" fill="#FFFFFF" filter="url(#b2-comp-glow)"/>
+        <circle cx="95" cy="34" r="3.2" fill="#10B981"/>
+        <!-- Curved glass reflection arc -->
+        <path d="M 24 34 Q 64 26 104 42 L 104 24 L 24 24 Z" fill="#FFFFFF" opacity="0.06"/>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-comp-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(110,231,183,0.38)" stroke-width="0.75"/>
+</svg>

@@ -56,7 +56,38 @@ export type ApplicationIconId =
   | 'text-transformer'
   | 'text-extractor'
   | 'hidden-characters'
-  | 'morse-code';
+  | 'morse-code'
+  // Phase 5 Batch 2 — Accounting & Bookkeeping (4)
+  | 'ledger'
+  | 'depreciation-calculator'
+  | 'vat-calculator'
+  | 'margin-markup'
+  // Phase 5 Batch 2 — Banking, Loans & Payments (4)
+  | 'currency-exchange'
+  | 'amortization-schedule'
+  | 'salary-converter'
+  | 'payroll-cost'
+  // Phase 5 Batch 2 — Invoicing, Billing & Quotations (4)
+  | 'invoice-generator'
+  | 'timesheet'
+  | 'concrete-estimator'
+  | 'business-days'
+  // Phase 5 Batch 2 — Investment, Valuation & Markets (5)
+  | 'compound-interest'
+  | 'npv-irr'
+  | 'break-even'
+  | 'cap-table'
+  | 'runway-calculator'
+  // Phase 5 Batch 2 — Business Operations & Management (5)
+  | 'podium'
+  | 'meeting-cost'
+  | 'pto-accrual'
+  | 'email-signature'
+  | 'unit-economics'
+  // Phase 5 Batch 2 — Financial Analytics & Reporting (3)
+  | 'financial-analyzer'
+  | 'subscription-analyzer'
+  | 'data-bot';
 
 export type CustomIconId = SystemIconId | ApplicationIconId;
 
@@ -428,6 +459,187 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       label: 'Morse Code',
       src: '/app-icons/apps/morse-code.svg',
       appIds: ['dev.madselkie.morse-code'],
+    }),
+    // Phase 5 Batch 2 — Accounting & Bookkeeping (4)
+    ledger: Object.freeze({
+      id: 'ledger',
+      family: 'application',
+      label: 'Ledger',
+      src: '/app-icons/apps/ledger.svg',
+      appIds: ['dev.madselkie.ledger'],
+    }),
+    'depreciation-calculator': Object.freeze({
+      id: 'depreciation-calculator',
+      family: 'application',
+      label: 'Depreciation Schedule',
+      src: '/app-icons/apps/depreciation-calculator.svg',
+      appIds: ['dev.madselkie.depreciation-calculator'],
+    }),
+    'vat-calculator': Object.freeze({
+      id: 'vat-calculator',
+      family: 'application',
+      label: 'VAT & Sales Tax',
+      src: '/app-icons/apps/vat-calculator.svg',
+      appIds: ['dev.madselkie.vat-calculator'],
+    }),
+    'margin-markup': Object.freeze({
+      id: 'margin-markup',
+      family: 'application',
+      label: 'Margin & Markup',
+      src: '/app-icons/apps/margin-markup.svg',
+      appIds: ['dev.madselkie.margin-markup'],
+    }),
+    // Phase 5 Batch 2 — Banking, Loans & Payments (4)
+    'currency-exchange': Object.freeze({
+      id: 'currency-exchange',
+      family: 'application',
+      label: 'Currency Exchange',
+      src: '/app-icons/apps/currency-exchange.svg',
+      appIds: ['dev.madselkie.currency-exchange'],
+    }),
+    'amortization-schedule': Object.freeze({
+      id: 'amortization-schedule',
+      family: 'application',
+      label: 'Amortization Schedule',
+      src: '/app-icons/apps/amortization-schedule.svg',
+      appIds: ['dev.madselkie.amortization-schedule'],
+    }),
+    'salary-converter': Object.freeze({
+      id: 'salary-converter',
+      family: 'application',
+      label: 'Salary Converter',
+      src: '/app-icons/apps/salary-converter.svg',
+      appIds: ['dev.madselkie.salary-converter'],
+    }),
+    'payroll-cost': Object.freeze({
+      id: 'payroll-cost',
+      family: 'application',
+      label: 'Employee Cost Calculator',
+      src: '/app-icons/apps/payroll-cost.svg',
+      appIds: ['dev.madselkie.payroll-cost'],
+    }),
+    // Phase 5 Batch 2 — Invoicing, Billing & Quotations (4)
+    'invoice-generator': Object.freeze({
+      id: 'invoice-generator',
+      family: 'application',
+      label: 'Invoice Generator',
+      src: '/app-icons/apps/invoice-generator.svg',
+      appIds: ['dev.madselkie.invoice-generator'],
+    }),
+    timesheet: Object.freeze({
+      id: 'timesheet',
+      family: 'application',
+      label: 'Timesheet & Billables',
+      src: '/app-icons/apps/timesheet.svg',
+      appIds: ['dev.madselkie.timesheet'],
+    }),
+    'concrete-estimator': Object.freeze({
+      id: 'concrete-estimator',
+      family: 'application',
+      label: 'Construction Estimator',
+      src: '/app-icons/apps/concrete-estimator.svg',
+      appIds: ['dev.madselkie.concrete-estimator'],
+    }),
+    'business-days': Object.freeze({
+      id: 'business-days',
+      family: 'application',
+      label: 'Business Days Calculator',
+      src: '/app-icons/apps/business-days.svg',
+      appIds: ['dev.madselkie.business-days'],
+    }),
+    // Phase 5 Batch 2 — Investment, Valuation & Markets (5)
+    'compound-interest': Object.freeze({
+      id: 'compound-interest',
+      family: 'application',
+      label: 'Compound Interest',
+      src: '/app-icons/apps/compound-interest.svg',
+      appIds: ['dev.madselkie.compound-interest'],
+    }),
+    'npv-irr': Object.freeze({
+      id: 'npv-irr',
+      family: 'application',
+      label: 'NPV, IRR & Payback',
+      src: '/app-icons/apps/npv-irr.svg',
+      appIds: ['dev.madselkie.npv-irr'],
+    }),
+    'break-even': Object.freeze({
+      id: 'break-even',
+      family: 'application',
+      label: 'Break-Even Analysis',
+      src: '/app-icons/apps/break-even.svg',
+      appIds: ['dev.madselkie.break-even'],
+    }),
+    'cap-table': Object.freeze({
+      id: 'cap-table',
+      family: 'application',
+      label: 'Cap Table & Dilution',
+      src: '/app-icons/apps/cap-table.svg',
+      appIds: ['dev.madselkie.cap-table'],
+    }),
+    'runway-calculator': Object.freeze({
+      id: 'runway-calculator',
+      family: 'application',
+      label: 'Runway & Burn Rate',
+      src: '/app-icons/apps/runway-calculator.svg',
+      appIds: ['dev.madselkie.runway-calculator'],
+    }),
+    // Phase 5 Batch 2 — Business Operations & Management (5)
+    podium: Object.freeze({
+      id: 'podium',
+      family: 'application',
+      label: 'Podium',
+      src: '/app-icons/apps/podium.svg',
+      appIds: ['dev.madselkie.podium'],
+    }),
+    'meeting-cost': Object.freeze({
+      id: 'meeting-cost',
+      family: 'application',
+      label: 'Meeting Cost Calculator',
+      src: '/app-icons/apps/meeting-cost.svg',
+      appIds: ['dev.madselkie.meeting-cost'],
+    }),
+    'pto-accrual': Object.freeze({
+      id: 'pto-accrual',
+      family: 'application',
+      label: 'PTO & Leave Tracker',
+      src: '/app-icons/apps/pto-accrual.svg',
+      appIds: ['dev.madselkie.pto-accrual'],
+    }),
+    'email-signature': Object.freeze({
+      id: 'email-signature',
+      family: 'application',
+      label: 'Email Signature Builder',
+      src: '/app-icons/apps/email-signature.svg',
+      appIds: ['dev.madselkie.email-signature'],
+    }),
+    'unit-economics': Object.freeze({
+      id: 'unit-economics',
+      family: 'application',
+      label: 'Unit Economics',
+      src: '/app-icons/apps/unit-economics.svg',
+      appIds: ['dev.madselkie.unit-economics'],
+    }),
+    // Phase 5 Batch 2 — Financial Analytics & Reporting (3)
+    'financial-analyzer': Object.freeze({
+      id: 'financial-analyzer',
+      family: 'application',
+      label: 'Financial Analyzer',
+      src: '/app-icons/apps/financial-analyzer.svg',
+      appIds: ['dev.madselkie.financial-analyzer'],
+    }),
+    'subscription-analyzer': Object.freeze({
+      id: 'subscription-analyzer',
+      family: 'application',
+      label: 'Cost Analyzer',
+      src: '/app-icons/apps/subscription-analyzer.svg',
+      appIds: ['dev.madselkie.subscription-analyzer'],
+    }),
+    'data-bot': Object.freeze({
+      id: 'data-bot',
+      family: 'application',
+      label: 'Data Bot',
+      src: '/app-icons/apps/data-bot.svg',
+      appIds: ['dev.madselkie.data-bot'],
     }),
   });
 

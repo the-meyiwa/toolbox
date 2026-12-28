@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-bdays-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-bdays-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-bdays-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-bdays-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-bdays-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4E5A6E"/>
+      <stop offset="52%" stop-color="#313A48"/>
+      <stop offset="100%" stop-color="#181D26"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-bdays-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b2-bdays-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-bdays-bg)"/></g>
+  <g clip-path="url(#b2-bdays-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-bdays-sheen)"/>
+    
+        <!-- Embossed desktop flip-calendar card -->
+        <g filter="url(#b2-bdays-sh)">
+          <rect x="25" y="30" width="78" height="72" rx="9" fill="url(#b2-bdays-paper)"/>
+          <!-- Slate-blue business header bar -->
+          <path d="M 34 30 L 94 30 Q 103 30 103 39 L 103 48 L 25 48 L 25 39 Q 25 30 34 30 Z" fill="#2E5484"/>
+          <!-- Mon-Fri highlighted active business days (cols 1..5 in crisp slate-blue) vs muted weekend cols 6..7 -->
+          <!-- Row 1 -->
+          <rect x="33" y="56" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="44" y="56" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="55" y="56" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="66" y="56" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="77" y="56" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="89" y="56" width="6" height="8" rx="2" fill="#CBD5E1"/>
+          <!-- Row 2 -->
+          <rect x="33" y="69" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="44" y="69" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="55" y="69" width="8" height="8" rx="2" fill="#3B82F6"/>
+          <rect x="66" y="69" width="8" height="8" rx="2" fill="#1D4ED8"/>
+          <rect x="77" y="69" width="8" height="8" rx="2" fill="#93C5FD"/>
+          <rect x="89" y="69" width="6" height="8" rx="2" fill="#CBD5E1"/>
+          <!-- Row 3 -->
+          <rect x="33" y="82" width="8" height="8" rx="2" fill="#93C5FD"/>
+          <rect x="44" y="82" width="8" height="8" rx="2" fill="#93C5FD"/>
+          <rect x="55" y="82" width="8" height="8" rx="2" fill="#93C5FD"/>
+          <rect x="66" y="82" width="8" height="8" rx="2" fill="#CBD5E1"/>
+          <rect x="77" y="82" width="8" height="8" rx="2" fill="#CBD5E1"/>
+          <rect x="89" y="82" width="6" height="8" rx="2" fill="#CBD5E1"/>
+        </g>
+        <!-- Twin polished stainless binding rings at top -->
+        <g filter="url(#b2-bdays-soft)">
+          <rect x="40" y="21" width="9" height="18" rx="4.5" fill="url(#b2-bdays-steel)"/>
+          <rect x="79" y="21" width="9" height="18" rx="4.5" fill="url(#b2-bdays-steel)"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-bdays-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(219,234,254,0.34)" stroke-width="0.75"/>
+</svg>

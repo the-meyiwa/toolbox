@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-salary-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-salary-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-salary-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-salary-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-salary-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#247A8B"/>
+      <stop offset="52%" stop-color="#155462"/>
+      <stop offset="100%" stop-color="#092B34"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-salary-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-sal-card" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#F0FDFA"/>
+          <stop offset="100%" stop-color="#BAE6FD"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-salary-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-salary-bg)"/></g>
+  <g clip-path="url(#b2-salary-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-salary-sheen)"/>
+    
+        <!-- Top-left: Machined silver clock medallion (hourly rate) -->
+        <g filter="url(#b2-salary-sh)">
+          <circle cx="46" cy="46" r="21" fill="url(#b2-salary-steel)"/>
+          <circle cx="46" cy="46" r="16.5" fill="#0F2D36"/>
+          <circle cx="46" cy="46" r="16.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1"/>
+          <!-- Clean clock hands -->
+          <line x1="46" y1="46" x2="46" y2="35" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round"/>
+          <line x1="46" y1="46" x2="54.5" y2="49" stroke="#5EEAD4" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="46" cy="46" r="2.6" fill="#FFFFFF"/>
+        </g>
+        <!-- Bidirectional silver swap chevrons in upper-right & lower-left -->
+        <path d="M 74 36 L 88 36 L 88 50" fill="none" stroke="#A5F3FC" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 82 44 L 88 50 L 94 44" fill="none" stroke="#A5F3FC" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 52 92 L 38 92 L 38 78" fill="none" stroke="#67E8F9" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 32 84 L 38 78 L 44 84" fill="none" stroke="#67E8F9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Bottom-right: Frosted-glass paycheque / salary slip card -->
+        <g filter="url(#b2-salary-sh)">
+          <rect x="57" y="61" width="46" height="36" rx="7" fill="url(#b2-sal-card)"/>
+          <rect x="57" y="61" width="46" height="10" rx="4" fill="#0E7490"/>
+          <rect x="64" y="77" width="20" height="4.2" rx="2.1" fill="#0F4C5C"/>
+          <rect x="64" y="85" width="31" height="3.6" rx="1.8" fill="#0E7490" opacity="0.55"/>
+          <circle cx="93" cy="79" r="4.5" fill="#14B8A6"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-salary-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(165,243,252,0.36)" stroke-width="0.75"/>
+</svg>

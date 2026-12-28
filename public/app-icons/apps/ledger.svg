@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-ledger-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-ledger-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-ledger-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-ledger-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-ledger-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#246B52"/>
+      <stop offset="52%" stop-color="#154736"/>
+      <stop offset="100%" stop-color="#09231A"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-ledger-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-ledger-hdr" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#22795A"/>
+          <stop offset="100%" stop-color="#134C38"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-ledger-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-ledger-bg)"/></g>
+  <g clip-path="url(#b2-ledger-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-ledger-sheen)"/>
+    
+        <!-- Subtle stitched leather bookcloth border -->
+        <rect x="20" y="20" width="88" height="88" rx="14" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="1" stroke-dasharray="3 3"/>
+        <!-- Subtle antique brass bookmark clasp on right margin -->
+        <g filter="url(#b2-ledger-soft)">
+          <rect x="86" y="47" width="16" height="30" rx="4" fill="url(#b2-ledger-brass)"/>
+          <circle cx="96" cy="62" r="2.8" fill="#5A3E12" opacity="0.65"/>
+        </g>
+        <!-- Crisp bound spreadsheet ledger sheet -->
+        <g filter="url(#b2-ledger-sh)">
+          <rect x="26" y="24" width="68" height="80" rx="8" fill="url(#b2-ledger-paper)"/>
+          <!-- Deep emerald column header band -->
+          <path d="M 34 24 L 86 24 Q 94 24 94 32 L 94 42 L 26 42 L 26 32 Q 26 24 34 24 Z" fill="url(#b2-ledger-hdr)"/>
+          <!-- Header cell ticks -->
+          <line x1="48" y1="24" x2="48" y2="104" stroke="#1E6049" stroke-opacity="0.24" stroke-width="1.6"/>
+          <line x1="71" y1="24" x2="71" y2="104" stroke="#1E6049" stroke-opacity="0.24" stroke-width="1.6"/>
+          <!-- Alternating subtle row tint & crisp ruled ledger rows -->
+          <rect x="26" y="57" width="68" height="15" fill="#E6EFEA" opacity="0.68"/>
+          <rect x="26" y="87" width="68" height="17" rx="0" fill="#DFECE5" opacity="0.72"/>
+          <g stroke="#1E6049" stroke-opacity="0.24" stroke-width="1.5">
+            <line x1="26" y1="57" x2="94" y2="57"/>
+            <line x1="26" y1="72" x2="94" y2="72"/>
+            <line x1="26" y1="87" x2="94" y2="87"/>
+          </g>
+          <!-- Double-rule accounting total underline -->
+          <line x1="50" y1="87" x2="92" y2="87" stroke="#154736" stroke-width="2.2"/>
+          <!-- Clean engraved ledger value bars -->
+          <rect x="31" y="48" width="12" height="3.2" rx="1.6" fill="#475569" opacity="0.65"/>
+          <rect x="53" y="48" width="13" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <rect x="76" y="48" width="13" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <rect x="31" y="63" width="12" height="3.2" rx="1.6" fill="#475569" opacity="0.65"/>
+          <rect x="53" y="63" width="10" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <rect x="76" y="63" width="13" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <rect x="31" y="78" width="12" height="3.2" rx="1.6" fill="#475569" opacity="0.65"/>
+          <rect x="53" y="78" width="13" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <rect x="76" y="78" width="10" height="3.2" rx="1.6" fill="#1E6049" opacity="0.75"/>
+          <!-- Highlighted summary figure in emerald -->
+          <rect x="75" y="93" width="14" height="4.2" rx="2.1" fill="#15803D"/>
+          <!-- Crisp header white pips -->
+          <rect x="32" y="31.5" width="10" height="3" rx="1.5" fill="#FFFFFF" opacity="0.88"/>
+          <rect x="54" y="31.5" width="11" height="3" rx="1.5" fill="#FFFFFF" opacity="0.88"/>
+          <rect x="77" y="31.5" width="11" height="3" rx="1.5" fill="#FFFFFF" opacity="0.88"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-ledger-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(167,243,208,0.34)" stroke-width="0.75"/>
+</svg>

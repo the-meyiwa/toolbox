@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-podium-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-podium-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-podium-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-podium-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-podium-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#8C5432"/>
+      <stop offset="52%" stop-color="#5E341C"/>
+      <stop offset="100%" stop-color="#2E180C"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-podium-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b2-podium-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-podium-bg)"/></g>
+  <g clip-path="url(#b2-podium-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-podium-sheen)"/>
+    
+        <!-- Subtle horizontal walnut grain lines -->
+        <g stroke="#241006" stroke-opacity="0.22" stroke-width="1.6">
+          <path d="M 12 34 Q 64 29 116 35"/>
+          <path d="M 12 64 Q 64 69 116 62"/>
+          <path d="M 12 94 Q 64 89 116 95"/>
+        </g>
+        <!-- Machined aluminium easel legs beneath slide screen -->
+        <g filter="url(#b2-podium-soft)">
+          <line x1="64" y1="80" x2="64" y2="99" stroke="url(#b2-podium-steel)" stroke-width="4.5" stroke-linecap="round"/>
+          <line x1="56" y1="82" x2="44" y2="101" stroke="url(#b2-podium-steel)" stroke-width="4.5" stroke-linecap="round"/>
+          <line x1="72" y1="82" x2="84" y2="101" stroke="url(#b2-podium-steel)" stroke-width="4.5" stroke-linecap="round"/>
+        </g>
+        <!-- Brushed-aluminium framed luminous presentation slide -->
+        <g filter="url(#b2-podium-sh)">
+          <rect x="23" y="27" width="82" height="56" rx="8" fill="url(#b2-podium-steel)"/>
+          <rect x="27" y="31" width="74" height="48" rx="5" fill="url(#b2-podium-paper)"/>
+          <!-- Clean slide layout: warm terracotta title block + structured chart/bullet visuals -->
+          <rect x="33" y="37" width="38" height="6" rx="3" fill="#C2410C"/>
+          <!-- Left mini visual chart -->
+          <rect x="33" y="51" width="26" height="22" rx="4" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+          <rect x="37" y="62" width="5" height="8" rx="1.2" fill="#EA580C" opacity="0.65"/>
+          <rect x="44" y="57" width="5" height="13" rx="1.2" fill="#EA580C" opacity="0.85"/>
+          <rect x="51" y="54" width="5" height="16" rx="1.2" fill="#C2410C"/>
+          <!-- Right clean bullet lines -->
+          <rect x="65" y="51" width="28" height="4" rx="2" fill="#334155"/>
+          <rect x="65" y="59" width="24" height="3.6" rx="1.8" fill="#64748B" opacity="0.78"/>
+          <rect x="65" y="67" width="20" height="3.6" rx="1.8" fill="#64748B" opacity="0.62"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-podium-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(253,230,204,0.36)" stroke-width="0.75"/>
+</svg>

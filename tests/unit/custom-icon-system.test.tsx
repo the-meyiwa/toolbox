@@ -56,12 +56,46 @@ const PHASE5_BATCH1_APP_IDS: readonly string[] = [
   'dev.madselkie.morse-code',
 ];
 
-describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 1)', () => {
+const PHASE5_BATCH2_APP_IDS: readonly string[] = [
+  // Accounting & Bookkeeping (4)
+  'dev.madselkie.ledger',
+  'dev.madselkie.depreciation-calculator',
+  'dev.madselkie.vat-calculator',
+  'dev.madselkie.margin-markup',
+  // Banking, Loans & Payments (4)
+  'dev.madselkie.currency-exchange',
+  'dev.madselkie.amortization-schedule',
+  'dev.madselkie.salary-converter',
+  'dev.madselkie.payroll-cost',
+  // Invoicing, Billing & Quotations (4)
+  'dev.madselkie.invoice-generator',
+  'dev.madselkie.timesheet',
+  'dev.madselkie.concrete-estimator',
+  'dev.madselkie.business-days',
+  // Investment, Valuation & Markets (5)
+  'dev.madselkie.compound-interest',
+  'dev.madselkie.npv-irr',
+  'dev.madselkie.break-even',
+  'dev.madselkie.cap-table',
+  'dev.madselkie.runway-calculator',
+  // Business Operations & Management (5)
+  'dev.madselkie.podium',
+  'dev.madselkie.meeting-cost',
+  'dev.madselkie.pto-accrual',
+  'dev.madselkie.email-signature',
+  'dev.madselkie.unit-economics',
+  // Financial Analytics & Reporting (3)
+  'dev.madselkie.financial-analyzer',
+  'dev.madselkie.subscription-analyzer',
+  'dev.madselkie.data-bot',
+];
+
+describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batch 1 + Batch 2)', () => {
   afterEach(() => {
     cleanup();
   });
 
-  it('keeps System and Application registries logically separate (6 System + 43 Application = 49 total)', () => {
+  it('keeps System and Application registries logically separate (6 System + 68 Application = 74 total)', () => {
     const sysIds = Object.keys(SYSTEM_ICON_REGISTRY).sort();
     const appIds = Object.keys(APPLICATION_ICON_REGISTRY).sort();
 
@@ -73,7 +107,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
       'store',
       'workspaces',
     ]);
-    expect(appIds).toHaveLength(43);
+    expect(appIds).toHaveLength(68);
 
     // Original 6 reference application icons remain present and untouched
     for (const refId of ['assistant', 'browser', 'developer-studio', 'learn', 'loom', 'terminal']) {
@@ -90,12 +124,12 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
     }
   });
 
-  it('ships valid, self-contained 128x128 SVG files on disk for all 49 registered icons with no orphan assets', () => {
+  it('ships valid, self-contained 128x128 SVG files on disk for all 74 registered icons with no orphan assets', () => {
     const all = [
       ...Object.values(SYSTEM_ICON_REGISTRY),
       ...Object.values(APPLICATION_ICON_REGISTRY),
     ];
-    expect(all).toHaveLength(49);
+    expect(all).toHaveLength(74);
 
     const registeredSrcs = new Set<string>();
     for (const entry of all) {
@@ -117,7 +151,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
       .readdirSync(path.resolve(process.cwd(), 'public/app-icons/apps'))
       .filter((f) => f.endsWith('.svg'));
     expect(diskSystem).toHaveLength(6);
-    expect(diskApps).toHaveLength(43);
+    expect(diskApps).toHaveLength(68);
   });
 
   it('maps every registered appId to an authoritative Toolbox system or Store catalog manifest without collisions', () => {
@@ -140,7 +174,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
     }
   });
 
-  it('resolves all 12 reference targets and all 37 Phase 5 Batch 1 targets without touching out-of-scope apps', () => {
+  it('resolves all 12 reference, 37 Batch 1, and 25 Batch 2 targets without touching out-of-scope apps', () => {
     // Reference 12
     expect(resolveCustomIcon({ appId: 'dev.madselkie.study' })?.id).toBe('learn');
     expect(resolveCustomIcon({ appId: 'dev.madselkie.code-tutor' })).toBeUndefined();
@@ -164,12 +198,25 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
       expect(resolved?.family).toBe('application');
     }
 
-    // Pure image tools & later batches remain untouched for Batch 2–6
+    // Phase 5 Batch 2 (25 icons)
+    expect(PHASE5_BATCH2_APP_IDS).toHaveLength(25);
+    for (const appId of PHASE5_BATCH2_APP_IDS) {
+      const resolved = resolveCustomIcon({ appId });
+      expect(resolved, `Expected Batch 2 icon for ${appId}`).toBeDefined();
+      expect(resolved?.family).toBe('application');
+    }
+
+    // Out-of-scope apps (Mail, 5 Law tools, image tools, developer/everyday tools) remain untouched
     for (const deferredAppId of [
+      'dev.madselkie.mail',
+      'dev.madselkie.case-digest',
+      'dev.madselkie.case-comparator',
+      'dev.madselkie.legal-document-analyzer',
+      'dev.madselkie.legal-research',
+      'dev.madselkie.legal-pdf',
       'dev.madselkie.image-compressor',
       'dev.madselkie.image-converter',
       'dev.madselkie.image-resizer',
-      'dev.madselkie.invoice-generator',
       'dev.madselkie.json-tools',
       'com.toolbox.calculator',
       'com.toolbox.code',
@@ -190,10 +237,15 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Phase 5 Batch 
       'scribe',
       'pdf-merge',
       'pdf-split',
-      'image-to-pdf',
-      'pdf-to-image',
       'word-studio',
-      'morse-code',
+      'ledger',
+      'invoice-generator',
+      'currency-exchange',
+      'compound-interest',
+      'npv-irr',
+      'podium',
+      'financial-analyzer',
+      'data-bot',
     ];
     for (const id of ids) {
       const { container, unmount } = render(<AppIconView customId={id} size={44} />);

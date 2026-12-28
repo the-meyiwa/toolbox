@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-fx-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-fx-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-fx-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-fx-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-fx-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2B6CB0"/>
+      <stop offset="52%" stop-color="#1A4478"/>
+      <stop offset="100%" stop-color="#0B203D"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-fx-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-fx-teal" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#A5F3FC"/>
+          <stop offset="50%" stop-color="#38BDF8"/>
+          <stop offset="100%" stop-color="#0284C7"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-fx-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-fx-bg)"/></g>
+  <g clip-path="url(#b2-fx-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-fx-sheen)"/>
+    
+        <!-- Subtle recessed circular glass dish -->
+        <circle cx="64" cy="64" r="42" fill="#061428" fill-opacity="0.34"/>
+        <!-- Bilateral curved silver exchange arrows (top-right & bottom-left) -->
+        <g filter="url(#b2-fx-soft)">
+          <path d="M 55 28 A 35 35 0 0 1 97 52" fill="none" stroke="#E0F2FE" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M 90 47 L 98 53 L 99 43" fill="none" stroke="#E0F2FE" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M 73 100 A 35 35 0 0 1 31 76" fill="none" stroke="#7DD3FC" stroke-width="5.2" stroke-linecap="round"/>
+          <path d="M 38 81 L 30 75 L 29 85" fill="none" stroke="#7DD3FC" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>
+        <!-- Back-right sapphire-ice glass disc -->
+        <g filter="url(#b2-fx-sh)">
+          <circle cx="77" cy="75" r="20" fill="url(#b2-fx-teal)"/>
+          <circle cx="77" cy="75" r="15.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="1.5"/>
+          <!-- Clean horizontal currency bars inside disc -->
+          <path d="M 83 68 A 9 9 0 1 0 83 82" fill="none" stroke="#082F49" stroke-width="3.6" stroke-linecap="round"/>
+          <line x1="68" y1="73" x2="79" y2="73" stroke="#082F49" stroke-width="2.8" stroke-linecap="round"/>
+          <line x1="68" y1="77.5" x2="78" y2="77.5" stroke="#082F49" stroke-width="2.8" stroke-linecap="round"/>
+        </g>
+        <!-- Front-left milled sterling-silver disc -->
+        <g filter="url(#b2-fx-sh)">
+          <circle cx="51" cy="53" r="21" fill="url(#b2-fx-steel)"/>
+          <circle cx="51" cy="53" r="16.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="1.6"/>
+          <!-- Clean engraved $ vertical emblem -->
+          <line x1="51" y1="41" x2="51" y2="65" stroke="#1E3A5F" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M 57 46.5 C 57 43.2 45 43.2 45 47.5 C 45 52 57 51.8 57 57.2 C 57 61.8 45 61.8 45 58" fill="none" stroke="#1E3A5F" stroke-width="3.6" stroke-linecap="round"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-fx-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(186,230,253,0.40)" stroke-width="0.75"/>
+</svg>

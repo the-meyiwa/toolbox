@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-amort-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-amort-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-amort-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-amort-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-amort-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#5E6B7E"/>
+      <stop offset="52%" stop-color="#374151"/>
+      <stop offset="100%" stop-color="#1B212C"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-amort-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-amort-well" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#0F172A"/>
+          <stop offset="100%" stop-color="#1E293B"/>
+        </linearGradient>
+        <linearGradient id="b2-amort-blue" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#60A5FA"/>
+          <stop offset="100%" stop-color="#2563EB"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-amort-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-amort-bg)"/></g>
+  <g clip-path="url(#b2-amort-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-amort-sheen)"/>
+    
+        <!-- Recessed dark smoked-glass schedule instrument bay -->
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="url(#b2-amort-well)"/>
+        <rect x="23" y="23" width="82" height="82" rx="14" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.2"/>
+        <!-- Machined silver top header rail (payment period indicator) -->
+        <path d="M 37 23 L 91 23 Q 105 23 105 37 L 105 40 L 23 40 L 23 37 Q 23 23 37 23 Z" fill="url(#b2-amort-steel)"/>
+        <rect x="36" y="29.5" width="24" height="4.2" rx="2.1" fill="#334155"/>
+        <circle cx="88" cy="31.6" r="3.2" fill="#2563EB"/>
+        <!-- Equal total-payment columns where Principal (cerulean) grows & Interest (frosted silver) shrinks -->
+        <g filter="url(#b2-amort-soft)">
+          <!-- Period 1: mostly silver interest, small blue principal -->
+          <rect x="32" y="48" width="12" height="31" rx="2.5" fill="#CBD5E1"/>
+          <rect x="32" y="81" width="12" height="14" rx="2.5" fill="url(#b2-amort-blue)"/>
+          <!-- Period 2 -->
+          <rect x="49" y="48" width="12" height="22" rx="2.5" fill="#CBD5E1"/>
+          <rect x="49" y="72" width="12" height="23" rx="2.5" fill="url(#b2-amort-blue)"/>
+          <!-- Period 3 -->
+          <rect x="66" y="48" width="12" height="14" rx="2.5" fill="#CBD5E1"/>
+          <rect x="66" y="64" width="12" height="31" rx="2.5" fill="url(#b2-amort-blue)"/>
+          <!-- Period 4: nearly all cerulean principal paid off -->
+          <rect x="83" y="48" width="12" height="7" rx="2.5" fill="#CBD5E1"/>
+          <rect x="83" y="57" width="12" height="38" rx="2.5" fill="url(#b2-amort-blue)"/>
+        </g>
+        <!-- Crisp glass specular sweep -->
+        <path d="M 24 41 L 104 41 L 104 54 Q 64 46 24 58 Z" fill="#FFFFFF" opacity="0.06"/>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-amort-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(226,232,240,0.38)" stroke-width="0.75"/>
+</svg>

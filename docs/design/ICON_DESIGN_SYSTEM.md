@@ -214,3 +214,18 @@ Expanded `APPLICATION_ICON_REGISTRY` from 6 to **43 application icons** (**49 cu
 4. **`N-up & Booklet` (`pdf-nup.svg`) & `Find & Replace` (`find-replace.svg`):** Strengthened 4-up page-header contrast/staples and darkened magnifying ring + amber highlight contrast for clean `18px` readability.
 
 Pure image-editing utilities (`image-compressor`, `image-converter`, `image-resizer`, `image-cropper`, `image-watermark`, `exif-viewer`) remain deferred to **Batch 5 (Images, Design & Video)** by design.
+
+---
+
+## 11. Phase 5 Batch 2 — Business & Finance Tools (25 Application Icons)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 43 to **68 application icons** (**74 custom skeuomorphic icons total** alongside the unchanged 6 System icons in `SYSTEM_ICON_REGISTRY`):
+
+- **2A Accounting & Bookkeeping (4):** `Ledger` (`dev.madselkie.ledger`), `Depreciation Schedule`, `VAT & Sales Tax`, `Margin & Markup` — racing-green bookcloth, espresso saddle leather, ruled rag paper, and restrained antique brass clips.
+- **2B Banking, Loans & Payments (4):** `Currency Exchange`, `Amortization Schedule`, `Salary Converter`, `Employee Cost Calculator` — brushed titanium, sterling silver, cobalt sapphire, and ocean-teal glass (zero yellow gold).
+- **2C Invoicing, Billing & Quotations (4):** `Invoice Generator`, `Timesheet & Billables`, `Construction Estimator`, `Business Days Calculator` — embossed cotton stationery, stainless clips/stopwatches, and architectural concrete.
+- **2D Investment, Valuation & Markets (5):** `Compound Interest`, `NPV, IRR & Payback`, `Break-Even Analysis`, `Cap Table & Dilution`, `Runway & Burn Rate` — obsidian smoked glass, optical crosshairs, equity rings, and cockpit instruments.
+- **2E Business Operations & Management (5):** `Podium`, `Meeting Cost Calculator`, `PTO & Leave Tracker`, `Email Signature Builder`, `Unit Economics` — warm American walnut, satin brushed aluminium, executive calling cards, and precision balance beams.
+- **2F Financial Analytics & Reporting (3):** `Financial Analyzer`, `Cost Analyzer`, `Data Bot` — multi-layered frosted glass planes, engraved titanium/plum plates, optical variance lens, and a connected data-node trendline (deliberately communicating data analysis rather than generic conversational AI).
+
+**Excluded by scope boundary:** `Mail` (`dev.madselkie.mail`, deferred to Batch 6 Communication alongside `Messaging` and `Calendar`) and the 5 `Law` tools (`case-digest`, `case-comparator`, `legal-document-analyzer`, `legal-research`, `legal-pdf`, reserved for a dedicated legal family).

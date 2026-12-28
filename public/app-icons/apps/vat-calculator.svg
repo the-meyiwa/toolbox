@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b2-vat-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b2-vat-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b2-vat-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.42"/>
+    </filter>
+    <filter id="b2-vat-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b2-vat-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3C4A46"/>
+      <stop offset="52%" stop-color="#26312E"/>
+      <stop offset="100%" stop-color="#121816"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.17"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.037"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-paper" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="68%" stop-color="#F7F3EA"/>
+      <stop offset="100%" stop-color="#E2DAC8"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-brass" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6E5B5"/>
+      <stop offset="48%" stop-color="#C9A052"/>
+      <stop offset="100%" stop-color="#7C5A20"/>
+    </linearGradient>
+    <linearGradient id="b2-vat-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+    
+        <linearGradient id="b2-vat-seal" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#DC5B49"/>
+          <stop offset="55%" stop-color="#B93828"/>
+          <stop offset="100%" stop-color="#7F1D14"/>
+        </linearGradient>
+      
+  </defs>
+  <g filter="url(#b2-vat-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-vat-bg)"/></g>
+  <g clip-path="url(#b2-vat-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b2-vat-sheen)"/>
+    
+        <!-- Crisp cream tax docket sheet -->
+        <g filter="url(#b2-vat-sh)">
+          <rect x="26" y="23" width="66" height="80" rx="8" fill="url(#b2-vat-paper)"/>
+          <!-- Top charcoal docket rule -->
+          <rect x="34" y="33" width="36" height="5" rx="2.5" fill="#26312E"/>
+          <!-- Net line items -->
+          <rect x="34" y="46" width="46" height="3.6" rx="1.8" fill="#64748B" opacity="0.62"/>
+          <rect x="34" y="56" width="38" height="3.6" rx="1.8" fill="#64748B" opacity="0.62"/>
+          <line x1="34" y1="68" x2="82" y2="68" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="3 2.5"/>
+          <rect x="34" y="76" width="28" height="4.5" rx="2.2" fill="#26312E" opacity="0.88"/>
+          <rect x="34" y="87" width="22" height="3.6" rx="1.8" fill="#64748B" opacity="0.5"/>
+        </g>
+        <!-- Embossed terracotta-vermilion % tax stamp medallion at lower-right -->
+        <g filter="url(#b2-vat-sh)">
+          <circle cx="82" cy="82" r="22" fill="url(#b2-vat-seal)"/>
+          <circle cx="82" cy="82" r="18" fill="none" stroke="#FDE2DC" stroke-opacity="0.45" stroke-width="1.4" stroke-dasharray="2.5 2"/>
+          <!-- Bold high-contrast % symbol (legible down to 18px) -->
+          <line x1="74" y1="90" x2="90" y2="74" stroke="#FFFFFF" stroke-width="4.4" stroke-linecap="round"/>
+          <circle cx="74.5" cy="75.5" r="4.2" fill="none" stroke="#FFFFFF" stroke-width="3.4"/>
+          <circle cx="89.5" cy="88.5" r="4.2" fill="none" stroke="#FFFFFF" stroke-width="3.4"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b2-vat-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.44)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(209,224,218,0.32)" stroke-width="0.75"/>
+</svg>
