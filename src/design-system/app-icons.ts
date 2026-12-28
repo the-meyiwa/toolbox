@@ -87,7 +87,55 @@ export type ApplicationIconId =
   // Phase 5 Batch 2 — Financial Analytics & Reporting (3)
   | 'financial-analyzer'
   | 'subscription-analyzer'
-  | 'data-bot';
+  | 'data-bot'
+  // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (7)
+  | 'code-editor'
+  | 'code-playground'
+  | 'code-tutor'
+  | 'algorithm-lab'
+  | 'uml-diagram'
+  | 'logic-lab'
+  | 'flowchart'
+  // Phase 5 Batch 3 — System Infrastructure, Monitoring & Admin (4)
+  | 'environments'
+  | 'system-monitor'
+  | 'toolbox-admin'
+  | 'cron-parser'
+  // Phase 5 Batch 3 — Codecs, Parsers & Developer Utilities (9)
+  | 'regex-tester'
+  | 'timestamp-converter'
+  | 'number-base-converter'
+  | 'base64-codec'
+  | 'url-codec'
+  | 'html-entity-codec'
+  | 'string-escaper'
+  | 'gzip-codec'
+  | 'uuid-generator'
+  // Phase 5 Batch 3 — Data Formats, Queries & Databases (6)
+  | 'json-tools'
+  | 'jsonpath-tester'
+  | 'xml-tools'
+  | 'csv-tools'
+  | 'data-converter'
+  | 'sql-formatter'
+  // Phase 5 Batch 3 — Networking, DNS & Web Infrastructure (10)
+  | 'net-subnet'
+  | 'ip-lookup'
+  | 'net-dns-lookup'
+  | 'net-whois'
+  | 'net-domain-availability'
+  | 'net-ssl-viewer'
+  | 'net-url-analyzer'
+  | 'net-sitemap'
+  | 'net-mac-lookup'
+  | 'speed-test'
+  // Phase 5 Batch 3 — Security, Cryptography & Verification (6)
+  | 'password-generator'
+  | 'file-hash'
+  | 'hash-encoder'
+  | 'bcrypt-tool'
+  | 'jwt-decoder'
+  | 'cert-decoder';
 
 export type CustomIconId = SystemIconId | ApplicationIconId;
 
@@ -640,6 +688,306 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       label: 'Data Bot',
       src: '/app-icons/apps/data-bot.svg',
       appIds: ['dev.madselkie.data-bot'],
+    }),
+    // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (7)
+    'code-editor': Object.freeze({
+      id: 'code-editor',
+      family: 'application',
+      label: 'Code Editor',
+      src: '/app-icons/apps/code-editor.svg',
+      appIds: ['com.toolbox.code'],
+    }),
+    'code-playground': Object.freeze({
+      id: 'code-playground',
+      family: 'application',
+      label: 'Code Playground',
+      src: '/app-icons/apps/code-playground.svg',
+      appIds: ['dev.madselkie.code-playground'],
+    }),
+    'code-tutor': Object.freeze({
+      id: 'code-tutor',
+      family: 'application',
+      label: 'Code Tutor',
+      src: '/app-icons/apps/code-tutor.svg',
+      appIds: ['dev.madselkie.code-tutor'],
+    }),
+    'algorithm-lab': Object.freeze({
+      id: 'algorithm-lab',
+      family: 'application',
+      label: 'Algorithm Lab',
+      src: '/app-icons/apps/algorithm-lab.svg',
+      appIds: ['dev.madselkie.algorithm-lab'],
+    }),
+    'uml-diagram': Object.freeze({
+      id: 'uml-diagram',
+      family: 'application',
+      label: 'UML Diagram',
+      src: '/app-icons/apps/uml-diagram.svg',
+      appIds: ['dev.madselkie.uml-diagram'],
+    }),
+    'logic-lab': Object.freeze({
+      id: 'logic-lab',
+      family: 'application',
+      label: 'Logic Lab',
+      src: '/app-icons/apps/logic-lab.svg',
+      appIds: ['dev.madselkie.logic-lab'],
+    }),
+    flowchart: Object.freeze({
+      id: 'flowchart',
+      family: 'application',
+      label: 'Flowchart to Code',
+      src: '/app-icons/apps/flowchart.svg',
+      appIds: ['dev.madselkie.flowchart'],
+    }),
+    // Phase 5 Batch 3 — System Infrastructure, Monitoring & Admin (4)
+    environments: Object.freeze({
+      id: 'environments',
+      family: 'application',
+      label: 'Development Environments',
+      src: '/app-icons/apps/environments.svg',
+      appIds: ['com.toolbox.environments'],
+    }),
+    'system-monitor': Object.freeze({
+      id: 'system-monitor',
+      family: 'application',
+      label: 'System Monitor',
+      src: '/app-icons/apps/system-monitor.svg',
+      appIds: ['com.toolbox.monitor'],
+    }),
+    'toolbox-admin': Object.freeze({
+      id: 'toolbox-admin',
+      family: 'application',
+      label: 'Toolbox Admin',
+      src: '/app-icons/apps/toolbox-admin.svg',
+      appIds: ['dev.madselkie.toolbox-admin'],
+    }),
+    'cron-parser': Object.freeze({
+      id: 'cron-parser',
+      family: 'application',
+      label: 'Cron Parser',
+      src: '/app-icons/apps/cron-parser.svg',
+      appIds: ['dev.madselkie.cron-parser'],
+    }),
+    // Phase 5 Batch 3 — Codecs, Parsers & Developer Utilities (9)
+    'regex-tester': Object.freeze({
+      id: 'regex-tester',
+      family: 'application',
+      label: 'Regex Tester',
+      src: '/app-icons/apps/regex-tester.svg',
+      appIds: ['dev.madselkie.regex-tester'],
+    }),
+    'timestamp-converter': Object.freeze({
+      id: 'timestamp-converter',
+      family: 'application',
+      label: 'Timestamp Converter',
+      src: '/app-icons/apps/timestamp-converter.svg',
+      appIds: ['dev.madselkie.timestamp-converter'],
+    }),
+    'number-base-converter': Object.freeze({
+      id: 'number-base-converter',
+      family: 'application',
+      label: 'Number Base',
+      src: '/app-icons/apps/number-base-converter.svg',
+      appIds: ['dev.madselkie.number-base-converter'],
+    }),
+    'base64-codec': Object.freeze({
+      id: 'base64-codec',
+      family: 'application',
+      label: 'Base64 Codec',
+      src: '/app-icons/apps/base64-codec.svg',
+      appIds: ['dev.madselkie.base64-codec'],
+    }),
+    'url-codec': Object.freeze({
+      id: 'url-codec',
+      family: 'application',
+      label: 'URL Codec',
+      src: '/app-icons/apps/url-codec.svg',
+      appIds: ['dev.madselkie.url-codec'],
+    }),
+    'html-entity-codec': Object.freeze({
+      id: 'html-entity-codec',
+      family: 'application',
+      label: 'HTML Entity Codec',
+      src: '/app-icons/apps/html-entity-codec.svg',
+      appIds: ['dev.madselkie.html-entity-codec'],
+    }),
+    'string-escaper': Object.freeze({
+      id: 'string-escaper',
+      family: 'application',
+      label: 'String Escaper',
+      src: '/app-icons/apps/string-escaper.svg',
+      appIds: ['dev.madselkie.string-escaper'],
+    }),
+    'gzip-codec': Object.freeze({
+      id: 'gzip-codec',
+      family: 'application',
+      label: 'Gzip & Deflate',
+      src: '/app-icons/apps/gzip-codec.svg',
+      appIds: ['dev.madselkie.gzip-codec'],
+    }),
+    'uuid-generator': Object.freeze({
+      id: 'uuid-generator',
+      family: 'application',
+      label: 'UUID Generator',
+      src: '/app-icons/apps/uuid-generator.svg',
+      appIds: ['dev.madselkie.uuid-generator'],
+    }),
+    // Phase 5 Batch 3 — Data Formats, Queries & Databases (6)
+    'json-tools': Object.freeze({
+      id: 'json-tools',
+      family: 'application',
+      label: 'JSON Tools',
+      src: '/app-icons/apps/json-tools.svg',
+      appIds: ['dev.madselkie.json-tools'],
+    }),
+    'jsonpath-tester': Object.freeze({
+      id: 'jsonpath-tester',
+      family: 'application',
+      label: 'JSONPath Tester',
+      src: '/app-icons/apps/jsonpath-tester.svg',
+      appIds: ['dev.madselkie.jsonpath-tester'],
+    }),
+    'xml-tools': Object.freeze({
+      id: 'xml-tools',
+      family: 'application',
+      label: 'XML Tools',
+      src: '/app-icons/apps/xml-tools.svg',
+      appIds: ['dev.madselkie.xml-tools'],
+    }),
+    'csv-tools': Object.freeze({
+      id: 'csv-tools',
+      family: 'application',
+      label: 'CSV Tools',
+      src: '/app-icons/apps/csv-tools.svg',
+      appIds: ['dev.madselkie.csv-tools'],
+    }),
+    'data-converter': Object.freeze({
+      id: 'data-converter',
+      family: 'application',
+      label: 'Data Converter',
+      src: '/app-icons/apps/data-converter.svg',
+      appIds: ['dev.madselkie.data-converter'],
+    }),
+    'sql-formatter': Object.freeze({
+      id: 'sql-formatter',
+      family: 'application',
+      label: 'SQL Formatter',
+      src: '/app-icons/apps/sql-formatter.svg',
+      appIds: ['dev.madselkie.sql-formatter'],
+    }),
+    // Phase 5 Batch 3 — Networking, DNS & Web Infrastructure (10)
+    'net-subnet': Object.freeze({
+      id: 'net-subnet',
+      family: 'application',
+      label: 'Subnet Calculator',
+      src: '/app-icons/apps/net-subnet.svg',
+      appIds: ['dev.madselkie.net-subnet'],
+    }),
+    'ip-lookup': Object.freeze({
+      id: 'ip-lookup',
+      family: 'application',
+      label: 'IP Lookup',
+      src: '/app-icons/apps/ip-lookup.svg',
+      appIds: ['dev.madselkie.ip-lookup'],
+    }),
+    'net-dns-lookup': Object.freeze({
+      id: 'net-dns-lookup',
+      family: 'application',
+      label: 'DNS Lookup',
+      src: '/app-icons/apps/net-dns-lookup.svg',
+      appIds: ['dev.madselkie.net-dns-lookup'],
+    }),
+    'net-whois': Object.freeze({
+      id: 'net-whois',
+      family: 'application',
+      label: 'WHOIS Lookup',
+      src: '/app-icons/apps/net-whois.svg',
+      appIds: ['dev.madselkie.net-whois'],
+    }),
+    'net-domain-availability': Object.freeze({
+      id: 'net-domain-availability',
+      family: 'application',
+      label: 'Domain Availability',
+      src: '/app-icons/apps/net-domain-availability.svg',
+      appIds: ['dev.madselkie.net-domain-availability'],
+    }),
+    'net-ssl-viewer': Object.freeze({
+      id: 'net-ssl-viewer',
+      family: 'application',
+      label: 'SSL Certificate Viewer',
+      src: '/app-icons/apps/net-ssl-viewer.svg',
+      appIds: ['dev.madselkie.net-ssl-viewer'],
+    }),
+    'net-url-analyzer': Object.freeze({
+      id: 'net-url-analyzer',
+      family: 'application',
+      label: 'URL Analyzer',
+      src: '/app-icons/apps/net-url-analyzer.svg',
+      appIds: ['dev.madselkie.net-url-analyzer'],
+    }),
+    'net-sitemap': Object.freeze({
+      id: 'net-sitemap',
+      family: 'application',
+      label: 'Sitemap & Robots Viewer',
+      src: '/app-icons/apps/net-sitemap.svg',
+      appIds: ['dev.madselkie.net-sitemap'],
+    }),
+    'net-mac-lookup': Object.freeze({
+      id: 'net-mac-lookup',
+      family: 'application',
+      label: 'MAC Address Lookup',
+      src: '/app-icons/apps/net-mac-lookup.svg',
+      appIds: ['dev.madselkie.net-mac-lookup'],
+    }),
+    'speed-test': Object.freeze({
+      id: 'speed-test',
+      family: 'application',
+      label: 'Speed Test',
+      src: '/app-icons/apps/speed-test.svg',
+      appIds: ['dev.madselkie.speed-test'],
+    }),
+    // Phase 5 Batch 3 — Security, Cryptography & Verification (6)
+    'password-generator': Object.freeze({
+      id: 'password-generator',
+      family: 'application',
+      label: 'Password Generator',
+      src: '/app-icons/apps/password-generator.svg',
+      appIds: ['dev.madselkie.password-generator'],
+    }),
+    'file-hash': Object.freeze({
+      id: 'file-hash',
+      family: 'application',
+      label: 'File Checksum',
+      src: '/app-icons/apps/file-hash.svg',
+      appIds: ['dev.madselkie.file-hash'],
+    }),
+    'hash-encoder': Object.freeze({
+      id: 'hash-encoder',
+      family: 'application',
+      label: 'Hash, Checksum & Bcrypt',
+      src: '/app-icons/apps/hash-encoder.svg',
+      appIds: ['dev.madselkie.hash-encoder'],
+    }),
+    'bcrypt-tool': Object.freeze({
+      id: 'bcrypt-tool',
+      family: 'application',
+      label: 'Bcrypt Hash & Verify',
+      src: '/app-icons/apps/bcrypt-tool.svg',
+      appIds: ['dev.madselkie.bcrypt-tool'],
+    }),
+    'jwt-decoder': Object.freeze({
+      id: 'jwt-decoder',
+      family: 'application',
+      label: 'JWT Decoder',
+      src: '/app-icons/apps/jwt-decoder.svg',
+      appIds: ['dev.madselkie.jwt-decoder'],
+    }),
+    'cert-decoder': Object.freeze({
+      id: 'cert-decoder',
+      family: 'application',
+      label: 'Certificate Decoder',
+      src: '/app-icons/apps/cert-decoder.svg',
+      appIds: ['dev.madselkie.cert-decoder'],
     }),
   });
 

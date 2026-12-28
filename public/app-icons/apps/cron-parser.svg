@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b3-cron-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b3-cron-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b3-cron-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b3-cron-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b3-cron-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#574C45"/>
+      <stop offset="52%" stop-color="#372F2A"/>
+      <stop offset="100%" stop-color="#181412"/>
+    </linearGradient>
+    <linearGradient id="b3-cron-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b3-cron-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b3-cron-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b3-cron-copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="48%" stop-color="#D97736"/>
+      <stop offset="100%" stop-color="#8A3E14"/>
+    </linearGradient>
+    <linearGradient id="b3-cron-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b3-cron-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-cron-bg)"/></g>
+  <g clip-path="url(#b3-cron-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-cron-sheen)"/>
+    
+        <!-- Machined horizontal split-flap drum housing -->
+        <rect x="21" y="34" width="86" height="60" rx="12" fill="#141110" stroke="#A8A29E" stroke-opacity="0.28" stroke-width="1.4"/>
+        <!-- 5 cron field flip-cards (min, hr, dom, mon, dow) -->
+        <g filter="url(#b3-cron-soft)">
+          <rect x="27" y="42" width="13" height="32" rx="3" fill="#292524"/>
+          <rect x="43" y="42" width="13" height="32" rx="3" fill="#F59E0B"/>
+          <rect x="59" y="42" width="13" height="32" rx="3" fill="#292524"/>
+          <rect x="75" y="42" width="13" height="32" rx="3" fill="#292524"/>
+          <rect x="91" y="42" width="10" height="32" rx="3" fill="#292524"/>
+        </g>
+        <!-- Crisp split-flap horizontal seam across all 5 drums -->
+        <line x1="25" y1="58" x2="103" y2="58" stroke="#0C0A09" stroke-width="2.2"/>
+        <!-- Asterisk / tick dots on cards -->
+        <circle cx="33.5" cy="51" r="2.2" fill="#E7E5E4"/>
+        <circle cx="49.5" cy="51" r="2.8" fill="#1C1917"/>
+        <circle cx="65.5" cy="51" r="2.2" fill="#E7E5E4"/>
+        <circle cx="81.5" cy="51" r="2.2" fill="#E7E5E4"/>
+        <!-- Bottom scheduled cadence timeline rail -->
+        <line x1="29" y1="84" x2="99" y2="84" stroke="#57534E" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="37" cy="84" r="3.5" fill="#FBBF24"/>
+        <circle cx="64" cy="84" r="3.5" fill="#FBBF24"/>
+        <circle cx="91" cy="84" r="3.5" fill="#FBBF24"/>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b3-cron-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(253,230,138,0.34)" stroke-width="0.75"/>
+</svg>

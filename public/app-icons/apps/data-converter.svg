@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b3-dconv-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b3-dconv-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b3-dconv-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b3-dconv-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b3-dconv-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#36548A"/>
+      <stop offset="52%" stop-color="#21365C"/>
+      <stop offset="100%" stop-color="#0E192E"/>
+    </linearGradient>
+    <linearGradient id="b3-dconv-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b3-dconv-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b3-dconv-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b3-dconv-copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="48%" stop-color="#D97736"/>
+      <stop offset="100%" stop-color="#8A3E14"/>
+    </linearGradient>
+    <linearGradient id="b3-dconv-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b3-dconv-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-dconv-bg)"/></g>
+  <g clip-path="url(#b3-dconv-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-dconv-sheen)"/>
+    
+        <!-- Top-left dark structured JSON/YAML cartridge -->
+        <g filter="url(#b3-dconv-sh)">
+          <rect x="24" y="25" width="44" height="44" rx="10" fill="#0F172A" stroke="#60A5FA" stroke-width="1.6"/>
+          <rect x="32" y="36" width="18" height="4.5" rx="2.2" fill="#FBBF24"/>
+          <rect x="37" y="45" width="22" height="4.5" rx="2.2" fill="#38BDF8"/>
+          <rect x="32" y="54" width="16" height="4.5" rx="2.2" fill="#34D399"/>
+        </g>
+        <!-- Bilateral transfer arrows (upper-right & lower-left) -->
+        <path d="M 76 37 L 91 37 L 91 51" fill="none" stroke="#93C5FD" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 85 45 L 91 51 L 97 45" fill="none" stroke="#93C5FD" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 52 91 L 37 91 L 37 77" fill="none" stroke="#BAE6FD" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M 31 83 L 37 77 L 43 83" fill="none" stroke="#BAE6FD" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Bottom-right crisp ivory tabular CSV/XML cartridge -->
+        <g filter="url(#b3-dconv-sh)">
+          <rect x="60" y="59" width="44" height="44" rx="10" fill="#F8FAFC"/>
+          <rect x="67" y="68" width="13" height="8" rx="2" fill="#2563EB"/>
+          <rect x="84" y="68" width="13" height="8" rx="2" fill="#93C5FD"/>
+          <rect x="67" y="80" width="13" height="8" rx="2" fill="#94A3B8"/>
+          <rect x="84" y="80" width="13" height="8" rx="2" fill="#334155"/>
+          <rect x="67" y="92" width="30" height="4.5" rx="2" fill="#CBD5E1"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b3-dconv-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(191,219,254,0.38)" stroke-width="0.75"/>
+</svg>

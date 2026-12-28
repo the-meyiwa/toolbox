@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <clipPath id="b3-env-clip"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z"/></clipPath>
+    <filter id="b3-env-drop" x="-15%" y="-10%" width="130%" height="135%">
+      <feDropShadow dx="0" dy="5" stdDeviation="4.5" flood-color="#07090E" flood-opacity="0.34"/>
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#07090E" flood-opacity="0.22"/>
+    </filter>
+    <filter id="b3-env-sh" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="3.5" stdDeviation="3" flood-color="#05070B" flood-opacity="0.44"/>
+    </filter>
+    <filter id="b3-env-soft" x="-22%" y="-22%" width="144%" height="154%">
+      <feDropShadow dx="0" dy="1.8" stdDeviation="1.6" flood-color="#05070B" flood-opacity="0.30"/>
+    </filter>
+    <linearGradient id="b3-env-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#4A5260"/>
+      <stop offset="52%" stop-color="#2B313B"/>
+      <stop offset="100%" stop-color="#13171E"/>
+    </linearGradient>
+    <linearGradient id="b3-env-sheen" x1="18%" y1="0%" x2="82%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16"/>
+      <stop offset="46%" stop-color="#FFFFFF" stop-opacity="0.035"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.07"/>
+    </linearGradient>
+    <linearGradient id="b3-env-bevel" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.10"/>
+      <stop offset="76%" stop-color="#000000" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="b3-env-steel" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="48%" stop-color="#CBD5E1"/>
+      <stop offset="100%" stop-color="#768396"/>
+    </linearGradient>
+    <linearGradient id="b3-env-copper" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="48%" stop-color="#D97736"/>
+      <stop offset="100%" stop-color="#8A3E14"/>
+    </linearGradient>
+    <linearGradient id="b3-env-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.16"/>
+    </linearGradient>
+    
+  </defs>
+  <g filter="url(#b3-env-drop)"><path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-env-bg)"/></g>
+  <g clip-path="url(#b3-env-clip)">
+    <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="url(#b3-env-sheen)"/>
+    
+        <!-- Top machined container blade unit -->
+        <g filter="url(#b3-env-sh)">
+          <rect x="23" y="29" width="82" height="30" rx="8" fill="url(#b3-env-steel)"/>
+          <rect x="29" y="36" width="44" height="16" rx="4" fill="#1E293B"/>
+          <!-- Vent louvers -->
+          <g stroke="#64748B" stroke-width="2.4" stroke-linecap="round">
+            <line x1="36" y1="41" x2="36" y2="47"/>
+            <line x1="43" y1="41" x2="43" y2="47"/>
+            <line x1="50" y1="41" x2="50" y2="47"/>
+            <line x1="57" y1="41" x2="57" y2="47"/>
+            <line x1="64" y1="41" x2="64" y2="47"/>
+          </g>
+          <circle cx="84" cy="44" r="4.5" fill="#10B981"/>
+          <circle cx="95" cy="44" r="3.4" fill="#38BDF8"/>
+        </g>
+        <!-- Bottom machined container blade unit -->
+        <g filter="url(#b3-env-sh)">
+          <rect x="23" y="69" width="82" height="30" rx="8" fill="url(#b3-env-steel)"/>
+          <rect x="29" y="76" width="44" height="16" rx="4" fill="#1E293B"/>
+          <g stroke="#64748B" stroke-width="2.4" stroke-linecap="round">
+            <line x1="36" y1="81" x2="36" y2="87"/>
+            <line x1="43" y1="81" x2="43" y2="87"/>
+            <line x1="50" y1="81" x2="50" y2="87"/>
+            <line x1="57" y1="81" x2="57" y2="87"/>
+            <line x1="64" y1="81" x2="64" y2="87"/>
+          </g>
+          <circle cx="84" cy="84" r="4.5" fill="#10B981"/>
+          <circle cx="95" cy="84" r="3.4" fill="#F59E0B"/>
+        </g>
+      
+    <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="url(#b3-env-bevel)" stroke-width="1.6"/>
+  </g>
+  <path d="M 40 12 L 88 12 C 105.5 12 116 22.5 116 40 L 116 88 C 116 105.5 105.5 116 88 116 L 40 116 C 22.5 116 12 105.5 12 88 L 12 40 C 12 22.5 22.5 12 40 12 Z" fill="none" stroke="rgba(0,0,0,0.46)" stroke-width="1"/>
+  <path d="M 40.8 13.4 L 87.2 13.4 C 104 13.4 114.6 24 114.6 40.8 L 114.6 87.2 C 114.6 104 104 114.6 87.2 114.6 L 40.8 114.6 C 24 114.6 13.4 104 13.4 87.2 L 13.4 40.8 C 13.4 24 24 13.4 40.8 13.4 Z" fill="none" stroke="rgba(226,232,240,0.38)" stroke-width="0.75"/>
+</svg>

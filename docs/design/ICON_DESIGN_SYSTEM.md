@@ -229,3 +229,20 @@ Expanded `APPLICATION_ICON_REGISTRY` from 43 to **68 application icons** (**74 c
 - **2F Financial Analytics & Reporting (3):** `Financial Analyzer`, `Cost Analyzer`, `Data Bot` — multi-layered frosted glass planes, engraved titanium/plum plates, optical variance lens, and a connected data-node trendline (deliberately communicating data analysis rather than generic conversational AI).
 
 **Excluded by scope boundary:** `Mail` (`dev.madselkie.mail`, deferred to Batch 6 Communication alongside `Messaging` and `Calendar`) and the 5 `Law` tools (`case-digest`, `case-comparator`, `legal-document-analyzer`, `legal-research`, `legal-pdf`, reserved for a dedicated legal family).
+
+---
+
+## 12. Phase 5 Batch 3 — Developer, Networking & Technical Tools (42 Application Icons)
+
+Expanded `APPLICATION_ICON_REGISTRY` from 68 to **110 application icons** (**116 custom skeuomorphic icons total** alongside the unchanged 6 OS-chrome System icons in `SYSTEM_ICON_REGISTRY`):
+
+- **3A Code, Compilers & Interactive Labs (7):** `Code Editor` (`com.toolbox.code`), `Code Playground`, `Code Tutor` (`dev.madselkie.code-tutor`, distinct from `Learn`), `Algorithm Lab`, `UML Diagram`, `Logic Lab`, `Flowchart to Code`.
+- **3B System Infrastructure, Monitoring & Administration (4):** `Development Environments` (`com.toolbox.environments`), `System Monitor` (`com.toolbox.monitor`), `Toolbox Admin`, `Cron Parser`.
+- **3C Codecs, Parsers & Developer Utilities (9):** `Regex Tester`, `Timestamp Converter`, `Number Base`, `Base64 Codec`, `URL Codec`, `HTML Entity Codec`, `String Escaper`, `Gzip & Deflate`, `UUID Generator`.
+- **3D Data Formats, Queries & Databases (6):** `JSON Tools`, `JSONPath Tester`, `XML Tools`, `CSV Tools`, `Data Converter`, `SQL Formatter`.
+- **3E Networking, DNS & Web Infrastructure (10):** `Subnet Calculator`, `IP Lookup`, `DNS Lookup`, `WHOIS Lookup`, `Domain Availability`, `SSL Certificate Viewer`, `URL Analyzer`, `Sitemap & Robots Viewer`, `MAC Address Lookup`, `Speed Test`.
+- **3F Security, Cryptography & Verification (6):** `Password Generator`, `File Checksum`, `Hash, Checksum & Bcrypt` (`dev.madselkie.hash-encoder`), `Bcrypt Hash & Verify`, `JWT Decoder` (`dev.madselkie.jwt-decoder`), `Certificate Decoder`.
+
+*(Source-registry reconciliation: `3` built-in platform manifests + `2` `private` admin tools + `23` `developer` tools — of which `hash-encoder` & `jwt-decoder` group functionally under 3F Security and `cron-parser` under 3B System Infrastructure — + `10` `networking` + `4` `security` = `42` verified `appId`s.)*
+
+**Preserved untouched:** `Loom` (woven mulberry/silk identity), `Terminal`, `Developer Studio`, `Browser`, all `6` System icons, `37` Batch 1 icons, and `25` Batch 2 icons.
