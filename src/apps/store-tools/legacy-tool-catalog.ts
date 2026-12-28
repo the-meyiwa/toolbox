@@ -30,7 +30,7 @@ const NAME_OVERRIDES: Record<string, { name?: string; shortName?: string }> = {
 };
 
 /** Legacy tools superseded by Rebirth system apps or retired as standalone hardcoded games. */
-const EXCLUDED_LEGACY_TOOL_IDS = new Set<string>(['assistant', 'chess', 'sudoku']);
+const EXCLUDED_LEGACY_TOOL_IDS = new Set<string>(['assistant', 'code-playground', 'chess', 'sudoku']);
 
 /** Standalone hardcoded game app IDs removed from Toolbox (Chess now lives as a Developer Plugin). */
 export const REMOVED_HARDCODED_GAME_APP_IDS = new Set<string>([
@@ -303,6 +303,14 @@ export function resolveLegacyToolRoute(rawSlugWithQuery: string): {
     return {
       appId: 'com.toolbox.assistant',
       legacyId: 'assistant',
+      query: resolved.query,
+      redirected: resolved.redirected,
+    };
+  }
+  if (resolved.id === 'code-playground') {
+    return {
+      appId: 'com.toolbox.code',
+      legacyId: 'code-playground',
       query: resolved.query,
       redirected: resolved.redirected,
     };

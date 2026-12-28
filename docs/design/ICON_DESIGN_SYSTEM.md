@@ -259,3 +259,5 @@ Expanded `APPLICATION_ICON_REGISTRY` from 110 to **127 application icons** (**13
 - **4D Audio Engineering, Editing & Acoustic Utilities (6):** `Audio Analysis`, `Audio Trimmer & Editor`, `Audio Converter`, `Audio Merger`, `Audio Tag & MP3 Editor`, `Speaker Cleaner` — 7-band OLED FFT spectrum analyzer, amber waveform trim brackets, analog/digital transcode deck, crossfade splice bay, ID3 hang-tag & acoustic woofer with water-ejection droplets.
 
 *(Source-registry reconciliation: `13` `music` + `3` pure audio tools in `media` + `1` acoustic utility `speaker-cleaner` in `everyday` = `17` verified `appId`s. All video tools remain deferred to Batch 5.)*
+
+*(Post-Batch 4 note: `dev.madselkie.code-playground` was consolidated directly into the built-in System `Code Editor` (`com.toolbox.code`), retiring the duplicate `code-playground.svg` icon for `6` System + `126` Application = **132** active custom skeuomorphic icons.)*

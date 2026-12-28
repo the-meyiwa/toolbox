@@ -88,9 +88,8 @@ export type ApplicationIconId =
   | 'financial-analyzer'
   | 'subscription-analyzer'
   | 'data-bot'
-  // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (7)
+  // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (6)
   | 'code-editor'
-  | 'code-playground'
   | 'code-tutor'
   | 'algorithm-lab'
   | 'uml-diagram'
@@ -710,20 +709,13 @@ export const APPLICATION_ICON_REGISTRY: Readonly<Record<ApplicationIconId, Custo
       src: '/app-icons/apps/data-bot.svg',
       appIds: ['dev.madselkie.data-bot'],
     }),
-    // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (7)
+    // Phase 5 Batch 3 — Code, Compilers & Interactive Labs (6)
     'code-editor': Object.freeze({
       id: 'code-editor',
       family: 'application',
       label: 'Code Editor',
       src: '/app-icons/apps/code-editor.svg',
       appIds: ['com.toolbox.code'],
-    }),
-    'code-playground': Object.freeze({
-      id: 'code-playground',
-      family: 'application',
-      label: 'Code Playground',
-      src: '/app-icons/apps/code-playground.svg',
-      appIds: ['dev.madselkie.code-playground'],
     }),
     'code-tutor': Object.freeze({
       id: 'code-tutor',

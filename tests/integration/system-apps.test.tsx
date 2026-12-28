@@ -1,5 +1,4 @@
-import { EditorView } from '@codemirror/view';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerSystemApps } from '@apps/register-system-apps';
 import { createKernel, type ToolboxKernel } from '@kernel/kernel';
@@ -156,26 +155,34 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByRole('tab', { name: 'Shell 2' })).toBeTruthy();
   });
 
-  it('Code Editor opens VFS files by association and persists edits', async () => {
+  it('Code Editor loads blank default without workspace chooser and persists VFS file edits', async () => {
+    render(<DesktopShell kernel={kernel} runtime={runtime} />);
+
+    // Direct launch skips the old workspace selection landing screen and opens the blank default
+    await runtime.launchApp('com.toolbox.code');
+    const blankEditor = (await screen.findByLabelText('Source code editor')) as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(document.querySelector('#cpg-root')).toBeTruthy();
+      expect(document.querySelector('#cpg-landing')).toBeNull();
+      expect(document.querySelector('#cpg-close-ws-btn')).toBeNull();
+      expect(blankEditor.value).toContain('# My project');
+    });
+
+    // Opening a VFS file by association loads its content directly and writes edits back on Save
     await kernel.vfs.mkdir('/home/Projects', { recursive: true });
     await kernel.vfs.writeFile('/home/Projects/demo.ts', 'export const x = 1;');
-
-    render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.openFile('/home/Projects/demo.ts');
 
-    const editor = await screen.findByLabelText('Source code editor');
     await waitFor(() => {
-      expect(editor.textContent).toContain('export const x = 1;');
+      const editors = screen.getAllByLabelText('Source code editor') as HTMLTextAreaElement[];
+      expect(editors.some((el) => el.value.includes('export const x = 1;'))).toBe(true);
     });
+    const editors = screen.getAllByLabelText('Source code editor') as HTMLTextAreaElement[];
+    const fileEditor = editors.find((el) => el.value.includes('export const x = 1;'))!;
+    fireEvent.input(fileEditor, { target: { value: 'export const x = 42;' } });
 
-    const cmView = EditorView.findFromDOM(editor);
-    expect(cmView).toBeTruthy();
-    act(() => {
-      cmView!.dispatch({
-        changes: { from: 0, to: cmView!.state.doc.length, insert: 'export const x = 42;' },
-      });
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const saveButtons = screen.getAllByRole('button', { name: 'Save' });
+    fireEvent.click(saveButtons[saveButtons.length - 1]!);
 
     await waitFor(async () => {
       expect(await kernel.vfs.readText('/home/Projects/demo.ts')).toBe('export const x = 42;');

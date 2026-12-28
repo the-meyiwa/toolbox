@@ -26,7 +26,7 @@ export const ONBOARDING_PROFILES: readonly OnboardingProfileDef[] = [
   {
     id: 'development',
     title: 'Software Development',
-    description: 'JSON, regex, JWT, Base64, SQL, hashes, and code playground',
+    description: 'JSON, regex, JWT, Base64, SQL, and cryptographic hashes',
     legacyToolIds: [
       'json-tools',
       'regex-tester',
@@ -34,7 +34,6 @@ export const ONBOARDING_PROFILES: readonly OnboardingProfileDef[] = [
       'base64-codec',
       'sql-formatter',
       'hash-generator',
-      'code-playground',
     ],
   },
   {

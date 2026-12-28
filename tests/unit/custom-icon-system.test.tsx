@@ -91,9 +91,8 @@ const PHASE5_BATCH2_APP_IDS: readonly string[] = [
 ];
 
 const PHASE5_BATCH3_APP_IDS: readonly string[] = [
-  // Code, Compilers & Interactive Labs (7)
+  // Code, Compilers & Interactive Labs (6 — Code Playground replaced Code Editor under com.toolbox.code)
   'com.toolbox.code',
-  'dev.madselkie.code-playground',
   'dev.madselkie.code-tutor',
   'dev.madselkie.algorithm-lab',
   'dev.madselkie.uml-diagram',
@@ -170,7 +169,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
     cleanup();
   });
 
-  it('keeps System and Application registries logically separate (6 System + 127 Application = 133 total)', () => {
+  it('keeps System and Application registries logically separate (6 System + 126 Application = 132 total)', () => {
     const sysIds = Object.keys(SYSTEM_ICON_REGISTRY).sort();
     const appIds = Object.keys(APPLICATION_ICON_REGISTRY).sort();
 
@@ -182,7 +181,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       'store',
       'workspaces',
     ]);
-    expect(appIds).toHaveLength(127);
+    expect(appIds).toHaveLength(126);
 
     // Original 6 reference application icons remain present and untouched
     for (const refId of ['assistant', 'browser', 'developer-studio', 'learn', 'loom', 'terminal']) {
@@ -199,12 +198,12 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
     }
   });
 
-  it('ships valid, self-contained 128x128 SVG files on disk for all 133 registered icons with no orphan assets', () => {
+  it('ships valid, self-contained 128x128 SVG files on disk for all 132 registered icons with no orphan assets', () => {
     const all = [
       ...Object.values(SYSTEM_ICON_REGISTRY),
       ...Object.values(APPLICATION_ICON_REGISTRY),
     ];
-    expect(all).toHaveLength(133);
+    expect(all).toHaveLength(132);
 
     const registeredSrcs = new Set<string>();
     for (const entry of all) {
@@ -226,7 +225,7 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       .readdirSync(path.resolve(process.cwd(), 'public/app-icons/apps'))
       .filter((f) => f.endsWith('.svg'));
     expect(diskSystem).toHaveLength(6);
-    expect(diskApps).toHaveLength(127);
+    expect(diskApps).toHaveLength(126);
   });
 
   it('maps every registered appId to an authoritative Toolbox system or Store catalog manifest without collisions', () => {
@@ -281,8 +280,8 @@ describe('Toolbox Custom Skeuomorphic Icon System (Reference 12 + Batches 1–4)
       expect(resolved?.family).toBe('application');
     }
 
-    // Phase 5 Batch 3 (42 icons)
-    expect(PHASE5_BATCH3_APP_IDS).toHaveLength(42);
+    // Phase 5 Batch 3 (41 active icons; Code Playground merged into com.toolbox.code)
+    expect(PHASE5_BATCH3_APP_IDS).toHaveLength(41);
     for (const appId of PHASE5_BATCH3_APP_IDS) {
       const resolved = resolveCustomIcon({ appId });
       expect(resolved, `Expected Batch 3 icon for ${appId}`).toBeDefined();

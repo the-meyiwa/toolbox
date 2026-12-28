@@ -169,7 +169,10 @@ function detectSmartPaste(raw: string): SmartPasteSuggestion | null {
       if (!appId) continue;
       seen.add(id);
       const accepting = toolsAccepting(kindLabel.toLowerCase()).find((t) => t.id === id);
-      const label = accepting?.name || id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+      const label =
+        appId === 'com.toolbox.code'
+          ? 'Code Editor'
+          : accepting?.name || id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
       tools.push({ legacyId: id, appId, name: label });
     }
     return tools.length > 0
@@ -505,13 +508,8 @@ export function StandardShell({ kernel, runtime }: StandardShellProps) {
       if (typeof window !== 'undefined' && (window.scrollY !== 0 || window.scrollX !== 0)) {
         window.scrollTo(0, 0);
       }
-      // Phone gating: Code Playground uses an Assistant-first experience on phones
-      let resolvedAppId = appId;
-      let resolvedTab = targetTab;
-      if (isPhoneViewport && appId === 'dev.madselkie.code-playground') {
-        resolvedAppId = 'com.toolbox.assistant';
-        resolvedTab = 'assistant';
-      }
+      const resolvedAppId = appId;
+      const resolvedTab = targetTab;
       setTab(resolvedTab);
       setActiveAppId(resolvedAppId);
       void preloadLegacyTool(resolvedAppId);

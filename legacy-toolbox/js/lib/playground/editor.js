@@ -21,6 +21,9 @@ let cmPromise = null;
 export function loadCodeMirror() {
   if (typeof window === 'undefined') return Promise.resolve(null);
   if (window.CodeMirror) return Promise.resolve(window.CodeMirror);
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent || '')) {
+    return Promise.resolve(null);
+  }
   if (cmPromise) return cmPromise;
   const base = (window.__PG_CDN__ && window.__PG_CDN__.codemirror) || '/vendor/codemirror/';
   cmPromise = new Promise((resolve) => {
@@ -91,6 +94,7 @@ export class CodeEditor {
     if (!CM) {
       this.textarea = document.createElement('textarea');
       this.textarea.className = 'pge-fallback';
+      this.textarea.setAttribute('aria-label', 'Source code editor');
       this.textarea.spellcheck = false;
       this.textarea.addEventListener('input', () => this.path && this.o.onChange?.(this.path, this.textarea.value));
       this.host.appendChild(this.textarea);
@@ -127,6 +131,7 @@ export class CodeEditor {
       extraKeys: this.keymap(CM),
       configureMouse: () => ({ addNew: false }),
     });
+    this.cm.getInputField?.()?.setAttribute?.('aria-label', 'Source code editor');
     this.cm.getWrapperElement().style.fontSize = `${this.fontSize}px`;
     this.cm.on('changes', () => {
       if (!this.path || this.silent) return;

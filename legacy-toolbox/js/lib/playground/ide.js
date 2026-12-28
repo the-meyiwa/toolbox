@@ -331,11 +331,7 @@ export class PlaygroundIDE {
     });
     if (this.o.signedIn) this.mountAssistant();
     if (this.isMobile()) {
-      this.root.dataset.mobView = 'assistant';
-      if (this.o.signedIn) this.toggleAssistant(true);
-      else this.root.insertAdjacentHTML('beforeend', `<section class="cpg-mobile-signin" aria-labelledby="cpg-signin-title"><div><h2 id="cpg-signin-title">Continue with Assistant</h2><p>Sign in to build and improve this workspace with the coding assistant.</p><button type="button" class="btn btn-primary cpg-mobile-primary" data-cpg-signin>${uiIcon('arrow-right',18)}<span>Sign in to continue</span></button><button type="button" class="btn btn-secondary cpg-mobile-secondary" data-cpg-workspaces>Back to workspaces</button></div></section>`);
-      this.root.querySelector('[data-cpg-signin]')?.addEventListener('click', async () => (await import('../../views/account-modal.js')).openAccountModal());
-      this.root.querySelector('[data-cpg-workspaces]')?.addEventListener('click', () => this.o.onExit?.());
+      this.root.dataset.mobView = 'editor';
     }
 
     this.newTerminal();
@@ -397,11 +393,13 @@ export class PlaygroundIDE {
 <div class="ide-root cpg-mode-${this.theme}" id="cpg-root" data-mob-view="editor" data-sidebar="explorer">
   <header id="cpg-header" class="cpg-header">
     <div class="cpg-header-left">
-      <button type="button" class="cpg-menu-trigger cpg-back" id="cpg-close-ws-btn" title="Back to your workspaces">←<span class="cpg-hide-sm"> Workspaces</span></button>
       <div class="cpg-menubar" role="menubar"><button type="button" id="cpg-project-name" class="cpg-menu-trigger cpg-project-name" title="Rename workspace"><span class="cpg-dot"></span><span class="cpg-project-label">${esc(this.meta.name)}</span></button>${menuHtml}</div>
     </div>
     <div id="cpg-header-controls" class="cpg-header-right">
       <span id="cpg-save-state" class="cpg-save-state" aria-live="polite"></span>
+      <button type="button" class="cpg-btn cpg-btn-ghost" id="cpg-save-btn" title="Save (${MOD}+S)">
+        <span>Save</span>
+      </button>
       <button type="button" class="cpg-menu-trigger cpg-hide-sm" id="cpg-cmd-palette" title="Command palette (${MOD}+Shift+P)"><kbd class="cpg-kbd">${MOD}⇧P</kbd></button>
       <button type="button" class="cpg-btn cpg-btn-ghost" id="cpg-top-preview-btn" title="Toggle the preview pane">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M13 3v18"/></svg><span class="cpg-hide-sm">Preview</span>
@@ -574,7 +572,7 @@ export class PlaygroundIDE {
         { action: 'package-zip', label: 'Download as ZIP' },
         '-',
         { action: 'rename-workspace', label: 'Rename Workspace…' },
-        { action: 'close-workspace', label: 'Close Workspace' },
+        { action: 'new-blank-workspace', label: 'New Blank Workspace' },
       ] },
       edit: { label: 'Edit', items: [
         { action: 'undo', label: 'Undo', kbd: `${MOD}+Z` },
@@ -638,7 +636,7 @@ export class PlaygroundIDE {
       help: { label: 'Help', items: [
         { action: 'shortcuts', label: 'Keyboard Shortcuts' },
         { action: 'terminal-help', label: 'Terminal Commands' },
-        { action: 'about', label: 'About Code Playground' },
+        { action: 'about', label: 'About Code Editor' },
       ] },
     };
   }
@@ -665,7 +663,7 @@ export class PlaygroundIDE {
       this.toggleAssistant(true);
     });
 
-    on(this.$('#cpg-close-ws-btn'), 'click', () => this.o.onExit?.());
+    on(this.$('#cpg-save-btn'), 'click', () => this.saveNow());
     on(this.$('#cpg-project-name'), 'click', () => this.renameWorkspace());
     on(this.$('#cpg-run'), 'click', () => (this.mainSession()?.busy() ? this.stopMain() : this.runActive()));
     on(this.$('#cpg-top-preview-btn'), 'click', () => this.togglePreview());
@@ -838,7 +836,7 @@ export class PlaygroundIDE {
       case 'save-to-files': return this.saveToToolboxFiles();
       case 'package-zip': return this.downloadPath('');
       case 'rename-workspace': return this.renameWorkspace();
-      case 'close-workspace': return this.o.onExit?.();
+      case 'new-blank-workspace': return this.o.onNewBlank?.();
       case 'undo': return this.editor.exec('undo');
       case 'redo': return this.editor.exec('redo');
       case 'find': return this.editor.exec('find');
@@ -1405,7 +1403,7 @@ export class PlaygroundIDE {
     this.sessions.push(s);
     this.$('#cpg-pane-terminal').appendChild(s.el);
     if (this.sessions.length === 1) {
-      s.view.writeln(`\x1b[1mCode Playground terminal\x1b[0m \x1b[90m· runs in your browser · type \x1b[0mhelp\x1b[90m for commands\x1b[0m`);
+      s.view.writeln(`\x1b[1mCode Editor terminal\x1b[0m \x1b[90m· runs in your browser · type \x1b[0mhelp\x1b[90m for commands\x1b[0m`);
     }
     this.setActiveSession(s);
     if (focus) { this.togglePanel(true); this.showPanelTab('terminal'); setTimeout(() => s.view.focus(), 30); }
@@ -2151,7 +2149,7 @@ export class PlaygroundIDE {
   }
 
   showAbout() {
-    this.openModal(`<div class="cpg-modal-head"><b>About Code Playground</b><button type="button" class="cpg-icon-btn" data-modal-close>${uiIcon('x')}</button></div>
+    this.openModal(`<div class="cpg-modal-head"><b>About Code Editor</b><button type="button" class="cpg-icon-btn" data-modal-close>${uiIcon('x')}</button></div>
       <div class="cpg-modal-body">
         <p>A complete development environment that runs in your browser. Your workspaces are saved on this device (IndexedDB).</p>
         <ul>
@@ -2200,8 +2198,19 @@ export class PlaygroundIDE {
   async saveNow() {
     await this.saver.flush();
     await this.saveMeta(true);
+    if (this.o.onSave && this.activePath) {
+      try {
+        const content = this.vfs.readFile(this.activePath);
+        if (typeof content === 'string') {
+          await this.o.onSave({ activePath: this.activePath, content, vfs: this.vfs });
+        }
+      } catch (err) {
+        this.toast(err instanceof Error ? err.message : 'Could not save file.');
+        return;
+      }
+    }
     this.flashSaved();
-    this.toast('All changes saved on this device');
+    this.toast('All changes saved');
   }
 
   /* ---------------- persistence ---------------- */

@@ -90,7 +90,9 @@
   isolation: isolate;
   text-align: left;
 }
-body.standalone-mode #cpg-root { height: 100%; min-height: 0; border-radius: 0; border: none; }
+body.standalone-mode #cpg-root,
+.tb-code-editor-host #cpg-root { height: 100%; min-height: 0; border-radius: 0; border: none; flex: 1 1 auto; }
+.tb-code-editor-host { height: 100%; width: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 
 #cpg-root *, #cpg-root *::before, #cpg-root *::after,
 .cpg-landing *, .cpg-ctx * { box-sizing: border-box; }
