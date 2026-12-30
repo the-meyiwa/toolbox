@@ -964,6 +964,8 @@ export class AppRuntime {
       access.settings = this.kernel.settings;
       access.registry = this.registry;
       access.entitlements = this.kernel.entitlements;
+      access.getUninstallImpact = (id) => this.getUninstallImpact(id);
+      access.uninstallApp = (id, opts) => this.uninstallApp(id, opts);
     }
 
     if (manifest.id === 'com.toolbox.environments') {
@@ -1888,6 +1890,8 @@ export class AppRuntime {
         } catch {
           /* best-effort cleanup after registry removal */
         }
+        this.kernel.settings.unpinFromDock(appId);
+        this.kernel.settings.setDesktopShortcut(appId, false);
         this.recentAppIdsStore.setState((prev) => prev.filter((id) => id !== appId));
         this.recordActivity(appId, existingName, 'uninstalled');
         const detail =

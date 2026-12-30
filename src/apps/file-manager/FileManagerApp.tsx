@@ -259,6 +259,9 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
   const [renameTarget, setRenameTarget] = useState<VfsStat | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
+  const [deleteToolTarget, setDeleteToolTarget] = useState<InstalledAppRecord | null>(null);
+  const [forceDeleteTool, setForceDeleteTool] = useState(false);
+  const [deletingTool, setDeletingTool] = useState(false);
   const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
   const [goToOpen, setGoToOpen] = useState(false);
   const [goToInput, setGoToInput] = useState('/home');
@@ -614,6 +617,73 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     () => (selectedToolId ? displayedTools.find((r) => r.manifest.id === selectedToolId) ?? null : null),
     [displayedTools, selectedToolId],
   );
+
+  const deleteToolImpact = useMemo(() => {
+    if (!deleteToolTarget) return null;
+    return (
+      sdk.system?.getUninstallImpact?.(deleteToolTarget.manifest.id) ?? {
+        canUninstallWithoutForce: true,
+        dependents: [],
+      }
+    );
+  }, [deleteToolTarget, registryRecords, sdk.system]);
+
+  const requestDeleteTool = useCallback(
+    (rec: InstalledAppRecord) => {
+      if (rec.manifest.class === 'system') {
+        setStatusNotice(`"${rec.manifest.name}" is a built-in system tool and cannot be deleted.`);
+        return;
+      }
+      if (!sdk.system?.uninstallApp) {
+        setErrorMsg('Deleting tools is not available in this session.');
+        return;
+      }
+      setForceDeleteTool(false);
+      setDeleteToolTarget(rec);
+    },
+    [sdk.system],
+  );
+
+  // Honor launchArgs.deleteToolId (e.g. dragging a tool onto Dock Trash)
+  const handledDeleteArgRef = useRef<string | null>(null);
+  useEffect(() => {
+    const reqId =
+      typeof sdk.app.launchArgs?.deleteToolId === 'string' ? sdk.app.launchArgs.deleteToolId : null;
+    if (!reqId || handledDeleteArgRef.current === reqId) return;
+    const rec = registryRecords[reqId];
+    if (rec) {
+      handledDeleteArgRef.current = reqId;
+      requestDeleteTool(rec);
+    }
+  }, [registryRecords, requestDeleteTool, sdk.app.launchArgs?.deleteToolId]);
+
+  const handleConfirmDeleteTool = useCallback(async () => {
+    if (!deleteToolTarget || deletingTool || !sdk.system?.uninstallApp) return;
+    const target = deleteToolTarget;
+    const needsForce = Boolean(deleteToolImpact && !deleteToolImpact.canUninstallWithoutForce);
+    if (needsForce && !forceDeleteTool) return;
+    setDeletingTool(true);
+    setErrorMsg(null);
+    try {
+      await sdk.system.uninstallApp(target.manifest.id, needsForce ? { force: true } : undefined);
+      setDeleteToolTarget(null);
+      setForceDeleteTool(false);
+      if (selectedToolId === target.manifest.id) {
+        setSelectedToolId(null);
+        setPanelOpen(false);
+      }
+      setStatusNotice(
+        needsForce
+          ? `Deleted "${target.manifest.name}". Dependent tools remain installed and may not work until it is reinstalled.`
+          : `Deleted "${target.manifest.name}" from Tools.`,
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : `Unable to delete "${target.manifest.name}".`);
+      setDeleteToolTarget(null);
+    } finally {
+      setDeletingTool(false);
+    }
+  }, [deleteToolImpact, deleteToolTarget, deletingTool, forceDeleteTool, sdk.system, selectedToolId]);
 
   // Lazy image thumbnails for visible grid/list images
   useEffect(() => {
@@ -1604,6 +1674,11 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         void sdk.system?.launchApp?.(selectedTool.manifest.id);
         return;
       }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedTool) {
+        e.preventDefault();
+        requestDeleteTool(selectedTool);
+        return;
+      }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (displayedTools.length === 0) return;
         e.preventDefault();
@@ -1923,6 +1998,7 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     setSelectedToolId(rec.manifest.id);
     const isPinnedDock = pinnedApps.includes(rec.manifest.id);
     const isPermanent = rec.manifest.id === PERMANENT_DOCK_APP_ID;
+    const isSystemTool = rec.manifest.class === 'system';
     const items: ContextMenuItem[] = [
       {
         id: 'tool-open',
@@ -1958,6 +2034,19 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         icon: 'apps',
         onSelect: () => void sdk.system?.launchApp?.('com.toolbox.apps', { appId: rec.manifest.id }),
       },
+      ...(!isSystemTool && sdk.system?.uninstallApp
+        ? [
+            {
+              id: 'tool-delete',
+              label: 'Delete Tool…',
+              icon: 'trash' as const,
+              shortcut: 'Del',
+              danger: true,
+              dividerBefore: true,
+              onSelect: () => requestDeleteTool(rec),
+            },
+          ]
+        : []),
     ];
     setCtxMenu({ open: true, x: e.clientX, y: e.clientY, items });
   };
@@ -2197,6 +2286,10 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
             onSelectPath={(path) => navigateTo(path, null)}
             onLocationContextMenu={openSidebarLocationContext}
             onDropMoveToFolder={(target, paths) => void handleMoveItemsToFolder(target, paths)}
+            onDropTrashTool={(appId) => {
+              const rec = registryRecords[appId];
+              if (rec) requestDeleteTool(rec);
+            }}
             onResizeWidth={(w) => updatePrefs({ sidebarWidth: w })}
           />
         ) : null}
@@ -2222,6 +2315,10 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               onSelectPath={(path) => navigateTo(path, null)}
               onLocationContextMenu={openSidebarLocationContext}
               onDropMoveToFolder={(target, paths) => void handleMoveItemsToFolder(target, paths)}
+              onDropTrashTool={(appId) => {
+                const rec = registryRecords[appId];
+                if (rec) requestDeleteTool(rec);
+              }}
               onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
             />
           </div>
@@ -2954,6 +3051,15 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
                     : 'Pin to Dock'}
                 </Button>
               ) : null}
+              {selectedTool.manifest.class !== 'system' && sdk.system?.uninstallApp ? (
+                <Button
+                  size="sm"
+                  variant="danger"
+                  onClick={() => requestDeleteTool(selectedTool)}
+                >
+                  Delete
+                </Button>
+              ) : null}
             </div>
           </aside>
         ) : panelOpen && !isToolsView && primarySelected ? (
@@ -3095,6 +3201,99 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           />
           {dialogError ? <Badge tone="danger">{dialogError}</Badge> : null}
         </div>
+      </Dialog>
+
+      {/* Delete Tool Confirmation (from Files -> Tools, respecting dependent-app protection) */}
+      <Dialog
+        open={Boolean(deleteToolTarget)}
+        title={deleteToolTarget ? `Delete "${deleteToolTarget.manifest.name}"` : 'Delete Tool'}
+        onClose={() => {
+          if (!deletingTool) {
+            setDeleteToolTarget(null);
+            setForceDeleteTool(false);
+          }
+        }}
+        footer={
+          deleteToolTarget ? (
+            <>
+              <Button
+                disabled={deletingTool}
+                onClick={() => {
+                  setDeleteToolTarget(null);
+                  setForceDeleteTool(false);
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={
+                  deletingTool ||
+                  Boolean(
+                    deleteToolImpact &&
+                      !deleteToolImpact.canUninstallWithoutForce &&
+                      !forceDeleteTool,
+                  )
+                }
+                onClick={() => void handleConfirmDeleteTool()}
+              >
+                {deletingTool
+                  ? 'Deleting…'
+                  : deleteToolImpact && !deleteToolImpact.canUninstallWithoutForce
+                    ? 'Force Delete Tool'
+                    : 'Delete Tool'}
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {deleteToolTarget ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13, lineHeight: 1.5 }}>
+            <p style={{ margin: 0 }}>
+              Remove <strong>{deleteToolTarget.manifest.name}</strong> (v
+              {deleteToolTarget.manifest.version}) from your workspace? Its isolated app data will
+              be cleared, while files saved in your personal folders remain untouched.
+            </p>
+            {deleteToolImpact && !deleteToolImpact.canUninstallWithoutForce ? (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: 'var(--tb-radius-sm)',
+                  border: '1px solid var(--tb-danger)',
+                  background: 'color-mix(in srgb, var(--tb-danger) 8%, transparent)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ fontWeight: 600 }}>Other installed tools depend on this tool</div>
+                <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  {deleteToolImpact.dependents.map((dep) => (
+                    <li key={dep.appId}>
+                      <strong>{dep.appName}</strong> (requires {dep.requiredVersion})
+                    </li>
+                  ))}
+                </ul>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 12.5,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={forceDeleteTool}
+                    onChange={(e) => setForceDeleteTool(e.target.checked)}
+                  />
+                  <span>Force delete anyway (dependent tools may become unusable)</span>
+                </label>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </Dialog>
 
       {/* Delete / Move to Trash Confirmation */}

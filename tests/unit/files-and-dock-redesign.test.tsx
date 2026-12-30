@@ -255,6 +255,18 @@ describe('macOS Dock (Draggable, Right-Clickable, Apps & Folders Only) & Files R
     fireEvent.click(await screen.findByRole('button', { name: 'Send Test Notification' }));
     expect(await screen.findByText('Toolbox Notification Test')).toBeTruthy();
     expect(document.getElementById('toolbox-toast-container')).toBeNull();
+
+    // TopBar omits Guest / Account and System Info chip
+    expect(screen.queryByRole('button', { name: 'Account and System Info' })).toBeNull();
+
+    // Typography sits under Personalise and omits Live Typography Specimen
+    fireEvent.click(screen.getByRole('button', { name: 'Typography' }));
+    expect(screen.queryByText('Live Typography Specimen')).toBeNull();
+
+    // About Toolbox omits "The Toolbox story" and "Become a supporter"
+    fireEvent.click(screen.getByRole('button', { name: 'About Toolbox' }));
+    expect(screen.queryByRole('button', { name: 'The Toolbox story' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Become a supporter' })).toBeNull();
   });
 
   it('keeps Spotlight and Quick Settings uncluttered (no pin buttons, no Spotlight/v2.0 footers, no Typography/Quick Controls, online-only storage)', async () => {
@@ -320,5 +332,87 @@ describe('macOS Dock (Draggable, Right-Clickable, Apps & Folders Only) & Files R
     fireEvent.drop(dockNav, { dataTransfer: folderDt, clientX: 400, clientY: 750 });
     expect(kernel.settings.store.getState().pinnedFolders).toContain('/home/Documents');
     expect(dockNav.querySelector('.tb-dock-gap')).toBeNull();
+  });
+
+  it('allows deleting installed non-system tools from Files -> Tools (with dependent-app protection and system-tool protection)', async () => {
+    const makeTool = (id: string, name: string, deps?: Record<string, string>) => ({
+      manifest: {
+        schemaVersion: 1 as const,
+        id,
+        name,
+        shortName: name,
+        version: '1.0.0',
+        description: `${name} description`,
+        class: 'developer' as const,
+        category: 'utilities' as const,
+        developer: { id: 'dev.local', name: 'Local Dev' },
+        icon: { kind: 'builtin' as const, name: 'apps' as const },
+        runtime: { mode: 'sandbox-iframe' as const, entry: 'index.html', minSdkVersion: '1.0.0' },
+        window: {
+          defaultWidth: 520,
+          defaultHeight: 400,
+          minWidth: 320,
+          minHeight: 240,
+          resizable: true,
+          maximizable: true,
+          singleton: false,
+        },
+        permissions: [] as [],
+        dependencies: deps,
+      },
+      source: { html: `<!doctype html><html><body>${name}</body></html>`, css: '', js: '' },
+    });
+
+    const baseTool = makeTool('dev.local.base', 'Base Utility');
+    const depTool = makeTool('dev.local.consumer', 'Consumer App', { 'dev.local.base': '^1.0.0' });
+    await runtime.installPackage(baseTool.manifest, baseTool.source);
+    await runtime.installPackage(depTool.manifest, depTool.source);
+    kernel.settings.pinToDock('dev.local.consumer');
+
+    render(<DesktopShell kernel={kernel} runtime={runtime} />);
+    await runtime.launchApp('com.toolbox.files', { path: '/Tools' });
+
+    const toolsTable = await screen.findByRole('table', { name: 'Installed tools list' });
+
+    // Built-in system tools have NO Delete Tool menu item
+    const calcRow = within(toolsTable).getByText('Calculator').closest('tr')!;
+    fireEvent.contextMenu(calcRow, { clientX: 200, clientY: 200 });
+    expect(screen.queryByRole('menuitem', { name: /Delete Tool/i })).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+
+    // Deleting a depended-on tool blocks until explicit Force Delete confirmation
+    const baseRow = within(toolsTable).getByText('Base Utility').closest('tr')!;
+    fireEvent.contextMenu(baseRow, { clientX: 200, clientY: 240 });
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete Tool/i }));
+
+    expect(await screen.findByText('Other installed tools depend on this tool')).toBeTruthy();
+    const forceBtn = screen.getByRole('button', { name: 'Force Delete Tool' }) as HTMLButtonElement;
+    expect(forceBtn.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(runtime.registry.get('dev.local.base')).toBeTruthy();
+
+    // Dragging an independent tool onto Trash in the Files sidebar opens Delete Tool confirmation and removes it + unpins from Dock
+    const consumerRow = within(toolsTable).getByText('Consumer App').closest('tr')!;
+    const sidebarNav = screen.getByLabelText('Files navigation');
+    const trashSidebarBtn = within(sidebarNav).getByRole('button', { name: /Trash/ });
+    const appTransferStore: Record<string, string> = {};
+    const appDt = {
+      types: [DOCK_DND_MIME, DOCK_DND_KIND_APP, 'text/plain'],
+      setData: (k: string, v: string) => {
+        appTransferStore[k] = v;
+      },
+      getData: (k: string) => appTransferStore[k] || '',
+    };
+    fireEvent.dragStart(consumerRow, { dataTransfer: appDt });
+    fireEvent.dragOver(trashSidebarBtn, { dataTransfer: appDt });
+    fireEvent.drop(trashSidebarBtn, { dataTransfer: appDt });
+
+    expect(await screen.findByRole('button', { name: 'Delete Tool' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Tool' }));
+
+    await waitFor(() => {
+      expect(runtime.registry.get('dev.local.consumer')).toBeUndefined();
+      expect(kernel.settings.store.getState().pinnedApps).not.toContain('dev.local.consumer');
+    });
   });
 });

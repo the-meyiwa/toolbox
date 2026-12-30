@@ -1,7 +1,11 @@
 import { useState, type DragEvent, type MouseEvent } from 'react';
 import { FileTypeIcon, Icon } from '@design/index';
 import type { VfsUsage } from '@kernel/vfs/types';
-import { setDockDragData } from '@shell/dock-dnd';
+import {
+  DOCK_DND_KIND_APP,
+  parseDockDropPayload,
+  setDockDragData,
+} from '@shell/dock-dnd';
 import { formatBytes } from '../shared/format';
 import type { SidebarLocation, VirtualSectionId } from './types';
 
@@ -17,6 +21,7 @@ export interface FilesSidebarProps {
   onSelectPath: (path: string) => void;
   onLocationContextMenu: (event: MouseEvent, item: SidebarLocation) => void;
   onDropMoveToFolder: (targetDir: string, paths: string[]) => void;
+  onDropTrashTool?: (appId: string) => void;
   onResizeWidth?: (width: number) => void;
   onCloseMobileDrawer?: () => void;
 }
@@ -33,6 +38,7 @@ export function FilesSidebar({
   onSelectPath,
   onLocationContextMenu,
   onDropMoveToFolder,
+  onDropTrashTool,
   onResizeWidth,
   onCloseMobileDrawer,
 }: FilesSidebarProps) {
@@ -52,7 +58,11 @@ export function FilesSidebar({
 
   const handleDragOver = (e: DragEvent<HTMLButtonElement>, item: SidebarLocation) => {
     if (item.kind !== 'folder' && item.virtualId !== 'trash') return;
-    if (e.dataTransfer?.types.includes('application/x-toolbox-vfs-paths')) {
+    const types = Array.from(e.dataTransfer?.types || []);
+    const acceptsFileMove = types.includes('application/x-toolbox-vfs-paths');
+    const acceptsToolTrash =
+      item.virtualId === 'trash' && Boolean(onDropTrashTool) && types.includes(DOCK_DND_KIND_APP);
+    if (acceptsFileMove || acceptsToolTrash) {
       e.preventDefault();
       if (dropPath !== item.path) setDropPath(item.path);
     }
@@ -60,6 +70,14 @@ export function FilesSidebar({
 
   const handleDrop = (e: DragEvent<HTMLButtonElement>, item: SidebarLocation) => {
     setDropPath(null);
+    if (item.virtualId === 'trash' && onDropTrashTool) {
+      const dockPayload = parseDockDropPayload(e.dataTransfer);
+      if (dockPayload?.kind === 'app') {
+        e.preventDefault();
+        onDropTrashTool(dockPayload.appId);
+        return;
+      }
+    }
     const raw = e.dataTransfer?.getData('application/x-toolbox-vfs-paths');
     if (!raw) return;
     e.preventDefault();

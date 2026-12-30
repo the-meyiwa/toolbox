@@ -2,6 +2,7 @@ import '../store-tools/legacy-tool-foundation.css';
 import '../../../legacy-toolbox/css/kit.css';
 import '../store-tools/rebirth-bridge.css';
 import '../../../legacy-toolbox/css/code-playground.css';
+import './code-editor.css';
 import { useEffect, useRef } from 'react';
 import type { ToolboxSDK } from '@sdk/types';
 

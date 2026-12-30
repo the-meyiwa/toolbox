@@ -518,6 +518,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       keywords: 'theme light dark wallpaper background environment standard desktop mode setup frosted flat density widgets',
     },
     {
+      id: 'typography',
+      label: 'Typography',
+      icon: 'text',
+      group: 'Personalise',
+      keywords: 'font geist manrope system',
+    },
+    {
       id: 'general',
       label: 'General',
       icon: 'settings',
@@ -579,13 +586,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
       icon: 'info',
       group: 'Toolbox',
       keywords: 'about madselkie install app pwa dock home screen version',
-    },
-    {
-      id: 'typography',
-      label: 'Typography',
-      icon: 'text',
-      group: 'Desktop & System',
-      keywords: 'font geist manrope system',
     },
     {
       id: 'windows',
@@ -2117,53 +2117,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </div>
                 </div>
               </div>
-
-              <div className="tb-settings-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Live Typography Specimen</strong>
-                  <Badge>{settings.typography}</Badge>
-                </div>
-
-                <div className="tb-specimen-block">
-                  <div className="tb-specimen-display">
-                    A calm, coherent computing workspace.
-                  </div>
-                  <p className="tb-specimen-prose">
-                    Clean vertical stems, open counters, and balanced tracking keep long-form reading
-                    relaxed at 14px while preserving clarity across dense menus, file tables, and
-                    inspector panels.
-                  </p>
-                  <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
-                    Small UI Caption · “Editorial quotes” ‘single’ — em-dash … / \ {`{ }`} [ ] &amp; @ # %
-                  </div>
-
-                  <div className="tb-specimen-meta">
-                    <div>
-                      <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
-                        Glyphs &amp; Case
-                      </div>
-                      <div>ABCDEFGHIJKLMNOPQRSTUVWXYZ</div>
-                      <div>abcdefghijklmnopqrstuvwxyz</div>
-                    </div>
-                    <div>
-                      <div className="tb-app-section-label" style={{ paddingLeft: 0 }}>
-                        Tabular Numerals
-                      </div>
-                      <div className="tb-num">0123456789 · 14:32:08</div>
-                      <div className="tb-num">$4,290.50 · 98.4% · 128 MB</div>
-                    </div>
-                  </div>
-
-                  <pre className="tb-specimen-code">
-                    <code>{`const session = await env.exec("python3 --version && uname -a"); // 0O1lI`}</code>
-                  </pre>
-                </div>
-
-                <div style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
-                  Bundled locally under SIL Open Font License 1.1: Geist Variable, Manrope
-                  Variable, and JetBrains Mono Variable (documented in <code>docs/TYPOGRAPHY.md</code>).
-                </div>
-              </div>
             </div>
           ) : null}
 
@@ -2976,25 +2929,13 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                 <div style={{ fontSize: 12.5, color: 'var(--tb-text-secondary)' }}>
                   © 2026 · developed by Madselkie. An extensible computing environment with Standard and Desktop workspaces.
                 </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <Button
-                        size="sm"
-                        onClick={() => window.dispatchEvent(new CustomEvent('tb:open-about'))}
-                      >
-                        The Toolbox story
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        onClick={() => openInstallGuide()}
-                      >
-                        Install Toolbox App
-                      </Button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <Button
                     size="sm"
-                    onClick={() => setSection('upgrade')}
+                    variant="primary"
+                    onClick={() => openInstallGuide()}
                   >
-                    Become a supporter
+                    Install Toolbox App
                   </Button>
                 </div>
               </div>

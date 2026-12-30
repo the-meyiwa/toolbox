@@ -27,6 +27,7 @@ import {
   setDockDragData,
   subscribeDockPointerHover,
 } from './dock-dnd';
+import { recordWindowThumbnailRect } from './window-motion';
 import { useStoreSelector } from './useStore';
 
 export interface DockProps {
@@ -40,6 +41,7 @@ export interface DockProps {
   onDockContextMenu: (event: MouseEvent, appId: string) => void;
   onDockFolderContextMenu?: (event: MouseEvent, folderPath: string) => void;
   onTrashContextMenu?: (event: MouseEvent) => void;
+  onDropAppOnTrash?: (appId: string) => void;
   onReorderPinned?: (fromId: string, toId: string) => void;
   onOpenTrash?: () => void;
 }
@@ -65,6 +67,7 @@ export const Dock = memo(function Dock({
   onDockContextMenu,
   onDockFolderContextMenu,
   onTrashContextMenu,
+  onDropAppOnTrash,
   onOpenTrash,
 }: DockProps) {
   const pinnedApps = useStoreSelector(kernel.settings.store, (s) => s.pinnedApps);
@@ -300,14 +303,17 @@ export const Dock = memo(function Dock({
     const isBeingDragged =
       draggedItem?.kind === 'app' && draggedItem.id === appId && dragSourceHidden;
 
-    const handleClick = () => {
+    const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
       if (windowsForApp.length === 0) {
         onLaunchApp(appId);
         return;
       }
       if (allMinimized) {
         const latest = windowsForApp[windowsForApp.length - 1];
-        if (latest) kernel.windows.focusWindow(latest.id);
+        if (latest) {
+          recordWindowThumbnailRect(latest.id, e.currentTarget.getBoundingClientRect());
+          kernel.windows.focusWindow(latest.id);
+        }
         return;
       }
       if (isFocused && focusedWindowId) {
@@ -563,10 +569,14 @@ export const Dock = memo(function Dock({
                     key={`min:${win.id}`}
                     type="button"
                     data-dock-item-key={`min:${win.id}`}
+                    data-minimized-window-id={win.id}
                     className="tb-dock-item tb-dock-minimized-win"
                     aria-label={`Restore ${win.title}`}
                     data-tooltip={win.title}
-                    onClick={() => kernel.windows.focusWindow(win.id)}
+                    onClick={(e) => {
+                      recordWindowThumbnailRect(win.id, e.currentTarget.getBoundingClientRect());
+                      kernel.windows.focusWindow(win.id);
+                    }}
                   >
                     {app ? (
                       <AppIconView appId={app.id} icon={app.icon} size={minIconSize} />
@@ -608,6 +618,22 @@ export const Dock = memo(function Dock({
           aria-label="Trash"
           data-tooltip="Trash"
           onClick={() => onOpenTrash?.()}
+          onDragOver={(e) => {
+            if (onDropAppOnTrash && getDockDragKind(e.dataTransfer) === 'app') {
+              e.preventDefault();
+              e.stopPropagation();
+            }
+          }}
+          onDrop={(e) => {
+            if (!onDropAppOnTrash) return;
+            const payload = parseDockDropPayload(e.dataTransfer);
+            if (payload?.kind === 'app') {
+              e.preventDefault();
+              e.stopPropagation();
+              clearDragState();
+              onDropAppOnTrash(payload.appId);
+            }
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             e.stopPropagation();

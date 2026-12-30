@@ -1443,8 +1443,16 @@
   border-bottom-color: var(--tb-warn);
 }
 
-.tb-window.is-minimized {
+.tb-window.is-minimized:not(.is-window-animating) {
   display: none;
+}
+
+.tb-window.is-window-animating {
+  pointer-events: none !important;
+  will-change: transform, opacity;
+  transform-origin: 0 0;
+  animation: none !important;
+  transition: none !important;
 }
 
 /* ---------------- Alt+Tab Window Switcher ---------------- */
@@ -1648,10 +1656,26 @@
   color: var(--tb-text-secondary);
 }
 
+@keyframes tb-dock-min-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+}
+
 .tb-dock-minimized-win {
   background: var(--tb-surface-subtle);
   border-color: var(--tb-border);
   opacity: 0.85;
+  animation: tb-dock-min-arrive 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-reduce-motion='true'] .tb-dock-minimized-win {
+  animation: none;
 }
 
 .tb-dock-minimized-win:hover {

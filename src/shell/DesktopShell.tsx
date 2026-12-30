@@ -1504,6 +1504,21 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           onDockContextMenu={openDockContext}
           onDockFolderContextMenu={openDockFolderContext}
           onTrashContextMenu={openTrashContext}
+          onDropAppOnTrash={(appId) => {
+            const rec = runtime.registry.get(appId);
+            if (!rec) return;
+            if (rec.manifest.class === 'system') {
+              kernel.notifications.push({
+                appId: 'com.toolbox.files',
+                appName: 'Files',
+                title: `"${rec.manifest.name}" cannot be deleted`,
+                body: 'Built-in system tools cannot be uninstalled.',
+                bypassRateLimit: true,
+              });
+              return;
+            }
+            void runtime.launchApp('com.toolbox.files', { path: '/Tools', deleteToolId: appId });
+          }}
           onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
           onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
         />

@@ -29,16 +29,6 @@ export interface TopBarProps {
 
 type OpenMenuState = { key: string; left: number } | null;
 
-function getUserInitials(displayName?: string | null, email?: string | null): string {
-  const source = (displayName || '').trim() || (email || '').split('@')[0]?.trim() || '';
-  if (!source) return 'GU';
-  const parts = source.split(/[\s._-]+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 export const TopBar = memo(function TopBar({
   kernel,
   appsById,
@@ -65,7 +55,6 @@ export const TopBar = memo(function TopBar({
   const notifState = useStore(kernel.notifications.store);
   const resolvedTheme = useStore(kernel.settings.resolvedThemeStore);
   const settings = useStore(kernel.settings.store);
-  const auth = useStore(kernel.auth.store);
   const menuRegistryMap = useStore(kernel.menus.store);
 
   const [now, setNow] = useState(() => new Date());
@@ -234,7 +223,6 @@ export const TopBar = memo(function TopBar({
   };
 
   const activeBrandLabel = focusedWindow && focusedApp ? focusedApp.name : 'Toolbox';
-  const userInitials = getUserInitials(auth.user?.displayName, auth.user?.email);
   const renderDropdown = (node: ReactNode) =>
     typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 
@@ -913,18 +901,6 @@ export const TopBar = memo(function TopBar({
               </div>,
             )
           : null}
-
-        <button
-          type="button"
-          className="tb-topbar-chip tb-topbar-profile"
-          data-system-menu-trigger
-          onClick={onToggleSystemMenu}
-          title={auth.user ? `${auth.user.displayName} (${auth.user.email})` : 'Guest Session'}
-          aria-label="Account and System Info"
-        >
-              <Icon name="user" size={13} />
-              <span>{auth.user ? userInitials : 'Guest'}</span>
-        </button>
 
         <time className="tb-topbar-clock" dateTime={now.toISOString()}>
           {formattedClock}
