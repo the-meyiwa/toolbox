@@ -43,6 +43,8 @@ export interface RemotePublisherProfile {
   displayName: string;
   verified: boolean;
   status: 'active' | 'suspended';
+  bio?: string | null;
+  website?: string | null;
   keys: PinnedPublicKey[];
 }
 
@@ -1255,6 +1257,68 @@ export class MarketplaceService {
     void this.driver.put(nextListing).catch(() => {});
 
     return record;
+  }
+
+  /**
+   * Submits an abuse/security report. When the listing is remote-backed and a remote
+   * Store API is configured, posts to `POST /v1/apps/:appId/reports` first and mirrors
+   * locally; otherwise records locally in MarketplaceService.
+   */
+  async submitReport(
+    appId: string,
+    input: { category?: string; reason: string; version?: string },
+  ): Promise<{ report: MarketplaceReport; syncedToServer: boolean; serverReportId?: string }> {
+    const existing = this.get(appId);
+    if (!existing) {
+      throw new ManifestValidationError(`Marketplace listing "${appId}" not found.`);
+    }
+    const cleanReason = input.reason.trim().slice(0, 400);
+    if (!cleanReason) {
+      throw new ManifestValidationError('Report reason is required.');
+    }
+    const category = (input.category || 'security').trim().slice(0, 48) || 'security';
+    const labeledReason = `[${category}] ${cleanReason}`.slice(0, 400);
+
+    if (existing.remote && this.remoteConfig) {
+      const cfg = this.remoteConfig;
+      const fetchFn = cfg.fetcher ?? globalThis.fetch.bind(globalThis);
+      const authHeaders = await this.resolveAuthHeader();
+      const res = await fetchFn(`${cfg.baseUrl}/v1/apps/${encodeURIComponent(appId)}/reports`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          category,
+          reason: cleanReason,
+          version: input.version || existing.manifest.version,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        report?: { id?: string };
+      };
+      if (!res.ok || body.ok === false) {
+        throw new RemoteStoreError(
+          body.code || 'REPORT_FAILED',
+          body.error || `Unable to submit report (HTTP ${res.status}).`,
+          res.status,
+        );
+      }
+      const localRecord = this.reportListing(appId, labeledReason);
+      return {
+        report: localRecord,
+        syncedToServer: true,
+        serverReportId: body.report?.id,
+      };
+    }
+
+    const localRecord = this.reportListing(appId, labeledReason);
+    return { report: localRecord, syncedToServer: false };
   }
 
   getAverageRating(appId: string): { average: number; count: number } {

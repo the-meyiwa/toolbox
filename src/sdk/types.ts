@@ -147,6 +147,20 @@ export interface SystemCapabilityAccess {
     source: AppSourceBundle,
     opts?: AppInstallOptions,
   ): Promise<InstalledAppRecord>;
+  installFromRemoteStore?(
+    appId: string,
+    version?: string,
+    opts?: { force?: boolean; allowStoreReplacement?: boolean; signal?: AbortSignal },
+  ): Promise<InstalledAppRecord>;
+  updateFromRemoteStore?(
+    appId: string,
+    version?: string,
+    opts?: { force?: boolean; signal?: AbortSignal },
+  ): Promise<InstalledAppRecord>;
+  submitStoreReport?(
+    appId: string,
+    input: { category?: string; reason: string; version?: string },
+  ): Promise<{ syncedToServer: boolean; serverReportId?: string }>;
   assessUpdateImpact?(
     appId: string,
     manifest: AppManifest,

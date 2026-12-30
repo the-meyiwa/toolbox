@@ -6,6 +6,7 @@ import type { LinuxCapabilities } from '@kernel/execution/execution-service';
 import {
   ACCENT_PRESETS,
   DEFAULT_SETTINGS,
+  PERMANENT_DOCK_APP_ID,
   type AssistantOpenTo,
   type AssistantPersona,
   type AssistantVoiceId,
@@ -60,7 +61,6 @@ import { formatUpdateDate, UPDATES } from '../../../legacy-toolbox/js/lib/update
 import { openInstallGuide } from '../../../legacy-toolbox/js/lib/install-app.js';
 import {
   chime,
-  NotificationEngine,
   registration as getSwRegistration,
 } from '../../../legacy-toolbox/js/lib/notifications.js';
 import {
@@ -633,7 +633,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
     keywords: string;
   }> = [
     { id: 's-theme', label: 'Theme Appearance', desc: 'Light, Dark, or System appearance', section: 'appearance', category: 'Appearance', keywords: 'theme light dark system' },
-    { id: 's-accent', label: 'Accent Colour', desc: 'Choose a preset or custom accent colour', section: 'appearance', category: 'Appearance', keywords: 'accent color colour blue emerald violet custom' },
+    { id: 's-accent', label: 'Accent Colour', desc: 'Choose a preset accent colour', section: 'appearance', category: 'Appearance', keywords: 'accent color colour blue emerald violet burgundy' },
     { id: 's-density', label: 'Interface Density', desc: 'Compact, Comfortable, or Spacious spacing', section: 'appearance', category: 'Appearance', keywords: 'density compact comfortable spacious spacing' },
     { id: 's-motion', label: 'Motion Preference', desc: 'Full, Reduced, or Minimal interface transitions', section: 'appearance', category: 'Appearance', keywords: 'motion animation reduce minimal accessibility' },
     { id: 's-wallpaper', label: 'Desktop Background & Dimming', desc: 'Gradients, solids, custom image, fit & dim', section: 'appearance', category: 'Appearance', keywords: 'wallpaper background image fit fill dim' },
@@ -1189,13 +1189,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                           ),
                         );
                       }
-                      await NotificationEngine.addNotification(
-                        'Toolbox Notification Test',
-                        'Alerts are active and ready.',
-                        'info',
-                        null,
-                        `test-${Date.now()}`,
-                      ).catch(() => {});
                       await sdk.notifications.send({
                         title: 'Toolbox Notification Test',
                         body: 'Alerts are active and ready.',
@@ -1592,23 +1585,6 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         />
                       );
                     })}
-                    <label
-                      className="tb-accent-custom"
-                      title="Custom accent colour"
-                      aria-label="Custom accent colour"
-                    >
-                      <input
-                        type="color"
-                        value={
-                          settings.accentColor.startsWith('#')
-                            ? settings.accentColor
-                            : resolvedTheme === 'dark'
-                              ? '#91b4e5'
-                              : '#466b9b'
-                        }
-                        onChange={(e) => sdk.system?.settings?.setAccentColor(e.target.value)}
-                      />
-                    </label>
                     {settings.accentColor !== 'default' ? (
                       <Button
                         size="sm"
@@ -2068,9 +2044,14 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                         <Button
                           size="sm"
                           variant={inDock ? 'primary' : 'default'}
+                          disabled={app.id === PERMANENT_DOCK_APP_ID}
                           onClick={() => sdk.system?.settings?.toggleDockPin(app.id)}
                         >
-                          {inDock ? 'Pinned in Dock' : 'Pin Dock'}
+                          {app.id === PERMANENT_DOCK_APP_ID
+                            ? 'Always in Dock'
+                            : inDock
+                              ? 'Pinned in Dock'
+                              : 'Pin Dock'}
                         </Button>
                         <Button
                           size="sm"
@@ -2260,7 +2241,7 @@ export default function SettingsApp({ sdk }: { sdk: ToolboxSDK }) {
                   </thead>
                   <tbody>
                     {[
-                      ['Application Launcher / Global Search', 'Desktop', 'Ctrl/Cmd + Space or Ctrl/Cmd + K'],
+                      ['Application Launcher / Global Search', 'Desktop', 'Ctrl/Cmd + Space or Alt + Space'],
                       ['Open Files', 'Desktop', 'Ctrl/Cmd + Alt + F'],
                       ['Open Settings', 'Desktop', 'Ctrl/Cmd + Alt + S'],
                       ['Toggle Notifications', 'Desktop', 'Ctrl/Cmd + Shift + N'],

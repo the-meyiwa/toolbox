@@ -2,11 +2,13 @@ import './shell.css';
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { Button, Dialog, FileTypeIcon, Input } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
+import { PERMANENT_DOCK_APP_ID } from '@kernel/settings/settings-service';
 import { preloadWallpaperImage, resolveWallpaperStyle, WALLPAPER_PRESETS } from '@kernel/settings/wallpapers';
 import { dirname, joinPath } from '@kernel/vfs/path';
 import type { VfsStat } from '@kernel/vfs/types';
 import type { WindowRecord } from '@kernel/window-manager/window-manager';
 import type { AppRuntime } from '@runtime/lifecycle';
+import { getEffectiveCategory, getEffectiveTrustLevel } from '@runtime/app-policy';
 import type { AppManifest } from '@runtime/manifest';
 import type { MarketplaceListing } from '@runtime/marketplace';
 import { ActivityPopover } from './ActivityPopover';
@@ -490,7 +492,7 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
       );
       const mod = event.ctrlKey || event.metaKey;
 
-      if (!inEditable && mod && event.code === 'Space') {
+      if (!inEditable && mod && !event.shiftKey && !event.altKey && event.code === 'Space') {
         event.preventDefault();
         setLauncherOpen((v) => !v);
         setSystemMenuOpen(false);
@@ -727,13 +729,6 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           ],
         },
         {
-          id: 'open-launcher',
-          label: 'Open Application Launcher',
-          icon: 'grid',
-          shortcut: 'Ctrl+K',
-          onSelect: () => setLauncherOpen(true),
-        },
-        {
           id: 'browse-store',
           label: 'Browse Toolbox Store',
           icon: 'apps',
@@ -820,6 +815,19 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           ),
           onSelect: () => openFile(stat.path),
         },
+        ...(stat.kind === 'directory'
+          ? [
+              {
+                id: 'pin-folder-dock',
+                label: settings.pinnedFolders.includes(stat.path)
+                  ? 'Remove from Dock'
+                  : 'Pin to Dock',
+                icon: 'pin' as const,
+                checked: settings.pinnedFolders.includes(stat.path),
+                onSelect: () => kernel.settings.toggleDockFolderPin(stat.path),
+              },
+            ]
+          : []),
         ...(stat.kind === 'file' && openWithItems.length > 0
           ? [
               {
@@ -922,13 +930,17 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           icon: 'info',
           onSelect: () => openAppInfo(appId),
         },
-        {
-          id: 'pin-dock',
-          label: pinnedDock ? 'Unpin from Dock' : 'Pin to Dock',
-          icon: 'pin',
-          checked: pinnedDock,
-          onSelect: () => kernel.settings.toggleDockPin(appId),
-        },
+        ...(appId !== PERMANENT_DOCK_APP_ID
+          ? [
+              {
+                id: 'pin-dock',
+                label: pinnedDock ? 'Unpin from Dock' : 'Pin to Dock',
+                icon: 'pin' as const,
+                checked: pinnedDock,
+                onSelect: () => kernel.settings.toggleDockPin(appId),
+              },
+            ]
+          : []),
         {
           id: 'remove-desktop',
           label: 'Remove from Desktop',
@@ -974,13 +986,17 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
           dividerBefore: openForApp.length > 0,
           onSelect: () => launchApp(appId),
         },
-        {
-          id: 'pin-toggle',
-          label: pinnedDock ? 'Unpin from Dock' : 'Pin to Dock',
-          icon: 'pin',
-          checked: pinnedDock,
-          onSelect: () => kernel.settings.toggleDockPin(appId),
-        },
+        ...(appId !== PERMANENT_DOCK_APP_ID
+          ? [
+              {
+                id: 'pin-toggle',
+                label: pinnedDock ? 'Unpin from Dock' : 'Pin to Dock',
+                icon: 'pin' as const,
+                checked: pinnedDock,
+                onSelect: () => kernel.settings.toggleDockPin(appId),
+              },
+            ]
+          : []),
         {
           id: 'app-info',
           label: 'App Info',
@@ -1028,6 +1044,74 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
               },
             ]
           : []),
+      ],
+    });
+  };
+
+  const openDockFolderContext = (e: MouseEvent, folderPath: string) => {
+    const parent = dirname(folderPath);
+    setCtxMenu({
+      open: true,
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: 'open-folder',
+          label: 'Open in Files',
+          icon: 'folder',
+          onSelect: () => void runtime.launchApp('com.toolbox.files', { path: folderPath }),
+        },
+        ...(parent && parent !== folderPath
+          ? [
+              {
+                id: 'show-parent',
+                label: 'Show Enclosing Folder',
+                icon: 'externalLink' as const,
+                onSelect: () => void runtime.launchApp('com.toolbox.files', { path: parent }),
+              },
+            ]
+          : []),
+        {
+          id: 'remove-folder-dock',
+          label: 'Remove from Dock',
+          icon: 'trash',
+          danger: true,
+          dividerBefore: true,
+          onSelect: () => kernel.settings.unpinFolderFromDock(folderPath),
+        },
+      ],
+    });
+  };
+
+  const openTrashContext = (e: MouseEvent) => {
+    setCtxMenu({
+      open: true,
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: 'open-trash',
+          label: 'Open Trash',
+          icon: 'trash',
+          onSelect: () => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' }),
+        },
+        {
+          id: 'empty-trash',
+          label: 'Empty Trash',
+          icon: 'trash',
+          danger: true,
+          dividerBefore: true,
+          onSelect: () => {
+            void kernel.vfs.emptyTrash().then((count) => {
+              kernel.notifications.push({
+                appId: 'com.toolbox.files',
+                appName: 'Files',
+                title: count > 0 ? `Emptied Trash (${count} ${count === 1 ? 'item' : 'items'})` : 'Trash is already empty',
+                bypassRateLimit: true,
+              });
+            });
+          },
+        },
       ],
     });
   };
@@ -1410,13 +1494,16 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
         <Dock
           kernel={kernel}
           appsById={appsById}
-          launcherOpen={launcherOpen}
           position={settings.dockPosition}
           size={settings.dockSize}
           autoHide={settings.dockAutoHide}
-          onToggleLauncher={() => setLauncherOpen((v) => !v)}
           onLaunchApp={launchApp}
+          onOpenFolder={(folderPath) =>
+            void runtime.launchApp('com.toolbox.files', { path: folderPath })
+          }
           onDockContextMenu={openDockContext}
+          onDockFolderContextMenu={openDockFolderContext}
+          onTrashContextMenu={openTrashContext}
           onReorderPinned={(fromId, toId) => kernel.settings.reorderPinnedApps(fromId, toId)}
           onOpenTrash={() => void runtime.launchApp('com.toolbox.files', { path: '/home/.Trash' })}
         />
@@ -1534,7 +1621,22 @@ export function DesktopShell({ kernel, runtime }: DesktopShellProps) {
       />
 
       <PermissionDialog
-        request={pendingPermission}
+        request={
+          pendingPermission
+            ? (() => {
+                const rec = runtime.registry.get(pendingPermission.appId);
+                return rec
+                  ? {
+                      ...pendingPermission,
+                      appIcon: rec.manifest.icon,
+                      category: getEffectiveCategory(rec),
+                      trustLevel: getEffectiveTrustLevel(rec),
+                      publisherName: rec.manifest.developer.name,
+                    }
+                  : pendingPermission;
+              })()
+            : null
+        }
         onDecision={(granted, remember) => runtime.permissions.resolvePending(granted, remember)}
       />
 

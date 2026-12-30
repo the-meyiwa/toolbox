@@ -40,6 +40,8 @@ export interface LoomWorkspacePanelProps {
     tbappJson?: string;
     totalBytes: number;
   } | null) => void;
+  /** Called whenever Loom tests run or clear so Developer Studio's Release panel reflects real test status */
+  onTestResultChange?: (summary: { passed: number; failed: number; total: number } | null) => void;
   /** Open the shared Developer Studio Open Project modal */
   onRequestOpenProject?: () => void;
   /** Surface status messages in Developer Studio */
@@ -254,6 +256,7 @@ export function LoomWorkspacePanel({
   loadedProject,
   onLaunchPreview,
   onCompiledBundle,
+  onTestResultChange,
   onRequestOpenProject,
   onStatusMessage,
   workerFactory,
@@ -655,6 +658,7 @@ export function LoomWorkspacePanel({
         await flushPendingChanges();
         const res = await client.runTests(workspaceId, onlyFiles);
         setTestResult(res);
+        onTestResultChange?.({ passed: res.passed, failed: res.failed, total: res.total });
         setBottomTab('tests');
         onStatusMessage?.(
           res.total === 0
@@ -676,8 +680,9 @@ export function LoomWorkspacePanel({
     setTestResult(null);
     setReferences([]);
     onCompiledBundle?.(null);
+    onTestResultChange?.(null);
     onStatusMessage?.('Cleared build output, test results, and compiled bundle.');
-  }, [onCompiledBundle, onStatusMessage]);
+  }, [onCompiledBundle, onStatusMessage, onTestResultChange]);
 
   const handleRestartWorker = useCallback(async () => {
     setBusyAction('Restarting...');

@@ -25,7 +25,7 @@ describe('Wave R6 Desktop Polish, Spotlight Commands, Dock Tray & Rich Previews'
   it('evaluates instant math and executes system commands directly from Spotlight Launcher', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Application Launcher' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open Application Launcher' }));
     const searchInput = await screen.findByLabelText('Search installed applications');
 
     // Instant math
@@ -109,8 +109,8 @@ describe('Wave R6 Desktop Polish, Spotlight Commands, Dock Tray & Rich Previews'
     fireEvent.click(notesRow);
     expect(document.querySelector('.tb-app-inspector')).toBeNull();
 
-    // Ctrl+I opens floating Get Info dialog cleanly
+    // Ctrl+I opens optional contextual Info panel cleanly
     fireEvent.keyDown(notesRow, { key: 'i', ctrlKey: true });
-    expect(await screen.findByText('Info — Notes.md')).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Info — Notes.md' })).toBeTruthy();
   });
 });

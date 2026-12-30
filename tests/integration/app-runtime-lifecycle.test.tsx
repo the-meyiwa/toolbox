@@ -134,13 +134,13 @@ describe('AppRuntime Lifecycle, Native ErrorBoundary & Interop Integration', () 
     await runtime.launchApp('com.toolbox.files');
     await runtime.launchApp('com.toolbox.calculator');
 
-    // Calculator renders isolated crash fallback UI while File Manager and DesktopShell remain live
+    // Calculator renders isolated crash fallback UI while Files and DesktopShell remain live
     expect(
       await screen.findByText(/Calculator stopped unexpectedly/i),
     ).toBeTruthy();
     expect(screen.getByText(/Simulated divide-by-zero render crash/i)).toBeTruthy();
-    expect(screen.getByRole('dialog', { name: 'File Manager' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Application Launcher' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Files' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Application Launcher' })).toBeTruthy();
   });
 
   it('resolves file extensions and dispatches intents across applications', async () => {

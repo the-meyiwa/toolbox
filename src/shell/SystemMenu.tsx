@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge, Button, Icon } from '@design/index';
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { DockPosition, ThemePreference, TypographyPreset } from '@kernel/settings/settings-service';
+import type { DockPosition, ThemePreference } from '@kernel/settings/settings-service';
+import { fs as legacyCloudFs } from '../../legacy-toolbox/js/lib/filesystem.js';
+import { getStorageMode } from '../../legacy-toolbox/js/lib/supabase.js';
 import { useStore } from './useStore';
 
 export interface SystemMenuProps {
@@ -31,11 +33,55 @@ export function SystemMenu({
 }: SystemMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const settings = useStore(kernel.settings.store);
-  const notifState = useStore(kernel.notifications.store);
   const auth = useStore(kernel.auth.store);
   const ent = useStore(kernel.entitlements.store);
-  const usage = useStore(kernel.vfs.usageStore);
   const procs = useStore(kernel.processes.store);
+
+  const [storageMode, setStorageModeState] = useState<string>(() => getStorageMode());
+  const [onlineUsage, setOnlineUsage] = useState<{ totalBytes: number; fileCount: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const syncMode = () => setStorageModeState(getStorageMode());
+    window.addEventListener('toolbox:storagemodechange', syncMode);
+    window.addEventListener('storage', syncMode);
+    return () => {
+      window.removeEventListener('toolbox:storagemodechange', syncMode);
+      window.removeEventListener('storage', syncMode);
+    };
+  }, []);
+
+  const onlineStorageEnabled = Boolean(auth.user) && storageMode === 'supabase';
+
+  useEffect(() => {
+    if (!open || !onlineStorageEnabled) {
+      if (!onlineStorageEnabled) setOnlineUsage(null);
+      return;
+    }
+    let alive = true;
+    void legacyCloudFs
+      .init()
+      .then(() => legacyCloudFs.refresh({ storage: 'online' }))
+      .then((all) => {
+        if (!alive) return;
+        const list = Array.isArray(all)
+          ? (all as Array<{ isDirectory?: boolean; size?: number; bytes?: number }>)
+          : [];
+        const totalBytes = list.reduce(
+          (sum, item) => sum + (item.isDirectory ? 0 : Number(item.size ?? item.bytes ?? 0) || 0),
+          0,
+        );
+        const fileCount = list.filter((i) => !i.isDirectory).length;
+        setOnlineUsage({ totalBytes, fileCount });
+      })
+      .catch(() => {
+        if (alive) setOnlineUsage({ totalBytes: 0, fileCount: 0 });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, onlineStorageEnabled]);
 
   useEffect(() => {
     if (!open) return;
@@ -66,14 +112,22 @@ export function SystemMenu({
 
   if (!open && !closing) return null;
 
-  const pct = usage.quotaBytes
-    ? Math.min(100, Math.round((usage.totalBytes / usage.quotaBytes) * 100))
+  const onlineQuotaBytes = ent.user.cloudQuotaBytes || 128 * 1024 * 1024;
+  const onlineBytes = onlineUsage?.totalBytes ?? 0;
+  const onlineFileCount = onlineUsage?.fileCount ?? 0;
+  const pct = onlineQuotaBytes
+    ? Math.min(100, Math.round((onlineBytes / onlineQuotaBytes) * 100))
     : 0;
   const activeProcCount = Object.keys(procs).length;
   const activeWs = kernel.workspaces.getActiveWorkspace();
 
   return (
-        <div ref={ref} className={`tb-popover tb-popover--left tb-quick-settings ${closing ? 'is-closing' : ''}`} role="menu" aria-label="Quick Settings">
+    <div
+      ref={ref}
+      className={`tb-popover tb-popover--left tb-quick-settings ${closing ? 'is-closing' : ''}`}
+      role="menu"
+      aria-label="Quick Settings"
+    >
       <div className="tb-popover-section">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div>
@@ -85,7 +139,6 @@ export function SystemMenu({
             </div>
           </div>
           {(() => {
-            void ent;
             const role = kernel.entitlements.getAccountRole();
             const label =
               role === 'admin'
@@ -104,7 +157,7 @@ export function SystemMenu({
         </div>
       </div>
 
-      <div className="tb-popover-section">
+      <div className="tb-popover-section tb-popover-section--compact">
         <div className="tb-popover-label">Appearance</div>
         <div className="tb-theme-seg">
           {(['light', 'dark', 'system'] as ThemePreference[]).map((pref) => (
@@ -120,29 +173,7 @@ export function SystemMenu({
         </div>
       </div>
 
-      <div className="tb-popover-section">
-        <div className="tb-popover-label">Typography</div>
-        <div className="tb-theme-seg">
-          {(
-            [
-              { id: 'geist', label: 'Geist' },
-              { id: 'manrope', label: 'Manrope' },
-              { id: 'system', label: 'System' },
-            ] as Array<{ id: TypographyPreset; label: string }>
-          ).map((preset) => (
-            <Button
-              key={preset.id}
-              size="sm"
-              variant={settings.typography === preset.id ? 'primary' : 'default'}
-              onClick={() => kernel.settings.setTypography(preset.id)}
-            >
-              {preset.label}
-            </Button>
-          ))}
-        </div>
-      </div>
-
-      <div className="tb-popover-section">
+      <div className="tb-popover-section tb-popover-section--compact">
         <div className="tb-popover-label">Dock Position</div>
         <div className="tb-theme-seg">
           {(
@@ -164,65 +195,22 @@ export function SystemMenu({
         </div>
       </div>
 
-      <div className="tb-popover-section">
-        <div className="tb-popover-label">Quick Controls</div>
-        <div className="tb-quick-grid">
-          <button
-            type="button"
-            className={`tb-quick-toggle ${settings.dockAutoHide ? 'is-active' : ''}`.trim()}
-            aria-pressed={settings.dockAutoHide}
-            onClick={() => kernel.settings.setDockAutoHide(!settings.dockAutoHide)}
-          >
-            <Icon name="layers" size={13} />
-            <span>Auto-Hide Dock</span>
-          </button>
-
-          <button
-            type="button"
-            className={`tb-quick-toggle ${notifState.doNotDisturb ? 'is-active' : ''}`.trim()}
-            aria-pressed={notifState.doNotDisturb}
-            onClick={() => kernel.notifications.setDoNotDisturb(!notifState.doNotDisturb)}
-          >
-            <Icon name="bell" size={13} />
-            <span>Do Not Disturb</span>
-          </button>
-
-          <button
-            type="button"
-            className={`tb-quick-toggle ${settings.showDesktopIcons ? 'is-active' : ''}`.trim()}
-            aria-pressed={settings.showDesktopIcons}
-            onClick={() => kernel.settings.setShowDesktopIcons(!settings.showDesktopIcons)}
-          >
-            <Icon name="folder" size={13} />
-            <span>Desktop Icons</span>
-          </button>
-
-          <button
-            type="button"
-            className={`tb-quick-toggle ${settings.reduceMotion ? 'is-active' : ''}`.trim()}
-            aria-pressed={settings.reduceMotion}
-            onClick={() => kernel.settings.setReduceMotion(!settings.reduceMotion)}
-          >
-            <Icon name="restore" size={13} />
-            <span>Reduce Motion</span>
-          </button>
+      {onlineStorageEnabled ? (
+        <div className="tb-popover-section">
+          <div className="tb-popover-label">Online Storage</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+            <span className="tb-num">
+              {formatMb(onlineBytes)} / {Math.round(onlineQuotaBytes / (1024 * 1024))} MB
+            </span>
+            <span className="tb-num" style={{ color: 'var(--tb-text-secondary)' }}>
+              {onlineFileCount} {onlineFileCount === 1 ? 'file' : 'files'}
+            </span>
+          </div>
+          <div className="tb-meter-track" aria-hidden="true">
+            <div className="tb-meter-fill" style={{ width: `${Math.max(pct, 2)}%` }} />
+          </div>
         </div>
-      </div>
-
-      <div className="tb-popover-section">
-        <div className="tb-popover-label">Virtual Filesystem</div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
-          <span className="tb-num">
-            {formatMb(usage.totalBytes)} / {Math.round(usage.quotaBytes / (1024 * 1024))} MB
-          </span>
-          <span className="tb-num" style={{ color: 'var(--tb-text-secondary)' }}>
-            {usage.fileCount} files
-          </span>
-        </div>
-        <div className="tb-meter-track" aria-hidden="true">
-          <div className="tb-meter-fill" style={{ width: `${Math.max(pct, 2)}%` }} />
-        </div>
-      </div>
+      ) : null}
 
       <div className="tb-popover-section" style={{ padding: '6px' }}>
         <button
@@ -237,7 +225,6 @@ export function SystemMenu({
             <Icon name="info" size={14} />
             <span>About Toolbox</span>
           </span>
-          <Icon name="chevronRight" size={13} />
         </button>
 
         <button
@@ -252,7 +239,6 @@ export function SystemMenu({
             <Icon name="settings" size={14} />
             <span>Desktop Settings</span>
           </span>
-          <Icon name="chevronRight" size={13} />
         </button>
 
         <button
@@ -268,7 +254,6 @@ export function SystemMenu({
             <Icon name="apps" size={14} />
             <span>Application Manager</span>
           </span>
-          <Icon name="chevronRight" size={13} />
         </button>
 
         <button
@@ -283,7 +268,6 @@ export function SystemMenu({
             <Icon name="terminal" size={14} />
             <span>Keyboard Shortcuts</span>
           </span>
-          <Icon name="chevronRight" size={13} />
         </button>
 
         <button
@@ -348,9 +332,11 @@ export function SystemMenu({
         ) : null}
       </div>
 
-      <div className="tb-popover-section" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>Toolbox Environment v2.0</span>
-        {auth.user ? (
+      {auth.user ? (
+        <div
+          className="tb-popover-section"
+          style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+        >
           <Button
             size="sm"
             variant="ghost"
@@ -363,8 +349,8 @@ export function SystemMenu({
             <Icon name="power" size={12} />
             <span>Sign out</span>
           </Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }

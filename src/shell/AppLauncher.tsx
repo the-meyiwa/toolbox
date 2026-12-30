@@ -551,7 +551,6 @@ export function AppLauncher({
                 </div>
               ) : (
                 filtered.map((app) => {
-                  const pinned = settings.pinnedApps.includes(app.id);
                   const idx = indexByKey.get(`app:${app.id}`) ?? -1;
                   const highlighted = idx === highlightIndex;
                   return (
@@ -577,20 +576,6 @@ export function AppLauncher({
                           </div>
                           <div className="tb-launcher-row-desc">{app.description}</div>
                         </div>
-                      </div>
-                      <div
-                        style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Button
-                          size="sm"
-                          variant={pinned ? 'primary' : 'ghost'}
-                          aria-label={pinned ? `Unpin ${app.name} from dock` : `Pin ${app.name} to dock`}
-                          onClick={() => kernel.settings.toggleDockPin(app.id)}
-                        >
-                          <Icon name="pin" size={12} />
-                          <span>{pinned ? 'Pinned' : 'Pin'}</span>
-                        </Button>
                       </div>
                     </div>
                   );
@@ -699,21 +684,18 @@ export function AppLauncher({
 
         <div className="tb-launcher-foot">
           <span>Arrows to navigate · Enter to run · Type &gt; for commands</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {onOpenStore ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  onOpenStore();
-                  onClose();
-                }}
-              >
-                Browse Store
-              </Button>
-            ) : null}
-            <span>Toolbox Spotlight</span>
-          </div>
+          {onOpenStore ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                onOpenStore();
+                onClose();
+              }}
+            >
+              Browse Store
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

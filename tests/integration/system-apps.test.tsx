@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { registerSystemApps } from '@apps/register-system-apps';
 import { createKernel, type ToolboxKernel } from '@kernel/kernel';
@@ -37,7 +37,7 @@ describe('Built-in System Applications Integration', () => {
     await runtime.boot();
   });
 
-  it('File Manager blends main-branch Files UI (header actions, split preview, icon/list views) with VFS navigation, context menus, and Miller columns', async () => {
+  it('Files provides List/Grid/Compact views, VFS navigation, context menus, Preview, and Duplicate', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.files');
 
@@ -48,17 +48,16 @@ describe('Built-in System Applications Integration', () => {
       { timeout: 6000 },
     );
 
-    // Main-branch Files header actions & view controls are present
-    expect(screen.getByRole('button', { name: 'New folder' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'New file' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Preview view' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Icon view' })).toBeTruthy();
+    // Redesigned Files header has restrained View controls & contextual More menu (no permanent New/Upload clutter)
     expect(screen.getByRole('button', { name: 'List view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Grid view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Compact view' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'More options' })).toBeTruthy();
 
     await kernel.vfs.writeFile('/home/Documents/Sample.md', '# Sample Document');
-    const docMatches = screen.getAllByText('Documents');
-    fireEvent.doubleClick(docMatches[0]!);
+    const filesTable = await screen.findByRole('table', { name: 'Files list' });
+    const docRow = (await within(filesTable).findByText('Documents')).closest('tr')!;
+    fireEvent.doubleClick(docRow);
     expect(await screen.findByText('Sample.md')).toBeTruthy();
 
     // Test Back & Forward navigation
@@ -80,16 +79,16 @@ describe('Built-in System Applications Integration', () => {
     expect(await screen.findByText('Notes')).toBeTruthy();
     expect(await kernel.vfs.exists('/home/Documents/Notes')).toBe(true);
 
-    // Right-click a file row to open item context menu with Quick Look, Open With submenu, and Duplicate
+    // Right-click a file row to open item context menu with Open With submenu, Preview, and Duplicate
     const sampleRow = () => screen.getAllByText('Sample.md').map((el) => el.closest('tr')).find(Boolean)!;
     fireEvent.contextMenu(sampleRow(), {
       clientX: 220,
       clientY: 220,
     });
     expect(screen.getByRole('menuitem', { name: 'Open With' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('menuitem', { name: /Quick Look/i }));
-    expect(await screen.findByRole('dialog', { name: /Quick Look/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Preview/i }));
+    expect(await screen.findByRole('dialog', { name: 'Preview — Sample.md' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
 
     fireEvent.contextMenu(sampleRow(), {
       clientX: 220,
@@ -100,16 +99,11 @@ describe('Built-in System Applications Integration', () => {
       expect(await kernel.vfs.exists('/home/Documents/Sample copy.md')).toBe(true);
     });
 
-    // Switch to Miller Column View via context menu
-    fireEvent.contextMenu(screen.getByLabelText('Directory contents'), {
-      clientX: 180,
-      clientY: 180,
-    });
-    const viewItems = screen.getAllByRole('menuitem', { name: 'View' });
-    fireEvent.mouseEnter(viewItems[viewItems.length - 1]!);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Column View' }));
-    expect(await screen.findByLabelText('Miller columns')).toBeTruthy();
-    expect(screen.getByLabelText('Column /home/Documents')).toBeTruthy();
+    // Switch to Grid View and Compact View cleanly
+    fireEvent.click(screen.getByRole('button', { name: 'Grid view' }));
+    expect(await screen.findByRole('grid', { name: 'Files grid' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Compact view' }));
+    expect(await screen.findByRole('table', { name: 'Files list' })).toBeTruthy();
   });
 
   it('Terminal executes VFS commands, redirection, inline calculations, JS Worker, Wasm, and multi-tab sessions', async () => {
@@ -231,7 +225,8 @@ describe('Built-in System Applications Integration', () => {
     const storeTab = await screen.findByRole('tab', { name: /Store/i });
     fireEvent.click(storeTab);
 
-    expect(screen.getByRole('button', { name: 'by madselkie' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Filters' }));
+    expect(screen.getByRole('button', { name: 'madselkie' })).toBeTruthy();
     expect((await screen.findAllByText('Unit Converter')).length).toBeGreaterThan(0);
 
     const scratchListMatches = await screen.findAllByText('Isolated Scratchpad');

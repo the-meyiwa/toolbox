@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createKernel, type ToolboxKernel } from '@kernel/kernel';
 import { createRuntime, type AppRuntime } from '@runtime/index';
@@ -23,18 +23,19 @@ describe('DesktopShell Integration', () => {
   it('opens launcher, launches multiple windows, manages focus/min/max/close, and switches workspaces', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
 
-    // Open Application Launcher via Dock button
-    fireEvent.click(screen.getByRole('button', { name: 'Application Launcher' }));
+    // Open Application Launcher via menubar button
+    fireEvent.click(screen.getByRole('button', { name: 'Open Application Launcher' }));
     const searchInput = screen.getByLabelText('Search installed applications');
     expect(searchInput).toBeTruthy();
 
-    // Launch File Manager
-    fireEvent.change(searchInput, { target: { value: 'File Manager' } });
-    fireEvent.click(screen.getByText('File Manager'));
-    expect(await screen.findByRole('dialog', { name: 'File Manager' })).toBeTruthy();
+    // Launch Files from Application Launcher
+    fireEvent.change(searchInput, { target: { value: 'Files' } });
+    const appList = screen.getByRole('listbox', { name: 'Applications' });
+    fireEvent.click(within(appList).getByText('Files'));
+    expect(await screen.findByRole('dialog', { name: 'Files' })).toBeTruthy();
 
-    // Launch Calculator via Launcher
-    fireEvent.click(screen.getByRole('button', { name: 'Application Launcher' }));
+    // Launch Calculator via Launcher (menubar)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Application Launcher' }));
     fireEvent.change(screen.getByLabelText('Search installed applications'), {
       target: { value: 'Calculator' },
     });
@@ -54,16 +55,16 @@ describe('DesktopShell Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'New workspace' }));
     expect(kernel.workspaces.getActiveWorkspace().name).toBe('Workspace 2');
-    expect(screen.queryByRole('dialog', { name: 'File Manager' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Files' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Main' }));
-    expect(screen.getByRole('dialog', { name: 'File Manager' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Files' })).toBeTruthy();
 
-    // Close File Manager
-    fireEvent.click(screen.getByRole('button', { name: 'Close File Manager' }));
+    // Close Files
+    fireEvent.click(screen.getByRole('button', { name: 'Close Files' }));
     await new Promise((r) => setTimeout(r, 10));
-    expect(screen.queryByRole('dialog', { name: 'File Manager' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Files' })).toBeNull();
   });
 
   it('toggles Light / Dark theme cleanly from TopBar', () => {

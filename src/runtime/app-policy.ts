@@ -282,6 +282,63 @@ export function getEffectiveCategory(record: InstalledAppRecord): AppEcosystemCa
   return 'store';
 }
 
+export function getEffectiveTrustLevel(record: InstalledAppRecord): AppTrustLevel {
+  if (record.provenance?.trustLevel) return record.provenance.trustLevel;
+  if (record.manifest.class === 'system') return 'platform';
+  if (record.manifest.developer.verified) return 'verified-publisher';
+  return 'self-declared';
+}
+
+export interface TrustLevelDisplay {
+  readonly trustLevel: AppTrustLevel;
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly tone: 'ok' | 'neutral' | 'warn';
+  readonly description: string;
+}
+
+const TRUST_LEVEL_DISPLAY: Record<AppTrustLevel, TrustLevelDisplay> = {
+  platform: {
+    trustLevel: 'platform',
+    label: 'Platform',
+    shortLabel: 'Platform',
+    tone: 'ok',
+    description: 'Built-in and maintained by Toolbox.',
+  },
+  'verified-publisher': {
+    trustLevel: 'verified-publisher',
+    label: 'Verified Publisher',
+    shortLabel: 'Verified',
+    tone: 'ok',
+    description: 'Published and signed by a verified Toolbox publisher.',
+  },
+  'signed-publisher': {
+    trustLevel: 'signed-publisher',
+    label: 'Signed Publisher',
+    shortLabel: 'Signed',
+    tone: 'neutral',
+    description: 'Cryptographically signed by a registered publisher.',
+  },
+  'local-developer': {
+    trustLevel: 'local-developer',
+    label: 'Local Developer',
+    shortLabel: 'Local Dev',
+    tone: 'neutral',
+    description: 'Built and installed directly from your Developer Studio.',
+  },
+  'self-declared': {
+    trustLevel: 'self-declared',
+    label: 'Self-Declared',
+    shortLabel: 'Self-Declared',
+    tone: 'warn',
+    description: 'Package integrity verified via SHA-256 only; publisher identity is not cryptographically verified.',
+  },
+};
+
+export function getTrustLevelDisplay(trustLevel: AppTrustLevel): TrustLevelDisplay {
+  return TRUST_LEVEL_DISPLAY[trustLevel] ?? TRUST_LEVEL_DISPLAY['self-declared'];
+}
+
 export interface PolicyEntitlementCheck {
   canStudioLocal?: boolean;
   canPublish?: boolean;

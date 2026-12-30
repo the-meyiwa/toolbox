@@ -1,7 +1,4 @@
-import '../../../legacy-toolbox/css/viewer.css';
-import '../../../legacy-toolbox/css/menu-motion.css';
 import './files.css';
-import JSZip from 'jszip';
 import {
   useCallback,
   useEffect,
@@ -26,26 +23,65 @@ import {
 import {
   FOLDER_COLORS,
   FOLDER_GLYPH_OPTIONS,
-  detectFileCategory,
   detectSystemFolderPreset,
   getCustomFolderIcon,
-  getFileTypeColor,
   resetCustomFolderIcon,
   setCustomFolderIcon,
   type FolderColorId,
   type FolderGlyphId,
 } from '../../design-system/FileTypeIcon';
-import type { LinuxCapabilities, RemoteLinuxEntry } from '@kernel/execution/execution-service';
-import { basename, dirname, joinPath } from '@kernel/vfs/path';
+import type { LinuxCapabilities } from '@kernel/execution/execution-service';
+import { DEFAULT_SETTINGS, PERMANENT_DOCK_APP_ID } from '@kernel/settings/settings-service';
+import { basename, dirname } from '@kernel/vfs/path';
 import type { VfsStat, VfsUsage } from '@kernel/vfs/types';
+import { getEffectiveCategory } from '@runtime/app-policy';
+import type { InstalledAppRecord } from '@runtime/manifest';
 import { AppIconView } from '@shell/AppIconView';
+import { setDockDragData } from '@shell/dock-dnd';
 import type { ToolboxSDK } from '@sdk/types';
-import { renderMarkdown } from '../../../legacy-toolbox/js/lib/assistant/markdown.js';
 import { fs as legacyCloudFs } from '../../../legacy-toolbox/js/lib/filesystem.js';
-import { openFileViewer } from '../../../legacy-toolbox/js/lib/file-viewer.js';
 import { getCurrentUser, onAuthChange } from '../../../legacy-toolbox/js/lib/supabase.js';
-import { formatBytes, formatTimestamp } from '../shared/format';
+import { formatBytes } from '../shared/format';
 import { useOptionalStore } from '../shared/useExternalStore';
+import { FilesBreadcrumbs } from './FilesBreadcrumbs';
+import { FilesPreviewPanel } from './FilesPreviewPanel';
+import { FilesSidebar } from './FilesSidebar';
+import {
+  buildPreviewFromBytes,
+  extOf,
+  folderDisplayName,
+  formatRelativeDate,
+  isImageName,
+  isLinuxPath,
+  isOnlineCloudPath,
+  joinTargetPath,
+  kindLabelOf,
+  loadFilesPreferences,
+  loadRecentAccessMap,
+  loadStarredPaths,
+  mapRemoteEntryToStat,
+  matchesTypeFilter,
+  parentDirFor,
+  recordRecentAccess,
+  saveFilesPreferences,
+  saveStarredPaths,
+  sortEntries,
+  toLinuxRel,
+  validateEntryName,
+} from './file-helpers';
+import type {
+  FileClipboard,
+  FileTypeFilter,
+  FilesPreferences,
+  FilesViewMode,
+  PreviewData,
+  PreviewPanelTab,
+  SidebarLocation,
+  SortDir,
+  SortKey,
+  UploadProgressItem,
+  VirtualSectionId,
+} from './types';
 
 type CloudFsEntry = {
   path: string;
@@ -62,10 +98,6 @@ type CloudFsEntry = {
 async function loadCloudFs() {
   await legacyCloudFs.init();
   return legacyCloudFs;
-}
-
-function isOnlineCloudPath(path: string): boolean {
-  return path === '/Online' || path.startsWith('/Online/');
 }
 
 function mapCloudEntryToStat(item: CloudFsEntry): VfsStat {
@@ -85,279 +117,132 @@ function mapCloudEntryToStat(item: CloudFsEntry): VfsStat {
   };
 }
 
-type ViewMode = 'split' | 'grid' | 'list' | 'columns';
-type SortOption =
-  | 'name:asc'
-  | 'name:desc'
-  | 'modified:desc'
-  | 'modified:asc'
-  | 'size:desc'
-  | 'size:asc'
-  | 'kind:asc';
-type ContentViewMode = 'formatted' | 'raw';
+const VFS_DRAG_MIME = 'application/x-toolbox-vfs-paths';
+const EMPTY_REGISTRY: Record<string, InstalledAppRecord> = {};
 
-export const TAG_COLORS = {
-  red: '#ef4444',
-  orange: '#f97316',
-  yellow: '#eab308',
-  green: '#22c55e',
-  blue: '#3b82f6',
-  purple: '#a855f7',
-} as const;
-type TagColor = keyof typeof TAG_COLORS;
-const TAG_KEYS = Object.keys(TAG_COLORS) as TagColor[];
-const TAGS_STORAGE_KEY = 'toolbox.v2.file_tags';
-
-interface PreviewContent {
-  kind:
-    | 'text'
-    | 'markdown'
-    | 'json'
-    | 'html'
-    | 'image'
-    | 'csv'
-    | 'pdf'
-    | 'audio'
-    | 'video'
-    | 'archive'
-    | 'binary';
-  text?: string;
-  formattedText?: string;
-  htmlMarkup?: string;
-  imageUrl?: string;
-  mediaUrl?: string;
-  csvRows?: string[][];
-  archiveEntries?: Array<{ name: string; size: number; isDir: boolean }>;
-  loading?: boolean;
+function formatToolCategory(category: string): string {
+  if (!category) return 'Tool';
+  return category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-interface ClipboardState {
-  op: 'copy' | 'cut' | null;
-  paths: string[];
+function formatToolSource(rec: InstalledAppRecord): string {
+  const cat = getEffectiveCategory(rec);
+  if (cat === 'system') return 'System';
+  if (cat === 'store') return 'Store';
+  if (cat === 'developer') return 'Developer';
+  return 'Private';
 }
 
-const isLinuxPath = (p: string): boolean => p.startsWith('linux:/');
-const toLinuxRel = (p: string): string => p.replace(/^linux:\/?/, '');
-const joinTargetPath = (dir: string, name: string): string =>
-  isLinuxPath(dir) ? (toLinuxRel(dir) ? `${dir}/${name}` : `linux:/${name}`) : joinPath(dir, name);
-const parentDirFor = (p: string): string => {
-  if (!isLinuxPath(p)) return dirname(p);
-  const rel = toLinuxRel(p);
-  if (!rel) return 'linux:/';
-  const idx = rel.lastIndexOf('/');
-  return idx > 0 ? `linux:/${rel.slice(0, idx)}` : 'linux:/';
-};
-
-function extOf(name: string): string {
-  const i = name.lastIndexOf('.');
-  return i > 0 ? name.slice(i + 1).toLowerCase() : '';
-}
-
-function isImageName(name: string): boolean {
-  return /\.(png|jpe?g|webp|gif|svg|bmp|avif|ico)$/i.test(name);
-}
-
-const KIND_LABELS: Record<string, string> = {
-  folder: 'Folder',
-  pdf: 'PDF document',
-  spreadsheet: 'Spreadsheet',
-  document: 'Document',
-  presentation: 'Presentation',
-  image: 'Image',
-  json: 'JSON',
-  code: 'Source code',
-  audio: 'Audio',
-  video: 'Video',
-  archive: 'Archive',
-  markdown: 'Markdown',
-  text: 'Plain text',
-  generic: 'File',
-};
-
-function kindLabelOf(item: VfsStat): string {
-  if (item.kind === 'directory') return 'Folder';
-  const cat = detectFileCategory(item.name, item.mimeType || 'file');
-  const ext = extOf(item.name);
-  if (cat === 'code' && ext) return `${ext.toUpperCase()} source`;
-  if (cat === 'image' && ext) return `${ext.toUpperCase()} image`;
-  if (cat === 'archive' && ext) return `${ext.toUpperCase()} archive`;
-  return KIND_LABELS[cat] || 'File';
-}
-
-function formatWhen(ts: number, long = false): string {
-  if (!ts) return '';
-  const d = new Date(ts);
-  const now = new Date();
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (ts >= startOfToday) return `Today, ${time}`;
-  if (ts >= startOfToday - 86_400_000) return `Yesterday, ${time}`;
-  const date = d.toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
-  });
-  return long ? `${date}, ${time}` : date;
-}
-
-function folderDisplayName(path: string): string {
-  if (path === '/home') return 'Home';
-  if (path === '/') return 'Root';
-  if (path === '/Online') return 'Online';
-  if (path === 'linux:/') return 'Linux';
-  return basename(path) || 'Home';
-}
-
-function parseCsvPreview(raw: string, maxRows = 60): string[][] {
-  const rows: string[][] = [];
-  for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
-    if (!line.trim()) continue;
-    const cells: string[] = [];
-    let cur = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]!;
-      if (ch === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = !inQuotes;
-        }
-      } else if (ch === ',' && !inQuotes) {
-        cells.push(cur.trim());
-        cur = '';
-      } else {
-        cur += ch;
-      }
-    }
-    cells.push(cur.trim());
-    rows.push(cells);
-    if (rows.length >= maxRows) break;
-  }
-  return rows;
-}
-
-function mapRemoteEntryToStat(item: RemoteLinuxEntry): VfsStat {
-  return {
-    path: `linux:/${item.path}`,
-    name: item.name,
-    parent: parentDirFor(`linux:/${item.path}`),
-    kind: item.kind,
-    mimeType: item.kind === 'directory' ? 'inode/directory' : 'text/plain',
-    size: item.size,
-    createdAt: item.updatedAt,
-    updatedAt: item.updatedAt,
-    revision: 1,
-  };
-}
-
-function loadTagsMap(): Record<string, TagColor[]> {
-  if (typeof localStorage === 'undefined') return {};
-  try {
-    const raw = localStorage.getItem(TAGS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, TagColor[]>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveTagsMap(map: Record<string, TagColor[]>): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(TAGS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    /* ignore */
-  }
-}
-
-function renderSvgGlyph(d: string, size = 15) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: d }}
-    />
-  );
-}
-
-const GLYPHS = {
-  folderPlus:
-    '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>',
-  filePlus:
-    '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="12" x2="12" y2="18"/><line x1="9" y1="15" x2="15" y2="15"/>',
-  split: '<rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>',
-  grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
-  list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
-  scissors:
-    '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/>',
-  sort: '<path d="M3 6h18"/><path d="M6 12h12"/><path d="M10 18h4"/>',
-  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  checkAll: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 2.8 2.8L16 9.5"/>',
-  expand: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
-};
-
-const QUICK_JUMP_PATHS = [
-  { label: 'Home', path: '/home' },
-  { label: 'Desktop', path: '/home/Desktop' },
-  { label: 'Documents', path: '/home/Documents' },
-  { label: 'Downloads', path: '/home/Downloads' },
-  { label: 'Projects', path: '/home/Projects' },
-  { label: 'Temp', path: '/tmp' },
-  { label: 'Trash', path: '/home/.Trash' },
+const TYPE_FILTER_OPTIONS: ReadonlyArray<{ value: FileTypeFilter; label: string }> = [
+  { value: 'all', label: 'All types' },
+  { value: 'folders', label: 'Folders' },
+  { value: 'documents', label: 'Documents' },
+  { value: 'images', label: 'Images' },
+  { value: 'media', label: 'Audio & Video' },
+  { value: 'code', label: 'Code & Data' },
+  { value: 'archives', label: 'Archives' },
 ];
 
 export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
-  const initialDir =
+  const initialLaunchPath =
     typeof sdk.app.launchArgs?.path === 'string' && sdk.app.launchArgs.path
       ? sdk.app.launchArgs.path
       : '/home';
+  const initialVirtual: VirtualSectionId | null =
+    initialLaunchPath === '/home/.Trash'
+      ? 'trash'
+      : initialLaunchPath === '/Tools'
+        ? 'tools'
+        : null;
 
   const vfs = sdk.system?.vfsRoot || sdk.fs;
   const linux = sdk.system?.execution?.linux;
-  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
 
-  const [cwd, setCwd] = useState(initialDir);
-  const [history, setHistory] = useState<string[]>([initialDir]);
+  const authState = useOptionalStore(sdk.system?.auth?.store, {
+    status: 'guest' as const,
+    user: null,
+    configured: false,
+    error: null,
+  });
+  const settingsState = useOptionalStore(sdk.system?.settings?.store, DEFAULT_SETTINGS);
+  const registryRecords = useOptionalStore(sdk.system?.registry?.store, EMPTY_REGISTRY);
+  const [legacySignedIn, setLegacySignedIn] = useState(() => Boolean(getCurrentUser()));
+  useEffect(() => onAuthChange((u) => setLegacySignedIn(Boolean(u))), []);
+  const isSignedIn = Boolean(authState.user) || legacySignedIn;
+  const pinnedFolders = settingsState?.pinnedFolders ?? [];
+  const pinnedApps = settingsState?.pinnedApps ?? [];
+
+  const [prefs, setPrefs] = useState<FilesPreferences>(() => loadFilesPreferences());
+  const updatePrefs = useCallback((patch: Partial<FilesPreferences>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveFilesPreferences(next);
+      return next;
+    });
+  }, []);
+
+  const [cwd, setCwd] = useState(initialLaunchPath);
+  const [virtualSection, setVirtualSection] = useState<VirtualSectionId | null>(initialVirtual);
+  const [history, setHistory] = useState<Array<{ cwd: string; virtual: VirtualSectionId | null }>>([
+    { cwd: initialLaunchPath, virtual: initialVirtual },
+  ]);
   const [historyIdx, setHistoryIdx] = useState(0);
+
   const [entries, setEntries] = useState<VfsStat[]>([]);
-  const [columnEntries, setColumnEntries] = useState<Record<string, VfsStat[]>>({});
-  const [selected, setSelected] = useState<VfsStat | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [onlineUsage, setOnlineUsage] = useState<VfsUsage | null>(null);
+  const [trashCount, setTrashCount] = useState(0);
+  const [linuxCaps, setLinuxCaps] = useState<LinuxCapabilities | null>(null);
+  const [storageSwitchDialog, setStorageSwitchDialog] = useState<{
+    target: 'local' | 'online';
+    title: string;
+    message: string;
+    fallbackPath?: string;
+    fallbackLabel?: string;
+    requiresSignIn?: boolean;
+  } | null>(null);
+
+  // Selection
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(() => new Set());
   const [anchorPath, setAnchorPath] = useState<string | null>(null);
+  const [selectedToolId, setSelectedToolId] = useState<string | null>(null);
 
+  // Search, sort & filter
   const [query, setQuery] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('split');
-  const [sortOption, setSortOption] = useState<SortOption>('name:asc');
-  const [showHidden, setShowHidden] = useState(false);
-  const [contentView, setContentView] = useState<ContentViewMode>('formatted');
-  const [usage, setUsage] = useState<VfsUsage | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<VfsStat[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  const [typeFilter, setTypeFilter] = useState<FileTypeFilter>('all');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
 
-  // Main-branch Tags, Clipboard, Thumbnails, Inline Rename, Open-With Menu, Drag-Drop
-  const [tagsMap, setTagsMap] = useState<Record<string, TagColor[]>>(() => loadTagsMap());
-  const [activeTagFilter, setActiveTagFilter] = useState<TagColor | null>(null);
-  const [clipboard, setClipboard] = useState<ClipboardState>({ op: null, paths: [] });
+  // Starred, Clipboard, Thumbnails & Uploads
+  const [starredPaths, setStarredPaths] = useState<Set<string>>(() => loadStarredPaths());
+  const [clipboard, setClipboard] = useState<FileClipboard>({ op: null, paths: [] });
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
-  const [inlineRename, setInlineRename] = useState('');
-  const [openMenuOpen, setOpenMenuOpen] = useState(false);
+  const [uploads, setUploads] = useState<UploadProgressItem[]>([]);
   const [dropHoverPath, setDropHoverPath] = useState<string | null>(null);
   const [externalDragOver, setExternalDragOver] = useState(false);
 
-  // Inline Preview + Quick Look Preview
-  const [inlinePreview, setInlinePreview] = useState<PreviewContent>({ kind: 'binary' });
-  const [quickLookTarget, setQuickLookTarget] = useState<VfsStat | null>(null);
-  const [quickLookContent, setQuickLookContent] = useState<PreviewContent>({ kind: 'binary' });
+  // Optional contextual Preview / Info panel (hidden by default!)
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelTab, setPanelTab] = useState<PreviewPanelTab>('preview');
+  const [previewData, setPreviewData] = useState<PreviewData>({ kind: 'unsupported' });
+  const [folderChildCount, setFolderChildCount] = useState<number | null>(null);
+
+  // Responsive layout
+  const rootRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const dragDepthRef = useRef(0);
+  const loadSeqRef = useRef(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 720 : false,
+  );
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
   // Dialogs & Context Menu
   const [ctxMenu, setCtxMenu] = useState<{
@@ -367,70 +252,41 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     items: ContextMenuItem[];
   }>({ open: false, x: 0, y: 0, items: [] });
   const [createDialog, setCreateDialog] = useState<'folder' | 'file' | null>(null);
+  const [createBaseDir, setCreateBaseDir] = useState<string | null>(null);
+  const [uploadTargetDir, setUploadTargetDir] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<VfsStat | null>(null);
   const [renameValue, setRenameValue] = useState('');
+  const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
+  const [emptyTrashConfirm, setEmptyTrashConfirm] = useState(false);
+  const [goToOpen, setGoToOpen] = useState(false);
+  const [goToInput, setGoToInput] = useState('/home');
   const [customizeFolderTarget, setCustomizeFolderTarget] = useState<VfsStat | null>(null);
   const [customFolderGlyph, setCustomFolderGlyph] = useState<FolderGlyphId>('none');
   const [customFolderColor, setCustomFolderColor] = useState<FolderColorId>('slate');
   const [customFolderImage, setCustomFolderImage] = useState<string | undefined>(undefined);
   const customFolderIconInputRef = useRef<HTMLInputElement>(null);
 
-  const openCustomizeFolderDialog = useCallback((folder: VfsStat) => {
-    const existing = getCustomFolderIcon(folder.path);
-    const preset = detectSystemFolderPreset(folder.name, folder.path);
-    setCustomFolderGlyph(existing?.glyph ?? preset.glyph);
-    setCustomFolderColor(existing?.color ?? preset.color);
-    setCustomFolderImage(existing?.customImageDataUrl);
-    setCustomizeFolderTarget(folder);
-  }, []);
-  const [deleteTargets, setDeleteTargets] = useState<VfsStat[]>([]);
-  const [infoTarget, setInfoTarget] = useState<VfsStat | null>(null);
-  const [goToOpen, setGoToOpen] = useState(false);
-  const [goToInput, setGoToInput] = useState('/home');
-
-  const authState = useOptionalStore(sdk.system?.auth?.store, {
-    status: 'guest' as const,
-    user: null,
-    configured: false,
-    error: null,
-  });
-  const [legacySignedIn, setLegacySignedIn] = useState(() => Boolean(getCurrentUser()));
-  useEffect(() => onAuthChange((u) => setLegacySignedIn(Boolean(u))), []);
-  const isSignedIn = Boolean(authState.user) || legacySignedIn;
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const openMenuRef = useRef<HTMLDivElement>(null);
-  const dragDepthRef = useRef(0);
-  const isOnline = isOnlineCloudPath(cwd);
-
-  const toggleTag = useCallback((filePath: string, color: TagColor) => {
-    setTagsMap((prev) => {
-      const existing = prev[filePath] ?? [];
-      const nextList = existing.includes(color)
-        ? existing.filter((c) => c !== color)
-        : [...existing, color];
-      const next = { ...prev };
-      if (nextList.length === 0) delete next[filePath];
-      else next[filePath] = nextList;
-      saveTagsMap(next);
-      return next;
-    });
-  }, []);
-
-  // Close Open-with popover on outside click
+  // Observe container width for crisp desktop/tablet/mobile adaptation
   useEffect(() => {
-    if (!openMenuOpen) return;
-    const onDown = (e: globalThis.MouseEvent) => {
-      if (openMenuRef.current && !openMenuRef.current.contains(e.target as Node)) {
-        setOpenMenuOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [openMenuOpen]);
+    const el = rootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((list) => {
+      const w = list[0]?.contentRect.width ?? window.innerWidth;
+      setIsMobile(w < 720);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
-  const loadDirRef = useRef<(path: string) => Promise<void>>(async () => {});
+  // Debounce search query
+  useEffect(() => {
+    const id = window.setTimeout(() => setDebouncedQuery(query.trim()), 160);
+    return () => window.clearTimeout(id);
+  }, [query]);
+
+  // Linux capability sync
   useEffect(() => {
     if (!linux) return;
     let alive = true;
@@ -443,77 +299,36 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         .catch(() => {});
     };
     syncLinux();
-    const unsubs: Array<() => void> = [
-      linux.environments.subscribeActiveEnvironment(() => {
-        syncLinux();
-        if (isLinuxPath(cwd)) void loadDirRef.current(cwd);
-      }),
+    const unsubs = [
+      linux.environments.subscribeActiveEnvironment(syncLinux),
+      ...(sdk.system?.auth ? [sdk.system.auth.store.subscribe(syncLinux)] : []),
     ];
-    if (sdk.system?.auth) {
-      unsubs.push(sdk.system.auth.store.subscribe(syncLinux));
-    }
     return () => {
       alive = false;
       for (const u of unsubs) u();
     };
-  }, [cwd, linux, sdk.system?.auth]);
+  }, [linux, sdk.system?.auth]);
 
-  const sortList = useCallback(
-    (list: VfsStat[]) => {
-      const [key, dir] = sortOption.split(':') as [string, 'asc' | 'desc'];
-      const mul = dir === 'desc' ? -1 : 1;
-      return [...list].sort((a, b) => {
-        if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
-        if (key === 'size') return (a.size - b.size) * mul || a.name.localeCompare(b.name);
-        if (key === 'modified') return (a.updatedAt - b.updatedAt) * mul || a.name.localeCompare(b.name);
-        if (key === 'kind') {
-          return kindLabelOf(a).localeCompare(kindLabelOf(b)) * mul || a.name.localeCompare(b.name);
-        }
-        return a.name.localeCompare(b.name) * mul;
-      });
-    },
-    [sortOption],
-  );
-
-  const columnPaths = useMemo(() => {
-    if (isLinuxPath(cwd)) {
-      const rel = toLinuxRel(cwd);
-      const parts = rel.split('/').filter(Boolean);
-      const chain = ['linux:/'];
-      for (let i = 0; i < parts.length; i++) {
-        chain.push(`linux:/${parts.slice(0, i + 1).join('/')}`);
-      }
-      return chain;
-    }
-    if (cwd === '/') return ['/'];
-    const parts = cwd.split('/').filter(Boolean);
-    const chain: string[] = [];
-    if (parts[0] === 'home') {
-      chain.push('/home');
-      for (let i = 1; i < parts.length; i++) {
-        chain.push(`/${parts.slice(0, i + 1).join('/')}`);
-      }
-    } else {
-      chain.push('/');
-      for (let i = 0; i < parts.length; i++) {
-        chain.push(`/${parts.slice(0, i + 1).join('/')}`);
-      }
-    }
-    return chain;
-  }, [cwd]);
+  const toggleStar = useCallback((path: string) => {
+    setStarredPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      saveStarredPaths(next);
+      return next;
+    });
+  }, []);
 
   const readAnyDir = useCallback(
     async (targetPath: string): Promise<VfsStat[]> => {
       if (isOnlineCloudPath(targetPath)) {
-        if (!isSignedIn) {
-          throw new Error('Sign in to keep files in your account.');
-        }
+        if (!isSignedIn) throw new Error('Sign in to access your online files.');
         const cloudFs = await loadCloudFs();
         const remote = await cloudFs.list(targetPath, { storage: 'online' });
         return remote.map(mapCloudEntryToStat);
       }
       if (isLinuxPath(targetPath)) {
-        if (!linux) throw new Error('Linux workspace is unavailable.');
+        if (!linux) throw new Error('Linux workspace is not connected.');
         const remote = await linux.listRemoteFiles(toLinuxRel(targetPath));
         return remote.map(mapRemoteEntryToStat);
       }
@@ -522,128 +337,436 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
     [isSignedIn, linux, vfs],
   );
 
-  const loadDir = useCallback(
-    async (targetPath: string) => {
-      setRefreshing(true);
-      try {
-        const list = await readAnyDir(targetPath);
-        setEntries(list);
-        setErrorMsg(null);
-        setSelected((prev) => {
-          if (prev) {
-            const kept = list.find((e) => e.path === prev.path);
-            if (kept) return kept;
-          }
-          // Auto-select first visible item in Split View so the live preview pane opens immediately
-          const visibleFirst = sortList(
-            list.filter((e) => showHidden || targetPath === '/home/.Trash' || !e.name.startsWith('.')),
-          )[0];
-          return visibleFirst ?? null;
-        });
-      } catch (err) {
-        setEntries([]);
-        setSelected(null);
-        setErrorMsg(err instanceof Error ? err.message : `Cannot read ${targetPath}`);
-      } finally {
-        setRefreshing(false);
+  const readAnyBytes = useCallback(
+    async (targetPath: string): Promise<Uint8Array> => {
+      if (isOnlineCloudPath(targetPath)) {
+        const cloudFs = await loadCloudFs();
+        const data = await cloudFs.readFile(targetPath, { storage: 'online' });
+        if (data instanceof Uint8Array) return data;
+        if (data instanceof ArrayBuffer) return new Uint8Array(data);
+        if (typeof data === 'string') return new TextEncoder().encode(data);
+        if (data && typeof (data as Blob).arrayBuffer === 'function') {
+          return new Uint8Array(await (data as Blob).arrayBuffer());
+        }
+        return new Uint8Array();
       }
-      if (viewMode === 'columns') {
-        const nextCols: Record<string, VfsStat[]> = {};
-        for (const colPath of columnPaths) {
-          try {
-            nextCols[colPath] = await readAnyDir(colPath);
-          } catch {
-            nextCols[colPath] = [];
+      if (isLinuxPath(targetPath)) {
+        if (!linux) throw new Error('Linux workspace is unavailable.');
+        const text = await linux.readRemoteFile(toLinuxRel(targetPath));
+        return new TextEncoder().encode(text);
+      }
+      return vfs.readFile(targetPath);
+    },
+    [linux, vfs],
+  );
+
+  // Recursive VFS walker for Recent & Search
+  const walkVfsFiles = useCallback(
+    async (rootDir: string, maxFiles = 250): Promise<VfsStat[]> => {
+      const results: VfsStat[] = [];
+      const queue: string[] = [rootDir];
+      const visited = new Set<string>();
+      while (queue.length > 0 && results.length < maxFiles) {
+        const dir = queue.shift()!;
+        if (visited.has(dir)) continue;
+        visited.add(dir);
+        let children: VfsStat[];
+        try {
+          children = await readAnyDir(dir);
+        } catch {
+          continue;
+        }
+        for (const item of children) {
+          if (item.path === '/home/.Trash' || item.name.startsWith('.')) {
+            if (!prefs.showHidden) continue;
+          }
+          results.push(item);
+          if (item.kind === 'directory' && results.length < maxFiles) {
+            queue.push(item.path);
           }
         }
-        setColumnEntries(nextCols);
       }
+      return results;
+    },
+    [prefs.showHidden, readAnyDir],
+  );
+
+  const refreshView = useCallback(
+    async (targetCwd: string, targetVirtual: VirtualSectionId | null) => {
+      const seq = ++loadSeqRef.current;
+      if (targetVirtual === 'tools') {
+        setEntries([]);
+        setErrorMsg(null);
+        setLoading(false);
+        setOnlineUsage(null);
+        return;
+      }
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        if (targetVirtual === 'trash') {
+          if (sdk.system?.vfsRoot) {
+            const trashList = await sdk.system.vfsRoot.listTrash();
+            if (seq !== loadSeqRef.current) return;
+            const mapped: VfsStat[] = trashList.map((t) => ({
+              path: t.trashPath,
+              name: t.name,
+              parent: '/home/.Trash',
+              kind: t.kind,
+              mimeType: t.kind === 'directory' ? 'inode/directory' : 'application/octet-stream',
+              size: t.size,
+              createdAt: t.trashedAt,
+              updatedAt: t.trashedAt,
+              revision: 1,
+            }));
+            setEntries(mapped);
+            setTrashCount(mapped.length);
+          } else {
+            const trashItems = await readAnyDir('/home/.Trash').catch(() => []);
+            if (seq !== loadSeqRef.current) return;
+            const visible = trashItems.filter((item) => item.name !== '.trash-meta.json');
+            setEntries(visible);
+            setTrashCount(visible.length);
+          }
+        } else if (targetVirtual === 'starred') {
+          const resolved: VfsStat[] = [];
+          for (const p of starredPaths) {
+            try {
+              const st = await vfs.stat(p);
+              resolved.push(st);
+            } catch {
+              /* item may have been deleted or moved */
+            }
+          }
+          if (seq !== loadSeqRef.current) return;
+          setEntries(resolved);
+        } else if (targetVirtual === 'recent') {
+          const all = await walkVfsFiles('/home', 220);
+          if (seq !== loadSeqRef.current) return;
+          const accessMap = loadRecentAccessMap();
+          const onlyFiles = all.filter((item) => item.kind === 'file');
+          onlyFiles.sort((a, b) => {
+            const ta = Math.max(a.updatedAt || 0, accessMap[a.path] || 0);
+            const tb = Math.max(b.updatedAt || 0, accessMap[b.path] || 0);
+            return tb - ta;
+          });
+          setEntries(onlyFiles.slice(0, 60));
+        } else {
+          const list = await readAnyDir(targetCwd);
+          if (seq !== loadSeqRef.current) return;
+          setEntries(list);
+        }
+      } catch (err) {
+        if (seq !== loadSeqRef.current) return;
+        setEntries([]);
+        setErrorMsg(err instanceof Error ? err.message : 'Unable to load this folder.');
+      } finally {
+        if (seq === loadSeqRef.current) setLoading(false);
+      }
+
+      if (isOnlineCloudPath(targetCwd) && isSignedIn) {
+        void loadCloudFs()
+          .then(async (cloudFs) => {
+            const allOnline = (await cloudFs.refresh({ storage: 'online' })) as CloudFsEntry[];
+            const list = Array.isArray(allOnline) ? allOnline : [];
+            const totalBytes = list.reduce(
+              (sum, item) => sum + (item.isDirectory ? 0 : Number(item.size ?? item.bytes ?? 0) || 0),
+              0,
+            );
+            const quotaBytes =
+              sdk.system?.entitlements?.store.getState().user.cloudQuotaBytes || 500 * 1024 * 1024;
+            setOnlineUsage({
+              totalBytes,
+              fileCount: list.filter((i) => !i.isDirectory).length,
+              directoryCount: list.filter((i) => i.isDirectory).length,
+              quotaBytes,
+            });
+          })
+          .catch(() => setOnlineUsage(null));
+      } else {
+        setOnlineUsage(null);
+      }
+
       if (sdk.system?.vfsRoot) {
+        void sdk.system.vfsRoot
+          .readdir('/home/.Trash')
+          .then((list) => setTrashCount(list.filter((i) => i.name !== '.trash-meta.json').length))
+          .catch(() => setTrashCount(0));
+      }
+    },
+    [isSignedIn, readAnyDir, sdk.system?.entitlements, sdk.system?.vfsRoot, starredPaths, vfs, walkVfsFiles],
+  );
+
+  useEffect(() => {
+    void refreshView(cwd, virtualSection);
+  }, [cwd, refreshView, virtualSection]);
+
+  // Live VFS updates
+  useEffect(() => {
+    const offChange = sdk.system?.onVfsChange?.(() => {
+      if (!isLinuxPath(cwd) && !isOnlineCloudPath(cwd)) {
+        void refreshView(cwd, virtualSection);
+      }
+    });
+    return () => offChange?.();
+  }, [cwd, refreshView, sdk.system, virtualSection]);
+
+  // Search execution across current location
+  useEffect(() => {
+    if (!debouncedQuery) {
+      setSearchResults(null);
+      setSearching(false);
+      return;
+    }
+    let alive = true;
+    setSearching(true);
+    const qLower = debouncedQuery.toLowerCase();
+    const run = async () => {
+      try {
+        if (virtualSection) {
+          const matches = entries.filter((item) => item.name.toLowerCase().includes(qLower));
+          if (alive) setSearchResults(matches);
+        } else {
+          const walked = await walkVfsFiles(cwd, 300);
+          const matches = walked.filter(
+            (item) =>
+              item.name.toLowerCase().includes(qLower) ||
+              extOf(item.name).toLowerCase() === qLower.replace(/^\./, ''),
+          );
+          if (alive) setSearchResults(matches);
+        }
+      } catch {
+        if (alive) setSearchResults([]);
+      } finally {
+        if (alive) setSearching(false);
+      }
+    };
+    void run();
+    return () => {
+      alive = false;
+    };
+  }, [cwd, debouncedQuery, entries, virtualSection, walkVfsFiles]);
+
+  // Displayed list (filtered + sorted)
+  const displayedEntries = useMemo(() => {
+    const base = searchResults !== null ? searchResults : entries;
+    const filtered = base.filter((item) => {
+      if (
+        !prefs.showHidden &&
+        virtualSection !== 'trash' &&
+        item.name.startsWith('.')
+      ) {
+        return false;
+      }
+      if (!matchesTypeFilter(item, typeFilter)) return false;
+      return true;
+    });
+    return virtualSection === 'recent' && searchResults === null && sortKey === 'name'
+      ? filtered
+      : sortEntries(filtered, sortKey, sortDir);
+  }, [entries, prefs.showHidden, searchResults, sortDir, sortKey, typeFilter, virtualSection]);
+
+  const primarySelected = useMemo(() => {
+    if (selectedPaths.size === 0) return null;
+    for (const item of displayedEntries) {
+      if (selectedPaths.has(item.path)) return item;
+    }
+    return null;
+  }, [displayedEntries, selectedPaths]);
+
+  const selectedItems = useMemo(
+    () => displayedEntries.filter((item) => selectedPaths.has(item.path)),
+    [displayedEntries, selectedPaths],
+  );
+
+  const installedToolCount = useMemo(
+    () => Object.values(registryRecords).filter((rec) => rec.enabled !== false).length,
+    [registryRecords],
+  );
+
+  const displayedTools = useMemo(() => {
+    const enabled = Object.values(registryRecords).filter((rec) => rec.enabled !== false);
+    const q = debouncedQuery.toLowerCase();
+    const filtered = q
+      ? enabled.filter(
+          (rec) =>
+            rec.manifest.name.toLowerCase().includes(q) ||
+            rec.manifest.shortName.toLowerCase().includes(q) ||
+            rec.manifest.category.toLowerCase().includes(q) ||
+            rec.manifest.description.toLowerCase().includes(q) ||
+            rec.manifest.id.toLowerCase().includes(q),
+        )
+      : enabled;
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'modified') {
+        return ((a.installedAt || 0) - (b.installedAt || 0)) * dir;
+      }
+      if (sortKey === 'type') {
+        const cmp = a.manifest.category.localeCompare(b.manifest.category);
+        if (cmp !== 0) return cmp * dir;
+      }
+      return a.manifest.name.localeCompare(b.manifest.name) * dir;
+    });
+  }, [debouncedQuery, registryRecords, sortDir, sortKey]);
+
+  const selectedTool = useMemo(
+    () => (selectedToolId ? displayedTools.find((r) => r.manifest.id === selectedToolId) ?? null : null),
+    [displayedTools, selectedToolId],
+  );
+
+  // Lazy image thumbnails for visible grid/list images
+  useEffect(() => {
+    const imageItems = displayedEntries.filter((e) => e.kind === 'file' && isImageName(e.name)).slice(0, 24);
+    if (imageItems.length === 0) return;
+    let alive = true;
+    const created: string[] = [];
+    void (async () => {
+      const next: Record<string, string> = {};
+      for (const item of imageItems) {
+        if (!alive || thumbUrls[item.path]) continue;
         try {
-          setUsage(await sdk.system.vfsRoot.getUsage());
+          const bytes = await readAnyBytes(item.path);
+          if (!alive) break;
+          const ext = extOf(item.name);
+          const mime =
+            item.mimeType?.startsWith('image/')
+              ? item.mimeType
+              : ext === 'svg'
+                ? 'image/svg+xml'
+                : ext === 'png'
+                  ? 'image/png'
+                  : 'image/jpeg';
+          const url = URL.createObjectURL(
+            new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+              type: mime,
+            }),
+          );
+          created.push(url);
+          next[item.path] = url;
+        } catch {
+          /* ignore broken thumbnail */
+        }
+      }
+      if (alive && Object.keys(next).length > 0) {
+        setThumbUrls((prev) => ({ ...prev, ...next }));
+      }
+    })();
+    return () => {
+      alive = false;
+      for (const url of created) {
+        try {
+          URL.revokeObjectURL(url);
         } catch {
           /* ignore */
         }
       }
-    },
-    [columnPaths, readAnyDir, sdk.system, showHidden, sortList, viewMode],
-  );
-  loadDirRef.current = loadDir;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedEntries]);
 
-  // Keep selectedPaths synced when auto-selecting initial item
+  // Load preview / folder count ONLY when panelOpen is true
   useEffect(() => {
-    if (selected && selectedPaths.size === 0) {
-      setSelectedPaths(new Set([selected.path]));
-      setAnchorPath(selected.path);
+    if (!panelOpen || !primarySelected) {
+      setFolderChildCount(null);
+      return;
     }
-    setInlineRename(selected?.name || '');
-    setOpenMenuOpen(false);
-  }, [selected, selectedPaths.size]);
+    let alive = true;
+    let createdObjectUrl: string | null = null;
 
-  const navigate = useCallback(
-    (nextPath: string) => {
+    if (primarySelected.kind === 'directory') {
+      setPreviewData({ kind: 'unsupported' });
+      void readAnyDir(primarySelected.path)
+        .then((list) => {
+          if (alive) setFolderChildCount(list.length);
+        })
+        .catch(() => {
+          if (alive) setFolderChildCount(null);
+        });
+      return () => {
+        alive = false;
+      };
+    }
+
+    setFolderChildCount(null);
+    setPreviewData({ kind: 'unsupported', loading: true });
+    void readAnyBytes(primarySelected.path)
+      .then((bytes) => buildPreviewFromBytes(primarySelected, bytes))
+      .then((data) => {
+        if (!alive) {
+          if (data.mediaUrl) URL.revokeObjectURL(data.mediaUrl);
+          return;
+        }
+        createdObjectUrl = data.mediaUrl ?? null;
+        setPreviewData(data);
+      })
+      .catch((err) => {
+        if (alive) {
+          setPreviewData({
+            kind: 'unsupported',
+            error: err instanceof Error ? err.message : 'Unable to load preview.',
+          });
+        }
+      });
+
+    return () => {
+      alive = false;
+      if (createdObjectUrl) {
+        try {
+          URL.revokeObjectURL(createdObjectUrl);
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+  }, [panelOpen, primarySelected, readAnyBytes, readAnyDir]);
+
+  // Navigation helpers
+  const navigateTo = useCallback(
+    (nextPath: string, nextVirtual: VirtualSectionId | null = null) => {
+      setEntries([]);
       setCwd(nextPath);
-      setSelected(null);
+      setVirtualSection(nextVirtual);
       setSelectedPaths(new Set());
       setAnchorPath(null);
-      setActiveTagFilter(null);
-      setHistory((prev) => [...prev.slice(0, historyIdx + 1), nextPath]);
+      setSelectedToolId(null);
+      setQuery('');
+      setDebouncedQuery('');
+      setSearchResults(null);
+      setHistory((prev) => [...prev.slice(0, historyIdx + 1), { cwd: nextPath, virtual: nextVirtual }]);
       setHistoryIdx((idx) => idx + 1);
-      void sdk.window.setTitle(`Files — ${folderDisplayName(nextPath)}`).catch(() => {});
+      const label = nextVirtual
+        ? nextVirtual[0]!.toUpperCase() + nextVirtual.slice(1)
+        : folderDisplayName(nextPath);
+      void sdk.window.setTitle(`Files — ${label}`).catch(() => {});
     },
     [historyIdx, sdk.window],
   );
 
-  useEffect(() => {
-    void loadDir(cwd);
-  }, [cwd, loadDir]);
+  const goBack = useCallback(() => {
+    if (historyIdx <= 0) return;
+    const prevEntry = history[historyIdx - 1]!;
+    setHistoryIdx(historyIdx - 1);
+    setCwd(prevEntry.cwd);
+    setVirtualSection(prevEntry.virtual);
+    setSelectedPaths(new Set());
+    setAnchorPath(null);
+    setSelectedToolId(null);
+  }, [history, historyIdx]);
 
-  // Register top menu bar actions
+  const goForward = useCallback(() => {
+    if (historyIdx >= history.length - 1) return;
+    const nextEntry = history[historyIdx + 1]!;
+    setHistoryIdx(historyIdx + 1);
+    setCwd(nextEntry.cwd);
+    setVirtualSection(nextEntry.virtual);
+    setSelectedPaths(new Set());
+    setAnchorPath(null);
+    setSelectedToolId(null);
+  }, [history, historyIdx]);
+
+  // Menus & Intents
   const menuActionRef = useRef<(actionId: string) => void>(() => {});
-  menuActionRef.current = (actionId: string) => {
-    switch (actionId) {
-      case 'fm:new-folder':
-        setNewName('');
-        setCreateDialog('folder');
-        break;
-      case 'fm:new-file':
-        setNewName('');
-        setCreateDialog('file');
-        break;
-      case 'fm:upload':
-        fileInputRef.current?.click();
-        break;
-      case 'fm:refresh':
-        void loadDir(cwd);
-        break;
-      case 'fm:view-split':
-        setViewMode('split');
-        break;
-      case 'fm:view-grid':
-        setViewMode('grid');
-        break;
-      case 'fm:view-list':
-        setViewMode('list');
-        break;
-      case 'fm:view-columns':
-        setViewMode('columns');
-        break;
-      case 'fm:toggle-hidden':
-        setShowHidden((v) => !v);
-        break;
-      case 'fm:go-home':
-        navigate('/home');
-        break;
-      case 'fm:go-trash':
-        navigate('/home/.Trash');
-        break;
-      case 'fm:go-to':
-        setGoToInput(cwd);
-        setGoToOpen(true);
-        break;
-    }
-  };
-
   useEffect(() => {
     void sdk.menus
       .setMenus([
@@ -651,23 +774,22 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           id: 'file',
           label: 'File',
           items: [
-            { id: 'fm:new-folder', label: 'New Folder' },
-            { id: 'fm:new-file', label: 'New File' },
-            { id: 'fm:upload', label: 'Upload Files…', separator: true },
-            { id: 'fm:refresh', label: 'Refresh' },
+            { id: 'files:new-folder', label: 'New Folder' },
+            { id: 'files:new-file', label: 'New File' },
+            { id: 'files:upload', label: 'Upload Files…', separator: true },
+            { id: 'files:refresh', label: 'Refresh' },
           ],
         },
         {
           id: 'view',
           label: 'View',
           items: [
-            { id: 'fm:view-split', label: 'Preview View', checked: viewMode === 'split' },
-            { id: 'fm:view-grid', label: 'Icon View', checked: viewMode === 'grid' },
-            { id: 'fm:view-list', label: 'List View', checked: viewMode === 'list' },
-            { id: 'fm:view-columns', label: 'Column View', checked: viewMode === 'columns' },
+            { id: 'files:view-list', label: 'List View', checked: prefs.viewMode === 'list' },
+            { id: 'files:view-grid', label: 'Grid View', checked: prefs.viewMode === 'grid' },
+            { id: 'files:view-compact', label: 'Compact View', checked: prefs.viewMode === 'compact' },
             {
-              id: 'fm:toggle-hidden',
-              label: showHidden ? 'Hide Dotfiles' : 'Show Hidden Files',
+              id: 'files:toggle-hidden',
+              label: prefs.showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
               separator: true,
             },
           ],
@@ -676,20 +798,20 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           id: 'go',
           label: 'Go',
           items: [
-            { id: 'fm:go-home', label: 'Home' },
-            { id: 'fm:go-trash', label: 'Trash' },
-            { id: 'fm:go-to', label: 'Go to Folder…', shortcut: 'Shift+Cmd+G', separator: true },
+            { id: 'files:go-home', label: 'Home' },
+            { id: 'files:go-tools', label: 'Tools' },
+            { id: 'files:go-recent', label: 'Recent' },
+            { id: 'files:go-starred', label: 'Starred' },
+            { id: 'files:go-trash', label: 'Trash' },
+            { id: 'files:go-to', label: 'Go to Folder…', shortcut: 'Shift+Cmd+G', separator: true },
           ],
         },
       ])
       .catch(() => {});
-  }, [sdk, viewMode, showHidden]);
+  }, [prefs.showHidden, prefs.viewMode, sdk]);
 
   useEffect(() => {
     const offMenu = sdk.menus.onAction((id) => menuActionRef.current(id));
-    const offChange = sdk.system?.onVfsChange?.(() => {
-      if (!isLinuxPath(cwd)) void loadDir(cwd);
-    });
     const offIntent = sdk.intents.onHandle('open-directory', (payload) => {
       const target =
         typeof payload === 'string'
@@ -697,806 +819,54 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
           : payload && typeof payload === 'object' && typeof (payload as { path?: unknown }).path === 'string'
             ? (payload as { path: string }).path
             : '/home';
-      navigate(target);
+      navigateTo(
+        target,
+        target === '/home/.Trash' ? 'trash' : target === '/Tools' ? 'tools' : null,
+      );
       return { path: target };
     });
     sdk.lifecycle.ready();
     return () => {
       offMenu();
-      offChange?.();
       offIntent();
     };
-  }, [cwd, loadDir, navigate, sdk]);
+  }, [navigateTo, sdk]);
 
-  // Shared preview loader used by both inline Split Preview pane and Quick Look modal
-  const TEXT_PREVIEW_EXT_RE =
-    /\.(md|markdown|txt|json|ts|tsx|js|mjs|cjs|jsx|css|scss|less|html|htm|yaml|yml|csv|tsv|log|py|sh|bash|zsh|sql|toml|xml|rs|go|java|c|cpp|h|hpp|rb|php|swift|kt|dart|ini|cfg|conf|env|graphql|vue|svelte|rtf)$/i;
-
-  const parseBinaryPreview = async (
-    target: VfsStat,
-    bytes: Uint8Array,
-  ): Promise<PreviewContent> => {
-    const ext = extOf(target.name);
-    if (ext === 'zip' && bytes.byteLength <= 32 * 1024 * 1024) {
-      try {
-        const zip = await JSZip.loadAsync(bytes);
-        const archiveEntries = Object.values(zip.files)
-          .slice(0, 120)
-          .map((entry) => ({
-            name: entry.name,
-            size:
-              (entry as unknown as { _data?: { uncompressedSize?: number } })._data
-                ?.uncompressedSize ?? 0,
-            isDir: Boolean(entry.dir),
-          }));
-        return { kind: 'archive', archiveEntries };
-      } catch {
-        return { kind: 'binary' };
-      }
-    }
-    if (/\.(docx|xlsx|pptx)$/i.test(target.name) && bytes.byteLength <= 20 * 1024 * 1024) {
-      try {
-        const zip = await JSZip.loadAsync(bytes);
-        if (ext === 'docx') {
-          const xml = (await zip.file('word/document.xml')?.async('string')) || '';
-          const text = xml
-            .replace(/<w:tab\/>/g, '\t')
-            .replace(/<w:br[^>]*\/>/g, '\n')
-            .replace(/<\/w:p>/g, '\n')
-            .replace(/<\/w:tc>/g, ' | ')
-            .replace(/<\/w:tr>/g, '\n')
-            .replace(/<[^>]+>/g, '')
-            .replace(/&amp;/g, '&')
-            .replace(/&lt;/g, '<')
-            .replace(/&gt;/g, '>')
-            .replace(/&quot;/g, '"')
-            .replace(/&apos;/g, "'")
-            .replace(/\n{3,}/g, '\n\n')
-            .trim();
-          if (text) return { kind: 'text', text: text.slice(0, 40_000) };
-        } else if (ext === 'pptx') {
-          const slideFiles = Object.keys(zip.files)
-            .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
-            .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-          const chunks: string[] = [];
-          for (let i = 0; i < Math.min(slideFiles.length, 30); i++) {
-            const xml = (await zip.file(slideFiles[i]!)?.async('string')) || '';
-            const text = xml.replace(/<a:p[^>]*>/g, '\n').replace(/<[^>]+>/g, '').trim();
-            if (text) chunks.push(`Slide ${i + 1}\n${text}`);
-          }
-          if (chunks.length > 0) return { kind: 'text', text: chunks.join('\n\n').slice(0, 40_000) };
-        } else if (ext === 'xlsx') {
-          const sharedXml = (await zip.file('xl/sharedStrings.xml')?.async('string')) || '';
-          const strings = Array.from(sharedXml.matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)).map((m) =>
-            (m[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'),
-          );
-          const sheetXml = (await zip.file('xl/worksheets/sheet1.xml')?.async('string')) || '';
-          const rows: string[][] = [];
-          for (const rowMatch of sheetXml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
-            const rowCells: string[] = [];
-            for (const cellMatch of rowMatch[1]!.matchAll(/<c([^>]*)>([\s\S]*?)<\/c>/g)) {
-              const attrs = cellMatch[1] || '';
-              const body = cellMatch[2] || '';
-              const val = body.match(/<v>([\s\S]*?)<\/v>/)?.[1] ?? '';
-              const inline = body.match(/<t[^>]*>([\s\S]*?)<\/t>/)?.[1] ?? '';
-              if (inline) rowCells.push(inline);
-              else if (/t="s"/.test(attrs)) rowCells.push(strings[Number(val)] ?? val);
-              else rowCells.push(val);
-            }
-            if (rowCells.some((c) => c.trim())) rows.push(rowCells);
-            if (rows.length >= 80) break;
-          }
-          if (rows.length > 0) {
-            return {
-              kind: 'csv',
-              csvRows: rows,
-              text: rows.map((r) => r.join(', ')).join('\n'),
-            };
-          }
-          if (strings.length > 0) {
-            return { kind: 'text', text: strings.slice(0, 400).join('\n').slice(0, 40_000) };
-          }
-        }
-      } catch {
-        /* fall through */
-      }
-    }
-    return { kind: 'binary' };
-  };
-
-  const loadPreviewForStat = useCallback(
-    async (target: VfsStat): Promise<{ content: PreviewContent; objectUrl: string | null }> => {
-      if (target.kind === 'directory') {
-        return { content: { kind: 'binary' }, objectUrl: null };
-      }
-      let objectUrl: string | null = null;
-      const ext = extOf(target.name);
-      try {
-        if (isOnlineCloudPath(target.path)) {
-          const cloudFs = await loadCloudFs();
-          const isMedia =
-            target.mimeType.startsWith('image/') ||
-            isImageName(target.name) ||
-            target.mimeType === 'application/pdf' ||
-            ext === 'pdf' ||
-            target.mimeType.startsWith('audio/') ||
-            /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name) ||
-            target.mimeType.startsWith('video/') ||
-            /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(target.name);
-          if (isMedia && typeof URL.createObjectURL === 'function') {
-            const data = await cloudFs.readFile(target.path, {
-              encoding: 'blob',
-              storage: 'online',
-            });
-            const mime =
-              target.mimeType && target.mimeType !== 'application/octet-stream'
-                ? target.mimeType
-                : ext === 'svg'
-                  ? 'image/svg+xml'
-                  : ext === 'png'
-                    ? 'image/png'
-                    : ext === 'jpg' || ext === 'jpeg'
-                      ? 'image/jpeg'
-                      : ext === 'webp'
-                        ? 'image/webp'
-                        : ext === 'gif'
-                          ? 'image/gif'
-                          : ext === 'avif'
-                            ? 'image/avif'
-                            : ext === 'pdf'
-                              ? 'application/pdf'
-                              : 'application/octet-stream';
-            const blob =
-              data instanceof Blob
-                ? data
-                : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : data], { type: mime });
-            objectUrl = URL.createObjectURL(blob);
-            if (mime.startsWith('image/') || isImageName(target.name)) {
-              return { content: { kind: 'image', imageUrl: objectUrl }, objectUrl };
-            }
-            if (mime === 'application/pdf' || ext === 'pdf') {
-              return { content: { kind: 'pdf', mediaUrl: objectUrl }, objectUrl };
-            }
-            if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name)) {
-              return { content: { kind: 'audio', mediaUrl: objectUrl }, objectUrl };
-            }
-            return { content: { kind: 'video', mediaUrl: objectUrl }, objectUrl };
-          }
-          const isCloudTextLike =
-            target.mimeType.startsWith('text/') ||
-            target.mimeType.includes('json') ||
-            target.mimeType.includes('javascript') ||
-            target.mimeType.includes('typescript') ||
-            target.mimeType.includes('xml') ||
-            TEXT_PREVIEW_EXT_RE.test(target.name);
-          if (isCloudTextLike && target.size <= 512 * 1024) {
-            const rawData = await cloudFs.readFile(target.path, {
-              encoding: 'utf-8',
-              storage: 'online',
-            });
-            const raw = (typeof rawData === 'string' ? rawData : '').slice(0, 60_000);
-            if (ext === 'csv' || ext === 'tsv') {
-              return {
-                content: { kind: 'csv', text: raw, csvRows: parseCsvPreview(raw) },
-                objectUrl: null,
-              };
-            }
-            if (ext === 'md' || ext === 'markdown') {
-              const { html } = renderMarkdown(raw, { streaming: false });
-              return { content: { kind: 'markdown', text: raw, htmlMarkup: html }, objectUrl: null };
-            }
-            if (ext === 'html' || ext === 'htm') {
-              return { content: { kind: 'html', text: raw }, objectUrl: null };
-            }
-            if (ext === 'json') {
-              let pretty = raw;
-              try {
-                pretty = JSON.stringify(JSON.parse(raw), null, 2);
-              } catch {
-                /* keep raw */
-              }
-              return { content: { kind: 'json', text: raw, formattedText: pretty }, objectUrl: null };
-            }
-            return { content: { kind: 'text', text: raw }, objectUrl: null };
-          }
-          if (/\.(docx|xlsx|pptx|zip)$/i.test(target.name) && target.size <= 20 * 1024 * 1024) {
-            const data = await cloudFs.readFile(target.path, {
-              encoding: 'blob',
-              storage: 'online',
-            });
-            const bytes =
-              data instanceof Blob
-                ? new Uint8Array(await data.arrayBuffer())
-                : data instanceof Uint8Array
-                  ? data
-                  : new TextEncoder().encode(String(data));
-            return { content: await parseBinaryPreview(target, bytes), objectUrl: null };
-          }
-          return { content: { kind: 'binary' }, objectUrl: null };
-        }
-
-        if (isLinuxPath(target.path)) {
-          if (!linux) return { content: { kind: 'binary' }, objectUrl: null };
-          const meta = await linux.readRemoteFileWithMeta(toLinuxRel(target.path));
-          if (meta.encoding === 'base64') {
-            if (target.mimeType.startsWith('image/') || isImageName(target.name)) {
-              return {
-                content: {
-                  kind: 'image',
-                  imageUrl: `data:${target.mimeType || 'image/png'};base64,${meta.content}`,
-                },
-                objectUrl: null,
-              };
-            }
-            if (ext === 'pdf' || target.mimeType === 'application/pdf') {
-              return {
-                content: { kind: 'pdf', mediaUrl: `data:application/pdf;base64,${meta.content}` },
-                objectUrl: null,
-              };
-            }
-            return { content: { kind: 'binary' }, objectUrl: null };
-          }
-          if (ext === 'html' || ext === 'htm') {
-            return { content: { kind: 'html', text: meta.content.slice(0, 60_000) }, objectUrl: null };
-          }
-          if (ext === 'csv' || ext === 'tsv') {
-            return {
-              content: { kind: 'csv', text: meta.content, csvRows: parseCsvPreview(meta.content) },
-              objectUrl: null,
-            };
-          }
-          if (ext === 'md' || ext === 'markdown') {
-            const { html } = renderMarkdown(meta.content.slice(0, 32768), { streaming: false });
-            return {
-              content: { kind: 'markdown', text: meta.content.slice(0, 32768), htmlMarkup: html },
-              objectUrl: null,
-            };
-          }
-          return { content: { kind: 'text', text: meta.content.slice(0, 32768) }, objectUrl: null };
-        }
-
-        // Local VFS media / binary preview
-        if (
-          (target.mimeType.startsWith('image/') ||
-            isImageName(target.name) ||
-            target.mimeType === 'application/pdf' ||
-            ext === 'pdf' ||
-            target.mimeType.startsWith('audio/') ||
-            /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name) ||
-            target.mimeType.startsWith('video/') ||
-            /\.(mp4|webm|mov|m4v|mkv|ogv)$/i.test(target.name)) &&
-          typeof URL.createObjectURL === 'function'
-        ) {
-          const bytes = await vfs.readFile(target.path);
-          const copy = new Uint8Array(bytes.byteLength);
-          copy.set(bytes);
-          const mime =
-            target.mimeType && target.mimeType !== 'application/octet-stream'
-              ? target.mimeType
-              : ext === 'svg'
-                ? 'image/svg+xml'
-                : ext === 'png'
-                  ? 'image/png'
-                  : ext === 'jpg' || ext === 'jpeg'
-                    ? 'image/jpeg'
-                    : ext === 'webp'
-                      ? 'image/webp'
-                      : ext === 'gif'
-                        ? 'image/gif'
-                        : ext === 'avif'
-                          ? 'image/avif'
-                          : ext === 'pdf'
-                            ? 'application/pdf'
-                            : 'application/octet-stream';
-          objectUrl = URL.createObjectURL(new Blob([copy.buffer], { type: mime }));
-          if (mime.startsWith('image/') || isImageName(target.name)) {
-            return { content: { kind: 'image', imageUrl: objectUrl }, objectUrl };
-          }
-          if (mime === 'application/pdf' || ext === 'pdf') {
-            return { content: { kind: 'pdf', mediaUrl: objectUrl }, objectUrl };
-          }
-          if (mime.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|opus)$/i.test(target.name)) {
-            return { content: { kind: 'audio', mediaUrl: objectUrl }, objectUrl };
-          }
-          return { content: { kind: 'video', mediaUrl: objectUrl }, objectUrl };
-        }
-
-        const isTextLike =
-          target.mimeType.startsWith('text/') ||
-          target.mimeType.includes('json') ||
-          target.mimeType.includes('javascript') ||
-          target.mimeType.includes('typescript') ||
-          target.mimeType.includes('xml') ||
-          TEXT_PREVIEW_EXT_RE.test(target.name);
-        if (isTextLike && target.size <= 512 * 1024) {
-          const raw = (await vfs.readText(target.path)).slice(0, 60_000);
-          if (ext === 'csv' || ext === 'tsv') {
-            return {
-              content: { kind: 'csv', text: raw, csvRows: parseCsvPreview(raw) },
-              objectUrl: null,
-            };
-          }
-          if (ext === 'md' || ext === 'markdown') {
-            const { html } = renderMarkdown(raw, { streaming: false });
-            return { content: { kind: 'markdown', text: raw, htmlMarkup: html }, objectUrl: null };
-          }
-          if (ext === 'html' || ext === 'htm') {
-            return { content: { kind: 'html', text: raw }, objectUrl: null };
-          }
-          if (ext === 'json') {
-            let pretty = raw;
-            try {
-              pretty = JSON.stringify(JSON.parse(raw), null, 2);
-            } catch {
-              /* keep raw */
-            }
-            return { content: { kind: 'json', text: raw, formattedText: pretty }, objectUrl: null };
-          }
-          return { content: { kind: 'text', text: raw }, objectUrl: null };
-        }
-        // Office document & ZIP archive preview (.docx / .xlsx / .pptx / .zip)
-        if (/\.(docx|xlsx|pptx|zip)$/i.test(target.name) && target.size <= 24 * 1024 * 1024) {
-          const bytes = await vfs.readFile(target.path);
-          return { content: await parseBinaryPreview(target, bytes), objectUrl: null };
-        }
-        return { content: { kind: 'binary' }, objectUrl: null };
-      } catch (err) {
-        if (isOnlineCloudPath(target.path)) {
-          setErrorMsg(err instanceof Error ? err.message : 'Unable to load online file preview.');
-        }
-        return { content: { kind: 'binary' }, objectUrl: null };
-      }
-    },
-    [linux, vfs],
-  );
-
-  // Load inline preview whenever single selected file changes in Split View
-  const singleSelected = selectedPaths.size <= 1 ? selected : null;
-  useEffect(() => {
-    if (viewMode !== 'split' || !singleSelected || singleSelected.kind === 'directory') {
-      setInlinePreview({ kind: 'binary' });
-      return;
-    }
-    let alive = true;
-    let urlToRevoke: string | null = null;
-    setInlinePreview({ kind: 'binary', loading: true });
-    void loadPreviewForStat(singleSelected).then(({ content, objectUrl }) => {
-      if (!alive) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
+  // Core File Operations
+  const openItem = useCallback(
+    async (item: VfsStat, preferredAppId?: string) => {
+      if (item.kind === 'directory') {
+        navigateTo(item.path, null);
         return;
       }
-      urlToRevoke = objectUrl;
-      setInlinePreview(content);
-    });
-    return () => {
-      alive = false;
-      if (urlToRevoke) URL.revokeObjectURL(urlToRevoke);
-    };
-  }, [loadPreviewForStat, singleSelected, viewMode]);
-
-  // Load Quick Look modal preview
-  useEffect(() => {
-    if (!quickLookTarget) {
-      setQuickLookContent({ kind: 'binary' });
-      return;
-    }
-    let alive = true;
-    let urlToRevoke: string | null = null;
-    setQuickLookContent({ kind: 'binary', loading: true });
-    void loadPreviewForStat(quickLookTarget).then(({ content, objectUrl }) => {
-      if (!alive) {
-        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      recordRecentAccess(item.path);
+      if (extOf(item.name) === 'tbapp' && !preferredAppId && sdk.system?.launchApp) {
+        await sdk.system.launchApp('com.toolbox.apps', { packagePath: item.path });
         return;
       }
-      urlToRevoke = objectUrl;
-      setQuickLookContent(content);
-    });
-    return () => {
-      alive = false;
-      if (urlToRevoke) URL.revokeObjectURL(urlToRevoke);
-    };
-  }, [loadPreviewForStat, quickLookTarget]);
-
-  // Load image thumbnails for Icon Grid view
-  useEffect(() => {
-    if (viewMode !== 'grid' || isOnline || typeof URL.createObjectURL !== 'function') return;
-    const imgItems = entries.filter((e) => e.kind === 'file' && isImageName(e.name) && e.size <= 4 * 1024 * 1024);
-    if (imgItems.length === 0) return;
-    let alive = true;
-    const created: string[] = [];
-    void (async () => {
-      const next: Record<string, string> = {};
-      for (const item of imgItems.slice(0, 24)) {
+      if (sdk.system?.openFile && !isOnlineCloudPath(item.path)) {
         try {
-          const bytes = await vfs.readFile(item.path);
-          if (!alive) break;
-          const copy = new Uint8Array(bytes.byteLength);
-          copy.set(bytes);
-          const u = URL.createObjectURL(new Blob([copy.buffer], { type: item.mimeType || 'image/png' }));
-          created.push(u);
-          next[item.path] = u;
+          await sdk.system.openFile(item.path, preferredAppId);
+          return;
         } catch {
-          /* ignore */
+          /* fall through to contextual preview */
         }
       }
-      if (alive) setThumbUrls(next);
-    })();
-    return () => {
-      alive = false;
-      for (const u of created) URL.revokeObjectURL(u);
-    };
-  }, [entries, isOnline, vfs, viewMode]);
-
-  const filteredEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = entries.filter((e) => {
-      if (!showHidden && cwd !== '/home/.Trash' && e.name.startsWith('.')) return false;
-      if (activeTagFilter && !(tagsMap[e.path] ?? []).includes(activeTagFilter)) return false;
-      if (q && !e.name.toLowerCase().includes(q)) return false;
-      return true;
-    });
-    return sortList(list);
-  }, [activeTagFilter, cwd, entries, query, showHidden, sortList, tagsMap]);
-
-  const hasAnyTagsInFolder = useMemo(
-    () => entries.some((e) => (tagsMap[e.path]?.length ?? 0) > 0),
-    [entries, tagsMap],
+      setSelectedPaths(new Set([item.path]));
+      setPanelTab('preview');
+      setPanelOpen(true);
+    },
+    [navigateTo, sdk.system],
   );
 
-  const selectedItems = useMemo(
-    () => filteredEntries.filter((e) => selectedPaths.has(e.path)),
-    [filteredEntries, selectedPaths],
-  );
-
-  const breadcrumbs = useMemo(() => {
-    if (isOnlineCloudPath(cwd)) {
-      const sub = cwd === '/Online' ? [] : cwd.slice('/Online/'.length).split('/').filter(Boolean);
-      return [
-        { label: 'Files', path: '/Online' },
-        { label: 'Online', path: '/Online' },
-        ...sub.map((part, i) => ({
-          label: part,
-          path: `/Online/${sub.slice(0, i + 1).join('/')}`,
-        })),
-      ];
-    }
-    if (isLinuxPath(cwd)) {
-      const rel = toLinuxRel(cwd);
-      const parts = rel.split('/').filter(Boolean);
-      return [
-        { label: 'Files', path: 'linux:/' },
-        { label: 'Linux', path: 'linux:/' },
-        ...parts.map((part, i) => ({
-          label: part,
-          path: `linux:/${parts.slice(0, i + 1).join('/')}`,
-        })),
-      ];
-    }
-    if (cwd === '/home') {
-      return [
-        { label: 'Files', path: '/home' },
-        { label: 'Home', path: '/home' },
-      ];
-    }
-    if (cwd.startsWith('/home/')) {
-      const sub = cwd.slice('/home/'.length).split('/').filter(Boolean);
-      return [
-        { label: 'Files', path: '/home' },
-        { label: 'Home', path: '/home' },
-        ...sub.map((part, i) => ({
-          label: part,
-          path: `/home/${sub.slice(0, i + 1).join('/')}`,
-        })),
-      ];
-    }
-    const parts = cwd.split('/').filter(Boolean);
-    return [
-      { label: 'Files', path: '/home' },
-      { label: '/', path: '/' },
-      ...parts.map((part, i) => ({
-        label: part,
-        path: `/${parts.slice(0, i + 1).join('/')}`,
-      })),
-    ];
-  }, [cwd]);
-
-  const selectSingle = (item: VfsStat) => {
-    setSelected(item);
-    setSelectedPaths(new Set([item.path]));
-    setAnchorPath(item.path);
-  };
-
-  const handleSelectItem = (item: VfsStat, event: MouseEvent, listScope = filteredEntries) => {
-    if (event.shiftKey && anchorPath) {
-      const idxA = listScope.findIndex((e) => e.path === anchorPath);
-      const idxB = listScope.findIndex((e) => e.path === item.path);
-      if (idxA >= 0 && idxB >= 0) {
-        const [lo, hi] = idxA < idxB ? [idxA, idxB] : [idxB, idxA];
-        setSelectedPaths(new Set(listScope.slice(lo, hi + 1).map((e) => e.path)));
-        setSelected(item);
-        return;
-      }
-    }
-    if (event.ctrlKey || event.metaKey) {
-      setSelectedPaths((prev) => {
-        const next = new Set(prev);
-        if (next.has(item.path)) next.delete(item.path);
-        else next.add(item.path);
-        return next;
-      });
-      setSelected(item);
-      setAnchorPath(item.path);
-      return;
-    }
-    selectSingle(item);
-  };
-
-  const handleOpenEntry = async (item: VfsStat, preferredAppId?: string) => {
-    if (item.kind === 'directory') {
-      navigate(item.path);
-      return;
-    }
-    if (isOnlineCloudPath(item.path)) {
-      await handleOpenFullViewer(item);
-      return;
-    }
-    if (isLinuxPath(item.path)) {
-      if (sdk.system?.launchApp) {
-        await sdk.system.launchApp(preferredAppId || 'com.toolbox.code', {
-          filePath: toLinuxRel(item.path),
-          source: 'linux',
+  const downloadItem = useCallback(
+    async (item: VfsStat) => {
+      if (item.kind !== 'file') return;
+      try {
+        const bytes = await readAnyBytes(item.path);
+        const blob = new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], {
+          type: item.mimeType || 'application/octet-stream',
         });
-      }
-      return;
-    }
-    if (item.name.endsWith('.tbapp') && sdk.system?.launchApp && !preferredAppId) {
-      await sdk.system.launchApp('com.toolbox.apps', { packagePath: item.path });
-      return;
-    }
-    // Match main's Files behavior: images, PDFs, Office docs, audio & video open directly in the full viewer unless a specific tool was chosen.
-    if (
-      !preferredAppId &&
-      (/\.(png|jpe?g|webp|gif|svg|bmp|avif|pdf|docx?|xlsx?|pptx?|mp3|wav|ogg|m4a|flac|mp4|webm|mov)$/i.test(
-        item.name,
-      ) ||
-        item.mimeType.startsWith('image/') ||
-        item.mimeType === 'application/pdf' ||
-        item.mimeType.startsWith('audio/') ||
-        item.mimeType.startsWith('video/'))
-    ) {
-      await handleOpenFullViewer(item);
-      return;
-    }
-    if (sdk.system?.openFile) {
-      await sdk.system.openFile(item.path, preferredAppId);
-    }
-  };
-
-  const handleAskAssistant = (item: VfsStat) => {
-    const prompt = `Inspect and help me work with the file "${item.path}" (${kindLabelOf(item)}, ${formatBytes(item.size)}).`;
-    void sdk.system?.launchApp?.('com.toolbox.assistant', { prompt });
-  };
-
-  const handleDuplicate = async (items: VfsStat[]) => {
-    try {
-      for (const item of items) {
-        if (isOnlineCloudPath(item.path)) {
-          if (item.kind !== 'file') continue;
-          const cloudFs = await loadCloudFs();
-          const data = await cloudFs.readFile(item.path, {
-            encoding: 'blob',
-            storage: 'online',
-          });
-          const dot = item.name.lastIndexOf('.');
-          const base = dot > 0 ? item.name.slice(0, dot) : item.name;
-          const ext = dot > 0 ? item.name.slice(dot) : '';
-          const candidate = joinPath(
-            dirname(item.path),
-            `${base} copy-${Date.now().toString(36).slice(-4)}${ext}`,
-          );
-          const bytes =
-            data instanceof Blob
-              ? new Uint8Array(await data.arrayBuffer())
-              : data instanceof Uint8Array
-                ? data
-                : new Uint8Array(data as ArrayBuffer);
-          await cloudFs.writeFile(candidate, bytes, {
-            mimeType: item.mimeType || 'application/octet-stream',
-            storage: 'online',
-          });
-          continue;
-        }
-        if (isLinuxPath(item.path)) {
-          if (!linux || item.kind !== 'file') continue;
-          const meta = await linux.readRemoteFileWithMeta(toLinuxRel(item.path));
-          const dot = item.name.lastIndexOf('.');
-          const base = dot > 0 ? item.name.slice(0, dot) : item.name;
-          const ext = dot > 0 ? item.name.slice(dot) : '';
-          const parent = parentDirFor(item.path);
-          const candidate = joinTargetPath(
-            parent,
-            `${base} copy-${Date.now().toString(36).slice(-4)}${ext}`,
-          );
-          if (meta.encoding === 'base64') {
-            await linux.uploadRemoteFile(toLinuxRel(candidate), meta.content);
-          } else {
-            await linux.writeRemoteFile(toLinuxRel(candidate), meta.content, 'file');
-          }
-          continue;
-        }
-        const parentDir = dirname(item.path);
-        const dot = item.name.lastIndexOf('.');
-        const base = item.kind === 'file' && dot > 0 ? item.name.slice(0, dot) : item.name;
-        const ext = item.kind === 'file' && dot > 0 ? item.name.slice(dot) : '';
-        let candidate = joinPath(parentDir, `${base} copy${ext}`);
-        let idx = 2;
-        while (await vfs.exists(candidate)) {
-          candidate = joinPath(parentDir, `${base} copy ${idx}${ext}`);
-          idx++;
-        }
-        if (sdk.system?.vfsRoot) {
-          await sdk.system.vfsRoot.copy(item.path, candidate);
-        } else if (item.kind === 'file') {
-          const bytes = await vfs.readFile(item.path);
-          await vfs.writeFile(candidate, bytes, item.mimeType);
-        }
-      }
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Duplicate failed');
-    }
-  };
-
-  const handlePaste = async () => {
-    if (!clipboard.op || clipboard.paths.length === 0) return;
-    try {
-      for (const srcPath of clipboard.paths) {
-        if (isLinuxPath(srcPath) || isLinuxPath(cwd)) continue;
-        const name = basename(srcPath);
-        let dest = joinPath(cwd, name);
-        if (dest === srcPath && clipboard.op === 'cut') continue;
-        let idx = 2;
-        while (await vfs.exists(dest)) {
-          const dot = name.lastIndexOf('.');
-          const base = dot > 0 ? name.slice(0, dot) : name;
-          const ext = dot > 0 ? name.slice(dot) : '';
-          dest = joinPath(cwd, `${base} (${idx})${ext}`);
-          idx++;
-        }
-        if (clipboard.op === 'cut') {
-          await vfs.rename(srcPath, dest);
-        } else if (sdk.system?.vfsRoot) {
-          await sdk.system.vfsRoot.copy(srcPath, dest);
-        }
-      }
-      if (clipboard.op === 'cut') setClipboard({ op: null, paths: [] });
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Paste failed');
-    }
-  };
-
-  const handleCreate = async () => {
-    const clean = newName.trim();
-    if (!clean || !createDialog) return;
-    const targetPath = joinTargetPath(cwd, clean);
-    try {
-      if (isOnlineCloudPath(targetPath)) {
-        const cloudFs = await loadCloudFs();
-        if (createDialog === 'folder') {
-          await cloudFs.mkdir(targetPath, { storage: 'online' });
-        } else {
-          await cloudFs.writeFile(targetPath, '', {
-            mimeType: 'text/plain; charset=utf-8',
-            storage: 'online',
-          });
-        }
-      } else if (isLinuxPath(targetPath)) {
-        if (!linux) throw new Error('Linux workspace is unavailable.');
-        await linux.writeRemoteFile(
-          toLinuxRel(targetPath),
-          '',
-          createDialog === 'folder' ? 'directory' : 'file',
-        );
-      } else if (createDialog === 'folder') {
-        await vfs.mkdir(targetPath, { recursive: true });
-      } else {
-        await vfs.writeFile(targetPath, '', 'text/plain; charset=utf-8');
-      }
-      setCreateDialog(null);
-      setNewName('');
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Creation failed');
-    }
-  };
-
-  const commitRename = async (target: VfsStat, nextNameRaw: string) => {
-    const clean = nextNameRaw.trim();
-    if (!clean || clean === target.name) return;
-    try {
-      const oldPath = target.path;
-      let nextPath: string;
-      if (isOnlineCloudPath(oldPath)) {
-        const cloudFs = await loadCloudFs();
-        nextPath = joinPath(dirname(oldPath), clean);
-        await cloudFs.rename(oldPath, nextPath);
-      } else if (isLinuxPath(oldPath)) {
-        if (!linux) throw new Error('Linux workspace is unavailable.');
-        nextPath = joinTargetPath(parentDirFor(oldPath), clean);
-        await linux.renameRemoteFile(toLinuxRel(oldPath), toLinuxRel(nextPath));
-      } else {
-        nextPath = joinPath(dirname(oldPath), clean);
-        await vfs.rename(oldPath, nextPath);
-      }
-      // Preserve color tags across rename
-      setTagsMap((prev) => {
-        if (!prev[oldPath]) return prev;
-        const next = { ...prev, [nextPath]: prev[oldPath]! };
-        delete next[oldPath];
-        saveTagsMap(next);
-        return next;
-      });
-      setRenameTarget(null);
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Rename failed');
-    }
-  };
-
-  const handleDelete = async () => {
-    if (deleteTargets.length === 0) return;
-    try {
-      const vfsRoot = sdk.system?.vfsRoot;
-      for (const target of deleteTargets) {
-        if (isOnlineCloudPath(target.path)) {
-          const cloudFs = await loadCloudFs();
-          await cloudFs.delete(target.path);
-        } else if (isLinuxPath(target.path)) {
-          await linux?.deleteRemoteFile(toLinuxRel(target.path));
-        } else if (vfsRoot && !target.path.startsWith('/home/.Trash')) {
-          await vfsRoot.moveToTrash(target.path);
-        } else {
-          await vfs.delete(target.path, { recursive: true });
-        }
-      }
-      setDeleteTargets([]);
-      setSelected(null);
-      setSelectedPaths(new Set());
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Delete failed');
-    }
-  };
-
-  const handleDownloadItems = async (items: VfsStat[]) => {
-    const filesOnly = items.filter((i) => i.kind === 'file');
-    if (filesOnly.length === 0) return;
-    try {
-      if (filesOnly.length === 1) {
-        const item = filesOnly[0]!;
-        let blob: Blob;
-        if (isOnlineCloudPath(item.path)) {
-          const cloudFs = await loadCloudFs();
-          const data = await cloudFs.readFile(item.path, {
-            encoding: 'blob',
-            storage: 'online',
-          });
-          blob =
-            data instanceof Blob
-              ? data
-              : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : data], {
-                  type: item.mimeType || 'application/octet-stream',
-                });
-        } else if (isLinuxPath(item.path)) {
-          if (!linux) throw new Error('Linux workspace unavailable.');
-          blob = await linux.downloadRemoteFile(toLinuxRel(item.path));
-        } else {
-          const bytes = await vfs.readFile(item.path);
-          const copy = new Uint8Array(bytes.byteLength);
-          copy.set(bytes);
-          blob = new Blob([copy.buffer], { type: item.mimeType || 'application/octet-stream' });
-        }
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -1504,1825 +874,2143 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         document.body.appendChild(a);
         a.click();
         a.remove();
-        URL.revokeObjectURL(url);
-        return;
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Download failed.');
       }
-
-      const zip = new JSZip();
-      for (const item of filesOnly) {
-        if (isOnlineCloudPath(item.path)) {
-          const cloudFs = await loadCloudFs();
-          const data = await cloudFs.readFile(item.path, {
-            encoding: 'blob',
-            storage: 'online',
-          });
-          const buf =
-            data instanceof Blob
-              ? await data.arrayBuffer()
-              : data instanceof Uint8Array
-                ? data
-                : data;
-          zip.file(item.name, buf);
-        } else if (isLinuxPath(item.path)) {
-          if (!linux) continue;
-          const b = await linux.downloadRemoteFile(toLinuxRel(item.path));
-          zip.file(item.name, await b.arrayBuffer());
-        } else {
-          const bytes = await vfs.readFile(item.path);
-          zip.file(item.name, bytes);
-        }
-      }
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
-      const url = URL.createObjectURL(zipBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${folderDisplayName(cwd).toLowerCase()}-files.zip`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Download failed');
-    }
-  };
-
-  const handleImportFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    try {
-      let lastPath: string | null = null;
-      for (const file of Array.from(files)) {
-        if (isLinuxPath(cwd) && file.size > 8 * 1024 * 1024) {
-          throw new Error(`"${file.name}" exceeds the 8 MB remote upload limit.`);
-        }
-        const buf = new Uint8Array(await file.arrayBuffer());
-        const dest = joinTargetPath(cwd, file.name);
-        lastPath = dest;
-        if (isOnlineCloudPath(cwd)) {
-          const cloudFs = await loadCloudFs();
-          await cloudFs.writeFile(dest, buf, {
-            mimeType: file.type || 'application/octet-stream',
-            storage: 'online',
-          });
-        } else if (isLinuxPath(cwd)) {
-          if (!linux) throw new Error('Linux workspace unavailable.');
-          let binary = '';
-          const chunk = 0x8000;
-          for (let i = 0; i < buf.length; i += chunk) {
-            binary += String.fromCharCode(...buf.subarray(i, i + chunk));
-          }
-          await linux.uploadRemoteFile(toLinuxRel(dest), btoa(binary));
-        } else {
-          await vfs.writeFile(dest, buf, file.type || 'application/octet-stream');
-        }
-      }
-      await loadDir(cwd);
-      if (lastPath) {
-        setSelectedPaths(new Set([lastPath]));
-      }
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Upload failed');
-    }
-  };
-
-  const handleMoveToFolder = async (sourcePath: string, targetFolder: string) => {
-    if (isLinuxPath(sourcePath) || isLinuxPath(targetFolder)) return;
-    if (sourcePath === targetFolder || dirname(sourcePath) === targetFolder) return;
-    try {
-      const dest = joinPath(targetFolder, basename(sourcePath));
-      if (await vfs.exists(dest)) return;
-      await vfs.rename(sourcePath, dest);
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Move failed');
-    }
-  };
-
-  const handleSwitchStorage = (mode: 'offline' | 'online') => {
-    if (mode === 'offline') {
-      if (isOnline || isLinuxPath(cwd)) navigate('/home');
-      return;
-    }
-    if (!isSignedIn) {
-      setErrorMsg('Sign in to keep files in your account.');
-      return;
-    }
-    setErrorMsg(null);
-    navigate('/Online');
-  };
-
-  const readBlobForStat = useCallback(
-    async (entry: VfsStat): Promise<Blob> => {
-      if (isOnlineCloudPath(entry.path)) {
-        const cloudFs = await loadCloudFs();
-        const data = await cloudFs.readFile(entry.path, { encoding: 'blob', storage: 'online' });
-        return data instanceof Blob
-          ? data
-          : new Blob([data instanceof Uint8Array ? new Uint8Array(data) : String(data)], {
-              type: entry.mimeType || 'application/octet-stream',
-            });
-      }
-      if (isLinuxPath(entry.path) && linux) {
-        return linux.downloadRemoteFile(toLinuxRel(entry.path));
-      }
-      const bytes = await vfs.readFile(entry.path);
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      return new Blob([copy.buffer], { type: entry.mimeType || 'application/octet-stream' });
     },
-    [linux, vfs],
+    [readAnyBytes],
   );
 
-  const handleOpenFullViewer = async (item: VfsStat) => {
-    if (item.kind === 'directory') return;
-    try {
-      const siblingFiles = filteredEntries.filter((e) => e.kind === 'file');
-      const list = (siblingFiles.length > 0 ? siblingFiles : [item]).map((entry) => ({
-        name: entry.name,
-        path: entry.path,
-        storage: (isOnlineCloudPath(entry.path) ? 'online' : 'offline') as 'online' | 'offline',
-        type: entry.mimeType || 'application/octet-stream',
-        size: entry.size,
-        load: () => readBlobForStat(entry),
+  const handleUploadFiles = useCallback(
+    async (files: FileList | File[], explicitDir?: string) => {
+      const list = Array.from(files);
+      if (list.length === 0) return;
+      const targetDir = explicitDir || uploadTargetDir || (virtualSection ? '/home/Downloads' : cwd);
+      setUploadTargetDir(null);
+      const batch: UploadProgressItem[] = list.map((f, idx) => ({
+        id: `${Date.now()}-${idx}-${f.name}`,
+        name: f.name,
+        status: 'uploading',
       }));
-      const index = Math.max(
-        0,
-        list.findIndex((entry) => entry.path === item.path),
-      );
-      await openFileViewer(list[index]!, { list, index });
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to open viewer');
-    }
-  };
+      setUploads(batch);
 
-  const handleCompressItems = async (items: VfsStat[]) => {
-    const filesOnly = items.filter((i) => i.kind === 'file');
-    if (filesOnly.length === 0) return;
-    try {
-      const zip = new JSZip();
-      for (const item of filesOnly) {
-        if (isOnlineCloudPath(item.path)) {
-          const cloudFs = await loadCloudFs();
-          const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
-          zip.file(item.name, data instanceof Blob ? await data.arrayBuffer() : String(data));
-        } else {
-          const bytes = await vfs.readFile(item.path);
-          zip.file(item.name, bytes);
+      let succeeded = 0;
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i]!;
+        const entryId = batch[i]!.id;
+        try {
+          const buf = new Uint8Array(await file.arrayBuffer());
+          const dest = joinTargetPath(targetDir, file.name);
+          if (isOnlineCloudPath(targetDir)) {
+            const cloudFs = await loadCloudFs();
+            await cloudFs.writeFile(dest, buf, { storage: 'online', mimeType: file.type || undefined });
+          } else if (isLinuxPath(targetDir)) {
+            if (!linux) throw new Error('Linux workspace is unavailable.');
+            await linux.writeRemoteFile(toLinuxRel(dest), new TextDecoder().decode(buf));
+          } else {
+            await vfs.writeFile(dest, buf, file.type || undefined);
+          }
+          succeeded++;
+          setUploads((prev) =>
+            prev.map((u) => (u.id === entryId ? { ...u, status: 'done' } : u)),
+          );
+        } catch (err) {
+          setUploads((prev) =>
+            prev.map((u) =>
+              u.id === entryId
+                ? { ...u, status: 'error', error: err instanceof Error ? err.message : 'Upload failed' }
+                : u,
+            ),
+          );
         }
       }
-      const outBytes = await zip.generateAsync({ type: 'uint8array' });
-      const baseName =
-        filesOnly.length === 1
-          ? filesOnly[0]!.name.replace(/\.[^.]+$/, '')
-          : `${folderDisplayName(cwd).toLowerCase()}-archive`;
-      const destPath = joinTargetPath(cwd, `${baseName}.zip`);
-      if (isOnlineCloudPath(cwd)) {
-        const cloudFs = await loadCloudFs();
-        await cloudFs.writeFile(destPath, outBytes, { mimeType: 'application/zip', storage: 'online' });
-      } else {
-        await vfs.writeFile(destPath, outBytes, 'application/zip');
-      }
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Compression failed');
-    }
-  };
 
-  const handleExtractArchive = async (item: VfsStat) => {
-    if (item.kind !== 'file' || !/\.zip$/i.test(item.name)) return;
-    try {
-      const rawBytes = isOnlineCloudPath(item.path)
-        ? new Uint8Array(
-            await (
-              (await (await loadCloudFs()).readFile(item.path, {
-                encoding: 'blob',
-                storage: 'online',
-              })) as Blob
-            ).arrayBuffer(),
-          )
-        : await vfs.readFile(item.path);
-      const zip = await JSZip.loadAsync(rawBytes);
-      const folderName = item.name.replace(/\.zip$/i, '') || 'Extracted';
-      const targetRoot = joinTargetPath(cwd, folderName);
-      if (!isOnlineCloudPath(cwd) && !isLinuxPath(cwd)) {
-        await vfs.mkdir(targetRoot, { recursive: true }).catch(() => {});
+      if (succeeded > 0) {
+        setStatusNotice(
+          `Uploaded ${succeeded} ${succeeded === 1 ? 'file' : 'files'} to ${folderDisplayName(targetDir)}.`,
+        );
+        await refreshView(cwd, virtualSection);
       }
-      for (const [entryPath, entry] of Object.entries(zip.files)) {
-        const clean = entryPath.replace(/^\/+/, '').replace(/\.\./g, '');
-        if (!clean || entry.dir) continue;
-        const bytes = await entry.async('uint8array');
-        const dest = joinTargetPath(targetRoot, clean);
-        if (isOnlineCloudPath(cwd)) {
-          const cloudFs = await loadCloudFs();
-          await cloudFs.writeFile(dest, bytes, { storage: 'online' });
-        } else {
-          await vfs.writeFile(dest, bytes);
-        }
-      }
-      await loadDir(cwd);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Extraction failed');
-    }
-  };
+      window.setTimeout(() => {
+        setUploads((prev) => prev.filter((u) => u.status === 'error'));
+      }, 2600);
+    },
+    [cwd, linux, refreshView, vfs, virtualSection],
+  );
 
-  const handleTransferStorage = async (item: VfsStat, destination: 'online' | 'offline') => {
-    if (item.kind !== 'file') return;
+  const handleCreateEntry = useCallback(async () => {
+    if (!createDialog) return;
+    const validationErr = validateEntryName(newName);
+    if (validationErr) {
+      setDialogError(validationErr);
+      return;
+    }
+    const clean = newName.trim();
+    const targetDir = createBaseDir || (virtualSection ? '/home' : cwd);
+    const targetPath = joinTargetPath(targetDir, clean);
     try {
-      if (destination === 'online') {
-        if (!isSignedIn) {
-          setErrorMsg('Sign in to save files to Online storage.');
+      if (!isOnlineCloudPath(targetDir) && !isLinuxPath(targetDir)) {
+        if (await vfs.exists(targetPath)) {
+          setDialogError(`"${clean}" already exists in this folder.`);
           return;
         }
-        const bytes = await vfs.readFile(item.path);
-        const cloudFs = await loadCloudFs();
-        await cloudFs.writeFile(`/Online/${item.name}`, bytes, {
-          mimeType: item.mimeType || 'application/octet-stream',
-          storage: 'online',
-        });
-      } else {
-        const cloudFs = await loadCloudFs();
-        const data = await cloudFs.readFile(item.path, { encoding: 'blob', storage: 'online' });
-        const bytes =
-          data instanceof Blob
-            ? new Uint8Array(await data.arrayBuffer())
-            : new TextEncoder().encode(String(data));
-        await vfs.writeFile(`/home/Downloads/${item.name}`, bytes, item.mimeType || undefined);
       }
-      await loadDir(cwd);
+      if (createDialog === 'folder') {
+        if (isOnlineCloudPath(targetDir)) {
+          const cloudFs = await loadCloudFs();
+          await cloudFs.mkdir(targetPath, { storage: 'online' });
+        } else if (isLinuxPath(targetDir)) {
+          if (!linux) throw new Error('Linux workspace is unavailable.');
+          await linux.writeRemoteFile(toLinuxRel(`${targetPath}/.keep`), '');
+        } else {
+          await vfs.mkdir(targetPath);
+        }
+      } else {
+        if (isOnlineCloudPath(targetDir)) {
+          const cloudFs = await loadCloudFs();
+          await cloudFs.writeFile(targetPath, '', { storage: 'online' });
+        } else if (isLinuxPath(targetDir)) {
+          if (!linux) throw new Error('Linux workspace is unavailable.');
+          await linux.writeRemoteFile(toLinuxRel(targetPath), '');
+        } else {
+          await vfs.writeFile(targetPath, '');
+        }
+      }
+      setCreateDialog(null);
+      setCreateBaseDir(null);
+      setNewName('');
+      setDialogError(null);
+      await refreshView(cwd, virtualSection);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Transfer failed');
+      setDialogError(err instanceof Error ? err.message : 'Unable to create item.');
+    }
+  }, [createBaseDir, createDialog, cwd, linux, newName, refreshView, vfs, virtualSection]);
+
+  const openRenameDialog = useCallback((item: VfsStat) => {
+    setRenameTarget(item);
+    setRenameValue(item.name);
+    setDialogError(null);
+    // Preserve extension by selecting only the filename stem
+    window.setTimeout(() => {
+      const el = document.getElementById('tb-files-rename-input') as HTMLInputElement | null;
+      if (!el) return;
+      el.focus();
+      const dot = item.kind === 'file' ? item.name.lastIndexOf('.') : -1;
+      el.setSelectionRange(0, dot > 0 ? dot : item.name.length);
+    }, 30);
+  }, []);
+
+  const handleConfirmRename = useCallback(async () => {
+    if (!renameTarget) return;
+    const validationErr = validateEntryName(renameValue);
+    if (validationErr) {
+      setDialogError(validationErr);
+      return;
+    }
+    const clean = renameValue.trim();
+    if (clean === renameTarget.name) {
+      setRenameTarget(null);
+      return;
+    }
+    const nextPath = joinTargetPath(parentDirFor(renameTarget.path), clean);
+    try {
+      if (isOnlineCloudPath(renameTarget.path)) {
+        const cloudFs = await loadCloudFs();
+        await cloudFs.rename(renameTarget.path, nextPath, { storage: 'online' });
+      } else if (isLinuxPath(renameTarget.path)) {
+        throw new Error('Renaming inside Linux workspace is not supported directly here.');
+      } else {
+        await vfs.rename(renameTarget.path, nextPath);
+      }
+      if (starredPaths.has(renameTarget.path)) {
+        setStarredPaths((prev) => {
+          const next = new Set(prev);
+          next.delete(renameTarget.path);
+          next.add(nextPath);
+          saveStarredPaths(next);
+          return next;
+        });
+      }
+      setRenameTarget(null);
+      setDialogError(null);
+      setSelectedPaths(new Set([nextPath]));
+      await refreshView(cwd, virtualSection);
+    } catch (err) {
+      setDialogError(err instanceof Error ? err.message : 'Rename failed.');
+    }
+  }, [cwd, refreshView, renameTarget, renameValue, starredPaths, vfs, virtualSection]);
+
+  const handleDuplicate = useCallback(
+    async (item: VfsStat) => {
+      if (isOnlineCloudPath(item.path) || isLinuxPath(item.path)) {
+        setErrorMsg('Duplicate is only supported for local workspace files.');
+        return;
+      }
+      try {
+        const parent = parentDirFor(item.path);
+        const dot = item.kind === 'file' ? item.name.lastIndexOf('.') : -1;
+        const base = dot > 0 ? item.name.slice(0, dot) : item.name;
+        const ext = dot > 0 ? item.name.slice(dot) : '';
+        let candidate = joinTargetPath(parent, `${base} copy${ext}`);
+        let idx = 2;
+        while (await vfs.exists(candidate)) {
+          candidate = joinTargetPath(parent, `${base} copy ${idx}${ext}`);
+          idx++;
+        }
+        await vfs.copy(item.path, candidate);
+        setSelectedPaths(new Set([candidate]));
+        await refreshView(cwd, virtualSection);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Duplicate failed.');
+      }
+    },
+    [cwd, refreshView, vfs, virtualSection],
+  );
+
+  const handleMoveItemsToFolder = useCallback(
+    async (targetDir: string, paths: string[]) => {
+      if (paths.length === 0) return;
+      try {
+        let moved = 0;
+        for (const src of paths) {
+          if (src === targetDir || targetDir.startsWith(`${src}/`)) continue;
+          if (targetDir === '/home/.Trash' && sdk.system?.vfsRoot) {
+            await sdk.system.vfsRoot.moveToTrash(src);
+            moved++;
+            continue;
+          }
+          const dest = joinTargetPath(targetDir, basename(src));
+          if (dest === src) continue;
+          await vfs.rename(src, dest);
+          moved++;
+        }
+        if (moved > 0) {
+          setStatusNotice(`Moved ${moved} ${moved === 1 ? 'item' : 'items'} to ${folderDisplayName(targetDir)}.`);
+          setSelectedPaths(new Set());
+          await refreshView(cwd, virtualSection);
+        }
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Move failed.');
+      }
+    },
+    [cwd, refreshView, sdk.system?.vfsRoot, vfs, virtualSection],
+  );
+
+  const handlePaste = useCallback(async () => {
+    if (!clipboard.op || clipboard.paths.length === 0 || virtualSection) return;
+    try {
+      let count = 0;
+      for (const src of clipboard.paths) {
+        const name = basename(src);
+        let dest = joinTargetPath(cwd, name);
+        if (clipboard.op === 'copy') {
+          let idx = 1;
+          const dot = name.lastIndexOf('.');
+          const stem = dot > 0 ? name.slice(0, dot) : name;
+          const ext = dot > 0 ? name.slice(dot) : '';
+          while (await vfs.exists(dest)) {
+            dest = joinTargetPath(cwd, `${stem} copy${idx > 1 ? ` ${idx}` : ''}${ext}`);
+            idx++;
+          }
+          await vfs.copy(src, dest);
+          count++;
+        } else if (clipboard.op === 'cut') {
+          if (dest === src) continue;
+          await vfs.rename(src, dest);
+          count++;
+        }
+      }
+      if (clipboard.op === 'cut') setClipboard({ op: null, paths: [] });
+      if (count > 0) {
+        setStatusNotice(
+          `${clipboard.op === 'cut' ? 'Moved' : 'Copied'} ${count} ${count === 1 ? 'item' : 'items'}.`,
+        );
+        await refreshView(cwd, virtualSection);
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Paste failed.');
+    }
+  }, [clipboard, cwd, refreshView, vfs, virtualSection]);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (deleteTargets.length === 0) return;
+    const isTrash = virtualSection === 'trash' || cwd === '/home/.Trash';
+    try {
+      for (const item of deleteTargets) {
+        if (isOnlineCloudPath(item.path)) {
+          const cloudFs = await loadCloudFs();
+          await cloudFs.delete(item.path, { storage: 'online' });
+        } else if (!isTrash && sdk.system?.vfsRoot) {
+          await sdk.system.vfsRoot.moveToTrash(item.path);
+        } else {
+          await vfs.delete(item.path, { recursive: true });
+        }
+      }
+      const n = deleteTargets.length;
+      setDeleteTargets([]);
+      setSelectedPaths(new Set());
+      setStatusNotice(
+        isTrash
+          ? `Permanently deleted ${n} ${n === 1 ? 'item' : 'items'}.`
+          : `Moved ${n} ${n === 1 ? 'item' : 'items'} to Trash.`,
+      );
+      await refreshView(cwd, virtualSection);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Delete failed.');
+      setDeleteTargets([]);
+    }
+  }, [cwd, deleteTargets, refreshView, sdk.system?.vfsRoot, vfs, virtualSection]);
+
+  const handleRestoreFromTrash = useCallback(
+    async (items: VfsStat[]) => {
+      if (!sdk.system?.vfsRoot || items.length === 0) return;
+      try {
+        for (const item of items) {
+          await sdk.system.vfsRoot.restoreFromTrash(item.path);
+        }
+        setSelectedPaths(new Set());
+        setStatusNotice(`Restored ${items.length} ${items.length === 1 ? 'item' : 'items'}.`);
+        await refreshView(cwd, virtualSection);
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : 'Restore failed.');
+      }
+    },
+    [cwd, refreshView, sdk.system?.vfsRoot, virtualSection],
+  );
+
+  const handleEmptyTrash = useCallback(async () => {
+    if (!sdk.system?.vfsRoot) return;
+    try {
+      const count = await sdk.system.vfsRoot.emptyTrash();
+      setEmptyTrashConfirm(false);
+      setSelectedPaths(new Set());
+      setStatusNotice(
+        count > 0 ? `Emptied Trash (${count} ${count === 1 ? 'item' : 'items'} removed).` : 'Trash is empty.',
+      );
+      await refreshView(cwd, virtualSection);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to empty Trash.');
+      setEmptyTrashConfirm(false);
+    }
+  }, [cwd, refreshView, sdk.system?.vfsRoot, virtualSection]);
+
+  menuActionRef.current = (actionId: string) => {
+    switch (actionId) {
+      case 'files:new-folder':
+        setNewName('');
+        setDialogError(null);
+        setCreateDialog('folder');
+        break;
+      case 'files:new-file':
+        setNewName('');
+        setDialogError(null);
+        setCreateDialog('file');
+        break;
+      case 'files:upload':
+        fileInputRef.current?.click();
+        break;
+      case 'files:refresh':
+        void refreshView(cwd, virtualSection);
+        break;
+      case 'files:view-list':
+        updatePrefs({ viewMode: 'list' });
+        break;
+      case 'files:view-grid':
+        updatePrefs({ viewMode: 'grid' });
+        break;
+      case 'files:view-compact':
+        updatePrefs({ viewMode: 'compact' });
+        break;
+      case 'files:toggle-hidden':
+        updatePrefs({ showHidden: !prefs.showHidden });
+        break;
+      case 'files:go-home':
+        navigateTo('/home', null);
+        break;
+      case 'files:go-tools':
+        navigateTo('/Tools', 'tools');
+        break;
+      case 'files:go-recent':
+        navigateTo('/home', 'recent');
+        break;
+      case 'files:go-starred':
+        navigateTo('/home', 'starred');
+        break;
+      case 'files:go-trash':
+        navigateTo('/home/.Trash', 'trash');
+        break;
+      case 'files:go-to':
+        setGoToInput(cwd);
+        setGoToOpen(true);
+        break;
     }
   };
 
-  // Context Menus (preserving all Rebirth & Main actions)
-  const openItemContext = (e: MouseEvent, item: VfsStat) => {
+  // Selection logic (single, Ctrl/Cmd toggle, Shift range)
+  const handleSelectItem = (e: MouseEvent, item: VfsStat) => {
+    if (e.shiftKey && anchorPath) {
+      const paths = displayedEntries.map((x) => x.path);
+      const a = paths.indexOf(anchorPath);
+      const b = paths.indexOf(item.path);
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a];
+        setSelectedPaths(new Set(paths.slice(start, end + 1)));
+        return;
+      }
+    }
+    if (e.metaKey || e.ctrlKey) {
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(item.path)) next.delete(item.path);
+        else next.add(item.path);
+        return next;
+      });
+      setAnchorPath(item.path);
+      return;
+    }
+    setSelectedPaths(new Set([item.path]));
+    setAnchorPath(item.path);
+  };
+
+  // Context Menus
+  const openItemContextMenu = (e: MouseEvent, item: VfsStat) => {
     e.preventDefault();
     e.stopPropagation();
-    const isMulti = selectedPaths.has(item.path) && selectedPaths.size > 1;
-    const targets = isMulti ? selectedItems : [item];
-    if (!isMulti) selectSingle(item);
+    const activeSelection = selectedPaths.has(item.path) ? selectedItems : [item];
+    if (!selectedPaths.has(item.path)) {
+      setSelectedPaths(new Set([item.path]));
+      setAnchorPath(item.path);
+    }
 
-    const openWithApps =
-      !isMulti && item.kind === 'file' ? sdk.system?.getAppsForFile?.(item.path) || [] : [];
+    const isTrash = virtualSection === 'trash' || cwd === '/home/.Trash';
+    if (isTrash) {
+      setCtxMenu({
+        open: true,
+        x: e.clientX,
+        y: e.clientY,
+        items: [
+          {
+            id: 'restore',
+            label: activeSelection.length > 1 ? `Restore (${activeSelection.length})` : 'Restore',
+            icon: 'rotateCcw',
+            onSelect: () => void handleRestoreFromTrash(activeSelection),
+          },
+          {
+            id: 'delete-perm',
+            label: 'Delete Permanently…',
+            icon: 'trash',
+            danger: true,
+            dividerBefore: true,
+            onSelect: () => setDeleteTargets(activeSelection),
+          },
+        ],
+      });
+      return;
+    }
+
+    const isFolder = item.kind === 'directory';
+    const isStarred = starredPaths.has(item.path);
+    const isPinnedDock = isFolder && pinnedFolders.includes(item.path);
+    const openWithApps = !isFolder && sdk.system?.getAppsForFile ? sdk.system.getAppsForFile(item.path) : [];
 
     const items: ContextMenuItem[] = [
       {
         id: 'open',
-        label: item.kind === 'directory' ? 'Open Folder' : 'Open',
-        onSelect: () => void handleOpenEntry(item),
+        label: isFolder ? 'Open Folder' : 'Open',
+        icon: isFolder ? 'folder' : 'externalLink',
+        onSelect: () => void openItem(item),
       },
-    ];
-
-    if (!isMulti && item.kind === 'file' && openWithApps.length > 0) {
-      items.push({
-        id: 'open-with',
-        label: 'Open With',
-        submenu: openWithApps.map((app) => ({
-          id: `open-with:${app.id}`,
-          label: app.name,
-          onSelect: () => void handleOpenEntry(item, app.id),
-        })),
-      });
-    }
-
-    if (!isMulti) {
-      items.push({
-        id: 'quick-look',
-        label: 'Quick Look',
-        shortcut: 'Space',
-        onSelect: () => setQuickLookTarget(item),
-      });
-      if (item.kind === 'file') {
-        items.push({
-          id: 'open-viewer',
-          label: 'Open in Full Viewer',
-          onSelect: () => void handleOpenFullViewer(item),
-        });
-        items.push({
-          id: 'ask-assistant',
-          label: 'Ask Assistant',
-          onSelect: () => handleAskAssistant(item),
-        });
-      }
-    }
-
-    items.push(
-      {
-        id: 'cut',
-        label: 'Cut',
-        shortcut: 'Ctrl+X',
-        dividerBefore: true,
-        onSelect: () => setClipboard({ op: 'cut', paths: targets.map((t) => t.path) }),
-      },
-      {
-        id: 'copy',
-        label: 'Copy',
-        shortcut: 'Ctrl+C',
-        onSelect: () => setClipboard({ op: 'copy', paths: targets.map((t) => t.path) }),
-      },
-      {
-        id: 'duplicate',
-        label: 'Duplicate',
-        onSelect: () => void handleDuplicate(targets),
-      },
-    );
-
-    if (!isMulti) {
-      items.push({
-        id: 'rename',
-        label: 'Rename',
-        shortcut: 'F2',
-        onSelect: () => {
-          setRenameTarget(item);
-          setRenameValue(item.name);
-        },
-      });
-      items.push({
-        id: 'tags',
-        label: 'Tag Color',
-        submenu: TAG_KEYS.map((color) => {
-          const active = (tagsMap[item.path] ?? []).includes(color);
-          return {
-            id: `tag:${color}`,
-            label: `${active ? '✓ ' : ''}${color[0]!.toUpperCase() + color.slice(1)}`,
-            onSelect: () => toggleTag(item.path, color),
-          };
-        }),
-      });
-    }
-
-    if (targets.some((t) => t.kind === 'file')) {
-      items.push({
-        id: 'download',
-        label: targets.length > 1 ? 'Download ZIP' : 'Download',
-        onSelect: () => void handleDownloadItems(targets),
-      });
-      if (!isLinuxPath(cwd)) {
-        items.push({
-          id: 'compress',
-          label: 'Compress to ZIP',
-          onSelect: () => void handleCompressItems(targets),
-        });
-      }
-      if (!isMulti && item.kind === 'file' && /\.zip$/i.test(item.name) && !isLinuxPath(cwd)) {
-        items.push({
-          id: 'extract',
-          label: 'Extract Archive',
-          onSelect: () => void handleExtractArchive(item),
-        });
-      }
-      if (!isMulti && item.kind === 'file' && !isLinuxPath(cwd)) {
-        if (isOnline) {
-          items.push({
-            id: 'copy-offline',
-            label: 'Save Copy to Offline',
-            onSelect: () => void handleTransferStorage(item, 'offline'),
-          });
-        } else if (isSignedIn) {
-          items.push({
-            id: 'copy-online',
-            label: 'Upload Copy to Online',
-            onSelect: () => void handleTransferStorage(item, 'online'),
-          });
-        }
-      }
-    }
-
-    if (!isMulti && item.kind === 'directory') {
-      items.push({
-        id: 'customize-icon',
-        label: 'Customize Folder Icon…',
-        onSelect: () => openCustomizeFolderDialog(item),
-      });
-    }
-
-    if (!isMulti) {
-      items.push({
-        id: 'info',
-        label: 'Get Info',
-        onSelect: () => setInfoTarget(item),
-      });
-    }
-
-    if (!isMulti && cwd === '/home/.Trash' && sdk.system?.vfsRoot) {
-      items.push({
-        id: 'restore',
-        label: 'Put Back',
-        dividerBefore: true,
-        onSelect: async () => {
-          await sdk.system?.vfsRoot?.restoreFromTrash(item.path);
-          await loadDir(cwd);
-        },
-      });
-    }
-
-    items.push({
-      id: 'delete',
-      label: cwd === '/home/.Trash' || isOnline ? 'Delete Permanently' : 'Move to Trash',
-      danger: true,
-      dividerBefore: true,
-      onSelect: () => setDeleteTargets(targets),
-    });
-
-    setCtxMenu({ open: true, x: e.clientX, y: e.clientY, items });
-  };
-
-  const openCanvasContext = (e: MouseEvent) => {
-    e.preventDefault();
-    const items: ContextMenuItem[] = [
-      {
-        id: 'new-folder',
-        label: 'New Folder',
-        onSelect: () => {
-          setNewName('');
-          setCreateDialog('folder');
-        },
-      },
-      {
-        id: 'new-file',
-        label: 'New File',
-        onSelect: () => {
-          setNewName('');
-          setCreateDialog('file');
-        },
-      },
-      {
-        id: 'upload',
-        label: 'Upload Files…',
-        onSelect: () => fileInputRef.current?.click(),
-      },
-      ...(clipboard.paths.length > 0
+      ...(!isFolder && openWithApps.length > 0
         ? [
             {
-              id: 'paste',
-              label: `Paste ${clipboard.paths.length} item${clipboard.paths.length === 1 ? '' : 's'}`,
-              dividerBefore: true,
-              onSelect: () => void handlePaste(),
+              id: 'open-with',
+              label: 'Open With',
+              icon: 'apps' as const,
+              submenu: openWithApps.map((app) => ({
+                id: `open-with-${app.id}`,
+                label: app.name,
+                onSelect: () => void openItem(item, app.id),
+              })),
+            },
+          ]
+        : []),
+      ...(!isFolder
+        ? [
+            {
+              id: 'preview',
+              label: 'Preview',
+              icon: 'eye' as const,
+              shortcut: 'Space',
+              onSelect: () => {
+                setPanelTab('preview');
+                setPanelOpen(true);
+              },
+            },
+            {
+              id: 'download',
+              label: 'Download',
+              icon: 'download' as const,
+              onSelect: () => void downloadItem(item),
             },
           ]
         : []),
       {
-        id: 'view',
-        label: 'View',
+        id: 'rename',
+        label: 'Rename',
+        icon: 'edit',
+        shortcut: 'F2',
         dividerBefore: true,
-        submenu: [
-          { id: 'v-split', label: 'Preview View', onSelect: () => setViewMode('split') },
-          { id: 'v-grid', label: 'Icon View', onSelect: () => setViewMode('grid') },
-          { id: 'v-list', label: 'List View', onSelect: () => setViewMode('list') },
-          { id: 'v-cols', label: 'Column View', onSelect: () => setViewMode('columns') },
-        ],
+        onSelect: () => openRenameDialog(item),
       },
       {
-        id: 'refresh',
-        label: 'Refresh',
-        onSelect: () => void loadDir(cwd),
+        id: 'copy',
+        label: 'Copy',
+        icon: 'copy',
+        shortcut: 'Cmd+C',
+        onSelect: () => setClipboard({ op: 'copy', paths: activeSelection.map((i) => i.path) }),
+      },
+      {
+        id: 'cut',
+        label: 'Cut',
+        icon: 'move',
+        shortcut: 'Cmd+X',
+        onSelect: () => setClipboard({ op: 'cut', paths: activeSelection.map((i) => i.path) }),
+      },
+      ...(!isOnlineCloudPath(item.path) && !isLinuxPath(item.path)
+        ? [
+            {
+              id: 'duplicate',
+              label: 'Duplicate',
+              icon: 'copy' as const,
+              onSelect: () => void handleDuplicate(item),
+            },
+          ]
+        : []),
+      {
+        id: 'star',
+        label: isStarred ? 'Remove from Starred' : 'Star',
+        icon: 'pin',
+        checked: isStarred,
+        dividerBefore: true,
+        onSelect: () => toggleStar(item.path),
+      },
+      ...(isFolder && sdk.system?.settings
+        ? [
+            {
+              id: 'dock-pin-folder',
+              label: isPinnedDock ? 'Remove from Dock' : 'Pin Folder to Dock',
+              icon: 'pin' as const,
+              checked: isPinnedDock,
+              onSelect: () => sdk.system?.settings?.toggleDockFolderPin(item.path),
+            },
+            {
+              id: 'custom-folder-icon',
+              label: 'Customize Folder Icon…',
+              icon: 'palette' as const,
+              onSelect: () => {
+                const existing = getCustomFolderIcon(item.path);
+                const preset = detectSystemFolderPreset(item.name, item.path);
+                setCustomFolderGlyph(existing?.glyph ?? preset.glyph);
+                setCustomFolderColor(existing?.color ?? preset.color);
+                setCustomFolderImage(existing?.customImageDataUrl);
+                setCustomizeFolderTarget(item);
+              },
+            },
+          ]
+        : []),
+      {
+        id: 'info',
+        label: 'Get Information',
+        icon: 'info',
+        shortcut: 'Cmd+I',
+        onSelect: () => {
+          setPanelTab('info');
+          setPanelOpen(true);
+        },
+      },
+      {
+        id: 'delete',
+        label: activeSelection.length > 1 ? `Move ${activeSelection.length} to Trash` : 'Delete',
+        icon: 'trash',
+        danger: true,
+        dividerBefore: true,
+        onSelect: () => setDeleteTargets(activeSelection),
       },
     ];
+
     setCtxMenu({ open: true, x: e.clientX, y: e.clientY, items });
   };
 
-  // Keyboard shortcuts
-  const handleKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+  const openBackgroundContextMenu = (e: MouseEvent) => {
+    e.preventDefault();
+    setCtxMenu({
+      open: true,
+      x: e.clientX,
+      y: e.clientY,
+      items: [
+        {
+          id: 'bg-new-folder',
+          label: 'New Folder',
+          icon: 'folder',
+          disabled: Boolean(virtualSection),
+          onSelect: () => {
+            setNewName('');
+            setDialogError(null);
+            setCreateDialog('folder');
+          },
+        },
+        {
+          id: 'bg-new-file',
+          label: 'New File',
+          icon: 'file',
+          disabled: Boolean(virtualSection),
+          onSelect: () => {
+            setNewName('');
+            setDialogError(null);
+            setCreateDialog('file');
+          },
+        },
+        {
+          id: 'bg-upload',
+          label: 'Upload Files…',
+          icon: 'upload',
+          onSelect: () => fileInputRef.current?.click(),
+        },
+        ...(clipboard.op && clipboard.paths.length > 0 && !virtualSection
+          ? [
+              {
+                id: 'bg-paste',
+                label: `Paste (${clipboard.paths.length})`,
+                icon: 'clipboard' as const,
+                dividerBefore: true,
+                onSelect: () => void handlePaste(),
+              },
+            ]
+          : []),
+        {
+          id: 'bg-view',
+          label: 'View',
+          icon: 'list',
+          dividerBefore: true,
+          submenu: [
+            {
+              id: 'bg-list',
+              label: 'List View',
+              checked: prefs.viewMode === 'list',
+              onSelect: () => updatePrefs({ viewMode: 'list' }),
+            },
+            {
+              id: 'bg-grid',
+              label: 'Grid View',
+              checked: prefs.viewMode === 'grid',
+              onSelect: () => updatePrefs({ viewMode: 'grid' }),
+            },
+            {
+              id: 'bg-compact',
+              label: 'Compact View',
+              checked: prefs.viewMode === 'compact',
+              onSelect: () => updatePrefs({ viewMode: 'compact' }),
+            },
+          ],
+        },
+        {
+          id: 'bg-refresh',
+          label: 'Refresh',
+          icon: 'refresh',
+          onSelect: () => void refreshView(cwd, virtualSection),
+        },
+      ],
+    });
+  };
 
-    if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'g') {
+  const openSidebarLocationContext = (e: MouseEvent, loc: SidebarLocation) => {
+    const items: ContextMenuItem[] = [
+      {
+        id: 'loc-open',
+        label: 'Open',
+        icon: 'folder',
+        onSelect: () => {
+          if (loc.virtualId) navigateTo(loc.path, loc.virtualId);
+          else navigateTo(loc.path, null);
+        },
+      },
+    ];
+    if (loc.virtualId === 'trash') {
+      items.push({
+        id: 'loc-empty-trash',
+        label: 'Empty Trash…',
+        icon: 'trash',
+        danger: true,
+        dividerBefore: true,
+        onSelect: () => setEmptyTrashConfirm(true),
+      });
+    } else if (loc.draggableToDock && sdk.system?.settings) {
+      const pinned = pinnedFolders.includes(loc.path);
+      items.push({
+        id: 'loc-pin-dock',
+        label: pinned ? 'Remove from Dock' : 'Pin to Dock',
+        icon: 'pin',
+        checked: pinned,
+        dividerBefore: true,
+        onSelect: () => sdk.system?.settings?.toggleDockFolderPin(loc.path),
+      });
+    }
+    setCtxMenu({ open: true, x: e.clientX, y: e.clientY, items });
+  };
+
+  // Keyboard Accessibility
+  const handleRootKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const isEditable =
+      Boolean(target) &&
+      (target!.tagName === 'INPUT' ||
+        target!.tagName === 'TEXTAREA' ||
+        target!.isContentEditable);
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
       e.preventDefault();
-      setGoToInput(cwd);
-      setGoToOpen(true);
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
       return;
     }
+
+    if (e.key === 'Escape') {
+      if (ctxMenu.open) setCtxMenu((prev) => ({ ...prev, open: false }));
+      else if (panelOpen) setPanelOpen(false);
+      else if (selectedToolId) setSelectedToolId(null);
+      else if (selectedPaths.size > 0) setSelectedPaths(new Set());
+      else if (query) setQuery('');
+      return;
+    }
+
+    if (isEditable) return;
+
+    if (virtualSection === 'tools') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i' && selectedTool) {
+        e.preventDefault();
+        setPanelTab('info');
+        setPanelOpen(true);
+        return;
+      }
+      if (e.key === ' ' && selectedTool) {
+        e.preventDefault();
+        setPanelTab('info');
+        setPanelOpen((v) => !v);
+        return;
+      }
+      if (e.key === 'Enter' && selectedTool) {
+        e.preventDefault();
+        void sdk.system?.launchApp?.(selectedTool.manifest.id);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (displayedTools.length === 0) return;
+        e.preventDefault();
+        const idx = selectedTool
+          ? displayedTools.findIndex((r) => r.manifest.id === selectedTool.manifest.id)
+          : -1;
+        const nextIdx =
+          e.key === 'ArrowDown'
+            ? Math.min(displayedTools.length - 1, idx + 1)
+            : Math.max(0, idx <= 0 ? 0 : idx - 1);
+        const nextTool = displayedTools[nextIdx];
+        if (nextTool) setSelectedToolId(nextTool.manifest.id);
+      }
+      return;
+    }
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
-      setSelectedPaths(new Set(filteredEntries.map((i) => i.path)));
-      if (filteredEntries[0]) setSelected(filteredEntries[0]);
+      setSelectedPaths(new Set(displayedEntries.map((item) => item.path)));
       return;
     }
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && selectedItems.length > 0) {
       e.preventDefault();
       setClipboard({ op: 'copy', paths: selectedItems.map((i) => i.path) });
+      setStatusNotice(`Copied ${selectedItems.length} ${selectedItems.length === 1 ? 'item' : 'items'}.`);
       return;
     }
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'x' && selectedItems.length > 0) {
       e.preventDefault();
       setClipboard({ op: 'cut', paths: selectedItems.map((i) => i.path) });
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i' && selected) {
-      e.preventDefault();
-      setInfoTarget(selected);
-      return;
-    }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v' && clipboard.paths.length > 0) {
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v' && clipboard.op) {
       e.preventDefault();
       void handlePaste();
       return;
     }
-    if (e.key === ' ' && selected) {
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'i' && primarySelected) {
       e.preventDefault();
-      setQuickLookTarget((cur) => (cur ? null : selected));
+      setPanelTab('info');
+      setPanelOpen(true);
       return;
     }
-    if (e.altKey && e.key === 'ArrowLeft') {
+
+    if (e.key === ' ' && primarySelected) {
       e.preventDefault();
-      if (historyIdx > 0) {
-        const nextIdx = historyIdx - 1;
-        setHistoryIdx(nextIdx);
-        setCwd(history[nextIdx]!);
+      if (panelOpen && panelTab === 'preview') setPanelOpen(false);
+      else {
+        setPanelTab('preview');
+        setPanelOpen(true);
       }
       return;
     }
-    if (e.altKey && e.key === 'ArrowRight') {
+
+    if (e.key === 'Enter' && primarySelected) {
       e.preventDefault();
-      if (historyIdx < history.length - 1) {
-        const nextIdx = historyIdx + 1;
-        setHistoryIdx(nextIdx);
-        setCwd(history[nextIdx]!);
-      }
+      void openItem(primarySelected);
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
+
+    if (e.key === 'F2' && primarySelected && virtualSection !== 'trash') {
       e.preventDefault();
-      navigate('/home');
+      openRenameDialog(primarySelected);
       return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
-      e.preventDefault();
-      const order: ViewMode[] = ['split', 'grid', 'list', 'columns'];
-      const next = order[(order.indexOf(viewMode) + 1) % order.length]!;
-      setViewMode(next);
-      return;
-    }
-    if (e.altKey && e.key === 'Enter' && selected) {
-      e.preventDefault();
-      setInfoTarget(selected);
-      return;
-    }
-    if (e.key === 'Enter' && selected) {
-      e.preventDefault();
-      void handleOpenEntry(selected);
-      return;
-    }
-    if (e.key === 'F2' && selected) {
-      e.preventDefault();
-      setRenameTarget(selected);
-      setRenameValue(selected.name);
-      return;
-    }
-    if ((e.key === 'Delete' || (e.key === 'Backspace' && e.metaKey)) && selectedItems.length > 0) {
+
+    if (e.key === 'Delete' && selectedItems.length > 0) {
       e.preventDefault();
       setDeleteTargets(selectedItems);
       return;
     }
-    if (e.key === 'Backspace' && cwd !== '/home' && cwd !== '/' && cwd !== 'linux:/') {
-      e.preventDefault();
-      navigate(parentDirFor(cwd));
+
+    if (e.key === 'Backspace' && !virtualSection) {
+      const parent = parentDirFor(cwd);
+      if (parent && parent !== cwd) {
+        e.preventDefault();
+        navigateTo(parent, null);
+      }
       return;
     }
+
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      if (filteredEntries.length === 0) return;
+      if (displayedEntries.length === 0) return;
       e.preventDefault();
-      const curIdx = selected ? filteredEntries.findIndex((i) => i.path === selected.path) : -1;
+      const idx = primarySelected
+        ? displayedEntries.findIndex((i) => i.path === primarySelected.path)
+        : -1;
       const nextIdx =
         e.key === 'ArrowDown'
-          ? Math.min(filteredEntries.length - 1, curIdx + 1)
-          : Math.max(0, curIdx <= 0 ? 0 : curIdx - 1);
-      const next = filteredEntries[nextIdx];
-      if (next) selectSingle(next);
+          ? Math.min(displayedEntries.length - 1, idx + 1)
+          : Math.max(0, idx <= 0 ? 0 : idx - 1);
+      const nextItem = displayedEntries[nextIdx];
+      if (nextItem) {
+        setSelectedPaths(new Set([nextItem.path]));
+        setAnchorPath(nextItem.path);
+      }
     }
   };
 
-  // External Drag & Drop upload
-  const onDragEnterRoot = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.dataTransfer.types.includes('Files')) return;
-    e.preventDefault();
-    dragDepthRef.current += 1;
-    setExternalDragOver(true);
-  };
-  const onDragOverRoot = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.dataTransfer.types.includes('Files')) return;
-    e.preventDefault();
-  };
-  const onDragLeaveRoot = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.dataTransfer.types.includes('Files')) return;
-    e.preventDefault();
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) setExternalDragOver(false);
-  };
-  const onDropRoot = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
-    e.preventDefault();
-    dragDepthRef.current = 0;
-    setExternalDragOver(false);
-    void handleImportFiles(e.dataTransfer.files);
-  };
-
-  const canGoBack = historyIdx > 0;
-  const canGoForward = historyIdx < history.length - 1;
-  const atRoot = cwd === '/home' || cwd === '/' || cwd === 'linux:/';
-
-  const totalSelectedBytes = selectedItems.reduce(
-    (sum, item) => sum + (item.kind === 'file' ? item.size : 0),
-    0,
+  // Sidebar items (zero fabricated providers!)
+  const homeSidebarItems = useMemo<SidebarLocation[]>(
+    () => [
+      {
+        id: 'v-tools',
+        label: 'Tools',
+        path: '/Tools',
+        kind: 'virtual',
+        virtualId: 'tools',
+        count: installedToolCount,
+      },
+      { id: 'v-recent', label: 'Recent', path: '/home', kind: 'virtual', virtualId: 'recent' },
+      {
+        id: 'v-starred',
+        label: 'Starred',
+        path: '/home',
+        kind: 'virtual',
+        virtualId: 'starred',
+        count: starredPaths.size,
+      },
+      {
+        id: 'v-trash',
+        label: 'Trash',
+        path: '/home/.Trash',
+        kind: 'virtual',
+        virtualId: 'trash',
+        count: trashCount,
+      },
+    ],
+    [installedToolCount, starredPaths.size, trashCount],
   );
-  const totalFolderBytes = filteredEntries.reduce(
-    (sum, item) => sum + (item.kind === 'file' ? item.size : 0),
-    0,
-  );
-  const fileCount = filteredEntries.filter((i) => i.kind === 'file').length;
-  const folderCount = filteredEntries.filter((i) => i.kind === 'directory').length;
 
-  const statusCountText = useMemo(() => {
-    if (selectedItems.length > 0) {
-      const f = selectedItems.filter((i) => i.kind === 'file').length;
-      const d = selectedItems.filter((i) => i.kind === 'directory').length;
-      const parts = [
-        d ? `${d} ${d === 1 ? 'folder' : 'folders'}` : '',
-        f ? `${f} ${f === 1 ? 'file' : 'files'}` : '',
-      ].filter(Boolean);
-      return parts.join(', ');
+  const locationSidebarItems = useMemo<SidebarLocation[]>(() => {
+    const base: SidebarLocation[] = [
+      { id: 'loc-home', label: 'Home', path: '/home', kind: 'folder', draggableToDock: true },
+      { id: 'loc-desktop', label: 'Desktop', path: '/home/Desktop', kind: 'folder', draggableToDock: true },
+      { id: 'loc-docs', label: 'Documents', path: '/home/Documents', kind: 'folder', draggableToDock: true },
+      { id: 'loc-downloads', label: 'Downloads', path: '/home/Downloads', kind: 'folder', draggableToDock: true },
+      { id: 'loc-projects', label: 'Projects', path: '/home/Projects', kind: 'folder', draggableToDock: true },
+      { id: 'loc-tmp', label: 'Temp', path: '/tmp', kind: 'folder', draggableToDock: true },
+    ];
+    if (isSignedIn) {
+      base.push({ id: 'loc-online', label: 'Online', path: '/Online', kind: 'folder', draggableToDock: true });
     }
-    const parts = [
-      folderCount ? `${folderCount} ${folderCount === 1 ? 'folder' : 'folders'}` : '',
-      fileCount ? `${fileCount} ${fileCount === 1 ? 'file' : 'files'}` : '',
-    ].filter(Boolean);
-    return parts.join(', ') || 'Empty folder';
-  }, [fileCount, folderCount, selectedItems]);
+    if (linuxCaps?.available) {
+      base.push({ id: 'loc-linux', label: 'Linux', path: 'linux:/', kind: 'folder', draggableToDock: true });
+    }
+    return base;
+  }, [isSignedIn, linuxCaps?.available]);
 
-  const compatibleAppsForSingle = useMemo(() => {
-    if (!singleSelected || singleSelected.kind !== 'file') return [];
-    return sdk.system?.getAppsForFile?.(singleSelected.path) || [];
-  }, [sdk.system, singleSelected]);
-
-  const hasContentToggle =
-    inlinePreview.kind === 'markdown' ||
-    inlinePreview.kind === 'html' ||
-    inlinePreview.kind === 'json' ||
-    inlinePreview.kind === 'csv';
-
-  const renderPreviewBody = (content: PreviewContent, item: VfsStat) => {
-    if (content.loading) {
-      return <div className="sv-detail-empty"><p>Loading preview…</p></div>;
+  const handleSortHeader = (key: SortKey) => {
+    if (sortKey === key) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(key);
+      setSortDir(key === 'modified' || key === 'size' ? 'desc' : 'asc');
     }
-    if (content.kind === 'image' && content.imageUrl) {
-      return (
-        <div
-          className="sv-media sv-media-checkerboard"
-          onClick={() => void handleOpenFullViewer(item)}
-          title="Click to open in full viewer with edit tools"
-          style={{ cursor: 'zoom-in' }}
-        >
-          <img src={content.imageUrl} alt={item.name} />
-        </div>
-      );
-    }
-    if (content.kind === 'audio' && content.mediaUrl) {
-      return (
-        <div className="sv-media">
-          <audio controls src={content.mediaUrl} />
-        </div>
-      );
-    }
-    if (content.kind === 'video' && content.mediaUrl) {
-      return (
-        <div className="sv-media">
-          <video controls src={content.mediaUrl} />
-        </div>
-      );
-    }
-    if (content.kind === 'pdf' && content.mediaUrl) {
-      return <iframe className="sv-frame" src={content.mediaUrl} title={`Preview ${item.name}`} />;
-    }
-    if (content.kind === 'html' && content.text != null) {
-      if (contentView === 'formatted') {
-        return (
-          <iframe
-            className="sv-frame"
-            sandbox="allow-scripts"
-            srcDoc={content.text}
-            title={`HTML Preview ${item.name}`}
-          />
-        );
-      }
-      return <pre className="sv-code">{content.text}</pre>;
-    }
-    if (content.kind === 'markdown' && content.text != null) {
-      if (contentView === 'formatted' && content.htmlMarkup) {
-        return <div className="sv-md" dangerouslySetInnerHTML={{ __html: content.htmlMarkup }} />;
-      }
-      return <pre className="sv-code">{content.text}</pre>;
-    }
-    if (content.kind === 'csv' && content.csvRows) {
-      if (contentView === 'formatted') {
-        return (
-          <div className="sv-table-wrap">
-            <table className="sv-table" aria-label="CSV preview table">
-              {content.csvRows.length > 0 ? (
-                <thead>
-                  <tr>
-                    {content.csvRows[0]!.map((cell, i) => (
-                      <th key={`h-${i}`}>{cell}</th>
-                    ))}
-                  </tr>
-                </thead>
-              ) : null}
-              <tbody>
-                {content.csvRows.slice(1).map((row, ri) => (
-                  <tr key={`r-${ri}`}>
-                    {row.map((cell, ci) => (
-                      <td key={`c-${ri}-${ci}`}>{cell}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
-      }
-      return <pre className="sv-code">{content.text || ''}</pre>;
-    }
-    if (content.kind === 'json' && content.text != null) {
-      return (
-        <pre className="sv-code">
-          {contentView === 'formatted' ? content.formattedText || content.text : content.text}
-        </pre>
-      );
-    }
-    if (content.kind === 'archive' && content.archiveEntries) {
-      return (
-        <div className="sv-archive-preview">
-          <div className="sv-archive-head">
-            <span>{content.archiveEntries.length} items inside archive</span>
-            {!isLinuxPath(cwd) ? (
-              <button
-                type="button"
-                className="sv-top-btn is-primary"
-                onClick={() => void handleExtractArchive(item)}
-              >
-                Extract Archive
-              </button>
-            ) : null}
-          </div>
-          <div className="sv-table-wrap">
-            <table className="sv-table" aria-label="Archive contents">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Size</th>
-                </tr>
-              </thead>
-              <tbody>
-                {content.archiveEntries.map((entry, idx) => (
-                  <tr key={`${entry.name}-${idx}`}>
-                    <td>{entry.name}</td>
-                    <td>{entry.isDir ? 'Folder' : formatBytes(entry.size)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      );
-    }
-    if (content.kind === 'text' && content.text != null) {
-      return <pre className="sv-code">{content.text || '(empty file)'}</pre>;
-    }
-    return (
-      <div className="sv-detail-empty">
-        <div className="sv-empty-icon is-large">
-          <FileTypeIcon name={item.name} kind={item.mimeType || 'file'} size={42} />
-        </div>
-        <h3>{item.name}</h3>
-        <p>
-          {kindLabelOf(item)} · {formatBytes(item.size)} · Modified {formatWhen(item.updatedAt, true)}
-        </p>
-          <div className="sv-empty-actions">
-            <button
-              type="button"
-              className="sv-top-btn is-primary"
-              onClick={() => void handleOpenEntry(item)}
-            >
-              Open file
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn"
-              onClick={() => void handleDownloadItems([item])}
-            >
-              Download
-            </button>
-          </div>
-      </div>
-    );
   };
 
-  const renderDetailPane = () => {
-    if (selectedItems.length > 1) {
-      return (
-        <div className="sv-detail-empty">
-          <div className="sv-stack" aria-hidden="true">
-            {selectedItems.slice(0, 3).map((item) => (
-              <span key={item.path} className="sv-stack-chip">
-                <FileTypeIcon
-                  name={item.name}
-                  kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
-                  size={28}
-                />
-              </span>
-            ))}
-          </div>
-          <h3>{selectedItems.length} items selected</h3>
-          <p>{formatBytes(totalSelectedBytes)} in total</p>
-          <div className="sv-empty-actions">
-            <button
-              type="button"
-              className="sv-top-btn is-primary"
-              onClick={() => void handleDownloadItems(selectedItems)}
-            >
-              <Icon name="download" size={13} />
-              <span>Download ZIP</span>
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn"
-              onClick={() => {
-                setSelected(null);
-                setSelectedPaths(new Set());
-              }}
-            >
-              Clear selection
-            </button>
-          </div>
-        </div>
-      );
+  // Drag handlers for individual workspace items
+  const handleItemDragStart = (e: DragEvent<HTMLElement>, item: VfsStat) => {
+    const paths = selectedPaths.has(item.path) ? selectedItems.map((i) => i.path) : [item.path];
+    e.dataTransfer?.setData(VFS_DRAG_MIME, JSON.stringify(paths));
+    if (item.kind === 'directory' && paths.length === 1) {
+      // Allow dragging a folder directly into the macOS Dock (folders & apps ONLY!)
+      setDockDragData(e, { kind: 'folder', path: item.path, name: item.name });
     }
+  };
 
-    if (!singleSelected) {
-      return (
-        <div className="sv-detail-empty">
-          <div className="sv-empty-icon">
-            <Icon name="eye" size={22} />
-          </div>
-          <h3>No selection</h3>
-        </div>
-      );
+  const handleFolderDragOver = (e: DragEvent<HTMLElement>, folder: VfsStat) => {
+    if (folder.kind !== 'directory') return;
+    if (e.dataTransfer?.types.includes(VFS_DRAG_MIME)) {
+      e.preventDefault();
+      if (dropHoverPath !== folder.path) setDropHoverPath(folder.path);
     }
+  };
 
-    if (singleSelected.kind === 'directory') {
-      return (
-        <div className="sv-detail-empty">
-          <div className="sv-empty-icon is-large">
-            <FileTypeIcon name={singleSelected.name} path={singleSelected.path} kind="folder" size={42} />
-          </div>
-          <h3>{singleSelected.name}</h3>
-          <p>
-            Folder
-            {singleSelected.updatedAt ? ` · Modified ${formatWhen(singleSelected.updatedAt, true)}` : ''}
-          </p>
-          <div className="sv-empty-actions">
-            <button
-              type="button"
-              className="sv-top-btn is-primary"
-              onClick={() => navigate(singleSelected.path)}
-            >
-              <Icon name="folder" size={13} />
-              <span>Open folder</span>
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn"
-              onClick={() => openCustomizeFolderDialog(singleSelected)}
-            >
-              Customize icon
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn"
-              onClick={() => setInfoTarget(singleSelected)}
-            >
-              Get info
-            </button>
-          </div>
-        </div>
-      );
+  const handleFolderDrop = (e: DragEvent<HTMLElement>, folder: VfsStat) => {
+    if (folder.kind !== 'directory') return;
+    setDropHoverPath(null);
+    const raw = e.dataTransfer?.getData(VFS_DRAG_MIME);
+    if (!raw) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const paths = JSON.parse(raw) as string[];
+      if (Array.isArray(paths) && paths.length > 0) {
+        void handleMoveItemsToFolder(folder.path, paths);
+      }
+    } catch {
+      /* ignore */
     }
+  };
 
-    const itemTags = tagsMap[singleSelected.path] ?? [];
-    return (
-      <div className="sv-detail">
-        <div className="sv-detail-head">
-          <div className="sv-detail-icon">
-            <FileTypeIcon
-              name={singleSelected.name}
-              kind={singleSelected.mimeType || 'file'}
-              size={34}
-            />
-          </div>
-          <div className="sv-detail-title">
-            <input
-              type="text"
-              className="sv-rename"
-              aria-label="File name"
-              title="Click to rename"
-              value={inlineRename}
-              spellCheck={false}
-              onChange={(e) => setInlineRename(e.target.value)}
-              onBlur={() => void commitRename(singleSelected, inlineRename)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.currentTarget.blur();
-                } else if (e.key === 'Escape') {
-                  setInlineRename(singleSelected.name);
-                  e.currentTarget.blur();
-                }
-              }}
-            />
-            <div className="sv-detail-meta">
-              <span>{kindLabelOf(singleSelected)}</span>
-              <span aria-hidden="true">·</span>
-              <span>{formatBytes(singleSelected.size)}</span>
-              {singleSelected.updatedAt ? (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>Modified {formatWhen(singleSelected.updatedAt, true)}</span>
-                </>
-              ) : null}
-              {itemTags.length > 0 ? (
-                <span className="sv-tags-dots" aria-label={`Tags: ${itemTags.join(', ')}`}>
-                  {itemTags.map((t) => (
-                    <span key={t} className="sv-tag-dot" style={{ background: TAG_COLORS[t] }} />
-                  ))}
-                </span>
-              ) : null}
-            </div>
-          </div>
-        </div>
+  const primaryIndex = primarySelected
+    ? displayedEntries.findIndex((i) => i.path === primarySelected.path)
+    : -1;
 
-        <div className="sv-detail-bar">
-          {hasContentToggle ? (
-            <div
-              className={`sv-seg sv-seg-slider ${contentView === 'raw' ? 'is-raw' : ''}`}
-              role="group"
-              aria-label={inlinePreview.kind === 'html' ? 'HTML preview mode' : 'Content view'}
-            >
-              <span className="sv-seg-thumb" aria-hidden="true" />
-              <button
-                type="button"
-                aria-pressed={contentView === 'formatted'}
-                className={`sv-seg-btn ${contentView === 'formatted' ? 'is-active' : ''}`}
-                onClick={() => setContentView('formatted')}
-              >
-                <Icon name={inlinePreview.kind === 'html' ? 'globe' : 'eye'} size={13} />
-                <span>
-                  {inlinePreview.kind === 'html'
-                    ? 'Webpage'
-                    : inlinePreview.kind === 'csv'
-                      ? 'Table'
-                      : 'Preview'}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={contentView === 'raw'}
-                className={`sv-seg-btn ${contentView === 'raw' ? 'is-active' : ''}`}
-                onClick={() => setContentView('raw')}
-              >
-                <Icon name="code" size={13} />
-                <span>{inlinePreview.kind === 'html' ? 'Code' : 'Source'}</span>
-              </button>
-            </div>
-          ) : (
-            <span />
-          )}
+  const currentHeading = virtualSection
+    ? virtualSection[0]!.toUpperCase() + virtualSection.slice(1)
+    : debouncedQuery
+      ? `Search "${debouncedQuery}"`
+      : folderDisplayName(cwd);
 
-          <div className="sv-detail-actions">
-            <button
-              type="button"
-              className="sv-icon-btn"
-              title="Quick Look (Space)"
-              aria-label="Quick Look preview"
-              onClick={() => setQuickLookTarget(singleSelected)}
-            >
-              <Icon name="eye" size={15} />
-            </button>
-            <button
-              type="button"
-              className="sv-icon-btn"
-              title="Ask Assistant about this file"
-              aria-label="Ask Assistant about this file"
-              onClick={() => handleAskAssistant(singleSelected)}
-            >
-              <Icon name="assistant" size={15} />
-            </button>
+  const currentStorageMode: 'local' | 'online' | 'linux' = isOnlineCloudPath(cwd)
+    ? 'online'
+    : isLinuxPath(cwd)
+      ? 'linux'
+      : 'local';
 
-            <div className="sv-open-split" ref={openMenuRef}>
-              <button
-                type="button"
-                className="sv-open-primary"
-                title="Open file (Enter)"
-                onClick={() => void handleOpenEntry(singleSelected)}
-              >
-                {renderSvgGlyph(GLYPHS.expand, 13)}
-                <span>Open</span>
-              </button>
-              <button
-                type="button"
-                className="sv-open-caret"
-                aria-haspopup="menu"
-                aria-expanded={openMenuOpen}
-                aria-label="Open with another app"
-                title="Open with…"
-                onClick={() => setOpenMenuOpen((v) => !v)}
-              >
-                <Icon name="chevronDown" size={13} />
-              </button>
+  const handleStorageModeSwitch = useCallback(
+    async (nextMode: 'local' | 'online' | 'linux') => {
+      if (nextMode === currentStorageMode) return;
 
-              {openMenuOpen ? (
-                <div className="sv-open-menu" role="menu">
-                  <div className="sv-open-menu-title">Open with</div>
-                  {compatibleAppsForSingle.map((app) => (
-                    <button
-                      key={app.id}
-                      type="button"
-                      role="menuitem"
-                      className="sv-open-menu-item"
-                      onClick={() => {
-                        setOpenMenuOpen(false);
-                        void handleOpenEntry(singleSelected, app.id);
-                      }}
-                    >
-                      <AppIconView appId={app.id} icon={app.icon} size={17} />
-                      <span>{app.name}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="sv-open-menu-item"
-                    onClick={() => {
-                      setOpenMenuOpen(false);
-                      void handleDownloadItems([singleSelected]);
-                    }}
-                  >
-                    <Icon name="download" size={15} />
-                    <span>Download copy</span>
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </div>
-        </div>
+      if (nextMode === 'linux') {
+        if (!linuxCaps?.available) {
+          setStorageSwitchDialog({
+            target: 'local',
+            title: 'Linux Workspace Unavailable',
+            message: 'Start a Linux environment in Environments before browsing Linux files.',
+          });
+          return;
+        }
+        navigateTo('linux:/', null);
+        return;
+      }
 
-        <div className="sv-preview">{renderPreviewBody(inlinePreview, singleSelected)}</div>
-      </div>
-    );
+      if (nextMode === 'online') {
+        if (!isSignedIn) {
+          setStorageSwitchDialog({
+            target: 'online',
+            title: 'Online Storage Unavailable',
+            message: 'Sign in to your Toolbox account to switch to Online storage.',
+            requiresSignIn: true,
+          });
+          return;
+        }
+        // Map current working directory (/home/foo -> /Online/foo, /home -> /Online)
+        const rel =
+          !virtualSection && cwd.startsWith('/home/')
+            ? cwd.slice('/home/'.length)
+            : '';
+        const mappedOnline = rel ? `/Online/${rel}` : '/Online';
+        if (!rel) {
+          navigateTo('/Online', null);
+          return;
+        }
+        try {
+          const cloudFs = await loadCloudFs();
+          const existing = await cloudFs.stat(mappedOnline, { storage: 'online' });
+          if (existing && existing.isDirectory) {
+            navigateTo(mappedOnline, null);
+          } else {
+            setStorageSwitchDialog({
+              target: 'online',
+              title: 'Folder Not Available Online',
+              message: `"${folderDisplayName(cwd)}" (${mappedOnline}) does not exist in Online storage.`,
+              fallbackPath: '/Online',
+              fallbackLabel: 'Open Online Home',
+            });
+          }
+        } catch {
+          setStorageSwitchDialog({
+            target: 'online',
+            title: 'Folder Not Available Online',
+            message: `"${folderDisplayName(cwd)}" is not available in Online storage right now.`,
+            fallbackPath: '/Online',
+            fallbackLabel: 'Open Online Home',
+          });
+        }
+        return;
+      }
+
+      // Switching to Local
+      const rel =
+        isOnlineCloudPath(cwd) && cwd.startsWith('/Online/')
+          ? cwd.slice('/Online/'.length)
+          : isLinuxPath(cwd)
+            ? toLinuxRel(cwd)
+            : '';
+      const mappedLocal = rel ? `/home/${rel}` : '/home';
+      if (!rel) {
+        navigateTo('/home', null);
+        return;
+      }
+      try {
+        const exists = await vfs.exists(mappedLocal);
+        if (exists) {
+          const st = await vfs.stat(mappedLocal);
+          if (st.kind === 'directory') {
+            navigateTo(mappedLocal, null);
+            return;
+          }
+        }
+      } catch {
+        /* fall through to unavailable dialog */
+      }
+      setStorageSwitchDialog({
+        target: 'local',
+        title: 'Folder Not Available Locally',
+        message: `"${folderDisplayName(cwd)}" (${mappedLocal}) does not exist in Local storage.`,
+        fallbackPath: '/home',
+        fallbackLabel: 'Open Local Home',
+      });
+    },
+    [currentStorageMode, cwd, isSignedIn, linuxCaps?.available, navigateTo, vfs, virtualSection],
+  );
+
+  const isToolsView = virtualSection === 'tools';
+  const isTrashView = virtualSection === 'trash' || cwd === '/home/.Trash';
+
+  const openToolContextMenu = (e: MouseEvent, rec: InstalledAppRecord) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelectedToolId(rec.manifest.id);
+    const isPinnedDock = pinnedApps.includes(rec.manifest.id);
+    const isPermanent = rec.manifest.id === PERMANENT_DOCK_APP_ID;
+    const items: ContextMenuItem[] = [
+      {
+        id: 'tool-open',
+        label: 'Open',
+        icon: 'externalLink',
+        onSelect: () => void sdk.system?.launchApp?.(rec.manifest.id),
+      },
+      ...(!isPermanent && sdk.system?.settings
+        ? [
+            {
+              id: 'tool-pin-dock',
+              label: isPinnedDock ? 'Remove from Dock' : 'Pin to Dock',
+              icon: 'pin' as const,
+              checked: isPinnedDock,
+              onSelect: () => sdk.system?.settings?.toggleDockPin(rec.manifest.id),
+            },
+          ]
+        : []),
+      {
+        id: 'tool-info',
+        label: 'Get Information',
+        icon: 'info',
+        shortcut: 'Cmd+I',
+        dividerBefore: true,
+        onSelect: () => {
+          setPanelTab('info');
+          setPanelOpen(true);
+        },
+      },
+      {
+        id: 'tool-manage',
+        label: 'Show in Tools Manager',
+        icon: 'apps',
+        onSelect: () => void sdk.system?.launchApp?.('com.toolbox.apps', { appId: rec.manifest.id }),
+      },
+    ];
+    setCtxMenu({ open: true, x: e.clientX, y: e.clientY, items });
+  };
+
+  const openMoreMenu = (e: MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    setCtxMenu({
+      open: true,
+      x: Math.max(8, rect.right - 180),
+      y: rect.bottom + 4,
+      items: [
+        {
+          id: 'more-new-folder',
+          label: 'New Folder',
+          icon: 'folder',
+          disabled: Boolean(virtualSection),
+          onSelect: () => {
+            setCreateBaseDir(null);
+            setNewName('');
+            setDialogError(null);
+            setCreateDialog('folder');
+          },
+        },
+        {
+          id: 'more-new-file',
+          label: 'New File',
+          icon: 'file',
+          disabled: Boolean(virtualSection),
+          onSelect: () => {
+            setCreateBaseDir(null);
+            setNewName('');
+            setDialogError(null);
+            setCreateDialog('file');
+          },
+        },
+        {
+          id: 'more-upload',
+          label: 'Upload Files…',
+          icon: 'upload',
+          onSelect: () => {
+            setUploadTargetDir(null);
+            fileInputRef.current?.click();
+          },
+        },
+        {
+          id: 'more-hidden',
+          label: prefs.showHidden ? 'Hide Hidden Files' : 'Show Hidden Files',
+          icon: 'eye',
+          checked: prefs.showHidden,
+          dividerBefore: true,
+          onSelect: () => updatePrefs({ showHidden: !prefs.showHidden }),
+        },
+        {
+          id: 'more-goto',
+          label: 'Go to Folder…',
+          icon: 'folder',
+          onSelect: () => {
+            setGoToInput(cwd);
+            setGoToOpen(true);
+          },
+        },
+        {
+          id: 'more-refresh',
+          label: 'Refresh',
+          icon: 'refresh',
+          dividerBefore: true,
+          onSelect: () => void refreshView(cwd, virtualSection),
+        },
+      ],
+    });
   };
 
   return (
     <div
-      className="sv-root"
+      ref={rootRef}
+      className="tb-files-root"
       tabIndex={0}
-      onKeyDown={handleKeyDown}
-      onDragEnter={onDragEnterRoot}
-      onDragOver={onDragOverRoot}
-      onDragLeave={onDragLeaveRoot}
-      onDrop={onDropRoot}
+      onKeyDown={handleRootKeyDown}
     >
       <input
         ref={fileInputRef}
         type="file"
         multiple
-        style={{ display: 'none' }}
+        hidden
         onChange={(e) => {
-          void handleImportFiles(e.target.files);
+          if (e.target.files?.length) void handleUploadFiles(e.target.files);
           e.target.value = '';
         }}
       />
 
-      {externalDragOver ? (
-        <div className="sv-drop-overlay" aria-live="polite">
-          <Icon name="upload" size={28} />
-          <strong>Drop files to upload into {folderDisplayName(cwd)}</strong>
+      {/* Compact Application Header (restrained — no duplicate Files title or permanent New/Upload clutter) */}
+      <header className="tb-files-header">
+        <div className="tb-files-header-left">
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            aria-label={isMobile ? 'Open locations' : prefs.sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+            title={isMobile ? 'Locations' : 'Toggle sidebar'}
+            onClick={() => {
+              if (isMobile) setMobileDrawerOpen((v) => !v);
+              else updatePrefs({ sidebarCollapsed: !prefs.sidebarCollapsed });
+            }}
+          >
+            <Icon name="sidebar" size={14} />
+          </Button>
+          <div className="tb-files-nav-arrows">
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              disabled={historyIdx <= 0}
+              aria-label="Back"
+              title="Back"
+              onClick={goBack}
+            >
+              <Icon name="arrowLeft" size={13} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              disabled={historyIdx >= history.length - 1}
+              aria-label="Forward"
+              title="Forward"
+              onClick={goForward}
+            >
+              <Icon name="arrowRight" size={13} />
+            </Button>
+          </div>
+          <SelectMenu
+            ariaLabel="Storage location"
+            variant="sm"
+            value={currentStorageMode}
+            options={[
+              { value: 'local', label: 'Local' },
+              { value: 'online', label: 'Online' },
+              ...(linuxCaps?.available ? [{ value: 'linux' as const, label: 'Linux' }] : []),
+            ]}
+            onChange={(val) => void handleStorageModeSwitch(val)}
+          />
         </div>
-      ) : null}
 
-      <div className="sv">
-        {/* Page Header — Blended straight from main branch */}
-        <header className="sv-top">
-          <div className="sv-top-text">
-            <h1 className="sv-title">Files</h1>
-            <p className="sv-lede">
-              {isOnline
-                ? 'Synced to your account'
-                : usage
-                  ? `${formatBytes(usage.totalBytes)} stored in this browser`
-                  : `${formatBytes(totalFolderBytes)} stored in this browser`}
-            </p>
-          </div>
-          <div className="sv-top-actions">
-            <button
-              type="button"
-              className="sv-top-btn"
-              aria-label="New folder"
-              onClick={() => {
-                setNewName('');
-                setCreateDialog('folder');
-              }}
-            >
-              {renderSvgGlyph(GLYPHS.folderPlus, 15)}
-              <span>New folder</span>
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn"
-              aria-label="New file"
-              onClick={() => {
-                setNewName('');
-                setCreateDialog('file');
-              }}
-            >
-              {renderSvgGlyph(GLYPHS.filePlus, 15)}
-              <span>New file</span>
-            </button>
-            <button
-              type="button"
-              className="sv-top-btn is-primary"
-              aria-label="Upload"
-              onClick={() => fileInputRef.current?.click()}
-            >
-              <Icon name="upload" size={14} />
-              <span>Upload</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Main Explorer Frame */}
-        <section className="sv-window" aria-label="Files explorer">
-          {/* Toolbar */}
-          <div className="sv-head">
-            <div className="sv-nav">
+        <div className="tb-files-header-center">
+          <div className="tb-files-search-wrap">
+            <span className="tb-files-search-icon" aria-hidden="true">
+              <Icon name="search" size={13} />
+            </span>
+            <input
+              ref={searchInputRef}
+              type="search"
+              className="tb-files-search-input"
+              placeholder={isToolsView ? 'Search tools…' : 'Search files…'}
+              aria-label={isToolsView ? 'Search tools' : 'Search files'}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            {query ? (
               <button
                 type="button"
-                className="sv-icon-btn"
-                aria-label="Back"
-                title="Back"
-                disabled={!canGoBack}
-                onClick={() => {
-                  if (!canGoBack) return;
-                  const nextIdx = historyIdx - 1;
-                  setHistoryIdx(nextIdx);
-                  setCwd(history[nextIdx]!);
-                }}
+                className="tb-files-search-clear"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
               >
-                <Icon name="arrowLeft" size={15} />
+                <Icon name="close" size={12} />
               </button>
-              <button
-                type="button"
-                className="sv-icon-btn"
-                aria-label="Forward"
-                title="Forward"
-                disabled={!canGoForward}
-                onClick={() => {
-                  if (!canGoForward) return;
-                  const nextIdx = historyIdx + 1;
-                  setHistoryIdx(nextIdx);
-                  setCwd(history[nextIdx]!);
-                }}
-              >
-                <Icon name="arrowRight" size={15} />
-              </button>
-              <button
-                type="button"
-                className="sv-icon-btn"
-                aria-label="Go to enclosing folder"
-                title="Enclosing folder (Backspace)"
-                disabled={atRoot}
-                onClick={() => navigate(parentDirFor(cwd))}
-              >
-                <Icon name="arrowUp" size={15} />
-              </button>
-              <button
-                type="button"
-                className="sv-icon-btn"
-                aria-label="Refresh files"
-                title="Refresh files"
-                disabled={refreshing}
-                onClick={() => void loadDir(cwd)}
-              >
-                <Icon name="refresh" size={14} />
-              </button>
-
-              {/* Offline / Online Switcher */}
-              <div className="sv-seg" role="group" aria-label="Storage location">
-                <button
-                  type="button"
-                  className={`sv-seg-btn ${!isOnline ? 'is-active' : ''}`}
-                  aria-pressed={!isOnline}
-                  onClick={() => handleSwitchStorage('offline')}
-                >
-                  Offline
-                </button>
-                <button
-                  type="button"
-                  className={`sv-seg-btn ${isOnline ? 'is-active' : ''}`}
-                  aria-pressed={isOnline}
-                  title={isSignedIn ? 'Files synced to your account' : 'Sign in to use online storage'}
-                  onClick={() => handleSwitchStorage('online')}
-                >
-                  {!isSignedIn ? (
-                    <span className="sv-lock">{renderSvgGlyph(GLYPHS.lock, 12)}</span>
-                  ) : null}
-                  <span>Online</span>
-                </button>
-              </div>
-
-              {/* Chevron Breadcrumbs */}
-              <nav className="sv-breadcrumbs" aria-label="Folder path">
-                {breadcrumbs.map((crumb, idx) => {
-                  const isLast = idx === breadcrumbs.length - 1;
-                  return (
-                    <span key={`${crumb.path}-${idx}`} style={{ display: 'inline-flex', alignItems: 'center' }}>
-                      {idx > 0 ? (
-                        <span className="sv-crumb-sep" aria-hidden="true">
-                          <Icon name="chevronRight" size={12} />
-                        </span>
-                      ) : null}
-                      <button
-                        type="button"
-                        className={`sv-crumb-btn ${isLast ? 'is-current' : ''}`}
-                        aria-current={isLast ? 'page' : undefined}
-                        title={isLast ? 'Go to Folder… (Shift+Cmd+G)' : crumb.path}
-                        onClick={() => {
-                          if (isLast) {
-                            setGoToInput(cwd);
-                            setGoToOpen(true);
-                          } else {
-                            navigate(crumb.path);
-                          }
-                        }}
-                      >
-                        {crumb.label}
-                      </button>
-                    </span>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <div className="sv-head-right">
-              <div className="sv-search-wrap">
-                <span className="sv-search-icon" aria-hidden="true">
-                  <Icon name="search" size={13} />
-                </span>
-                <input
-                  type="search"
-                  className="sv-search-input"
-                  aria-label="Filter files"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                {query ? (
-                  <button
-                    type="button"
-                    className="sv-search-clear"
-                    aria-label="Clear search"
-                    onClick={() => setQuery('')}
-                  >
-                    <Icon name="close" size={12} />
-                  </button>
-                ) : null}
-              </div>
-
-              <SelectMenu
-                ariaLabel="Sort files"
-                variant="icon"
-                align="right"
-                className="sv-sort-menu"
-                icon={renderSvgGlyph(GLYPHS.sort, 14)}
-                value={sortOption}
-                options={[
-                  { value: 'name:asc', label: 'Name, A to Z' },
-                  { value: 'name:desc', label: 'Name, Z to A' },
-                  { value: 'modified:desc', label: 'Newest first' },
-                  { value: 'modified:asc', label: 'Oldest first' },
-                  { value: 'size:desc', label: 'Largest first' },
-                  { value: 'size:asc', label: 'Smallest first' },
-                  { value: 'kind:asc', label: 'Kind' },
-                ]}
-                onChange={(val) => setSortOption(val as SortOption)}
-              />
-
-              {/* 3-Mode View Switcher: Preview Split | Icon Grid | List */}
-              <div className="sv-seg" role="group" aria-label="View mode">
-                <button
-                  type="button"
-                  className={`sv-seg-btn is-icon-only ${viewMode === 'split' ? 'is-active' : ''}`}
-                  aria-pressed={viewMode === 'split'}
-                  aria-label="Preview view"
-                  title="Preview view"
-                  onClick={() => setViewMode('split')}
-                >
-                  {renderSvgGlyph(GLYPHS.split, 15)}
-                </button>
-                <button
-                  type="button"
-                  className={`sv-seg-btn is-icon-only ${viewMode === 'grid' ? 'is-active' : ''}`}
-                  aria-pressed={viewMode === 'grid'}
-                  aria-label="Icon view"
-                  title="Icon view"
-                  onClick={() => setViewMode('grid')}
-                >
-                  {renderSvgGlyph(GLYPHS.grid, 15)}
-                </button>
-                <button
-                  type="button"
-                  className={`sv-seg-btn is-icon-only ${viewMode === 'list' ? 'is-active' : ''}`}
-                  aria-pressed={viewMode === 'list'}
-                  aria-label="List view"
-                  title="List view"
-                  onClick={() => setViewMode('list')}
-                >
-                  {renderSvgGlyph(GLYPHS.list, 15)}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Selection & Tags Subbar */}
-          <div className="sv-subbar">
-            <div className="sv-selection">
-              <span className="sv-sel-label" aria-live="polite">
-                {selectedItems.length > 0
-                  ? `${selectedItems.length} of ${filteredEntries.length} selected`
-                  : `${filteredEntries.length} ${filteredEntries.length === 1 ? 'item' : 'items'}`}
+            ) : (
+              <span className="tb-files-search-kbd" aria-hidden="true">
+                ⌘F
               </span>
-              <div className="sv-sel-actions" role="toolbar" aria-label="Selection actions">
-                <button
-                  type="button"
-                  className="sv-icon-btn"
-                  title="Cut"
-                  aria-label="Cut"
-                  disabled={selectedItems.length === 0}
-                  onClick={() => setClipboard({ op: 'cut', paths: selectedItems.map((i) => i.path) })}
-                >
-                  {renderSvgGlyph(GLYPHS.scissors, 15)}
-                </button>
-                <button
-                  type="button"
-                  className="sv-icon-btn"
-                  title="Copy"
-                  aria-label="Copy"
-                  disabled={selectedItems.length === 0}
-                  onClick={() => setClipboard({ op: 'copy', paths: selectedItems.map((i) => i.path) })}
-                >
-                  <Icon name="copy" size={14} />
-                </button>
-                {clipboard.paths.length > 0 ? (
-                  <button
-                    type="button"
-                    className="sv-icon-btn"
-                    title={`Paste ${clipboard.paths.length} item${clipboard.paths.length === 1 ? '' : 's'}`}
-                    aria-label="Paste"
-                    onClick={() => void handlePaste()}
-                  >
-                    <Icon name="clipboard" size={14} />
-                    <span className="sv-badge">{clipboard.paths.length}</span>
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="sv-icon-btn"
-                  title="Download"
-                  aria-label="Download"
-                  disabled={!selectedItems.some((i) => i.kind === 'file')}
-                  onClick={() => void handleDownloadItems(selectedItems)}
-                >
-                  <Icon name="download" size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="sv-icon-btn is-danger"
-                  title="Delete"
-                  aria-label="Delete"
-                  disabled={selectedItems.length === 0}
-                  onClick={() => setDeleteTargets(selectedItems)}
-                >
-                  <Icon name="trash" size={14} />
-                </button>
-                <span className="sv-divider" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="sv-icon-btn"
-                  title="Select all"
-                  aria-label="Select all"
-                  disabled={filteredEntries.length === 0}
-                  onClick={() => {
-                    setSelectedPaths(new Set(filteredEntries.map((i) => i.path)));
-                    if (filteredEntries[0]) setSelected(filteredEntries[0]);
-                  }}
-                >
-                  {renderSvgGlyph(GLYPHS.checkAll, 15)}
-                </button>
-                <button
-                  type="button"
-                  className="sv-icon-btn"
-                  title="Get info"
-                  aria-label="Get info"
-                  disabled={!selected}
-                  onClick={() => selected && setInfoTarget(selected)}
-                >
-                  <Icon name="info" size={14} />
-                </button>
-              </div>
-            </div>
+            )}
+          </div>
+        </div>
 
-            {hasAnyTagsInFolder || activeTagFilter ? (
-              <div className="sv-tags-bar" role="group" aria-label="Filter by tag">
-                <button
-                  type="button"
-                  className={`sv-tag-pill ${!activeTagFilter ? 'is-active' : ''}`}
-                  onClick={() => setActiveTagFilter(null)}
-                >
-                  All
-                </button>
-                {TAG_KEYS.map((color) => (
+        <div className="tb-files-header-right">
+          {!isMobile ? (
+            <>
+              <div className="tb-files-segmented" role="group" aria-label="View mode">
+                {(
+                  [
+                    { id: 'list', label: 'List', aria: 'List view' },
+                    { id: 'grid', label: 'Grid', aria: 'Grid view' },
+                    { id: 'compact', label: 'Compact', aria: 'Compact view' },
+                  ] as Array<{ id: FilesViewMode; label: string; aria: string }>
+                ).map((mode) => (
                   <button
-                    key={color}
+                    key={mode.id}
                     type="button"
-                    className={`sv-tag-chip ${activeTagFilter === color ? 'is-active' : ''}`}
-                    aria-label={`Filter by ${color} tag`}
-                    title={`Filter by ${color}`}
-                    onClick={() => setActiveTagFilter((cur) => (cur === color ? null : color))}
+                    aria-label={mode.aria}
+                    aria-pressed={prefs.viewMode === mode.id}
+                    className={prefs.viewMode === mode.id ? 'is-active' : ''}
+                    onClick={() => updatePrefs({ viewMode: mode.id })}
                   >
-                    <span className="sv-tag-chip-dot" style={{ background: TAG_COLORS[color] }} />
+                    {mode.label}
                   </button>
                 ))}
               </div>
-            ) : null}
+              <Button
+                size="sm"
+                variant={panelOpen ? 'default' : 'ghost'}
+                iconOnly
+                disabled={isToolsView ? !selectedTool : !primarySelected}
+                aria-label="Toggle preview and details panel"
+                title="Preview & Info (Space / ⌘I)"
+                onClick={() => setPanelOpen((v) => !v)}
+              >
+                <Icon name="info" size={14} />
+              </Button>
+            </>
+          ) : null}
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            aria-label="More options"
+            title="New Folder, New File, Upload & more"
+            onClick={openMoreMenu}
+          >
+            <Icon name="moreHorizontal" size={15} />
+          </Button>
+        </div>
+      </header>
+
+      {/* Main Three-Region Desktop Shell */}
+      <div className="tb-files-body">
+        {!isMobile && !prefs.sidebarCollapsed ? (
+          <FilesSidebar
+            homeItems={homeSidebarItems}
+            locationItems={locationSidebarItems}
+            cwd={cwd}
+            virtualSection={virtualSection}
+            usage={currentStorageMode === 'online' ? onlineUsage : null}
+            width={prefs.sidebarWidth}
+            onSelectVirtual={(sec) =>
+              navigateTo(sec === 'trash' ? '/home/.Trash' : sec === 'tools' ? '/Tools' : '/home', sec)
+            }
+            onSelectPath={(path) => navigateTo(path, null)}
+            onLocationContextMenu={openSidebarLocationContext}
+            onDropMoveToFolder={(target, paths) => void handleMoveItemsToFolder(target, paths)}
+            onResizeWidth={(w) => updatePrefs({ sidebarWidth: w })}
+          />
+        ) : null}
+
+        {isMobile && mobileDrawerOpen ? (
+          <div
+            className="tb-files-drawer-backdrop"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setMobileDrawerOpen(false);
+            }}
+          >
+            <FilesSidebar
+              homeItems={homeSidebarItems}
+              locationItems={locationSidebarItems}
+              cwd={cwd}
+              virtualSection={virtualSection}
+              usage={currentStorageMode === 'online' ? onlineUsage : null}
+              width={260}
+              isMobileDrawer
+              onSelectVirtual={(sec) =>
+              navigateTo(sec === 'trash' ? '/home/.Trash' : sec === 'tools' ? '/Tools' : '/home', sec)
+            }
+              onSelectPath={(path) => navigateTo(path, null)}
+              onLocationContextMenu={openSidebarLocationContext}
+              onDropMoveToFolder={(target, paths) => void handleMoveItemsToFolder(target, paths)}
+              onCloseMobileDrawer={() => setMobileDrawerOpen(false)}
+            />
+          </div>
+        ) : null}
+
+        <section
+          className={`tb-files-workspace ${externalDragOver ? 'is-external-drop' : ''}`.trim()}
+          aria-label="Directory contents"
+          onContextMenu={(e) => {
+            if (e.target === e.currentTarget || (e.target as HTMLElement).closest('.tb-files-content')) {
+              openBackgroundContextMenu(e);
+            }
+          }}
+          onDragEnter={(e) => {
+            if (e.dataTransfer?.types.includes('Files')) {
+              dragDepthRef.current++;
+              setExternalDragOver(true);
+            }
+          }}
+          onDragOver={(e) => {
+            if (e.dataTransfer?.types.includes('Files')) {
+              e.preventDefault();
+            }
+          }}
+          onDragLeave={() => {
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) setExternalDragOver(false);
+          }}
+          onDrop={(e) => {
+            dragDepthRef.current = 0;
+            setExternalDragOver(false);
+            if (e.dataTransfer?.files?.length) {
+              e.preventDefault();
+              void handleUploadFiles(e.dataTransfer.files);
+            }
+          }}
+        >
+          {/* Breadcrumbs + Directory Sub-bar */}
+          <div className="tb-files-subbar">
+            <div className="tb-files-subbar-top">
+              <FilesBreadcrumbs
+                cwd={cwd}
+                virtualSection={virtualSection}
+                onNavigate={(p) => navigateTo(p, null)}
+                onDropMove={(target, paths) => void handleMoveItemsToFolder(target, paths)}
+              />
+            </div>
+
+            <div className="tb-files-subbar-row">
+              <div className="tb-files-dir-heading">
+                <h1 className="tb-files-dir-title">{currentHeading}</h1>
+                <span className="tb-files-dir-count">
+                  {isToolsView
+                    ? `${displayedTools.length} ${displayedTools.length === 1 ? 'tool' : 'tools'}`
+                    : searching
+                      ? 'Searching…'
+                      : `${displayedEntries.length} ${displayedEntries.length === 1 ? 'item' : 'items'}`}
+                </span>
+              </div>
+
+              <div className="tb-files-controls-row">
+                {isTrashView && displayedEntries.length > 0 ? (
+                  <Button size="sm" variant="danger" onClick={() => setEmptyTrashConfirm(true)}>
+                    Empty Trash
+                  </Button>
+                ) : null}
+                {!isToolsView ? (
+                  <>
+                    <Button
+                      size="sm"
+                      variant={filtersOpen || typeFilter !== 'all' ? 'default' : 'ghost'}
+                      aria-expanded={filtersOpen}
+                      onClick={() => setFiltersOpen((v) => !v)}
+                    >
+                      <Icon name="sliders" size={12} />
+                      <span>{typeFilter !== 'all' ? 'Filters (1)' : 'Filters'}</span>
+                    </Button>
+                    {filtersOpen ? (
+                      <SelectMenu
+                        ariaLabel="Filter by file type"
+                        variant="sm"
+                        value={typeFilter}
+                        options={TYPE_FILTER_OPTIONS}
+                        onChange={(val) => setTypeFilter(val)}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                <SelectMenu
+                  ariaLabel="Sort items"
+                  variant="sm"
+                  align="right"
+                  prefix="Sort:"
+                  value={`${sortKey}:${sortDir}`}
+                  options={[
+                    { value: 'name:asc', label: 'Name (A–Z)' },
+                    { value: 'name:desc', label: 'Name (Z–A)' },
+                    { value: 'modified:desc', label: 'Newest' },
+                    { value: 'modified:asc', label: 'Oldest' },
+                    { value: 'size:desc', label: 'Largest' },
+                    { value: 'type:asc', label: 'Type' },
+                  ]}
+                  onChange={(val) => {
+                    const [k, d] = val.split(':') as [SortKey, SortDir];
+                    setSortKey(k);
+                    setSortDir(d);
+                  }}
+                />
+                {isMobile ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label={prefs.viewMode === 'grid' ? 'Switch to List view' : 'Switch to Grid view'}
+                    onClick={() =>
+                      updatePrefs({ viewMode: prefs.viewMode === 'grid' ? 'list' : 'grid' })
+                    }
+                  >
+                    <Icon name={prefs.viewMode === 'grid' ? 'list' : 'grid'} size={14} />
+                  </Button>
+                ) : null}
+              </div>
+            </div>
           </div>
 
+          {/* Upload Progress, Error & Status Banners */}
+          {uploads.length > 0 ? (
+            <div className="tb-files-banner" role="status">
+              <span>
+                {uploads.some((u) => u.status === 'uploading')
+                  ? `Uploading ${uploads.length} ${uploads.length === 1 ? 'file' : 'files'}…`
+                  : uploads.some((u) => u.status === 'error')
+                    ? `Upload finished with errors (${uploads.filter((u) => u.status === 'error').map((u) => u.name).join(', ')})`
+                    : `Uploaded ${uploads.length} ${uploads.length === 1 ? 'file' : 'files'}.`}
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => setUploads([])}>
+                Dismiss
+              </Button>
+            </div>
+          ) : null}
+
           {errorMsg ? (
-            <div className="sv-error-banner" role="alert">
+            <div className="tb-files-banner is-error" role="alert">
               <span>{errorMsg}</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                {!isSignedIn && /sign in/i.test(errorMsg) ? (
-                  <button
-                    type="button"
-                    className="sv-link-btn"
-                    onClick={() => {
-                      setErrorMsg(null);
-                      void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' });
-                    }}
-                  >
-                    Sign in
-                  </button>
-                ) : null}
-                <button type="button" className="sv-link-btn" onClick={() => setErrorMsg(null)}>
+              <div style={{ display: 'flex', gap: 4 }}>
+                <Button size="sm" variant="ghost" onClick={() => void refreshView(cwd, virtualSection)}>
+                  Retry
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setErrorMsg(null)}>
                   Dismiss
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
 
-          {/* Explorer Body */}
+          {statusNotice ? (
+            <div className="tb-files-banner" role="status">
+              <span>{statusNotice}</span>
+              <Button size="sm" variant="ghost" onClick={() => setStatusNotice(null)}>
+                Dismiss
+              </Button>
+            </div>
+          ) : null}
+
+          {/* Main File Listing Surface */}
           <div
-            className="sv-body"
-            aria-label="Directory contents"
-            onContextMenu={openCanvasContext}
+            className="tb-files-content"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) {
+                setSelectedPaths(new Set());
+                setSelectedToolId(null);
+              }
+            }}
           >
-            {filteredEntries.length === 0 && viewMode !== 'columns' ? (
-              <div className="sv-body-empty">
-                <div className="sv-empty-icon">
-                  <Icon name={query ? 'search' : 'folder'} size={24} />
-                </div>
-                <h3>{query ? 'No matching files' : 'This folder is empty'}</h3>
-                {query ? (
-                  <p>{`No items matched “${query}” in ${folderDisplayName(cwd)}.`}</p>
-                ) : null}
-                <div className="sv-empty-actions">
-                  {query ? (
+            {isToolsView ? (
+              displayedTools.length === 0 ? (
+                <div className="tb-files-empty">
+                  <Icon name={debouncedQuery ? 'search' : 'apps'} size={24} />
+                  <div className="tb-files-empty-title">
+                    {debouncedQuery ? 'No matching tools found.' : 'No tools installed.'}
+                  </div>
+                  {debouncedQuery ? (
                     <Button size="sm" onClick={() => setQuery('')}>
                       Clear search
                     </Button>
-                  ) : (
-                    <>
-                      <Button size="sm" variant="primary" onClick={() => fileInputRef.current?.click()}>
-                        <Icon name="upload" size={13} /> Upload files
-                      </Button>
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setNewName('');
-                          setCreateDialog('folder');
-                        }}
-                      >
-                        New folder
-                      </Button>
-                    </>
-                  )}
+                  ) : null}
                 </div>
-              </div>
-            ) : viewMode === 'columns' ? (
-              <div className="tb-miller-columns" aria-label="Miller columns">
-                {columnPaths.map((colPath) => {
-                  const colList = sortList(columnEntries[colPath] || []);
-                  return (
-                    <div
-                      key={colPath}
-                      className="tb-miller-col"
-                      aria-label={`Column ${colPath}`}
-                    >
-                      <div className="tb-miller-col-head">{folderDisplayName(colPath)}</div>
-                      {colList.map((item) => {
-                        const isActive =
-                          cwd === item.path ||
-                          cwd.startsWith(`${item.path}/`) ||
-                          selected?.path === item.path;
-                        return (
-                          <button
-                            key={item.path}
-                            type="button"
-                            className={`tb-miller-item ${isActive ? 'is-active' : ''}`}
-                            onClick={(e) => {
-                              handleSelectItem(item, e, colList);
-                              if (item.kind === 'directory') navigate(item.path);
-                            }}
-                            onDoubleClick={() => void handleOpenEntry(item)}
-                            onContextMenu={(e) => openItemContext(e, item)}
-                          >
-                            <FileTypeIcon
-                              name={item.name}
-                              path={item.path}
-                              kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
-                              folderState={cwd.startsWith(item.path) ? 'open' : 'closed'}
-                              size={18}
-                            />
-                            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {item.name}
-                            </span>
-                            {item.kind === 'directory' ? <Icon name="chevronRight" size={12} /> : null}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : viewMode === 'grid' ? (
-              <div className="sv-grid-scroll">
-                <div className="sv-grid-view" role="listbox" aria-multiselectable="true">
-                  {filteredEntries.map((item) => {
-                    const isSel = selectedPaths.has(item.path);
-                    const isCut = clipboard.op === 'cut' && clipboard.paths.includes(item.path);
-                    const tint = getFileTypeColor(item.name, item.kind === 'directory' ? 'folder' : item.mimeType);
-                    const thumb = thumbUrls[item.path];
-                    const itemTags = tagsMap[item.path] ?? [];
-
+              ) : prefs.viewMode === 'grid' ? (
+                <div className="tb-files-grid" role="grid" aria-label="Installed tools grid">
+                  {displayedTools.map((rec) => {
+                    const isSelected = selectedToolId === rec.manifest.id;
                     return (
-                      <button
-                        key={item.path}
-                        type="button"
-                        role="option"
-                        aria-selected={isSel}
+                      <div
+                        key={rec.manifest.id}
+                        role="gridcell"
+                        tabIndex={0}
                         draggable
-                        onDragStart={(e) => e.dataTransfer.setData('text/toolbox-path', item.path)}
-                        onDragOver={(e) => {
-                          if (item.kind === 'directory') {
-                            e.preventDefault();
-                            setDropHoverPath(item.path);
-                          }
-                        }}
-                        onDragLeave={() => setDropHoverPath(null)}
-                        onDrop={(e) => {
-                          const src = e.dataTransfer.getData('text/toolbox-path');
-                          setDropHoverPath(null);
-                          if (src && item.kind === 'directory') {
-                            e.preventDefault();
-                            void handleMoveToFolder(src, item.path);
-                          }
-                        }}
-                        className={`sv-grid-card ${isSel ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''}`}
-                        style={{ ['--tint' as string]: tint }}
-                        onClick={(e) => handleSelectItem(item, e)}
-                        onDoubleClick={() => void handleOpenEntry(item)}
-                        onContextMenu={(e) => openItemContext(e, item)}
+                        title={`${rec.manifest.name} — double-click to open, or drag to Dock`}
+                        className={`tb-files-card ${isSelected ? 'is-selected' : ''}`.trim()}
+                        onClick={() => setSelectedToolId(rec.manifest.id)}
+                        onDoubleClick={() => void sdk.system?.launchApp?.(rec.manifest.id)}
+                        onContextMenu={(e) => openToolContextMenu(e, rec)}
+                        onDragStart={(e) =>
+                          setDockDragData(e, { kind: 'app', appId: rec.manifest.id })
+                        }
                       >
-                        <div className="sv-grid-thumb">
-                          {thumb ? (
-                            <img className="sv-thumb-img" src={thumb} alt="" />
-                          ) : (
-                            <span className="sv-grid-glyph">
-                              <FileTypeIcon
-                                name={item.name}
-                                path={item.path}
-                                kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
-                                folderState={
-                                  dropHoverPath === item.path
-                                    ? 'drop-target'
-                                    : isSel
-                                      ? 'selected'
-                                      : 'closed'
-                                }
-                                size={56}
-                              />
-                            </span>
-                          )}
+                        <div className="tb-files-card-visual">
+                          <AppIconView
+                            appId={rec.manifest.id}
+                            icon={rec.manifest.icon}
+                            size={38}
+                          />
                         </div>
-                        <div className="sv-grid-name">{item.name}</div>
-                        <div className="sv-grid-meta">
-                          {kindLabelOf(item)}
-                          {item.kind === 'file' ? ` · ${formatBytes(item.size)}` : ''}
+                        <div className="tb-files-card-name" title={rec.manifest.name}>
+                          {rec.manifest.name}
                         </div>
-                        {itemTags.length > 0 ? (
-                          <span className="sv-tags-dots" style={{ paddingLeft: 3 }}>
-                            {itemTags.map((t) => (
-                              <span key={t} className="sv-tag-dot" style={{ background: TAG_COLORS[t] }} />
-                            ))}
-                          </span>
-                        ) : null}
-                      </button>
+                        <div className="tb-files-card-meta">
+                          <span>{formatToolCategory(rec.manifest.category)}</span>
+                          <span>v{rec.manifest.version}</span>
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-            ) : viewMode === 'list' ? (
-              <div className="sv-list-scroll">
-                <table className="sv-list-table">
+              ) : (
+                <table
+                  className={`tb-files-table ${prefs.viewMode === 'compact' ? 'is-compact' : ''}`.trim()}
+                  aria-label="Installed tools list"
+                >
                   <thead>
                     <tr>
-                      <th
-                        onClick={() =>
-                          setSortOption((s) => (s === 'name:asc' ? 'name:desc' : 'name:asc'))
-                        }
-                      >
-                        Name
+                      <th className="tb-files-col-name">
+                        <button
+                          type="button"
+                          className="tb-files-th-btn"
+                          onClick={() => handleSortHeader('name')}
+                        >
+                          <span>Name</span>
+                          {sortKey === 'name' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                        </button>
                       </th>
-                      <th
-                        onClick={() =>
-                          setSortOption((s) =>
-                            s === 'modified:desc' ? 'modified:asc' : 'modified:desc',
-                          )
-                        }
-                      >
-                        Modified
+                      <th className="tb-files-col-modified">
+                        <button
+                          type="button"
+                          className="tb-files-th-btn"
+                          onClick={() => handleSortHeader('modified')}
+                        >
+                          <span>Version</span>
+                          {sortKey === 'modified' ? (
+                            <span>{sortDir === 'asc' ? '↑' : '↓'}</span>
+                          ) : null}
+                        </button>
                       </th>
-                      <th
-                        onClick={() =>
-                          setSortOption((s) => (s === 'size:desc' ? 'size:asc' : 'size:desc'))
-                        }
-                      >
-                        Size
+                      <th className="tb-files-col-type">
+                        <button
+                          type="button"
+                          className="tb-files-th-btn"
+                          onClick={() => handleSortHeader('type')}
+                        >
+                          <span>Category</span>
+                          {sortKey === 'type' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                        </button>
                       </th>
-                      <th onClick={() => setSortOption('kind:asc')}>Kind</th>
+                      <th className="tb-files-col-size">Source</th>
+                      <th className="tb-files-col-actions" aria-label="Row actions" />
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredEntries.map((item) => {
-                      const isSel = selectedPaths.has(item.path);
-                      const isCut = clipboard.op === 'cut' && clipboard.paths.includes(item.path);
-                      const itemTags = tagsMap[item.path] ?? [];
+                    {displayedTools.map((rec) => {
+                      const isSelected = selectedToolId === rec.manifest.id;
                       return (
                         <tr
-                          key={item.path}
-                          className={`${isSel ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''}`.trim()}
-                          onClick={(e) => handleSelectItem(item, e)}
-                          onDoubleClick={() => void handleOpenEntry(item)}
-                          onContextMenu={(e) => openItemContext(e, item)}
+                          key={rec.manifest.id}
+                          draggable
+                          title={`${rec.manifest.name} — double-click to open, or drag to Dock`}
+                          className={`tb-files-row ${isSelected ? 'is-selected' : ''}`.trim()}
+                          onClick={() => setSelectedToolId(rec.manifest.id)}
+                          onDoubleClick={() => void sdk.system?.launchApp?.(rec.manifest.id)}
+                          onContextMenu={(e) => openToolContextMenu(e, rec)}
+                          onDragStart={(e) =>
+                            setDockDragData(e, { kind: 'app', appId: rec.manifest.id })
+                          }
                         >
-                          <td>
-                            <div className="sv-list-name-cell">
-                              <FileTypeIcon
-                                name={item.name}
-                                path={item.path}
-                                kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
-                                folderState={isSel ? 'selected' : 'closed'}
-                                size={24}
+                          <td className="tb-files-col-name">
+                            <div className="tb-files-name-cell">
+                              <AppIconView
+                                appId={rec.manifest.id}
+                                icon={rec.manifest.icon}
+                                size={prefs.viewMode === 'compact' ? 18 : 22}
                               />
-                              <span>{item.name}</span>
-                              {itemTags.length > 0 ? (
-                                <span className="sv-tags-dots">
-                                  {itemTags.map((t) => (
-                                    <span key={t} className="sv-tag-dot" style={{ background: TAG_COLORS[t] }} />
-                                  ))}
-                                </span>
-                              ) : null}
+                              <span className="tb-files-name-text" title={rec.manifest.name}>
+                                {rec.manifest.name}
+                              </span>
                             </div>
                           </td>
-                          <td>{formatWhen(item.updatedAt, true)}</td>
-                          <td>{item.kind === 'directory' ? '—' : formatBytes(item.size)}</td>
-                          <td>{kindLabelOf(item)}</td>
+                          <td className="tb-files-col-modified tb-files-muted">
+                            v{rec.manifest.version}
+                          </td>
+                          <td className="tb-files-col-type tb-files-muted">
+                            {formatToolCategory(rec.manifest.category)}
+                          </td>
+                          <td className="tb-files-col-size tb-files-muted">
+                            {formatToolSource(rec)}
+                          </td>
+                          <td
+                            className="tb-files-col-actions"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <span className="tb-files-row-action">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                iconOnly
+                                aria-label={`Actions for ${rec.manifest.name}`}
+                                onClick={(e) => openToolContextMenu(e, rec)}
+                              >
+                                <Icon name="moreHorizontal" size={13} />
+                              </Button>
+                            </span>
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
+              )
+            ) : loading && displayedEntries.length === 0 ? (
+              <div className="tb-files-skeleton-list" aria-busy="true" aria-label="Loading files">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div key={i} className="tb-files-skel-line" style={{ width: `${65 + (i % 3) * 12}%` }} />
+                ))}
+              </div>
+            ) : displayedEntries.length === 0 ? (
+              <div className="tb-files-empty">
+                <Icon name={debouncedQuery ? 'search' : isTrashView ? 'trash' : 'folder'} size={24} />
+                <div className="tb-files-empty-title">
+                  {debouncedQuery
+                    ? 'No matching files found.'
+                    : virtualSection === 'starred'
+                      ? 'No starred items yet.'
+                      : virtualSection === 'recent'
+                        ? 'No recent files yet.'
+                        : isTrashView
+                          ? 'Trash is empty.'
+                          : 'This folder is empty.'}
+                </div>
+                {debouncedQuery || typeFilter !== 'all' ? (
+                  <Button
+                    size="sm"
+                    onClick={() => {
+                      setQuery('');
+                      setTypeFilter('all');
+                    }}
+                  >
+                    Clear search &amp; filters
+                  </Button>
+                ) : !virtualSection ? (
+                  <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => {
+                        setNewName('');
+                        setDialogError(null);
+                        setCreateDialog('folder');
+                      }}
+                    >
+                      New Folder
+                    </Button>
+                    <Button size="sm" onClick={() => fileInputRef.current?.click()}>
+                      Upload Files
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : prefs.viewMode === 'grid' ? (
+              <div className="tb-files-grid" role="grid" aria-label="Files grid">
+                {displayedEntries.map((item) => {
+                  const isSelected = selectedPaths.has(item.path);
+                  const isFolder = item.kind === 'directory';
+                  const thumb = thumbUrls[item.path];
+                  return (
+                    <div
+                      key={item.path}
+                      role="gridcell"
+                      tabIndex={0}
+                      draggable
+                      className={`tb-files-card ${isSelected ? 'is-selected' : ''} ${dropHoverPath === item.path ? 'is-drop-target' : ''}`.trim()}
+                      onClick={(e) => handleSelectItem(e, item)}
+                      onDoubleClick={() => void openItem(item)}
+                      onContextMenu={(e) => openItemContextMenu(e, item)}
+                      onDragStart={(e) => handleItemDragStart(e, item)}
+                      onDragOver={(e) => handleFolderDragOver(e, item)}
+                      onDragLeave={() => {
+                        if (dropHoverPath === item.path) setDropHoverPath(null);
+                      }}
+                      onDrop={(e) => handleFolderDrop(e, item)}
+                    >
+                      <div className="tb-files-card-visual">
+                        {thumb ? (
+                          <img src={thumb} alt={item.name} loading="lazy" />
+                        ) : (
+                          <FileTypeIcon
+                            name={item.name}
+                            path={item.path}
+                            kind={isFolder ? 'directory' : item.mimeType || 'file'}
+                            size={34}
+                          />
+                        )}
+                      </div>
+                      <div className="tb-files-card-name" title={item.name}>
+                        {item.name}
+                      </div>
+                      <div className="tb-files-card-meta">
+                        <span>{isFolder ? 'Folder' : formatBytes(item.size)}</span>
+                        <span>{formatRelativeDate(item.updatedAt)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              /* Split Preview View (Main Branch Default) */
-              <div className="sv-split-view">
-                <div className="sv-split-master">
-                  <table className="sv-master-table">
-                    <tbody>
-                      {filteredEntries.map((item) => {
-                        const isSel = selectedPaths.has(item.path);
-                        const isCut = clipboard.op === 'cut' && clipboard.paths.includes(item.path);
-                        const isDrop = dropHoverPath === item.path;
-                        const itemTags = tagsMap[item.path] ?? [];
-                        return (
-                          <tr
-                            key={item.path}
-                            draggable
-                            onDragStart={(e) => e.dataTransfer.setData('text/toolbox-path', item.path)}
-                            onDragOver={(e) => {
-                              if (item.kind === 'directory') {
-                                e.preventDefault();
-                                setDropHoverPath(item.path);
-                              }
+              <table
+                className={`tb-files-table ${prefs.viewMode === 'compact' ? 'is-compact' : ''}`.trim()}
+                aria-label="Files list"
+              >
+                <thead>
+                  <tr>
+                    <th className="tb-files-col-check">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all items"
+                        checked={
+                          displayedEntries.length > 0 &&
+                          selectedPaths.size === displayedEntries.length
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedPaths(new Set(displayedEntries.map((i) => i.path)));
+                          } else {
+                            setSelectedPaths(new Set());
+                          }
+                        }}
+                      />
+                    </th>
+                    <th className="tb-files-col-name">
+                      <button
+                        type="button"
+                        className="tb-files-th-btn"
+                        onClick={() => handleSortHeader('name')}
+                      >
+                        <span>Name</span>
+                        {sortKey === 'name' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                      </button>
+                    </th>
+                    <th className="tb-files-col-modified">
+                      <button
+                        type="button"
+                        className="tb-files-th-btn"
+                        onClick={() => handleSortHeader('modified')}
+                      >
+                        <span>Modified</span>
+                        {sortKey === 'modified' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                      </button>
+                    </th>
+                    <th className="tb-files-col-type">
+                      <button
+                        type="button"
+                        className="tb-files-th-btn"
+                        onClick={() => handleSortHeader('type')}
+                      >
+                        <span>Type</span>
+                        {sortKey === 'type' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                      </button>
+                    </th>
+                    <th className="tb-files-col-size">
+                      <button
+                        type="button"
+                        className="tb-files-th-btn"
+                        onClick={() => handleSortHeader('size')}
+                      >
+                        <span>Size</span>
+                        {sortKey === 'size' ? <span>{sortDir === 'asc' ? '↑' : '↓'}</span> : null}
+                      </button>
+                    </th>
+                    <th className="tb-files-col-actions" aria-label="Row actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayedEntries.map((item) => {
+                    const isSelected = selectedPaths.has(item.path);
+                    const isFolder = item.kind === 'directory';
+                    const isStarred = starredPaths.has(item.path);
+                    const thumb = thumbUrls[item.path];
+                    return (
+                      <tr
+                        key={item.path}
+                        draggable
+                        className={`tb-files-row ${isFolder ? 'is-folder' : ''} ${isSelected ? 'is-selected' : ''} ${dropHoverPath === item.path ? 'is-drop-target' : ''}`.trim()}
+                        onClick={(e) => handleSelectItem(e, item)}
+                        onDoubleClick={() => void openItem(item)}
+                        onContextMenu={(e) => openItemContextMenu(e, item)}
+                        onDragStart={(e) => handleItemDragStart(e, item)}
+                        onDragOver={(e) => handleFolderDragOver(e, item)}
+                        onDragLeave={() => {
+                          if (dropHoverPath === item.path) setDropHoverPath(null);
+                        }}
+                        onDrop={(e) => handleFolderDrop(e, item)}
+                      >
+                        <td
+                          className="tb-files-col-check"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${item.name}`}
+                            checked={isSelected}
+                            onChange={(e) => {
+                              setSelectedPaths((prev) => {
+                                const next = new Set(prev);
+                                if (e.target.checked) next.add(item.path);
+                                else next.delete(item.path);
+                                return next;
+                              });
+                              setAnchorPath(item.path);
                             }}
-                            onDragLeave={() => setDropHoverPath(null)}
-                            onDrop={(e) => {
-                              const src = e.dataTransfer.getData('text/toolbox-path');
-                              setDropHoverPath(null);
-                              if (src && item.kind === 'directory') {
-                                e.preventDefault();
-                                void handleMoveToFolder(src, item.path);
-                              }
-                            }}
-                            className={`sv-master-row ${isSel ? 'is-selected' : ''} ${isCut ? 'is-cut' : ''} ${isDrop ? 'is-drop-target' : ''}`}
-                            onClick={(e) => handleSelectItem(item, e)}
-                            onDoubleClick={() => void handleOpenEntry(item)}
-                            onContextMenu={(e) => openItemContext(e, item)}
-                          >
-                            <td>
-                              <div className="sv-master-cell">
-                                <FileTypeIcon
-                                  name={item.name}
-                                  path={item.path}
-                                  kind={item.kind === 'directory' ? 'folder' : item.mimeType || 'file'}
-                                  folderState={isDrop ? 'drop-target' : isSel ? 'selected' : 'closed'}
-                                  size={28}
-                                />
-                                <div className="sv-item-text">
-                                  <span className="sv-item-name">{item.name}</span>
-                                  <span className="sv-item-meta">
-                                    {item.kind === 'directory'
-                                      ? `Folder · ${formatWhen(item.updatedAt)}`
-                                      : `${formatBytes(item.size)} · ${formatWhen(item.updatedAt)}`}
-                                  </span>
-                                </div>
-                                {itemTags.length > 0 ? (
-                                  <span className="sv-tags-dots">
-                                    {itemTags.map((t) => (
-                                      <span key={t} className="sv-tag-dot" style={{ background: TAG_COLORS[t] }} />
-                                    ))}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="sv-detail-pane">{renderDetailPane()}</div>
-              </div>
+                          />
+                        </td>
+                        <td className="tb-files-col-name">
+                          <div className="tb-files-name-cell">
+                            {thumb ? (
+                              <img src={thumb} alt="" className="tb-files-thumb-sm" loading="lazy" />
+                            ) : (
+                              <FileTypeIcon
+                                name={item.name}
+                                path={item.path}
+                                kind={isFolder ? 'directory' : item.mimeType || 'file'}
+                                size={prefs.viewMode === 'compact' ? 15 : 17}
+                              />
+                            )}
+                            <span className="tb-files-name-text" title={item.name}>
+                              {item.name}
+                            </span>
+                            {isStarred ? (
+                              <span className="tb-files-star-dot" title="Starred" aria-label="Starred">
+                                <Icon name="pin" size={11} />
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td className="tb-files-col-modified tb-files-muted">
+                          {formatRelativeDate(item.updatedAt)}
+                        </td>
+                        <td className="tb-files-col-type tb-files-muted">{kindLabelOf(item)}</td>
+                        <td className="tb-files-col-size tb-files-muted">
+                          {isFolder ? '—' : formatBytes(item.size)}
+                        </td>
+                        <td
+                          className="tb-files-col-actions"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span className="tb-files-row-action">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              iconOnly
+                              aria-label={`Actions for ${item.name}`}
+                              onClick={(e) => openItemContextMenu(e, item)}
+                            >
+                              <Icon name="moreHorizontal" size={13} />
+                            </Button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             )}
           </div>
 
-          {/* Status Footer */}
-          <footer className="sv-status">
-            <span>
-              {statusCountText}
-              {(selectedItems.length > 0 ? totalSelectedBytes : totalFolderBytes) > 0 ? (
-                <span className="sv-status-dim">
-                  {' '}
-                  · {formatBytes(selectedItems.length > 0 ? totalSelectedBytes : totalFolderBytes)}
-                  {selectedItems.length > 0 ? ' selected' : ''}
-                </span>
-              ) : null}
-            </span>
-
-            {clipboard.paths.length > 0 ? (
-              <span className="sv-status-clip">
-                <span>
-                  {clipboard.paths.length} item{clipboard.paths.length === 1 ? '' : 's'} ready to{' '}
-                  {clipboard.op === 'cut' ? 'move' : 'copy'}
-                </span>
-                <button type="button" className="sv-link-btn" onClick={() => void handlePaste()}>
-                  Paste here
-                </button>
-                <button
-                  type="button"
-                  className="sv-link-btn is-quiet"
-                  onClick={() => setClipboard({ op: null, paths: [] })}
+          {/* Floating Multi-Selection Bubble (ONLY when selecting 2+ items; theme-adaptive) */}
+          {selectedItems.length > 1 ? (
+            <div className="tb-files-selection-bubble" role="region" aria-label="Selected item actions">
+              <span className="tb-files-bubble-count">{selectedItems.length} items selected</span>
+              <span className="tb-files-bubble-divider" aria-hidden="true" />
+              <div className="tb-files-bulk-actions">
+                {isTrashView ? (
+                  <Button size="sm" variant="primary" onClick={() => void handleRestoreFromTrash(selectedItems)}>
+                    Restore
+                  </Button>
+                ) : (
+                  <>
+                    {selectedItems.some((i) => i.kind === 'file') ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          for (const item of selectedItems) {
+                            if (item.kind === 'file') void downloadItem(item);
+                          }
+                        }}
+                      >
+                        Download
+                      </Button>
+                    ) : null}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setClipboard({ op: 'copy', paths: selectedItems.map((i) => i.path) });
+                        setStatusNotice(`Copied ${selectedItems.length} items.`);
+                      }}
+                    >
+                      Copy
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setClipboard({ op: 'cut', paths: selectedItems.map((i) => i.path) });
+                        setStatusNotice(`Ready to move ${selectedItems.length} items.`);
+                      }}
+                    >
+                      Move
+                    </Button>
+                  </>
+                )}
+                <Button size="sm" variant="danger" onClick={() => setDeleteTargets(selectedItems)}>
+                  {isTrashView ? 'Delete Permanently' : 'Delete'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  iconOnly
+                  aria-label="Clear selection"
+                  title="Clear selection"
+                  onClick={() => setSelectedPaths(new Set())}
                 >
-                  Cancel
-                </button>
-              </span>
-            ) : null}
-          </footer>
+                  <Icon name="close" size={12} />
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </section>
+
+        {/* Optional Contextual Preview & Info Panel */}
+        {panelOpen && isToolsView && selectedTool ? (
+          <aside
+            className={`tb-files-preview ${isMobile ? 'is-mobile-fullscreen' : ''}`.trim()}
+            role="dialog"
+            aria-label={`Info — ${selectedTool.manifest.name}`}
+          >
+            <div className="tb-files-preview-head">
+              {isMobile ? (
+                <Button size="sm" variant="ghost" onClick={() => setPanelOpen(false)}>
+                  <Icon name="arrowLeft" size={14} />
+                  <span>Back</span>
+                </Button>
+              ) : (
+                <span style={{ fontSize: 12, fontWeight: 600 }}>Tool Info</span>
+              )}
+              <div className="tb-files-preview-nav">
+                {!isMobile ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    iconOnly
+                    aria-label="Close panel"
+                    title="Close (Esc)"
+                    onClick={() => setPanelOpen(false)}
+                  >
+                    <Icon name="close" size={13} />
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+            <div className="tb-files-preview-body">
+              <div className="tb-files-preview-placeholder" style={{ paddingBottom: 12 }}>
+                <AppIconView
+                  appId={selectedTool.manifest.id}
+                  icon={selectedTool.manifest.icon}
+                  size={48}
+                />
+                <div className="tb-files-preview-placeholder-title">
+                  {selectedTool.manifest.name}
+                </div>
+                <div className="tb-files-preview-placeholder-sub">
+                  {selectedTool.manifest.description}
+                </div>
+              </div>
+              <div className="tb-files-info-list">
+                <div className="tb-files-info-row">
+                  <span>Version</span>
+                  <span>v{selectedTool.manifest.version}</span>
+                </div>
+                <div className="tb-files-info-row">
+                  <span>Category</span>
+                  <span>{formatToolCategory(selectedTool.manifest.category)}</span>
+                </div>
+                <div className="tb-files-info-row">
+                  <span>Source</span>
+                  <span>{formatToolSource(selectedTool)}</span>
+                </div>
+                <div className="tb-files-info-row">
+                  <span>Publisher</span>
+                  <span>{selectedTool.manifest.developer.name}</span>
+                </div>
+                <div className="tb-files-info-row">
+                  <span>Identifier</span>
+                  <span className="tb-files-mono">{selectedTool.manifest.id}</span>
+                </div>
+              </div>
+            </div>
+            <div className="tb-files-preview-foot">
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => void sdk.system?.launchApp?.(selectedTool.manifest.id)}
+              >
+                Open
+              </Button>
+              {selectedTool.manifest.id !== PERMANENT_DOCK_APP_ID && sdk.system?.settings ? (
+                <Button
+                  size="sm"
+                  onClick={() => sdk.system?.settings?.toggleDockPin(selectedTool.manifest.id)}
+                >
+                  {pinnedApps.includes(selectedTool.manifest.id)
+                    ? 'Remove from Dock'
+                    : 'Pin to Dock'}
+                </Button>
+              ) : null}
+            </div>
+          </aside>
+        ) : panelOpen && !isToolsView && primarySelected ? (
+          <FilesPreviewPanel
+            item={primarySelected}
+            tab={panelTab}
+            preview={previewData}
+            starred={starredPaths.has(primarySelected.path)}
+            folderChildCount={folderChildCount}
+            canPrev={primaryIndex > 0}
+            canNext={primaryIndex >= 0 && primaryIndex < displayedEntries.length - 1}
+            isMobile={isMobile}
+            onTabChange={setPanelTab}
+            onPrev={() => {
+              if (primaryIndex > 0) {
+                const prev = displayedEntries[primaryIndex - 1]!;
+                setSelectedPaths(new Set([prev.path]));
+                setAnchorPath(prev.path);
+              }
+            }}
+            onNext={() => {
+              if (primaryIndex >= 0 && primaryIndex < displayedEntries.length - 1) {
+                const next = displayedEntries[primaryIndex + 1]!;
+                setSelectedPaths(new Set([next.path]));
+                setAnchorPath(next.path);
+              }
+            }}
+            onOpen={(item) => void openItem(item)}
+            onDownload={(item) => void downloadItem(item)}
+            onToggleStar={toggleStar}
+            onNewFolderIn={(folder) => {
+              setCreateBaseDir(folder.path);
+              setNewName('');
+              setDialogError(null);
+              setCreateDialog('folder');
+            }}
+            onNewFileIn={(folder) => {
+              setCreateBaseDir(folder.path);
+              setNewName('');
+              setDialogError(null);
+              setCreateDialog('file');
+            }}
+            onUploadTo={(folder) => {
+              setUploadTargetDir(folder.path);
+              fileInputRef.current?.click();
+            }}
+            onCustomizeFolder={(folder) => {
+              const existing = getCustomFolderIcon(folder.path);
+              const preset = detectSystemFolderPreset(folder.name, folder.path);
+              setCustomFolderGlyph(existing?.glyph ?? preset.glyph);
+              setCustomFolderColor(existing?.color ?? preset.color);
+              setCustomFolderImage(existing?.customImageDataUrl);
+              setCustomizeFolderTarget(folder);
+            }}
+            onClose={() => setPanelOpen(false)}
+          />
+        ) : null}
       </div>
 
       {/* Context Menu */}
@@ -3334,127 +3022,159 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
         onClose={() => setCtxMenu((prev) => ({ ...prev, open: false }))}
       />
 
-      {/* Quick Look Dialog */}
-      <Dialog
-        open={Boolean(quickLookTarget)}
-        title={`Quick Look — ${quickLookTarget?.name || ''}`}
-        onClose={() => setQuickLookTarget(null)}
-        footer={
-          <>
-            <Button onClick={() => setQuickLookTarget(null)}>Close</Button>
-            {quickLookTarget ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const target = quickLookTarget;
-                  setQuickLookTarget(null);
-                  void handleOpenEntry(target);
-                }}
-              >
-                Open
-              </Button>
-            ) : null}
-          </>
-        }
-      >
-        {quickLookTarget ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <Badge>{kindLabelOf(quickLookTarget)}</Badge>
-                {quickLookTarget.kind === 'file' ? <span>{formatBytes(quickLookTarget.size)}</span> : null}
-                <span>{formatWhen(quickLookTarget.updatedAt, true)}</span>
-              </div>
-              {quickLookContent && (quickLookContent.kind === 'html' || quickLookContent.kind === 'markdown' || quickLookContent.kind === 'json') ? (
-                <div
-                  className={`sv-seg-slider ${contentView === 'raw' ? 'is-raw' : ''}`}
-                  role="tablist"
-                  aria-label="Preview mode"
-                >
-                  <span className="sv-seg-thumb" aria-hidden="true" />
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={contentView === 'formatted'}
-                    className={`sv-seg-btn ${contentView === 'formatted' ? 'is-active' : ''}`}
-                    onClick={() => setContentView('formatted')}
-                  >
-                    {quickLookContent.kind === 'html' ? 'Webpage' : 'Formatted'}
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={contentView === 'raw'}
-                    className={`sv-seg-btn ${contentView === 'raw' ? 'is-active' : ''}`}
-                    onClick={() => setContentView('raw')}
-                  >
-                    Code
-                  </button>
-                </div>
-              ) : null}
-            </div>
-            {renderPreviewBody(quickLookContent, quickLookTarget)}
-          </div>
-        ) : null}
-      </Dialog>
-
       {/* New Folder / New File Dialog */}
       <Dialog
         open={Boolean(createDialog)}
         title={createDialog === 'folder' ? 'New Folder' : 'New File'}
-        onClose={() => setCreateDialog(null)}
+        onClose={() => {
+          setCreateDialog(null);
+          setDialogError(null);
+        }}
         footer={
           <>
             <Button onClick={() => setCreateDialog(null)}>Cancel</Button>
-            <Button variant="primary" onClick={() => void handleCreate()}>
+            <Button variant="primary" onClick={() => void handleCreateEntry()}>
               Create
             </Button>
           </>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label htmlFor="tb-fm-new-name">Name inside {cwd}</label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <label htmlFor="tb-files-create-name" style={{ fontSize: 12 }}>
+            Name inside {folderDisplayName(createBaseDir || (virtualSection ? '/home' : cwd))}
+          </label>
           <Input
-            id="tb-fm-new-name"
-            value={newName}
+            id="tb-files-create-name"
             autoFocus
-            onChange={(e) => setNewName(e.target.value)}
+            placeholder={createDialog === 'folder' ? 'Untitled Folder' : 'notes.txt'}
+            value={newName}
+            onChange={(e) => {
+              setNewName(e.target.value);
+              setDialogError(null);
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') void handleCreate();
+              if (e.key === 'Enter') void handleCreateEntry();
             }}
           />
+          {dialogError ? <Badge tone="danger">{dialogError}</Badge> : null}
         </div>
       </Dialog>
 
-      {/* Rename Dialog */}
+      {/* Rename Dialog (preserves extension via stem selection) */}
       <Dialog
         open={Boolean(renameTarget)}
-        title="Rename Item"
-        onClose={() => setRenameTarget(null)}
+        title="Rename"
+        onClose={() => {
+          setRenameTarget(null);
+          setDialogError(null);
+        }}
         footer={
           <>
             <Button onClick={() => setRenameTarget(null)}>Cancel</Button>
-            <Button
-              variant="primary"
-              onClick={() => renameTarget && void commitRename(renameTarget, renameValue)}
-            >
+            <Button variant="primary" onClick={() => void handleConfirmRename()}>
               Rename
             </Button>
           </>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <label htmlFor="tb-fm-rename">New name</label>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <label htmlFor="tb-files-rename-input" style={{ fontSize: 12 }}>
+            New name
+          </label>
           <Input
-            id="tb-fm-rename"
-            value={renameValue}
+            id="tb-files-rename-input"
             autoFocus
-            onChange={(e) => setRenameValue(e.target.value)}
+            value={renameValue}
+            onChange={(e) => {
+              setRenameValue(e.target.value);
+              setDialogError(null);
+            }}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && renameTarget) void commitRename(renameTarget, renameValue);
+              if (e.key === 'Enter') void handleConfirmRename();
             }}
           />
+          {dialogError ? <Badge tone="danger">{dialogError}</Badge> : null}
         </div>
+      </Dialog>
+
+      {/* Delete / Move to Trash Confirmation */}
+      <Dialog
+        open={deleteTargets.length > 0}
+        title={isTrashView ? 'Delete Permanently' : 'Move to Trash'}
+        onClose={() => setDeleteTargets([])}
+        footer={
+          <>
+            <Button onClick={() => setDeleteTargets([])}>Cancel</Button>
+            <Button variant="danger" onClick={() => void handleConfirmDelete()}>
+              {isTrashView ? 'Delete Permanently' : 'Move to Trash'}
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.55, fontSize: 13 }}>
+          {isTrashView
+            ? `Permanently delete ${deleteTargets.length === 1 ? `"${deleteTargets[0]!.name}"` : `${deleteTargets.length} items`}? This action cannot be undone.`
+            : `Move ${deleteTargets.length === 1 ? `"${deleteTargets[0]!.name}"` : `${deleteTargets.length} items`} to Trash? You can restore items from Trash later.`}
+        </p>
+      </Dialog>
+
+      {/* Empty Trash Confirmation */}
+      <Dialog
+        open={emptyTrashConfirm}
+        title="Empty Trash"
+        onClose={() => setEmptyTrashConfirm(false)}
+        footer={
+          <>
+            <Button onClick={() => setEmptyTrashConfirm(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => void handleEmptyTrash()}>
+              Empty Trash
+            </Button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, lineHeight: 1.55, fontSize: 13 }}>
+          Permanently remove all items in Trash? This action cannot be undone.
+        </p>
+      </Dialog>
+
+      {/* Storage Location Availability Dialog */}
+      <Dialog
+        open={Boolean(storageSwitchDialog)}
+        title={storageSwitchDialog?.title || 'Location Unavailable'}
+        onClose={() => setStorageSwitchDialog(null)}
+        footer={
+          storageSwitchDialog ? (
+            <>
+              <Button onClick={() => setStorageSwitchDialog(null)}>Cancel</Button>
+              {storageSwitchDialog.requiresSignIn ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    setStorageSwitchDialog(null);
+                    void sdk.system?.launchApp?.('com.toolbox.settings', { section: 'account' });
+                  }}
+                >
+                  Open Account Settings
+                </Button>
+              ) : storageSwitchDialog.fallbackPath ? (
+                <Button
+                  variant="primary"
+                  onClick={() => {
+                    const dest = storageSwitchDialog.fallbackPath!;
+                    setStorageSwitchDialog(null);
+                    navigateTo(dest, null);
+                  }}
+                >
+                  {storageSwitchDialog.fallbackLabel || 'Open Root'}
+                </Button>
+              ) : null}
+            </>
+          ) : null
+        }
+      >
+        <p style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+          {storageSwitchDialog?.message}
+        </p>
       </Dialog>
 
       {/* Go to Folder Dialog */}
@@ -3470,352 +3190,130 @@ export default function FileManagerApp({ sdk }: { sdk: ToolboxSDK }) {
               onClick={() => {
                 const target = goToInput.trim() || '/home';
                 setGoToOpen(false);
-                navigate(target);
+                navigateTo(
+        target,
+        target === '/home/.Trash' ? 'trash' : target === '/Tools' ? 'tools' : null,
+      );
               }}
             >
-              Go
+              Open
             </Button>
           </>
         }
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <label htmlFor="tb-files-goto-input" style={{ fontSize: 12 }}>
+            Folder path
+          </label>
           <Input
-            aria-label="Folder path"
-            value={goToInput}
+            id="tb-files-goto-input"
             autoFocus
+            value={goToInput}
             onChange={(e) => setGoToInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
+                const target = goToInput.trim() || '/home';
                 setGoToOpen(false);
-                navigate(goToInput.trim() || '/home');
+                navigateTo(
+        target,
+        target === '/home/.Trash' ? 'trash' : target === '/Tools' ? 'tools' : null,
+      );
               }
             }}
           />
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {QUICK_JUMP_PATHS.map((loc) => (
-              <Button
-                key={loc.path}
-                size="sm"
-                onClick={() => {
-                  setGoToOpen(false);
-                  navigate(loc.path);
-                }}
-              >
-                {loc.label}
-              </Button>
-            ))}
-          </div>
         </div>
-      </Dialog>
-
-      {/* Delete / Move to Trash Dialog */}
-      {(() => {
-        const isPermanent =
-          deleteTargets.length > 0 &&
-          deleteTargets.every(
-            (t) => isLinuxPath(t.path) || t.path.startsWith('/home/.Trash') || !sdk.system?.vfsRoot,
-          );
-        const title = isPermanent
-          ? deleteTargets.length > 1
-            ? `Delete ${deleteTargets.length} Items`
-            : 'Delete Item'
-          : deleteTargets.length > 1
-            ? `Move ${deleteTargets.length} Items to Trash`
-            : 'Move to Trash';
-        return (
-          <Dialog
-            open={deleteTargets.length > 0}
-            title={title}
-            onClose={() => setDeleteTargets([])}
-            footer={
-              <>
-                <Button onClick={() => setDeleteTargets([])}>Cancel</Button>
-                <Button variant="danger" onClick={() => void handleDelete()}>
-                  {isPermanent ? 'Delete Permanently' : 'Move to Trash'}
-                </Button>
-              </>
-            }
-          >
-            {deleteTargets.length === 1 ? (
-              <p>
-                {isPermanent ? 'Permanently remove' : 'Move to Trash'}{' '}
-                <strong>{deleteTargets[0]?.path}</strong>?
-              </p>
-            ) : (
-              <p>
-                {isPermanent ? 'Permanently remove' : 'Move to Trash'}{' '}
-                <strong>{deleteTargets.length} selected items</strong>?
-              </p>
-            )}
-          </Dialog>
-        );
-      })()}
-
-      {/* Get Info Dialog with Color Tag Picker */}
-      <Dialog
-        open={Boolean(infoTarget)}
-        title={`Info — ${infoTarget?.name || ''}`}
-        onClose={() => setInfoTarget(null)}
-        footer={
-          <>
-            <Button onClick={() => setInfoTarget(null)}>Close</Button>
-            {infoTarget ? (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const target = infoTarget;
-                  setInfoTarget(null);
-                  setQuickLookTarget(target);
-                }}
-              >
-                Quick Look
-              </Button>
-            ) : null}
-          </>
-        }
-      >
-        {infoTarget ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
-              <FileTypeIcon
-                name={infoTarget.name}
-                path={infoTarget.path}
-                kind={infoTarget.kind === 'directory' ? 'folder' : infoTarget.mimeType || 'file'}
-                size={36}
-              />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontWeight: 600, color: 'var(--tb-text)', wordBreak: 'break-word' }}>
-                  {infoTarget.name}
-                </div>
-                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)', wordBreak: 'break-all' }}>
-                  {infoTarget.path}
-                </div>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ fontSize: 12, color: 'var(--tb-text-muted)', marginRight: 4 }}>Tags</span>
-              {TAG_KEYS.map((color) => {
-                const active = (tagsMap[infoTarget.path] ?? []).includes(color);
-                return (
-                  <button
-                    key={color}
-                    type="button"
-                    className={`sv-tag-chip ${active ? 'is-active' : ''}`}
-                    aria-label={`Toggle ${color} tag`}
-                    onClick={() => toggleTag(infoTarget.path, color)}
-                  >
-                    <span className="sv-tag-chip-dot" style={{ background: TAG_COLORS[color] }} />
-                  </button>
-                );
-              })}
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '92px 1fr', gap: '6px 10px', fontSize: 12 }}>
-              <span style={{ color: 'var(--tb-text-muted)' }}>Kind</span>
-              <span>{kindLabelOf(infoTarget)}</span>
-              <span style={{ color: 'var(--tb-text-muted)' }}>Size</span>
-              <span>{infoTarget.kind === 'directory' ? '—' : formatBytes(infoTarget.size)}</span>
-              <span style={{ color: 'var(--tb-text-muted)' }}>Modified</span>
-              <span>{formatTimestamp(infoTarget.updatedAt)}</span>
-              <span style={{ color: 'var(--tb-text-muted)' }}>Revision</span>
-              <span>r{infoTarget.revision}</span>
-            </div>
-          </div>
-        ) : null}
       </Dialog>
 
       {/* Customize Folder Icon Dialog */}
       <Dialog
         open={Boolean(customizeFolderTarget)}
-        title={customizeFolderTarget ? `Customize Icon · ${customizeFolderTarget.name}` : 'Customize Folder Icon'}
+        title={customizeFolderTarget ? `Folder Icon — ${customizeFolderTarget.name}` : 'Folder Icon'}
         onClose={() => setCustomizeFolderTarget(null)}
         footer={
-          <>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                if (!customizeFolderTarget) return;
-                resetCustomFolderIcon(customizeFolderTarget.path);
-                setCustomizeFolderTarget(null);
-              }}
-            >
-              Restore Default
-            </Button>
-            <Button size="sm" onClick={() => setCustomizeFolderTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                if (!customizeFolderTarget) return;
-                setCustomFolderIcon(customizeFolderTarget.path, {
-                  glyph: customFolderGlyph,
-                  color: customFolderColor,
-                  customImageDataUrl: customFolderImage,
-                });
-                setCustomizeFolderTarget(null);
-              }}
-            >
-              Apply Icon
-            </Button>
-          </>
+          customizeFolderTarget ? (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  resetCustomFolderIcon(customizeFolderTarget.path);
+                  setCustomizeFolderTarget(null);
+                }}
+              >
+                Reset Default
+              </Button>
+              <Button onClick={() => setCustomizeFolderTarget(null)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setCustomFolderIcon(customizeFolderTarget.path, {
+                    glyph: customFolderGlyph,
+                    color: customFolderColor,
+                    customImageDataUrl: customFolderImage,
+                  });
+                  setCustomizeFolderTarget(null);
+                }}
+              >
+                Save Icon
+              </Button>
+            </>
+          ) : null
         }
       >
         {customizeFolderTarget ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <input
-              ref={customFolderIconInputRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-              style={{ display: 'none' }}
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (!file || file.size > 128 * 1024) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  if (typeof reader.result === 'string') {
-                    setCustomFolderImage(reader.result);
-                  }
-                };
-                reader.readAsDataURL(file);
-              }}
-            />
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 14,
-                padding: '10px 12px',
-                borderRadius: 8,
-                border: '1px solid var(--tb-border)',
-                background: 'var(--tb-surface-alt)',
-              }}
-            >
-              <FileTypeIcon
-                name={customizeFolderTarget.name}
-                path={customizeFolderTarget.path}
-                kind="folder"
-                size={48}
-                folderOverride={{
-                  glyph: customFolderGlyph,
-                  color: customFolderColor,
-                  customImageDataUrl: customFolderImage,
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {FOLDER_COLORS.map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  aria-label={`Color ${col.label}`}
+                  onClick={() => setCustomFolderColor(col.id)}
+                  style={{
+                    width: 22,
+                    height: 22,
+                    borderRadius: '50%',
+                    border: customFolderColor === col.id ? '2px solid var(--tb-text)' : '1px solid var(--tb-border)',
+                    background: col.front,
+                    cursor: 'pointer',
+                  }}
+                />
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+              {FOLDER_GLYPH_OPTIONS.map((opt) => (
+                <Button
+                  key={opt.id}
+                  size="sm"
+                  variant={customFolderGlyph === opt.id ? 'primary' : 'ghost'}
+                  onClick={() => {
+                    setCustomFolderGlyph(opt.id);
+                    setCustomFolderImage(undefined);
+                  }}
+                >
+                  {opt.label}
+                </Button>
+              ))}
+            </div>
+            <div>
+              <input
+                ref={customFolderIconInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    if (typeof reader.result === 'string') setCustomFolderImage(reader.result);
+                  };
+                  reader.readAsDataURL(f);
+                  e.target.value = '';
                 }}
               />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 13 }}>{customizeFolderTarget.name}</div>
-                <div style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
-                  Changes only this folder&rsquo;s visual appearance without modifying its contents.
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 6, color: 'var(--tb-text-secondary)' }}>
-                Folder Colour
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {FOLDER_COLORS.map((col) => (
-                  <button
-                    key={col.id}
-                    type="button"
-                    aria-label={col.label}
-                    aria-pressed={customFolderColor === col.id}
-                    onClick={() => setCustomFolderColor(col.id)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '4px 9px',
-                      borderRadius: 6,
-                      fontSize: 11.5,
-                      border:
-                        customFolderColor === col.id
-                          ? '1.5px solid var(--tb-accent)'
-                          : '1px solid var(--tb-border)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 10,
-                        height: 10,
-                        borderRadius: '50%',
-                        background: col.front,
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span>{col.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div style={{ fontSize: 11.5, fontWeight: 600, marginBottom: 6, color: 'var(--tb-text-secondary)' }}>
-                Folder Symbol
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
-                {FOLDER_GLYPH_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={customFolderGlyph === opt.id}
-                    onClick={() => {
-                      setCustomFolderGlyph(opt.id);
-                      setCustomFolderImage(undefined);
-                    }}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      padding: '5px 7px',
-                      borderRadius: 6,
-                      fontSize: 11,
-                      border:
-                        customFolderGlyph === opt.id && !customFolderImage
-                          ? '1.5px solid var(--tb-accent)'
-                          : '1px solid var(--tb-border)',
-                      background: 'var(--tb-surface)',
-                      color: 'var(--tb-text)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <FileTypeIcon
-                      name={opt.label}
-                      kind="folder"
-                      size={18}
-                      folderOverride={{ glyph: opt.id, color: customFolderColor }}
-                    />
-                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {opt.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--tb-text-secondary)' }}>
-                Custom emblem image (PNG, SVG, WebP · max 128 KB)
-              </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                {customFolderImage ? (
-                  <Button size="sm" variant="ghost" onClick={() => setCustomFolderImage(undefined)}>
-                    Clear Image
-                  </Button>
-                ) : null}
-                <Button size="sm" onClick={() => customFolderIconInputRef.current?.click()}>
-                  Upload Image…
-                </Button>
-              </div>
+              <Button size="sm" onClick={() => customFolderIconInputRef.current?.click()}>
+                Upload Custom Image…
+              </Button>
             </div>
           </div>
         ) : null}

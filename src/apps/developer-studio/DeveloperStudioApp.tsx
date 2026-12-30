@@ -29,6 +29,7 @@ import { useOptionalStore } from '../shared/useExternalStore';
 import { CodeMirrorPane } from '../code-editor/CodeMirrorPane';
 import { EnvironmentPreviewPanel } from './EnvironmentPreviewPanel';
 import { LoomWorkspacePanel } from './LoomWorkspacePanel';
+import { ReleasePublishPanel } from './ReleasePublishPanel';
 import type { WorkerFactory } from '../../../packages/lang-language-service';
 import type { RegistryProvider } from '../../../packages/lang-registry/provider';
 
@@ -157,6 +158,13 @@ export default function DeveloperStudioApp({
     tbappJson?: string;
     totalBytes: number;
   } | null>(null);
+  const [loomTestSummary, setLoomTestSummary] = useState<{
+    passed: number;
+    failed: number;
+    total: number;
+  } | null>(null);
+  const [loomReleaseOpen, setLoomReleaseOpen] = useState(false);
+  const [lastExportHash, setLastExportHash] = useState<string | null>(null);
 
   const [tab, setTab] = useState<EditorTab>('html');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => sdk.theme.get());
@@ -168,7 +176,7 @@ export default function DeveloperStudioApp({
   const [shortName, setShortName] = useState('Starter');
   const [version, setVersion] = useState('1.0.0');
   const [description, setDescription] = useState(initialTemplate.description);
-  const [appClass, setAppClass] = useState<Exclude<AppClass, 'system'>>('private');
+  const [appClass, setAppClass] = useState<Exclude<AppClass, 'system'>>('developer');
   const [category, setCategory] = useState<AppCategory>(initialTemplate.category);
   const [permissions, setPermissions] = useState<AppPermission[]>(initialTemplate.permissions);
   const [networkOriginsText, setNetworkOriginsText] = useState('');
@@ -419,6 +427,12 @@ export default function DeveloperStudioApp({
       const serialized =
         loomBundle.tbappJson ??
         (await serializeAppPackage(loomBundle.manifest, loomBundle.source));
+      try {
+        const parsed = JSON.parse(serialized) as { integrity?: string };
+        if (parsed.integrity) setLastExportHash(parsed.integrity);
+      } catch {
+        // ignore hash display parse error
+      }
       const filename = `${loomBundle.manifest.id}-${loomBundle.manifest.version}.tbapp`;
       const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'loom-project';
       const outPath = `/home/Projects/${slug}/${filename}`;
@@ -467,7 +481,13 @@ export default function DeveloperStudioApp({
       setVersion(manifest.version);
       setDescription(manifest.description);
       setCategory(manifest.category);
-      setAppClass(manifest.class === 'community' ? 'community' : 'private');
+      setAppClass(
+        manifest.class === 'store' || manifest.class === 'community'
+          ? 'store'
+          : manifest.class === 'private'
+            ? 'private'
+            : 'developer',
+      );
       setPermissions([...manifest.permissions]);
       setNetworkOriginsText((manifest.networkAllowlist || []).join('\n'));
       setIntentsText((manifest.intents?.handles || []).map((h) => h.action).join(', '));
@@ -853,49 +873,80 @@ export default function DeveloperStudioApp({
     }
     try {
       const serialized = await serializeAppPackage(draftValidation.manifest, draftValidation.source);
+      try {
+        const parsed = JSON.parse(serialized) as { integrity?: string };
+        if (parsed.integrity) setLastExportHash(parsed.integrity);
+      } catch {
+        // ignore
+      }
       const filename = `${draftValidation.manifest.id}-${draftValidation.manifest.version}.tbapp`;
       const slug = projectSlug.trim().replace(/[^a-zA-Z0-9._-]/g, '-') || 'project';
       const outPath = `/home/Projects/${slug}/${filename}`;
       await sdk.fs.mkdir(`/home/Projects/${slug}`, { recursive: true });
       await sdk.fs.writeFile(outPath, serialized, 'application/json');
       downloadTextFile(filename, serialized);
-      setStudioStatus(`Exported SHA-256 signed package to ${outPath}`);
+      setStudioStatus(`Exported SHA-256 package to ${outPath}`);
     } catch (err) {
       setStudioStatus(`Export failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
-  const handlePublishToStore = () => {
-    if (!draftValidation.ok || !sdk.system?.marketplace) return;
+  const publishManifestAndSource = (manifest: AppManifest, source: AppSourceBundle) => {
+    if (!sdk.system?.marketplace) return;
     try {
-      const existing = sdk.system.marketplace.get(draftValidation.manifest.id);
+      const existing = sdk.system.marketplace.get(manifest.id);
       const publish = sdk.system.publishStoreListing
         ? sdk.system.publishStoreListing
         : (m: AppManifest, s: AppSourceBundle, meta: { changelog: string; pricing: { model: 'free' } }) =>
             sdk.system!.marketplace!.publishListing(m, s, meta);
-      publish(draftValidation.manifest, draftValidation.source, {
-        changelog: changelog.trim() || `Release ${draftValidation.manifest.version}`,
+      publish(manifest, source, {
+        changelog: changelog.trim() || `Release ${manifest.version}`,
         pricing: { model: 'free' },
       });
       setStudioStatus(
         existing
-          ? `Updated ${draftValidation.manifest.name} to v${draftValidation.manifest.version} in Toolbox Store.`
-          : `Published ${draftValidation.manifest.name} v${draftValidation.manifest.version} to Toolbox Store.`,
+          ? `Updated ${manifest.name} to v${manifest.version} in Toolbox Store.`
+          : `Published ${manifest.name} v${manifest.version} to Toolbox Store.`,
       );
     } catch (err) {
       setStudioStatus(`Publish failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
     }
   };
 
-  const handleUnpublishFromStore = () => {
-    if (!draftValidation.ok || !sdk.system?.marketplace) return;
+  const handlePublishToStore = () => {
+    if (!draftValidation.ok) return;
+    publishManifestAndSource(draftValidation.manifest, draftValidation.source);
+  };
+
+  const handleDeprecateApp = (
+    targetAppId: string,
+    opts: { reason: string; replacementAppId?: string },
+  ) => {
+    if (!sdk.system?.marketplace) return;
+    try {
+      if (sdk.system.deprecateStoreListing) {
+        sdk.system.deprecateStoreListing(targetAppId, opts);
+      } else {
+        sdk.system.marketplace.deprecateListing(targetAppId, {
+          ...opts,
+          deprecatedBy: developerIdentity.id,
+        });
+      }
+      setStudioStatus(`Marked ${targetAppId} as deprecated in Toolbox Store.`);
+    } catch (err) {
+      setStudioStatus(`Deprecation failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+    }
+  };
+
+  const handleUnpublishApp = (targetAppId: string) => {
+    if (!sdk.system?.marketplace) return;
     try {
       const removed = sdk.system.unpublishStoreListing
-        ? sdk.system.unpublishStoreListing(draftValidation.manifest.id)
-        : sdk.system.marketplace.unpublishListing(draftValidation.manifest.id);
+        ? sdk.system.unpublishStoreListing(targetAppId)
+        : sdk.system.marketplace.unpublishListing(targetAppId);
       setStudioStatus(
         removed
-          ? `Unpublished ${draftValidation.manifest.id} from Toolbox Store.`
+          ? `Unpublished ${targetAppId} from Toolbox Store. Existing installations remain locally usable.`
           : 'Listing not found in Store.',
       );
     } catch (err) {
@@ -941,6 +992,15 @@ export default function DeveloperStudioApp({
   const existingListing = draftValidation.ok
     ? marketplaceState.listings[draftValidation.manifest.id]
     : undefined;
+  const canPublishToStore = useMemo(() => {
+    void entitlementsState;
+    if (!sdk.system?.entitlements) return true;
+    return sdk.system.entitlements.can('dev.publish');
+  }, [entitlementsState, sdk.system?.entitlements]);
+  const previewErrorCount = useMemo(
+    () => logs.filter((l) => l.level === 'error').length,
+    [logs],
+  );
   const filteredLogs = logs.filter((l) => consoleFilter === 'all' || l.level === consoleFilter);
 
   const filteredDocs = useMemo(() => {
@@ -1130,15 +1190,22 @@ export default function DeveloperStudioApp({
             {loomBundle ? (
               <>
                 <Button size="sm" variant="primary" onClick={() => void handleInstallLoomBundle()}>
-                  {registryState[loomBundle.manifest.id] ? 'Update Installed App' : 'Install Locally'}
+                  {registryState[loomBundle.manifest.id] ? 'Update Local Copy' : 'Install Locally'}
                 </Button>
                 <Button size="sm" onClick={() => void handleExportLoomBundle()}>
                   Export .tbapp
                 </Button>
+                <Button
+                  size="sm"
+                  variant={loomReleaseOpen ? 'primary' : 'default'}
+                  onClick={() => setLoomReleaseOpen((v) => !v)}
+                >
+                  {loomReleaseOpen ? 'Back to Editor' : 'Release & Publish'}
+                </Button>
               </>
             ) : (
               <span style={{ fontSize: 11.5, color: 'var(--tb-text-muted)' }}>
-                Native Loom Workspace
+                Native Loom Workspace — build to package or publish
               </span>
             )}
           </div>
@@ -1149,19 +1216,59 @@ export default function DeveloperStudioApp({
         {/* Left pane: Editor + Tabs (Classic Web or Native Loom) */}
         <div className="tb-app-main" style={{ borderRight: '1px solid var(--tb-border)' }}>
           {studioMode === 'loom' ? (
-            <LoomWorkspacePanel
-              sdk={sdk}
-              theme={theme}
-              projectSlug={projectSlug}
-              onProjectSlugChange={setProjectSlug}
-              loadedProject={loadedLoomProject}
-              onLaunchPreview={launchCustomPreview}
-              onCompiledBundle={setLoomBundle}
-              onRequestOpenProject={() => void openLoadProjectModal()}
-              onStatusMessage={setStudioStatus}
-              workerFactory={loomWorkerFactory}
-              registryProvider={loomRegistryProvider}
-            />
+            <>
+              <div
+                style={{
+                  display: loomReleaseOpen && loomBundle ? 'none' : 'flex',
+                  flex: 1,
+                  minHeight: 0,
+                  flexDirection: 'column',
+                }}
+              >
+                <LoomWorkspacePanel
+                  sdk={sdk}
+                  theme={theme}
+                  projectSlug={projectSlug}
+                  onProjectSlugChange={setProjectSlug}
+                  loadedProject={loadedLoomProject}
+                  onLaunchPreview={launchCustomPreview}
+                  onCompiledBundle={setLoomBundle}
+                  onTestResultChange={setLoomTestSummary}
+                  onRequestOpenProject={() => void openLoadProjectModal()}
+                  onStatusMessage={setStudioStatus}
+                  workerFactory={loomWorkerFactory}
+                  registryProvider={loomRegistryProvider}
+                />
+              </div>
+              {loomReleaseOpen && loomBundle ? (
+                <ReleasePublishPanel
+                  mode="loom"
+                  valid
+                  manifest={loomBundle.manifest}
+                  source={loomBundle.source}
+                  totalBytes={loomBundle.totalBytes}
+                  publisherName={developerIdentity.name}
+                  existingInstalled={registryState[loomBundle.manifest.id]}
+                  existingListing={marketplaceState.listings[loomBundle.manifest.id]}
+                  registryState={registryState}
+                  marketplaceListings={marketplaceState.listings}
+                  previewHealthy={Boolean(preview && !previewError)}
+                  previewErrorCount={previewErrorCount}
+                  loomTestSummary={loomTestSummary}
+                  lastExportHash={lastExportHash}
+                  changelog={changelog}
+                  onChangelogChange={setChangelog}
+                  onInstallLocally={handleInstallLoomBundle}
+                  onExportPackage={handleExportLoomBundle}
+                  onPublishToStore={() =>
+                    publishManifestAndSource(loomBundle.manifest, loomBundle.source)
+                  }
+                  onDeprecateListing={(opts) => handleDeprecateApp(loomBundle.manifest.id, opts)}
+                  onUnpublishFromStore={() => handleUnpublishApp(loomBundle.manifest.id)}
+                  canPublishToStore={canPublishToStore}
+                />
+              ) : null}
+            </>
           ) : (
             <>
               <div className="tb-app-tabs" role="tablist" aria-label="Studio workspace tabs">
@@ -1494,8 +1601,9 @@ export default function DeveloperStudioApp({
                     fullWidth
                     value={appClass}
                     options={[
+                      { value: 'developer', label: 'Developer (Local)' },
+                      { value: 'store', label: 'Store (Public)' },
                       { value: 'private', label: 'Private' },
-                      { value: 'community', label: 'Community' },
                     ]}
                     onChange={(val) => setAppClass(val)}
                   />
@@ -1804,79 +1912,38 @@ export default function DeveloperStudioApp({
           ) : null}
 
           {tab === 'publish' ? (
-            <div style={{ padding: 16, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="tb-settings-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>Package Verification</strong>
-                  <Badge tone={draftValidation.ok ? 'ok' : 'danger'}>
-                    {draftValidation.ok ? 'Valid Bundle' : 'Validation Error'}
-                  </Badge>
-                </div>
-                {!draftValidation.ok ? (
-                  <div style={{ color: 'var(--tb-danger)', fontSize: 12 }}>{draftValidation.error}</div>
-                ) : null}
-                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                  Publisher: <strong>{developerIdentity.name}</strong> · Bundle Size:{' '}
-                  {formatBytes(draftValidation.totalBytes)} / {formatBytes(MAX_SOURCE_BYTES)}
-                </div>
-                <div className="tb-meter">
-                  <div
-                    className="tb-meter-fill"
-                    style={{
-                      width: `${Math.min(100, Math.round((draftValidation.totalBytes / MAX_SOURCE_BYTES) * 100))}%`,
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button
-                    variant="primary"
-                    disabled={!draftValidation.ok}
-                    onClick={() => void handleInstallLocally()}
-                  >
-                    {draftValidation.ok && registryState[draftValidation.manifest.id]
-                      ? 'Update Installed Copy'
-                      : 'Install Locally'}
-                  </Button>
-                  <Button disabled={!draftValidation.ok} onClick={() => void handleExportPackage()}>
-                    Export .tbapp
-                  </Button>
-                  <Button onClick={() => importInputRef.current?.click()}>Import .tbapp</Button>
-                </div>
-              </div>
-
-              <div className="tb-settings-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <strong>{existingListing ? 'Update Store Listing' : 'Publish to Local Store'}</strong>
-                  <Badge tone="ok">
-                    {existingListing ? `Live v${existingListing.manifest.version}` : 'Ready'}
-                  </Badge>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--tb-text-secondary)' }}>
-                  {existingListing
-                    ? `This app ID is already published in your Toolbox Store (v${existingListing.manifest.version}). Bump the version and publish to deliver an in-Store update.`
-                    : 'Add this application directly to your Toolbox Store catalog so it can be searched, installed, and updated from Tools Manager.'}
-                </div>
-                <Input
-                  aria-label="Release changelog"
-                  value={changelog}
-                  onChange={(e) => setChangelog(e.target.value)}
-                />
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <Button
-                    variant="primary"
-                    disabled={!draftValidation.ok}
-                    onClick={handlePublishToStore}
-                  >
-                    {existingListing ? 'Publish Update to Store' : 'Publish to Store'}
-                  </Button>
-                  {existingListing ? (
-                    <Button variant="danger" onClick={handleUnpublishFromStore}>
-                      Unpublish from Store
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-            </div>
+            <ReleasePublishPanel
+              mode="web"
+              valid={draftValidation.ok}
+              validationError={draftValidation.ok ? undefined : draftValidation.error}
+              manifest={draftValidation.ok ? draftValidation.manifest : undefined}
+              source={draftValidation.ok ? draftValidation.source : undefined}
+              totalBytes={draftValidation.totalBytes}
+              publisherName={developerIdentity.name}
+              existingInstalled={
+                draftValidation.ok ? registryState[draftValidation.manifest.id] : undefined
+              }
+              existingListing={existingListing}
+              registryState={registryState}
+              marketplaceListings={marketplaceState.listings}
+              previewHealthy={Boolean(preview && !previewError)}
+              previewErrorCount={previewErrorCount}
+              lastExportHash={lastExportHash}
+              changelog={changelog}
+              onChangelogChange={setChangelog}
+              onBumpVersion={(part) => setVersion((v) => bumpSemver(v, part))}
+              onInstallLocally={handleInstallLocally}
+              onExportPackage={handleExportPackage}
+              onImportPackage={() => importInputRef.current?.click()}
+              onPublishToStore={handlePublishToStore}
+              onDeprecateListing={(opts) => {
+                if (draftValidation.ok) handleDeprecateApp(draftValidation.manifest.id, opts);
+              }}
+              onUnpublishFromStore={() => {
+                if (draftValidation.ok) handleUnpublishApp(draftValidation.manifest.id);
+              }}
+              canPublishToStore={canPublishToStore}
+            />
           ) : null}
             </>
           )}

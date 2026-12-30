@@ -55,6 +55,7 @@ import {
   Server,
   Settings,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Square,
   SquarePen,
@@ -138,7 +139,8 @@ export type IconName =
   | 'moreHorizontal'
   | 'squarePen'
   | 'globe'
-  | 'hand';
+  | 'hand'
+  | 'sliders';
 
 const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   toolbox: Briefcase,
@@ -210,6 +212,7 @@ const LUCIDE_MAP: Record<IconName, LucideIcon> = {
   squarePen: SquarePen,
   globe: Globe,
   hand: Hand,
+  sliders: SlidersHorizontal,
 };
 
 export interface IconProps {

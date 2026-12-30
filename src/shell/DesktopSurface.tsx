@@ -5,6 +5,7 @@ import type { DesktopPosition } from '@kernel/workspace-manager/workspace-manage
 import type { VfsStat } from '@kernel/vfs/types';
 import type { AppIcon, AppManifest } from '@runtime/manifest';
 import { AppIconView } from './AppIconView';
+import { dispatchDockPointerHover } from './dock-dnd';
 import { useStore } from './useStore';
 
 export interface DesktopSurfaceProps {
@@ -147,6 +148,19 @@ export const DesktopSurface = memo(function DesktopSurface({
       btn.style.transform = `translate3d(${lastPos.x}px, ${lastPos.y}px, 0)`;
     };
 
+    const canPinToDock = item.kind === 'app' || item.kind === 'folder';
+    let overDock = false;
+
+    const getDockElement = () =>
+      document.querySelector<HTMLElement>('[data-dock-dropzone="true"]');
+
+    const isPointOverDock = (x: number, y: number): boolean => {
+      const dockEl = getDockElement();
+      if (!dockEl) return false;
+      const rect = dockEl.getBoundingClientRect();
+      return x >= rect.left - 10 && x <= rect.right + 10 && y >= rect.top - 10 && y <= rect.bottom + 10;
+    };
+
     const onMove = (moveEv: PointerEvent) => {
       const dx = moveEv.clientX - startX;
       const dy = moveEv.clientY - startY;
@@ -154,6 +168,28 @@ export const DesktopSurface = memo(function DesktopSurface({
       if (!moved) {
         moved = true;
         btn.classList.add('is-dragging');
+      }
+      if (canPinToDock) {
+        const nextOverDock = isPointOverDock(moveEv.clientX, moveEv.clientY);
+        const dockKind: 'app' | 'folder' = item.kind === 'app' ? 'app' : 'folder';
+        if (nextOverDock) {
+          dispatchDockPointerHover({
+            active: true,
+            kind: dockKind,
+            clientX: moveEv.clientX,
+            clientY: moveEv.clientY,
+          });
+        } else if (overDock) {
+          dispatchDockPointerHover({ active: false });
+        }
+        if (nextOverDock !== overDock) {
+          overDock = nextOverDock;
+          const dockEl = getDockElement();
+          if (dockEl) {
+            if (overDock) dockEl.setAttribute('data-desktop-drag-over', 'true');
+            else dockEl.removeAttribute('data-desktop-drag-over');
+          }
+        }
       }
       lastPos = clampDesktopPos(pos.x + dx, pos.y + dy);
       if (typeof requestAnimationFrame === 'function') {
@@ -163,15 +199,40 @@ export const DesktopSurface = memo(function DesktopSurface({
       }
     };
 
-    const finishDrag = () => {
+    const finishDrag = (upEv: PointerEvent) => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', finishDrag);
       window.removeEventListener('pointercancel', finishDrag);
       if (rafId && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(rafId);
       }
+      const dockEl = getDockElement();
+      dockEl?.removeAttribute('data-desktop-drag-over');
       btn.classList.remove('is-dragging');
       if (moved) {
+        if (canPinToDock && isPointOverDock(upEv.clientX, upEv.clientY)) {
+          // Pin Apps and Folders ONLY into the Dock at the open gap slot, keeping the Desktop icon in place like macOS
+          if (item.kind === 'app' && item.appId) {
+            dispatchDockPointerHover({
+              active: false,
+              clientX: upEv.clientX,
+              clientY: upEv.clientY,
+              dropPayload: { kind: 'app', appId: item.appId },
+            });
+          } else if (item.kind === 'folder' && item.filePath) {
+            dispatchDockPointerHover({
+              active: false,
+              clientX: upEv.clientX,
+              clientY: upEv.clientY,
+              dropPayload: { kind: 'folder', path: item.filePath, name: item.label },
+            });
+          }
+          btn.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+          return;
+        }
+        if (overDock) {
+          dispatchDockPointerHover({ active: false });
+        }
         // Keep the user's exact drop position (no forced auto-rearrange).
         const finalPos = clampDesktopPos(lastPos.x, lastPos.y);
         btn.style.transform = `translate3d(${finalPos.x}px, ${finalPos.y}px, 0)`;

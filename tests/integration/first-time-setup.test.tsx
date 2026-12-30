@@ -58,7 +58,7 @@ describe('First-Time Setup & Environment Switching', () => {
     });
 
     expect(kernel.settings.store.getState().setupCompleted).toBe(true);
-    expect(await screen.findByRole('button', { name: 'Application Launcher' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Open Application Launcher' })).toBeTruthy();
 
     // Switch dynamically to Standard environment
     act(() => {

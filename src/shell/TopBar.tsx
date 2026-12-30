@@ -762,7 +762,7 @@ export const TopBar = memo(function TopBar({
           type="button"
           className="tb-topbar-chip"
           onClick={onOpenLauncher}
-          title="Search (Ctrl+K)"
+          title="Search (Ctrl+Space)"
           aria-label="Open Application Launcher"
         >
           <Icon name="search" size={13} />

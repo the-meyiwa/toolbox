@@ -760,6 +760,64 @@
   border-radius: var(--tb-radius-dock);
   box-shadow: var(--tb-shadow-2), var(--tb-glass-highlight);
   overflow: visible;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 160ms ease;
+}
+
+.tb-dock.is-drop-ready,
+.tb-dock[data-desktop-drag-over='true'] {
+  border-color: var(--tb-accent);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--tb-accent) 28%, transparent),
+    var(--tb-shadow-2);
+}
+
+@keyframes tb-dock-gap-open-x {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--tb-dock-slot-size, 38px);
+  }
+}
+
+@keyframes tb-dock-gap-open-y {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--tb-dock-slot-size, 38px);
+  }
+}
+
+.tb-dock-gap {
+  width: var(--tb-dock-slot-size, 38px);
+  height: var(--tb-dock-slot-size, 38px);
+  flex-shrink: 0;
+  pointer-events: none;
+  border-radius: var(--tb-radius-menu);
+}
+
+.tb-dock-gap.is-entering {
+  animation: tb-dock-gap-open-x 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+}
+
+.tb-dock-wrap--pos-left .tb-dock-gap.is-entering,
+.tb-dock-wrap--pos-right .tb-dock-gap.is-entering {
+  animation: tb-dock-gap-open-y 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: height;
+}
+
+[data-reduce-motion='true'] .tb-dock-gap.is-entering {
+  animation: none;
+}
+
+.tb-dock-item.is-drag-hidden {
+  position: fixed;
+  left: -9999px;
+  top: -9999px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .tb-dock-wrap--pos-left .tb-dock,
@@ -773,15 +831,18 @@
 }
 
 .tb-dock--size-sm {
+  --tb-dock-slot-size: 32px;
   height: 48px;
   padding: 6px 12px;
 }
 
 .tb-dock--size-md {
+  --tb-dock-slot-size: 38px;
   height: var(--tb-dock-h);
 }
 
 .tb-dock--size-lg {
+  --tb-dock-slot-size: 44px;
   height: 68px;
   padding: 8px 16px;
 }
@@ -1262,10 +1323,25 @@
   margin-bottom: 6px;
 }
 
+.tb-popover-section--compact {
+  padding: 7px 12px;
+}
+
+.tb-popover-section--compact .tb-popover-label {
+  margin-bottom: 4px;
+}
+
 .tb-theme-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
+}
+
+.tb-theme-seg .tb-btn {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 
 .tb-sys-row {

@@ -28,6 +28,8 @@ export interface AccentPresetDef {
   dark: string;
 }
 
+export const PERMANENT_DOCK_APP_ID = 'com.toolbox.files';
+
 export const ACCENT_PRESETS: readonly AccentPresetDef[] = [
   { id: 'default', label: 'Slate Blue', light: '#466b9b', dark: '#91b4e5' },
   { id: 'graphite', label: 'Graphite', light: '#3f434a', dark: '#b4bac4' },
@@ -35,8 +37,26 @@ export const ACCENT_PRESETS: readonly AccentPresetDef[] = [
   { id: 'teal', label: 'Teal', light: '#236e7a', dark: '#6bc1cf' },
   { id: 'amber', label: 'Amber', light: '#9a651e', dark: '#e3b060' },
   { id: 'violet', label: 'Violet', light: '#5c4b99', dark: '#b2a2eb' },
-  { id: 'crimson', label: 'Crimson', light: '#9e3636', dark: '#e88383' },
+  { id: 'burgundy', label: 'Burgundy', light: '#7b1e36', dark: '#d97b93' },
 ] as const;
+
+function ensurePermanentDockApp(apps: string[]): string[] {
+  const unique: string[] = [];
+  for (const id of apps) {
+    const clean = id.trim();
+    if (clean && !unique.includes(clean)) unique.push(clean);
+  }
+  if (!unique.includes(PERMANENT_DOCK_APP_ID)) {
+    unique.unshift(PERMANENT_DOCK_APP_ID);
+  }
+  return unique;
+}
+
+function normalizeAccentColor(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_SETTINGS.accentColor;
+  if (raw === 'crimson') return 'burgundy';
+  return ACCENT_PRESETS.some((p) => p.id === raw) ? raw : DEFAULT_SETTINGS.accentColor;
+}
 export type StandardStartPage = 'home' | 'tools' | 'assistant';
 export type MobileNavStyle = 'dock' | 'gesture';
 export type WidgetSize = '1x1' | '2x1' | '2x2';
@@ -82,6 +102,7 @@ export interface EnvironmentSettings {
   fontScale: FontScale;
   motionLevel: MotionLevel;
   pinnedApps: string[];
+  pinnedFolders: string[];
   desktopPinnedApps: string[];
   clock24h: boolean;
   showMenuBarDate: boolean;
@@ -251,6 +272,7 @@ export const DEFAULT_SETTINGS: EnvironmentSettings = {
   fontScale: 1,
   motionLevel: 'full',
   pinnedApps: DEFAULT_PINNED,
+  pinnedFolders: [],
   desktopPinnedApps: DEFAULT_DESKTOP_PINNED,
   clock24h: false,
   showMenuBarDate: true,
@@ -323,17 +345,24 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
   const typography = VALID_TYPOGRAPHY.has(obj.typography as TypographyPreset)
     ? (obj.typography as TypographyPreset)
     : DEFAULT_SETTINGS.typography;
-  const pinnedApps = Array.isArray(obj.pinnedApps)
-    ? obj.pinnedApps.filter((x): x is string => typeof x === 'string')
-    : DEFAULT_SETTINGS.pinnedApps;
+  const pinnedApps = ensurePermanentDockApp(
+    Array.isArray(obj.pinnedApps)
+      ? obj.pinnedApps.filter((x): x is string => typeof x === 'string')
+      : DEFAULT_SETTINGS.pinnedApps,
+  );
+  const pinnedFolders = Array.isArray(obj.pinnedFolders)
+    ? [
+        ...new Set(
+          obj.pinnedFolders
+            .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+            .map((p) => p.trim()),
+        ),
+      ].slice(0, 24)
+    : DEFAULT_SETTINGS.pinnedFolders;
   const desktopPinnedApps = Array.isArray(obj.desktopPinnedApps)
     ? obj.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
     : DEFAULT_SETTINGS.desktopPinnedApps;
-  const accentColor =
-    typeof obj.accentColor === 'string' &&
-    (ACCENT_PRESETS.some((p) => p.id === obj.accentColor) || /^#[0-9a-fA-F]{6}$/.test(obj.accentColor))
-      ? obj.accentColor
-      : DEFAULT_SETTINGS.accentColor;
+  const accentColor = normalizeAccentColor(obj.accentColor);
   const fontScale: FontScale =
     obj.fontScale === 0.9 || obj.fontScale === 1 || obj.fontScale === 1.1
       ? obj.fontScale
@@ -463,6 +492,7 @@ function sanitizeSettings(raw: unknown): EnvironmentSettings | null {
     fontScale,
     motionLevel,
     pinnedApps,
+    pinnedFolders,
     desktopPinnedApps,
     clock24h: Boolean(obj.clock24h),
     showMenuBarDate:
@@ -673,18 +703,108 @@ export class SettingsService {
   }
 
   unpinFromDock(appId: string): void {
+    if (appId === PERMANENT_DOCK_APP_ID) return;
     this.store.setState((prev) => ({
       ...prev,
-      pinnedApps: prev.pinnedApps.filter((id) => id !== appId),
+      pinnedApps: ensurePermanentDockApp(prev.pinnedApps.filter((id) => id !== appId)),
     }));
   }
 
   toggleDockPin(appId: string): void {
+    if (appId === PERMANENT_DOCK_APP_ID) {
+      this.pinToDock(appId);
+      return;
+    }
     if (this.store.getState().pinnedApps.includes(appId)) {
       this.unpinFromDock(appId);
     } else {
       this.pinToDock(appId);
     }
+  }
+
+  insertPinnedAppAt(appId: string, beforeAppId?: string): void {
+    if (!appId || !appId.trim()) return;
+    this.store.setState((prev) => {
+      const filtered = prev.pinnedApps.filter((id) => id !== appId);
+      if (beforeAppId) {
+        const idx = filtered.indexOf(beforeAppId);
+        if (idx !== -1) {
+          filtered.splice(idx, 0, appId);
+          return { ...prev, pinnedApps: ensurePermanentDockApp(filtered) };
+        }
+      }
+      filtered.push(appId);
+      return { ...prev, pinnedApps: ensurePermanentDockApp(filtered) };
+    });
+  }
+
+  insertPinnedAppAtIndex(appId: string, index: number): void {
+    const clean = appId.trim();
+    if (!clean) return;
+    this.store.setState((prev) => {
+      const filtered = prev.pinnedApps.filter((id) => id !== clean);
+      const clamped = Math.max(0, Math.min(filtered.length, Math.round(index)));
+      filtered.splice(clamped, 0, clean);
+      return { ...prev, pinnedApps: ensurePermanentDockApp(filtered) };
+    });
+  }
+
+  pinFolderToDock(folderPath: string, beforePath?: string): void {
+    const clean = folderPath.trim();
+    if (!clean) return;
+    this.store.setState((prev) => {
+      const filtered = prev.pinnedFolders.filter((p) => p !== clean);
+      if (beforePath) {
+        const idx = filtered.indexOf(beforePath);
+        if (idx !== -1) {
+          filtered.splice(idx, 0, clean);
+          return { ...prev, pinnedFolders: filtered.slice(0, 24) };
+        }
+      }
+      filtered.push(clean);
+      return { ...prev, pinnedFolders: filtered.slice(0, 24) };
+    });
+  }
+
+  pinFolderToDockAtIndex(folderPath: string, index: number): void {
+    const clean = folderPath.trim();
+    if (!clean) return;
+    this.store.setState((prev) => {
+      const filtered = prev.pinnedFolders.filter((p) => p !== clean);
+      const clamped = Math.max(0, Math.min(filtered.length, Math.round(index)));
+      filtered.splice(clamped, 0, clean);
+      return { ...prev, pinnedFolders: filtered.slice(0, 24) };
+    });
+  }
+
+  unpinFolderFromDock(folderPath: string): void {
+    const clean = folderPath.trim();
+    this.store.setState((prev) => ({
+      ...prev,
+      pinnedFolders: prev.pinnedFolders.filter((p) => p !== clean),
+    }));
+  }
+
+  toggleDockFolderPin(folderPath: string): void {
+    const clean = folderPath.trim();
+    if (this.store.getState().pinnedFolders.includes(clean)) {
+      this.unpinFolderFromDock(clean);
+    } else {
+      this.pinFolderToDock(clean);
+    }
+  }
+
+  reorderPinnedFolders(fromPath: string, toPath: string): void {
+    if (!fromPath || !toPath || fromPath === toPath) return;
+    this.store.setState((prev) => {
+      const fromIdx = prev.pinnedFolders.indexOf(fromPath);
+      const toIdx = prev.pinnedFolders.indexOf(toPath);
+      if (fromIdx === -1 || toIdx === -1) return prev;
+      const next = [...prev.pinnedFolders];
+      next.splice(fromIdx, 1);
+      next.splice(toIdx, 0, fromPath);
+      return { ...prev, pinnedFolders: next };
+    });
   }
 
   setDesktopShortcut(appId: string, pinned: boolean): void {
@@ -769,10 +889,7 @@ export class SettingsService {
   }
 
   setAccentColor(accentColor: string): void {
-    const valid =
-      ACCENT_PRESETS.some((p) => p.id === accentColor) || /^#[0-9a-fA-F]{6}$/.test(accentColor)
-        ? accentColor
-        : 'default';
+    const valid = normalizeAccentColor(accentColor);
     this.store.setState((prev) => ({ ...prev, accentColor: valid }));
     this.applyAccent();
   }
@@ -1079,8 +1196,9 @@ export class SettingsService {
   }
 
   setPinnedApps(pinnedApps: string[]): void {
-    const clean = pinnedApps.filter((x) => typeof x === 'string' && x.trim().length > 0);
-    if (clean.length === 0) return;
+    const clean = ensurePermanentDockApp(
+      pinnedApps.filter((x) => typeof x === 'string' && x.trim().length > 0),
+    );
     this.store.setState((prev) => ({ ...prev, pinnedApps: clean }));
   }
 

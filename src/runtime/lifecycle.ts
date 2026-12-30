@@ -925,6 +925,12 @@ export class AppRuntime {
       access.setDefaultAppForExtension = (ext, id) => this.interop.setDefaultAppForExtension(ext, id);
       access.createPreviewBridge = (m, opts) => this.createPreviewBridge(m, opts);
       access.installPackage = (m, s, opts) => this.installPackage(m, s, opts);
+      access.installFromRemoteStore = (id, v, opts) => this.installFromRemoteStore(id, v, opts);
+      access.updateFromRemoteStore = (id, v, opts) => this.updateFromRemoteStore(id, v, opts);
+      access.submitStoreReport = async (id, input) => {
+        const res = await this.marketplace.submitReport(id, input);
+        return { syncedToServer: res.syncedToServer, serverReportId: res.serverReportId };
+      };
       access.assessUpdateImpact = (id, m, opts) => this.assessUpdateImpact(id, m, opts);
       access.assessRollbackImpact = (id, v) => this.assessRollbackImpact(id, v);
       access.updatePackage = (id, m, s, opts) => this.updatePackage(id, m, s, opts);
@@ -951,6 +957,13 @@ export class AppRuntime {
       manifest.id === 'com.toolbox.environments'
     ) {
       access.execution = this.kernel.execution;
+    }
+
+    if (manifest.id === 'com.toolbox.files') {
+      access.auth = this.kernel.auth;
+      access.settings = this.kernel.settings;
+      access.registry = this.registry;
+      access.entitlements = this.kernel.entitlements;
     }
 
     if (manifest.id === 'com.toolbox.environments') {

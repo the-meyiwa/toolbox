@@ -90,9 +90,11 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
     await runtime.launchApp('com.toolbox.apps', { tab: 'store' });
 
-    // Select Utilities category + madselkie publisher
-    fireEvent.click(await screen.findByRole('button', { name: 'Utilities' }, { timeout: 5000 }));
-    fireEvent.click(screen.getByRole('button', { name: 'by madselkie' }));
+    // Open horizontal Filters tray and select Utilities category + madselkie publisher
+    fireEvent.click(await screen.findByRole('button', { name: 'Filters' }, { timeout: 5000 }));
+    fireEvent.click(screen.getByLabelText('Filter by category'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Utilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'madselkie' }));
 
     const searchInput = screen.getByLabelText('Search applications') as HTMLInputElement;
 
@@ -110,10 +112,13 @@ describe('Tools Manager Reliability, Edge Cases & Security', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Tools Store/i }));
     expect(searchInput.value).toBe('uNiT cOnVeRtEr');
 
-    // Escape clears search WITHOUT losing selected category (Utilities stays primary)
+    // Escape clears search WITHOUT losing selected filters (tray auto-collapsed on tab switch; filters persist)
     fireEvent.keyDown(searchInput, { key: 'Escape' });
     expect(searchInput.value).toBe('');
-    expect(screen.getByRole('button', { name: 'Utilities' }).className).toContain('primary');
+    const filtersBtn = screen.getByRole('button', { name: 'Filters (2)' });
+    expect(filtersBtn.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(filtersBtn);
+    expect(screen.getByRole('button', { name: 'madselkie' }).className).toContain('primary');
   });
 
   it('guards developer plugin toggles, requires removal confirmation, and surfaces errors as alerts', async () => {

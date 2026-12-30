@@ -418,7 +418,7 @@ export function showToast(message, type = 'info', duration = 3500) {
   };
   const toast = document.createElement('div');
   toast.className = `toolbox-toast toolbox-toast-${type}`;
-  toast.innerHTML = `<svg class="toolbox-toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[type] || ICONS.info}</svg>`;
+  toast.innerHTML = `<svg class="toolbox-toast-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[type] || ICONS.info}</svg>`;
   const text = document.createElement('span');
   text.textContent = message;
   toast.appendChild(text);

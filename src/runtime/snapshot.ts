@@ -1,5 +1,9 @@
 import type { ToolboxKernel } from '@kernel/kernel';
-import type { EnvironmentSettings, ThemePreference } from '@kernel/settings/settings-service';
+import {
+  PERMANENT_DOCK_APP_ID,
+  type EnvironmentSettings,
+  type ThemePreference,
+} from '@kernel/settings/settings-service';
 import { isValidWallpaperPreset } from '@kernel/settings/wallpapers';
 import { basename, dirname, normalizePath } from '@kernel/vfs/path';
 import type { VfsNode } from '@kernel/vfs/types';
@@ -283,9 +287,12 @@ export async function importWorkspaceSnapshot(
       s.typography === 'geist' || s.typography === 'manrope' || s.typography === 'system'
         ? s.typography
         : current.typography;
-    const pinnedApps = Array.isArray(s.pinnedApps)
+    const rawPinnedApps = Array.isArray(s.pinnedApps)
       ? s.pinnedApps.filter((x): x is string => typeof x === 'string')
       : current.pinnedApps;
+    const pinnedApps = rawPinnedApps.includes(PERMANENT_DOCK_APP_ID)
+      ? rawPinnedApps
+      : [PERMANENT_DOCK_APP_ID, ...rawPinnedApps];
     const desktopPinnedApps = Array.isArray(s.desktopPinnedApps)
       ? s.desktopPinnedApps.filter((x): x is string => typeof x === 'string')
       : current.desktopPinnedApps;
