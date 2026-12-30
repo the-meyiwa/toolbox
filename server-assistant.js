@@ -211,6 +211,18 @@ export function assistantProviders() {
   return PROVIDERS.filter(p => p.key()).map(p => ({ id: p.id, label: p.label, model: p.models()[0], models: [...new Set(p.id==='openai'?OPENAI_MODELS:[...p.models(),...(p.quickModels?.()||[]),...(p.lightModels?.()||[])])], vision: p.vision }));
 }
 
+export function developerAiProviders() {
+  return PROVIDERS.filter(p => p.key()).map(p => ({
+    id: p.id,
+    label: p.label,
+    url: p.url,
+    apiKey: p.key(),
+    headers: p.headers || {},
+    models: [...new Set(p.id === 'openai' ? OPENAI_MODELS : [...p.models(), ...(p.quickModels?.() || []), ...(p.lightModels?.() || [])])],
+    vision: Boolean(p.vision),
+  }));
+}
+
 export async function authenticatedUser(request) {
   const supabaseUrl = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
   const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;

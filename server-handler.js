@@ -14,6 +14,7 @@ import { handleDeviceRequest } from './server-device-specs.js';
 import { handleLinuxHttpRequest } from './server-linux-sessions.js';
 import { handleEnvironmentsHttpRequest } from './server-lib/environments/http-handler.js';
 import { handleAssistantGateway, authenticatedUser } from './server-assistant.js';
+import { handleDeveloperGatewayRequest } from './server-developer-gateway.js';
 import { reserveAssistantTurn, releaseAssistantTurn, commitAssistantTurn } from './server-assistant-quota.js';
 import { handleMail } from './server-mail.js';
 import { handleMusic } from './server-music.js';
@@ -204,6 +205,12 @@ function safeEqualHex(a, b) {
 export async function handleApiRequest(request, response) {
   const url = new URL(request.url, `http://${request.headers.host || 'localhost'}`);
   privateResponseHeaders(response);
+
+  // Developer Platform Runtime Gateway (/api/developer/v1/*) manages its own
+  // per-API-key CORS (allowed_origins) and server-to-server Bearer verification.
+  if (url.pathname.startsWith('/api/developer/v1')) {
+    if (await handleDeveloperGatewayRequest(request, response, url)) return true;
+  }
 
   // CORS headers: only echo back origins we trust, never '*'.
   const origin = request.headers.origin || '';
