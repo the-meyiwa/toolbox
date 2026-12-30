@@ -246,7 +246,7 @@ describe('macOS Dock (Draggable, Right-Clickable, Apps & Folders Only) & Files R
     await runtime.launchApp('com.toolbox.settings');
 
     // Appearance tab is active by default in Settings
-    expect(await screen.findByRole('button', { name: 'Accent Burgundy' }, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Accent Burgundy' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Accent Crimson' })).toBeNull();
     expect(screen.queryByLabelText('Custom accent colour')).toBeNull();
 

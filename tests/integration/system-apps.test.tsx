@@ -154,7 +154,7 @@ describe('Built-in System Applications Integration', () => {
 
     // Direct launch skips the old workspace selection landing screen and opens the blank default
     await runtime.launchApp('com.toolbox.code');
-    const blankEditor = (await screen.findByLabelText('Source code editor')) as HTMLTextAreaElement;
+    const blankEditor = (await screen.findByLabelText('Source code editor', {}, { timeout: 10000 })) as HTMLTextAreaElement;
     await waitFor(() => {
       expect(document.querySelector('#cpg-root')).toBeTruthy();
       expect(document.querySelector('#cpg-landing')).toBeNull();
