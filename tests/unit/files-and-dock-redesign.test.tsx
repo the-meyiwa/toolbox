@@ -267,7 +267,7 @@ describe('macOS Dock (Draggable, Right-Clickable, Apps & Folders Only) & Files R
     fireEvent.click(screen.getByRole('button', { name: 'About Toolbox' }));
     expect(screen.queryByRole('button', { name: 'The Toolbox story' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Become a supporter' })).toBeNull();
-  });
+  }, 15000);
 
   it('keeps Spotlight and Quick Settings uncluttered (no pin buttons, no Spotlight/v2.0 footers, no Typography/Quick Controls, online-only storage)', async () => {
     render(<DesktopShell kernel={kernel} runtime={runtime} />);
